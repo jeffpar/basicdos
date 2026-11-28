@@ -46,7 +46,7 @@ The compiler comes from the Microsoft OS/2 2.00 SDK (Pre-Release 2, June 1990); 
 
 CL386 (in `os2`) and its passes are 16-bit OS/2 programs, like LINK386, and protected-mode BASIC-DOS runs them the same way: as NE programs that import OS/2's functions from the libraries in EXT\\DLL.  C2_386 and C3_386 run unmodified in protected mode.  CL386 and C1_386 each import one function (NLS's DosGetDBCSEv) by name, which the NE loader doesn't support, so their versions in `bd` import it by ordinal instead; [tools/misc/os2bd.js](../../tools/misc/os2bd.js) makes them (`node tools/misc/os2bd.js src/tools/os2/CL386.EXE src/tools/bd/CL386.EXE`, and likewise for C1_386.EXE), changing only those relocation records and the DOS stub (and C2_386 and C3_386 have versions in `bd` with only the stub changed).  The stub (BIND's real-mode loader) finds its own file on DOS 2.x by the name that BIND recorded (eg, "clb") and, through PATH, by the module name (eg, "CL", which finds Microsoft C's CL.EXE), and two bugs keep its PATH search from finding anything, so os2bd.js gives it the output file's name for both and fixes the bugs.  With those stubs, CL386 and MASM386 run in real mode, too, although the compiler's passes are 80286 code (on an 8088, C1_386 exits at once without compiling anything), so CL386 needs an 80286 or later (eg, a PC AT with `CPU=8088`).  Running the compiler took a few more DOSCALLS functions, an environment for the programs that DosExecPgm runs (CL386 passes each pass its options in `MSC_CMD_FLAGS`, and finds the passes through `PATH`, which BASIC-DOS's environment has), and a loader that accepts a "bound" OS/2 program and skips its floating-point (operating system) fixups; see the technical reference.
 
-The compiler's include files ([os2/include](os2/include/)) and library ([os2/lib](os2/lib/)'s LIBC.LIB) come from the kit's third LANG diskette, unmodified.  The library is for OS/2 2.0: its startup module (crt0) expects OS/2's entry state, and its other modules call OS/2 2.0 functions; stdio (including fopen and remove), the heap, and exiting need thirteen of them (DOS32OPEN, DOS32CLOSE, DOS32READ, DOS32WRITE, DOS32SETFILEPTR, DOS32SETFILESIZE, DOS32QUERYHTYPE, DOS32QUERYPATHINFO, DOS32DELETE, DOS32ALLOCMEM, DOS32SETMEM, DOS32FREEMEM, and DOS32EXIT).  [bdcrt386.asm](bd/crt/bdcrt386.asm) replaces crt0 and provides those functions as DOS calls (and getch, which the library lacks), so a program is linked with BDCRT386.OBJ first, then its own object files, and then the unmodified library:
+The compiler's include files ([os2/include](os2/include/)) and library ([os2/lib](os2/lib/)'s LIBC.LIB) come from the kit's third LANG diskette, unmodified.  The library is for OS/2 2.0: its startup module (crt0) expects OS/2's entry state, and its other modules call OS/2 2.0 functions; stdio (including fopen and remove), the heap, and exiting need thirteen of them (DOS32OPEN, DOS32CLOSE, DOS32READ, DOS32WRITE, DOS32SETFILEPTR, DOS32SETFILESIZE, DOS32QUERYHTYPE, DOS32QUERYPATHINFO, DOS32DELETE, DOS32ALLOCMEM, DOS32SETMEM, DOS32FREEMEM, and DOS32EXIT).  [bdcrt386.asm](bd/crt/bdcrt386.asm) replaces crt0 and provides those functions as DOS calls (and getch and intdos, which the library lacks), so a program is linked with BDCRT386.OBJ first, then its own object files, and then the unmodified library:
 
     CL386 /c /I\TOOLS\INCLUDE\386 /Fo386\HELLO.OBJ HELLO.C
     LINK386 /NOE \TOOLS\LIB\386\BDCRT386 386\HELLO,386\HELLO,NUL,\TOOLS\LIB\386\,386\HELLO.DEF;
@@ -59,7 +59,7 @@ The compiler's include files ([os2/include](os2/include/)) and library ([os2/lib
 
 ### C Programs
 
-C programs for protected mode are NE programs, which LINK4 builds.  The compiler's libraries start a program with real-mode code (it sizes the data segment with segment arithmetic, shrinks the program's memory, and disables interrupts), so `bd/lib` has BASIC-DOS versions of the four C libraries (SLIBC.LIB, MLIBC.LIB, CLIBC.LIB, and LLIBC.LIB), in which the startup module (crt0) has been replaced with [bdcrt0.asm](bd/crt/bdcrt0.asm); they're otherwise the same.
+C programs for protected mode are NE programs, which LINK4 builds.  The compiler's libraries start a program with real-mode code (it sizes the data segment with segment arithmetic, shrinks the program's memory, and disables interrupts), so `bd/lib` has BASIC-DOS versions of the four C libraries (SLIBC.LIB, MLIBC.LIB, CLIBC.LIB, and LLIBC.LIB), in which the startup module (crt0) has been replaced with [bdcrt0.asm](bd/crt/bdcrt0.asm), which also replaces the stdalloc module, and the brkctl module with [bdbrk.asm](bd/crt/bdbrk.asm); they're otherwise the same.
 
 To build a program on a BASIC-DOS hard disk (eg, HELLO.C, small model):
 
@@ -82,7 +82,7 @@ STUB is itself a C program built that way (see [bd/stub](bd/stub/)), and it writ
 
 Always compile with `/FPa`, even a program with no floating point: an object file compiled without it asks the linker for the 8087 emulator's library (EM.LIB), which isn't provided.
 
-Limitations: the heap can't grow beyond the DEF file's sizes (the library's code to grow it is still real-mode code), and spawn and exec haven't been adapted (see CL's changes above).
+Limitations: the heap can't grow beyond the DEF file's sizes (the loader gives DGROUP a fixed size), so a malloc that doesn't fit returns NULL (Microsoft's brkctl and stdalloc grew DGROUP with real-mode segment arithmetic, which made such a malloc fault in protected mode), and spawn and exec haven't been adapted (see CL's changes above).
 
 ### BDC
 
@@ -110,11 +110,12 @@ Microsoft's alternate math libraries work in protected mode, too (they're all so
 
 ### Building the Libraries
 
-The libraries in `bd/lib` were built on BASIC-DOS, in real mode, from those in `dos/lib`, with these commands for each memory model (here, small):
+The libraries in `bd/lib` were built in real mode (on BASIC-DOS or MS-DOS), from those in `dos/lib`, with these commands for each memory model (here, small):
 
     MASM /MX /DMEM_S BDCRT0.ASM,CRT0.OBJ;
     DOSSEG CRT0.OBJ
-    LIB SLIBC -+CRT0;
+    MASM /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
+    LIB SLIBC -+CRT0-STDALLOC-+BRKCTL;
     MASM /MX /DMEM_S /I\SRC\INC BDFP.ASM,BDFP.OBJ;
     CL /c /AS /FPa /Gs BDMATH.C
     LIB @FA.RSP

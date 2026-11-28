@@ -17,11 +17,14 @@
 ; small, medium, compact, or large memory model.  Like Microsoft's, the object
 ; file then needs a DOSSEG record, which MASM 4.00 can't produce (it tells the
 ; linker to use Microsoft's segment order, and to define _edata and _end), so
-; add one with the C compiler's DOSSEG.EXE, and replace the library's module:
+; add one with the C compiler's DOSSEG.EXE, and replace the library's module,
+; removing its stdalloc module (this module has __myalloc instead) and
+; replacing its brkctl module with BDBRK.ASM's:
 ;
 ;	MASM /MX /DMEM_S BDCRT0.ASM,CRT0.OBJ;
 ;	DOSSEG CRT0.OBJ
-;	LIB SLIBC -+CRT0;
+;	MASM /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
+;	LIB SLIBC -+CRT0-STDALLOC-+BRKCTL;
 ;
 ; The libraries in TOOLS\LIB were made that way (see README.md in the BASIC-DOS
 ; repository's src/tools folder).
@@ -155,6 +158,33 @@ ENDIF
 	call	_main			; main(argc, argv, envp)
 	push	ax
 	call	_exit			; exit(AX), which doesn't return
+
+;
+; __myalloc gives __setargv and __setenvp memory for their copies, from the
+; heap.  It's Microsoft's, without the code that grew DGROUP when the heap was
+; full, by resizing the program's memory block (with segment arithmetic, which
+; protected mode can't do, and DGROUP isn't in that block anyway), so the
+; program ends with the same error that a failed resize did (eg, R6008).
+;
+; Inputs:
+;	AX = # of bytes, DI = run-time error # (if the heap has no room)
+;
+; Outputs:
+;	BP -> the bytes, AX = the caller's BP
+;
+	public	__myalloc
+__myalloc:
+	mov	dx,ax
+	add	ax,[__abrktb]		; AX = the heap's new end
+	jc	ma9			; (past 64K)
+	cmp	[__asizds],ax		; is there room for it?
+	jb	ma9			; no
+	xchg	ax,bp
+	mov	bp,[__abrktb]
+	add	[__abrktb],dx
+	ret
+ma9:	xchg	ax,di			; AX = run-time error #
+	jmp	short __amsg_exit
 
 ;
 ; The library's divide error handler, and its exit for fatal errors: AX is

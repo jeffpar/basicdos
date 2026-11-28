@@ -103,7 +103,9 @@
 ;
 ;	CPU_V86 with AL = 8 adds SI:DI bytes (rounded up to a multiple of 4K)
 ;	to the end of machine BX's memory, and returns their linear address in
-;	DX:CX; the memory isn't zeroed (DOSUTIL MAPSEG zeroes it).
+;	DX:CX; the memory isn't zeroed (DOSUTIL MAPSEG zeroes it).  If there
+;	isn't that much, it returns ERR_NOMEMORY and DX:CX = the most it could
+;	add.
 ;
 ;	CPU_V86 with AL = 1 runs a flat machine, too, with VR_CS and VR_SS
 ;	ignored, and the VR_DS, VR_ES, VR_FS, and VR_GS that ring 3 could load

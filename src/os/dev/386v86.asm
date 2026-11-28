@@ -2982,14 +2982,17 @@ ENDPROC	fl_create
 ; fl_grow
 ;
 ; Adds SI:DI bytes of memory (rounded up to a multiple of 4K) to a flat
-; machine, in a block of its owner's, at the end of the memory it has.
+; machine, in a block of its owner's, at the end of the memory it has.  When
+; there's no block that long, it returns the most that it could add instead
+; (so asking for FFFFFFFFh bytes finds that out).
 ;
 ; Inputs:
 ;	BX = machine, SI:DI = length
 ;
 ; Outputs:
 ;	Carry clear: DX:CX = the new memory's linear address
-;	Carry set: AX = error code
+;	Carry set: AX = error code (if ERR_NOMEMORY, DX:CX = the most bytes
+;	that it could add, or zero if a page table had no memory)
 ;
 DEFPROC	fl_grow
 	push	si
@@ -2997,9 +3000,9 @@ DEFPROC	fl_grow
 	call	fl_find			; ES = its context
 	pop	di
 	pop	si
-	jc	fg8
+	jc	fg7
 	call	fl_round		; SI:DI = length, in pages
-	jz	fg8			; (it's zero)
+	jz	fg7			; (it's zero)
 	push	si
 	push	di
 	mov	al,MEMF_NONE OR MEMF_HIGH
@@ -3007,7 +3010,7 @@ DEFPROC	fl_grow
 	call	alloc_page		; DX:CX = address, BX -> its PMB
 	pop	di
 	pop	si
-	jc	fg9
+	jc	fg8
 	mov	es,ds:[SYS_VARS].SV_V86SEL
 	mov	ax,es:[V86_CTX].VC_OWNER
 	mov	ds:[bx].PMB_OWNER,ax	; (the machine's owner's)
@@ -3016,10 +3019,23 @@ DEFPROC	fl_grow
 	call	fl_add
 	pop	cx
 	pop	dx			; DX:CX = its linear address
-	jnc	fg9
+	jc	fg8a
+	ret
+fg7:	jmp	cpu_inval
+;
+; The most that alloc_page can allocate is the largest free block, less the
+; PG_SIZE - 16 bytes it adds to find a page, rounded down to a page.
+;
+fg8:	call	pmb_largest		; DX:CX = largest free block
+	sub	cx,PG_SIZE - 16
+	sbb	dx,0			; is it shorter than that?
+	jnc	fg9			; no
+fg8a:	sub	cx,cx
+	mov	dx,cx
+fg9:	and	cx,NOT (PG_SIZE - 1)
 	mov	ax,ERR_NOMEMORY
-fg9:	ret
-fg8:	jmp	cpu_inval
+	stc
+	ret
 ENDPROC	fl_grow
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -3207,8 +3223,10 @@ ENDPROC	fl_find
 
 DEFPROC	fl_round
 	add	di,PG_SIZE - 1
-	adc	si,0
-	and	di,NOT (PG_SIZE - 1)
+	adc	si,0			; did the length overflow?
+	jnc	fr1			; no
+	dec	si			; yes, so keep it huge (FFFFxxxxh)
+fr1:	and	di,NOT (PG_SIZE - 1)
 	mov	ax,di
 	or	ax,si
 	ret

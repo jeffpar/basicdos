@@ -30,7 +30,7 @@
 ; fopen and remove), heap, and startup functions need (see DOS32READ and the
 ; others below); a program that calls a library function needing any other
 ; (eg, rename, which calls DOS32MOVE) has unresolved externals when it's
-; linked.  The library has no getch, so this module has one.
+; linked.  The library has no getch or intdos, so this module has them.
 ;
 ; The segments are declared here in the order the library needs (the first
 ; module's order is the program's), since Microsoft's crt0 orders them by
@@ -453,6 +453,43 @@ _getch:
 	mov	ah,08h
 	int	21h
 	movzx	eax,al
+	ret
+
+;
+; int intdos(union REGS *in, union REGS *out)
+;
+; Makes the DOS call that in's registers (EAX through EDI) describe, stores
+; the registers it returns in out, with cflag nonzero if carry was set, and
+; returns EAX.  DOS_MEM_ALLOC adds memory beyond what this module's own
+; allocations know about, so use it only to ask how much there is (EBX =
+; FFFFFFFFh, which fails with EBX = that amount).
+;
+	public	_intdos
+_intdos:
+	push	ebx
+	push	esi
+	push	edi
+	mov	edx,[esp+16]		; EDX -> in
+	mov	eax,[edx]
+	mov	ebx,[edx+4]
+	mov	ecx,[edx+8]
+	mov	esi,[edx+16]
+	mov	edi,[edx+20]
+	mov	edx,[edx+12]
+	int	21h
+	push	edx
+	mov	edx,[esp+24]		; EDX -> out
+	mov	[edx],eax
+	mov	[edx+4],ebx
+	mov	[edx+8],ecx
+	pop	dword ptr [edx+12]
+	mov	[edx+16],esi
+	mov	[edx+20],edi
+	sbb	ecx,ecx			; ECX = -1 if carry was set
+	mov	[edx+24],ecx
+	pop	edi
+	pop	esi
+	pop	ebx
 	ret
 
 ;

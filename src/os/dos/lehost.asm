@@ -88,7 +88,8 @@ ENDPROC	le_sel
 ; Outputs:
 ;	Carry clear if successful: REG_AX = selector and REG_CX = its limit
 ;	(REG_AL = 4), or REG_DX:REG_CX = the memory's linear address
-;	Carry set if error: REG_AX = error code
+;	Carry set if error: REG_AX = error code (with REG_AL = 5, if it's
+;	ERR_NOMEMORY, REG_DX:REG_CX = the most bytes that it could add)
 ;
 DEFPROC	le_mapseg,DOS
 	cmp	al,5
@@ -104,7 +105,7 @@ DEFPROC	le_mapseg,DOS
 	push	ax
 	call	far ptr DDINT_CPU
 	pop	si			; SI = the CPU$ function
-	jc	lm9
+	jc	lm7
 	mov	[bp].REG_CX,cx
 	test	si,1			; did it add memory (8)?
 	jnz	lm9			; no (and carry is clear)
@@ -116,6 +117,10 @@ DEFPROC	le_mapseg,DOS
 	and	di,NOT (LE_PGSIZE - 1)	; SI:DI = how much it added
 	call	le_zero
 	jmp	short lm9
+lm7:	test	si,1			; did it fail to add memory (8)?
+	jnz	lm8			; no
+	mov	[bp].REG_CX,cx
+	mov	[bp].REG_DX,dx		; DX:CX = the most it could add
 lm8:	stc
 lm9:	mov	[bp].REG_AX,ax
 	ret
@@ -141,7 +146,9 @@ ENDPROC	le_mapseg
 ; which a C library uses to tell devices from files).  DOS_HDL_READ and
 ; DOS_HDL_WRITE take a 32-bit count in ECX and return one in EAX, and
 ; DOS_MEM_ALLOC takes a number of bytes in EBX, which it adds to the end of
-; the machine's memory, returning its address in EAX.
+; the machine's memory, returning its address in EAX, or if there isn't that
+; much, ERR_NOMEMORY and EBX = the most it could add (as DOS returns BX = the
+; largest block), so EBX = FFFFFFFFh asks how much memory is free.
 ;
 	DEFLBL	le_code,near
 DEFPROC	le_host
@@ -260,9 +267,12 @@ lh_mem:	mov	di,word ptr ds:[LED_REGS].VR_EBX
 	mov	si,word ptr ds:[LED_REGS].VR_EBX+2
 	mov	bx,ds:[LED_MACH]
 	DOSUTIL	MAPSEG,5		; DX:CX = its linear address
+	mov	bx,LED_REGS + VR_EAX
+	jnc	lhm1
+	mov	bx,LED_REGS + VR_EBX	; (DX:CX = the most it could add)
+lhm1:	mov	[bx],cx
+	mov	[bx+2],dx
 	jc	lh7a
-	mov	word ptr ds:[LED_REGS].VR_EAX,cx
-	mov	word ptr ds:[LED_REGS].VR_EAX+2,dx
 	jmp	lh1
 ;
 ; LEF_RW: transfer ECX bytes at DS:EDX, as much at a time as one selector
@@ -448,6 +458,7 @@ lx1:	dec	di
 	pop	di
 	ret
 ENDPROC	le_hex
+
 	DEFLBL	le_cend,near
 	DEFABS	LE_HOSTOFF,<le_host - le_code>
 
