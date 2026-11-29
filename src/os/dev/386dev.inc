@@ -131,7 +131,7 @@ SV_PDIR		dd	?	; 80386: page directory (see LIN_HI)
 SV_LINHI	db	?	; 80386: base bits 31-24 to add (see LIN_HI)
 SV_NPT		db	?	; 80386: number of page tables
 SV_V86IDTR	dw	3 dup (?) ; 80386: V86 mode's IDT (see 386v86.asm)
-SV_V86SEL	dw	?	; 80386: its two GDT selectors (or 0 if none)
+SV_V86SEL	dw	?	; 80386: its three GDT selectors (or 0 if none)
 SV_LDT		dw	?	; active LDT's offset (see CPU_SETLDT)
 SV_LDTTOP	dw	?	; the end of LDT 0 (see ldt_grow)
 SV_LDTS		dw	LDT_SESSIONS dup (?) ; each LDT's offset

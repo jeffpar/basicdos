@@ -43,8 +43,9 @@
 ; (through SEL_V86STK, the first of SV_V86SEL's selectors), so every
 ; interrupt from the machine stores its registers there, and the machine's
 ; IDT (see v86_setup), whose gates are 80386 interrupt gates (as an interrupt
-; from V86 mode needs), sends each one to a stub (see v86_stubs).  For a
-; general protection fault, the stub does what the instruction would have
+; from V86 mode needs), sends each one to a stub (see v86_stubs).  A CLI or
+; STI doesn't even need the stub (see v86_gpf).  For any other general
+; protection fault, the stub does what the instruction would have
 ; done in real mode (v86_gp), still on the context's stack, and runs the
 ; machine again (v86_cont); for anything else (or a fault that exits), it
 ; loads the system's IDT, and goes back to the kernel's stack (v86_leave),
@@ -94,6 +95,7 @@ VC_SS0		dw	?
 VC_MEM		dd	?	; the machine's memory (its window's address)
 VC_LEN		dd	?	; and its length
 VC_VIF		db	?	; the machine's IF (FL_INTS SHR 8, or 0)
+VC_VPEND	db	?	; VR_VIP if it has interrupts pending (or 0)
 VC_DBG		db	?	; nonzero if a debugger gets traps (v86_refl)
 VC_VID		dw	?	; its video memory's selector ID (or zero)
 VC_VPG		db	?	; and that memory's first page
@@ -237,7 +239,9 @@ ENDPROC	v86_regs
 ;
 ; Runs a machine until it exits (see v86_exit), with the registers from the
 ; caller's V86REGS, except that VR_EFL's IF is the machine's own (VC_VIF),
-; and its IOPL is 0.
+; and its IOPL is 0, and VR_VIP (in VR_EFL) says that the host has
+; interrupts pending for it (VC_VPEND), so it exits as soon as its IF is on
+; (see vg9), which may be now.
 ;
 ; Inputs:
 ;	BX = machine (see v86_find)
@@ -270,7 +274,13 @@ DEFPROC	v86_run
 	and	ax,FL_V86
 	or	ax,FL_DEFAULT		; (IF, and bit 1)
 	mov	word ptr es:[V86_CTX].VR_EFL,ax
+	mov	al,byte ptr es:[V86_CTX].VR_EFL+2
+	and	al,VR_VIP
+	mov	es:[V86_CTX].VC_VPEND,al
 	mov	word ptr es:[V86_CTX].VR_EFL+2,2	; VM (V86 mode)
+	shl	dl,3			; (FL_INTS SHR 8 becomes VR_VIP)
+	and	al,dl			; IF on, with interrupts pending?
+	jnz	vr8			; yes
 	cmp	es:[V86_CTX].VC_FLAT,0	; a flat machine?
 	je	v86_resume		; no
 ;
@@ -288,8 +298,13 @@ DEFPROC	v86_run
 	add	ax,size DESC
 	mov	word ptr es:[V86_CTX].VR_SS,ax
 	jmp	short v86_resume
+vr8:	sub	ax,ax			; AL = V86X_TICK
+	mov	es:[V86_CTX].VC_VPEND,al
+	mov	es:[V86_CTX].VR_VEC,ax	; (no vector)
+	jmp	v86_exit
 vr9:	ret
 ENDPROC	v86_run
+	ASSERT	VR_VIP,EQ,<((FL_INTS SHR 8) SHL 3)>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -423,7 +438,8 @@ ENDPROC	v86_resume
 ; The machine's IDT sends each vector to its stub, which calls v86_noerr (or
 ; for an exception with an error code, v86_err), so that its return address
 ; says which stub it was: one for each exception (00h-11h) and then one for
-; each IRQ (70h-7Fh).
+; each IRQ (70h-7Fh).  A general protection fault's stub goes to v86_gpf
+; first.
 ;
 	DEFLBL	v86_stubs,near
 	REPT	8
@@ -431,15 +447,66 @@ ENDPROC	v86_resume
 	ENDM
 	call	v86_err			; 08h
 	call	v86_noerr		; 09h
-	REPT	5
-	call	v86_err			; 0Ah-0Eh
+	REPT	3
+	call	v86_err			; 0Ah-0Ch
 	ENDM
+	jmp	near ptr v86_gpf	; 0Dh
+	call	v86_err			; 0Eh
 	call	v86_noerr		; 0Fh
 	call	v86_noerr		; 10h
 	call	v86_err			; 11h
 	REPT	16
 	call	v86_noerr		; 70h-7Fh
 	ENDM
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_gpf
+;
+; A general protection fault's stub comes here first, since some programs
+; (eg, Wolf3D's FizzleFade) do a CLI and an STI around every few OUTs: a CLI
+; or STI from V86 mode just sets the machine's IF and returns, touching only
+; BP and EAX (and DS, which the IRETD to V86 mode loads again), unless it's
+; an STI with interrupts pending (see VC_VPEND); anything else goes on to
+; v86_err, as the stub's call would have (see v86_gp).  The byte at CS:IP is
+; there, since the processor read it, and it's read through SEL_V86LIN (see
+; v86_setup), which follows SEL_V86STK (SS while the machine runs).
+;
+; Inputs:
+;	SS:SP -> error code and the interrupt's frame
+;
+DEFPROC	v86_gpf
+	push	bp
+	mov	bp,sp
+	test	byte ptr [bp+2+VR_EFL+2-VR_ERR],2	; from V86 mode?
+	jz	gf9			; no
+	db	66h,50h			; PUSH EAX
+	mov	ax,ss
+	add	ax,2 * (size DESC)
+	mov	ds,ax			; DS = SEL_V86LIN
+	db	66h,0Fh,0B7h,46h,2+VR_CS-VR_ERR	; MOVZX EAX,[BP+...]
+	db	66h,0C1h,0E0h,04h		; SHL EAX,4
+	db	66h,03h,46h,2+VR_EIP-VR_ERR	; ADD EAX,[BP+...]
+	db	67h,8Ah,00h			; MOV AL,[EAX]
+	mov	ah,0			; AH = the machine's IF after a CLI
+	cmp	al,OP_CLI
+	je	gf1
+	mov	ah,FL_INTS SHR 8	; AH = the machine's IF after an STI
+	cmp	al,OP_STI
+	jne	gf8
+	cmp	ss:[V86_CTX].VC_VPEND,0	; with interrupts pending?
+	jne	gf8			; yes (see vg9)
+gf1:	mov	ss:[V86_CTX].VC_VIF,ah
+	inc	word ptr [bp+2+VR_EIP-VR_ERR]	; (past it)
+	db	66h,58h			; POP EAX
+	pop	bp
+	add	sp,4			; (past the error code)
+	db	66h,0CFh		; IRETD
+gf8:	db	66h,58h			; POP EAX
+gf9:	pop	bp
+	push	offset DEV:v86_stubs + (INT_GP + 1) * 3	; (the stub's call)
+	jmp	v86_err
+ENDPROC	v86_gpf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -651,6 +718,14 @@ vg6:	mov	cx,3
 vg6a:	call	v86_setfl
 vg9:	mov	word ptr es:[V86_CTX].VR_EIP,si
 	mov	word ptr es:[V86_CTX].VR_EIP+2,0
+;
+; If its IF is on now, with interrupts pending (see v86_run), it exits for
+; them (as if after a tick, with no vector).
+;
+	mov	al,es:[V86_CTX].VC_VIF
+	shl	al,3
+	and	al,es:[V86_CTX].VC_VPEND
+	jnz	vg13			; (see vg13)
 	jmp	v86_cont
 vg8:	mov	al,V86X_FAULT
 	jmp	v86_out
@@ -692,6 +767,10 @@ vg12:	mov	es:[V86_CTX].VR_ERR.LW,cx
 	mov	es:[V86_CTX].VR_ERR.HW,bx
 	mov	word ptr es:[V86_CTX].VR_EIP,si
 	mov	al,V86X_IO
+	jmp	v86_out
+vg13:	sub	ax,ax			; AL = V86X_TICK
+	mov	es:[V86_CTX].VC_VPEND,al
+	mov	es:[V86_CTX].VR_VEC,ax	; (no vector)
 	jmp	v86_out
 ENDPROC	v86_gp
 
@@ -796,7 +875,8 @@ ENDPROC	v86_out
 ; v86_exit
 ;
 ; Ends the call that ran the machine (see v86_run), storing its registers in
-; the caller's V86REGS (with its own IF, and VR_DSSEL and VR_ESSEL updated);
+; the caller's V86REGS (with its own IF and VR_VIP, and VR_DSSEL and
+; VR_ESSEL updated);
 ; no machine is interrupted now (see SV_MCR3), and this one can be freed.
 ;
 ; Inputs:
@@ -823,6 +903,8 @@ DEFPROC	v86_exit
 vx1:	push	ax
 	call	v86_flags
 	mov	word ptr es:[V86_CTX].VR_EFL,ax
+	mov	al,es:[V86_CTX].VC_VPEND
+	or	byte ptr es:[V86_CTX].VR_EFL+2,al	; (VR_VIP, if pending)
 	cmp	es:[V86_CTX].VC_FLAT,0	; a flat machine?
 	jne	vx2			; yes (see fl_lin for its selectors)
 	mov	ax,word ptr es:[V86_CTX].VR_DS
@@ -2619,9 +2701,10 @@ ENDPROC	v86_note
 ;
 ; The first time a machine is created, builds the machines' IDT (in a block of
 ; the system's), whose present gates go to v86_stubs: the exceptions
-; (00h-11h) and the IRQs (70h-7Fh); and allocates SV_V86SEL's two GDT
-; selectors: SEL_V86STK (for a context and its page directory; see v86_stk)
-; and SEL_V86MEM (see v86_seg).
+; (00h-11h) and the IRQs (70h-7Fh); and allocates SV_V86SEL's three GDT
+; selectors: SEL_V86STK (for a context and its page directory; see v86_stk),
+; SEL_V86MEM (see v86_seg), and SEL_V86LIN (a running machine's linear
+; addresses, from 0; see v86_gpf).
 ;
 ; Inputs:
 ;	DS = SEL_SYS
@@ -2677,11 +2760,16 @@ vs4:	stosw
 	cmp	bl,80h
 	jb	vs1
 	sub	ax,ax			; AL = 0 (GDT data, DPL 0)
-	mov	cx,2
+	mov	cx,3
 	call	desc_alloc		; AX = selector, BX -> descriptor
 	jc	vs9
 	mov	ds:[bx].DESC_LIMIT,3 * PG_SIZE - 1	; (see FL_PD)
 	mov	ds:[bx+size DESC].DESC_LIMIT,0FFFFh
+;
+; SEL_V86LIN's limit is 10FFFFh (10Fh 4K pages), so it reaches FFFF:FFFF.
+;
+	mov	ds:[bx+2*(size DESC)].DESC_LIMIT,10Fh
+	mov	byte ptr ds:[bx+2*(size DESC)].DESC_EXT,EXT_GRAN
 	mov	ds:[SYS_VARS].SV_V86SEL,ax
 	clc
 vs9:	ret

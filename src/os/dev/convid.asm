@@ -2177,6 +2177,14 @@ DEFPROC	show_vga
 	jmp	shown_mode
 ENDPROC	show_vga
 
+;
+; VGA_IDX lists the index registers that vga_save and vga_restore copy (the
+; DAC's state and address last, which vga_restore treats differently).
+;
+	DEFLBL	VGA_IDX,byte
+	db	0C4h,0CEh,0D4h,0C7h,0C8h
+VGA_NIDX	equ	$ - VGA_IDX
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; vga_alloc
@@ -2215,8 +2223,9 @@ DEFPROC	vga_alloc
 	mov	cl,6
 	shl	bx,cl
 	mov	[vga_state],bx
-	mov	di,bx
-	mov	si,4			; SI:DI = 4 planes, plus the state
+	lea	di,[bx+VGA_NIDX+1]
+	mov	si,4			; SI:DI = 4 planes, the state, and
+					; a copy of the index registers
 	mov	bx,MCBOWNER_SYSTEM
 	mov	ax,(CPU_ALLOC SHL 8) OR MEMF_NONE
 	call	far ptr DDINT_CPU	; DX:CX = the block's address
@@ -2235,9 +2244,13 @@ ENDPROC	vga_alloc
 ; vga_save has the BIOS save the adapter's state (see VIDEO_STATE), and then
 ; sets the registers that let us read each plane in turn (see vga_raw) and
 ; copies them; vga_restore copies the planes back, and then has the BIOS
-; restore the state, which includes the registers that vga_raw changed (and
-; the index registers, so that a program interrupted between an index and
-; its data continues as before).
+; restore the state, which includes the registers that vga_raw changed.  The
+; index registers (and the DAC's state and address) are copied, too, before
+; the BIOS saves the state and after it restores it (since its own register
+; accesses change them), so that a program interrupted between an index and
+; its data continues as before (see VGA_IDX); a DAC color that's only partly
+; written or read can't be, nor can the latches, exactly (which the BIOS
+; saves through the last byte of each plane).
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -2305,11 +2318,83 @@ vgr1:	mov	dx,3C4h
 	call	vga_map			; AX = selector for the state
 	mov	es,ax
 	pop	ax
+	mov	di,[vga_state]		; ES:DI -> the index registers' copy
+	mov	si,offset VGA_IDX
+	mov	dh,3			; (DL comes from VGA_IDX)
+	mov	cx,VGA_NIDX
+	cmp	al,1			; save?
+	jne	vgr2			; no
+vgr1a:	lods	byte ptr cs:[si]
+	mov	dl,al
+	in	al,dx
+	stosb
+	loop	vgr1a
+;
+; The attribute controller's index (3C0h) is copied with its flip-flop (in
+; bit 7: set if the next OUT to 3C0h is data), which no port reports: the
+; value of the index's register goes to 3C0h, where it's either written
+; again (as data, and the index is the same) or becomes the index.
+;
+	mov	dl,0C0h
+	in	al,dx			; AL = index
+	mov	ah,al
+	inc	dx
+	in	al,dx			; AL = its register's value
+	dec	dx
+	out	dx,al
+	in	al,dx			; is the index the same?
+	cmp	al,ah
+	xchg	ax,bx			; BH = index
+	mov	al,bh
+	jne	vgr1b			; no (the flip-flop was on the index)
+	or	al,80h			; yes (it was on data)
+vgr1b:	stosb
+	mov	al,1
+vgr2:	push	cx
+	push	si
+	push	di
 	mov	ah,VIDEO_STATE
 	mov	cx,7			; (registers, BIOS data, and DAC)
 	sub	bx,bx			; ES:BX -> the state
 	pushf
 	call	[video_int]
+	pop	di
+	pop	si
+	pop	cx
+	mov	dh,3
+	jcxz	vgr9			; (it was a save)
+	dec	cx
+	dec	cx			; (all but the DAC's)
+vgr3:	lods	byte ptr cs:[si]
+	mov	dl,al
+	mov	al,es:[di]
+	inc	di
+	out	dx,al
+	loop	vgr3
+;
+; The DAC's address (3C8h) is the next color to read when it's reading
+; (its state, 3C7h, is 3), and the color to read is what goes to 3C7h.
+;
+	mov	ax,es:[di]		; AL = DAC state, AH = its address
+	mov	dl,0C8h
+	cmp	al,3			; reading?
+	jne	vgr4			; no
+	dec	ah
+	dec	dx			; DX = 3C7h
+vgr4:	mov	al,ah
+	out	dx,al
+	mov	ah,es:[di+2]		; AH = attribute index and flip-flop
+	mov	dl,0DAh
+	in	al,dx			; (the flip-flop is on the index now)
+	mov	dl,0C0h
+	mov	al,ah
+	and	al,7Fh
+	out	dx,al			; (and on data now)
+	test	ah,ah			; was it on data?
+	js	vgr9			; yes
+	mov	dl,0DAh
+	in	al,dx			; no
+vgr9:
 ENDPROC	vga_restore			; fall into vga_unmap
 
 ;
@@ -2395,6 +2480,34 @@ vgb1:	push	dx
 	pop	ax
 	ret
 ENDPROC	vga_off
+
+;
+; chk_owner returns carry set if the registers of DS's adapter are a
+; program's: the context that has the screen (mode_ctx) is on it, shown, and
+; in one of an EGA or VGA's graphics modes (0Dh-13h), whose programs set
+; them themselves (see hide_vga), so a focus switch leaves its cursor alone.
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_owner
+	push	ax
+	push	es
+	mov	ax,[mode_ctx]
+	test	ax,ax			; does a context have the screen?
+	jz	cw9			; no (and carry is clear)
+	mov	es,ax
+	mov	ax,es:[CT_PORT]
+	cmp	ax,ds:[CT_PORT]		; is it on this adapter,
+	jne	cw8			; no
+	cmp	[mode_hid],0		; and shown,
+	jne	cw8			; no
+	cmp	es:[CT_MODE],0Dh	; in one of those modes?
+	cmc				; (carry set if so)
+	jmp	short cw9
+cw8:	clc
+cw9:	pop	es
+	pop	ax
+	ret
+ENDPROC	chk_owner
 
 ;
 ; vga_free frees the block (see vga_alloc), if any.
@@ -3075,12 +3188,16 @@ sf2:	call	mode_switch		; can the switch happen?
 	mov	ds,cx
 	call	kbd_update		; (it has no keys now)
 	call	draw_border		; redraw the border and hide
-	call	hide_cursor		; the cursor of the outgoing context
-	mov	ds,[ct_focus]
+	call	chk_owner		; the cursor of the outgoing context
+	jc	sf3			; (unless a program has the registers)
+	call	hide_cursor
+sf3:	mov	ds,[ct_focus]
 	call	kbd_update		; (and it has the BIOS's)
 	call	show_page		; display the page, redraw the border,
 	call	draw_border		; and show the cursor of the incoming
-	call	show_cursor		; context
+	call	chk_owner		; context
+	jc	sf7
+	call	show_cursor
 ;
 ; End the wait of every session that was waiting for this context to have
 ; focus (see wait_focus).

@@ -64,19 +64,23 @@ VQ_SNDS		equ	2	; and sound card interrupts
 ;
 ; The machine exited after one of the system's interrupts (V86X_TICK), so
 ; unless its interrupts are off, it gets any interrupts of its own that it's
-; due now (see virq).  After a timer tick (VR_VEC = 08h), the tick count in
-; its BIOS data becomes the system's (rather than counting its own ticks,
-; which it misses while its interrupts are off, or while a DOS call waits),
-; and it's owed as many ticks of its own as its timer would have made since
-; the last one (one, unless a program has set the timer's divisor; see
-; io_pit).
+; due now (see virq); if they're off, VR_VIP makes it exit again as soon as
+; it turns them on (with VR_VEC = 0), and it gets them then.  After a timer
+; tick (VR_VEC = 08h), the tick count in its BIOS data becomes the system's
+; (rather than counting its own ticks, which it misses while its interrupts
+; are off, or while a DOS call waits), and it's owed as many ticks of its own
+; as its timer would have made since the last one (one, unless a program has
+; set the timer's divisor; see io_pit).
 ;
 ; A program whose INT 09h handler didn't pass the last interrupt on (see
 ; do_int) doesn't want its keys read, either, so the console's are discarded
 ; (otherwise, the system's keyboard buffer would fill).
 ;
 DEFPROC	tick
-	cmp	byte ptr [VARS+VR_VEC],INT_HW_TMR	; a timer tick?
+	mov	al,byte ptr [VARS+VR_VEC]
+	test	al,al			; did it turn its interrupts on?
+	jz	tk4			; yes
+	cmp	al,INT_HW_TMR		; a timer tick?
 	jne	tk3			; no
 	sub	ax,ax
 	mov	di,BIOS_DATA + offset TIMER_LOW
@@ -109,10 +113,11 @@ tk2:	mov	[pit_owed],al
 	mov	cl,2
 	call	set_keys
 tk3:	mov	[kbd_done],0
-	mov	bl,1			; (the first interrupt)
+tk4:	mov	bl,1			; (the first interrupt)
 	test	byte ptr [VARS+VR_EFL+1],FL_INTS SHR 8
 	jnz	virq
-	jmp	run			; its interrupts are off
+	or	byte ptr [VARS+VR_EFL+2],VR_VIP	; its interrupts are off
+	jmp	run
 ENDPROC	tick
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

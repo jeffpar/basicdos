@@ -47,7 +47,11 @@
 ;	CPU_V86 with AL = 1 runs machine BX, with the registers in the V86REGS
 ;	at ES:DI, until it exits (see V86X_*), and then stores its registers
 ;	there; the IF bit in VR_EFL is the machine's own (CLI, STI, PUSHF,
-;	POPF, and IRET use it, but it never stops interrupts).
+;	POPF, and IRET use it, but it never stops interrupts).  A host that
+;	has interrupts for the machine while its IF is off sets VR_VIP (the
+;	80486's VIP bit), and the machine exits (V86X_TICK, with VR_VEC = 0)
+;	as soon as its IF is on (at once, if it's on already), so that the
+;	host gives them then; VR_VIP stays set across its other exits.
 ;
 ;	CPU_V86 with AL = 4 lends ports CX through CX + DX - 1 to machine
 ;	BX, so that its code uses them itself, and AL = 5 takes them back
@@ -177,6 +181,8 @@ V86REGS		ends
 ; DS and ES (less any part beyond its memory), so that the host can pass its
 ; pointers to DOS; they stay the same until the next exit.
 ;
+VR_VIP		equ	10h	; VR_EFL+2: interrupts pending (bit 20)
+
 V86X_TICK	equ	0	; a timer tick (VR_VEC = 08h)
 V86X_INT	equ	1	; an INT to a default vector (VR_VEC = vector)
 V86X_FAULT	equ	2	; an exception (VR_VEC = vector, VR_ERR = code)
