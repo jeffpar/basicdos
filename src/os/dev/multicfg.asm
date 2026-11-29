@@ -683,7 +683,7 @@ ENDPROC	show_choice
 ; uses, so they don't also count as an MDA or CGA) with the EGA BIOS function
 ; that returns its information.  Processors are told apart as CPU$ does (see
 ; 386init.asm), by which FLAGS bits 12-15 can be changed, and hard disks as
-; HDC$ finds them.
+; HDD$ finds them.
 ;
 ; Inputs:
 ;	None
@@ -755,7 +755,7 @@ gh3:	mov	ah,CAS_GETEXTMEM
 	mov	[mc_ext],ax		; Mb of extended memory
 gh4:	popf
 ;
-; A hard disk is one that the ROM BIOS reports, as HDC$ finds them.
+; A hard disk is one that the ROM BIOS reports, as HDD$ finds them.
 ;
 	push	es
 	mov	ah,HDC_GETPARMS

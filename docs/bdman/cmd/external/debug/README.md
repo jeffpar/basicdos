@@ -208,7 +208,7 @@ Otherwise, displays the entries of a session's LDT that are in use, or just the 
 
 > DM
 
-Displays memory in address order, as the CPU$ driver describes it: each block's address, length (in bytes), and owner (a PSP, or in protected mode, a ring 3 program's session number plus 80h, then its program number; eg, 8000 for session 0's COMMAND.COM), and its name (eg, COMMAND, DEBUG, or DEBUG$) or type (eg, FREE, SYS, RSVD for video memory and ROMs, CPU$ for the CPU$ system area at the top of conventional memory, one of COMMAND's VAR, STR, TEXT, or CODE blocks (CODE also being the copy of itself that DEBUG runs at ring 3), ENV for the environment COMMAND builds for programs, or DATA for any other memory a program allocated).  The system's memory is shown as a row for each driver in it (eg, CPU$, VKD$, or FDC$, from the driver chain), DOS for the memory DOS is in, and SYS for the rest, including, on an 8088 (or with [CPU](../../../cfg/#cpu)=8088), the memory below the blocks (the interrupt vectors, the BIOS data, and BASIC-DOS's low memory).  A driver loaded by a DEVICE line owns its block, which is named after its device (eg, DEBUG$) once the driver has been initialized; until then (eg, at a `/H` stop), the block is still SYS.
+Displays memory in address order, as the CPU$ driver describes it: each block's address, length (in bytes), and owner (a PSP, or in protected mode, a ring 3 program's session number plus 80h, then its program number; eg, 8000 for session 0's COMMAND.COM), and its name (eg, COMMAND, DEBUG, or DEBUG$) or type (eg, FREE, SYS, RSVD for video memory and ROMs, CPU$ for the CPU$ system area at the top of conventional memory, one of COMMAND's VAR, STR, TEXT, or CODE blocks (CODE also being the copy of itself that DEBUG runs at ring 3), ENV for the environment COMMAND builds for programs, or DATA for any other memory a program allocated).  The system's memory is shown as a row for each driver in it (eg, CPU$, VKD$, or FDD$, from the driver chain), DOS for the memory DOS is in, and SYS for the rest, including, on an 8088 (or with [CPU](../../../cfg/#cpu)=8088), the memory below the blocks (the interrupt vectors, the BIOS data, and BASIC-DOS's low memory).  A driver loaded by a DEVICE line owns its block, which is named after its device (eg, DEBUG$) once the driver has been initialized; until then (eg, at a `/H` stop), the block is still SYS.
 
 As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the driver chain by address, so it displays the same rows.  In a [V86](../v86/) machine, DM displays the machine's own memory: the memory below its first block (the vectors, the BIOS data, and V86.COM's default handlers) and V86.COM's own blocks, as V86, and then the machine's programs and their memory, as MEM sees them there.  When the driver has stopped a V86 machine, DM still displays the system's memory.
 
@@ -220,7 +220,7 @@ As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the
 	000EB0 000CA0 0008 COM1
 	001B50 000050 0008 COM2
 	001BA0 0003F0 0008 CLOCK$
-	001F90 0008A0 0008 FDC$
+	001F90 0008A0 0008 FDD$
 	002830 0001F0 0008 PIPE$
 	002A20 0017A0 0008 FPU$
 	0041D0 005B70 0008 <DOS>

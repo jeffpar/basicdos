@@ -24,7 +24,7 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<buf_head,scb_active,cwd_cln,cwd_key>
 	EXTLONG	<bpb_table,cdir_table>
-	EXTBYTE	<bpb_total>
+	EXTBYTE	<bpb_total,fsd_dirent>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -446,6 +446,63 @@ ENDPROC	get_bpb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; find_dirent
+;
+; The driver of a volume without a FAT (eg, a CD-ROM) supplies the volume's
+; DIRENTs, so we give it the name and attributes to match, and it returns the
+; next match in fsd_dirent (see DDC_FINDENT in dev.inc).
+;
+; Inputs:
+;	Same as get_dirent
+;
+; Outputs:
+;	Same as get_dirent
+;
+; Modifies:
+;	AX, BX, CX, SI, DS
+;
+; Called by:
+;	get_dirent
+;
+DEFPROC	find_dirent,DOS
+	ASSUMES	<DS,NOTHING>,<ES,DOS>
+	push	dx
+	push	di
+	push	es
+	xchg	dx,ax			; DX = 1st DIRENT # (or -1)
+	push	es
+	pop	ds
+	ASSUME	DS:DOS
+	push	di			; save the BPB pointer
+	mov	si,[scb_active]
+	push	[si].SCB_DIRCLN		; save the directory
+	lea	si,[si].SCB_FILENAME+1	; DS:SI -> name to match
+	mov	di,offset fsd_dirent	; ES:DI -> DIRENT buffer
+	mov	cx,size DIR_NAME
+	rep	movsb
+	mov	[di],bl			; DIR_ATTR = search attributes
+	pop	bx			; BX = directory
+	pop	di			; DI -> BPB again
+	mov	al,[di].BPB_DRIVE
+	mov	ah,DDC_FINDENT
+	les	di,[di].BPB_DEVICE	; ES:DI -> driver
+	mov	cx,size DIRENT
+	mov	si,offset fsd_dirent	; DS:SI -> DIRENT buffer
+	call	dev_request		; AX = bytes returned, DX = DIRENT #
+	jc	fd9
+	test	ax,ax			; was a DIRENT returned?
+	xchg	ax,dx			; AX = DIRENT #
+	jnz	fd9			; yes (and carry is clear)
+	mov	ax,ERR_NOFILE
+	stc
+fd9:	pop	es
+	pop	di
+	pop	dx
+	ret
+ENDPROC	find_dirent
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_dirent
 ;
 ; Searches the directory in SCB_DIRCLN for the next DIRENT that matches
@@ -478,6 +535,8 @@ ENDPROC	get_bpb
 ;
 DEFPROC	get_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
+	cmp	es:[di].BPB_FATS,0	; does the volume have a FAT?
+	je	find_dirent		; no, so its driver has the DIRENTs
 	push	dx
 	push	bp
 	sub	bp,bp			; BP = 1st relative sector to search

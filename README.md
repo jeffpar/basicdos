@@ -60,7 +60,8 @@ This section tracks what's been completed (**[x]**) and what remains (**[ ]**). 
 - [x] Floppy disk reads, including multi-track requests and requests that cross 64K boundaries
 - [x] Floppy disk writes
 - [x] Media check and BPB rebuilds (reads PC DOS 1.x and 2.x diskettes)
-- [x] *partial*: Hard disk reads and writes (HDC$), for the FAT12 and FAT16 primary partitions of up to two PC XT or PC AT hard disks, which become drives C:, D:, etc. (drives A: and B: are always reserved for diskettes); a disk with no FAT partitions (eg, a new disk) is still given a drive letter (with "unknown media"), and IOCTLs return its geometry and partition table (IOCTL_GETPART) and write a new MBR with the driver's own boot code (IOCTL_SETPART), so that FORMAT can partition it
+- [x] *partial*: Hard disk reads and writes (HDD$), for the FAT12 and FAT16 primary partitions of up to two PC XT or PC AT hard disks, which become drives C:, D:, etc. (drives A: and B: are always reserved for diskettes); a disk with no FAT partitions (eg, a new disk) is still given a drive letter (with "unknown media"), and IOCTLs return its geometry and partition table (IOCTL_GETPART) and write a new MBR with the driver's own boot code (IOCTL_SETPART), so that FORMAT can partition it
+- [x] CD-ROM reads (CDD$): an ATAPI CD-ROM drive on the PC AT's secondary interface becomes the drive after the hard disks, with ISO 9660 and High Sierra discs read with polled I/O and no sector buffer (see [CDD$](docs/bdtech/dev/#cdd)); in PCjs, the drive reads ISO images 32K at a time with HTTP Range requests (eg, from archive.org, through a CORS proxy in tools/cdproxy), or folders of 32K chunks, and pc.js has a `--cdrom` option
 - [x] Diskette formatting: IOCTL_SETPARMS gives a volume its BPB (so that an unformatted diskette can be written) and IOCTL_FORMAT formats and verifies a track, with the DPT's sectors per track set from the BPB (for every diskette transfer, so 8-sector diskettes read correctly, too); see FORMAT.BAS under [Utilities](#utilities)
 
 ### Protected Mode
@@ -158,6 +159,7 @@ BASIC-DOS still boots on a 64K IBM PC (see the [Monochrome demo](machines/demos/
 - [x] Configurable open file limit (FILES=6-254, default 20, or 8 with 128K of memory or less, and 6 with 64K)
 - [x] Configurable disk buffer cache (BUFFERS=2-32, default 8, or 3 with 128K or less, and 2 with 64K), with least-recently-used replacement for FAT sectors, directory sectors, and file reads of less than a sector; other file data is transferred directly by the disk drivers, with one request for each run of clusters that are next to each other on disk (a write allocates all the clusters it needs first, as in PC DOS)
 - [x] File attributes: a read-only file can't be opened for writing, replaced, or deleted; getting and setting a file's attributes (function 43h) and a handle's time and date (function 57h, kept when the file is closed); and on every BASIC-DOS disk, BASDEV.COM and BASDOS.COM are read-only hidden system files and COMMAND.COM is a read-only system file; BASIC's OPEN FOR RANDOM opens a read-only file for reading (as MSBASIC does)
+- [x] Read-only volumes without a FAT (eg, CD-ROMs), whose drivers supply their DIRENTs (DDC_FINDENT), so the kernel needs no ISO 9660 code
 - [ ] Extended disk partitions (currently NOT under consideration for inclusion in BASIC-DOS)
 
 ### Command Interpreter: DOS Commands
@@ -417,6 +419,8 @@ For BROGUE, the next steps are other elements and challenges (it now has only st
 For startup menus, the next step is deciding which demos can boot the release diskette (whose menus now offer their configurations) instead of diskettes of their own.
 
 For CLAUDE, the next step is tools that let Claude run commands at the prompt, with confirmation before anything that changes a disk.
+
+For CD-ROM drives, the next steps are waiting for a slow drive (or a disc's data from the network) without keeping other sessions waiting (eg, with IRQ 15 and DOS_UTL_WAIT), Joliet names, and a drive on the primary interface.
 
 For ATAXX, the next steps are a computer opponent that weighs more than pieces gained (eg, the holes a jump leaves), and boards with blocked cells.
 

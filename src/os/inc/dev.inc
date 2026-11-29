@@ -29,6 +29,7 @@ DDC_CLOSE	equ	14	; Device Close (only called if Open/Close/Removable Media bit s
 DDC_REMOVABLE	equ	15	; Removable Media (only called if Open/Close/Removable Media bit set and device is block)
 DDC_OUTBUSY	equ	16	; Output Until Busy (only called if bit 13 is set on character devices)
 DDC_GENIOCTL	equ	19	; Generic IOCTL Request
+DDC_FINDENT	equ	20	; Find DIRENT (block devices only; see below)
 DDC_GETLOGDEV	equ	23	; Get Logical Device
 DDC_SETLOGDEV	equ	24	; Set Logical Device
 
@@ -127,6 +128,19 @@ MC_UNKNOWN	equ	0
 MC_CHANGED	equ	-1
 
 ;
+; A block driver's volume without a FAT (BPB_FATS is zero; eg, a CD-ROM) is
+; read-only, and its driver supplies the DIRENTs: DDC_FINDENT gets a DDPRW
+; whose DDPRW_ADDR -> DIRENT buffer holding the name to match (DIR_NAME, with
+; "?" wildcards) and the search attributes (DIR_ATTR, as in get_dirent),
+; DDPRW_LBA = directory ("cluster" from a DIRENT, or 0 for the root), and
+; DDPRW_OFFSET = 1st DIRENT # to consider (-1 for 0).  The driver returns the
+; next match in the buffer, with its DIRENT # in DDP_CONTEXT and DDPRW_LENGTH
+; zero (or DDPRW_LENGTH unchanged if there's none).  A file's DIRENT has its
+; position on the volume (in bytes) in the 1st dword of DIR_PAD, and a READ
+; from the volume takes DDPRW_LBA:DDPRW_OFFSET as a 32-bit byte position.
+;
+
+;
 ; Device driver packet for IOCTL/READ/WRITE/MEDIACHK/BUILDBPB commands
 ;
 DDPRW		struc
@@ -156,21 +170,21 @@ symbol	=	symbol + add
 	ENDIF
 	endm
 ;
-; The FDC driver's exports, which immediately follow its DDH, so that the HDC
-; driver (which finds the FDC driver with FDC_DEVICE) can share its INT 13h
-; code and sector buffer (see fdcdev.asm).  Each is the offset of a far entry.
+; The FDD driver's exports, which immediately follow its DDH, so that the HDD
+; driver (which finds the FDD driver with FDD_DEVICE) can share its INT 13h
+; code and sector buffer (see fdddev.asm).  Each is the offset of a far entry.
 ;
-FDCX		struc
-FDCX_RW		dw	?	; read/write request at ES:DI (AL = BIOS drive)
-FDCX_RDBUF	dw	?	; read LBA DX into FDC buffer (see fdc_rdbuf)
-FDCX_MBR	dw	?	; read/write MBR via FDC buffer (see fdc_mbr)
-FDCX		ends
+FDDX		struc
+FDDX_RW		dw	?	; read/write request at ES:DI (AL = BIOS drive)
+FDDX_RDBUF	dw	?	; read LBA DX into FDD buffer (see fdd_rdbuf)
+FDDX_MBR	dw	?	; read/write MBR via FDD buffer (see fdd_mbr)
+FDDX		ends
 
 ;
-; In protected mode, the FDC driver's buffer holds a track, up to this many
-; sectors (see ddfdc_init), and devinit makes sure there's room for it.
+; In protected mode, the FDD driver's buffer holds a track, up to this many
+; sectors (see ddfdd_init), and devinit makes sure there's room for it.
 ;
-FDC_BUFSECS	equ	18
+FDD_BUFSECS	equ	18
 
 ;
 ; The CLOCK$ driver's exports, which immediately follow its DDH, so that other

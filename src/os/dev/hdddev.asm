@@ -13,13 +13,13 @@
 ; every FAT12/FAT16 partition becomes a "volume" (ie, a unit of this driver),
 ; which the kernel presents as drives C:, D:, etc (see sysinit).
 ;
-; Compared to the FDC driver, this driver is simpler in some respects (eg, no
+; Compared to the FDD driver, this driver is simpler in some respects (eg, no
 ; media changes), and more complicated in others (eg, every LBA is relative
 ; to the start of its volume).  Since INT 13h works the same way for hard
 ; disks as it does for diskettes (including, on an XT, DMA transfers that
-; can't cross 64K boundaries), all our reads and writes are done by the FDC
-; driver (see FDCX in dev.inc), using the geometry and volume start in our
-; BPBs, so the FDC driver must be loaded too.
+; can't cross 64K boundaries), all our reads and writes are done by the FDD
+; driver (see FDDX in dev.inc), using the geometry and volume start in our
+; BPBs, so the FDD driver must be loaded too.
 ;
 ; A hard disk with no FAT partitions (eg, a new disk, with no MBR) is still
 ; given a unit: the whole disk, whose media is unknown until it's partitioned
@@ -27,7 +27,7 @@
 ; geometry and partition table, IOCTL_SETPART writes a new MBR (with our MBR
 ; code and a partition table) to such a disk and makes the unit its first FAT
 ; partition, and IOCTL_SETPARMS gives a volume a BPB, so that it can be
-; written (see ddhdc_ioctl).
+; written (see ddhdd_ioctl).
 ;
 	BIOSAPI equ 1
 	DISKIOCTL equ 1
@@ -41,15 +41,15 @@ DEV	group	CODE,DATA
 
 CODE	segment para public 'CODE'
 
-	public	HDC
-HDC 	DDH	<offset DEV:ddhdc_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddhdc_init,-1,2020202024434448h>
+	public	HDD
+HDD 	DDH	<offset DEV:ddhdd_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddhdd_init,-1,2020202024444448h>
 
 	DEFLBL	CMDTBL,word
-	dw	ddhdc_none,  ddhdc_mediachk, ddhdc_buildbpb, ddhdc_ioctl
-	dw	ddhdc_rw,    ddhdc_none,     ddhdc_none,     ddhdc_none
-	dw	ddhdc_rw,    ddhdc_none,     ddhdc_none,     ddhdc_none
-	dw	ddhdc_none,  ddhdc_none,     ddhdc_none,     ddhdc_none
-	dw	ddhdc_none,  ddhdc_none,     ddhdc_none,     ddhdc_none
+	dw	ddhdd_none,  ddhdd_mediachk, ddhdd_buildbpb, ddhdd_ioctl
+	dw	ddhdd_rw,    ddhdd_none,     ddhdd_none,     ddhdd_none
+	dw	ddhdd_rw,    ddhdd_none,     ddhdd_none,     ddhdd_none
+	dw	ddhdd_none,  ddhdd_none,     ddhdd_none,     ddhdd_none
+	dw	ddhdd_none,  ddhdd_none,     ddhdd_none,     ddhdd_none
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 ;
 ; The volume table describes each volume (ie, unit) of this driver.
@@ -72,20 +72,20 @@ PART_LBA	equ	8		; offset of partition LBA in entry
 PART_FAT12	equ	01h		; FAT12 partition type
 PART_FAT16	equ	04h		; FAT16 with fewer than 65536 sectors
 
-	DEFBYTE	hdc_base,2		; drive # of the first volume
-	DEFBYTE	hdc_vols,0		; # volumes
+	DEFBYTE	hdd_base,2		; drive # of the first volume
+	DEFBYTE	hdd_vols,0		; # volumes
 	DEFLBL	vol_table,byte
 	db	(size VOL) * MAX_VOLS dup (0)
 
-	DEFPTR	fdc_rw,0		; FDC driver's FDCX_RW entry
-	DEFPTR	fdc_rdbuf,0		; FDC driver's FDCX_RDBUF entry
-	DEFPTR	fdc_mbr,0		; FDC driver's FDCX_MBR entry
+	DEFPTR	fdd_rw,0		; FDD driver's FDDX_RW entry
+	DEFPTR	fdd_rdbuf,0		; FDD driver's FDDX_RDBUF entry
+	DEFPTR	fdd_mbr,0		; FDD driver's FDDX_MBR entry
 
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_req
+; ddhdd_req
 ;
 ; Driver request: calls the request's CMDTBL handler.
 ;
@@ -99,10 +99,10 @@ PART_FAT16	equ	04h		; FAT16 with fewer than 65536 sectors
 ;	Any
 ;
 ; Called by:
-;	ddhdc_init (sets DDH_REQUEST)
+;	ddhdd_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_req,far
+DEFPROC	ddhdd_req,far
 	mov	di,bx		; ES:DI -> DDP
 	mov	bl,es:[di].DDP_CMD
 	cmp	bl,CMDTBL_SIZE
@@ -114,11 +114,11 @@ ddq1:	mov	ds,cs:[0].DDH_DATA
 	add	bx,bx
 	call	CMDTBL[bx]
 	ret
-ENDPROC	ddhdc_req
+ENDPROC	ddhdd_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_mediachk
+; ddhdd_mediachk
 ;
 ; Hard disk media never changes, so the media is "unchanged", unless the BPB
 ; hasn't been built yet.
@@ -136,7 +136,7 @@ ENDPROC	ddhdc_req
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_mediachk
+DEFPROC	ddhdd_mediachk
 	lds	si,es:[di].DDPRW_BPB
 	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	ax,MC_UNCHANGED
@@ -146,11 +146,11 @@ DEFPROC	ddhdc_mediachk
 mc9:	mov	es:[di].DDP_CONTEXT,ax
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
-ENDPROC	ddhdc_mediachk
+ENDPROC	ddhdd_mediachk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_buildbpb
+; ddhdd_buildbpb
 ;
 ; We read the boot sector of the volume, and then init_bpb copies its BPB (up
 ; to BPB_HIDDENSECS) and fills in the rest of the BPB (and our BPB extensions),
@@ -173,7 +173,7 @@ ENDPROC	ddhdc_mediachk
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_buildbpb
+DEFPROC	ddhdd_buildbpb
 	push	di
 	push	es
 	mov	al,es:[di].DDP_UNIT	; AL = drive #
@@ -188,7 +188,7 @@ bb0:	stc
 	jmp	bb8
 bb1:	call	set_geo			; set the BPB's geometry and location
 ;
-; Read the volume's boot sector (ie, relative LBA 0) into the FDC's buffer.
+; Read the volume's boot sector (ie, relative LBA 0) into the FDD's buffer.
 ;
 	push	bx
 	push	es
@@ -198,7 +198,7 @@ bb1:	call	set_geo			; set the BPB's geometry and location
 	sub	dx,dx			; DX = LBA (0)
 	mov	al,cs:[bx].VOL_DRIVE	; AL = BIOS drive #
 	push	es
-	call	cs:[fdc_rdbuf]		; ES:BP -> FDC's buffer
+	call	cs:[fdd_rdbuf]		; ES:BP -> FDD's buffer
 	push	es
 	pop	ds
 	pop	es			; ES:DI -> BPB again
@@ -214,7 +214,7 @@ bb8:	pop	es
 	mov	ah,DDSTAT_ERROR SHR 8
 	mov	es:[di].DDP_STATUS,ax
 bb9:	ret
-ENDPROC	ddhdc_buildbpb
+ENDPROC	ddhdd_buildbpb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -239,7 +239,7 @@ ENDPROC	ddhdc_buildbpb
 ;	AX, BX, CX, DX, SI
 ;
 ; Called by:
-;	ddhdc_buildbpb, set_parms
+;	ddhdd_buildbpb, set_parms
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	init_bpb
@@ -334,7 +334,7 @@ ENDPROC	init_bpb
 ;	AX
 ;
 ; Called by:
-;	ddhdc_buildbpb, init_bpb
+;	ddhdd_buildbpb, init_bpb
 ;
 DEFPROC	set_geo
 	mov	ah,0
@@ -353,9 +353,9 @@ ENDPROC	set_geo
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_rw
+; ddhdd_rw
 ;
-; Reads and writes are done by the FDC driver (see fdc_rw in fdcdev.asm),
+; Reads and writes are done by the FDD driver (see fdd_rw in fdddev.asm),
 ; using our BPB and the volume's BIOS drive #.
 ;
 ; Inputs:
@@ -371,20 +371,20 @@ ENDPROC	set_geo
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_rw
+DEFPROC	ddhdd_rw
 	mov	al,es:[di].DDP_UNIT
 	call	get_vol			; CS:BX -> VOL
 	jc	hrw8
 	mov	al,cs:[bx].VOL_DRIVE	; AL = BIOS drive #
-	call	[fdc_rw]
+	call	[fdd_rw]
 	ret
 hrw8:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKUNIT
 	ret
-ENDPROC	ddhdc_rw
+ENDPROC	ddhdd_rw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_none
+; ddhdd_none
 ;
 ; Handler for unimplemented functions.
 ;
@@ -398,17 +398,17 @@ ENDPROC	ddhdc_rw
 ;	None
 ;
 ; Called by:
-;	CMDTBL, ddhdc_ioctl
+;	CMDTBL, ddhdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_none
+DEFPROC	ddhdd_none
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKCMD
 	ret
-ENDPROC	ddhdc_none
+ENDPROC	ddhdd_none
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_ioctl
+; ddhdd_ioctl
 ;
 ; IOCTL_SETPARMS copies a BPB from DDPRW_ADDR to the volume's BPB (see
 ; init_bpb), IOCTL_GETPART stores a PARTINFO (the disk's geometry, the drive
@@ -429,7 +429,7 @@ ENDPROC	ddhdc_none
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddhdc_ioctl
+DEFPROC	ddhdd_ioctl
 	mov	al,es:[di].DDP_CODE
 	cmp	al,IOCTL_SETPARMS
 	je	dio1
@@ -437,7 +437,7 @@ DEFPROC	ddhdc_ioctl
 	je	dio2
 	cmp	al,IOCTL_SETPART
 	je	dio3
-	jmp	ddhdc_none
+	jmp	ddhdd_none
 dio1:	push	di
 	push	es
 	call	set_parms
@@ -457,7 +457,7 @@ dio7:	pop	es
 	mov	ah,DDSTAT_ERROR SHR 8
 	mov	es:[di].DDP_STATUS,ax
 dio9:	ret
-ENDPROC	ddhdc_ioctl
+ENDPROC	ddhdd_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -476,7 +476,7 @@ ENDPROC	ddhdc_ioctl
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	ddhdc_ioctl
+;	ddhdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_parms
@@ -512,7 +512,7 @@ ENDPROC	set_parms
 ;	AX, BX, CX, DX, SI, DI, BP, DS, ES
 ;
 ; Called by:
-;	ddhdc_ioctl
+;	ddhdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_part
@@ -527,7 +527,7 @@ DEFPROC	get_part
 	push	es
 	mov	al,cs:[bx].VOL_DRIVE
 	mov	ah,FDC_READ
-	call	cs:[fdc_mbr]		; ES:BP -> MBR
+	call	cs:[fdd_mbr]		; ES:BP -> MBR
 	push	es
 	pop	ds
 	mov	si,bp			; DS:SI -> MBR
@@ -592,10 +592,10 @@ DEFPROC	find_vol
 	push	cx
 	push	dx
 	mov	dl,cs:[bx].VOL_DRIVE	; DL = BIOS drive #
-	mov	cl,cs:[hdc_vols]
+	mov	cl,cs:[hdd_vols]
 	mov	ch,0			; CX = # volumes
 	mov	bx,offset vol_table
-	mov	al,cs:[hdc_base]
+	mov	al,cs:[hdd_base]
 	add	al,'A'			; AL = drive letter of the first volume
 	jcxz	fv8
 fv1:	cmp	cs:[bx].VOL_DRIVE,dl	; same disk?
@@ -638,7 +638,7 @@ ENDPROC	find_vol
 ;	AX, BX, CX, DX, SI, DI, BP, DS, ES
 ;
 ; Called by:
-;	ddhdc_ioctl
+;	ddhdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_part
@@ -656,7 +656,7 @@ stp0:	cmp	es:[di].DDPRW_LENGTH,64	; a whole partition table?
 	push	di
 	push	es
 	mov	ah,0
-	call	cs:[fdc_mbr]		; ES:BP -> FDC buffer
+	call	cs:[fdd_mbr]		; ES:BP -> FDD buffer
 	mov	di,bp
 	push	cs
 	pop	ds
@@ -683,7 +683,7 @@ stp0:	cmp	es:[di].DDPRW_LENGTH,64	; a whole partition table?
 	push	bx
 	push	di
 	push	es
-	call	cs:[fdc_mbr]		; write the MBR (modifies BX, ES:BP)
+	call	cs:[fdd_mbr]		; write the MBR (modifies BX, ES:BP)
 	pop	es
 	pop	di			; ES:DI -> DDPRW again
 	pop	bx			; CS:BX -> VOL again
@@ -807,13 +807,13 @@ mbr_mis	db	"Missing operating system",0
 ;	AX, BX
 ;
 ; Called by:
-;	ddhdc_buildbpb, ddhdc_rw, get_part, set_parms, set_part
+;	ddhdd_buildbpb, ddhdd_rw, get_part, set_parms, set_part
 ;
 	ASSUME	DS:NOTHING
 DEFPROC	get_vol
-	sub	al,cs:[hdc_base]	; AL = unit #
+	sub	al,cs:[hdd_base]	; AL = unit #
 	jb	gv9
-	cmp	al,cs:[hdc_vols]
+	cmp	al,cs:[hdd_vols]
 	cmc
 	jc	gv9			; unit # too large
 	mov	ah,size VOL
@@ -825,14 +825,14 @@ ENDPROC	get_vol
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_init
+; ddhdd_init
 ;
 ; Driver initialization.
 ;
-; For every hard disk, get the drive geometry, read the MBR (with fdc_mbr,
-; so that the FDC driver's INT 13h work-arounds apply, and copy it to the
+; For every hard disk, get the drive geometry, read the MBR (with fdd_mbr,
+; so that the FDD driver's INT 13h work-arounds apply, and copy it to the
 ; scratch buffer that devinit provides at DDPI_BUFPTR, since add_vol reads
-; boot sectors into the FDC driver's buffer), and add a volume for every
+; boot sectors into the FDD driver's buffer), and add a volume for every
 ; FAT12/FAT16 partition.  If there are no volumes, the driver isn't needed.
 ;
 ; Inputs:
@@ -845,37 +845,37 @@ ENDPROC	get_vol
 ;	Any
 ;
 ; Called by:
-;	HDC
+;	HDD
 ;
-DEFPROC	ddhdc_init,far
+DEFPROC	ddhdd_init,far
 	push	es
 	push	bx
 	mov	ds,cs:[0].DDH_DATA
-	mov	ds:[0].DDH_REQUEST,offset DEV:ddhdc_req
+	mov	ds:[0].DDH_REQUEST,offset DEV:ddhdd_req
 	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS
 ;
-; Get the FDC driver's entry points for reading and writing (see FDCX); if
-; there's no FDC driver, then we can't support any volumes.
+; Get the FDD driver's entry points for reading and writing (see FDDX); if
+; there's no FDD driver, then we can't support any volumes.
 ;
 	push	ds
-	lds	si,[FDC_DEVICE]		; DS:SI -> FDC driver header
+	lds	si,[FDD_DEVICE]		; DS:SI -> FDD driver header
 	ASSUME	DS:NOTHING
 	mov	ax,ds
 	test	ax,ax
 	jz	hi0
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE			; (ES:BX -> DDPI is on the stack)
-	mov	ax,[si + size DDH].FDCX_RW
-	mov	[fdc_rw]._OFF,ax
-	mov	ax,[si + size DDH].FDCX_RDBUF
-	mov	[fdc_rdbuf]._OFF,ax
-	mov	ax,[si + size DDH].FDCX_MBR
-	mov	[fdc_mbr]._OFF,ax
-	mov	[fdc_rw]._SEG,ds
-	mov	[fdc_rdbuf]._SEG,ds
-	mov	[fdc_mbr]._SEG,ds
+	mov	ax,[si + size DDH].FDDX_RW
+	mov	[fdd_rw]._OFF,ax
+	mov	ax,[si + size DDH].FDDX_RDBUF
+	mov	[fdd_rdbuf]._OFF,ax
+	mov	ax,[si + size DDH].FDDX_MBR
+	mov	[fdd_mbr]._OFF,ax
+	mov	[fdd_rw]._SEG,ds
+	mov	[fdd_rdbuf]._SEG,ds
+	mov	[fdd_mbr]._SEG,ds
 hi0:	pop	ds
 	ASSUME	DS:BIOS
 	jz	hi8
@@ -883,11 +883,11 @@ hi0:	pop	ds
 ; Like PC DOS, drives A: and B: are reserved for diskettes, so the first
 ; volume is C: (or later, if there are more than 2 diskette drives).
 ;
-	mov	al,[FDC_UNITS]
+	mov	al,[FDD_UNITS]
 	cmp	al,2
 	jae	hi1
 	mov	al,2
-hi1:	mov	[hdc_base],al
+hi1:	mov	[hdd_base],al
 	ASSUME	ES:NOTHING
 	mov	bp,sp
 	mov	es,[bp+2]		; ES:BX -> DDPI again
@@ -916,19 +916,19 @@ hi3:	push	cx
 
 hi8:	pop	bx
 	pop	es
-	mov	al,cs:[hdc_vols]
+	mov	al,cs:[hdd_vols]
 	mov	es:[bx].DDPI_UNITS,al
 ;
-; We're not keeping any of this code (and the FDC driver's buffer serves as
+; We're not keeping any of this code (and the FDD driver's buffer serves as
 ; ours), and if there are no volumes, we're not keeping anything.
 ;
 	sub	cx,cx
 	test	al,al
 	jz	hi9
-	mov	cx,offset ddhdc_init
+	mov	cx,offset ddhdd_init
 hi9:	mov	es:[bx].DDPI_END._OFF,cx
 	ret
-ENDPROC	ddhdc_init
+ENDPROC	ddhdd_init
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -943,13 +943,13 @@ ENDPROC	ddhdc_init
 ;	DS:DI -> next VOL (DS = CS)
 ;
 ; Outputs:
-;	DS:DI -> next VOL (and hdc_vols updated)
+;	DS:DI -> next VOL (and hdd_vols updated)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ddhdc_init
+;	ddhdd_init
 ;
 DEFPROC	add_vols
 	mov	ah,HDC_GETPARMS
@@ -982,7 +982,7 @@ av0:	inc	dh			; DH = # heads
 	push	bp
 	mov	al,dl			; AL = BIOS drive #
 	mov	ah,FDC_READ
-	call	cs:[fdc_mbr]		; ES:BP -> MBR (in the FDC's buffer)
+	call	cs:[fdd_mbr]		; ES:BP -> MBR (in the FDD's buffer)
 	push	es
 	pop	ds
 	mov	si,bp			; DS:SI -> MBR
@@ -997,7 +997,7 @@ av0:	inc	dh			; DH = # heads
 	pop	cx
 	pop	dx
 	jc	av9
-	mov	al,ds:[hdc_vols]	; AL = # volumes before this disk
+	mov	al,ds:[hdd_vols]	; AL = # volumes before this disk
 	cmp	word ptr es:[bp+510],0AA55h
 	jne	av7			; not a valid MBR
 	lea	si,[bp+PART_TABLE]	; ES:SI -> first partition entry
@@ -1021,7 +1021,7 @@ av8:	add	si,16
 ; If the disk has no FAT partitions (eg, no MBR), add a unit for the whole
 ; disk, so that it has a drive letter (and FORMAT can partition it).
 ;
-av7:	cmp	al,ds:[hdc_vols]	; were any volumes added?
+av7:	cmp	al,ds:[hdd_vols]	; were any volumes added?
 	jne	av9			; yes
 	sub	ax,ax
 	mov	ds:[di].VOL_START.LW,ax
@@ -1044,7 +1044,7 @@ ENDPROC	add_vols
 ;	DS:DI -> VOL (with VOL_START already set; DS = CS)
 ;
 ; Outputs:
-;	Carry clear if added (DS:DI -> next VOL, hdc_vols updated); otherwise,
+;	Carry clear if added (DS:DI -> next VOL, hdd_vols updated); otherwise,
 ;	carry set (there's no room for more)
 ;
 ; Modifies:
@@ -1054,7 +1054,7 @@ ENDPROC	add_vols
 ;	add_vols
 ;
 DEFPROC	add_vol
-	cmp	ds:[hdc_vols],MAX_VOLS
+	cmp	ds:[hdd_vols],MAX_VOLS
 	cmc
 	jc	avl9
 	mov	ds:[di].VOL_DRIVE,dl
@@ -1065,7 +1065,7 @@ DEFPROC	add_vol
 	mul	dh
 	mov	ds:[di].VOL_CYLSECS,ax
 	add	di,size VOL
-	inc	ds:[hdc_vols]		; (carry is clear)
+	inc	ds:[hdd_vols]		; (carry is clear)
 avl9:	ret
 ENDPROC	add_vol
 
@@ -1073,7 +1073,7 @@ CODE	ends
 
 DATA	segment para public 'DATA'
 
-ddhdc_end	db	16 dup(0)
+ddhdd_end	db	16 dup(0)
 
 DATA	ends
 

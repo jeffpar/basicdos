@@ -41,7 +41,7 @@ CODE    SEGMENT
 ;   1) RETRY reissues the request (so the handler is called again), FAIL then
 ;      returns error 21 (ERR_NOTREADY), and the handler saw AH = 18h (a read
 ;      of the reserved area, with RETRY and FAIL allowed), AL = 1 (drive B),
-;      DI = 2 (not ready), BP:SI -> the FDC$ device header, and a stack other
+;      DI = 2 (not ready), BP:SI -> the FDD$ device header, and a stack other
 ;      than our own;
 ;
 ;   2) IGNORE is converted to FAIL when it isn't allowed (eg, while building
@@ -79,7 +79,7 @@ CODE    SEGMENT
 ; the disk, so the volume's contents are preserved.
 ;
 ; A program running at ring 3 (see RING= in CONFIG.SYS) can't hook INT 13h,
-; since FDC$ issues INT 13h at ring 0, so it skips the tests that need the
+; since FDD$ issues INT 13h at ring 0, so it skips the tests that need the
 ; hook.
 ;
 ; "HARDERR passed" is printed before the ABORT test, so a BAT file (or script)
@@ -156,7 +156,7 @@ m1:	mov	dx,offset starting
 	les	di,[regDDH]		; ES:DI -> DDH, hopefully
 	cmp	word ptr es:[di].DDH_NAME,'DF'
 	jne	m8
-	cmp	word ptr es:[di].DDH_NAME+2,'$C'
+	cmp	word ptr es:[di].DDH_NAME+2,'$D'
 	jne	m8
 	push	ds
 	pop	es
@@ -753,7 +753,7 @@ ENDPROC	check_metadata
 ; Align the destination on a physical 512-byte boundary inside the second
 ; heap buffer, so that this read cannot cross a DMA boundary.  In protected
 ; mode, ES must be a selector and our memory is beyond the diskette BIOS's
-; reach (see pm_rw in fdcdev.asm), so we skip the read.
+; reach (see pm_rw in fdddev.asm), so we skip the read.
 ;
 ; Inputs:
 ;	None (faultcx and faultdx hold the failed request's CX and DX)

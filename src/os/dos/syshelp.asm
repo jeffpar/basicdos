@@ -49,8 +49,8 @@ DOS	segment word public 'CODE'
 ;
 ; set_bpbtime
 ;
-; Set the timestamp of a BPB to the current BIOS tick count (as the FDC and
-; HDC drivers do whenever they access the media).
+; Set the timestamp of a BPB to the current BIOS tick count (as the FDD and
+; HDD drivers do whenever they access the media).
 ;
 ; Inputs:
 ;	DS:DI -> BPB

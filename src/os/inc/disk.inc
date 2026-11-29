@@ -46,7 +46,7 @@ BPB_LARGESECS	dd	?		; 1Dh: if DISKSECS is 0 (see DOS 3.31)
 ; Our on-disk additions to the BPB, which make it easier for the boot code
 ; to do its job, among other things.
 ;
-; Note that external legacy BPBs won't have these, so the FDC must calculate
+; Note that external legacy BPBs won't have these, so the FDD must calculate
 ; and add them as part of the BUILDBPB process.
 ;
 BPB_DRIVE	db	?		; 21h: drive # (filled in by boot code)

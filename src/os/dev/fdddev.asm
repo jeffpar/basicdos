@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver supports diskette drives, by way of the ROM BIOS (INT 13h).  Its
-; read and write code (and its sector buffer) are shared with the HDC driver,
-; which calls fdc_rw and fdc_rdbuf (see FDCX in dev.inc), since INT 13h
+; read and write code (and its sector buffer) are shared with the HDD driver,
+; which calls fdd_rw and fdd_rdbuf (see FDDX in dev.inc), since INT 13h
 ; works the same way for both: the code uses the geometry in the BPB, along
 ; with BPB_HIDDENSECS as a hard disk volume's first sector (diskettes have
 ; no hidden sectors), and the caller provides the BIOS drive # (rw_drive).
@@ -18,7 +18,7 @@
 ;
 ; Two IOCTLs support formatting: IOCTL_SETPARMS gives a volume a BPB (so that
 ; an unformatted diskette can be written), and IOCTL_FORMAT formats and
-; verifies a track (see ddfdc_ioctl).
+; verifies a track (see ddfdd_ioctl).
 ;
 	BIOSAPI equ 1
 	DISKIOCTL equ 1
@@ -33,17 +33,17 @@ DEV	group	CODE,DATA
 
 CODE	segment para public 'CODE'
 
-	public	FDC
-FDC 	DDH	<offset DEV:ddfdc_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdc_init,-1,2020202024434446h>
-	dw	offset DEV:fdc_rw, offset DEV:fdc_rdbuf	; FDCX (see dev.inc)
-	dw	offset DEV:fdc_mbr
+	public	FDD
+FDD 	DDH	<offset DEV:ddfdd_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdd_init,-1,2020202024444446h>
+	dw	offset DEV:fdd_rw, offset DEV:fdd_rdbuf	; FDDX (see dev.inc)
+	dw	offset DEV:fdd_mbr
 
 	DEFLBL	CMDTBL,word
-	dw	ddfdc_none,  ddfdc_mediachk, ddfdc_buildbpb, ddfdc_ioctl
-	dw	ddfdc_read,  ddfdc_none,     ddfdc_none,     ddfdc_none
-	dw	ddfdc_write, ddfdc_none,     ddfdc_none,     ddfdc_none
-	dw	ddfdc_none,  ddfdc_none,     ddfdc_none,     ddfdc_none
-	dw	ddfdc_none,  ddfdc_none,     ddfdc_none,     ddfdc_none
+	dw	ddfdd_none,  ddfdd_mediachk, ddfdd_buildbpb, ddfdd_ioctl
+	dw	ddfdd_read,  ddfdd_none,     ddfdd_none,     ddfdd_none
+	dw	ddfdd_write, ddfdd_none,     ddfdd_none,     ddfdd_none
+	dw	ddfdd_none,  ddfdd_none,     ddfdd_none,     ddfdd_none
+	dw	ddfdd_none,  ddfdd_none,     ddfdd_none,     ddfdd_none
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 
 	DEFBYTE	rw_drive,0		; BIOS drive # for readwrite_sectors
@@ -51,13 +51,13 @@ FDC 	DDH	<offset DEV:ddfdc_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdc_init,-
 	DEFBYTE	rw_pm,0			; # sectors in ddbuf if pm_rw is used
 	DEFBYTE	ddbuf_drv,-1
 	DEFWORD	ddbuf_lba,-1
-	DEFPTR	ddbuf_ptr,<offset pm_rw>; (see ddfdc_init)
+	DEFPTR	ddbuf_ptr,<offset pm_rw>; (see ddfdd_init)
 
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_req
+; ddfdd_req
 ;
 ; Driver request: records the request's unit (BIOS drive #), and calls its
 ; CMDTBL handler.
@@ -72,10 +72,10 @@ FDC 	DDH	<offset DEV:ddfdc_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdc_init,-
 ;	Any
 ;
 ; Called by:
-;	ddfdc_init (sets DDH_REQUEST)
+;	ddfdd_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_req,far
+DEFPROC	ddfdd_req,far
 	mov	di,bx		; ES:DI -> DDP
 	mov	bl,es:[di].DDP_CMD
 	cmp	bl,CMDTBL_SIZE
@@ -89,11 +89,11 @@ ddq1:	mov	ds,cs:[0].DDH_DATA
 	add	bx,bx
 	call	CMDTBL[bx]
 	ret
-ENDPROC	ddfdc_req
+ENDPROC	ddfdd_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_mediachk
+; ddfdd_mediachk
 ;
 ; Reports whether the media may have changed: unchanged within 2 seconds of the
 ; last check, unknown otherwise (or changed, if the BPB hasn't been built).
@@ -111,7 +111,7 @@ ENDPROC	ddfdc_req
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_mediachk
+DEFPROC	ddfdd_mediachk
 	lds	si,es:[di].DDPRW_BPB
 	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	ah,TIME_GETTICKS
@@ -139,11 +139,11 @@ mc2:	pop	[si].BPB_TIMESTAMP._OFF
 	mov	es:[di].DDP_CONTEXT,ax
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
-ENDPROC	ddfdc_mediachk
+ENDPROC	ddfdd_mediachk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_buildbpb
+; ddfdd_buildbpb
 ;
 ; Builds the BPB of the diskette in a drive from its boot sector.
 ;
@@ -160,7 +160,7 @@ ENDPROC	ddfdc_mediachk
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_buildbpb
+DEFPROC	ddfdd_buildbpb
 	push	di
 	push	es
 	lds	si,es:[di].DDPRW_BPB
@@ -205,7 +205,7 @@ bb8:	pop	es
 	mov	ah,DDSTAT_ERROR SHR 8
 	mov	es:[di].DDP_STATUS,ax
 bb9:	ret
-ENDPROC	ddfdc_buildbpb
+ENDPROC	ddfdd_buildbpb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -230,7 +230,7 @@ ENDPROC	ddfdc_buildbpb
 ;	AX, BX, CX, DX, SI
 ;
 ; Called by:
-;	ddfdc_buildbpb, ddfdc_ioctl
+;	ddfdd_buildbpb, ddfdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	init_bpb
@@ -321,7 +321,7 @@ ENDPROC	init_bpb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_write
+; ddfdd_write
 ;
 ; Writes a request's bytes, a sector at a time through ddbuf at either end, and
 ; the whole sectors between directly.
@@ -336,16 +336,16 @@ ENDPROC	init_bpb
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
 ; Notes:
-;	This is essentially the inverse of ddfdc_read: a partial first
+;	This is essentially the inverse of ddfdd_read: a partial first
 ;	sector and/or a partial last sector are read into ddbuf, merged with
 ;	the caller's data, and then written back, while all whole sectors are
 ;	written directly from the caller's buffer.
 ;
 ; Called by:
-;	CMDTBL, ddfdc_read (via dcw8), fdc_rw
+;	CMDTBL, ddfdd_read (via dcw8), fdd_rw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_write
+DEFPROC	ddfdd_write
 	push	es
 	mov	cx,es:[di].DDPRW_LENGTH
 	test	cx,cx		; is length zero (ie, nothing to do)?
@@ -360,7 +360,7 @@ dcw1:	lds	si,es:[di].DDPRW_BPB
 	test	ax,ax
 	jz	dcw4
 ;
-; As in ddfdc_read, reduce offset and advance LBA until offset is within
+; As in ddfdd_read, reduce offset and advance LBA until offset is within
 ; the first sector to write; if this reduces offset to zero, then once again,
 ; there's no need for a partial first sector write.
 ;
@@ -493,11 +493,11 @@ dcw8:	pop	es
 	mov	ah,DDSTAT_ERROR SHR 8
 	mov	es:[di].DDP_STATUS,ax
 dcw9:	ret
-ENDPROC	ddfdc_write
+ENDPROC	ddfdd_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_read
+; ddfdd_read
 ;
 ; DOS reads partial sectors through its own buffers (see file_request), so a
 ; read request is always for whole sectors, with an offset of zero; on an
@@ -513,10 +513,10 @@ ENDPROC	ddfdc_write
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
 ; Called by:
-;	CMDTBL, fdc_rw
+;	CMDTBL, fdd_rw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_read
+DEFPROC	ddfdd_read
 	push	es
 	ASSERT	Z,<cmp es:[di].DDPRW_OFFSET,0>
 	lds	si,es:[di].DDPRW_BPB
@@ -532,11 +532,11 @@ DEFPROC	ddfdc_read
 	jc	dcw8
 	mov	es:[di].DDPRW_LENGTH,0
 	jmp	short dcw8
-ENDPROC	ddfdc_read
+ENDPROC	ddfdd_read
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_none
+; ddfdd_none
 ;
 ; Handler for unimplemented functions.
 ;
@@ -550,17 +550,17 @@ ENDPROC	ddfdc_read
 ;	None
 ;
 ; Called by:
-;	CMDTBL, ddfdc_ioctl
+;	CMDTBL, ddfdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_none
+DEFPROC	ddfdd_none
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKCMD
 	ret
-ENDPROC	ddfdc_none
+ENDPROC	ddfdd_none
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_ioctl
+; ddfdd_ioctl
 ;
 ; IOCTL_SETPARMS copies a BPB (eg, the one that FORMAT puts in a new boot
 ; sector) from DDPRW_ADDR to the volume's BPB (see init_bpb), so that the
@@ -585,7 +585,7 @@ ENDPROC	ddfdc_none
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdc_ioctl
+DEFPROC	ddfdd_ioctl
 	mov	es:[di].DDP_CONTEXT,0
 	mov	al,es:[di].DDP_CODE
 	cmp	al,IOCTL_SETPARMS
@@ -594,7 +594,7 @@ DEFPROC	ddfdc_ioctl
 	je	dio2
 	cmp	al,IOCTL_GETPART
 	je	dio3
-	jmp	ddfdc_none
+	jmp	ddfdd_none
 dio1:	mov	ax,DDERR_BADREQ
 	cmp	es:[di].DDPRW_LENGTH,BPB_DRIVE	; enough data for a BPB?
 	jb	dio8				; no
@@ -631,7 +631,7 @@ dio8:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	mov	ah,DDSTAT_ERROR SHR 8
 	mov	es:[di].DDP_STATUS,ax
 dio9:	ret
-ENDPROC	ddfdc_ioctl
+ENDPROC	ddfdd_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -656,7 +656,7 @@ ENDPROC	ddfdc_ioctl
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	ddfdc_ioctl
+;	ddfdd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	format_track
@@ -797,7 +797,7 @@ ENDPROC	set_dpt
 ;	AX, BX, DX, BP
 ;
 ; Called by:
-;	ddfdc_write, fdc_rdbuf
+;	ddfdd_write, fdd_rdbuf
 ;
 DEFPROC	read_buffer
 	ASSUME	DS:NOTHING
@@ -836,7 +836,7 @@ ENDPROC	read_buffer
 ;	AX, BX, BP
 ;
 ; Called by:
-;	ddfdc_write
+;	ddfdd_write
 ;
 DEFPROC	write_buffer
 	push	es
@@ -878,7 +878,7 @@ ENDPROC	write_buffer
 ; never cross a boundary it cares about (see rw_pio).  In protected mode,
 ; pm_dma supplies the buffer's address, and a buffer that the diskette BIOS
 ; can't reach (see pm_rw) goes through our own buffer, which holds a track
-; (see ddfdc_init), since a BIOS call per sector could cost a disk revolution
+; (see ddfdd_init), since a BIOS call per sector could cost a disk revolution
 ; per sector.
 ;
 ; Inputs:
@@ -902,7 +902,7 @@ ENDPROC	write_buffer
 ; at most FF00h bytes at offset 100h).
 ;
 ; Called by:
-;	ddfdc_buildbpb, ddfdc_read, ddfdc_write, read_buffer, write_buffer
+;	ddfdd_buildbpb, ddfdd_read, ddfdd_write, read_buffer, write_buffer
 ;
 DEFPROC	readwrite_sectors
 	ASSUME	DS:NOTHING
@@ -1067,7 +1067,7 @@ ENDPROC	readwrite_sectors
 ;	AX
 ;
 ; Called by:
-;	fdc_mbr, format_track, pm_rw (via int_rw), readwrite_sectors
+;	fdd_mbr, format_track, pm_rw (via int_rw), readwrite_sectors
 ;
 DEFPROC	bios_rw
 	cmp	cs:[rw_pm],0		; protected mode?
@@ -1088,9 +1088,9 @@ ENDPROC	bios_rw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fdc_rw (far entry for the HDC driver)
+; fdd_rw (far entry for the HDD driver)
 ;
-; Performs a read or write request for another block driver (ie, the HDC),
+; Performs a read or write request for another block driver (ie, the HDD),
 ; whose BPB describes the volume's geometry.
 ;
 ; Inputs:
@@ -1104,26 +1104,26 @@ ENDPROC	bios_rw
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
 ; Called by:
-;	FDC
+;	FDD
 ;
-DEFPROC	fdc_rw,far
+DEFPROC	fdd_rw,far
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	[rw_drive],al
 	cmp	es:[di].DDP_CMD,DDC_READ
 	jne	fw1
-	call	ddfdc_read
+	call	ddfdd_read
 	ret
-fw1:	call	ddfdc_write
+fw1:	call	ddfdd_write
 	ret
-ENDPROC	fdc_rw
+ENDPROC	fdd_rw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fdc_mbr (far entry for the HDC driver)
+; fdd_mbr (far entry for the HDD driver)
 ;
 ; Reads or writes a hard disk's MBR (cylinder 0, head 0, sector 1) using our
-; buffer, or with no command, simply returns the buffer (eg, for the HDC
+; buffer, or with no command, simply returns the buffer (eg, for the HDD
 ; driver to build an MBR in before writing it).
 ;
 ; Inputs:
@@ -1138,9 +1138,9 @@ ENDPROC	fdc_rw
 ;	AX, BX, CX, DX, BP, ES
 ;
 ; Called by:
-;	FDC
+;	FDD
 ;
-DEFPROC	fdc_mbr,far
+DEFPROC	fdd_mbr,far
 	ASSUME	DS:NOTHING
 	les	bp,cs:[ddbuf_ptr]	; ES:BP -> ddbuf
 	mov	es:[ddbuf_lba],-1	; which won't hold a volume sector
@@ -1158,11 +1158,11 @@ fm8:	mov	al,ah
 	mov	ah,0			; AX = driver error code
 	stc
 	ret
-ENDPROC	fdc_mbr
+ENDPROC	fdd_mbr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fdc_rdbuf (far entry for the HDC driver)
+; fdd_rdbuf (far entry for the HDD driver)
 ;
 ; Reads a sector into our buffer for another block driver (eg, to read the
 ; boot sector of a volume while building its BPB).
@@ -1180,15 +1180,15 @@ ENDPROC	fdc_mbr
 ;	AX, BX, BP, ES
 ;
 ; Called by:
-;	FDC
+;	FDD
 ;
-DEFPROC	fdc_rdbuf,far
+DEFPROC	fdd_rdbuf,far
 	ASSUME	DS:NOTHING
 	les	bp,cs:[ddbuf_ptr]	; ES:BP -> ddbuf (read_buffer keeps it)
 	mov	es:[rw_drive],al
 	call	read_buffer
 	ret
-ENDPROC	fdc_rdbuf
+ENDPROC	fdd_rdbuf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1203,7 +1203,7 @@ ENDPROC	fdc_rdbuf
 ;    makes ES an invalid selector unless BX is less than 16, so ES:BX becomes
 ;    a selector of the buffer's own (CPU_MAP) and zero.
 ;
-; In real mode, this code is part of ddbuf (see ddfdc_init).
+; In real mode, this code is part of ddbuf (see ddfdd_init).
 ;
 ; Inputs:
 ;	Same as INT_FDC
@@ -1349,7 +1349,7 @@ ENDPROC	pm_addr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_init
+; ddfdd_init
 ;
 ; Driver initialization.
 ;
@@ -1363,9 +1363,9 @@ ENDPROC	pm_addr
 ;	Any
 ;
 ; Called by:
-;	FDC
+;	FDD
 ;
-DEFPROC	ddfdc_init,far
+DEFPROC	ddfdd_init,far
 ;
 ; PC AT-class machines (model byte FCh at F000:FFFEh) have a fixed disk
 ; BIOS that uses programmed I/O, so hard disk transfers aren't subject to
@@ -1401,7 +1401,7 @@ ddin0:	push	ax
 	mov	si,1			; SI = # sectors in ddbuf
 	test	ah,CPUF_PM		; protected mode?
 	jz	ddin4			; no
-	mov	[ddbuf_ptr]._OFF,offset ddfdc_init
+	mov	[ddbuf_ptr]._OFF,offset ddfdd_init
 	push	bx
 	push	es
 	mov	dx,1			; DL = BIOS drive #
@@ -1418,9 +1418,9 @@ ddin2:	dec	dx
 	jns	ddin1
 	pop	es
 	pop	bx
-	cmp	si,FDC_BUFSECS		; more than devinit makes room for?
+	cmp	si,FDD_BUFSECS		; more than devinit makes room for?
 	jbe	ddin3			; no
-	mov	si,FDC_BUFSECS
+	mov	si,FDD_BUFSECS
 ddin3:	mov	ax,si
 	mov	[rw_pm],al		; keep pm_rw (etc)
 ddin4:	pop	ax
@@ -1429,7 +1429,7 @@ ddin4:	pop	ax
 	shl	cx,1			; CX = length of ddbuf
 	add	cx,[ddbuf_ptr]._OFF
 	mov	es:[bx].DDPI_END._OFF,cx
-	mov	ds:[0].DDH_REQUEST,offset DEV:ddfdc_req
+	mov	ds:[0].DDH_REQUEST,offset DEV:ddfdd_req
 	mov	[ddbuf_ptr]._SEG,ds	; (our data segment)
 ;
 ; Determine how many floppy disk drives are in the system.
@@ -1444,13 +1444,13 @@ ddin4:	pop	ax
 	xchg	cx,ax
 ddin9:	mov	es:[bx].DDPI_UNITS,cl
 	ret
-ENDPROC	ddfdc_init
+ENDPROC	ddfdd_init
 
 CODE	ends
 
 DATA	segment para public 'DATA'
 
-ddfdc_end	db	16 dup(0)
+ddfdd_end	db	16 dup(0)
 
 DATA	ends
 

@@ -342,20 +342,21 @@ si5b	label	near
 ;
 ; The next resident table (bpb_table) contains all the system BPBs.
 ;
-; Diskette drives come first, followed by any hard disk volumes (in which
-; case, like PC DOS, drives A: and B: are always reserved for diskettes).
+; Diskette drives come first, followed by any hard disk volumes and CD-ROM
+; drives (in which case, like PC DOS, drives A: and B: are always reserved
+; for diskettes).
 ;
 	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS
-	mov	al,[FDC_UNITS]		; AL = # diskette drives
-	mov	ah,[HDC_UNITS]		; AH = # hard disk volumes
-	test	ah,ah
+	mov	al,[FDD_UNITS]		; AL = # diskette drives
+	mov	ah,[HDD_UNITS]		; AH = # hard disk volumes
+	add	ah,[CDD_UNITS]		; plus # CD-ROM drives
 	jz	si5c
 	cmp	al,2
 	jae	si5c
 	mov	al,2
-si5c:	mov	[FDC_UNITS],al		; (updated to include reserved drives)
+si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	add	al,ah
 	mov	ah,0			; AX = # drives
 	mov	dx,size BPBEX
@@ -371,7 +372,7 @@ si5c:	mov	[FDC_UNITS],al		; (updated to include reserved drives)
 	mov	es,cs:[dos_seg]
 	ASSUME	ES:DOS
 	mov	es:[bpb_total],al	; record # BPBs
-	mov	ah,[FDC_UNITS]		; AH = # diskette drives
+	mov	ah,[FDD_UNITS]		; AH = # diskette drives
 	push	ax			; save # BPBs on stack
 ;
 ; Initialize the buffer chain while DS still points to the BIOS segment, with
@@ -397,18 +398,20 @@ si5c:	mov	[FDC_UNITS],al		; (updated to include reserved drives)
 	mov	[DIR_BUFHDR].BUF_NEXT,ax
 	mov	[DIR_BUFHDR].BUF_SIZE,512
 
-	mov	bp,[HDC_SEG]		; BP = HDC driver segment
-	push	[FDC_DEVICE]._SEG	; save FDC pointer on stack
-	push	[FDC_DEVICE]._OFF
+	mov	bp,[HDD_SEG]		; BP = HDD driver segment
+	push	word ptr [HDD_UNITS]	; save # hard disk volumes on stack
+	push	[CDD_SEG]		; and the CDD driver segment
+	push	[FDD_DEVICE]._SEG	; and the FDD pointer
+	push	[FDD_DEVICE]._OFF
 	mov	al,[si].BPB_DRIVE	; use the BPB's own BPB_DRIVE #
 	test	al,al			; to determine the system BPB to update
 	jns	si5d
 ;
 ; We booted from a hard disk (eg, 80h), whose first volume follows the
-; diskette drives; the HDC driver will build its BPB, so we don't copy the
+; diskette drives; the HDD driver will build its BPB, so we don't copy the
 ; boot BPB, but FAT_BUF's data (from the boot code) is for that volume.
 ;
-	mov	al,[FDC_UNITS]		; AL = drive # of 1st hard disk volume
+	mov	al,[FDD_UNITS]		; AL = drive # of 1st hard disk volume
 	mov	es:[def_drive],al
 	mov	[FAT_BUFHDR].BUF_DRIVE,al
 	mov	bx,es:[scb_active]
@@ -434,7 +437,7 @@ si5d:	mov	ah,size BPBEX
 ; Calculate BPBEX values like BPB_CLUSLOG2 and BPB_CLUSBYTES for the "boot"
 ; BPB, and then initialize other BPBEX values (eg, BPB_DEVICE) for all BPBs.
 ;
-; TODO: It would be nicer to leverage the FDC's buildbpb function to do some
+; TODO: It would be nicer to leverage the FDD's buildbpb function to do some
 ; of this work, but that would have to be preceded by a call to the mediachk
 ; function to avoid hitting the disk(s) unnecessarily, and all of that would
 ; require access to the dev_request interface, which is awkward at the moment.
@@ -468,9 +471,13 @@ si6a:	jnz	sie0			; hmm, CLUSSECS wasn't a power-of-two
 si6b:	push	es
 	pop	ds
 	ASSUME	DS:DOS
-	pop	ax			; restore FDC pointer in DX:AX
+	pop	ax			; restore FDD pointer in DX:AX
 	pop	dx
+	pop	si			; restore CDD driver segment in SI
+	pop	bx			; restore # hard disk volumes in BL
 	pop	cx			; restore # BPBs in CL
+	mov	bh,bl
+	add	bh,ch			; BH = drive # of 1st CD-ROM drive
 	mov	bl,ch			; BL = # diskette drives
 	mov	ch,0			; CH = drive #
 
@@ -481,8 +488,11 @@ si6c:	DBGINIT	STRUCT,[di],BPB
 	cmp	ch,bl			; diskette drive?
 	jb	si6e			; yes
 	mov	[di].BPB_FIXED,1
-	sub	ax,ax			; no, so the device is the HDC driver
-	mov	dx,bp			; DX:AX -> HDC driver
+	sub	ax,ax			; no, so the device is the HDD driver
+	mov	dx,bp			; DX:AX -> HDD driver
+	cmp	ch,bh			; CD-ROM drive?
+	jb	si6e			; no
+	mov	dx,si			; DX:AX -> CDD driver
 si6e:	mov	[di].BPB_DEVICE._OFF,ax
 	mov	[di].BPB_DEVICE._SEG,dx
 	cmp	[di].BPB_SECBYTES,0	; is this BPB initialized?

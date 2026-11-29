@@ -22,7 +22,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<dev_request,scb_release>
 	EXTNEAR	<chk_devname,chk_filename>
 	EXTNEAR	<get_bpb,get_psp,find_cln,new_bpb>
-	EXTNEAR	<clns_request,advance_cln,file_request>
+	EXTNEAR	<clns_request,advance_cln,file_request,dev_xfer>
 	EXTNEAR	<flush_buffers>
 	EXTNEAR	<sfb_create,sfb_commit,write_file>
 	EXTNEAR	<msc_sigctrlc,msc_readctrlc,con_read>
@@ -322,10 +322,13 @@ DEFPROC	hdl_time,DOS
 	mov	ax,[bx].SFB_DATE
 	mov	[bp].REG_DX,ax		; (carry is clear)
 	ret
-ht2:	cmp	[bx].SFB_DRIVE,0	; is it a device?
+ht2:	mov	al,[bx].SFB_DRIVE
+	test	al,al			; is it a device?
 	jl	ht9			; yes (carry clear)
 	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jnz	ht9			; it's a volume (carry clear)
+	call	chk_fsd			; does the volume have a FAT?
+	jc	ht8			; no, so its DIRENTs can't be changed
 	mov	[bx].SFB_TIME,cx
 	mov	[bx].SFB_DATE,dx
 	or	[bx].SFB_FLAGS,SFBF_DIRTY OR SFBF_DTSET
@@ -612,6 +615,8 @@ so5b:	pop	es
 so6:	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
 	DBGINIT	STRUCT,[bx],SFB
+	mov	cx,[bx].SFB_DEVICE._OFF	; SI:CX = DIR_PAD dword (see so8c)
+	mov	si,[bx].SFB_DEVICE._SEG
 	mov	[bx].SFB_DEVICE._OFF,di
 	mov	[bx].SFB_DEVICE._SEG,es
 	mov	[bx].SFB_CONTEXT,dx	; set DRIVE (AL) and MODE (AH) next
@@ -629,7 +634,7 @@ so6:	mov	ds,cs:[dos_data]
 	mov	ax,[bx].SFB_DIRNUM
 	inc	ax			; is it a volume (see chk_volume)?
 	jz	so8b			; yes
-	jmp	short so9		; no, return new SFB (carry clear)
+	jmp	short so8c		; no, it's a file
 
 so8:	test	al,al			; did we issue DDC_OPEN?
 	jge	so8a			; no
@@ -649,6 +654,18 @@ so8b:	mov	[bx].SFB_ATTR,DIRATTR_VOLUME
 	add	ax,[bpb_table]._OFF
 	xchg	di,ax			; DI -> BPB (chk_volume checked it)
 	call	vol_size
+	clc				; return new SFB
+	jmp	short so9
+;
+; A file on a volume without a FAT has its position on the volume in the 1st
+; dword of its DIRENT's DIR_PAD (see DDC_FINDENT), which we keep in the hint
+; fields that only FAT volumes use (see sfb_read).
+;
+so8c:	mov	al,[bx].SFB_DRIVE
+	call	chk_fsd			; does the volume have a FAT?
+	jnc	so9			; yes, return new SFB (carry clear)
+	mov	[bx+SFB_HINTCLN],cx
+	mov	[bx+SFB_HINTIDX],si
 	clc				; return new SFB
 
 so9:	pop	es
@@ -708,10 +725,15 @@ cv1:	mov	dl,[si]
 	inc	[err_active]		; treat hard errors as FAIL
 	call	get_bpb			; DI -> BPB
 	dec	[err_active]
-	jnc	cv2
+	jnc	cv1a
 	cmp	ax,ERR_BADDRIVE		; is there a drive?
 	stc
 	je	cv9			; no
+	jmp	short cv2
+cv1a:	cmp	[di].BPB_FATS,0		; does the volume have a FAT?
+	mov	ax,ERR_ACCDENIED
+	stc
+	je	cv9			; no, so it can't be opened
 cv2:	mov	al,dl			; AL = drive #
 	mov	cx,-1
 	call	sfb_chkopen		; can the volume be opened in this mode?
@@ -730,14 +752,15 @@ ENDPROC	chk_volume
 ; chk_volopen
 ;
 ; The same as sfb_chkopen, except that it checks only whether the volume is
-; open (eg, before a directory is modified).
+; open (eg, before a directory is modified), and that a volume without a FAT
+; (which can't be modified; see chk_fsd) fails.
 ;
 ; Inputs:
 ;	AL = drive #
 ;
 ; Outputs:
 ;	On success, carry clear
-;	On failure, AX = ERR_SHARE, carry set
+;	On failure, AX = ERR_SHARE (or ERR_ACCDENIED), carry set
 ;
 ; Modifies:
 ;	AX
@@ -747,6 +770,8 @@ ENDPROC	chk_volume
 ;
 DEFPROC	chk_volopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	call	chk_fsd			; does the volume have a FAT?
+	jc	cvo9			; no, so it can't be modified
 	push	bx
 	push	cx
 	mov	bl,MODE_ACC_RW
@@ -754,8 +779,46 @@ DEFPROC	chk_volopen,DOS
 	call	sfb_chkopen
 	pop	cx
 	pop	bx
-	ret
+cvo9:	ret
 ENDPROC	chk_volopen
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_fsd
+;
+; Checks whether a drive's volume has a FAT; a volume without one (eg, a
+; CD-ROM, whose driver supplies its DIRENTs; see DDC_FINDENT) can't be
+; modified.  The drive's BPB must be current (eg, from get_bpb).
+;
+; Inputs:
+;	AL = drive #
+;
+; Outputs:
+;	If the volume has a FAT, carry clear (AX preserved)
+;	Otherwise, carry set, AX = ERR_ACCDENIED
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	chk_volopen, hdl_time, sfb_open
+;
+DEFPROC	chk_fsd,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	ax
+	push	bx
+	mov	ah,size BPBEX
+	mul	ah
+	xchg	bx,ax
+	add	bx,[bpb_table]._OFF	; BX -> BPB
+	cmp	cs:[bx].BPB_FATS,0	; does the volume have a FAT?
+	pop	bx
+	pop	ax
+	jne	cfs9			; yes (and carry is clear)
+	mov	ax,ERR_ACCDENIED
+	stc
+cfs9:	ret
+ENDPROC	chk_fsd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -917,6 +980,26 @@ sr0a:	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	call	vol_io
 	jmp	sr6
 sr0b:	call	lim_count		; limit CX to the current file size
+;
+; The driver of a volume without a FAT reads the file at the file's position
+; on the volume (see sfb_open) plus CURPOS, a 32-bit byte position that the
+; driver gets in place of an LBA and offset (see DDC_FINDENT).
+;
+	cmp	[di].BPB_FATS,0		; does the volume have a FAT?
+	jne	sr1			; yes
+	mov	dx,[bx].SFB_CURPOS.LW
+	mov	ax,[bx].SFB_CURPOS.HW
+	add	dx,[bx+SFB_HINTCLN]
+	adc	ax,[bx+SFB_HINTIDX]
+	push	bx
+	xchg	bx,ax			; BX:DX = position
+	mov	ah,DDC_READ
+	call	dev_xfer		; AX = bytes read
+	pop	bx
+	jc	sr6
+	add	[bx].SFB_CURPOS.LW,ax
+	adc	[bx].SFB_CURPOS.HW,0
+	jmp	short sr6		; (carry is clear)
 ;
 ; Next, convert CURPOS into cluster # and cluster offset.  That's simplified
 ; if there's a valid CURCLN (which must be in sync with CURPOS if present);

@@ -9,6 +9,7 @@
 ;
 	include	macros.inc
 	include	devapi.inc
+	include	disk.inc
 	include	dos.inc
 
 	EXTNEAR	<sysinit>
@@ -71,6 +72,7 @@ DOS	segment word public 'CODE'
 	DEFWORD	sfb_hook,<offset sfb_nohook>	; (see r3_sfbfree)
 
 	DEFBYTE	bpb_total,0		; total number of BPBs
+	DEFBYTE	fsd_dirent,0,DIRENT_SIZE ; for DDC_FINDENT (see find_dirent)
 ;
 ; The path that dsk_getcwd built last, so that it needn't be rebuilt until
 ; something changes: cwd_cln is the path's directory (1st cluster, or 0 if

@@ -12,7 +12,7 @@
 ; offset in the block), and then rewrites its middle and reads it all again,
 ; comparing the data each time.  The blocks come from the top of memory, which
 ; in protected mode is above 1Mb, where the diskette BIOS can't reach them (so
-; FDC$ goes through its own buffer, and the fixed disk BIOS, a selector of the
+; FDD$ goes through its own buffer, and the fixed disk BIOS, a selector of the
 ; buffer's own), and at ring 0, we make sure of that.
 ;
 ; It also makes small reads, which go through the disk buffers: before and

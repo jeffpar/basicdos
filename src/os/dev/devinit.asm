@@ -17,7 +17,7 @@
 	include	cpu.inc
 
 DV_BUFLEN	equ	1024		; scratch buffer size (see DDPI_BUFPTR)
-DV_ROOM		equ	FDC_BUFSECS * 512 ; how far we move up (see chk_cpu)
+DV_ROOM		equ	FDD_BUFSECS * 512 ; how far we move up (see chk_cpu)
 DV_SLACK	equ	32		; after DOS_FILE and CFG_FILE (see i9b)
 
 DEV	segment para public 'CODE'
@@ -90,10 +90,11 @@ DEFPROC	devinit,far
 	mov	word ptr ds:[DDINT_GETVEC],ax
 	mov	word ptr ds:[DDINT_SETVEC],ax
 	sub	ax,ax
-	mov	[FDC_DEVICE]._SEG,ax	; no FDC driver yet
+	mov	[FDD_DEVICE]._SEG,ax	; no FDD driver yet
 	mov	[CLOCK_DEVICE]._SEG,ax	; and no CLOCK$ driver yet
-	mov	[FDC_UNITS],al
-	mov	[HDC_UNITS],al		; and no HDC volumes yet
+	mov	[FDD_UNITS],al
+	mov	[HDD_UNITS],al		; and no HDD volumes yet
+	mov	[CDD_UNITS],al		; and no CD-ROM drives yet
 	mov	[HOT_KEY],al		; and no HOTKEY setting (see sysinit)
 	pop	ds
 	ASSUME	DS:NOTHING
@@ -272,24 +273,32 @@ i4:	pop	ax		; recover the driver's code selector
 	ASSUME	ES:BIOS
 	sub	cx,cx		; AX:CX -> driver header
 ;
-; If this is the FDC driver (ie, the first block device), then we need to
-; extract DDPI_UNITS from the request packet and update FDC_UNITS and
-; FDC_DEVICE in the BIOS segment.  Similarly, the HDC driver (ie, the next
-; block device) updates HDC_UNITS and HDC_SEG.
+; If this is the FDD driver (ie, the first block device), then we need to
+; extract DDPI_UNITS from the request packet and update FDD_UNITS and
+; FDD_DEVICE in the BIOS segment.  Similarly, the HDD driver (ie, the next
+; block device) updates HDD_UNITS and HDD_SEG, and the CDD driver (the last)
+; updates CDD_UNITS and CDD_SEG; if the HDD driver isn't needed, the CDD
+; driver takes its place.
 ;
 	test	[si].DDH_ATTR,DDATTR_CHAR
 	jnz	i7
 	push	ax
-	cmp	[FDC_DEVICE]._SEG,0	; FDC driver already found?
+	cmp	[FDD_DEVICE]._SEG,0	; FDD driver already found?
 	jne	i5			; yes
-	mov	[FDC_DEVICE]._OFF,cx
-	mov	[FDC_DEVICE]._SEG,ax
+	mov	[FDD_DEVICE]._OFF,cx
+	mov	[FDD_DEVICE]._SEG,ax
 	mov	al,[bp].DDPI_UNITS
-	mov	[FDC_UNITS],al
+	mov	[FDD_UNITS],al
 	jmp	short i6
-i5:	mov	[HDC_SEG],ax
+i5:	cmp	[HDD_UNITS],0		; HDD driver already found?
+	jne	i5a			; yes
+	mov	[HDD_SEG],ax
 	mov	al,[bp].DDPI_UNITS
-	mov	[HDC_UNITS],al
+	mov	[HDD_UNITS],al
+	jmp	short i6
+i5a:	mov	[CDD_SEG],ax
+	mov	al,[bp].DDPI_UNITS
+	mov	[CDD_UNITS],al
 i6:	pop	ax
 ;
 ; Link the driver into the chain.  I originally chained them in reverse:
@@ -423,8 +432,8 @@ ENDPROC	devinit
 ; boot code's read_file (see load_dos); otherwise, i9 loads it, once the
 ; drivers that unloaded or shrank have made room.
 ;
-; If protected mode is available, the FDC driver will grow by up to a track
-; (see ddfdc_init), moving the drivers after it up, so we move up first, and
+; If protected mode is available, the FDD driver will grow by up to a track
+; (see ddfdd_init), moving the drivers after it up, so we move up first, and
 ; include the room in the drivers' block (which i9 shrinks to fit).  If not,
 ; the 80386 CPU$ unloaded itself and the drivers after it moved down, so we
 ; move down to the end of the drivers (plus a paragraph for our MCB), rather

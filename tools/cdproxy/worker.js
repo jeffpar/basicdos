@@ -1,0 +1,81 @@
+/**
+ * @fileoverview CD-ROM image proxy (a Cloudflare Worker, which also runs under Node for testing)
+ * @copyright © 2026 Jeff Parsons
+ * @license MIT <https://basicdos.com/LICENSE.txt>
+ *
+ * PCjs reads a CD-ROM image (an ISO file) 32K at a time, with HTTP Range requests (see WebLib.getRange() and
+ * HDC.processPacket()), but some sites that host ISO files (eg, archive.org) support Range requests without CORS,
+ * so a browser page can't read their files directly.  This proxy forwards a page's Range request to an allowed host
+ * and returns the response with CORS headers; a machine's CD-ROM drive uses it with a path like:
+ *
+ *      https://<proxy>/?url=https://archive.org/download/ms-technet-tncd1-9612/TNCD1-9612.iso
+ *
+ * Only GET requests with a single Range of at most MAXLEN bytes are forwarded (plus CORS preflight requests), and
+ * only to HTTPS URLs on the hosts that HOSTS matches, so the proxy can't be used to download whole files or to
+ * reach other sites.  Responses are cacheable, since an ISO file's bytes don't change.
+ *
+ * To deploy it, create a Cloudflare Worker from this file (eg, "npx wrangler deploy tools/cdproxy/worker.js
+ * --name cdproxy --compatibility-date 2026-11-01").  To test it locally, run "node tools/cdproxy/worker.js
+ * --port=8732", which serves the same requests at http://127.0.0.1:8732/.
+ */
+
+const HOSTS = /^([a-z0-9-]+\.)*archive\.org$/i;
+const MAXLEN = 1024 * 1024;
+const CORS = {
+    'Access-Control-Allow-Origin': '*',
+    'Access-Control-Allow-Methods': 'GET, OPTIONS',
+    'Access-Control-Allow-Headers': 'Range',
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Range'
+};
+
+/**
+ * proxy(request)
+ *
+ * @param {Request} request
+ * @returns {Promise<Response>}
+ */
+async function proxy(request)
+{
+    let reply = (status, text) => new Response(text, {status, headers: CORS});
+    if (request.method == "OPTIONS") return new Response(null, {status: 204, headers: CORS});
+    if (request.method != "GET") return reply(405, "method not allowed");
+    let target;
+    try {
+        target = new URL(new URL(request.url).searchParams.get("url"));
+    } catch (err) {
+        return reply(400, "invalid url");
+    }
+    if (target.protocol != "https:" || !HOSTS.test(target.hostname)) return reply(403, "host not allowed");
+    let match = (request.headers.get("Range") || "").match(/^bytes=(\d+)-(\d+)$/);
+    if (!match || +match[2] < +match[1] || +match[2] - +match[1] >= MAXLEN) return reply(416, "invalid range");
+    let response = await fetch(target, {headers: {'Range': match[0]}, redirect: "follow"});
+    let headers = new Headers(CORS);
+    for (let name of ["Content-Type", "Content-Length", "Content-Range", "ETag", "Last-Modified"]) {
+        let value = response.headers.get(name);
+        if (value) headers.set(name, value);
+    }
+    headers.set("Cache-Control", "public, max-age=604800");
+    return new Response(response.body, {status: response.status, headers});
+}
+
+export default { fetch: proxy };
+
+/**
+ * Under Node (eg, "node tools/cdproxy/worker.js --port=8732"), serve the same requests locally.
+ */
+if (typeof process == "object" && process.argv[1] && import.meta.url.endsWith(process.argv[1].replace(/\\/g, '/'))) {
+    let http = await import("node:http");
+    let { Readable } = await import("node:stream");
+    let port = +((process.argv.find((arg) => arg.startsWith("--port=")) || "").slice(7) || 8732);
+    http.createServer(async (req, res) => {
+        try {
+            let request = new Request("http://127.0.0.1" + req.url, {method: req.method, headers: req.headers});
+            let response = await proxy(request);
+            res.writeHead(response.status, Object.fromEntries(response.headers));
+            if (response.body) Readable.fromWeb(response.body).pipe(res); else res.end();
+        } catch (err) {
+            res.writeHead(502, CORS);
+            res.end(err.message);
+        }
+    }).listen(port, "127.0.0.1", () => console.log("cdproxy listening on http://127.0.0.1:" + port + "/"));
+}

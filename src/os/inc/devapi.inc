@@ -92,17 +92,17 @@ IOCTL_GETFPU	equ	0E1h	; FPU$: store FPUTBL far ptr at DS:SI (see fpu.inc)
 ;
 
 ;
-; Disk IOCTLs (see fdcdev.asm), selected with DISKIOCTL, since only the FDC
+; Disk IOCTLs (see fdddev.asm), selected with DISKIOCTL, since only the FDD
 ; driver uses them (and the kernel's modules are short of symbol space).
 ;
 	IFDEF	DISKIOCTL
 IOCTL_DISK	equ	0F0h
 IOCTL_SETPARMS	equ	0F1h	; set volume's BPB from DS:SI (CX = length)
-IOCTL_FORMAT	equ	0F2h	; FDC: format/verify track (CX = cyl, DX = head)
-IOCTL_GETPART	equ	0F3h	; HDC: store PARTINFO at DS:SI (CX = length)
-IOCTL_SETPART	equ	0F4h	; HDC: write new MBR with table at DS:SI
+IOCTL_FORMAT	equ	0F2h	; FDD: format/verify track (CX = cyl, DX = head)
+IOCTL_GETPART	equ	0F3h	; HDD: store PARTINFO at DS:SI (CX = length)
+IOCTL_SETPART	equ	0F4h	; HDD: write new MBR with table at DS:SI
 ;
-; IOCTL_GETPART fills in a PARTINFO; the FDC driver, since diskettes have no
+; IOCTL_GETPART fills in a PARTINFO; the FDD driver, since diskettes have no
 ; partition table, stores only the drive's type (one byte: 1 = 360K, 2 =
 ; 1.2M, 3 = 720K, or 4 = 1.44M), or nothing if the BIOS can't tell.
 ;

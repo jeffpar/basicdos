@@ -9,7 +9,7 @@
   "machine": {
     "type": "pcx86",
     "name": "PCx86",
-    "version": "2.26",
+    "version": "2.30",
     "factory": "embedPCx86"
   },
   "components": [

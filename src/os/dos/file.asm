@@ -345,6 +345,10 @@ ENDPROC	clns_request
 ;	DS:DI -> BPB
 ;	TMP_ES:TMP_DX -> data buffer
 ;
+; dev_xfer is the same, except that the request goes straight to the driver
+; (as a READ from a volume without a FAT must, with BX:DX = position; see
+; sfb_read), and on success, AX = bytes transferred.
+;
 ; Outputs:
 ;	On success, carry clear
 ;	On failure, carry set, AX = error code
@@ -353,7 +357,7 @@ ENDPROC	clns_request
 ;	AX, DX, SI, DI, ES
 ;
 ; Called by:
-;	clns_request, vol_io
+;	clns_request, sfb_read (via dev_xfer), vol_io
 ;
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -379,6 +383,7 @@ DEFPROC	file_request,DOS
 	call	zap_buffers
 	pop	dx
 	pop	cx
+	DEFLBL	dev_xfer,near
 fq1:	mov	al,cs:[di].BPB_DRIVE
 	les	di,cs:[di].BPB_DEVICE
 	push	ds

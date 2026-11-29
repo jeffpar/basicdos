@@ -9,7 +9,7 @@
 # stops the machine.
 #
 # Before booting, this lists the linear addresses of some protected-mode entry points (CPU$ is the first driver, at
-# 0:0970h, and devinit follows the drivers, plus the room it makes for FDC$), for breakpoints in the PCjs debugger: eg, add --halt, type "bp %XXXX"
+# 0:0970h, and devinit follows the drivers, plus the room it makes for FDD$), for breakpoints in the PCjs debugger: eg, add --halt, type "bp %XXXX"
 # for each address you want, and then "g".  dv_init precedes each driver's initialization (trace into it with "t"),
 # and dv_jump precedes sysinit.  Any other arguments are passed to pc.js (eg, --halt, or a list of commands, such as
 # "VER;QUIT").  The boot floppy's folder, tools/pc/disks/pmboot, is recreated every time.

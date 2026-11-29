@@ -3629,7 +3629,7 @@ ENDPROC	irq_common
 ; handler is entered with interrupts disabled and an interrupt frame that
 ; returns to si_ret, which copies its result flags (CF, ZF, SF, and OF) to the
 ; caller's.  Callers handle any BIOS quirks with selectors (eg, INT 13h's
-; buffers; see pm_rw in the FDC driver).  An interrupt with no handler is
+; buffers; see pm_rw in the FDD driver).  An interrupt with no handler is
 ; fatal.
 ;
 ; The stack above the PUSHA frame holds the handler's address (BP+16), its
