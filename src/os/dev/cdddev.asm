@@ -7,16 +7,16 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This driver supports an ATAPI CD-ROM drive on the PC AT's secondary ATA
-; interface (ports 170h-177h), which becomes the drive after any hard disk
-; volumes.  Its volume has no FAT (BPB_FATS is zero), so the driver supplies
-; the volume's DIRENTs itself (see DDC_FINDENT in dev.inc), from the disc's
-; ISO 9660 or High Sierra file system, and the volume is read-only.
+; This driver supports a CD-ROM drive, which becomes the drive after any
+; hard disk volumes, using a CD-ROM controller driver (CDC$, which must be
+; loaded first) to read the disc (see CDCX in cdc.inc).  Its volume has no
+; FAT (BPB_FATS is zero), so the driver supplies the volume's DIRENTs itself
+; (see DDC_FINDENT in dev.inc), from the disc's ISO 9660 or High Sierra file
+; system, and the volume is read-only.
 ;
-; The driver has no sector buffer: it reads each 2K sector from the drive's
-; data port as a stream (see rd_start), keeping only the bytes it wants (eg,
-; a file's bytes go straight to the caller's buffer), and it polls the drive
-; (with the drive's interrupts disabled) instead of waiting for IRQ 15.
+; Neither driver has a sector buffer: CDC$ reads each 2K sector as a stream
+; of bytes (see rd_start), and we keep only the bytes we want (eg, a file's
+; bytes go straight to the caller's buffer).
 ;
 ; A directory (the "cluster" in a subdirectory's DIRENT) is its path table
 ; number minus 1, so the root is 0, as it is on a FAT volume.  And since the
@@ -24,12 +24,12 @@
 ; directory's records, a directory's Nth subdirectory is its 1st child in the
 ; path table plus N (see set_dir and get_ent).
 ;
-	BIOSAPI equ 1
 	include	macros.inc
 	include	bios.inc
 	include	disk.inc
 	include	dev.inc
 	include	devapi.inc
+	include	cdc.inc
 
 DEV	group	CODE,DATA
 
@@ -38,33 +38,7 @@ CODE	segment para public 'CODE'
 	public	CDD
 CDD 	DDH	<offset DEV:ddcdd_end+16,,DDATTR_BLOCK,offset ddcdd_init,-1,2020202024444443h>
 
-;
-; ATAPI ports (on the secondary interface), status bits, and commands.
-;
-CD_DATA		equ	170h		; data
-CD_ERROR	equ	171h		; error (in) or features (out)
-CD_COUNTLO	equ	174h		; byte count (low byte)
-CD_COUNTHI	equ	175h		; byte count (high byte)
-CD_SELECT	equ	176h		; drive select
-CD_STATUS	equ	177h		; status (in) or command (out)
-CD_CONTROL	equ	376h		; device control (out)
-
-CDS_ERR		equ	01h		; status: error (see CD_ERROR)
-CDS_DRQ		equ	08h		; status: data request
-CDS_BSY		equ	80h		; status: busy
-CDC_NIEN	equ	02h		; control: no interrupts
-
-CDCMD_PACKET	equ	0A0h		; send a packet command
-CDCMD_IDPACKET	equ	0A1h		; identify packet device
-CDP_SENSE	equ	03h		; packet command: request sense
-CDP_READ	equ	28h		; packet command: read (10)
-SENSE_ATTN	equ	06h		; sense key: unit attention (new disc)
-
-CD_SECBYTES	equ	2048		; bytes per sector
 CD_CLUSLOG2	equ	4		; log2 of sectors per "cluster"
-CD_TIMEOUT	equ	1092		; ticks that the drive has (a minute)
-CD_INITWAIT	equ	18		; ticks that it has at initialization
-SENSE_LEN	equ	18		; length of (fixed-format) sense data
 SIG_LEN		equ	6		; length of a descriptor's signature
 ;
 ; Volume descriptor fields (ISO 9660 offsets; High Sierra's are 8 more).
@@ -92,12 +66,15 @@ DRF_ASSOC	equ	04h		; flags: associated file
 ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 
 	DEFPTR	cd_ddp			; request packet (see ddcdd_req)
+	DEFPTR	cdc_start		; CDC driver's CDCX_START entry
+	DEFPTR	cdc_xfer		; CDC driver's CDCX_XFER entry
+	DEFPTR	cdc_end			; CDC driver's CDCX_END entry
+	DEFPTR	cdc_status		; CDC driver's CDCX_STATUS entry
 	DEFLONG	cd_lba,0		; LBA of the sector being read
 	DEFLONG	dc_lba,0		; current directory's 1st LBA
 	DEFLONG	pt_lba,0		; path table's 1st LBA
 	DEFWORD	pt_len,0		; path table's length (bytes)
 	DEFWORD	cd_left,0		; bytes of the sector not read yet
-	DEFWORD	cd_ticks,CD_INITWAIT	; ticks that cd_wait waits
 	DEFWORD	dc_id,-1		; current directory (-1 if none)
 	DEFWORD	dc_secs,0		; its length (sectors)
 	DEFWORD	dc_par,0		; its parent
@@ -107,14 +84,12 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFWORD	rh_sec,0		; its sector (in the directory)
 	DEFWORD	rh_off,0		; its offset (in the sector)
 	DEFWORD	rh_kids,0		; # subdirectories before it
-	DEFBYTE	cd_hold,0		; 2nd byte of the last word read
-	DEFBYTE	cd_drv,0A0h		; drive select (A0h master, B0h slave)
+	DEFBYTE	cd_byte,0		; byte read (see rd_byte)
 	DEFBYTE	cd_hs,0			; 8 for High Sierra, 0 for ISO 9660
 	DEFBYTE	cd_flags,25		; offset of a directory record's flags
 	DEFBYTE	cd_label,' ',11		; volume label
 	DEFBYTE	cd_pat,0,12		; name and attributes to match
 	DEFBYTE	cd_rec,0,DR_NAME	; record (or other data) being read
-	DEFBYTE	cd_pkt,0,12		; packet command
 	DEFBYTE	sig_iso,<1,"CD001">	; ISO 9660 volume descriptor
 	DEFBYTE	sig_hs,<1,"CDROM">	; High Sierra volume descriptor
 ;
@@ -185,10 +160,9 @@ ENDPROC	ddcdd_req
 ;
 ; ddcdd_mediachk
 ;
-; Asks the drive if it's ready (TEST UNIT READY); if not, the sense data says
-; whether the disc has changed (UNIT ATTENTION) or the drive isn't ready (eg,
-; there's no disc).  Otherwise, the media is unchanged, unless the BPB hasn't
-; been built yet.
+; Asks the CDC driver whether the drive is ready (and whether the disc has
+; changed); if the drive is ready, the media is unchanged, unless the BPB
+; hasn't been built yet.
 ;
 ; Inputs:
 ;	cd_ddp -> DDPRW
@@ -198,47 +172,23 @@ ENDPROC	ddcdd_req
 ;	If carry set, AL = DDERR_* error code
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
+;	AX, CX, DI, ES
 ;
 ; Called by:
 ;	ddcdd_req
 ;
 DEFPROC	ddcdd_mediachk
-	push	ds
-	pop	es
-	mov	di,offset cd_pkt
-	mov	cx,6
-	sub	ax,ax
-	rep	stosw			; zero packet (TEST UNIT READY)
-	call	cd_cmd
-	jnc	mc5
-	mov	[cd_pkt],CDP_SENSE
-	mov	[cd_pkt+4],SENSE_LEN
-	call	cd_cmd			; AX = # bytes of sense data
+	call	[cdc_status]		; AX = MC_UNCHANGED or MC_CHANGED
 	jc	mc9
-	mov	[cd_left],ax
-	mov	di,offset cd_rec
-	mov	cx,3
-	call	rd_copy			; read the sense key (in byte 2)
-	jc	mc9
-	call	rd_end
-	jc	mc9
-	mov	al,[cd_rec+2]
-	and	al,0Fh			; AL = sense key
-	cmp	al,SENSE_ATTN		; has the disc changed?
-	mov	al,DDERR_NOTREADY
-	stc
-	jne	mc9			; no, so the drive isn't ready
-	mov	ax,MC_CHANGED
-	jmp	short mc8
-mc5:	les	di,[cd_ddp]
+	les	di,[cd_ddp]
+	cmp	ax,MC_CHANGED		; has the disc changed?
+	je	mc8			; yes
 	les	di,es:[di].DDPRW_BPB	; ES:DI -> BPB
-	mov	ax,MC_UNCHANGED
 	cmp	es:[di].BPB_SECBYTES,0	; has the BPB been built yet?
+	les	di,[cd_ddp]
 	jne	mc8			; yes
 	mov	ax,MC_CHANGED
-mc8:	les	di,[cd_ddp]
-	mov	es:[di].DDP_CONTEXT,ax
+mc8:	mov	es:[di].DDP_CONTEXT,ax
 	clc
 mc9:	ret
 ENDPROC	ddcdd_mediachk
@@ -925,42 +875,27 @@ ENDPROC	chk_ent
 ;
 ; rd_start
 ;
-; Starts reading the sector at cd_lba (READ, with a 1-sector transfer), which
-; the drive then sends as a stream of words from its data port (see rd_byte,
-; rd_copy, and rd_skip), until rd_end finishes it.
+; Starts reading the sector at cd_lba (see CDCX_START).
 ;
 ; Inputs:
 ;	cd_lba = LBA
 ;
 ; Outputs:
-;	If carry clear, cd_left = CD_SECBYTES
+;	If carry clear, cd_left = # bytes in the sector
 ;	If carry set, AL = DDERR_* error code
 ;
 ; Modifies:
-;	AX, CX, DX, SI
+;	AX, CX, DX
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_read, next_rec, rd_byte, set_dir
+;	ddcdd_buildbpb, ddcdd_read, next_rec, set_dir
 ;
 DEFPROC	rd_start
-	mov	si,offset cd_pkt
-	mov	word ptr [si],CDP_READ
-	mov	ax,[cd_lba].HW
-	xchg	al,ah
-	mov	[si+2],ax		; LBA (big-endian)
 	mov	ax,[cd_lba].LW
-	xchg	al,ah
-	mov	[si+4],ax
-	mov	word ptr [si+6],0
-	mov	word ptr [si+8],1	; transfer length (big-endian, at 7-8)
-	call	cd_cmd			; AX = # bytes of data
+	mov	dx,[cd_lba].HW
+	call	[cdc_start]		; CX = # bytes in the sector
 	jc	rs9
-	mov	[cd_left],ax
-	cmp	ax,CD_SECBYTES		; a whole sector?
-	je	rs9			; yes (and carry is clear)
-	call	rd_end
-	mov	al,DDERR_RDFAULT
-	stc
+	mov	[cd_left],cx
 rs9:	ret
 ENDPROC	rd_start
 
@@ -968,32 +903,25 @@ ENDPROC	rd_start
 ;
 ; rd_end
 ;
-; Finishes reading the sector (discarding whatever's left of it), and waits
-; for the drive to finish the command.
+; Finishes reading the sector (see CDCX_END).
 ;
 ; Inputs:
-;	cd_left = # bytes not read yet
+;	None
 ;
 ; Outputs:
 ;	If carry clear, cd_left is zero
 ;	If carry set, AL = DDERR_* error code
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_find, ddcdd_mediachk, ddcdd_read, next_rec,
-;	rd_byte, rd_start, set_dir
+;	ddcdd_buildbpb, ddcdd_find, ddcdd_read, next_rec, set_dir
 ;
 DEFPROC	rd_end
-	mov	cx,[cd_left]
-	shr	cx,1			; CX = # words not read yet
-	mov	dx,CD_DATA
-	jcxz	re2
-re1:	in	ax,dx
-	loop	re1
-re2:	mov	[cd_left],cx
-	jmp	cd_next
+	call	[cdc_end]
+	mov	[cd_left],0
+	ret
 ENDPROC	rd_end
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1001,7 +929,7 @@ ENDPROC	rd_end
 ; rd_byte
 ;
 ; Reads the next byte of the sector, continuing with the next sector if the
-; sector has been read (eg, for a path table entry that spans two sectors).
+; sector has been read (see CDCX_XFER).
 ;
 ; Inputs:
 ;	None
@@ -1014,34 +942,22 @@ ENDPROC	rd_end
 ;	AX
 ;
 ; Called by:
-;	get_ent, next_rec, rd_copy, rd_skip
+;	get_ent, next_rec
 ;
 DEFPROC	rd_byte
-	test	byte ptr [cd_left],1	; is the 2nd byte of a word left?
-	jnz	rb2			; yes
-	cmp	[cd_left],0		; has the sector been read?
-	jne	rb1			; no
 	push	cx
-	push	dx
-	push	si
-	call	rd_end
-	jc	rb0
-	add	[cd_lba].LW,1
-	adc	[cd_lba].HW,0
-	call	rd_start
-rb0:	pop	si
-	pop	dx
+	push	di
+	push	es
+	push	ds
+	pop	es
+	mov	di,offset cd_byte
+	mov	cx,1
+	call	rd_copy
+	pop	es
+	pop	di
 	pop	cx
 	jc	rb9
-rb1:	push	dx
-	mov	dx,CD_DATA
-	in	ax,dx
-	pop	dx
-	mov	[cd_hold],ah
-	dec	[cd_left]
-	ret
-rb2:	mov	al,[cd_hold]
-	dec	[cd_left]
+	mov	al,[cd_byte]
 rb9:	ret
 ENDPROC	rd_byte
 
@@ -1064,12 +980,12 @@ ENDPROC	rd_byte
 ;	ddcdd_read, get_ent, next_rec, rd_field, set_dir
 ;
 DEFPROC	rd_skip
-	clc
-	jcxz	rk9
-rk1:	call	rd_byte
-	jc	rk9
-	loop	rk1
-rk9:	ret
+	push	es
+	sub	ax,ax
+	mov	es,ax			; ES = 0 (skip the bytes)
+	call	rd_copy
+	pop	es
+	ret
 ENDPROC	rd_skip
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1107,190 +1023,37 @@ ENDPROC	rd_field
 ;
 ; rd_copy
 ;
-; Copies bytes of the sector (or sectors) to a buffer, a word at a time when
-; it can.
+; Copies bytes of the sector (or sectors) to a buffer (see CDCX_XFER).
 ;
 ; Inputs:
 ;	CX = # bytes
-;	ES:DI -> buffer
+;	ES:DI -> buffer (or ES = 0 to skip the bytes)
 ;
 ; Outputs:
-;	If carry clear, DI advanced
+;	If carry clear, cd_left = # bytes left in the sector, and DI advanced
 ;	If carry set, AL = DDERR_* error code
 ;
 ; Modifies:
 ;	AX, CX, DI
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_mediachk, ddcdd_read, next_rec, rd_field (falls
-;	into it), set_dir
+;	ddcdd_buildbpb, ddcdd_read, next_rec, rd_byte, rd_field (falls into
+;	it), rd_skip, set_dir
 ;
 DEFPROC	rd_copy
-rc1:	jcxz	rc8
-	test	byte ptr [cd_left],1	; is the 2nd byte of a word left?
-	jnz	rc3			; yes
-	push	bx
-	push	dx
-	mov	bx,cx
-	shr	bx,1			; BX = # words wanted
-	mov	ax,[cd_left]
-	shr	ax,1			; AX = # words left in the sector
-	cmp	bx,ax
-	jbe	rc2
-	xchg	bx,ax			; BX = # words to copy
-rc2:	test	bx,bx
-	jz	rc2b
-	sub	cx,bx
-	sub	cx,bx
-	sub	[cd_left],bx
-	sub	[cd_left],bx
-	mov	dx,CD_DATA
-rc2a:	in	ax,dx
-	stosw
-	dec	bx
-	jnz	rc2a
-	pop	dx
-	pop	bx
-	jmp	rc1
-rc2b:	pop	dx
-	pop	bx
-rc3:	call	rd_byte
+	call	[cdc_xfer]		; AX = # bytes left in the sector
 	jc	rc9
-	stosb
-	dec	cx
-	jmp	rc1
-rc8:	clc
+	mov	[cd_left],ax
 rc9:	ret
 ENDPROC	rd_copy
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; cd_cmd
-;
-; Sends the packet command in cd_pkt to the drive, and waits for its data (up
-; to a sector) or for it to finish.  cd_next is the same, except that it just
-; waits (eg, after a sector's data has been read; see rd_end).
-;
-; Inputs:
-;	cd_pkt = packet command
-;
-; Outputs:
-;	If carry clear, AX = # bytes of data the drive has ready (or zero)
-;	If carry set, AL = DDERR_* error code
-;
-; Modifies:
-;	AX, CX, DX, SI
-;
-; Called by:
-;	ddcdd_mediachk, rd_end (via cd_next), rd_start
-;
-DEFPROC	cd_cmd
-	call	cd_wait
-	jc	cc7
-	mov	dx,CD_SELECT
-	mov	al,[cd_drv]
-	out	dx,al
-	call	cd_wait
-	jc	cc7
-	mov	dl,CD_ERROR AND 0FFh
-	mov	al,0
-	out	dx,al			; features: PIO (no DMA)
-	mov	dl,CD_COUNTLO AND 0FFh
-	out	dx,al			; most bytes at a time: a sector
-	inc	dx
-	mov	al,CD_SECBYTES SHR 8
-	out	dx,al
-	mov	dl,CD_STATUS AND 0FFh
-	mov	al,CDCMD_PACKET
-	out	dx,al
-	call	cd_wait
-	jc	cc7
-	test	al,CDS_DRQ		; is the drive ready for the packet?
-	jz	cc8			; no
-	mov	dl,CD_DATA AND 0FFh
-	mov	si,offset cd_pkt
-	mov	cx,size cd_pkt / 2
-cc1:	lodsw
-	out	dx,ax
-	loop	cc1
-	DEFLBL	cd_next,near
-	call	cd_wait
-	jc	cc7
-	test	al,CDS_ERR		; did the command fail?
-	jnz	cc8			; yes
-	test	al,CDS_DRQ		; is there data?
-	mov	ax,0
-	jz	cc7			; no (and carry is clear)
-	mov	dx,CD_COUNTHI
-	in	al,dx
-	mov	ah,al
-	dec	dx
-	in	al,dx			; AX = # bytes
-cc7:	ret
-cc8:	mov	dx,CD_ERROR
-	in	al,dx			; AL = sense key (in bits 7-4)
-	and	al,0F0h
-	cmp	al,20h			; is the drive not ready (eg, no disc)?
-	mov	al,DDERR_NOTREADY
-	je	cc9			; yes
-	mov	al,DDERR_RDFAULT
-cc9:	stc
-	ret
-ENDPROC	cd_cmd
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cd_wait
-;
-; Waits until the drive isn't busy, for up to cd_ticks timer ticks.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	If carry clear, AL = status
-;	If carry set, AL = DDERR_NOTREADY (the drive is still busy)
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	cd_cmd, ddcdd_init
-;
-DEFPROC	cd_wait
-	push	bx
-	push	cx
-	push	dx
-	push	bp
-	mov	bx,[cd_ticks]
-	sub	bp,bp
-cw1:	mov	dx,CD_STATUS
-	in	al,dx
-	test	al,CDS_BSY		; is the drive busy?
-	jz	cw9			; no (and carry is clear)
-	mov	ah,TIME_GETTICKS
-	int	INT_TIME		; DX = low word of the tick count
-	cmp	dx,bp			; another tick?
-	je	cw1			; no
-	mov	bp,dx
-	dec	bx			; out of ticks?
-	jnz	cw1			; no
-	mov	al,DDERR_NOTREADY
-	stc
-cw9:	pop	bp
-	pop	dx
-	pop	cx
-	pop	bx
-	ret
-ENDPROC	cd_wait
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; ddcdd_init
 ;
-; Driver initialization: looks for an ATAPI CD-ROM drive (the master, then
-; the slave) on the secondary interface, and disables its interrupts.  If
-; there's none, the driver isn't needed.
+; Driver initialization: finds the CDC driver (which found a CD-ROM drive) in
+; DD_LIST, and gets its entry points (see CDCX); if there's none, the driver
+; isn't needed.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -1311,42 +1074,29 @@ DEFPROC	ddcdd_init,far
 	ASSUME	DS:CODE
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddcdd_req
 	sub	bx,bx			; BX = end of driver (none)
-	mov	dx,CD_STATUS
-	in	al,dx
-	inc	al			; nothing there (FFh)?
-	jz	ci8			; right, so no secondary interface
-	mov	dx,CD_CONTROL
-	mov	al,CDC_NIEN
-	out	dx,al			; we poll, so no interrupts
-	mov	al,0A0h			; try the master drive first
-ci1:	mov	[cd_drv],al
-	mov	dx,CD_SELECT
-	out	dx,al
-	call	cd_wait
-	jc	ci3
-	mov	dl,CD_STATUS AND 0FFh
-	mov	al,CDCMD_IDPACKET
-	out	dx,al
-	call	cd_wait
-	jc	ci3
-	test	al,CDS_DRQ		; any identification data?
-	jz	ci3			; no
-	mov	dl,CD_DATA AND 0FFh
-	in	ax,dx			; AX = general configuration
-	xchg	si,ax
-	mov	cx,255
-ci2:	in	ax,dx			; (discard the rest of the data)
+	mov	ax,BIOS
+	mov	es,ax
+	ASSUME	ES:BIOS
+	lea	di,[DD_LIST]		; ES:DI -> the first link
+	ASSUME	ES:NOTHING
+ci1:	cmp	es:[di].DDH_NEXT_OFF,-1	; end of the list?
+	je	ci8			; yes, so there's no CDC driver
+	les	di,es:[di]
+	mov	dx,es			; DX:DI -> next driver (code)
+	mov	es,es:[di].DDH_DATA	; ES:DI -> next driver (data)
+	cmp	word ptr es:[di].DDH_NAME,'DC'
+	jne	ci1
+	cmp	word ptr es:[di].DDH_NAME+2,'$C'
+	jne	ci1
+	mov	si,offset cdc_start	; DS:SI -> our CDCX pointers
+	mov	cx,(size CDCX) SHR 1
+ci2:	mov	ax,es:[di + size DDH]
+	mov	[si]._OFF,ax
+	mov	[si]._SEG,dx
+	inc	di
+	inc	di
+	add	si,size FARPTR
 	loop	ci2
-	call	cd_wait
-	and	si,0DF00h		; an ATAPI (bits 15-14 = 10b) CD-ROM
-	cmp	si,8500h		; (bits 12-8 = 05h) device?
-	je	ci7			; yes
-ci3:	mov	al,[cd_drv]
-	add	al,10h			; try the slave drive next
-	cmp	al,0B0h
-	je	ci1
-	jmp	short ci8
-ci7:	mov	[cd_ticks],CD_TIMEOUT
 	mov	bx,offset ddcdd_init	; we keep everything before this
 ci8:	mov	cx,bx
 	pop	bx

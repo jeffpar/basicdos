@@ -14,7 +14,8 @@
  * only to HTTPS URLs on the hosts that HOSTS matches, so the proxy can't be used to download whole files or to
  * reach other sites.  Responses are cacheable, since an ISO file's bytes don't change.
  *
- * To deploy it, create a Cloudflare Worker from this file (eg, "npx wrangler deploy tools/cdproxy/worker.js
+ * The BASIC-DOS demos use it at https://cdproxy.basicdos.workers.dev/.  To deploy it, create a Cloudflare Worker
+ * from this file (eg, "npx wrangler deploy tools/cdproxy/worker.js
  * --name cdproxy --compatibility-date 2026-11-01").  To test it locally, run "node tools/cdproxy/worker.js
  * --port=8732", which serves the same requests at http://127.0.0.1:8732/.
  */
@@ -48,7 +49,24 @@ async function proxy(request)
     if (target.protocol != "https:" || !HOSTS.test(target.hostname)) return reply(403, "host not allowed");
     let match = (request.headers.get("Range") || "").match(/^bytes=(\d+)-(\d+)$/);
     if (!match || +match[2] < +match[1] || +match[2] - +match[1] >= MAXLEN) return reply(416, "invalid range");
-    let response = await fetch(target, {headers: {'Range': match[0]}, redirect: "follow"});
+    /**
+     * We follow any redirects ourselves (eg, archive.org's to one of its download servers), since Cloudflare's
+     * fetch() drops the Range header when it follows them, and every host along the way must be allowed, too.
+     * And since we never want to send an entire file, any response other than 206 (Partial Content) fails.
+     */
+    let response;
+    for (let hops = 0; ; hops++) {
+        response = await fetch(target, {headers: {'Range': match[0]}, redirect: "manual"});
+        let location = response.headers.get("Location");
+        if (response.status < 300 || response.status > 399 || !location) break;
+        if (hops >= 4) return reply(508, "too many redirects");
+        target = new URL(location, target);
+        if (target.protocol != "https:" || !HOSTS.test(target.hostname)) return reply(403, "host not allowed");
+    }
+    if (response.status != 206) {
+        if (response.body) response.body.cancel();
+        return reply(502, "range not returned (status " + response.status + ")");
+    }
     let headers = new Headers(CORS);
     for (let name of ["Content-Type", "Content-Length", "Content-Range", "ETag", "Last-Modified"]) {
         let value = response.headers.get(name);
