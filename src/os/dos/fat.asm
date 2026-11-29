@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	bios.inc
@@ -40,6 +40,9 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	BX, CX, DX, BP (AX preserved for set_cln)
+;
+; Called by:
+;	get_cln, set_cln
 ;
 DEFPROC	fat_pos,DOS
 	push	ax
@@ -95,6 +98,9 @@ ENDPROC	fat_pos
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	alloc_cln, free_clns, resize_file
 ;
 DEFPROC	set_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -180,6 +186,9 @@ ENDPROC	set_cln
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	add_dirent, dsk_mkdir, get_wcln
+;
 DEFPROC	alloc_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
@@ -246,6 +255,9 @@ ENDPROC	alloc_cln
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	del_dirent, dsk_mkdir, dsk_rmdir, resize_file, sfb_create
+;
 DEFPROC	free_clns,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
@@ -287,6 +299,9 @@ ENDPROC	free_clns
 ; Modifies:
 ;	AX, DX, SI
 ;
+; Called by:
+;	resize_file, sfb_read
+;
 DEFPROC	find_cln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	cx
@@ -321,6 +336,9 @@ ENDPROC	find_cln
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	find_cln, get_wcln
 ;
 DEFPROC	walk_cln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -383,6 +401,9 @@ ENDPROC	walk_cln
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	advance_cln, merge_clns
+;
 DEFPROC	next_hint,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	ax
@@ -418,6 +439,9 @@ ENDPROC	next_hint
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	sfb_read, write_file
 ;
 DEFPROC	advance_cln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -459,6 +483,9 @@ ENDPROC	advance_cln
 ;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	clns_request
 ;
 DEFPROC	merge_clns,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -506,6 +533,10 @@ ENDPROC	merge_clns
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	add_dirent, advance_cln, alloc_cln, dir_lba, dsk_getinfo, free_clns,
+;	merge_clns, resize_file, walk_cln
 ;
 DEFPROC	get_cln,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -568,6 +599,9 @@ ENDPROC	get_cln
 ;
 ; Modifies:
 ;	AX, DX, DI
+;
+; Called by:
+;	write_file
 ;
 DEFPROC	resize_file,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>

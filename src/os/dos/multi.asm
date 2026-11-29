@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	include	macros.inc
@@ -42,6 +42,12 @@ DOS	segment word public 'CODE'
 ;
 ; Outputs:
 ;	Continues in chk_devname
+;
+; Modifies:
+;	As for chk_devname (plus AX)
+;
+; Called by:
+;	chk_devname
 ;
 DEFPROC	ses_con,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -90,6 +96,12 @@ ENDPROC	ses_con
 ;
 ; Outputs:
 ;	Continues in mem_session
+;
+; Modifies:
+;	As for mem_session
+;
+; Called by:
+;	mem_session
 ;
 DEFPROC	bas_name,DOS
 	cmp	byte ptr [bp].REG_AL,1

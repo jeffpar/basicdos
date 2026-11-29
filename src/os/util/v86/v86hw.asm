@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The machine has no hardware of its own, so what its programs expect of it
 ; is done here: its timer and keyboard interrupts (INT 08h and 09h), and a
@@ -76,6 +76,18 @@ VQ_SNDS		equ	2	; and sound card interrupts
 ; do_int) doesn't want its keys read, either, so the console's are discarded
 ; (otherwise, the system's keyboard buffer would fill).
 ;
+; Inputs:
+;	The machine's registers (VR_VEC = the interrupt, or 0)
+;
+; Outputs:
+;	None (the machine runs again)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	tick
 	mov	al,byte ptr [VARS+VR_VEC]
 	test	al,al			; did it turn its interrupts on?
@@ -122,15 +134,16 @@ ENDPROC	tick
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; virq and virq_ret
+; virq_ret
 ;
-; Gives the machine the interrupts that it's due, as real mode would (each
-; one with its FLAGS, CS, and IP pushed, and IF and TF cleared), in this
-; order: an INT 09h for the next scan code in the console's queue (see
-; KQ_HEAD), which port 60h then reads (see io_kbd); the interrupts from its
-; sound card that SND$ counted (at SND_IRQS), up to VQ_SNDS; and an INT 08h
-; for each tick that it's owed, up to VQ_TICKS (the rest wait for the next
-; exit).  Interrupts whose vectors are still the defaults are discarded
+; Gives the machine the next scan code after a prefix (see below), and its
+; virq entry gives the machine the interrupts that it's due, as real mode
+; would (each one with its FLAGS, CS, and IP pushed, and IF and TF cleared),
+; in this order: an INT 09h for the next scan code in the console's queue
+; (see KQ_HEAD), which port 60h then reads (see io_kbd); the interrupts from
+; its sound card that SND$ counted (at SND_IRQS), up to VQ_SNDS; and an INT
+; 08h for each tick that it's owed, up to VQ_TICKS (the rest wait for the
+; next exit).  Interrupts whose vectors are still the defaults are discarded
 ; instead (the system's handlers are all they need), except for the timer's
 ; (its default handler is code in the machine; see STUB_TICK).  It gets only
 ; one scan code for each of the system's interrupts (after any prefixes), so
@@ -147,6 +160,15 @@ ENDPROC	tick
 ; Inputs:
 ;	BL = nonzero for the first interrupt, zero for virq_ret (whose
 ;	interrupted frame is on the machine's stack already)
+;
+; Outputs:
+;	None (the machine runs again)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main, tick (via virq)
 ;
 DEFPROC	virq_ret
 	mov	bl,0
@@ -283,6 +305,18 @@ ENDPROC	virq_ret
 ; either port has no handler, it's a fault at the instruction, which is one
 ; byte if the port was in DX (bit 3 of the opcode), and two if not.
 ;
+; Inputs:
+;	The machine's registers (VR_ERR = port, VR_ERR+2 = opcode)
+;
+; Outputs:
+;	None (the machine runs again, or the program ends)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	do_io
 	mov	dx,word ptr [VARS+VR_ERR]	; DX = port
 	mov	bx,word ptr [VARS+VR_ERR+2]	; BL = opcode
@@ -324,6 +358,9 @@ ENDPROC	do_io
 ; Modifies:
 ;	AL, CX, SI, DI
 ;
+; Called by:
+;	do_io
+;
 DEFPROC	io_byte
 	mov	si,offset IO_TABLE
 ib1:	mov	cx,dx
@@ -349,8 +386,17 @@ ENDPROC	io_byte
 ; the machine's (see virq), and its DMA controller's ports go to SND$ (see
 ; io_dma).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (snd_vec = the card's vector, if any)
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	snd_lend
 	mov	dx,offset SND_NAME
@@ -384,6 +430,18 @@ ENDPROC	snd_lend
 ; they're ports with nothing behind them (eg, a program that writes port 80h
 ; as a delay).
 ;
+; Inputs:
+;	DX = port, BL = opcode, AL = byte (OUT); see IO_TABLE
+;
+; Outputs:
+;	Carry clear (IN: AL = byte)
+;
+; Modifies:
+;	AL, CX
+;
+; Called by:
+;	IO_TABLE
+;
 DEFPROC	io_dma
 	cmp	[snd_vec],0		; does it have a sound card?
 	je	io_none			; no
@@ -394,10 +452,12 @@ DEFPROC	io_dma
 	shr	ch,1
 	and	ch,1			; CH = 1 for OUT
 	mov	dl,al
+	push	ax			; (an IN changes only AL)
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SNDDMA
 	mov	bx,MACH_PFT		; (our handle for SND$)
 	int	21h			; DL = byte (IN)
-	xchg	ax,dx
+	pop	ax
+	mov	al,dl
 	pop	dx
 	pop	bx
 	clc
@@ -413,6 +473,18 @@ ENDPROC	io_dma
 ; ports' (eg, for a program that looks for a sound device there; printing is
 ; INT 17h's).  OUTs do nothing.  (The interrupt controller's ports and the
 ; game port, which reads FFh, too, are the 80386 driver's; see CPU_V86.)
+;
+; Inputs:
+;	BL = opcode (see IO_TABLE)
+;
+; Outputs:
+;	Carry clear (IN: AL = FFh)
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	io_dma, IO_TABLE
 ;
 DEFPROC	io_none
 	test	bl,2			; OUT? (and carry is clear)
@@ -431,6 +503,18 @@ ENDPROC	io_none
 ; high; zero means 65536, and anything smaller than PIT_MIN is PIT_MIN.  The
 ; other counters' OUTs (eg, the speaker's tone) do nothing, and any IN is a
 ; count that's always changing.
+;
+; Inputs:
+;	CX = which port, BL = opcode, AL = byte (OUT); see IO_TABLE
+;
+; Outputs:
+;	Carry clear (IN: AL = byte)
+;
+; Modifies:
+;	AL, CX
+;
+; Called by:
+;	IO_TABLE
 ;
 DEFPROC	io_pit
 	test	bl,2			; OUT?
@@ -472,6 +556,18 @@ ENDPROC	io_pit
 ; time, as an AT's does, for programs that time with it.  The rest read as
 ; zero (eg, the keyboard controller's status, which is that it's ready), and
 ; OUTs do nothing.
+;
+; Inputs:
+;	CX = which port, BL = opcode, AL = byte (OUT); see IO_TABLE
+;
+; Outputs:
+;	Carry clear (IN: AL = byte)
+;
+; Modifies:
+;	AL, CX
+;
+; Called by:
+;	IO_TABLE
 ;
 DEFPROC	io_kbd
 	test	bl,2			; OUT?

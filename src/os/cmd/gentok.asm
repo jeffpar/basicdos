@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The line and token helpers that genCode (see gencmd.asm) and all the other
 ; gen*.asm files share (eg, getNextLine, getNextToken, and validateOp).
@@ -27,6 +27,11 @@ CODE    SEGMENT
 ;
 ; getNextLine
 ;
+; Advances to the next line (in the program's text blocks, or the line in
+; INPUTBUF), adding its label (if any) with addLabel, and for a BAT file,
+; generating code to print the line when ECHO is on (unless it starts with
+; '@'); then the line is copied to LINEBUF and tokenized into TOKENBUF.
+;
 ; Inputs:
 ;	DS = heap segment
 ;
@@ -35,6 +40,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genDefFn, genMore, genRegion
 ;
 DEFPROC	getNextLine
 	mov	bx,ds:[PSP_HEAP]	; DS:BX -> heap
@@ -173,6 +181,9 @@ ENDPROC	getNextLine
 ; Modifies:
 ;	CX, SI
 ;
+; Called by:
+;	compError, pushCtl
+;
 DEFPROC	getLineNum
 	mov	si,ss:[PSP_HEAP]
 	mov	cx,ss:[si].LINE_LBL	; CX = the line's label #, if any
@@ -187,6 +198,20 @@ ENDPROC	getLineNum
 ; getNextSymbol
 ;
 ; Call getNextToken with AL = CLS_SYM, updating BX and preserving CX, DX, SI.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;
+; Outputs:
+;	Same as getNextToken
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	dblFnCall, genArrayRef, genCommands, genDefFn, genDefInt, genDim,
+;	genErase, genFor, genFuncExpr, genLet, genNext, genOn, genParm,
+;	genSetPrompt, genSwap, genSymbol, peekNextSymbol
 ;
 DEFPROC	getNextSymbol
 	push	cx
@@ -208,20 +233,27 @@ ENDPROC	getNextSymbol
 ;	AL = CLS bits
 ;	DS:BX -> TOKLETs
 ;
-; Outputs if next token matches:
-;	AH = CLS of token
-;	AL = 1st character of token (upper-cased)
-;	CX = length of token
-;	SI = offset of token (or offset of TOKDEF if CLS_KEYWORD)
-;	BX = offset of next TOKLET
-;	ZF and CF clear
-;
-; Outputs if NO matching next token:
-;	ZF set if no more tokens (AX is zero)
-;	CF set if no matching token (AH is CLS)
+; Outputs:
+;	If the next token matches:
+;	  AH = CLS of token
+;	  AL = 1st character of token (upper-cased)
+;	  CX = length of token
+;	  SI = offset of token (or offset of TOKDEF if CLS_KEYWORD)
+;	  BX = offset of next TOKLET
+;	  ZF and CF clear
+;	If NO next token matches:
+;	  ZF set if no more tokens (AX is zero)
+;	  CF set if no matching token (AH is CLS)
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	genArrayVar, genBlock, genChain, genCommands, genDefFn, genDefInt,
+;	genDim, genEcho, genErase, genExpr, genFor, genGoto, genLet,
+;	genLineGfx, genLset, genMidSet, genMouse, genNext, genOn, genOpen,
+;	genOption, genPrintf, genPutGfx, genRead, genVarRef, getKeyword,
+;	getNextSymbol, peekNextToken
 ;
 DEFPROC	getNextToken
 	push	dx
@@ -352,8 +384,21 @@ ENDPROC	getNextToken
 ; Inputs and outputs are the same as getNextSymbol, but we also save the
 ; offset of the next TOKLET, in case the caller wants to consume the token.
 ;
+; Inputs:
+;	DS:BX -> TOKLETs
+;
+; Outputs:
+;	Same as getNextSymbol, except that BX is unchanged, and TOKLET_NEXT
+;	is the offset of the next TOKLET
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	genArgs, genArrayRef, genChain, genClear, genDefSeg, genField,
+;	genFileNum, genFuncExpr, genGet, genInput, genLineGfx, genOptArg,
+;	genPaint, genParm, genPrint, genPrintf, genPut, genPutGfx, genRead,
+;	genVW, genWrite
 ;
 DEFPROC	peekNextSymbol
 	push	bx
@@ -370,8 +415,21 @@ ENDPROC	peekNextSymbol
 ; Inputs and outputs are the same as getNextToken, but we also save the
 ; offset of the next TOKLET, in case the caller wants to consume the token.
 ;
+; Inputs:
+;	AL = CLS bits
+;	DS:BX -> TOKLETs
+;
+; Outputs:
+;	Same as getNextToken, except that BX is unchanged, and TOKLET_NEXT
+;	is the offset of the next TOKLET
+;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	genChain, genClose, genCommands, genDef, genInput, genKey, genLine,
+;	genOn, genOpen, genPoint, genRestore, genResume, genView, genVW,
+;	genWidth, peekNextSymbol (via peekReturn), validateOp
 ;
 DEFPROC	peekNextToken
 	push	bx
@@ -405,6 +463,9 @@ ENDPROC	peekNextToken
 ;
 ; Modifies:
 ;	AH, CX, DX
+;
+; Called by:
+;	genExpr
 ;
 DEFPROC	validateOp
 	push	si
@@ -473,6 +534,9 @@ ENDPROC	validateOp
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdPipe, genDOS, parseCmd
+;
 DEFPROC	chkColon
 	mov	al,[bx-1]
 	sub	al,'0'
@@ -538,6 +602,9 @@ ENDPROC	chkColon
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	callDOS, main
+;
 DEFPROC	splitCmd
 	cmp	[di].TOK_CNT,1		; just one word?
 	jne	sp9			; no
@@ -589,6 +656,10 @@ ENDPROC	splitCmd
 ;
 ; Modifies:
 ;	BX, SI
+;
+; Called by:
+;	genField, genFileNum, genLineGfx, genLineInput, genOpen, genOptArg,
+;	genPaint, genPoint, genPutGfx, genView, genVW
 ;
 DEFPROC	skipToken
 	mov	si,ds:[PSP_HEAP]

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The system area, SYSVARS, descriptor, and selector definitions that the
 ; 80386 driver's modules (386dev.asm and 386v86.asm) share.

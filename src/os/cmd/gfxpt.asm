@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The functions that convert the points of graphics statements to screen
 ; coordinates (see genPoint in gengfx.asm), mapping them to the viewport that
@@ -34,12 +34,13 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; gfxPt, gfxStep, gfxPtD, and gfxStepD
+; gfxStepD
 ;
 ; Called after the code for a point (see genPoint) to replace its x and y
 ; (longs, or for gfxPtD and gfxStepD, doubles) with screen coordinates (see
 ; mapPt), relative to the last point referenced for a STEP point (gfxStep and
-; gfxStepD), and making it the last point referenced.
+; gfxStepD), and making it the last point referenced.  gfxStepD handles a
+; STEP point with doubles, using gfxPt's code (with AL = 7).
 ;
 ; Inputs:
 ;	x and y on the stack (not popped)
@@ -50,21 +51,82 @@ CODE    SEGMENT
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	GFX_CVT
+;
 DEFPROC	gfxStepD,FAR
 	mov	al,7
 	jmp	short gpc0
 ENDPROC	gfxStepD
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfxPtD
+;
+; Replaces a point's x and y with screen coordinates (as described for
+; gfxStepD), for a point with doubles, using gfxPt's code (with AL = 5).
+;
+; Inputs:
+;	x and y on the stack (not popped)
+;
+; Outputs:
+;	x and y replaced
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	GFX_CVT
+;
 DEFPROC	gfxPtD,FAR
 	mov	al,5
 	jmp	short gpc0
 ENDPROC	gfxPtD
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfxStep
+;
+; Replaces a point's x and y with screen coordinates (as described for
+; gfxStepD), for a STEP point with longs, using gfxPt's code (with AL = 6).
+;
+; Inputs:
+;	x and y on the stack (not popped)
+;
+; Outputs:
+;	x and y replaced
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	GFX_CVT
+;
 DEFPROC	gfxStep,FAR
 	mov	al,6
 	jmp	short gpc0
 ENDPROC	gfxStep
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfxPt
+;
+; Replaces a point's x and y with screen coordinates (as described for
+; gfxStepD), for a point with longs; gfxStepD, gfxPtD, and gfxStep jump
+; into it (at gpc0) with their own flags for mapPt in AL.
+;
+; Inputs:
+;	x and y on the stack (not popped)
+;
+; Outputs:
+;	x and y replaced
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	GFX_CVT, gfxPtD (via gpc0), gfxStep (via gpc0), gfxStepD (via gpc0)
+;
 DEFPROC	gfxPt,FAR
 	mov	al,4
 gpc0:	mov	si,sp
@@ -89,6 +151,9 @@ ENDPROC	gfxPt
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	getPoint, gfxPoint
 ;
 DEFPROC	mapPoint
 	push	bx
@@ -123,6 +188,9 @@ ENDPROC	mapPoint
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	gfxPt, mapPoint
 ;
 DEFPROC	mapPt
 	mov	bx,ss:[PSP_HEAP]
@@ -196,6 +264,11 @@ ENDPROC	mapPt
 ;
 ; mpCoord
 ;
+; Maps a long coordinate to the screen: adds the last point's coordinate (for
+; STEP) or the viewport's origin (if relative to it), clamps it (see
+; clampCoord), and sets its high word to GFX_MARK, making it the last point's
+; coordinate if AL bit 2 is set.
+;
 ; Inputs:
 ;	AL = flags (see mapPt; bit 3 is set if relative to the viewport)
 ;	BX = heap (plus 2 for y)
@@ -206,6 +279,9 @@ ENDPROC	mapPt
 ;
 ; Modifies:
 ;	CX, DX, DI
+;
+; Called by:
+;	mapPt
 ;
 DEFPROC	mpCoord
 	mov	cx,ax			; CL = flags
@@ -252,6 +328,9 @@ ENDPROC	mpCoord
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	gfxPmap, mapPt
 ;
 DEFPROC	mwCoord
 	test	al,2			; STEP?
@@ -325,6 +404,9 @@ ENDPROC	mwCoord
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	mwCoord
+;
 DEFPROC	mwLoad
 	pop	cx			; CX = return address
 	push	word ptr ss:[si].HW
@@ -355,6 +437,9 @@ ENDPROC	mwLoad
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	gfxPoint, mwCoord
+;
 DEFPROC	worldLP
 	cmp	dx,[bp].WIN_LP		; is WIN_L the last point?
 	jne	wl1			; no
@@ -382,6 +467,9 @@ ENDPROC	worldLP
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	gfxPmap, worldLP (falls into it)
+;
 DEFPROC	unmapCoord
 	push	di
 	sub	ax,[bp].WIN_B
@@ -407,12 +495,12 @@ ENDPROC	unmapCoord
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fpuOp2, fpuOpDst, and fpuOp
+; fpuOp2
 ;
 ; Call an FPU$ function that operates on the stack (see FPUTBL); fpuOp2
 ; pushes a pointer to the GFXAXIS field at AX (as the top operand) and sets
-; ES:DI to the GFXAXIS field at DI (for the result), fpuOpDst does only the
-; latter, and fpuOp does neither.
+; ES:DI to the GFXAXIS field at DI (for the result); its fpuOpDst entry
+; does only the latter, and its fpuOp entry does neither.
 ;
 ; Inputs:
 ;	BX = FPUTBL offset
@@ -426,6 +514,12 @@ ENDPROC	unmapCoord
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	getRadius (via fpuOpDst), getTimer (via fpuOp), gfxPmap (via fpuOp),
+;	gfxPoint (via fpuOp), mapPt (via fpuOp), mwCoord (also via fpuOp),
+;	mwLoad (via fpuOpDst), rdScale (also via fpuOp),
+;	ssAxis (also via fpuOpDst), unmapCoord (also via fpuOpDst)
 ;
 DEFPROC	fpuOp2
 	pop	cx
@@ -467,6 +561,9 @@ ENDPROC	fpuOp2
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	gfxView, gfxViewOff, gfxWindow
+;
 DEFPROC	setScale
 	mov	bx,ss:[PSP_HEAP]
 	test	ss:[bx].GFX_DATA.GFX_FLAGS,GF_WINDOW
@@ -486,6 +583,10 @@ ENDPROC	setScale
 ;
 ; ssAxis (setScale internal function)
 ;
+; Sets an axis's WIN_B (its first pixel) and WIN_S (pixels per world unit),
+; from the viewport and WINDOW's coordinates (WIN_W1 and WIN_W2); equal
+; coordinates are an "Illegal function call".
+;
 ; Inputs:
 ;	AX = 0 for x, 2 for y
 ;	BP -> GFXAXIS
@@ -495,6 +596,9 @@ ENDPROC	setScale
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	setScale
 ;
 DEFPROC	ssAxis
 	mov	bx,ss:[PSP_HEAP]
@@ -567,6 +671,9 @@ ENDPROC	ssAxis
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genCircle
+;
 DEFPROC	gfxRadD,FAR
 	mov	si,sp
 	add	si,4			; SS:SI -> radius
@@ -597,6 +704,9 @@ ENDPROC	gfxRadD
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	gfxCircle
 ;
 DEFPROC	getRadius
 	mov	ax,ss:[si].LW
@@ -635,6 +745,8 @@ ENDPROC	getRadius
 ;
 ; rdScale
 ;
+; Converts a radius (a double) to pixels.
+;
 ; Inputs:
 ;	radius (a pointer to a double) on the stack (popped)
 ;
@@ -644,6 +756,9 @@ ENDPROC	getRadius
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES, BP
+;
+; Called by:
+;	getRadius, gfxRadD
 ;
 DEFPROC	rdScale
 	pop	cx
@@ -685,6 +800,9 @@ ENDPROC	rdScale
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genWindow
+;
 DEFPROC	gfxWindow,FAR
 	ARGVAR	wnScreen,dword
 	ARGVAR	wnX1,dword
@@ -723,8 +841,18 @@ ENDPROC	gfxWindow
 ; Copies the double that the pointer at SS:SI points to to ES:DI, and then
 ; advances SI to the next pointer (at SI-4).
 ;
+; Inputs:
+;	SS:SI -> far pointer to a double
+;	ES:DI -> destination
+;
+; Outputs:
+;	SI = SI - 4, ES:DI advanced 8 bytes
+;
 ; Modifies:
 ;	CX, SI, DI
+;
+; Called by:
+;	gfxWindow
 ;
 DEFPROC	wnCopy
 	push	ds
@@ -753,6 +881,9 @@ ENDPROC	wnCopy
 ; Modifies:
 ;	BX
 ;
+; Called by:
+;	genWindow
+;
 DEFPROC	gfxWindowOff,FAR
 	mov	bx,ss:[PSP_HEAP]
 	and	ss:[bx].GFX_DATA.GFX_FLAGS,NOT (GF_WINDOW OR GF_WSCRN)
@@ -777,6 +908,9 @@ ENDPROC	gfxWindowOff
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	pv4 (PMAP)
 ;
 DEFPROC	gfxPmap,FAR
 	RETVAR	retPmap,dword
@@ -850,6 +984,8 @@ ENDPROC	gfxPmap
 ;
 ; pmAxis
 ;
+; Returns an axis's GFXAXIS and origin.
+;
 ; Inputs:
 ;	AX = 0 or 2 for x, 1 or 3 for y
 ;	BX = heap
@@ -862,6 +998,9 @@ ENDPROC	gfxPmap
 ;
 ; Modifies:
 ;	DX, DI, BP
+;
+; Called by:
+;	gfxPmap, gfxPoint
 ;
 DEFPROC	pmAxis
 	mov	di,ax
@@ -898,6 +1037,9 @@ ENDPROC	pmAxis
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	FALSE_DATA (POINT)
 ;
 DEFPROC	gfxPoint,FAR
 	RETVAR	retPoint,dword
@@ -971,6 +1113,9 @@ ENDPROC	gfxPoint
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	TIMER_DATA (TIMER)
 ;
 DEFPROC	getTimer,FAR
 	RETVAR	pTimer,dword

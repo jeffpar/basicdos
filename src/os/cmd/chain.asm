@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; CHAIN replaces the running program with another, or with MERGE, merges
 ; another file's lines into it, and keeps running, like MSBASIC; the MERGE
@@ -57,6 +57,9 @@ CH_RUN		equ	04h		; RUN (restart; see runFile)
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (CHAIN)
 ;
 DEFPROC	genChain
 	sub	dx,dx			; DX = CH_* flags
@@ -131,6 +134,12 @@ ENDPROC	genChain
 ;
 ; Outputs:
 ;	None (does not return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genChain (generated code), runFile (via dc4a)
 ;
 DEFPROC	doChain,FAR
 	ARGVAR	pName,dword
@@ -274,6 +283,9 @@ ENDPROC	doChain
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (MERGE)
+;
 DEFPROC	cmdMerge
 	call	chkProgram		; is a program running?
 	jc	cm9			; yes
@@ -307,6 +319,9 @@ ENDPROC	cmdMerge
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdRun (through genUpper)
 ;
 DEFPROC	runFile
 	mov	dl,[bx].CMD_ARG
@@ -360,6 +375,9 @@ ENDPROC	runFile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdMerge, doChain
 ;
 DEFPROC	mergeFile
 	sub	ax,ax

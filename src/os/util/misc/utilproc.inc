@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Included by each filter utility after its own code (see utilvars.inc).
 ;
@@ -24,7 +24,8 @@
 ; A switch that isn't in the utility's list (SW_LIST, with SW_LEN characters,
 ; defined before this file is included), or more than MAXFILES file names, is
 ; a usage error, which ends the utility.  A utility with no switches has a
-; list containing only a null.
+; list containing only a null.  Its usageError entry ends a utility with a
+; usage error of its own (it needs only BP -> UTILVARS).
 ;
 ; Inputs:
 ;	BP -> UTILVARS
@@ -34,6 +35,9 @@
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	getArgs
@@ -167,8 +171,14 @@ UTIL_PCH equ byte ptr [bp].UV_PCH
 ;	BP -> UTILVARS
 ;	CX -> function (called with BP -> UTILVARS and DX -> file name)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	eachFile
 	mov	ax,DOS_MSC_GETPCH
@@ -211,8 +221,14 @@ ENDPROC	eachFile
 ;	SI -> file name
 ;	CX -> function
 ;
+; Outputs:
+;	Carry clear (to keep walking)
+;
 ; Modifies:
 ;	Any but BP
+;
+; Called by:
+;	eachFile (directly, or through walkFiles)
 ;
 DEFPROC	doFile
 	push	bp
@@ -261,6 +277,9 @@ ENDPROC	doFile
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	getRE, main
 ;
 DEFPROC	reCompile
 	push	bp
@@ -395,6 +414,9 @@ ENDPROC	reCompile
 ; Modifies:
 ;	SI
 ;
+; Called by:
+;	main, matchLine
+;
 DEFPROC	setLine
 	mov	[bp].UV_LBEG,dx
 	mov	si,dx
@@ -429,6 +451,9 @@ ENDPROC	setLine
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	matchAddr, matchLine, subst
+;
 DEFPROC	reSearch
 rs1:	push	si
 	push	bx
@@ -462,6 +487,9 @@ ENDPROC	reSearch
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	reSearch
 ;
 DEFPROC	advance
 ad1:	mov	ah,[di]			; AH = opcode
@@ -514,6 +542,9 @@ ENDPROC	advance
 ;
 ; matchOne
 ;
+; Matches the character at SI against a class, inverting the result for
+; RE_NCCL.  With -I, a letter also matches in the other case.
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;	AH = class opcode (RE_CCL or RE_NCCL, and RE_STAR)
@@ -526,6 +557,9 @@ ENDPROC	advance
 ;
 ; Modifies:
 ;	AL, BX, CX, SI, DI
+;
+; Called by:
+;	advance
 ;
 DEFPROC	matchOne
 	mov	cl,[di]
@@ -563,6 +597,8 @@ ENDPROC	matchOne
 ;
 ; inClass
 ;
+; Checks whether a character is in a class's pairs (ranges).
+;
 ; Inputs:
 ;	AL = character
 ;	BX -> pairs
@@ -570,6 +606,12 @@ ENDPROC	matchOne
 ;
 ; Outputs:
 ;	Carry set if the character is in one of the pairs (ranges)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	matchOne
 ;
 DEFPROC	inClass
 	push	bx
@@ -594,7 +636,8 @@ ENDPROC	inClass
 ;
 ; openFile
 ;
-; openErr reports an error (AX) for a file (DX) the same way.
+; Opens a file (read-only) as the input, reporting any error.  Its openErr
+; entry reports an error (AX) for a file (DX) the same way.
 ;
 ; Inputs:
 ;	BP -> UTILVARS
@@ -606,6 +649,9 @@ ENDPROC	inClass
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	doFile, eachFile (via openErr), main
 ;
 DEFPROC	openFile
 	mov	ax,DOS_HDL_OPENRO
@@ -653,6 +699,9 @@ ENDPROC	openFile
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	findLines, main
+;
 DEFPROC	readLine
 	push	ds
 	pop	es
@@ -693,6 +742,9 @@ ENDPROC	readLine
 ; Modifies:
 ;	AX, SI
 ;
+; Called by:
+;	countFile, main, readLine
+;
 DEFPROC	getc
 	mov	si,[bp].UV_INPOS
 	cmp	si,[bp].UV_INEND
@@ -729,11 +781,20 @@ ENDPROC	getc
 ;
 ; writeErr
 ;
+; Writes a null-terminated string to STDERR (through writeOut's writeHdl entry,
+; so a failed write exits).
+;
 ; Inputs:
 ;	SI -> null-terminated string to write to STDERR
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	getArgs, main, openFile
 ;
 DEFPROC	writeErr
 	DOSUTIL	STRLEN			; AX = length
@@ -747,15 +808,23 @@ ENDPROC	writeErr
 ;
 ; writeOut
 ;
-; If the write fails (eg, the command reading our output through a pipe has
-; ended), there's no point in continuing, so we exit.
+; Writes data to STDOUT.  Its writeHdl entry (used by writeErr) writes to the
+; handle in BX instead.  If the write fails (eg, the command reading our
+; output through a pipe has ended), there's no point in continuing, so we
+; exit.
 ;
 ; Inputs:
 ;	DS:DX -> data to write to STDOUT
 ;	CX = length
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	findLines, main, printPS, putRun, waitKey, writeErr (via writeHdl)
 ;
 DEFPROC	writeOut
 	mov	bx,STDOUT
@@ -770,11 +839,19 @@ ENDPROC	writeOut
 ;
 ; toUpper
 ;
+; Converts a lower-case letter to upper case.
+;
 ; Inputs:
 ;	AL = character
 ;
 ; Outputs:
 ;	AL = upper-case character
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	compare, countFile, getArgs, main, matchLine
 ;
 DEFPROC	toUpper
 	cmp	al,'a'
@@ -789,11 +866,19 @@ ENDPROC	toUpper
 ;
 ; exit
 ;
+; Ends the utility with UV_ERR as its exit code.
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;
 ; Outputs:
 ;	Terminates with UV_ERR as the exit code
+;
+; Modifies:
+;	None (it doesn't return)
+;
+; Called by:
+;	getArgs, main, writeOut
 ;
 DEFPROC	exit
 	mov	al,[bp].UV_ERR

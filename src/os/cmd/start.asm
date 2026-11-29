@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; START, which runs a program in a new session, on a new console, or lists
 ; the sessions.
@@ -45,6 +45,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdStartSes
 ;
 DEFPROC	addPath
 	push	di
@@ -100,6 +103,9 @@ ENDPROC	addPath
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	startV86 (via st1), KEYWORD_TOKENS (START)
 ;
 DEFPROC	cmdStartSes
 	push	si
@@ -288,6 +294,9 @@ ENDPROC	cmdStartSes
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	cmdFile (calls it if it was loaded)
+;
 DEFPROC	startV86
 	mov	bx,bp			; BX -> CMDHEAP
 	mov	ax,word ptr [bx].SFH_STDIN
@@ -355,6 +364,9 @@ ENDPROC	startV86
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	openError (calls it if it was loaded)
+;
 DEFPROC	v86Hint
 	push	ax
 	call	chkV86			; V86 mode?
@@ -379,6 +391,9 @@ ENDPROC	v86Hint
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	startV86, v86Hint
 ;
 DEFPROC	chkV86
 	push	cx

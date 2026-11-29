@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -17,12 +17,27 @@
 CODE    SEGMENT
 
 	org	100h
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
 ;
 ; Removes leading zeroes from BOOT1.COM (or other file specified on the
 ; command-line) and then writes the next 512 bytes to the boot sector of the
 ; diskette in drive A (unless /N is specified).  Remaining bytes are written
 ; to a second file (eg, BOOT2.COM or other specified file) for prepending to
 ; the first system file.
+;
+; Inputs:
+;	DS:80h -> command-line
+;
+; Outputs:
+;	None (it ends the program, with exit code 0, or 0FFh on an error)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (program entry)
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main

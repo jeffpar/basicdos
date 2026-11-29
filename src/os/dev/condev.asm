@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -104,13 +104,21 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_
 	DEFPTR	wait_ptr,0FFFFh,0	; chain of waiting packets (none)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcon_req
+;
+; Driver request: calls the request's CMDTBL handler.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
 ;	Varies
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddcon_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_req,far
@@ -131,6 +139,11 @@ ENDPROC	ddcon_req
 ;
 ; ddcon_ioctl
 ;
+; Calls the IOCTBL handler for an IOCTL (or ddcon_none, without a context or a
+; handler), waiting first, for an IOCTL that draws on the screen, while the
+; context's output must wait, and for a mode change, while another context has
+; the screen or the context doesn't have focus.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
@@ -139,6 +152,9 @@ ENDPROC	ddcon_req
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_ioctl
@@ -215,6 +231,8 @@ ENDPROC	ddcon_ioctl
 ;
 ; ddcon_getdd (AL = 00h: Get Device Data)
 ;
+; Returns the device data.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = CONSOLE context
@@ -224,6 +242,9 @@ ENDPROC	ddcon_ioctl
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getdd
@@ -240,6 +261,8 @@ ENDPROC	ddcon_getdd
 ;
 ; ddcon_getdim
 ;
+; Returns the dimensions of the context's cursor area (IOCTL_GETDIM).
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = CONSOLE context
@@ -250,6 +273,9 @@ ENDPROC	ddcon_getdd
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getdim
@@ -274,6 +300,9 @@ ENDPROC	ddcon_getdim
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getpos
@@ -302,6 +331,9 @@ ENDPROC	ddcon_getpos
 ;
 ; Modifies:
 ;	AX, BX, DX, DI
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getchar
@@ -365,6 +397,9 @@ ENDPROC	ddcon_getchar
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DS
 ;
+; Called by:
+;	IOCTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getlen
 	mov	bx,dx			; BX = starting cursor position
@@ -419,6 +454,8 @@ ENDPROC	ddcon_getlen
 ;
 ; ddcon_movcur
 ;
+; Moves the cursor (IOCTL_MOVCUR).
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CX = +/- columns to move cursor horizontally
@@ -429,6 +466,9 @@ ENDPROC	ddcon_getlen
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_movcur
@@ -453,6 +493,9 @@ ENDPROC	ddcon_movcur
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	ddcon_setpos (via focus_curtype), IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setins
@@ -511,6 +554,9 @@ ENDPROC	ddcon_setins
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	IOCTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_scroll
 	test	cx,cx			; clearing the scrolling rows?
@@ -543,6 +589,8 @@ ENDPROC	ddcon_scroll
 ;
 ; ddcon_getclr
 ;
+; Returns the context's attributes (IOCTL_GETCOLOR).
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = CONSOLE context
@@ -557,6 +605,9 @@ ENDPROC	ddcon_scroll
 ; Modifies:
 ;	AH, DX
 ;
+; Called by:
+;	ddcon_setclr, IOCTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getclr
 	mov	dx,ds:[CT_COLOR]
@@ -569,6 +620,9 @@ ENDPROC	ddcon_getclr
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; ddcon_setclr
+;
+; Sets the context's attributes (IOCTL_SETCOLOR), or in a graphics mode, its
+; background and palette.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -588,6 +642,9 @@ ENDPROC	ddcon_getclr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	IOCTBL, show_mode (via set_gfxclr)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setclr
@@ -624,6 +681,9 @@ ENDPROC	ddcon_setclr
 ;
 ; ddcon_setpos
 ;
+; Sets the cursor position (IOCTL_SETPOS), and optionally erases to the end of
+; the row and shows or hides the cursor.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CL = col, CH = row (zero-based, like IOCTL_GETPOS), or -1 to keep
@@ -638,6 +698,9 @@ ENDPROC	ddcon_setclr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setpos
@@ -713,6 +776,9 @@ ENDPROC	ddcon_setpos
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getmode
@@ -795,6 +861,9 @@ ENDPROC	ddcon_getmode
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setmode
@@ -904,6 +973,9 @@ ENDPROC	ddcon_setmode
 ; Modifies:
 ;	AX, CL
 ;
+; Called by:
+;	ddcon_ioctl, ddcon_setmode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_vmode
 	cmp	ch,25			; more than 25 rows requested?
@@ -943,10 +1015,20 @@ ENDPROC	chk_vmode
 ;
 ; ddcon_read
 ;
+; Reads keys for the request's context, waiting for them unless the request
+; doesn't block; a context without focus gets none.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_read
@@ -1008,10 +1090,20 @@ ENDPROC	ddcon_read
 ;
 ; ddcon_write
 ;
+; Writes the request's bytes to its context (or without one, with INT 10h),
+; waiting while the context is paused or its output must wait.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_write
@@ -1087,6 +1179,9 @@ ENDPROC	ddcon_write
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	ddcon_open
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	con_atoi
 	cmp	byte ptr [si-1],0	; did the last value end the string?
@@ -1099,6 +1194,8 @@ ENDPROC	con_atoi
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; ddcon_open
+;
+; Opens a context (or with no descriptor, adds a reference to the session's).
 ;
 ; The format of the optional context descriptor is:
 ;
@@ -1133,9 +1230,15 @@ ENDPROC	con_atoi
 ; Outputs:
 ;	[DDP].DDP_CONTEXT set with
 ;
+; Modifies:
+;	Any
+;
 ; Notes:
 ;	We presume that the current SCB is locked for duration of this call;
 ;	if that presumption ever proves false, then use the DOSUTIL LOCK API.
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_open
@@ -1468,10 +1571,20 @@ ENDPROC	ddcon_open
 ;
 ; ddcon_close
 ;
+; Closes a reference to a context, and once it has none, restores its original
+; mode (if another), gives its focus back, and frees it.
+;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_close
@@ -1566,8 +1679,14 @@ ENDPROC	ddcon_close
 ; Inputs:
 ;	ES = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	ddcon_close, get_vbuf (via free_seg)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_ctx
@@ -1598,6 +1717,9 @@ ENDPROC	free_ctx
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	ddcon_open, get_vbuf, set_font
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_sys
 	push	bx
@@ -1619,12 +1741,20 @@ ENDPROC	alloc_sys
 ;
 ; free_buf
 ;
+; Frees a context or a virtual page buffer.
+;
 ; Inputs:
 ;	CX = context or virtual page buffer (from alloc_sys), which DS and ES
 ;	must not hold (since CPU$ reloads them)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	free_ctx, free_vbuf, set_font, swap_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_buf
@@ -1636,12 +1766,22 @@ ENDPROC	free_buf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_none (handler for unimplemented functions)
+; ddcon_none
+;
+; Handler for unimplemented functions.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
+;	Carry set, DDP_STATUS = DDERR_UNKCMD error
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL, ddcon_getmode, ddcon_init, ddcon_scroll, ddcon_setmode, IOCTBL,
+;	set_font
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_none
@@ -1665,6 +1805,9 @@ ENDPROC	ddcon_none
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_inflush
@@ -1703,6 +1846,9 @@ ENDPROC	ddcon_inflush
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_outflush
 	mov	ax,es:[di].DDP_CONTEXT
@@ -1734,6 +1880,9 @@ ENDPROC	ddcon_outflush
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_init
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_int09,far
@@ -1894,6 +2043,9 @@ ENDPROC	ddcon_int09
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	ddcon_init
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_int10,far
 ;
@@ -2034,6 +2186,9 @@ ENDPROC	ddcon_int10
 ;
 ; ddcon_int29 (handler for INT_FASTCON: fast console I/O)
 ;
+; The handler for INT_FASTCON (fast console output), which writes to the
+; context with focus.
+;
 ; Inputs:
 ;	AL = character to display
 ;
@@ -2042,6 +2197,9 @@ ENDPROC	ddcon_int10
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_init
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_int29,far
@@ -2063,6 +2221,9 @@ ENDPROC	ddcon_int29
 ;
 ; add_packet
 ;
+; Adds a request packet to the chain of waiting packets, and waits until its
+; conditions are satisfied.
+;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
@@ -2071,6 +2232,9 @@ ENDPROC	ddcon_int29
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_ioctl, ddcon_read, ddcon_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	add_packet
@@ -2122,6 +2286,9 @@ ENDPROC	add_packet
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	add_packet
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	remove_packet
@@ -2196,6 +2363,9 @@ ENDPROC	remove_packet
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	ddcon_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	check_hotkey
@@ -2309,6 +2479,9 @@ ENDPROC	check_hotkey
 ;
 ; draw_border
 ;
+; Draws the context's border, if it has one: a double one if it has focus,
+; otherwise a single one.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;	If DS matches ct_focus, then a double-wide border will be drawn
@@ -2318,6 +2491,10 @@ ENDPROC	check_hotkey
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcon_open, ddcon_scroll, ddcon_setclr, ddcon_setmode, release_now,
+;	switch_focus, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_border
@@ -2361,6 +2538,9 @@ ENDPROC	draw_border
 ;
 ; draw_char
 ;
+; Draws a character at a cursor position, and advances it (wrapping or
+; scrolling as needed); a BACKSPACE erases the character before it.
+;
 ; Inputs:
 ;	CL = character
 ;	DX = CURPOS (DL,DH)
@@ -2371,6 +2551,9 @@ ENDPROC	draw_border
 ;
 ; Modifies:
 ;	AX, DX, DI, ES
+;
+; Called by:
+;	write_context (also via draw_linefeed)
 ;
 DEFPROC	draw_char
 	push	cx
@@ -2430,6 +2613,9 @@ ENDPROC	draw_char
 ;
 ; draw_cursor
 ;
+; Moves the hardware cursor to the context's cursor position, unless another
+; context is blocking it.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -2438,6 +2624,10 @@ ENDPROC	draw_char
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	ddcon_getchar, hide_cursor (via set_cursor), move_cursor, open_nofocus,
+;	show_cursor
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_cursor
@@ -2474,6 +2664,8 @@ ENDPROC	draw_cursor
 ;
 ; draw_horzpair
 ;
+; Draws a pair of border characters at the top and bottom of a column.
+;
 ; Inputs:
 ;	CH = top char
 ;	CL = bottom char
@@ -2481,8 +2673,14 @@ ENDPROC	draw_cursor
 ;	BL,BH = bottom X,Y
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
-;	DI, ES
+;	AX, DI
+;
+; Called by:
+;	draw_border
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_horzpair
@@ -2500,6 +2698,8 @@ ENDPROC	draw_horzpair
 ;
 ; draw_vertpair
 ;
+; Draws a pair of border characters at the left and right of a row.
+;
 ; Inputs:
 ;	CH = left char
 ;	CL = right char
@@ -2507,8 +2707,14 @@ ENDPROC	draw_horzpair
 ;	BL,BH = right X,Y
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
-;	DI, ES
+;	AX, DI
+;
+; Called by:
+;	draw_border
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_vertpair
@@ -2526,6 +2732,8 @@ ENDPROC	draw_vertpair
 ;
 ; get_curpos
 ;
+; Returns the offset of a cursor position in the context's video memory.
+;
 ; Inputs:
 ;	DX = CURPOS (DL,DH)
 ;	DS = CONSOLE context
@@ -2535,6 +2743,9 @@ ENDPROC	draw_vertpair
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_curpos
@@ -2554,6 +2765,9 @@ ENDPROC	get_curpos
 ;
 ; hide_cursor
 ;
+; Hides the hardware cursor (by moving it past the visible screen), unless
+; another context is blocking the one with focus.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -2562,6 +2776,9 @@ ENDPROC	get_curpos
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	open_nofocus, switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	hide_cursor
@@ -2581,6 +2798,9 @@ ENDPROC	hide_cursor
 ;
 ; move_cursor
 ;
+; Moves the cursor forward or backward by a number of positions, wrapping at
+; the edges of the context.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;	CX = +/- position delta
@@ -2590,6 +2810,11 @@ ENDPROC	hide_cursor
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	ddcon_movcur, ddcon_scroll (via update_cursor),
+;	ddcon_setmode (via update_cursor), ddcon_setpos (via update_cursor),
+;	write_context (via update_cursor)
 ;
 DEFPROC	move_cursor
 	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
@@ -2645,6 +2870,10 @@ ENDPROC	move_cursor
 ;
 ; pull_kbd
 ;
+; Moves keys from the BIOS keyboard buffer to a READ request's buffer (a
+; non-ASCII key as a zero followed by its scan code), until it's satisfied or
+; there are no more keys.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
@@ -2653,6 +2882,9 @@ ENDPROC	move_cursor
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int09, ddcon_read
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_kbd

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Only protected mode needs this code (and only on an 80386), so like the NE
 ; loader, it's in the part of the kernel's resident code that real mode
@@ -143,6 +143,12 @@ LE_INITLEN	equ	$ - LE_INIT
 ;
 ; Outputs:
 ;	As for load_ne
+;
+; Modifies:
+;	Any (it ends at load_done or load_fail)
+;
+; Called by:
+;	load_ne (at ne_le, which ne_load jumps to)
 ;
 DEFPROC	load_le,DOS
 	push	ds
@@ -383,6 +389,12 @@ ENDPROC	load_le
 ;	Carry clear: AX = machine, DX:CX = its memory's linear address
 ;	Carry set: AX = error code
 ;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	load_le
+;
 DEFPROC	le_new
 	mov	ds:[LEV_SIZE],di
 	mov	ds:[LEV_SIZE+2],si
@@ -398,11 +410,19 @@ ENDPROC	le_new
 ;
 ; Reads CX bytes into DS:SI, from offset DX:AX of the LE header.
 ;
+; Inputs:
+;	DX:AX = offset in the LE header
+;	CX = # bytes
+;	DS:SI -> buffer (DS = PSP)
+;
 ; Outputs:
 ;	As for ne_read
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	le_page, load_le
 ;
 DEFPROC	le_hread
 	add	ax,ds:[LEV_HDR]
@@ -427,6 +447,9 @@ ENDPROC	le_hread
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	load_le
 ;
 DEFPROC	le_addr
 	mov	ax,ds:[LE_HDR+bx]
@@ -466,6 +489,9 @@ ENDPROC	le_addr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	load_le
 ;
 DEFPROC	le_page
 	mov	ax,ds:[LEV_IDX]
@@ -583,6 +609,9 @@ ENDPROC	le_page
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	le_page
+;
 DEFPROC	le_fix
 	add	cx,si
 	mov	ds:[LEV_END],cx
@@ -674,6 +703,9 @@ ENDPROC	le_fix
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	le_mapseg, load_le
 ;
 DEFPROC	le_zero
 lz1:	mov	ax,si

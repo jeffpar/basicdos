@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; VEC_TAB, what VT can trap, and the VT, VC, and VL commands, along with the
 ; reports of the software interrupt functions that VT traps (see dbg_int13 and
@@ -221,6 +221,19 @@ VEC_DOS		equ	INT_DOSFUNC SHL 8
 ; functions in the table selects all of them (eg, 21).  Single-steps (01h) and
 ; breakpoints (03h) always stop the machine.
 ;
+; Inputs:
+;	SI -> command text after the V
+;	DS = our data
+;
+; Outputs:
+;	Carry set if the command was invalid
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CMD_VEC (its CMD_TABLE entry, which com_main changes at ring 3)
+;
 DEFPROC	cmd_v
 	lodsb
 	cmp	al,'L'
@@ -347,8 +360,14 @@ ENDPROC	cmd_v
 ;	BX -> entry's state
 ;	DH = new state
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmd_v
 ;
 DEFPROC	set_vec
 	mov	al,dh
@@ -377,6 +396,9 @@ ENDPROC	set_vec
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	cmd_v
+;
 DEFPROC	parse_num
 	call	parse_hex		; AX = value (as hex)
 	jc	vp9
@@ -400,20 +422,22 @@ ENDPROC	parse_num
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; find_vec, next_vec
+; find_vec
 ;
-; find_vec finds a number in VEC_TAB; next_vec advances past an entry.
+; Finds a number in VEC_TAB, among the entries that VT can trap.
 ;
 ; Inputs:
-;	AX = number (find_vec), or BX -> entry's state (next_vec)
+;	AX = number
 ;	DS = our data
 ;
 ; Outputs:
-;	If carry clear, BX -> its state (find_vec), or BX -> the next entry
-;	(next_vec); if carry set, it's not in the table (find_vec)
+;	If carry clear, BX -> its state; if carry set, it's not in the table
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	chk_trap, cmd_v, rpt_vec
 ;
 DEFPROC	find_vec
 	mov	bx,offset VEC_TAB
@@ -428,6 +452,26 @@ fv1:	cmp	byte ptr [bx+1],VEC_SUM	; the end of what VT can trap?
 	jmp	fv1
 ENDPROC	find_vec
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; next_vec
+;
+; Advances past a VEC_TAB entry's state and description.  Its nv9 is also
+; the exit of find_vec and rpt_vec.
+;
+; Inputs:
+;	BX -> entry's state
+;	DS = our data
+;
+; Outputs:
+;	BX -> the next entry
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	cmd_v, find_vec (also via nv9), rpt_vec (via nv9)
+;
 DEFPROC	next_vec
 nv1:	inc	bx
 	cmp	byte ptr [bx],0
@@ -440,6 +484,8 @@ ENDPROC	next_vec
 ;
 ; chk_trap
 ;
+; Checks whether VT traps a vector (see VEC_TAB).
+;
 ; Inputs:
 ;	AX = vector
 ;	DS = our data
@@ -449,6 +495,9 @@ ENDPROC	next_vec
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	chk_fault, dbgdev_enter, flat_fault
 ;
 DEFPROC	chk_trap
 	push	bx
@@ -475,8 +524,14 @@ ENDPROC	chk_trap
 ;	AX = number (eg, 1302h)
 ;	DS = our data
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	dbgdev_enter
 ;
 DEFPROC	rpt_vec
 	call	find_vec		; BX -> its state (carry set if none)
@@ -512,8 +567,14 @@ ENDPROC	rpt_vec
 ; Inputs:
 ;	AH = vector, AL = function
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	monitor, rpt_vec
 ;
 DEFPROC	put_vec
 	push	ax
@@ -543,6 +604,9 @@ ENDPROC	put_vec
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmd_v, monitor, rpt_vec
 ;
 DEFPROC	put_fmt
 pf1:	lodsb
@@ -636,6 +700,9 @@ ENDPROC	put_fmt
 ;
 ; fcb_mem
 ;
+; Makes the caller's FCB the memory to access (see ax_mem), skipping an
+; extended FCB's header.
+;
 ; Inputs:
 ;	The caller's DS:DX -> FCB or extended FCB
 ;
@@ -644,6 +711,9 @@ ENDPROC	put_fmt
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	put_fmt
 ;
 DEFPROC	fcb_mem
 	mov	di,regs[R_DX]
@@ -668,11 +738,17 @@ ENDPROC	fcb_mem
 ; session's LDT, which isn't necessarily the active one, so we read that LDT to
 ; find the PSP's address, and from that, its block's name.
 ;
+; Inputs:
+;	DS = our data
+;
 ; Outputs:
 ;	Carry clear
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	dump_tbl
 ;
 DEFPROC	list_sess
 	LOCVAR	lsPMB,byte,<size PMB>
@@ -797,13 +873,25 @@ ls4:	call	newline
 	jmp	ls8
 ENDPROC	list_sess
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chk_sess returns carry set unless BX (from 0) is a session #, and then ZF set
-; unless the session has a program, as list_sess requires, in which case BX is
-; its LDT # (for ADDR_LDT; sessions can share one).
+; chk_sess
+;
+; Checks a session #, for list_sess and DL, and returns its LDT # (for
+; ADDR_LDT; sessions can share one).
+;
+; Inputs:
+;	BX = session # (from 0)
+;
+; Outputs:
+;	Carry set unless BX is a session #; then ZF set unless the session has
+;	a program, as list_sess requires, in which case BX = its LDT #
 ;
 ; Modifies:
 ;	BX, and the memory to access (see ax_mem)
+;
+; Called by:
+;	dump_tbl, list_sess
 ;
 DEFPROC	chk_sess
 	push	ax
@@ -843,13 +931,25 @@ cks9:	pop	di
 	ret
 ENDPROC	chk_sess
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_sess returns the current session's # (from 1) in AL, or 0 if there's
-; none yet: in program mode, ours (see com_main), and otherwise, the active
-; SCB's, which DOS_MSC_GETVARS's DX locates (see set_dos).
+; get_sess
+;
+; Returns the current session's #: in program mode, ours (see com_main), and
+; otherwise, the active SCB's, which DOS_MSC_GETVARS's DX locates (see
+; set_dos).
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	AL = session # (from 1), or 0 if there's none yet
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	put_prompt
 ;
 DEFPROC	get_sess
 	mov	al,[sess_num]
@@ -868,14 +968,26 @@ DEFPROC	get_sess
 gn9:	ret
 ENDPROC	get_sess
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; set_step tells DOS whether the active session's single-step traps are ours
-; (see SCSTAT_STEP): while we step it (TF), a ring 3 program's INT 1 handler
-; in that session (eg, DEBUG's, run as a program) doesn't get them.  Only a
+; set_step
+;
+; Tells DOS whether the active session's single-step traps are ours (see
+; SCSTAT_STEP): while we step it (TF), a ring 3 program's INT 1 handler in
+; that session (eg, DEBUG's, run as a program) doesn't get them.  Only a
 ; driver in protected mode needs it (and only a driver can write DOS's data).
+;
+; Inputs:
+;	DS = our data (regs' flags tell whether we're stepping)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	resume
 ;
 DEFPROC	set_step
 	cmp	[prog_chars],0		; program mode?
@@ -917,6 +1029,9 @@ ENDPROC	set_step
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	dt_line
 ;
 DEFPROC	dsl_show
 	push	ax			; save the limit (or offset)
@@ -990,6 +1105,9 @@ ENDPROC	dsl_show
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	dump_memory
 ;
 DEFPROC	dump_tbl
 	LOCVAR	dtType,byte		; (first, so the frame's size is even)
@@ -1093,13 +1211,26 @@ dt7:	mov	ax,[dtUsed]
 	jmp	dt9
 ENDPROC	dump_tbl
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dt_set (for dump_tbl, whose frame it uses) records the table at DX:CX, with
-; limit AX, as the number of bytes in its whole entries, since an empty LDT's
-; limit is 0 or FFFFh.
+; dt_set
+;
+; For dump_tbl, whose frame it uses: records the table at DX:CX, with limit
+; AX, as the number of bytes in its whole entries, since an empty LDT's limit
+; is 0 or FFFFh.
+;
+; Inputs:
+;	DX:CX = table's base, AX = its limit
+;	BP = dump_tbl's frame
+;
+; Outputs:
+;	dtBase and dtLen set
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	dump_tbl
 ;
 DEFPROC	dt_set
 	mov	[dtBase].LW,cx
@@ -1110,12 +1241,25 @@ DEFPROC	dt_set
 	ret
 ENDPROC	dt_set
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dt_line (for dump_tbl, whose frame it uses) displays the entry at offset AX,
-; if it's in use, and otherwise returns carry set.
+; dt_line
+;
+; For dump_tbl, whose frame it uses: displays the entry at offset AX, if it's
+; in use, and otherwise returns carry set.
+;
+; Inputs:
+;	AX = offset of the entry
+;	BP = dump_tbl's frame
+;
+; Outputs:
+;	Carry set if the entry isn't in use (or can't be read)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, ES
+;
+; Called by:
+;	dump_tbl
 ;
 DEFPROC	dt_line
 	push	di
@@ -1168,10 +1312,21 @@ ENDPROC	dt_line
 ; sel_type
 ;
 ; Displays what the type in a descriptor's access rights (BL) means, using
-; the PCjs Debugger's names (eg, "code,readable,accessed").
+; the PCjs Debugger's names (eg, "code,readable,accessed").  Its put_nth
+; entry displays string AL (from 0) in the list of null-terminated strings
+; at SI.
+;
+; Inputs:
+;	BL = access rights (or AL = string #, SI -> list, for put_nth)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	dsl_show
 ;
 DEFPROC	sel_type
 	mov	al,bl

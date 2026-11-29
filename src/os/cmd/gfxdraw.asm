@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The runtime function for DRAW (see genDraw in gengfx.asm), which uses the
 ; drawing functions in gfx.asm, and the parsing functions that it shares with
@@ -56,6 +56,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	drNum (via drErr), drSigned (via drErr), genDraw
 ;
 DEFPROC	gfxDraw,FAR
 	ARGVAR	pDrawStr,dword
@@ -302,11 +305,22 @@ ENDPROC	gfxDraw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; drNum, drSigned, and drScale (gfxDraw internal functions)
+; drNum
 ;
-; drNum returns AX = required number, and BX -> heap; drSigned returns AX =
-; number with an optional sign, and DL = non-zero if a sign was present; and
-; drScale returns AX * scale / 4.
+; A gfxDraw internal function that returns the required number at DS:SI (an
+; "Illegal function call" error occurs if there isn't one), and BX -> heap.
+;
+; Inputs:
+;	DS:SI -> DRAW characters (CX remaining)
+;
+; Outputs:
+;	AX = number, BX -> heap
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	gfxDraw
 ;
 DEFPROC	drNum
 	call	playNum
@@ -315,6 +329,27 @@ DEFPROC	drNum
 	ret
 ENDPROC	drNum
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; drSigned
+;
+; A gfxDraw internal function that returns the required number at DS:SI,
+; with an optional sign (an "Illegal function call" error occurs if there
+; isn't one).
+;
+; Inputs:
+;	DS:SI -> DRAW characters (CX remaining)
+;
+; Outputs:
+;	AX = number (negated if the sign was '-')
+;	DL = non-zero if a sign was present
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	gfxDraw
+;
 DEFPROC	drSigned
 	sub	dx,dx
 	jcxz	drErr
@@ -337,6 +372,25 @@ ds2:	push	dx
 ds3:	ret
 ENDPROC	drSigned
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; drScale
+;
+; A gfxDraw internal function that scales a distance by the DRAW scale
+; factor (S), which is in units of 1/4.
+;
+; Inputs:
+;	AX = distance
+;
+; Outputs:
+;	AX = distance * scale / 4
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfxDraw
+;
 DEFPROC	drScale
 	push	bx
 	push	dx
@@ -372,6 +426,9 @@ ENDPROC	drScale
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	gfxDraw
 ;
 DEFPROC	drRotate
 	push	bx
@@ -452,15 +509,23 @@ ENDPROC	drRotate
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; goScale, scaleInv, mulFix, and getSin (drRotate internal functions)
+; goScale
 ;
-; goScale returns AX * BL / 256, and scaleInv returns AX * BX / 256 (as
-; AX * BH + AX * BL / 256), both rounded as MSBASIC does (see GOSCAL in
-; msb/ADVGRP.ASM); mulFix returns AX * BX / 16384 (rounded), and getSin
-; returns the sine of AX degrees (0-449), * 16384.
+; A drRotate internal function that returns AX * BL / 256, rounded as
+; MSBASIC does (see GOSCAL in msb/ADVGRP.ASM).
+;
+; Inputs:
+;	AX = value
+;	BL = factor
+;
+; Outputs:
+;	AX = AX * BL / 256
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	drRotate, scaleInv
 ;
 DEFPROC	goScale
 	push	dx
@@ -483,6 +548,26 @@ gs2:	pop	dx
 	ret
 ENDPROC	goScale
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; scaleInv
+;
+; A drRotate internal function that returns AX * BX / 256 (as AX * BH +
+; AX * BL / 256), rounded as MSBASIC does (see goScale).
+;
+; Inputs:
+;	AX = value
+;	BX = factor
+;
+; Outputs:
+;	AX = AX * BX / 256
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	drRotate
+;
 DEFPROC	scaleInv
 	push	dx
 	push	ax
@@ -497,6 +582,26 @@ DEFPROC	scaleInv
 	ret
 ENDPROC	scaleInv
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mulFix
+;
+; A drRotate internal function that multiplies AX by the fixed-point value
+; in BX (where 16384 is 1), rounding the result.
+;
+; Inputs:
+;	AX = value
+;	BX = fixed-point factor
+;
+; Outputs:
+;	AX = AX * BX / 16384
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	drRotate
+;
 DEFPROC	mulFix
 	push	dx
 	imul	bx
@@ -511,6 +616,25 @@ DEFPROC	mulFix
 	ret
 ENDPROC	mulFix
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getSin
+;
+; A drRotate internal function that returns the sine of an angle from
+; SIN_TABLE, as a fixed-point value (where 16384 is 1).
+;
+; Inputs:
+;	AX = angle in degrees (0-449)
+;
+; Outputs:
+;	AX = sine * 16384
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	drRotate
+;
 DEFPROC	getSin
 	push	bx
 	push	dx

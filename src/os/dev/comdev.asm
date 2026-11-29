@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	CLKTIMER equ 1
 	DOSFUNC equ 1
@@ -40,12 +40,22 @@ COM1	DDH	<offset DEV:COM2,,DDATTR_OPEN+DDATTR_CHAR,offset DEV:ddcom_init,,202020
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcom_req
+;
+; COM1's driver request: jumps to ddcom_cmd (through ddcom_cmdp) with COM1's
+; data segment in DS.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddcom_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_req,far
@@ -115,7 +125,10 @@ SWITCH_KEY	equ	1Ch
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver command handler
+; ddcom_cmd
+;
+; The driver command handler, which calls the request's CMDTBL handler (or
+; ddcom_none, for a command past the end of CMDTBL).
 ;
 ; Every port's request handler jumps here with its own data segment in DS
 ; (their variables are at the same offsets), which the handlers get in BP,
@@ -127,6 +140,13 @@ SWITCH_KEY	equ	1Ch
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddcom_init (sets ddcom_cmdp, which each port's ddcom_req jumps through)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_cmd,far
@@ -153,6 +173,10 @@ ENDPROC	ddcom_cmd
 ;
 ; ddcom_read
 ;
+; Reads DDPRW_LENGTH bytes into DDPRW_ADDR: from the context's input buffer,
+; waiting for any that haven't arrived yet (unless it's an IO_DIRECT request),
+; or with no context, from the BIOS.
+;
 ; Inputs:
 ;	CX = context, if any
 ;	DX = card #
@@ -160,6 +184,12 @@ ENDPROC	ddcom_cmd
 ;
 ; Outputs:
 ;	DDPRW packet updated
+;
+; Modifies:
+;	AX, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_read
@@ -228,6 +258,10 @@ ENDPROC	ddcom_read
 ;
 ; ddcom_write
 ;
+; Writes DDPRW_LENGTH bytes from DDPRW_ADDR: to the context's output buffer
+; (see write_context), waiting whenever the context is busy, or with no
+; context, to the BIOS.
+;
 ; Inputs:
 ;	CX = context, if any
 ;	DX = card #
@@ -235,6 +269,12 @@ ENDPROC	ddcom_read
 ;
 ; Outputs:
 ;	DDPRW packet updated
+;
+; Modifies:
+;	AX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_write
@@ -334,6 +374,12 @@ ENDPROC	ddcom_write
 ; Outputs:
 ;	DDPRW packet updated (with any result in DDP_CONTEXT)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_ioctl
 	jcxz	dio8			; no context
@@ -366,6 +412,28 @@ dio0j:	pop	es
 dio8:	jmp	ddcom_none		; unsupported IOCTL
 ENDPROC	ddcom_ioctl
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ioctl_cmd
+;
+; Performs the IOCTL in DDP_CODE (see ddcom_ioctl), with its input values
+; from DDPRW_LENGTH (in CX) and DDPRW_LBA (in DX).  IOCTL_COMDEBUG frees the
+; context, so it returns directly to ddcom_cmd instead.
+;
+; Inputs:
+;	CX = context
+;	DS = context
+;	ES:DI -> DDPRW
+;
+; Outputs:
+;	DDPRW packet updated (with any result in DDP_CONTEXT)
+;
+; Modifies:
+;	AX, BX, DX, SI (and DS, for IOCTL_COMDEBUG)
+;
+; Called by:
+;	ddcom_ioctl
+;
 DEFPROC	ioctl_cmd
 	push	cx
 	mov	al,es:[di].DDP_CODE	; AL = IOCTL code
@@ -664,6 +732,9 @@ ENDPROC	ioctl_cmd
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	ioctl_cmd
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_rows
 	cmp	ds:[CT_TERM],TERM_GENERIC
@@ -703,6 +774,14 @@ ENDPROC	set_rows
 ;
 ; Modifies:
 ;	AX, BX, DX, SI
+;
+; Called by:
+;	clear_screen (also via csi_out, via ioctl_fault),
+;	ddcom_ioctl (via ioctl_fault), ioctl_cmd (also via csi_out),
+;	move_cur (via csi_out, via ioctl_fault), paint (via csi_pair),
+;	scroll_lines (also via ioctl_fault), set_color (via ioctl_fault),
+;	set_mode (via csi_out, via ioctl_fault), set_rows (also via csi_pair),
+;	wide_row (via ioctl_fault)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_pos
@@ -755,6 +834,9 @@ ENDPROC	set_pos
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	ioctl_cmd, paint
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wide_row
 	mov	bl,ch
@@ -784,6 +866,9 @@ ENDPROC	wide_row
 ;
 ; Modifies:
 ;	AX, BX, DX, SI
+;
+; Called by:
+;	set_pos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ioctl_num
@@ -816,6 +901,9 @@ ENDPROC	ioctl_num
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ioctl_cmd, set_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	clear_screen
@@ -878,6 +966,10 @@ ENDPROC	clear_screen
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	clear_screen, col_mode, paint, scroll_lines, set_color, set_pos,
+;	wide_row
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ioctl_str
 ios1:	mov	al,cs:[si]
@@ -909,6 +1001,10 @@ ENDPROC	ioctl_str
 ;
 ; Modifies:
 ;	BX, DX, SI
+;
+; Called by:
+;	ansi_color, col_mode, ioctl_num, ioctl_str, move_cur, scroll_lines,
+;	set_color, set_pos, sgr_parm
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ioctl_out
@@ -942,6 +1038,9 @@ ENDPROC	ioctl_out
 ;
 ; Modifies:
 ;	AH
+;
+; Called by:
+;	ddcom_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_col
@@ -1005,6 +1104,9 @@ ENDPROC	update_col
 ; Modifies:
 ;	BX
 ;
+; Called by:
+;	update_col (also via fit_col)
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	put_col
 	push	ax
@@ -1055,6 +1157,9 @@ ENDPROC	put_col
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	put_col, update_col
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	next_row
 	push	ax
@@ -1077,11 +1182,29 @@ ENDPROC	next_row
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; put_shadow, erase_shadow, scroll_shadow
+; put_shadow
 ;
-; Call shadow_put (ES = context), shadow_erase, or shadow_scroll (DS =
-; context) for a context that has a shadow; without one, their code may not
-; even be loaded (see con_opt).  Flags are preserved for shadow_scroll.
+; Calls shadow_put (ES = context) for a context that has a shadow; without
+; one, the shadow code may not even be loaded (see con_opt).  Its
+; erase_shadow and scroll_shadow entries likewise call shadow_erase or
+; shadow_scroll (DS = context); flags are preserved for shadow_scroll, and
+; scroll_shadow calls wide_reset first.
+;
+; Inputs:
+;	AH = character, BX = column, ES = context (put_shadow)
+;	CL = column, CH = row, AL = last row, DS = context (erase_shadow)
+;	DS = context, sign flag set to scroll down (scroll_shadow)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	clear_screen (via erase_shadow), ioctl_cmd (via erase_shadow),
+;	next_row (via scroll_shadow), put_col,
+;	scroll_lines (via scroll_shadow), update_col
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	put_shadow
@@ -1127,6 +1250,9 @@ ENDPROC	put_shadow
 ; Modifies:
 ;	None (flags are preserved, too)
 ;
+; Called by:
+;	clear_screen, ddcom_open, paint, put_shadow
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wide_reset
 	pushf
@@ -1169,6 +1295,9 @@ ENDPROC	wide_reset
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	put_col, update_col
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	put_line
 	cmp	bx,LINE_MAX
@@ -1198,6 +1327,9 @@ ENDPROC	put_line
 ;
 ; ddcom_open
 ;
+; Opens the port: makes its first context (initializing the port), shares
+; the context with focus, or makes a new console on the port.
+;
 ; The format of the optional context descriptor is:
 ;
 ;	[device]:[baud],[parity],[databits],[stopbits],[inbuflen],[outbuflen]
@@ -1225,6 +1357,12 @@ ENDPROC	put_line
 ;
 ; Outputs:
 ;	[DDP].DDP_CONTEXT = context (zero if none)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_open
@@ -1545,6 +1683,12 @@ ENDPROC	ddcom_open
 ; Outputs:
 ;	DDP updated
 ;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_close
 	mov	cx,es:[di].DDP_CONTEXT
@@ -1602,13 +1746,23 @@ ENDPROC	ddcom_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcom_none (handler for unimplemented functions)
+; ddcom_none
+;
+; The handler for unimplemented functions (and unsupported IOCTLs): reports
+; a DDERR_UNKCMD error, with carry set.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
 ;	DDPRW packet updated
+;	Carry set
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL, ddcom_ioctl, ioctl_cmd, set_mode, set_rows
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_none
@@ -1632,6 +1786,9 @@ ENDPROC	ddcom_none
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_inflush
@@ -1667,6 +1824,9 @@ ENDPROC	ddcom_inflush
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_outflush
 	jcxz	cof9
@@ -1696,13 +1856,17 @@ ENDPROC	ddcom_outflush
 ; COM hardware interrupt handler.
 ;
 ; Inputs:
-;	None
+;	CX = the port's context with focus, if any (the interrupted CX is on
+;	the stack; see ddcom_int1)
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcom_init (sets ddcom_intp, which ddcom_int1-4 jump through)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_int,far
@@ -1781,6 +1945,25 @@ ddi10:	pop	ax
 	jmp	far ptr DDINT_LEAVE
 ENDPROC	ddcom_int
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcom_int1
+;
+; COM1's hardware interrupt entry: saves CX and jumps to ddcom_int (through
+; ddcom_intp) with COM1's context with focus (ct_seg) in CX.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcom_isr (the IRQ4 or IRQ3 vector that ddcom_init installs)
+;
 DEFPROC	ddcom_int1,far
 	push	cx
 	mov	cx,[ct_seg]
@@ -1791,6 +1974,10 @@ ENDPROC	ddcom_int1
 ;
 ; add_packet
 ;
+; Adds a packet to the chain of waiting packets (wait_ptr) and waits on it
+; (DOS_UTL_WAIT) until wake_packet ends the wait; if the wait is interrupted
+; instead, the packet is removed from the chain (see remove_packet).
+;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
@@ -1799,6 +1986,9 @@ ENDPROC	ddcom_int1
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcom_ioctl, ddcom_read, ddcom_write, ioctl_out, wait_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	add_packet
@@ -1850,6 +2040,9 @@ ENDPROC	add_packet
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	add_packet
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	remove_packet
 	push	bx
@@ -1889,6 +2082,8 @@ ENDPROC	remove_packet
 ;
 ; get_parms
 ;
+; Parses the port parameters that follow a context descriptor's colon.
+;
 ; Inputs:
 ;	DS:SI -> parameter string:
 ;	[baud],[parity],[databits],[stopbits],[options],[inbuflen],[outbuflen]
@@ -1909,6 +2104,9 @@ ENDPROC	remove_packet
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ddcom_open
 ;
 DEFPROC	get_parms
 	push	di
@@ -1980,6 +2178,9 @@ ENDPROC	get_parms
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	get_parms
 ;
 DEFPROC	get_option
 	push	bx
@@ -2053,6 +2254,8 @@ ENDPROC	get_option
 ;
 ; peek_buffer
 ;
+; Checks whether a ring buffer in the context has any data.
+;
 ; Inputs:
 ;	SI -> RINGBUF in context
 ;	DS = context
@@ -2062,6 +2265,9 @@ ENDPROC	get_option
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	ioctl_cmd, push_output, wait_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	peek_buffer
@@ -2087,6 +2293,9 @@ ENDPROC	peek_buffer
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	pull_input, pull_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_buffer
@@ -2121,6 +2330,9 @@ ENDPROC	pull_buffer
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	push_input, push_key, push_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_buffer
@@ -2157,6 +2369,9 @@ ENDPROC	push_buffer
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	ddcom_read, wake_packet
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_input
@@ -2216,6 +2431,9 @@ ENDPROC	pull_input
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcom_int
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_input
@@ -2315,8 +2533,14 @@ ENDPROC	push_input
 ; Inputs:
 ;	DS = context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcom_close, ioctl_cmd, raw_byte, switch_to
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	end_esc
@@ -2340,8 +2564,14 @@ ENDPROC	end_esc
 ;	AX = milliseconds (0 to cancel)
 ;	DS = context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	end_esc, raw_byte
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	esc_timer
@@ -2386,8 +2616,14 @@ ENDPROC	esc_timer
 ; Inputs:
 ;	ES:DI -> timer (ES = context)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	esc_timer (sets CT_TIMER's TMR_FUNC, which CLOCK$ calls)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	esc_timeout,far
@@ -2420,6 +2656,9 @@ ENDPROC	esc_timeout
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcom_int, esc_timeout, switch_to
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wake_packet
@@ -2496,6 +2735,9 @@ ENDPROC	wake_packet
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	ddcom_int, resume_output
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_output
 	test	ds:[CT_STATUS],CTSTAT_PAUSED OR CTSTAT_CTSOFF
@@ -2541,6 +2783,9 @@ ENDPROC	pull_output
 ; Modifies:
 ;	BX, DX, SI
 ;
+; Called by:
+;	ddcom_open, ioctl_out, write_context
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_output
 	cmp	ds:[CT_BACK],0		; does it have the focus?
@@ -2585,6 +2830,9 @@ ENDPROC	push_output
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	check_cts, push_input, switch_to, wait_output (via rso9)
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	resume_output
 	cli
@@ -2616,6 +2864,9 @@ ENDPROC	resume_output
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	ddcom_close
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_output
 	mov	si,offset CT_OUTPUT
@@ -2643,6 +2894,9 @@ ENDPROC	wait_output
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	ddcom_int, ddcom_open
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	check_cts
 	mov	dx,ds:[CT_PORT]
@@ -2664,6 +2918,8 @@ ENDPROC	check_cts
 ;
 ; read_iir
 ;
+; Reads the UART's Interrupt ID Register.
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2672,6 +2928,9 @@ ENDPROC	check_cts
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcom_int
 ;
 DEFPROC	read_iir
 	mov	dx,ds:[CT_PORT]
@@ -2684,6 +2943,9 @@ ENDPROC	read_iir
 ;
 ; read_lsr
 ;
+; Reads the UART's Line Status Register (which clears its error and BREAK
+; bits).
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2692,6 +2954,9 @@ ENDPROC	read_iir
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcom_int, push_output, resume_output
 ;
 DEFPROC	read_lsr
 	mov	dx,ds:[CT_PORT]
@@ -2704,6 +2969,8 @@ ENDPROC	read_lsr
 ;
 ; read_rbr
 ;
+; Reads the byte received from the UART's Receiver Buffer Register.
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2712,6 +2979,9 @@ ENDPROC	read_lsr
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	push_input
 ;
 DEFPROC	read_rbr
 	mov	dx,ds:[CT_PORT]
@@ -2723,6 +2993,9 @@ ENDPROC	read_rbr
 ;
 ; write_mcr
 ;
+; Sets DTR and OUT2 (which enables the UART's interrupts) in the Modem
+; Control Register, and with RTS/CTS flow control, RTS too.
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2731,6 +3004,9 @@ ENDPROC	read_rbr
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcom_open
 ;
 DEFPROC	write_mcr
 	mov	ah,MCR_DTR OR MCR_OUT2	; OUT2 enables interrupts
@@ -2750,6 +3026,10 @@ ENDPROC	write_mcr
 ;
 ; write_ier
 ;
+; Clears the DLAB, and then enables the UART's THR empty, RBR available, and
+; line status interrupts in the Interrupt Enable Register (and with RTS/CTS
+; flow control, modem status interrupts, for CTS changes).
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2758,6 +3038,9 @@ ENDPROC	write_mcr
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcom_open
 ;
 DEFPROC	write_ier
 	mov	dx,ds:[CT_PORT]
@@ -2795,6 +3078,9 @@ ENDPROC	write_ier
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	ddcom_close, ddcom_open
+;
 DEFPROC	write_irq
 	mov	dx,es:[CT_PORT]
 	mov	cl,dh			; DH should be either 2 or 3
@@ -2816,6 +3102,8 @@ ENDPROC	write_irq
 ;
 ; write_thr
 ;
+; Writes a byte to the UART's Transmitter Holding Register.
+;
 ; Inputs:
 ;	AL = data for Transmitter Holding Register (THR)
 ;	DS = context
@@ -2825,6 +3113,9 @@ ENDPROC	write_irq
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	pull_output, push_output
 ;
 DEFPROC	write_thr
 	mov	dx,ds:[CT_PORT]
@@ -2836,15 +3127,24 @@ ENDPROC	write_thr
 ;
 ; write_context
 ;
+; Buffers a character for output to the context's terminal, first making
+; the row double-width if it needs to be (see wide_reset).  A BACKSPACE is
+; sent as BACKSPACE, SPACE, BACKSPACE, and a VT100's line-drawing characters
+; are translated (see VT100_GFX).  Its write_cell entry (for paint_cell,
+; which pushes what write_context saves) skips the double-width check.
+;
 ; Inputs:
 ;	AL = character
 ;	ES = context
 ;
 ; Outputs:
-;	Carry clear if successful, set unable to buffer
+;	Carry clear if successful, set if unable to buffer
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcom_write, paint_cell (via write_cell)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_context
@@ -2953,6 +3253,9 @@ ENDPROC	write_context
 ;
 ; output_room
 ;
+; Returns the number of bytes that can still be added to the context's
+; output buffer.
+;
 ; Inputs:
 ;	DS = context
 ;
@@ -2961,6 +3264,9 @@ ENDPROC	write_context
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	paint, write_context
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	output_room
@@ -2993,12 +3299,23 @@ COM2	DDH	<COM2_LEN,,DDATTR_CHAR,COM2_INIT,,20202020324D4F43h>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcom_req2
+;
+; COM2's driver request: jumps to ddcom_cmd (in the first driver instance,
+; whose code every port uses, through ddcom_cmdp2) with COM2's data segment
+; in DS.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (DDH_REQUEST, which ddcom_init sets)
 ;
         ASSUME	CS:CODE2, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_req2,far
@@ -3008,6 +3325,25 @@ DEFPROC	ddcom_req2,far
 	ASSUME	DS:NOTHING
 ENDPROC	ddcom_req2
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcom_int2
+;
+; COM2's hardware interrupt entry: saves CX and jumps to ddcom_int (through
+; ddcom_intp2) with COM2's context with focus (ct_seg2) in CX.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcom_isr2 (the IRQ4 or IRQ3 vector that ddcom_init installs)
+;
 DEFPROC	ddcom_int2,far
 	push	cx
 	mov	cx,[ct_seg2]
@@ -3036,12 +3372,23 @@ COM3	DDH	<COM3_LEN,,DDATTR_CHAR,COM3_INIT,,20202020334D4F43h>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcom_req3
+;
+; COM3's driver request: jumps to ddcom_cmd (in the first driver instance,
+; whose code every port uses, through ddcom_cmdp3) with COM3's data segment
+; in DS.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (DDH_REQUEST, which ddcom_init sets)
 ;
         ASSUME	CS:CODE3, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_req3,far
@@ -3051,6 +3398,25 @@ DEFPROC	ddcom_req3,far
 	ASSUME	DS:NOTHING
 ENDPROC	ddcom_req3
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcom_int3
+;
+; COM3's hardware interrupt entry: saves CX and jumps to ddcom_int (through
+; ddcom_intp3) with COM3's context with focus (ct_seg3) in CX.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcom_isr3 (the IRQ4 or IRQ3 vector that ddcom_init installs)
+;
 DEFPROC	ddcom_int3,far
 	push	cx
 	mov	cx,[ct_seg3]
@@ -3079,12 +3445,23 @@ COM4	DDH	<COM4_LEN,,DDATTR_CHAR,COM4_INIT,,20202020344D4F43h>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcom_req4
+;
+; COM4's driver request: jumps to ddcom_cmd (in the first driver instance,
+; whose code every port uses, through ddcom_cmdp4) with COM4's data segment
+; in DS.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (DDH_REQUEST, which ddcom_init sets)
 ;
         ASSUME	CS:CODE4, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_req4,far
@@ -3094,6 +3471,25 @@ DEFPROC	ddcom_req4,far
 	ASSUME	DS:NOTHING
 ENDPROC	ddcom_req4
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcom_int4
+;
+; COM4's hardware interrupt entry: saves CX and jumps to ddcom_int (through
+; ddcom_intp4) with COM4's context with focus (ct_seg4) in CX.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcom_isr4 (the IRQ4 or IRQ3 vector that ddcom_init installs)
+;
 DEFPROC	ddcom_int4,far
 	push	cx
 	mov	cx,[ct_seg4]
@@ -3108,15 +3504,28 @@ INIT	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddcom_init
 ;
-; If there are no COM ports, then the offset portion of DDPI_END will be zero.
+; Driver initialization: an instance whose port the BIOS didn't find keeps
+; nothing (the offset of DDPI_END is zero), and every other instance records
+; its card #, sets its request entry and the addresses of the first
+; instance's ddcom_cmd and ddcom_int (which every instance uses), and
+; installs its interrupt entry (ddcom_isr).  COM4, the last instance, also
+; discards the initialization code, and with 64K or less, COM1 ends at
+; con_opt.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS
+;
+; Called by:
+;	COM1 (DDH_REQUEST, for DDC_INIT)
+;	DOS (DDH_REQUEST of COM2 through COM4, also for DDC_INIT)
 ;
         ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_init,far

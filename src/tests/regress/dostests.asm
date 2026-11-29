@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -25,6 +25,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; DOSTESTS' entry point: runs the CALL 5, memory, file, handle, sharing,
+; path char, rename, and date tests (and on BASIC-DOS, the session load and
+; pipeline reservation tests), displaying each result, and then loads itself
+; with EXEC1 (leaving a file open) and terminates.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS or PC DOS (runs the program)
+;
 DEFPROC	main
 ;
 ; The following REALLOC is not necessary in BASIC-DOS, because it detects
@@ -197,13 +218,24 @@ m7:
 	ret			; a return is not necessary, but just in case
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_file
 ;
 ; Creates testfile, writes teststr to it, and closes it; then reopens the
 ; file, reads it, and verifies that it contains exactly teststr.
 ;
-; Returns carry clear if successful, carry set if not.
+; Inputs:
+;	DS = ES = CS
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_file
 	mov	dx,offset testfile
@@ -251,6 +283,7 @@ tf8:	pushf
 tf9:	ret
 ENDPROC	test_file
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_handles
 ;
@@ -258,7 +291,17 @@ ENDPROC	test_file
 ; so handle 0100h deterministically exposes a byte-only bounds check.
 ; Restore that byte and close the real handle on every exit.
 ;
-; Returns carry clear if every API rejects every invalid handle.
+; Inputs:
+;	DS = PSP
+;
+; Outputs:
+;	Carry clear if every API rejects every invalid handle
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_handles
 	mov	dx,offset testfile
@@ -297,6 +340,7 @@ th8:	pop	ax
 	ret
 ENDPROC	test_handles
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_access
 ;
@@ -304,7 +348,17 @@ ENDPROC	test_handles
 ; sharing flags.  A rejected read must not change the buffer or position.
 ; Write the file's original first byte to check write access as well.
 ;
-; Returns carry clear if access restrictions and valid operations work.
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	Carry clear if access restrictions and valid operations work
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_access
 	xor	si,si			; SI = access mode (RO, WO, RW)
@@ -380,16 +434,49 @@ ta8:	pushf
 ta9:	ret
 ENDPROC	test_access
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chk_badhandle / chk_access
+; chk_badhandle
 ;
-; Return carry clear only if the preceding API failed with the expected error.
+; Return carry clear only if the preceding API failed with ERR_BADHANDLE.
+;
+; Inputs:
+;	Carry and AX from the preceding API
+;
+; Outputs:
+;	Carry clear if it failed with ERR_BADHANDLE, carry set if not
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	test_handles
 ;
 DEFPROC	chk_badhandle
 	mov	dx,ERR_BADHANDLE
 	jmp	short chk_handle_error
 ENDPROC	chk_badhandle
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_access
+;
+; Return carry clear only if the preceding API failed with ERR_ACCDENIED.
+; Its chk_handle_error entry checks for the error in DX instead.
+;
+; Inputs:
+;	Carry and AX from the preceding API
+;	DX = expected error (at chk_handle_error)
+;
+; Outputs:
+;	Carry clear if it failed with the expected error, carry set if not
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	chk_badhandle (via chk_handle_error), test_access
+;
 DEFPROC	chk_access
 	mov	dx,ERR_ACCDENIED
 chk_handle_error:
@@ -401,13 +488,24 @@ chk_handle_error:
 che9:	ret
 ENDPROC	chk_access
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_share
 ;
 ; Opens testfile for reading twice (which must succeed), and then attempts to
 ; create and delete it while it's still open (which must fail with ERR_SHARE).
 ;
-; Returns carry clear if successful, carry set if not.
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_share
 	mov	dx,offset testfile
@@ -438,11 +536,24 @@ ts8:	pushf
 ts9:	ret
 ENDPROC	test_share
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_share
 ;
-; Returns carry clear if the previous call failed with ERR_SHARE, carry set
-; if it succeeded or failed with any other error.
+; Checks that the previous call failed with ERR_SHARE.
+;
+; Inputs:
+;	Carry and AX from the previous call
+;
+; Outputs:
+;	Carry clear if the previous call failed with ERR_SHARE, carry set
+;	if it succeeded or failed with any other error
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	test_share
 ;
 DEFPROC	chk_share
 	cmc
@@ -453,13 +564,24 @@ DEFPROC	chk_share
 cs9:	ret
 ENDPROC	chk_share
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_rename
 ;
 ; Creates tempfile1, renames it to tempfile2, and then deletes tempfile2,
 ; verifying along the way that the old names can no longer be opened.
 ;
-; Returns carry clear if successful, carry set if not.
+; Inputs:
+;	DS = ES = CS
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_rename
 	mov	dx,offset tempfile1
@@ -490,11 +612,24 @@ DEFPROC	test_rename
 tr9:	ret
 ENDPROC	test_rename
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_nofile
 ;
-; Returns carry clear if the file at DS:DX can NOT be opened, carry set if
-; it can (in which case, it's closed again).
+; Checks that the file at DS:DX can NOT be opened.
+;
+; Inputs:
+;	DS:DX -> filename
+;
+; Outputs:
+;	Carry clear if the file can NOT be opened, carry set if it can (in
+;	which case, it's closed again)
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	test_rename
 ;
 DEFPROC	chk_nofile
 	mov	ax,DOS_HDL_OPENRO
@@ -508,6 +643,7 @@ DEFPROC	chk_nofile
 cn9:	ret
 ENDPROC	chk_nofile
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_date
 ;
@@ -515,7 +651,17 @@ ENDPROC	chk_nofile
 ; Valid dates must read back correctly; invalid dates must leave the
 ; previous date unchanged.  Restore the caller's date even on failure.
 ;
-; Returns carry clear if successful, carry set if not.
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_date
 	mov	ah,DOS_MSC_GETDATE
@@ -558,6 +704,7 @@ td8:	pop	dx
 	ret
 ENDPROC	test_date
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_load
 ;
@@ -566,6 +713,18 @@ ENDPROC	test_date
 ; Its reference count must return to the caller's single reference each
 ; time.  Finally load and run a tiny COM file to verify session reuse and
 ; normal termination.  The DOS tables are read only, for checking counts.
+;
+; Inputs:
+;	DS = ES = CS = PSP
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_load
 	push	ds
@@ -640,11 +799,24 @@ tl8a:	mov	dx,offset loadchild
 tl9:	ret
 ENDPROC	test_load
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; load_session / load_refcheck
+; load_session
 ;
-; Load through the session API, or check that the references to open files
-; are back to what they were with only the fixture open (see get_refs).
+; Load loadspb's program through the session API (DOSUTIL LOAD).
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	Carry clear if loaded, CL = session (SCB) #
+;	Carry set if error, AX = error code
+;
+; Modifies:
+;	AX, BX, CX, ES
+;
+; Called by:
+;	test_load
 ;
 DEFPROC	load_session
 	push	ds
@@ -655,6 +827,25 @@ DEFPROC	load_session
 	ret
 ENDPROC	load_session
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; load_refcheck
+;
+; Check that the references to open files are back to what they were with
+; only the fixture open (see get_refs).
+;
+; Inputs:
+;	loadrefs = references with only the fixture open
+;
+; Outputs:
+;	Carry clear if they match, carry set if not
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	test_load
+;
 DEFPROC	load_refcheck
 	call	get_refs
 	cmp	ax,[loadrefs]		; only the caller's references remain?
@@ -663,11 +854,24 @@ DEFPROC	load_refcheck
 lr9:	ret
 ENDPROC	load_refcheck
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; get_refs
 ;
 ; Returns the total number of references to open files in AX (see SYSINFO),
 ; without changing any other register.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = total references to open files (SI_SFBREFS)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	load_refcheck, test_load
 ;
 DEFPROC	get_refs
 	push	cx
@@ -687,6 +891,7 @@ DEFPROC	get_refs
 	ret
 ENDPROC	get_refs
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_reserve
 ;
@@ -699,6 +904,18 @@ ENDPROC	get_refs
 ; In protected mode, where an MZ EXE can't be loaded (see load_ne), the EXEC
 ; must refuse the fixture instead, with ERR_BADMODE (a real-mode program),
 ; and leave no memory allocated.
+;
+; Inputs:
+;	DS = PSP
+;
+; Outputs:
+;	Carry clear if successful, carry set if not
+;
+; Modifies:
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	test_reserve
 	mov	[reserveparent],ds
@@ -785,11 +1002,24 @@ rv9:	call	max_paras
 	jmp	rv7
 ENDPROC	test_reserve
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; max_paras
 ;
 ; Returns BX = the size of the largest block that DOS_MEM_ALLOC could
 ; allocate (FFFFh for any size, eg, with extended memory).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	BX = the largest block (in paragraphs)
+;
+; Modifies:
+;	AX, BX, ES
+;
+; Called by:
+;	test_reserve
 ;
 DEFPROC	max_paras
 	mov	bx,0FFFFh
@@ -803,11 +1033,28 @@ DEFPROC	max_paras
 mp9:	ret
 ENDPROC	max_paras
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; reserve_exec
 ;
 ; Run the fixture using AX's subfunction and CH's reservation count.
 ; Return its allocation in AX, or carry set if it could not run.
+;
+; Inputs:
+;	AX = EXEC function (eg, DOS_PSP_EXEC6)
+;	CH = reservation count
+;	DS = CS, execparms filled in
+;
+; Outputs:
+;	Carry clear if successful, AX = the fixture's allocation (in
+;	paragraphs)
+;	Carry set if error, AX = error code
+;
+; Modifies:
+;	AX, BX, DX, ES
+;
+; Called by:
+;	test_reserve
 ;
 DEFPROC	reserve_exec
 	push	ax
@@ -829,18 +1076,27 @@ re8:	mov	ax,[reserveparas]
 re9:	ret
 ENDPROC	reserve_exec
 
-;
-; result
-;
-; Prints "passed" if carry is clear, "failed" if carry is set.
-;
+	.286p
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; test_blocks
 ;
 ; At ring 3, a program can't free the null selector (which would be the low
 ; memory block) or its own PSP, and a block's selector must fit its length.
+; It runs (and displays its result) only at ring 3.
 ;
-	.286p
+; Inputs:
+;	DS = PSP
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX, ES
+;
+; Called by:
+;	main
+;
 DEFPROC	test_blocks
 	mov	ax,cs
 	mov	bx,ds
@@ -893,6 +1149,24 @@ tb9:	ret
 ENDPROC	test_blocks
 	.8086
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; result
+;
+; Prints "passed" if carry is clear, "failed" if carry is set.
+;
+; Inputs:
+;	Carry clear if the test passed, set if it failed
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	main, test_blocks
+;
 DEFPROC	result
 	mov	dx,offset passed
 	jnc	rs9
@@ -901,6 +1175,24 @@ rs9:	call	print
 	ret
 ENDPROC	result
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints a '$'-terminated string through the CALL 5 interface.
+;
+; Inputs:
+;	DS:DX -> '$'-terminated string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main, result, test_blocks
+;
 DEFPROC	print
 	push	cx
 	mov	cl,DOS_TTY_PRINT

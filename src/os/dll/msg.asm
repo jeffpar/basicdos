@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; MSG.DLL is an NE library (see MSG.DEF) with the one function of OS/2's MSG
 ; module that LINK386 imports; see DOSCALLS.ASM for how these libraries are
@@ -21,7 +21,7 @@ CODE	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosTrueGetMessage (ordinal 2)
+; DOSTRUEGETMESSAGE (DosTrueGetMessage, ordinal 2)
 ;
 ; A program calls DosGetMessage, which its linker's library supplies: that
 ; adds a pointer to the program's own message segment and jumps here.  OS/2
@@ -41,6 +41,12 @@ CODE	segment word public 'CODE'
 ;
 ; Outputs:
 ;	AX = ERR_NOFILE (and the length stored is 0)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (MSG import, from DosGetMessage in their linker's library)
 ;
 DEFPROC	DOSTRUEGETMESSAGE,FAR
 	push	bp

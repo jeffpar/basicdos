@@ -1,10 +1,11 @@
 ---
 layout: page
 title: BASIC-DOS Release Diskettes
-permalink: /disks/downloads/
+permalink: /disks/release/
 redirect_from:
   - /download/
   - /downloads/
+  - /disks/downloads/
 machines:
   - id: ibm5150
     type: pcx86

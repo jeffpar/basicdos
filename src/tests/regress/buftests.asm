@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Writes a file from one memory block and reads it back into another, whole
 ; and from the middle (so with partial first and last sectors, and at an odd
@@ -40,6 +40,29 @@ CODE	SEGMENT
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; BUFTESTS' entry point: writes BUFTESTS.TMP from the first block, reads it
+; back (whole, from the middle, and in small reads) into the second block,
+; rewrites its middle and reads it again, deletes it, and then compares a
+; small read of the current volume's first sector with a read of the whole
+; sector.  Prints "BUFTESTS passed" and exits with code 0 if every check
+; passes (or exits through fail with code 1).
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program)
+;
 DEFPROC	main
 	cld
 	mov	si,offset block1
@@ -134,9 +157,26 @@ m2:	not	byte ptr es:[di]
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; alloc allocates a block from the top of memory, and stores its segment (or
-; selector) at DS:SI.
+; alloc
+;
+; Allocates a block from the top of memory, and stores its segment (or
+; selector) at DS:SI.  At ring 0 in protected mode, it also makes sure the
+; block is above 1Mb (printing "BUFTESTS block above 1Mb"), and fails the
+; test if it isn't.
+;
+; Inputs:
+;	SI -> word for the block's segment or selector
+;
+; Outputs:
+;	[SI] = block's segment or selector (it exits through fail on an error)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	alloc
 	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_HIGH
@@ -159,9 +199,25 @@ DEFPROC	alloc
 al9:	ret
 ENDPROC	alloc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; readsmall reads a few bytes from the part of the file that's rewritten, and
-; compares them with the first block.
+; readsmall
+;
+; Reads a few (SMALLLEN) bytes from the part of the file that's rewritten
+; (at WRITEOFF) into the second block, and compares them with the first
+; block.
+;
+; Inputs:
+;	BX = file handle
+;
+; Outputs:
+;	None (it exits through fail if a check fails)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	readsmall
 	mov	dx,WRITEOFF
@@ -177,8 +233,25 @@ DEFPROC	readsmall
 	jmp	short compare
 ENDPROC	readsmall
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; readall reads the whole file into the second block, and compares the blocks.
+; readall
+;
+; Reads the whole file into the second block, and compares the blocks.
+; Its compare entry compares CX bytes of the first block at SI with the
+; second block at DI.
+;
+; Inputs:
+;	BX = file handle (for compare: CX = count, SI and DI = offsets)
+;
+; Outputs:
+;	None (it exits through fail if a check fails)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES (for compare: CX, SI, DI, ES)
+;
+; Called by:
+;	main (also via compare), readsmall (via compare)
 ;
 DEFPROC	readall
 	sub	dx,dx
@@ -201,6 +274,24 @@ DEFPROC	readall
 	ret
 ENDPROC	readall
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fail
+;
+; Prints "BUFTESTS failed" and exits with code 1.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	alloc, readall, seek, xfer
+;
 DEFPROC	fail
 	mov	dx,offset failed
 	call	print
@@ -208,9 +299,29 @@ DEFPROC	fail
 	int	21h
 ENDPROC	fail
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; xfer issues read or write function AH for CX bytes at offset DX of the block
-; whose segment is at DS:SI, and all CX bytes must be transferred.
+; xfer
+;
+; Issues read or write function AH for CX bytes at offset DX of the block
+; whose segment is at DS:SI, and all CX bytes must be transferred (or it
+; exits through fail).
+;
+; Inputs:
+;	AH = DOS_HDL_READ or DOS_HDL_WRITE
+;	BX = file handle
+;	CX = byte count
+;	DX = offset in the block
+;	SI -> block's segment or selector
+;
+; Outputs:
+;	AX = CX
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main, readall, readsmall
 ;
 DEFPROC	xfer
 	push	ds
@@ -223,6 +334,28 @@ DEFPROC	xfer
 	ret
 ENDPROC	xfer
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; seek
+;
+; Seeks to offset DX from the beginning of the file.  Its dos entry issues
+; DOS function AH (a function that can't fail), and like seek, exits
+; through fail if carry is set.
+;
+; Inputs:
+;	BX = file handle
+;	DX = file offset
+;	(for dos: AX and any other inputs of the function)
+;
+; Outputs:
+;	DX:AX = new file position (for dos: the function's outputs)
+;
+; Modifies:
+;	AX, CX, DX (for dos: whatever the function modifies)
+;
+; Called by:
+;	alloc (via dos), main (also via dos), readall, readsmall
+;
 DEFPROC	seek
 	mov	ax,DOS_HDL_SEEKBEG
 	sub	cx,cx			; CX:DX = file offset
@@ -232,6 +365,24 @@ DEFPROC	seek
 	ret
 ENDPROC	seek
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints the $-terminated string at DS:DX.
+;
+; Inputs:
+;	DX -> string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	alloc, fail, main
+;
 DEFPROC	print
 	mov	ah,DOS_TTY_PRINT
 	int	21h

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; CPU$ manages all memory (see cpu.inc), so these functions just call it,
 ; passing it the segment (or selector) of each block, and keeping each
@@ -44,6 +44,12 @@ DOS	segment word public 'CODE'
 ; Outputs:
 ;	On success, REG_AX = new segment
 ;	On failure, REG_AX = error, REG_BX = max paras available
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	mem_alloc,DOS
 	mov	dl,al			; DL = type (and MCBTYPE_HIGH)
@@ -96,12 +102,20 @@ ENDPROC	mem_alloc
 ;
 ; mem_free (REG_AH = 49h)
 ;
+; Frees a memory block.
+;
 ; Inputs:
 ;	REG_ES = segment to free
 ;
 ; Outputs:
 ;	On success, carry clear, REG_ES = 0 (and REG_DS, if it was the same)
 ;	On failure, carry set, REG_AX = ERR_BADADDR
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	FUNCTBL, r3_free
 ;
 DEFPROC	mem_free,DOS
 	mov	cx,[bp].REG_ES		; CX = segment to free
@@ -130,6 +144,10 @@ ENDPROC	mem_free
 ;
 ; mem_realloc (REG_AH = 4Ah)
 ;
+; Resizes a memory block.  Its mem_fail entry (DX:CX = the length that CPU$
+; says is available) sets REG_BX to that many paragraphs (at most FFFFh) and
+; returns carry set.
+;
 ; Inputs:
 ;	REG_ES = segment to realloc
 ;	REG_BX = new size (in paragraphs)
@@ -138,10 +156,16 @@ ENDPROC	mem_free
 ;	On success, carry clear
 ;	On failure, carry set, REG_AX = error, REG_BX = max paras available
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
 ; TODO:
 ;	In some versions of DOS (2.1 and 3.x), this reportedly reallocates the
 ;	block to the largest available size, even though an error is reported.
 ;	Do we care to do the same?  I think not.
+;
+; Called by:
+;	FUNCTBL, mem_alloc (via mem_fail), r3_free
 ;
 DEFPROC	mem_realloc,DOS
 	mov	ax,[bp].REG_BX
@@ -187,6 +211,9 @@ ENDPROC	mem_realloc
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	mem_alloc, mem_realloc, utl_mapseg
+;
 DEFPROC	para_len
 	cmp	ax,1
 	adc	ax,0			; (0 becomes 1)
@@ -224,6 +251,9 @@ ENDPROC	para_len
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	utl_qrymem
 ;
 DEFPROC	mem_query,DOS
 	ASSUME	DS:DOS
@@ -294,6 +324,8 @@ ENDPROC	mem_query
 ;
 ; mem_pmb
 ;
+; Gets a PMB from CPU$ (CPU_QUERY).
+;
 ; Inputs:
 ;	BX = PMB #, or -1 for the block whose segment is CX
 ;	ES:DI -> PMB buffer
@@ -303,6 +335,9 @@ ENDPROC	mem_query
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	mcb_findpsp, mcb_getsize, mem_query, mem_session
 ;
 DEFPROC	mem_pmb
 	push	ax
@@ -315,6 +350,11 @@ DEFPROC	mem_pmb
 	pop	ax
 	ret
 ENDPROC	mem_pmb
+
+;
+; The most PSPs that mem_session follows.
+;
+MAX_PARENTS	equ	8		; (PSPs are in their programs' hands)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -345,8 +385,9 @@ ENDPROC	mem_pmb
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
-MAX_PARENTS	equ	8		; (PSPs are in their programs' hands)
-
+; Called by:
+;	bas_name (via ms_done, via ms_parent), scb_query
+;
 DEFPROC	mem_session,DOS
 	LOCK_SCB
 	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
@@ -469,8 +510,14 @@ ENDPROC	mem_session
 ;	DS:SI -> name
 ;	BX = offset in the caller's buffer (REG_ES:REG_DI)
 ;
+; Outputs:
+;	Name copied to the caller's buffer
+;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	bas_name, mem_session
 ;
 DEFPROC	put_name,DOS
 	push	di
@@ -503,6 +550,9 @@ ENDPROC	put_name
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	bas_name, mem_session
 ;
 DEFPROC	read_psp,DOS
 	mov	si,[di].PMB_ADDR.LW
@@ -541,6 +591,9 @@ ENDPROC	read_psp
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	dos_fault, mem_query, r3_chkblk, utl_alias
+;
 DEFPROC	psp_owner,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
 	push	bx
@@ -573,6 +626,9 @@ ENDPROC	psp_owner
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	load_program (also via mcb_setenv), psp_setmem, r3_share
 ;
 DEFPROC	mcb_setname,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -633,6 +689,9 @@ ENDPROC	mcb_setname
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	load_ne, load_program, msc_setvec, ne_sel, utl_alias
+;
 DEFPROC	mem_alias,DOS
 	push	bx
 	push	cx
@@ -666,8 +725,17 @@ ENDPROC	mem_alias
 ; (eg, an EXE file's relocations, so load_program can't load one; see
 ; docs/bdtech/mmu).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set in protected mode
+;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	load_program, psp_create, utl_restart
 ;
 DEFPROC	mem_pmode,DOS
 	push	ax
@@ -693,6 +761,12 @@ ENDPROC	mem_pmode
 ; Outputs:
 ;	Carry clear: REG_AX = segment
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_segself,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -715,6 +789,9 @@ ENDPROC	utl_segself
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	load_program, psp_term
 ;
 DEFPROC	mcb_free_all,DOS
 	xchg	bx,ax			; BX = owner
@@ -740,6 +817,9 @@ ENDPROC	mcb_free_all
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	psp_restvec, psp_setmem
 ;
 DEFPROC	mcb_getsize,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -799,6 +879,9 @@ ENDPROC	mcb_getsize
 ;
 ; Modifies:
 ;	CX
+;
+; Called by:
+;	load_program (via mcb_findsize), psp_calcsum
 ;
 DEFPROC	mcb_findpsp,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING

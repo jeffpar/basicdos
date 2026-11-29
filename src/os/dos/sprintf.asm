@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	devapi.inc
@@ -29,6 +29,8 @@ DOS	segment word public 'CODE'
 ;
 ; itoa
 ;
+; Converts the value in DX:AX to digits (in base BL) at ES:DI.
+;
 ; Inputs:
 ;	DX:AX = value
 ;	BL = base
@@ -41,6 +43,9 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	sprintf, utl_itoa
 ;
 DEFPROC	itoa,DOS
 	push	bp
@@ -145,9 +150,21 @@ ia9:	stosb				; store the digit
 	ret
 ENDPROC	itoa
 
+;
+; sprintf's REG_FRAME temporaries.
+;
+SPF_PARAM	equ	TMP_AX		; typed param offset (0 if untyped)
+SPF_LIMIT	equ	TMP_BX		; buffer limit address
+SPF_WIDTH	equ	TMP_CX		; formatter width, if any
+SPF_PRECIS	equ	TMP_DX		; formatter precision, if any
+SPF_FPOS	equ	TMP_ES		; current formatter position
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; sprintf
+;
+; Formats the parameters into the output buffer, as the format string
+; specifies.
 ;
 ; A semi-CDECL-style calling convention is assumed, where all parameters
 ; (except the format string) are pushed from right to left, so that the
@@ -224,12 +241,9 @@ ENDPROC	itoa
 ; VAR_DOUBLE (a far pointer), and %c takes a VAR_LONG or the first character
 ; of a VAR_STR.  Any other type prints the specifier as-is (see pferr).
 ;
-SPF_PARAM	equ	TMP_AX		; typed param offset (0 if untyped)
-SPF_LIMIT	equ	TMP_BX		; buffer limit address
-SPF_WIDTH	equ	TMP_CX		; formatter width, if any
-SPF_PRECIS	equ	TMP_DX		; formatter precision, if any
-SPF_FPOS	equ	TMP_ES		; current formatter position
-
+; Called by:
+;	r3_sprintf, sprintf_hook (its default)
+;
 DEFPROC	sprintf,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
 	push	di			; save the buffer start

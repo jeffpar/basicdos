@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: FAULT vector (-1, 0, 1, 3-6, 12, or 13)
 ;
@@ -43,6 +43,26 @@ CODE	segment
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; FAULT's entry point: parses the vector, and calls its code in the faults
+; table to cause the exception, printing "FAULT n done" if that returns, or
+; the usage if the vector is missing or invalid.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program), faults (its entries are offsets from main)
+;
 DEFPROC	main
 	mov	si,PSP_CMDTAIL+1
 	call	skip_ws
@@ -145,11 +165,19 @@ f13:	mov	cs:[PSP_CMDTAIL],al
 ;
 ; skip_ws
 ;
+; Skips spaces and tabs.
+;
 ; Inputs:
 ;	SI -> characters
 ;
 ; Outputs:
 ;	AL = first character that isn't a space or tab, SI -> it
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	skip_ws
 	lodsb

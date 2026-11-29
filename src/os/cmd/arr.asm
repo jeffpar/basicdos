@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -38,6 +38,9 @@ ARR_SUBS	equ	8		; [bp+8]: last subscript
 ;
 ; dimArray (DIM)
 ;
+; Allocates the array block for an array variable that isn't dimensioned
+; yet (or reports "Duplicate definition"), and removes the arguments.
+;
 ; Inputs:
 ;	See above (the subscripts are the upper bound of each dimension)
 ;
@@ -46,6 +49,9 @@ ARR_SUBS	equ	8		; [bp+8]: last subscript
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genArrayRef (generated code)
 ;
 DEFPROC	dimArray,FAR
 	push	bp
@@ -65,6 +71,9 @@ ENDPROC	dimArray
 ;
 ; getElemPtr
 ;
+; Replaces the arguments with a far pointer to the array element that the
+; subscripts select.
+;
 ; Inputs:
 ;	See above
 ;
@@ -73,6 +82,9 @@ ENDPROC	dimArray
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genArrayRef (generated code)
 ;
 DEFPROC	getElemPtr,FAR
 	push	bp
@@ -99,6 +111,9 @@ ENDPROC	getElemPtr
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genArrayRef (generated code), getElemPtr (via getElem9)
+;
 DEFPROC	getElemVal,FAR
 	push	bp
 	mov	bp,sp
@@ -123,6 +138,12 @@ ENDPROC	getElemVal
 ;
 ; Outputs:
 ;	None
+;
+; Modifies:
+;	AX, BX, DX, SI
+;
+; Called by:
+;	dimArray, getElemVal
 ;
 DEFPROC	arrReturn,FAR
 	mov	si,[bp+ARR_INFO]
@@ -157,14 +178,17 @@ ENDPROC	arrReturn
 ; Frees the array's block (and if it's a string array, all its strings)
 ; and resets the array variable, so that the array can be dimensioned again.
 ;
-; Input stack:
-;	far pointer to the array variable
+; Inputs:
+;	far pointer to the array variable on the stack
 ;
-; Output stack:
-;	None
+; Outputs:
+;	None (the argument is popped)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genErase (generated code)
 ;
 DEFPROC	eraseArray,FAR
 	ARGVAR	pArrayVar,dword
@@ -192,6 +216,9 @@ ENDPROC	eraseArray
 ;
 ; Modifies:
 ;	AX, DI, ES
+;
+; Called by:
+;	clearVars, eraseArray
 ;
 DEFPROC	freeArray
 	push	si
@@ -240,6 +267,9 @@ ENDPROC	freeArray
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	clearVars, freeArray
+;
 DEFPROC	freeVarStr
 	test	di,di
 	jz	fvs9
@@ -264,6 +294,9 @@ ENDPROC	freeVarStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genClear (generated code), resetVars
 ;
 DEFPROC	clearVars,FAR
 	push	ds
@@ -325,6 +358,8 @@ ENDPROC	clearVars
 ;
 ; setOptBase (OPTION BASE)
 ;
+; Sets the lower bound (OPT_BASE) of the arrays dimensioned after it.
+;
 ; Inputs:
 ;	AL = 0 or 1
 ;
@@ -333,6 +368,9 @@ ENDPROC	clearVars
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	genOption (generated code)
 ;
 DEFPROC	setOptBase,FAR
 	mov	bx,ss:[PSP_HEAP]
@@ -344,6 +382,10 @@ ENDPROC	setOptBase
 ;
 ; findElem
 ;
+; Finds the array element that the subscripts select, dimensioning the
+; array automatically (with upper bounds of AUTO_BOUND) if it isn't
+; dimensioned yet.
+;
 ; Inputs:
 ;	BP -> frame (see above)
 ;
@@ -352,6 +394,9 @@ ENDPROC	setOptBase
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	getElemPtr, getElemVal
 ;
 DEFPROC	findElem
 	call	getArrayVar		; ES:DI -> array variable
@@ -396,6 +441,9 @@ ENDPROC	findElem
 ;
 ; allocArray
 ;
+; Allocates a zeroed array block with the dimensions in the frame (or
+; automatic ones), fills in its header, and stores it in the array variable.
+;
 ; Inputs:
 ;	BP -> frame (see above)
 ;	BL = 0 to use the subscripts as upper bounds, 1 to use AUTO_BOUND
@@ -406,6 +454,9 @@ ENDPROC	findElem
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	dimArray, findElem
 ;
 DEFPROC	allocArray
 	push	es
@@ -511,6 +562,9 @@ ENDPROC	allocArray
 ;
 ; getArrayVar
 ;
+; Gets the far pointer to the array variable, which the generated code pushed
+; before the subscripts.
+;
 ; Inputs:
 ;	BP -> frame (see above)
 ;
@@ -519,6 +573,9 @@ ENDPROC	allocArray
 ;
 ; Modifies:
 ;	DI, ES
+;
+; Called by:
+;	dimArray, findElem
 ;
 DEFPROC	getArrayVar
 	mov	di,[bp+ARR_INFO]

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The string functions that don't extract, search, or convert strings (HEX$,
 ; OCT$, UCASE$, LCASE$, INKEY$, DATE$, TIME$, and FRE) moved here from
@@ -22,10 +22,11 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; strHex (HEX$) and strOct (OCT$)
+; strHex (HEX$)
 ;
-; Negative values are treated as unsigned 32-bit values (eg, HEX$(-1) is
-; "FFFFFFFF").
+; Returns a value as a string of hexadecimal digits.  Its strBase entry,
+; which strOct uses, takes the base in BL.  Negative values are treated as
+; unsigned 32-bit values (eg, HEX$(-1) is "FFFFFFFF").
 ;
 ; Inputs:
 ;	32-bit return value
@@ -36,6 +37,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	PREDEF_VARS, strOct (via strBase)
 ;
 DEFPROC	strHex,FAR
 	mov	bl,16
@@ -63,6 +67,25 @@ DEFPROC	strHex,FAR
 	RETURN
 ENDPROC	strHex
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; strOct (OCT$)
+;
+; Returns a value as a string of octal digits (see strHex).
+;
+; Inputs:
+;	32-bit return value
+;	32-bit value (popped)
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	MID_DATA (the PREDEF_VARS entry for OCT$ that follows it)
+;
 DEFPROC	strOct,FAR
 	mov	bl,8
 	jmp	strBase
@@ -70,7 +93,11 @@ ENDPROC	strOct
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; strUCase (UCASE$) and strLCase (LCASE$)
+; strUCase (UCASE$)
+;
+; Returns a string with its lower-case letters converted to upper case (in
+; place, if it's a temporary string).  Its strCase entry, which strLCase
+; uses, flips the case of the characters from BL through BH.
 ;
 ; Inputs:
 ;	32-bit return value
@@ -81,6 +108,10 @@ ENDPROC	strOct
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	strLCase (via strCase),
+;	TIMER_DATA (the PREDEF_VARS entry for UCASE$ that follows it)
 ;
 DEFPROC	strUCase,FAR
 	mov	bx,('z' SHL 8) OR 'a'	; BL = 'a', BH = 'z'
@@ -127,6 +158,26 @@ sc9:	mov	ax,[pCaseStr]._OFF
 	RETURN
 ENDPROC	strUCase
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; strLCase (LCASE$)
+;
+; Returns a string with its upper-case letters converted to lower case (see
+; strUCase).
+;
+; Inputs:
+;	32-bit return value
+;	string value (popped)
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FALSE_DATA (the PREDEF_VARS entry for LCASE$ that follows it)
+;
 DEFPROC	strLCase,FAR
 	mov	bx,('Z' SHL 8) OR 'A'	; BL = 'A', BH = 'Z'
 	jmp	strCase
@@ -148,6 +199,9 @@ ENDPROC	strLCase
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FALSE_DATA (the PREDEF_VARS entry for INKEY$ that follows it)
 ;
 DEFPROC	strInkey,FAR
 	RETVAR	retInkey,dword
@@ -176,9 +230,9 @@ ENDPROC	strInkey
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; strDate (DATE$) and strTime (TIME$)
+; strDate (DATE$)
 ;
-; Returns the date as "MM-DD-YYYY" or the time as "HH:MM:SS".
+; Returns the date as "MM-DD-YYYY" (using strTime's strDT code).
 ;
 ; Inputs:
 ;	32-bit return value
@@ -188,6 +242,9 @@ ENDPROC	strInkey
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	pv4 (the PREDEF_VARS entry for DATE$)
 ;
 DEFPROC	strDate,FAR
 	RETVAR	retDate,dword
@@ -215,6 +272,25 @@ DEFPROC	strDate,FAR
 	jmp	short strDT
 ENDPROC	strDate
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; strTime (TIME$)
+;
+; Returns the time as "HH:MM:SS".  Its strDT entry, which strDate uses,
+; returns the CX characters in the frame's buffer as a new string.
+;
+; Inputs:
+;	32-bit return value
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	pv4 (the PREDEF_VARS entry for TIME$), strDate (via strDT)
+;
 DEFPROC	strTime,FAR
 	RETVAR	retTime,dword
 	LOCVAR	timeBuf,byte,10
@@ -241,8 +317,25 @@ DEFPROC	strTime,FAR
 	RETURN
 ENDPROC	strTime
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; putDigits stores AL as two decimal digits at ES:DI, followed by BL.
+; putDigits
+;
+; Stores AL as two decimal digits at ES:DI, followed by BL.
+;
+; Inputs:
+;	AL = value (0-99)
+;	BL = character to store after the digits
+;	ES:DI -> buffer
+;
+; Outputs:
+;	ES:DI -> next byte of the buffer
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	strDate, strTime
 ;
 DEFPROC	putDigits
 	call	put2Digits
@@ -251,6 +344,25 @@ DEFPROC	putDigits
 	ret
 ENDPROC	putDigits
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put2Digits
+;
+; Stores AL as two decimal digits at ES:DI.
+;
+; Inputs:
+;	AL = value (0-99)
+;	ES:DI -> buffer
+;
+; Outputs:
+;	ES:DI -> next byte of the buffer
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	putDigits, strDate, strTime
+;
 DEFPROC	put2Digits
 	aam				; AH = tens, AL = ones
 	xchg	al,ah
@@ -277,6 +389,9 @@ ENDPROC	put2Digits
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	PREDEF_VARS
 ;
 DEFPROC	strFre,FAR
 	RETVAR	retFre,dword

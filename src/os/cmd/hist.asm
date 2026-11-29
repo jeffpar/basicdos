@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; readCmd, which the main loop calls to read a command, and HISTORY$.  The
 ; history is a block of HIST_SIZE bytes (see HIST_SEG), allocated when the
@@ -50,6 +50,9 @@ HIST_SIZE	equ	1024		; size of the history block, in bytes
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	readCmd
 	mov	ax,[bx].HIST_SEG
@@ -185,6 +188,9 @@ ENDPROC	readCmd
 ;
 ; getHist
 ;
+; Returns the specified command history entry (in HIST_SEG), or LINEBUF for
+; entry 0.
+;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	DX = entry # (1 for the newest command, or 0 for LINEBUF; see readCmd)
@@ -194,6 +200,9 @@ ENDPROC	readCmd
 ;
 ; Modifies:
 ;	SI, DI, ES
+;
+; Called by:
+;	readCmd, strHistory
 ;
 DEFPROC	getHist
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -223,6 +232,9 @@ ENDPROC	getHist
 ;
 ; chkPrefix
 ;
+; Checks whether a history entry begins with the line typed so far, for the Up
+; and Down prefix search (see readCmd).
+;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	ES:SI -> history entry
@@ -232,6 +244,9 @@ ENDPROC	getHist
 ;
 ; Modifies:
 ;	SI, DI
+;
+; Called by:
+;	readCmd
 ;
 DEFPROC	chkPrefix
 	push	cx
@@ -263,6 +278,9 @@ ENDPROC	chkPrefix
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	pv7 (the PREDEF_VARS entry for HISTORY$)
 ;
 DEFPROC	strHistory,FAR
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

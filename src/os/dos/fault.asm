@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -48,9 +48,21 @@ DOS	segment word public 'CODE'
 ; Only protected mode needs this and the NE loader that follows it (see
 ; neload.asm), so in real mode, sysinit's tables start here (see set_fault).
 ;
+; Its dos_fterm entry (which r3_end also uses) prints the fault and aborts
+; the program, with the values to print on the stack.
+;
 ; Inputs:
 ;	SS:SP -> return address, vector, error code, and the faulting
 ;	instruction's IP, CS, and FLAGS
+;
+; Outputs:
+;	None (it returns only to decline the fault)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	r3_gp (via dos_fterm), set_fault (installs it; see CPU_SETFAULT)
 ;
 DEFPROC	dos_fault,DOSFAR
 	push	ax
@@ -172,6 +184,15 @@ ENDPROC	dos_fault
 ; Inputs:
 ;	SS:SP -> ES, BX, AX, return address, vector, error code, and the
 ;	faulting instruction's IP, CS, and FLAGS
+;
+; Outputs:
+;	None (dos_leave returns to the faulting instruction)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	dos_fault
 ;
 DEFPROC	sel_wait,DOS
 	pop	es

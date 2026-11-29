@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The CPU$ driver's initialization is linked last, after 386dev.asm (the code
 ; that every 80286 or later keeps) and 386v86.asm (the code that only an
@@ -39,7 +39,9 @@ CODE	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddcpu_init
+;
+; Driver initialization.
 ;
 ; Only 8086 instructions may be used until the CPU type is known.
 ;
@@ -56,6 +58,10 @@ CODE	segment para public 'CODE'
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	CPU (DDH_REQUEST, for DDC_INIT), cpu_len (its offset is the length of
+;	CPU$)
 ;
 DEFPROC	ddcpu_init,far
 	mov	ds,cs:[0].DDH_DATA
@@ -381,6 +387,12 @@ ENDPROC	ddcpu_init
 ; Outputs:
 ;	AX = length of CPU$ (what DDPI_END keeps)
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddcpu_init
+;
 DEFPROC	cpu_len
 	mov	ax,offset DEV:v86_begin
 	cmp	es:[SYS_VARS].SV_TYPE,CPUTYPE_80386
@@ -417,8 +429,14 @@ ENDPROC	cpu_len
 ;	DS = BIOS
 ;	ES:SYS_VARS -> SYSVARS
 ;
+; Outputs:
+;	None (the PMBs and SV_NPMBS are set)
+;
 ; Modifies:
-;	BX, CX, DX, DI
+;	BX, CX, DX, DI, BP
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	init_arena
 	push	ax
@@ -539,8 +557,14 @@ ENDPROC	init_arena
 ; Inputs:
 ;	ES = system area
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, BP
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	pg_init
 	push	es
@@ -634,6 +658,12 @@ ENDPROC	pg_init
 ; Outputs:
 ;	ES:DI -> next PMB
 ;
+; Modifies:
+;	DI
+;
+; Called by:
+;	init_arena
+;
 DEFPROC	pmb_add
 	push	ax
 	push	cx
@@ -677,8 +707,17 @@ ENDPROC	pmb_add
 ; Enables A20 with the 8042 keyboard controller, as on a PC AT.  Enter at
 ; a20_set with AH = the 8042 output port value instead (0DDh turns A20 off).
 ;
+; Inputs:
+;	AH = 8042 output port value (a20_set only)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcpu_init (also via a20_set), pm_call (via kbc_wait)
 ;
 DEFPROC	a20_on
 	mov	ah,0DFh			; output port: A20 on, no reset
@@ -703,6 +742,8 @@ ENDPROC	a20_on
 ;
 ; kb_addr
 ;
+; Converts Kb to bytes.
+;
 ; Inputs:
 ;	AX = Kb
 ;
@@ -711,6 +752,9 @@ ENDPROC	a20_on
 ;
 ; Modifies:
 ;	CL
+;
+; Called by:
+;	init_arena
 ;
 DEFPROC	kb_addr
 	mov	dx,ax
@@ -737,6 +781,9 @@ ENDPROC	kb_addr
 ;
 ; Modifies:
 ;	AX, CX, SI, DS
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	find_cfg
 	push	es
@@ -784,8 +831,14 @@ ENDPROC	find_cfg
 ; Inputs:
 ;	BX = offset of protected-mode function
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcpu_init (also via pm_fault)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pm_call
@@ -891,6 +944,18 @@ ENDPROC	pm_call
 ; Writes and reads back a pattern through ES (SEL_SYS), at the start of the
 ; system area (which is otherwise unused), and if that works, sets CPUF_PMOK.
 ;
+; Inputs:
+;	DS = ES = SEL_SYS
+;
+; Outputs:
+;	CPUF_PMOK set in SV_FLAGS if the test succeeds
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddcpu_init
+;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pm_test
 	smsw	ax
@@ -923,6 +988,12 @@ ENDPROC	pm_test
 ;
 ; Outputs:
 ;	AX = offset of handler, DH = access rights
+;
+; Modifies:
+;	AX, DH
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	idt_default
 	mov	dh,ACC_INTGATE		; DPL 0, for exceptions and IRQs

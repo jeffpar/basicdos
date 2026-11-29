@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; SND$ owns a Sound Blaster (its ports, its DMA channel, and its IRQ), and
 ; lends it to one V86 machine at a time (see v86.inc), whose host (eg,

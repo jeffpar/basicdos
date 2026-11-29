@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -48,6 +48,9 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	AX, DX, SI, DI
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	load_devices
 	push	bx
@@ -279,6 +282,9 @@ ENDPROC	load_devices
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	sysinit
+;
 	ASSUME	DS:DOS
 DEFPROC	move_init
 	and	si,0FFF0h
@@ -336,8 +342,14 @@ ENDPROC	move_init
 ; Inputs:
 ;	AX = Kb of conventional memory
 ;
+; Outputs:
+;	None (mem_size is updated)
+;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	sysinit
 ;
 	ASSUME	DS:DOS
 DEFPROC	mem_total
@@ -388,8 +400,14 @@ ENDPROC	mem_total
 ; Inputs:
 ;	BX = length (or zero)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	sysinit
 ;
 	ASSUME	DS:NOTHING
 DEFPROC	dos_size
@@ -423,20 +441,24 @@ ENDPROC	dos_size
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; map_buf
+; map_dos
 ;
 ; Returns a segment (or selector) for a disk buffer (a BUFHDR followed by a
-; sector) from CPU$ (see CPU_MAP), so that the BUFHDR is at offset 0; with
-; map_dos, the buffer is at offset AX in the kernel's block.
+; sector) at offset AX in the kernel's block from CPU$ (see CPU_MAP), so that
+; the BUFHDR is at offset 0.  Its map_buf entry takes the buffer's address
+; (in the first 64K) in CX instead.
 ;
 ; Inputs:
-;	CX = address of the buffer (in the first 64K), or AX = offset (map_dos)
+;	AX = offset of the buffer, or CX = address of the buffer (map_buf)
 ;
 ; Outputs:
 ;	AX = segment (or selector)
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	sysinit (also via map_buf)
 ;
 DEFPROC	map_dos
 	mov	cx,cs:[dos_addr]
@@ -467,8 +489,17 @@ ENDPROC	map_dos
 ; a segment (or selector) for the first 64K from CPU$ (see CPU_MAP), which we
 ; then give back (CPU_UNMAP).
 ;
+; Inputs:
+;	DS = DOS
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, DI, ES
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	set_call5
 	push	bx
@@ -521,8 +552,14 @@ ENDPROC	set_call5
 ;	AL = # of sessions, DH = FPU type (FPUTYPE_*, from IOCTL_GETFPU)
 ;	ES = DOS
 ;
+; Outputs:
+;	None (fpu_seg is set if the block was allocated)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	init_sess
 ;
 	ASSUME	ES:DOS
 DEFPROC	init_fpu

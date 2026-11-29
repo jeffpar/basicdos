@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver supports diskette drives, by way of the ROM BIOS (INT 13h).  Its
 ; read and write code (and its sector buffer) are shared with the HDC driver,
@@ -57,12 +57,22 @@ FDC 	DDH	<offset DEV:ddfdc_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdc_init,-
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddfdc_req
+;
+; Driver request: records the request's unit (BIOS drive #), and calls its
+; CMDTBL handler.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddfdc_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_req,far
@@ -85,6 +95,9 @@ ENDPROC	ddfdc_req
 ;
 ; ddfdc_mediachk
 ;
+; Reports whether the media may have changed: unchanged within 2 seconds of the
+; last check, unknown otherwise (or changed, if the BPB hasn't been built).
+;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
@@ -93,6 +106,9 @@ ENDPROC	ddfdc_req
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_mediachk
@@ -129,6 +145,8 @@ ENDPROC	ddfdc_mediachk
 ;
 ; ddfdc_buildbpb
 ;
+; Builds the BPB of the diskette in a drive from its boot sector.
+;
 ; Inputs:
 ;	ES:DI -> DDP (in particular, DDPRW_BPB -> BPB)
 ;
@@ -137,6 +155,9 @@ ENDPROC	ddfdc_mediachk
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, BP, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_buildbpb
@@ -207,6 +228,9 @@ ENDPROC	ddfdc_buildbpb
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ddfdc_buildbpb, ddfdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	init_bpb
@@ -299,6 +323,9 @@ ENDPROC	init_bpb
 ;
 ; ddfdc_write
 ;
+; Writes a request's bytes, a sector at a time through ddbuf at either end, and
+; the whole sectors between directly.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
@@ -313,6 +340,9 @@ ENDPROC	init_bpb
 ;	sector and/or a partial last sector are read into ddbuf, merged with
 ;	the caller's data, and then written back, while all whole sectors are
 ;	written directly from the caller's buffer.
+;
+; Called by:
+;	CMDTBL, ddfdc_read (via dcw8), fdc_rw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_write
@@ -482,6 +512,9 @@ ENDPROC	ddfdc_write
 ; Modifies:
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
+; Called by:
+;	CMDTBL, fdc_rw
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_read
 	push	es
@@ -503,12 +536,21 @@ ENDPROC	ddfdc_read
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdc_none (handler for unimplemented functions)
+; ddfdc_none
+;
+; Handler for unimplemented functions.
 ;
 ; Inputs:
-;	DS:DI -> DDP
+;	ES:DI -> DDP
 ;
 ; Outputs:
+;	DDP_STATUS = DDERR_UNKCMD error
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL, ddfdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_none
@@ -538,6 +580,9 @@ ENDPROC	ddfdc_none
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdc_ioctl
@@ -609,6 +654,9 @@ ENDPROC	ddfdc_ioctl
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	ddfdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	format_track
@@ -710,6 +758,9 @@ ENDPROC	format_track
 ; Modifies:
 ;	AH
 ;
+; Called by:
+;	format_track, readwrite_sectors
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_dpt
 	push	ds
@@ -731,7 +782,9 @@ ENDPROC	set_dpt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Read 1 sector into our internal buffer
+; read_buffer
+;
+; Reads 1 sector into our internal buffer.
 ;
 ; Inputs:
 ;	DX = LBA
@@ -742,6 +795,9 @@ ENDPROC	set_dpt
 ;
 ; Modifies:
 ;	AX, BX, DX, BP
+;
+; Called by:
+;	ddfdc_write, fdc_rdbuf
 ;
 DEFPROC	read_buffer
 	ASSUME	DS:NOTHING
@@ -764,7 +820,9 @@ ENDPROC	read_buffer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Write 1 sector from our internal buffer
+; write_buffer
+;
+; Writes 1 sector from our internal buffer.
 ;
 ; Inputs:
 ;	DX = LBA
@@ -776,6 +834,9 @@ ENDPROC	read_buffer
 ;
 ; Modifies:
 ;	AX, BX, BP
+;
+; Called by:
+;	ddfdc_write
 ;
 DEFPROC	write_buffer
 	push	es
@@ -795,7 +856,9 @@ ENDPROC	write_buffer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Call BIOS to read/write sectors
+; readwrite_sectors
+;
+; Calls the BIOS to read/write sectors.
 ;
 ; There are several annoying problems that the IBM PC disk system suffers
 ; from, which you'll be happy to know this function (finally) addresses:
@@ -837,6 +900,9 @@ ENDPROC	write_buffer
 ; can be a selector; requests never extend beyond offset FFFFh, since DOS
 ; advances only the offsets of its buffers, too (and the program loader reads
 ; at most FF00h bytes at offset 100h).
+;
+; Called by:
+;	ddfdc_buildbpb, ddfdc_read, ddfdc_write, read_buffer, write_buffer
 ;
 DEFPROC	readwrite_sectors
 	ASSUME	DS:NOTHING
@@ -982,7 +1048,9 @@ ENDPROC	readwrite_sectors
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Call BIOS to read/write sectors, retrying once on a media change
+; bios_rw
+;
+; Calls the BIOS to read/write sectors, retrying once on a media change.
 ;
 ; On a PC AT, if a drive's change line is active, the BIOS resets the line
 ; and fails the request with FDCERR_CHANGED, so the request must be retried.
@@ -997,6 +1065,9 @@ ENDPROC	readwrite_sectors
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	fdc_mbr, format_track, pm_rw (via int_rw), readwrite_sectors
 ;
 DEFPROC	bios_rw
 	cmp	cs:[rw_pm],0		; protected mode?
@@ -1032,6 +1103,9 @@ ENDPROC	bios_rw
 ; Modifies:
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
+; Called by:
+;	FDC
+;
 DEFPROC	fdc_rw,far
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
@@ -1062,6 +1136,9 @@ ENDPROC	fdc_rw
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, BP, ES
+;
+; Called by:
+;	FDC
 ;
 DEFPROC	fdc_mbr,far
 	ASSUME	DS:NOTHING
@@ -1102,6 +1179,9 @@ ENDPROC	fdc_mbr
 ; Modifies:
 ;	AX, BX, BP, ES
 ;
+; Called by:
+;	FDC
+;
 DEFPROC	fdc_rdbuf,far
 	ASSUME	DS:NOTHING
 	les	bp,cs:[ddbuf_ptr]	; ES:BP -> ddbuf (read_buffer keeps it)
@@ -1133,6 +1213,9 @@ ENDPROC	fdc_rdbuf
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	bios_rw, ddbuf_ptr
 ;
 DEFPROC	pm_rw
 	push	bx
@@ -1208,6 +1291,12 @@ ENDPROC	pm_rw
 ;	ZF set if the diskette BIOS can reach it (see pm_rw); otherwise,
 ;	ZF clear, AL = # sectors that fit in ddbuf
 ;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	readwrite_sectors
+;
 DEFPROC	pm_dma
 	push	ax
 	push	cx
@@ -1232,6 +1321,9 @@ ENDPROC	pm_dma
 ;
 ; pm_addr
 ;
+; Returns the address of a buffer (in protected mode, from its selector's
+; base).
+;
 ; Inputs:
 ;	ES:BX -> buffer
 ;
@@ -1240,6 +1332,9 @@ ENDPROC	pm_dma
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	pm_dma, pm_rw
 ;
 DEFPROC	pm_addr
 	push	bx
@@ -1252,15 +1347,23 @@ DEFPROC	pm_addr
 	ret
 ENDPROC	pm_addr
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddfdc_init
+;
+; Driver initialization.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_UNITS and DDPI_END updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	FDC
 ;
 DEFPROC	ddfdc_init,far
 ;

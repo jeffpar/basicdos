@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The DOS functions (INT 21h) that the machine's programs ask for: the ones
 ; that involve the machine (its vectors, DTA, PSPs, memory, and programs) are
@@ -34,7 +34,28 @@ CODE    SEGMENT word public 'CODE'
 ; int21
 ;
 ; Does the DOS function that the machine's program asked for, and then runs
-; the machine again.
+; the machine again: the ones in I21_FUNCS have handlers here (see
+; I21_PROCS), and its pass21 entry passes any other on to BASIC-DOS.  The
+; handlers finish at its i21f entry (AX = result flags, for the machine's
+; flags), i21ok (no result flags), or i21err (AX = error code, with carry).
+;
+; Inputs:
+;	The machine's registers (AH = function)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	i21alloc (via i21err, via i21ok), i21exec (via i21err, via i21ok),
+;	i21ioctl (via i21err, via i21f, via pass21),
+;	i21open (via i21err, via i21f, via i21ok, via pass21),
+;	i21retcode (via i21ok), i21sv (via i21ok), int2b (via i21f), main,
+;	uload (via i21f), uparsesw (via i21f), uprintf (via i21f),
+;	uqrymem (via i21f, via i21ok), uqryscb (via i21f), ustrstr (via i21f),
+;	uterm (via i21err, via i21ok), utokid (via i21f, via i21ok)
 ;
 DEFPROC	int21
 	push	ds
@@ -81,7 +102,8 @@ ENDPROC	int21
 ;
 ; Does an INT (21h or 2Bh) with the machine's registers, DS and ES replaced
 ; by selectors for them, and the current PSP's handles in ours, and returns
-; its registers to the machine.
+; its registers to the machine.  Its pft_save entry copies our handles back
+; to the current PSP's (see pft_load), and preserves AX.
 ;
 ; Inputs:
 ;	AL = INT_DOSFUNC or INT_DOSUTIL
@@ -91,6 +113,11 @@ ENDPROC	int21
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	i21ioctl, i21open, int21, int2b, sfh_close (via pft_save), uload,
+;	uparsesw, uprintf (via pft_save), uqryscb, ustrstr,
+;	v86_ctrlc (via pft_save)
 ;
 DEFPROC	call_dos
 	mov	byte ptr [cd_int+1],al
@@ -140,8 +167,18 @@ ENDPROC	call_dos
 ; only the others (MACH_PFT) are copied, and the machine's programs can't
 ; use (or close) it.
 ;
+; Inputs:
+;	None (cur_psp = the current PSP)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	call_dos, i21open, i21retcode, int10, int16, int17, term_prog, tick,
+;	uprintf
 ;
 DEFPROC	pft_load
 	mov	ax,[cur_psp]
@@ -173,7 +210,26 @@ I21_FUNCS_LEN	equ	$ - I21_FUNCS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Vectors, the DTA, and PSPs.
+; i21sv
+;
+; The vector, DTA, and PSP functions: i21sv sets vector AL to DS:DX, and its
+; entries do the rest: i21gv gets vector AL in ES:BX, i21sd sets the DTA to
+; DS:DX, i21gd gets the DTA in ES:BX, i21copy copies the current PSP to
+; segment DX, i21setpsp sets the current PSP to BX, and i21getpsp gets it in
+; BX.
+;
+; Inputs:
+;	The machine's registers (AL = vector, AX = its AX)
+;
+; Outputs:
+;	The machine's registers updated (and carry clear)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS (also via i21copy, via i21gd, via i21getpsp, via i21gv,
+;	via i21sd, via i21setpsp)
 ;
 DEFPROC	i21sv				; set vector AL to DS:DX
 	call	vec_ptr			; ES:DI -> vector
@@ -222,8 +278,23 @@ i21esbx:mov	word ptr [VARS+VR_EBX],ax
 	jmp	i21ok
 ENDPROC	i21sv
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vec_ptr returns ES:DI -> the machine's vector AL.
+; vec_ptr
+;
+; Returns a pointer to the machine's vector AL.
+;
+; Inputs:
+;	AL = vector
+;
+; Outputs:
+;	ES:DI -> the vector
+;
+; Modifies:
+;	AX, DI, ES
+;
+; Called by:
+;	dd_vec, i21exec, i21sv
 ;
 DEFPROC	vec_ptr
 	mov	ah,0
@@ -240,13 +311,20 @@ ENDPROC	vec_ptr
 ; A program's far call to CPU$ (see cpu.inc): we do what a debugger needs, as
 ; the 8086 driver does (CPU_GETINFO, with no free memory, since the machine's
 ; is DOS's; CPU_MAP and CPU_UNMAP; CPU_SEGINFO; CPU_RWMEM; and CPU_QUERY, of
-; the machine's blocks), and anything else is invalid.
+; the machine's blocks), and anything else is invalid.  Its dc9 entry stores
+; CX and DX in the machine's, and runs it again.
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
 ;
 ; Outputs:
 ;	The machine's AX, CX, DX, and carry updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dd_query (via dc7, via dc9a), dd_vec (via dc9), main
 ;
 DEFPROC	dd_cpu
 	and	byte ptr [VARS+VR_EFL],NOT FL_CARRY
@@ -350,6 +428,15 @@ ENDPROC	dd_cpu
 ; Inputs:
 ;	AX = offset DDINT_GETVEC or offset DDINT_SETVEC
 ;
+; Outputs:
+;	The machine's DX:CX = the vector (the previous one, for SETVEC)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	dd_vec
 	push	ax
 	mov	al,byte ptr [VARS+VR_EAX]
@@ -375,6 +462,19 @@ ENDPROC	dd_vec
 ; default handlers), and the rest are the machine's blocks, by number (BX); a
 ; block of ours (MCBOWNER_SYSTEM, with no name), and PMB 0, are named V86, and
 ; a free block has no name (its MCB_NAME is whatever its last owner left).
+;
+; Inputs:
+;	BX = PMB #, and the machine's ES:DI -> the caller's PMB
+;
+; Outputs:
+;	The caller's PMB filled in (or the machine's carry set, and AX =
+;	ERR_INVALID)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dd_cpu
 ;
 DEFPROC	dd_query
 	test	bx,bx			; a PMB # (not -1, for DX:CX's block)?
@@ -457,9 +557,26 @@ ENDPROC	dd_query
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Handles: a handle that a program opens is a reference to its SFH, as is
-; each copy that a new PSP gets (see psp_build), and only when the last one
-; is closed (or its PSP ends) does DOS close it.
+; i21open
+;
+; Creates or opens a file (DOS_HDL_CREATE or DOS_HDL_OPEN), by passing the
+; function on, and counts another reference to its SFH: a handle that a
+; program opens is a reference to its SFH, as is each copy that a new PSP
+; gets (see psp_build), and only when the last one is closed (or its PSP
+; ends) does DOS close it.  Its i21close entry closes handle BX, which is
+; passed on only for the last reference.
+;
+; Inputs:
+;	The machine's registers
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS (also via i21close)
 ;
 DEFPROC	i21open				; (DOS_HDL_CREATE or DOS_HDL_OPEN)
 	mov	al,INT_DOSFUNC
@@ -486,11 +603,27 @@ ic9a:	mov	ax,ERR_BADHANDLE
 	jmp	i21err
 ENDPROC	i21open
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sfh_close drops a reference to the SFH of our handle BX (whose handles are
-; those of the current PSP); if there are others, it frees the handle
-; (saving the PSP's handles) and returns carry clear, and otherwise, carry
-; set, so that the caller closes it.
+; sfh_close
+;
+; Drops a reference to the SFH of our handle BX (whose handles are those of
+; the current PSP); if there are others, it frees the handle (saving the
+; PSP's handles) and returns carry clear, and otherwise, carry set, so that
+; the caller closes it.
+;
+; Inputs:
+;	BX = handle
+;
+; Outputs:
+;	Carry clear if the SFH has other references (and the handle is
+;	freed); carry set if not (or if the handle isn't open)
+;
+; Modifies:
+;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	i21open, term_prog
 ;
 DEFPROC	sfh_close
 	mov	al,ds:[PSP_PFT][bx]
@@ -523,6 +656,18 @@ ENDPROC	sfh_close
 ; IOCTL_GETMODE with CL = 1 gets the segment of our console's video memory in
 ; the machine (see m4), instead of the console's selector for it (or an error,
 ; for another console's); every other IOCTL is passed on.
+;
+; Inputs:
+;	The machine's registers (AL = IOCTL_*)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS
 ;
 DEFPROC	i21ioctl
 	cmp	al,IOCTL_GETFPU
@@ -574,7 +719,24 @@ ENDPROC	i21ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Memory blocks (see mem_alloc).
+; i21alloc
+;
+; The memory block functions (see mem_alloc): i21alloc allocates BX
+; paragraphs, of type AL, and its entries do the rest: i21free frees the block
+; at ES, and i21realloc reallocates the block at ES to BX paragraphs.  When
+; there isn't enough memory, BX = the most paragraphs available.
+;
+; Inputs:
+;	The machine's registers (AX = its AX)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS (also via i21free, via i21realloc)
 ;
 DEFPROC	i21alloc			; allocate BX paras, of type AL
 	mov	bx,word ptr [VARS+VR_EBX]
@@ -617,6 +779,18 @@ REGS_LEN	equ	($ - REG_LIST) * 2
 ; the program that the current PSP loaded (with the EPB from AL = 1).  As in
 ; BASIC-DOS, the caller's registers are saved on its stack (see save_regs),
 ; and are restored when the program ends (see term_prog).
+;
+; Inputs:
+;	The machine's registers (AL = its AL)
+;
+; Outputs:
+;	The machine's registers updated (or it runs the program)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS
 ;
 DEFPROC	i21exec
 	cmp	al,2			; start?
@@ -757,8 +931,14 @@ ENDPROC	i21exec
 ; Inputs:
 ;	AX = the caller's PSP
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX, SI, DI, ES
+;
+; Called by:
+;	i21exec
 ;
 DEFPROC	save_regs
 	push	ax
@@ -789,10 +969,20 @@ ENDPROC	save_regs
 ; its exit code and type, its memory is freed (unless it's kept), and its
 ; parent continues at the exit vector, with the registers that it had when it
 ; started the program (see save_regs).  If it's the machine's first program,
-; we end.
+; we end.  Its i21term (DOS_PSP_TERM), i21exit (DOS_PSP_RETURN), and i21keep
+; (31h) entries end the program for those functions.
 ;
 ; Inputs:
 ;	AL = exit code, AH = exit type (EXTYPE_*)
+;
+; Outputs:
+;	None (the parent runs, or we end)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS (via i21exit, via i21keep, via i21term), main, uterm
 ;
 DEFPROC	term_prog
 	mov	bx,[cur_psp]
@@ -907,8 +1097,14 @@ ENDPROC	term_prog
 ; Inputs:
 ;	AX = PSP
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	term_prog
 ;
 DEFPROC	vec_rest
 	mov	bx,ax			; BX = the block's start
@@ -950,6 +1146,18 @@ ENDPROC	vec_rest
 ; Returns the exit code (AL) and type (AH) of the last program that ended; if
 ; it ended with CTRLC, its parent gets the CTRLC, too (as in BASIC-DOS), and
 ; this call is restarted (and returns) when the parent's handler returns.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	The machine's AX = exit code and type
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS
 ;
 DEFPROC	i21retcode
 	mov	ax,[cur_psp]

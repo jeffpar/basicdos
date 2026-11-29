@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; SND$ owns a Sound Blaster, which it finds at boot (at 220h or 240h, with
 ; the card's usual IRQ, 7, and DMA channel, 1), and lends it to one V86
@@ -57,7 +57,9 @@ DMAR_CLEARFF	equ	0Ch	; clear flip-flop register
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddsnd_req
+;
+; Driver request.
 ;
 ; Each open gets a context of its own (never zero), so that only the close
 ; of the one that borrowed the card gives it back, and only it can program
@@ -68,6 +70,12 @@ DMAR_CLEARFF	equ	0Ch	; clear flip-flop register
 ;
 ; Outputs:
 ;	DDP updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	ddsnd_init (sets DDH_REQUEST)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddsnd_req,far
@@ -139,6 +147,9 @@ ENDPROC	ddsnd_req
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	ddsnd_req
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	snd_lend
 	cmp	[holder],0		; does another machine have it?
@@ -184,8 +195,17 @@ ENDPROC	snd_lend
 ; IRQ are masked, the DSP is reset (which stops it), the FM synthesizer's
 ; voices are turned off, and the machine gives back the ports.
 ;
+; Inputs:
+;	DS = CODE
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddsnd_req, snd_lend
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	snd_return
@@ -209,11 +229,24 @@ DEFPROC	snd_return
 	ret
 ENDPROC	snd_return
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fm_off turns off the FM synthesizer's voices (registers B0h-B8h) and its
-; rhythm instruments (BDh); fm_zero writes zero to FM synthesizer register
-; BL, with the delays (reading its status port) that it needs after the
-; register number and the value.
+; fm_off
+;
+; Turns off the FM synthesizer's voices (registers B0h-B8h) and its rhythm
+; instruments (BDh).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	snd_note, snd_return
 ;
 DEFPROC	fm_off
 	mov	bl,0B0h
@@ -224,6 +257,25 @@ fo1:	call	fm_zero
 	mov	bl,0BDh
 ENDPROC	fm_off				; fall into fm_zero
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fm_zero
+;
+; Writes zero to FM synthesizer register BL, with the delays (reading its
+; status port) that it needs after the register number and the value.
+;
+; Inputs:
+;	BL = register
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	fm_off (also falls into it)
+;
 DEFPROC	fm_zero
 	mov	dx,FM_PORT
 	mov	al,bl
@@ -238,11 +290,27 @@ DEFPROC	fm_zero
 	jmp	snd_wait
 ENDPROC	fm_zero
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; snd_ports lends the card's ports and the FM synthesizer's to the machine
-; (AL = 4), or takes them back (AL = 5), and CPU$ calls snd_note when the
-; machine is suspended or resumes.  CPU$ doesn't preserve ES, so ES:DI is set
-; for each call (see sp1).
+; snd_ports
+;
+; Lends the card's ports and the FM synthesizer's to the machine (AL = 4),
+; or takes them back (AL = 5), and CPU$ calls snd_note when the machine is
+; suspended or resumes.  CPU$ doesn't preserve ES, so ES:DI is set for each
+; call (see sp1).
+;
+; Inputs:
+;	AL = 4 to lend the ports, 5 to take them back
+;	DS = CODE
+;
+; Outputs:
+;	Carry set if CPU$ fails
+;
+; Modifies:
+;	BX, CX, DX, SI, DI
+;
+; Called by:
+;	snd_lend, snd_return
 ;
 DEFPROC	snd_ports
 	push	es
@@ -276,8 +344,17 @@ ENDPROC	snd_ports
 ; and the FM synthesizer's voices are turned off, since its registers can't
 ; be read (so a held note stops until the music's next one).
 ;
+; Inputs:
+;	AL = 0 if the machine is suspended, 1 if it resumes
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	snd_ports (gives it to CPU$)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	snd_note,far
@@ -303,14 +380,22 @@ ENDPROC	snd_note
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dsp_reset and snd_wait
+; dsp_reset
 ;
-; dsp_reset resets the DSP of a card at port DX, which answers AAh when it's
-; ready again (carry clear), or carry set if it doesn't; snd_wait reads the
-; port DX CX times (about a microsecond each), as a delay.
+; Resets the DSP of a card at port DX, which answers AAh when it's ready
+; again.
+;
+; Inputs:
+;	DX = the card's port
+;
+; Outputs:
+;	Carry clear if the DSP is ready, set if it doesn't answer
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	ddsnd_init, snd_return
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	dsp_reset
@@ -339,6 +424,25 @@ dsr9:	pop	dx
 	ret
 ENDPROC	dsp_reset
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; snd_wait
+;
+; Reads port DX CX times (about a microsecond each), as a delay.
+;
+; Inputs:
+;	CX = count
+;	DX = port
+;
+; Outputs:
+;	CX = 0
+;
+; Modifies:
+;	AL, CX
+;
+; Called by:
+;	dsp_reset, fm_zero
+;
 DEFPROC	snd_wait
 	in	al,dx
 	loop	snd_wait
@@ -347,13 +451,27 @@ ENDPROC	snd_wait
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddsnd_irq (the card's hardware interrupt handler)
+; ddsnd_irq
+;
+; The card's hardware interrupt handler.
 ;
 ; While a machine has the card, each of its interrupts is counted for the
 ; machine (at SND_IRQS, which its host gives it; see snd.inc), and the
 ; machine's own handler acknowledges the card; the interrupt controller is
 ; told that it's done now.  An interrupt that the controller doesn't say is
 ; in service is a spurious one, which gets no end of interrupt.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddsnd_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddsnd_irq,far
@@ -405,6 +523,9 @@ ENDPROC	ddsnd_irq
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddsnd_req
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	dma_io
@@ -558,7 +679,9 @@ ENDPROC	dma_io
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddsnd_init
+;
+; Driver initialization.
 ;
 ; The driver is installed only on an 80386 (where CPU$ can have V86 machines)
 ; with a Sound Blaster at 220h or 240h, whose IRQ handler it installs (the
@@ -570,6 +693,12 @@ ENDPROC	dma_io
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	AX, CX, DX, DS
+;
+; Called by:
+;	SND (DDH_REQUEST, for DDC_INIT)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddsnd_init,far

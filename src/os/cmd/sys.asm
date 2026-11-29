@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for DEF SEG, PEEK, and POKE (see gensys.asm), and for
 ; READ and RESTORE (see gendef.asm); CHAIN is in chain.asm, and PLAY and SOUND
@@ -43,6 +43,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genRead
 ;
 DEFPROC	readData,FAR
 	RETVAR	retItem,dword
@@ -216,6 +219,8 @@ ENDPROC	readData
 ;
 ; dataSkip
 ;
+; Skips spaces and tabs in DATA text.
+;
 ; Inputs:
 ;	DS:SI -> text
 ;	DX = end of text
@@ -225,6 +230,9 @@ ENDPROC	readData
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	readData
 ;
 DEFPROC	dataSkip
 dsk1:	cmp	si,dx
@@ -255,6 +263,9 @@ ENDPROC	dataSkip
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	genRestore
 ;
 DEFPROC	restoreData,FAR
 	ARGVAR	dataLine,dword
@@ -308,6 +319,9 @@ ENDPROC	restoreData
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genRead
+;
 DEFPROC	strToLong,FAR
 	RETVAR	retLong,dword
 	ARGVAR	pLongStr,dword
@@ -350,6 +364,9 @@ ENDPROC	strToLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	mouseOff, mouseOn, restoreMode
 ;
 DEFPROC	mouseReset
 	sub	ax,ax

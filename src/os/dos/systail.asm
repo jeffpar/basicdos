@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This module is linked last, after the rest of sysinit (SYSINIT, SYSHELP, and
 ; DRVINIT), so that it holds only what sysinit still needs while it loads the
@@ -44,8 +44,17 @@ DOS	segment word public 'CODE'
 ; our stack up to sysinit_tail and give back the memory below it (see
 ; init_free), so that the SHELLs can use that memory too.
 ;
-; Entry:
+; Inputs:
 ;	DS = our data (see sysinit_high)
+;
+; Outputs:
+;	None (it starts the first session)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	sysinit_tail,far
 	mov	sp,offset sysinit_tail
@@ -321,6 +330,8 @@ fe1:	mov	ah,DOS_TTY_PRINT
 ;
 ; set_ddint
 ;
+; Stores a far jump to a kernel routine (eg, for DDINT_ENTER and DDINT_LEAVE).
+;
 ; Inputs:
 ;	AX = offset of the target in the kernel (see dos_code)
 ;	ES:DI -> where to store a far jump to it
@@ -330,6 +341,9 @@ fe1:	mov	ah,DOS_TTY_PRINT
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	set_call5, sysinit, sysinit_tail
 ;
 DEFPROC	set_ddint
 	push	ax
@@ -374,12 +388,18 @@ HALTED		db	13,10,"System halted",13,10,'$'
 ; Search for length-prefixed string at CS:SI in CFG_FILE, and if found,
 ; set DI to 1st character after match.
 ;
+; Inputs:
+;	CS:SI -> length-prefixed string, followed by its default value
+;
 ; Outputs:
 ;	Carry clear on success (DI -> 1st character after match)
 ;	Carry set on failure (AX = default value following string at SI)
 ;
 ; Modifies:
 ;	AX, SI, DI
+;
+; Called by:
+;	load_devices, open_dev, set_fault, sysinit, sysinit_tail
 ;
 DEFPROC	find_cfg
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -417,6 +437,8 @@ ENDPROC	find_cfg
 ;
 ; next_line
 ;
+; Advances DI to the next line of CFG_FILE data.
+;
 ; Inputs:
 ;	ES:DI -> current position in CFG_FILE data (ES = our data)
 ;
@@ -426,6 +448,9 @@ ENDPROC	find_cfg
 ;
 ; Modifies:
 ;	AL, CX, DI
+;
+; Called by:
+;	find_cfg, next_con
 ;
 DEFPROC	next_line
 	ASSUME	DS:NOTHING, ES:DOS
@@ -457,11 +482,17 @@ ENDPROC	next_line
 ; and MEMTESTS), since each one costs only about 80 bytes of the kernel's block
 ; (plus a ring 0 stack at ring 3).
 ;
+; Inputs:
+;	DS = our data (see sysinit_high)
+;
 ; Outputs:
 ;	AX = default number of sessions
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	def_sessions
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -522,6 +553,12 @@ ENDPROC	def_sessions
 ;
 ; Outputs:
 ;	Varies (function-specific)
+;
+; Modifies:
+;	AX, DX (or what the function passed on modifies)
+;
+; Called by:
+;	sysinit (installs it)
 ;
 DEFPROC	cache_int21,FAR
 	cmp	ah,DOS_HDL_OPEN
@@ -680,8 +717,14 @@ cf9:	ret
 ; Inputs:
 ;	AX = new offset of the start (or zero)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	sysinit_tail
 ;
 DEFPROC	init_free
 	push	ax

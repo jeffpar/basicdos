@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The code for a port with more than one console (and some of comdev.asm's,
 ; which has no room for more symbols), which is linked after comdev.asm (so
@@ -34,6 +34,8 @@ CODE	segment para public 'CODE'
 ;
 ; alloc_sys
 ;
+; Allocates memory owned by the system.
+;
 ; Inputs:
 ;	DI = length
 ;
@@ -42,6 +44,9 @@ CODE	segment para public 'CODE'
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	alloc_plane, ddcom_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_sys
@@ -75,6 +80,9 @@ ENDPROC	alloc_sys
 ; Modifies:
 ;	AX, CX, DX, ES
 ;
+; Called by:
+;	ddcom_close, ddcom_open, ioctl_cmd
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_ctx
 	mov	es,bp
@@ -105,6 +113,10 @@ ESC_MS		equ	110	; how long to hold an ESC (raw keys)
 ;
 ; get_len
 ;
+; Returns the display length of the bytes that an IOCTL writes from a column (a
+; TAB advances to the next multiple of 8, and a CONTROL character takes 2
+; columns).
+;
 ; Inputs:
 ;	CL = number of bytes
 ;	DL = starting column
@@ -115,6 +127,9 @@ ESC_MS		equ	110	; how long to hold an ESC (raw keys)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ioctl_cmd
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_len
@@ -172,6 +187,9 @@ ENDPROC	get_len
 ;
 ; Modifies:
 ;	AX, BX, DX, SI
+;
+; Called by:
+;	ioctl_cmd, paint (via sgr_out), paint_cell (via sgr_out)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_color
@@ -262,6 +280,9 @@ ENDPROC	set_color
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	set_color
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ansi_color
 	and	al,07h
@@ -296,6 +317,9 @@ ENDPROC	ansi_color
 ; Modifies:
 ;	BX, DX, SI
 ;
+; Called by:
+;	ansi_color, set_color
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	sgr_parm
 	push	ax
@@ -325,6 +349,9 @@ ENDPROC	sgr_parm
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ioctl_cmd
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	move_cur
@@ -383,6 +410,9 @@ ENDPROC	move_cur
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	ioctl_cmd
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	scroll_lines
 	push	cx
@@ -439,6 +469,9 @@ ENDPROC	scroll_lines
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	push_input
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	raw_input
 	pushf
@@ -453,6 +486,25 @@ rw8:	popf
 	ret
 ENDPROC	raw_input
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; raw_byte
+;
+; Does the translation for raw_input, with interrupts off.
+;
+; Inputs:
+;	AL = byte
+;	DS = context
+;
+; Outputs:
+;	If carry clear, AL = byte to buffer; carry set if nothing to buffer
+;
+; Modifies:
+;	AX, BX, SI
+;
+; Called by:
+;	raw_input
+;
 DEFPROC	raw_byte
 	cmp	ds:[CT_TERM],TERM_GENERIC
 	je	rb0			; (carry clear)
@@ -575,12 +627,20 @@ ENDPROC	raw_byte
 ;
 ; push_key
 ;
+; Adds a byte to the context's input buffer, unless it's full.
+;
 ; Inputs:
 ;	AL = byte to add to the context's input buffer
 ;	DS = context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	BX, SI
+;
+; Called by:
+;	esc_timeout, raw_byte
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_key
@@ -595,6 +655,8 @@ ENDPROC	push_key
 ;
 ; map_key
 ;
+; Maps a byte to a scan code with a table.
+;
 ; Inputs:
 ;	AL = byte
 ;	CS:SI -> table of (byte, scan code) pairs, ending with zero
@@ -604,6 +666,9 @@ ENDPROC	push_key
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	raw_byte
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	map_key
@@ -679,6 +744,9 @@ CT_PATTR	equ	CT_PAINT+3	; the terminal's attributes meanwhile
 ; Modifies:
 ;	AX, SI
 ;
+; Called by:
+;	ddcom_open, get_shadow, set_color
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_plane
 	push	cx
@@ -706,6 +774,8 @@ ENDPROC	alloc_plane
 ;
 ; get_cell
 ;
+; Returns the offset of a cell in a shadow.
+;
 ; Inputs:
 ;	CL = column, CH = row
 ;
@@ -714,6 +784,9 @@ ENDPROC	alloc_plane
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	paint, paint_cell, shadow_erase, shadow_put, shadow_scroll
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_cell
@@ -743,6 +816,9 @@ ENDPROC	get_cell
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	put_shadow
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	shadow_put
@@ -790,6 +866,9 @@ ENDPROC	shadow_put
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	put_shadow
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	shadow_erase
 	push	ax
@@ -830,6 +909,9 @@ ENDPROC	shadow_erase
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	shadow_erase, shadow_scroll
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	shadow_fill
 	push	es
@@ -868,6 +950,9 @@ ENDPROC	shadow_fill
 ;
 ; Modifies:
 ;	None (flags are preserved, too)
+;
+; Called by:
+;	put_shadow
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	shadow_scroll
@@ -958,6 +1043,9 @@ ENDPROC	shadow_scroll
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	ddcom_close (via switch_now), ddcom_ioctl, ddcom_open, push_input
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	switch_to
 	mov	es,cx
@@ -1031,6 +1119,9 @@ ENDPROC	switch_to
 ;
 ; Modifies:
 ;	AX, BX, DX, SI
+;
+; Called by:
+;	pull_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	paint
@@ -1143,6 +1234,9 @@ ENDPROC	paint
 ;
 ; paint_cell
 ;
+; Repaints a cell of the terminal from the context's shadow (with its
+; attributes, if they differ from the terminal's).
+;
 ; Inputs:
 ;	CL = column, CH = row
 ;	DS = context
@@ -1152,6 +1246,9 @@ ENDPROC	paint
 ;
 ; Modifies:
 ;	AX, BX, DX, SI, ES
+;
+; Called by:
+;	paint
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	paint_cell
@@ -1201,6 +1298,9 @@ ENDPROC	paint_cell
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ioctl_cmd
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_mode
@@ -1259,6 +1359,9 @@ ENDPROC	set_mode
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	paint, set_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	col_mode
 	mov	si,offset VT100_COLS
@@ -1291,6 +1394,9 @@ ENDPROC	col_mode
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	ddcom_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_shadow

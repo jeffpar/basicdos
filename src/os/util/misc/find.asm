@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: FIND [-C] [-I] [-N] [-R] [-V] string [files...]
 ;
@@ -30,6 +30,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; FIND's entry point: parses the arguments, compiles the string as an RE if
+; -R was specified, and displays the selected lines (or counts) of STDIN or
+; of each file, exiting with 0 if any line was selected, 1 if none, or 2 on
+; an error.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> FINDVARS
@@ -75,8 +96,14 @@ ENDPROC	main
 ;	BP -> UTILVARS
 ;	DX -> file name
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main (passes it to eachFile)
 ;
 DEFPROC	findFile
 	PRINTF	<13,10,"---------- %s">,dx
@@ -92,11 +119,22 @@ ENDPROC	findFile
 ;
 ; findLines
 ;
+; Displays each line of input that contains the string (or matches the RE),
+; or with -V, each line that doesn't.  With -N, each line is preceded by its
+; line number, and with -C, only the count of those lines is displayed (after
+; UV_PREFIX).
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	findFile (also falls into it), main
 ;
 DEFPROC	findLines
 	sub	ax,ax
@@ -131,6 +169,9 @@ ENDPROC	findLines
 ;
 ; matchLine
 ;
+; Checks whether a line contains the string (with -I, ignoring case) or, with
+; -R, matches the compiled RE.
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;	DX -> line
@@ -141,6 +182,9 @@ ENDPROC	findLines
 ;
 ; Modifies:
 ;	AX, BX, SI, DI
+;
+; Called by:
+;	findLines
 ;
 DEFPROC	matchLine
 	CHKSW	'R'			; matching a regular expression?

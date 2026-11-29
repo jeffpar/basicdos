@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Prints the CPU type (and the processor's own, CPUF_HWTYPE) and the CPU$
 ; driver's memory arena, and then tests its functions: an allocation from
@@ -42,6 +42,29 @@ CODE	segment
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; CPUTESTS' entry point: prints the CPU type and the arena, and runs each
+; test in turn (counting steps in BP), exiting with code 0 if every check
+; passes, or printing the failing step and exiting with code 1 (at m8, where
+; every test's failure goes) if one fails.
+;
+; Inputs:
+;	DS = ES = SS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	aliases (via m8), BASIC-DOS (runs the program), bigseg (via m8),
+;	blocks (via m8), common (via m8), cpu_err (via m8), debugfns (via m8),
+;	realmode (via m8), ring3 (via m8)
+;
 DEFPROC	main
 	mov	ax,cs
 	mov	bx,ds
@@ -177,6 +200,7 @@ m8:	PRINTF	<"CPUTESTS failed (step %d)",13,10>,bp
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; common
 ;
@@ -184,7 +208,21 @@ ENDPROC	main
 ; it can't grow to 16Mb (the next block is reserved, and no free block is that
 ; long, so it can't move, either; see R3TESTS), grows it back to 4K, and
 ; copies a string with CPU_MOVE, forward and then onto itself, 1 byte higher
-; (backward); the block stays allocated (see addr6).
+; (backward); the block stays allocated (see addr6).  Its fail label is a
+; failure exit (to m8) that nearby tests can reach with a short jump.
+;
+; Inputs:
+;	BP = step #
+;
+; Outputs:
+;	BP = next step #, sel6 and addr6 = the block (it returns only if every
+;	check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main, realmode (via fail)
 ;
 DEFPROC	common
 	inc	bp
@@ -233,10 +271,23 @@ DEFPROC	common
 cm8:	jmp	m8
 ENDPROC	common
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; resize
 ;
 ; Sets up a CPU_REALLOC of the block at addr6 to DI bytes.
+;
+; Inputs:
+;	DI = new length (low word)
+;
+; Outputs:
+;	AH = CPU_REALLOC, DX:CX = addr6, SI:DI = new length
+;
+; Modifies:
+;	AH, CX, DX, SI
+;
+; Called by:
+;	common
 ;
 DEFPROC	resize
 	mov	cx,[addr6].LW
@@ -246,10 +297,25 @@ DEFPROC	resize
 	ret
 ENDPROC	resize
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; realmode
 ;
-; In real mode, CPU_ALLOC, CPU_MAP, and CPU_ALIAS return segments.
+; In real mode, CPU_ALLOC, CPU_MAP, and CPU_ALIAS return segments.  It also
+; checks that CPU_SETSTACK, a CPU_FREE of an unallocated address, and an
+; oversized CPU_ALLOC fail.
+;
+; Inputs:
+;	BP = step #
+;
+; Outputs:
+;	BP = next step # (it returns only if every check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	realmode
 	inc	bp
@@ -316,10 +382,23 @@ DEFPROC	realmode
 rm8:	jmp	m8
 ENDPROC	realmode
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; move
 ;
 ; Copies STR_LEN bytes from DS:SI to DS:DI with CPU_MOVE.
+;
+; Inputs:
+;	DS:SI -> source, DS:DI -> destination
+;
+; Outputs:
+;	mvpkt = the MOVEPKT (it returns only if CPU_MOVE succeeds)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	common
 ;
 DEFPROC	move
 	mov	al,[pmflag]
@@ -343,10 +422,24 @@ DEFPROC	move
 	jmp	cpu_ok
 ENDPROC	move
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cpu_ok
 ;
 ; Calls CPU$ function AH, and fails the test if it returns an error.
+;
+; Inputs:
+;	AH = CPU$ function, plus its other inputs
+;
+; Outputs:
+;	The function's results (it returns only if the function succeeds)
+;
+; Modifies:
+;	What the function modifies
+;
+; Called by:
+;	aliases, alloc, bigseg, blocks, common, debugfns, main, move, realmode,
+;	ring3
 ;
 DEFPROC	cpu_ok
 	call	far ptr DDINT_CPU
@@ -354,10 +447,26 @@ DEFPROC	cpu_ok
 	ret
 ENDPROC	cpu_ok
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cpu_err
 ;
 ; Calls CPU$ function AH, and fails the test unless it returns error experr.
+; Its ce8 label is the failure exit (to m8) for cpu_ok, too.
+;
+; Inputs:
+;	AH = CPU$ function, plus its other inputs
+;	experr = expected error
+;
+; Outputs:
+;	AX = experr (it returns only if the function fails with experr)
+;
+; Modifies:
+;	AX, and what the function modifies
+;
+; Called by:
+;	aliases, bigseg, blocks, common, cpu_ok (via ce8), debugfns, main,
+;	realmode
 ;
 DEFPROC	cpu_err
 	call	far ptr DDINT_CPU
@@ -368,12 +477,26 @@ DEFPROC	cpu_err
 ce8:	jmp	m8
 ENDPROC	cpu_err
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; aliases
 ;
 ; Aliases the 4K block's LDT selector as ring 3 code, and the video selector as
 ; read-only data: each alias must be a new selector for the same address.
 ; Then frees the code alias, after which aliasing it must fail.
+;
+; Inputs:
+;	BP = step #, sel2 and addr2 = the 4K block, sel3 = the video selector
+;
+; Outputs:
+;	BP = next step #, sel4 and sel5 = the (freed) aliases (it returns only
+;	if every check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	aliases
 	inc	bp
@@ -425,6 +548,7 @@ al2:	mov	[sel5],ax
 	ret
 ENDPROC	aliases
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; ring3
 ;
@@ -440,6 +564,18 @@ ENDPROC	aliases
 ; handler, vector 0, and the ring 0 stack (which must return ours), check
 ; the results, and free everything.  First, though, the fault handler lets us
 ; test returns to an invalid IP (see r3limit).
+;
+; Inputs:
+;	BP = step #
+;
+; Outputs:
+;	BP = next step # (it returns only if every check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	ring3
 	inc	bp
@@ -569,6 +705,7 @@ r3b:	inc	bp
 	jmp	cpu_ok
 ENDPROC	ring3
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; r3limit
 ;
@@ -576,7 +713,20 @@ ENDPROC	ring3
 ; instruction, with CS, SS, and SP as they were, rather than at the new IP
 ; (which, after an IRET to ring 3, would be at ring 3).  We try an IRET to ring
 ; 3 and a RETF within ring 0, each of which r3fault returns from, and set r3lim
-; if either goes wrong (ring3 checks it once it has restored everything).
+; if either goes wrong (ring3 checks it once it has restored everything).  Its
+; r3retf label is that RETF, where the fault must be.
+;
+; Inputs:
+;	sel4 and sel5 = ring 3 code and data aliases, with r3fault installed
+;
+; Outputs:
+;	r3lim incremented if either return goes wrong
+;
+; Modifies:
+;	AX, BX, CX
+;
+; Called by:
+;	ring3
 ;
 DEFPROC	r3limit
 	mov	bx,0FFFFh		; BX = an IP past the limit of our CS
@@ -620,11 +770,31 @@ rl8:	mov	[r0stk]._OFF,sp		; SS:SP -> our return address
 	db	OP_RETF
 ENDPROC	r3limit
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; r3go
 ;
 ; Enters ring 3 at r3code (or, at r3enter, at BX) with the aliases and our
-; current stack, and "returns" (far) from r3fault.
+; current stack, and "returns" (far) from r3fault.  Its r3iret label is the
+; IRET that enters ring 3, its r3fault label is the fault handler that ring3
+; installs with CPU_SETFAULT, and its r3int0 label is the INT 0 handler that
+; ring3 installs for r3code.
+;
+; Inputs:
+;	BX = IP (at r3enter), sel4 and sel5 = ring 3 code and data aliases
+;	(far call)
+;
+; Outputs:
+;	r3vec, r3ec, r3fip, r3fcs, r3fss, r3fsp, r3cs, r3bx, and r3di (as
+;	r3fault recorded them), r3flag = 1 if INT 0 reached r3int0
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES (DS = ES = the data alias)
+;
+; Called by:
+;	CPU$ (calls r3fault for a fault, per CPU_SETFAULT), INT 0 (from r3code,
+;	to r3int0), r3limit (via r3enter, and checks r3iret), ring3 (calls it,
+;	and installs r3fault and r3int0)
 ;
 DEFPROC	r3go
 	mov	bx,offset r3code
@@ -686,11 +856,24 @@ r3c1:	mov	ah,DOS_MSC_GETVER
 	iret
 ENDPROC	r3go
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; r3fpu
 ;
 ; Sets fpu_fn to FPU$'s FPU_DTOA (from the FPUTBL that IOCTL_GETFPU returns),
 ; or leaves it 0:0 if FPU$ isn't loaded.
+;
+; Inputs:
+;	DS = ES = PSP
+;
+; Outputs:
+;	fpu_fn -> FPU_DTOA, or 0:0
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ring3
 ;
 DEFPROC	r3fpu
 	mov	dx,offset fpu_name
@@ -713,12 +896,26 @@ rf8:	push	ds
 rf9:	ret
 ENDPROC	r3fpu
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; blocks
 ;
 ; Names the 4K block (by its selector) with CPU_SETBLK, which CPU_QUERY must
 ; then find (by its selector too), and frees two blocks of another owner with
 ; CPU_FREEALL, after which freeing either of them must fail.
+;
+; Inputs:
+;	BP = step #, sel6 and addr6 = the 4K block
+;
+; Outputs:
+;	BP = next step #, addr1 and addr2 = the freed blocks (it returns only
+;	if every check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	blocks
 	inc	bp
@@ -782,6 +979,7 @@ bk1:	inc	bp
 	ret
 ENDPROC	blocks
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; debugfns
 ;
@@ -792,6 +990,18 @@ ENDPROC	blocks
 ; segment (which must fail), CPU_SETFAULT (which must return the handler we
 ; set, before we restore the original), and CPU_SYSREGS, which only the
 ; 80386 driver supports.
+;
+; Inputs:
+;	BP = step #
+;
+; Outputs:
+;	BP = next step # (it returns only if every check passes)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	debugfns
 	inc	bp
@@ -873,6 +1083,7 @@ df1:	inc	bp
 	ret
 ENDPROC	debugfns
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; bigseg
 ;
@@ -883,6 +1094,18 @@ ENDPROC	debugfns
 ; 64K into the block through that selector, with a 32-bit offset, must be the
 ; byte 10h into the block's second selector, and a 2Mb limit must use 4K
 ; granularity.  And then paging must be on (see LIN_HI in 386dev.asm).
+;
+; Inputs:
+;	AX = the block's first selector, BP = step #
+;
+; Outputs:
+;	BP = next step # (it returns only if every check passes)
+;
+; Modifies:
+;	EAX, BX, CX, DX, ESI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	bigseg
 	xchg	bx,ax			; BX = the block's first selector
@@ -940,10 +1163,23 @@ bg9:	PRINTF	<"Limits beyond 64K for sel %#x, with paging",13,10>,bx
 	ret
 ENDPROC	bigseg
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; info
 ;
 ; Prints and returns the CPU_GETINFO results (DX:CX = largest free block).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	DX:CX = largest free block
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	info
 	mov	ah,CPU_GETINFO
@@ -955,11 +1191,24 @@ DEFPROC	info
 	ret
 ENDPROC	info
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; alloc
 ;
 ; Allocates SI:DI bytes with MEMF_* flags AL, prints the results, and returns
 ; the selector in AX and the address in DX:CX (the test fails if it fails).
+;
+; Inputs:
+;	AL = MEMF_* flags, SI:DI = length
+;
+; Outputs:
+;	AX = selector, DX:CX = address
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	common, main, realmode, ring3
 ;
 DEFPROC	alloc
 	mov	ah,CPU_ALLOC
@@ -971,10 +1220,23 @@ DEFPROC	alloc
 	ret
 ENDPROC	alloc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; arena
 ;
 ; Prints every PMB, returning the number of PMBs in BX.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	BX = number of PMBs
+;
+; Modifies:
+;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	arena
 	PRINTF	<"PMB Sig Type Address  Length   Owner Sel  #",13,10>

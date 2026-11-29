@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The code for V86 machines (CPU_V86; see v86.inc), which is linked after
 ; 386dev.asm and before 386init.asm, so that CPU$ keeps it only when it uses
@@ -146,11 +146,22 @@ EXT_FLAT	equ	0CBh	; DESC_EXT: 4K granularity, 32-bit, limit 19-16
 ;
 ; v86_func (CPU_V86)
 ;
+; Calls the CPU_V86 function in AL.
+;
 ; Inputs:
 ;	AL = 0 to create a machine (see v86_create), 1 to run one (see
 ;	v86_run), 2 or 3 to copy registers (see v86_regs), 4 or 5 to lend
 ;	ports or take them back (see v86_ports), 6 to 8 for a flat machine
 ;	(see fl_func), or 9 to give memory its pages (see v86_commit)
+;
+; Outputs:
+;	As the function returns them
+;
+; Modifies:
+;	Any (cpu_entry restores BX, SI, DI, BP, and DS)
+;
+; Called by:
+;	ddcpu_v86
 ;
 DEFPROC	v86_func
 	cmp	al,1
@@ -188,8 +199,15 @@ ENDPROC	v86_func
 ;	AL = 2 (copy from the context) or 3 (copy to it)
 ;	ES:DI -> V86REGS
 ;
+; Outputs:
+;	Carry clear if successful
+;	Carry set if no machine has been created (AX = ERR_INVALID)
+;
 ; Modifies:
-;	AX, CX, DX
+;	AX, CX, DX (and BX, SI, and DI, which cpu_entry restores)
+;
+; Called by:
+;	v86_func
 ;
 DEFPROC	v86_regs
 	mov	bx,ds:[SYS_VARS].SV_V86SEL	; BX = SEL_V86STK
@@ -250,6 +268,12 @@ ENDPROC	v86_regs
 ; Outputs:
 ;	Carry clear: AL = V86X_* (see v86.inc), V86REGS updated
 ;	Carry set: AX = error code
+;
+; Modifies:
+;	Any (cpu_entry restores BX, SI, DI, BP, and DS)
+;
+; Called by:
+;	v86_func
 ;
 DEFPROC	v86_run
 	mov	bp,es			; BP:DI -> V86REGS
@@ -322,6 +346,16 @@ ENDPROC	v86_run
 ; Inputs:
 ;	SS:SP -> the machine's page directory's address, and the caller's
 ;	V86REGS (see v86_run)
+;
+; Outputs:
+;	None (it runs the machine)
+;
+; Modifies:
+;	Any (the machine's registers come from its context)
+;
+; Called by:
+;	v86_gp (via v86_cont), v86_irq, v86_kern (via vr_ret), v86_pf,
+;	v86_refl (via v86_cont), v86_run, v86_susp
 ;
 DEFPROC	v86_resume
 	cli
@@ -475,6 +509,15 @@ ENDPROC	v86_resume
 ; Inputs:
 ;	SS:SP -> error code and the interrupt's frame
 ;
+; Outputs:
+;	None (it returns to the machine, or goes on to v86_err)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	v86_stubs
+;
 DEFPROC	v86_gpf
 	push	bp
 	mov	bp,sp
@@ -510,16 +553,34 @@ ENDPROC	v86_gpf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_common
+; v86_noerr
 ;
-; Entered from a stub with interrupts off, SS:SP -> the stub's return
-; address, the error code (if any), and the machine's frame, in its context;
-; it stores the registers there, too (with the vector in VR_VEC), loads the
-; system's IDT and the kernel's ring 0 stack in the TSS, and goes back to the
-; kernel's stack.  Without an error code, the return address is where the
-; upper half of VR_ERR goes, so it's moved to VR_VEC.  The machine's DF (eg,
-; after its STD) is still set, so it's cleared for our string instructions
-; (and the machine's own is in its FLAGS, for the return).
+; Entered from a stub (here for a vector without an error code, or at its
+; v86_err entry for one with an error code, and then v86_common) with
+; interrupts off, SS:SP -> the stub's return address, the error code (if
+; any), and the machine's frame, in its context; it stores the registers
+; there, too (with the vector in VR_VEC), loads the system's IDT and the
+; kernel's ring 0 stack in the TSS, and goes back to the kernel's stack.
+; Without an error code, the return address is where the upper half of
+; VR_ERR goes, so it's moved to VR_VEC.  The machine's DF (eg, after its
+; STD) is still set, so it's cleared for our string instructions (and the
+; machine's own is in its FLAGS, for the return).  Its v86_leave entry is
+; described below.
+;
+; Inputs:
+;	SS:SP -> the stub's return address, the error code (if any), and the
+;	machine's frame
+;
+; Outputs:
+;	None (it goes on to the vector's handler)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	fl_event (via v86_leave), v86_gpf (via v86_err),
+;	v86_out (via v86_leave), v86_refl (via v86_leave),
+;	v86_stubs (also via v86_err)
 ;
 DEFPROC	v86_noerr
 	sub	sp,4			; (room for VR_VEC and half of VR_ERR)
@@ -642,6 +703,15 @@ ENDPROC	v86_noerr
 ;
 ; Inputs:
 ;	DS = SEL_SYS, ES = context
+;
+; Outputs:
+;	None (it runs the machine again, or exits; see v86_out)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	v86_noerr
 ;
 DEFPROC	v86_gp
 	mov	ax,word ptr es:[V86_CTX].VR_CS
@@ -786,6 +856,15 @@ ENDPROC	v86_gp
 ;	AL = vector, SI = IP to return to
 ;	DS = SEL_SYS, ES = context
 ;
+; Outputs:
+;	None (it runs the machine again, or exits; see v86_out)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	v86_gp, v86_noerr
+;
 DEFPROC	v86_refl
 ;
 ; A single-step trap or an INT 3 goes to the system's handler instead (eg, a
@@ -865,6 +944,15 @@ ENDPROC	v86_refl			; fall into v86_out
 ;	AL = V86X_*
 ;	DS = SEL_SYS, ES = SS = context
 ;
+; Outputs:
+;	None (see v86_exit)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	fl_event, v86_gp, v86_kern, v86_noerr, v86_refl (also falls into it)
+;
 DEFPROC	v86_out
 	mov	dx,offset DEV:v86_exit
 	jmp	v86_leave
@@ -883,6 +971,15 @@ ENDPROC	v86_out
 ;	AL = V86X_*
 ;	DS = SEL_SYS, SS:SP -> the machine's page directory's address, and the
 ;	caller's V86REGS (see v86_run)
+;
+; Outputs:
+;	Carry clear: AL = V86X_*, V86REGS updated
+;
+; Modifies:
+;	Any (cpu_entry restores BX, SI, DI, BP, and DS)
+;
+; Called by:
+;	v86_irq, v86_out, v86_pf, v86_run, v86_susp
 ;
 DEFPROC	v86_exit
 	mov	bp,sp
@@ -940,10 +1037,21 @@ ENDPROC	v86_exit
 ; the host can act on it (eg, give the machine a tick, or an interrupt that a
 ; driver counted for it; see SND_IRQS), or after an NMI (or a trap that a
 ; debugger gets; see v86_refl), runs the machine again, unless it's a flat
-; machine with a fault pending (see fl_event), which exits (V86X_FAULT).
+; machine with a fault pending (see fl_event), which exits (V86X_FAULT).  Its
+; v86_irqret entry is where the system's handler returns (see CPU_SYSREGS).
 ;
 ; Inputs:
 ;	AL = vector, DS = SEL_SYS
+;
+; Outputs:
+;	None (it runs the machine again, or exits; see v86_exit)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	ddcpu_sysregs (returns v86_irqret's address), fl_event, v86_noerr,
+;	v86_refl
 ;
 DEFPROC	v86_irq
 	push	ax
@@ -991,6 +1099,15 @@ ENDPROC	v86_irq
 ;
 ; Inputs:
 ;	DS = SEL_SYS, ES = context
+;
+; Outputs:
+;	None (it runs the machine again, or exits; see v86_exit)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	v86_noerr
 ;
 DEFPROC	v86_pf
 	db	0Fh,20h,0D0h		; MOV EAX,CR2
@@ -1047,6 +1164,15 @@ ENDPROC	v86_pf
 ; Inputs:
 ;	SS:BP -> its PUSHAD frame, in the context
 ;
+; Outputs:
+;	None (it returns from the interrupt, or the machine exits)
+;
+; Modifies:
+;	None (unless the machine exits; see v86_out)
+;
+; Called by:
+;	v86_noerr
+;
 DEFPROC	v86_kern
 ;
 ; A page fault from the kernel is ours, touching a page of the machine's
@@ -1097,8 +1223,14 @@ ENDPROC	v86_kern
 ;	AX = segment, BX = selector
 ;	DS = SEL_SYS, ES = context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	v86_exit, v86_init
 ;
 DEFPROC	v86_alias
 	push	ax
@@ -1135,20 +1267,21 @@ ENDPROC	v86_alias
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_flags and v86_setfl
+; v86_flags
 ;
-; v86_flags returns the machine's FLAGS (with its own IF), and v86_setfl
-; changes them (as POPF would in real mode), along with its IF.
+; Returns the machine's FLAGS (with its own IF).
 ;
 ; Inputs:
-;	AX = new FLAGS (v86_setfl)
 ;	ES = context
 ;
 ; Outputs:
-;	AX = FLAGS (v86_flags)
+;	AX = FLAGS
 ;
 ; Modifies:
-;	AX, CX (v86_setfl)
+;	AX
+;
+; Called by:
+;	v86_exit, v86_gp, v86_refl, v86_regs
 ;
 DEFPROC	v86_flags
 	mov	ax,word ptr es:[V86_CTX].VR_EFL
@@ -1157,6 +1290,25 @@ DEFPROC	v86_flags
 	ret
 ENDPROC	v86_flags
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_setfl
+;
+; Changes the machine's FLAGS (as POPF would in real mode), along with its IF.
+;
+; Inputs:
+;	AX = new FLAGS
+;	ES = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	v86_gp, v86_regs
+;
 DEFPROC	v86_setfl
 	mov	cl,ah
 	and	cl,FL_INTS SHR 8
@@ -1171,20 +1323,23 @@ ENDPROC	v86_setfl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_pushv and v86_popv
+; v86_pushv
 ;
-; Push a word (or with DL set, a dword whose upper half is zero) on the
-; machine's stack, or pop one (ignoring the upper half), after v86_stkchk.
+; Pushes a word (or with DL set, a dword whose upper half is zero) on the
+; machine's stack, after v86_stkchk.
 ;
 ; Inputs:
-;	AX = word (v86_pushv), DL = 0 (or OP_OPSIZE)
+;	AX = word, DL = 0 (or OP_OPSIZE)
 ;	ES = context, GS = the machine's SS (see v86_stkchk)
 ;
 ; Outputs:
-;	AX = word (v86_popv)
+;	None
 ;
 ; Modifies:
-;	AX
+;	None
+;
+; Called by:
+;	v86_gp, v86_refl
 ;
 DEFPROC	v86_pushv
 	test	dl,dl			; a dword?
@@ -1195,6 +1350,25 @@ DEFPROC	v86_pushv
 	pop	ax
 ENDPROC	v86_pushv			; fall into v86_pushw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_pushw
+;
+; Pushes a word on the machine's stack.
+;
+; Inputs:
+;	AX = word
+;	ES = context, GS = the machine's SS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	v86_pushv (also falls into it)
+;
 DEFPROC	v86_pushw
 	push	si
 	mov	si,word ptr es:[V86_CTX].VR_ESP
@@ -1207,6 +1381,26 @@ DEFPROC	v86_pushw
 	ret
 ENDPROC	v86_pushw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_popv
+;
+; Pops a word (or with DL set, a dword, ignoring its upper half) from the
+; machine's stack, after v86_stkchk.
+;
+; Inputs:
+;	DL = 0 (or OP_OPSIZE)
+;	ES = context, GS = the machine's SS (see v86_stkchk)
+;
+; Outputs:
+;	AX = word
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	v86_gp
+;
 DEFPROC	v86_popv
 	call	v86_popw
 	test	dl,dl			; a dword?
@@ -1217,6 +1411,24 @@ DEFPROC	v86_popv
 pv9:	ret
 ENDPROC	v86_popv
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_popw
+;
+; Pops a word from the machine's stack.
+;
+; Inputs:
+;	ES = context, GS = the machine's SS
+;
+; Outputs:
+;	AX = word
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	v86_popv
+;
 DEFPROC	v86_popw
 	push	si
 	mov	si,word ptr es:[V86_CTX].VR_ESP
@@ -1245,6 +1457,9 @@ ENDPROC	v86_popw
 ;
 ; Modifies:
 ;	CX
+;
+; Called by:
+;	v86_gp, v86_refl
 ;
 DEFPROC	v86_stkchk
 	push	ax
@@ -1292,6 +1507,12 @@ ENDPROC	v86_stkchk
 ; Outputs:
 ;	Carry clear if they're there
 ;
+; Modifies:
+;	None
+;
+; Called by:
+;	v86_gp, v86_refl, v86_stkchk
+;
 DEFPROC	v86_chk
 	push	bx
 	push	si
@@ -1328,21 +1549,23 @@ ENDPROC	v86_chk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_seg and v86_stk
+; v86_seg
 ;
-; v86_seg points GS at a segment of the machine (through SEL_V86MEM, whose
-; base is a linear address that the machine's page directory maps), and
-; v86_stk points ES at a machine's context (through SEL_V86STK).
+; Points GS at a segment of the machine (through SEL_V86MEM, whose base is a
+; linear address that the machine's page directory maps).
 ;
 ; Inputs:
-;	AX = segment (v86_seg), or DX:CX = page directory (v86_stk)
+;	AX = segment
 ;	DS = SEL_SYS
 ;
 ; Outputs:
-;	BX = ES = SEL_V86STK (v86_stk)
+;	GS = SEL_V86MEM
 ;
 ; Modifies:
-;	AL, BX (v86_stk)
+;	GS
+;
+; Called by:
+;	v86_gp, v86_refl, v86_stkchk
 ;
 DEFPROC	v86_seg
 	push	ax
@@ -1362,6 +1585,25 @@ DEFPROC	v86_seg
 	ret
 ENDPROC	v86_seg
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_stk
+;
+; Points ES at a machine's context (through SEL_V86STK).
+;
+; Inputs:
+;	DX:CX = page directory (the context's page)
+;	DS = SEL_SYS
+;
+; Outputs:
+;	BX = ES = SEL_V86STK
+;
+; Modifies:
+;	AL, BX, ES
+;
+; Called by:
+;	fl_create, fl_find, v86_exit, v86_find, v86_init, v86_resume
+;
 DEFPROC	v86_stk
 	mov	bx,ds:[SYS_VARS].SV_V86SEL
 	mov	ds:[SYS_GDT+bx].DESC_BASE,cx
@@ -1396,6 +1638,9 @@ ENDPROC	v86_stk
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	ddcpu_seginfo
 ;
 DEFPROC	v86_info
 	push	bx			; [BP+10] = segment
@@ -1511,6 +1756,12 @@ ENDPROC	v86_info
 ;	Carry clear: AX = first selector of its memory, DX = video memory's
 ;	segment in the machine (or zero)
 ;	Carry set: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	v86_func
 ;
 DEFPROC	v86_create
 	push	bx
@@ -1635,6 +1886,9 @@ ENDPROC	v86_create
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	v86_create, v86_vid (via vi_ptes)
+;
 DEFPROC	v86_init
 	mov	cx,[bp]
 	mov	dx,[bp+2]
@@ -1718,8 +1972,14 @@ ENDPROC	v86_init
 ;	DX:AX = address of the page before that page table
 ;	DS = SEL_SYS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	fl_create, v86_init
 ;
 DEFPROC	v86_pdes
 	add	ax,PG_SIZE + PG_USER
@@ -1763,6 +2023,9 @@ ENDPROC	v86_pdes
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	v86_create
 ;
 DEFPROC	v86_vsel
 	sub	cx,cx
@@ -1831,6 +2094,12 @@ ENDPROC	v86_vsel
 ;
 ; Outputs:
 ;	ZF clear if the video memory is there, or carry set if it's gone now
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	v86_pf, v86_resume
 ;
 DEFPROC	v86_vid
 	cmp	es:[V86_CTX].VC_VID,0	; does it have video memory?
@@ -1948,6 +2217,9 @@ ENDPROC	v86_vid
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
 ;
+; Called by:
+;	v86_create
+;
 DEFPROC	v86_tiles
 	push	dx
 	push	si
@@ -1998,13 +2270,11 @@ ENDPROC	v86_tiles
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; alloc_page and alloc_64k
+; alloc_page
 ;
-; Allocate a block that starts on a page (as CPU_ALLOC would allocate one
+; Allocates a block that starts on a page (as CPU_ALLOC would allocate one
 ; that's PG_SIZE - 16 bytes longer, and then the page in it), since the
-; processor maps memory a page at a time, or for a machine's memory, on a 64K
-; boundary (from a block 64K - 16 bytes longer), so that its 64K boundaries
-; are where its programs think they are, as a DMA controller's are.
+; processor maps memory a page at a time.
 ;
 ; Inputs:
 ;	AL = MEMF_* flags, BX = owner, SI:DI = length (a multiple of PG_SIZE)
@@ -2012,28 +2282,22 @@ ENDPROC	v86_tiles
 ; Outputs:
 ;	As for CPU_ALLOC
 ;
-DEFPROC	alloc_64k
-	mov	ah,1
-	jmp	short ap0
-ENDPROC	alloc_64k
-
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	fl_create, fl_grow, fl_newpt, pg_chunk, v86_create
+;
 DEFPROC	alloc_page
-	mov	ah,0
-ap0:	mov	ds:[SYS_VARS].SV_ARG,al
+	mov	ds:[SYS_VARS].SV_ARG,al
 	mov	ds:[SYS_VARS].SV_OWNER,bx
 	push	si
 	push	di
-	mov	cx,PG_SIZE - 16
-	test	ah,ah			; on a 64K boundary?
-	jz	ap1			; no
-	mov	cx,0FFF0h		; (64K - 16)
-ap1:	add	di,cx
+	add	di,PG_SIZE - 16
 	adc	si,0
 	mov	ds:[SYS_VARS].SV_LEN.LW,di
 	mov	ds:[SYS_VARS].SV_LEN.HW,si
-	push	ax
 	call	pmb_fit			; BX -> free PMB, DX:CX = address
-	pop	ax
 	pop	di
 	pop	si
 	jc	ap8
@@ -2042,21 +2306,16 @@ ap1:	add	di,cx
 	add	cx,PG_SIZE - 1
 	adc	dx,0
 	and	cx,NOT (PG_SIZE - 1)	; DX:CX = the page
-	test	ah,ah			; on a 64K boundary?
-	jz	ap2			; no
-	add	cx,0FFFFh
-	adc	dx,0
-	sub	cx,cx			; DX:CX = the next 64K boundary
-ap2:	jmp	alloc_at
+	jmp	alloc_at
 ap8:	mov	ax,ERR_NOMEMORY
 	ret
 ENDPROC	alloc_page
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pg_get, pg_set, pg_mine, pg_chunk, and pg_fit
+; pg_get
 ;
-; pg_get gives a page of a machine's memory its physical memory, if it has
+; Gives a page of a machine's memory its physical memory, if it has
 ; none yet.  The first page touched in each 64K of the machine gets a chunk
 ; for all of that 64K (PG_NCHUNK pages, on a 64K boundary, from the top of
 ; memory, in a block of its owner's, so that it's freed when the owner ends),
@@ -2070,22 +2329,23 @@ ENDPROC	alloc_page
 ; that code outside the machine touches (DL nonzero), which can't wait for
 ; memory, as the machine can (see V86X_NOMEM); a chunk for any other page
 ; leaves such a block free, or isn't allocated.  A page in the machine's first
-; 64K is also the same page of the 64K at 1Mb, which wraps, as an 8086's does.
-; pg_mine checks that a page is one of its memory's (and unwraps it).
+; 64K is also the same page of the 64K at 1Mb, which wraps, as an 8086's does
+; (see pg_mine).
 ;
 ; Inputs:
 ;	AX = page # (in the machine's page table)
-;	DL = nonzero if it can use the reserve (pg_get)
+;	DL = nonzero if it can use the reserve
 ;	DS = SEL_SYS, ES = context
 ;
 ; Outputs:
-;	Carry clear if the page is there (pg_get), or is memory's (pg_mine,
-;	with AX = its page # in memory)
+;	Carry clear if the page is there
 ;	Carry set if not: AX = ERR_INVALID (it isn't memory's) or ERR_NOMEMORY
-;	(pg_get)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	v86_commit, v86_create, v86_kern, v86_pf, v86_syspf
 ;
 DEFPROC	pg_get
 	push	bx
@@ -2139,8 +2399,26 @@ pgg9:	pop	si
 	pop	bx
 	ret
 ENDPROC	pg_get
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pg_set gives the PTE at BX the chunk's next page.
+; pg_set
+;
+; Gives the PTE at BX the chunk's next page (and in the machine's first 64K,
+; the PTE of the same page in the 64K at 1Mb, too).
+;
+; Inputs:
+;	BX = offset of the PTE (in the machine's page table)
+;	ES = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	pg_get
 ;
 DEFPROC	pg_set
 	push	dx
@@ -2160,6 +2438,26 @@ pgs9:	pop	dx
 	ret
 ENDPROC	pg_set
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pg_mine
+;
+; Checks that a page is one of the machine's memory's (and unwraps one in the
+; 64K at 1Mb; see pg_get).
+;
+; Inputs:
+;	AX = page # (in the machine's page table)
+;	ES = context
+;
+; Outputs:
+;	Carry clear if it's memory's (AX = its page # in memory), set if not
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	pg_get, v86_chk
+;
 DEFPROC	pg_mine
 	cmp	ax,100h			; in the 64K at 1Mb?
 	jb	pgm1			; no
@@ -2175,9 +2473,13 @@ pgm1:	push	dx
 	cmc				; carry set if it's beyond them
 pgm9:	ret
 ENDPROC	pg_mine
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pg_chunk gets the machine a chunk (VC_NEXT, with VC_NFREE pages): PG_NCHUNK
-; pages on a 64K boundary (see pg_fit), or unless DH is nonzero, as many as
+; pg_chunk
+;
+; Gets the machine a chunk (VC_NEXT, with VC_NFREE pages): PG_NCHUNK pages on
+; a 64K boundary (see pg_fit), or unless DH is nonzero, as many as
 ; fit anywhere (half as many each time, down to one).  The chunk's block is
 ; allocated as the system's and then given to the machine's owner (as fl_grow
 ; does), since the owner's LDT may not be the active one (see enc_owner), and
@@ -2187,9 +2489,16 @@ ENDPROC	pg_mine
 ; Inputs:
 ;	DL = nonzero if it can use the reserve, DH = nonzero for a whole
 ;	chunk (or none)
+;	DS = SEL_SYS, ES = context
 ;
 ; Outputs:
 ;	Carry set if there's no memory for it (AX = ERR_NOMEMORY)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	pg_get
 ;
 DEFPROC	pg_chunk
 	pusha
@@ -2263,9 +2572,16 @@ pgc9:	pop	word ptr ds:[SYS_VARS].SV_ARG
 	mov	ax,ERR_NOMEMORY		; (if carry is set)
 	ret
 ENDPROC	pg_chunk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pg_fit finds the highest free block that has room for a chunk on a 64K
-; boundary, and returns the highest one in it.
+; pg_fit
+;
+; Finds the highest free block that has room for a chunk on a 64K boundary,
+; and returns the highest one in it.
+;
+; Inputs:
+;	DS = SEL_SYS
 ;
 ; Outputs:
 ;	Carry clear: BX -> free PMB, DX:CX = the chunk's address
@@ -2273,6 +2589,9 @@ ENDPROC	pg_chunk
 ;
 ; Modifies:
 ;	BX, CX, DX
+;
+; Called by:
+;	pg_chunk
 ;
 DEFPROC	pg_fit
 	mov	bx,ds:[SYS_VARS].SV_NPMBS
@@ -2310,12 +2629,18 @@ ENDPROC	pg_fit
 ; wait, and the instruction runs again.  SEL_V86STK, which finds the machine's
 ; context, is restored, in case we interrupted something that was using it.
 ;
+; Inputs:
+;	None (the fault's linear address is in CR2)
+;
 ; Outputs:
 ;	Carry clear if the page is there now, set if the fault isn't ours (or
 ;	there's no memory for it)
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	exc_common
 ;
 DEFPROC	v86_syspf
 	pusha
@@ -2376,6 +2701,12 @@ ENDPROC	v86_syspf
 ;	Carry clear if successful, set if not (AX = ERR_NOMEMORY, or
 ;	ERR_INVALID if it's not a V86 machine or its addresses)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	v86_func
+;
 DEFPROC	v86_commit
 	push	es
 	push	cx
@@ -2425,27 +2756,27 @@ ENDPROC	v86_commit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_find, win_ctx, win_slot, and pd_master
+; v86_find
 ;
-; v86_find finds a machine's context: a V86 machine is the first selector of
-; its memory, whose base is its window's, and the window's PDE is its page
-; table, which follows its context (win_ctx does that for a window's slot);
-; a flat machine is its context's selector (see fl_create).  win_slot finds
-; a window that no machine has, and pd_master points ES at the system's page
-; directory.
+; Finds a machine's context: a V86 machine is the first selector of its
+; memory, whose base is its window's, and the window's PDE is its page table,
+; which follows its context (its win_ctx entry does that for a window's
+; slot); a flat machine is its context's selector (see fl_create).
 ;
 ; Inputs:
-;	BX = machine (v86_find), or AX = slot (win_ctx)
+;	BX = machine (or for win_ctx, AX = slot)
 ;	DS = SEL_SYS
 ;
 ; Outputs:
 ;	Carry clear: ES = SEL_V86STK (its context) and DX:CX = its address
-;	(v86_find and win_ctx), or AX = slot (win_slot)
 ;	Carry set if there's none (AX = ERR_INVALID)
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI (v86_find); AX, BX, CX, DX (win_ctx and pd_master);
-;	AX, BX, DX, ES (win_slot)
+;	AX, BX, CX, DX, SI, ES (win_ctx: AX, BX, CX, DX, ES)
+;
+; Called by:
+;	v86_commit, v86_info (via win_ctx), v86_ports, v86_run,
+;	v86_syspf (via win_ctx)
 ;
 DEFPROC	v86_find
 	push	bx
@@ -2487,6 +2818,25 @@ wc1:	call	v86_stk
 wc8:	jmp	cpu_inval
 ENDPROC	v86_find
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; win_slot
+;
+; Finds a window that no machine has.
+;
+; Inputs:
+;	DS = SEL_SYS
+;
+; Outputs:
+;	Carry clear: AX = slot
+;	Carry set if there's none
+;
+; Modifies:
+;	AX, BX, DX, ES
+;
+; Called by:
+;	v86_create
+;
 DEFPROC	win_slot
 	call	pd_master
 	mov	bx,WIN_PDE * 4
@@ -2501,6 +2851,24 @@ ws1:	test	byte ptr es:[bx],PG_PRESENT
 ws9:	ret
 ENDPROC	win_slot
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pd_master
+;
+; Points ES at the system's page directory (through SEL_TMP2).
+;
+; Inputs:
+;	DS = SEL_SYS
+;
+; Outputs:
+;	ES:0 -> the system's page directory
+;
+; Modifies:
+;	AX, BX, DX, ES
+;
+; Called by:
+;	v86_free, v86_init, win_slot
+;
 DEFPROC	pd_master
 	mov	ax,ds:[SYS_VARS].SV_PDIR.LW
 	mov	dx,ds:[SYS_VARS].SV_PDIR.HW
@@ -2521,8 +2889,14 @@ ENDPROC	pd_master
 ; Inputs:
 ;	BX -> PMB (with PMB_V86), DS = SEL_SYS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcpu_free (via pmb_free)
 ;
 DEFPROC	v86_free
 	cmp	ds:[bx].PMB_FLAT,0	; a flat machine's context?
@@ -2568,8 +2942,14 @@ ENDPROC	v86_free
 ; Inputs:
 ;	DS = SEL_SYS, SS = context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	CX, DI, ES
+;
+; Called by:
+;	v86_noerr
 ;
 DEFPROC	io_close
 	push	ax
@@ -2606,6 +2986,12 @@ ENDPROC	io_close
 ;
 ; Outputs:
 ;	Carry clear if successful, set if not (AX = ERR_INVALID)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	v86_func
 ;
 DEFPROC	v86_ports
 	push	es
@@ -2648,21 +3034,28 @@ ENDPROC	v86_ports
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_susp and v86_note
+; v86_susp
 ;
-; v86_susp suspends a machine whose console's state is somewhere else (see
-; v86_resume): it waits for its video memory selector (as a page fault in
-; that memory does; see v86_pf), and then resumes, or if the wait ends early
-; (eg, for a CTRLC or KILL), exits as after an interrupt (VR_VEC = 0Eh), so
-; that DOS can act on it.  The first time, the driver that lent it ports (if
-; it asked; see v86_ports) is told, and told again when it resumes, so that
-; the device can stop and start, too (eg, SND$ pauses a sound card's DMA).
-;
-; v86_note calls that driver's function with AL = 0 (suspended) or 1
-; (resumed), with interrupts off; it can change any register but DS and ES.
+; Suspends a machine whose console's state is somewhere else (see
+; v86_resume): it waits for its video memory selector (as a page fault in that
+; memory does; see v86_pf), and then resumes, or if the wait ends early (eg,
+; for a CTRLC or KILL), exits as after an interrupt (VR_VEC = 0Eh), so that
+; DOS can act on it.  The first time, the driver that lent it ports (if it
+; asked; see v86_ports) is told (see v86_note), and told again when it
+; resumes, so that the device can stop and start, too (eg, SND$ pauses a sound
+; card's DMA).
 ;
 ; Inputs:
 ;	DS = SEL_SYS, ES = context, SS:SP as for v86_resume
+;
+; Outputs:
+;	None (it resumes the machine, or exits; see v86_exit)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	v86_resume
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	v86_susp
@@ -2682,6 +3075,26 @@ vu9:	mov	es:[V86_CTX].VR_VEC,INT_PF
 	jmp	v86_exit
 ENDPROC	v86_susp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_note
+;
+; Calls the function of the driver that lent the machine ports (if it asked;
+; see v86_ports) with AL = 0 (suspended) or 1 (resumed), with interrupts off;
+; it can change any register but DS and ES.
+;
+; Inputs:
+;	AL = 0 or 1, ES = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	v86_resume, v86_susp
+;
 DEFPROC	v86_note
 	cmp	word ptr es:[V86_CTX].VC_NOTE+2,0	; a function to call?
 	je	vn9			; no
@@ -2714,6 +3127,9 @@ ENDPROC	v86_note
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	fl_create, v86_create
 ;
 DEFPROC	v86_setup
 	cmp	ds:[SYS_VARS].SV_V86SEL,0
@@ -2783,6 +3199,18 @@ ENDPROC	v86_setup
 ; 7 points one of its two selectors at a linear address (fl_lin), and 8 adds
 ; memory to it (fl_grow).  The caller's ES is preserved.
 ;
+; Inputs:
+;	AL = 6, 7, or 8, and the function's other inputs
+;
+; Outputs:
+;	As the function returns them
+;
+; Modifies:
+;	Any but ES (cpu_entry restores BX, SI, DI, BP, and DS)
+;
+; Called by:
+;	v86_func
+;
 DEFPROC	fl_func
 	push	es
 	call	ff1
@@ -2811,6 +3239,12 @@ ENDPROC	fl_func
 ; Outputs:
 ;	Carry clear: AX = selector, CX = its limit
 ;	Carry set: AX = ERR_INVALID (eg, the address has no memory)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	fl_func
 ;
 DEFPROC	fl_lin
 	cmp	si,1
@@ -2916,6 +3350,12 @@ ENDPROC	fl_lin
 ; Outputs:
 ;	Carry clear: AX = machine, DX:CX = its memory's linear address
 ;	Carry set: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	fl_func
 ;
 DEFPROC	fl_create
 	push	bx
@@ -3082,6 +3522,12 @@ ENDPROC	fl_create
 ;	Carry set: AX = error code (if ERR_NOMEMORY, DX:CX = the most bytes
 ;	that it could add, or zero if a page table had no memory)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	fl_func
+;
 DEFPROC	fl_grow
 	push	si
 	push	di
@@ -3142,6 +3588,9 @@ ENDPROC	fl_grow
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	fl_create, fl_grow
+;
 DEFPROC	fl_add
 	shr	di,12
 	shl	si,4
@@ -3187,6 +3636,9 @@ ENDPROC	fl_add
 ;
 ; Modifies:
 ;	BX, ES
+;
+; Called by:
+;	fl_add, fl_lin
 ;
 DEFPROC	fl_pte
 	push	ax
@@ -3242,6 +3694,12 @@ ENDPROC	fl_pte
 ; Outputs:
 ;	Carry set if there's no memory for it
 ;
+; Modifies:
+;	None
+;
+; Called by:
+;	fl_pte
+;
 DEFPROC	fl_newpt
 	pusha
 	push	bx
@@ -3275,24 +3733,23 @@ ENDPROC	fl_newpt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fl_find, fl_round, and fl_seg
+; fl_find
 ;
-; fl_find points ES at a flat machine's context, fl_round rounds a length up
-; to a multiple of PG_SIZE, and fl_seg checks a selector for one of a flat
-; machine's data segment registers: unless ring 3 could load it (readable,
-; with DPL 3, and present), it becomes zero.
+; Points ES at a flat machine's context.
 ;
 ; Inputs:
-;	BX = machine (fl_find), SI:DI = length (fl_round), AX = selector
-;	(fl_seg)
+;	BX = machine
+;	DS = SEL_SYS
 ;
 ; Outputs:
-;	Carry clear, ES = SEL_V86STK, or carry set if it's not one (fl_find)
-;	SI:DI = length, ZF set if it's zero (fl_round)
-;	AX = selector, or zero (fl_seg)
+;	Carry clear: ES = SEL_V86STK, DX:CX = the context's address
+;	Carry set if it's not a flat machine
 ;
 ; Modifies:
-;	AX, BX, CX, DX (fl_find); AX (fl_round); CX (fl_seg)
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	fl_grow, fl_lin
 ;
 DEFPROC	fl_find
 	mov	cx,bx
@@ -3309,6 +3766,25 @@ DEFPROC	fl_find
 ff9:	ret
 ENDPROC	fl_find
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fl_round
+;
+; Rounds a length up to a multiple of PG_SIZE (or one that overflows to a
+; huge one, FFFFxxxxh).
+;
+; Inputs:
+;	SI:DI = length
+;
+; Outputs:
+;	SI:DI = length, ZF set if it's zero
+;
+; Modifies:
+;	AX, SI, DI
+;
+; Called by:
+;	fl_create, fl_grow
+;
 DEFPROC	fl_round
 	add	di,PG_SIZE - 1
 	adc	si,0			; did the length overflow?
@@ -3320,6 +3796,26 @@ fr1:	and	di,NOT (PG_SIZE - 1)
 	ret
 ENDPROC	fl_round
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fl_seg
+;
+; Checks a selector for one of a flat machine's data segment registers:
+; unless ring 3 could load it (readable, with DPL 3, and present), it becomes
+; zero.
+;
+; Inputs:
+;	AX = selector
+;
+; Outputs:
+;	AX = selector (with RPL 3), or zero
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	v86_resume
+;
 DEFPROC	fl_seg
 	or	al,3			; (as ring 3 would load it)
 	verr	ax			; readable at ring 3?
@@ -3357,6 +3853,15 @@ ENDPROC	fl_seg
 ;
 ; Inputs:
 ;	AL = vector, DS = SEL_SYS, ES = SS = context
+;
+; Outputs:
+;	None (it goes on to v86_leave or v86_out)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	v86_noerr
 ;
 DEFPROC	fl_event
 	mov	dx,offset DEV:v86_irq

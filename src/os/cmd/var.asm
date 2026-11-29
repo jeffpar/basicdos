@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -17,6 +17,8 @@ CODE    SEGMENT
 	EXTBYTE	<PREDEF_VARS>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+MIN_BLKSIZE	equ	512
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -37,13 +39,12 @@ CODE    SEGMENT
 ; the size (down to MIN_BLKSIZE) and trying again.  Callers that care about the
 ; size should check BLK_SIZE.
 ;
+; allocBlock uses the chain's preferred size and MIN_BLKSIZE, while
 ; allocBlockMin allows the caller to specify the preferred and minimum sizes,
 ; and allocBlockSize requires a specific size (eg, for an array).
 ;
 ; Inputs:
 ;	SI = offset of block chain head
-;	CX = preferred size of block, in bytes (allocBlockMin, allocBlockSize)
-;	DX = minimum size of block, in bytes (allocBlockMin)
 ;
 ; Outputs:
 ;	If successful, carry clear, ES:DI -> first available byte in new block
@@ -51,8 +52,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	AX, DI, ES
 ;
-MIN_BLKSIZE	equ	512
-
+; Called by:
+;	addVar, allocFunc, allocStrSpace, allocTempVars, allocText
+;
 DEFPROC	allocBlock
 	push	cx
 	push	dx
@@ -64,6 +66,26 @@ DEFPROC	allocBlock
 	ret
 ENDPROC	allocBlock
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; allocBlockSize
+;
+; Allocates a block of a specific size (eg, for an array) for the given block
+; chain, using allocBlockMin with the same preferred and minimum size.
+;
+; Inputs:
+;	SI = offset of block chain head
+;	CX = size of block, in bytes
+;
+; Outputs:
+;	If successful, carry clear, ES:DI -> first available byte in new block
+;
+; Modifies:
+;	AX, DI, ES
+;
+; Called by:
+;	allocArray
+;
 DEFPROC	allocBlockSize
 	push	dx
 	mov	dx,cx
@@ -94,6 +116,9 @@ ENDPROC	allocBlockSize
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genInit
+;
 DEFPROC	allocCode
 	shl	cx,1
 	add	cx,MIN_BLKSIZE
@@ -104,6 +129,27 @@ ac1:	lea	si,[bx].CBLKDEF
 	mov	dx,MIN_BLKSIZE		; fall into allocBlockMin
 ENDPROC	allocCode
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; allocBlockMin
+;
+; Allocates a block for the given block chain (as described for allocBlock),
+; with the preferred and minimum sizes specified by the caller.
+;
+; Inputs:
+;	SI = offset of block chain head
+;	CX = preferred size of block, in bytes
+;	DX = minimum size of block, in bytes
+;
+; Outputs:
+;	If successful, carry clear, ES:DI -> first available byte in new block
+;
+; Modifies:
+;	AX, DI, ES
+;
+; Called by:
+;	allocBlock, allocBlockSize, allocCode (falls into it), ensureRoom
+;
 DEFPROC	allocBlockMin
 	push	bx
 	push	cx
@@ -215,6 +261,9 @@ ENDPROC	allocBlockMin
 ; Modifies:
 ;	CX, SI
 ;
+; Called by:
+;	compactStrs, freeAllBlocks, freeArray, freeFunc, freeTempVars
+;
 DEFPROC	freeBlock
 	push	ax
 	push	ds			; DS:SI -> first segment in chain
@@ -253,6 +302,10 @@ ENDPROC	freeBlock
 ; Modifies:
 ;	CX, SI
 ;
+; Called by:
+;	freeAllCode, freeAllText, freeAllVars, freeCache, freeStrSpace,
+;	mergeFile, restoreChains
+;
 DEFPROC	freeAllBlocks
 	clc
 	push	ax
@@ -269,6 +322,17 @@ fa9:	mov	es,ax
 	pop	ax
 	ret
 ENDPROC	freeAllBlocks
+
+;
+; The CHAINS frame that saveChains puts on the stack.
+;
+CHAINS		struc
+CH_ARGS		dw	?		; command line (strArg assumes offset 0)
+CH_MASK		dw	?		; bit n set if head n was saved
+CH_PREV		dw	?		; previous CHAINS frame, if any
+CH_NAME		db	8 dup (?)	; saved PSP_FCB1 name (see setName)
+CH_HEADS	dw	6 dup (?)	; saved CBLKDEF through ABLKDEF heads
+CHAINS		ends
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -294,14 +358,9 @@ ENDPROC	freeAllBlocks
 ; Modifies:
 ;	AX, DI, ES
 ;
-CHAINS		struc
-CH_ARGS		dw	?		; command line (strArg assumes offset 0)
-CH_MASK		dw	?		; bit n set if head n was saved
-CH_PREV		dw	?		; previous CHAINS frame, if any
-CH_NAME		db	8 dup (?)	; saved PSP_FCB1 name (see setName)
-CH_HEADS	dw	6 dup (?)	; saved CBLKDEF through ABLKDEF heads
-CHAINS		ends
-
+; Called by:
+;	cmdFile
+;
 DEFPROC	saveChains
 	push	cx
 	push	si
@@ -371,6 +430,9 @@ ENDPROC	saveChains
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	cmdFile, ctrlc
 ;
 DEFPROC	restoreChains
 	cmp	al,2
@@ -443,6 +505,9 @@ ENDPROC	restoreChains
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	genCommands, genDefFn, genExpr, genMore, genOn, genRedirEnd, genRegion
 ;
 DEFPROC	ensureRoom
 	push	cx
@@ -527,6 +592,9 @@ ENDPROC	ensureRoom
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdLoad, genDefFn
+;
 DEFPROC	shrinkBlock
 	push	bx
 	push	cx
@@ -560,6 +628,9 @@ ENDPROC	shrinkBlock
 ; Modifies:
 ;	CX, SI
 ;
+; Called by:
+;	doChain, keepCode
+;
 DEFPROC	freeAllCode
 	mov	si,ds:[PSP_HEAP]
 	lea	si,[si].CBLKDEF
@@ -570,14 +641,20 @@ ENDPROC	freeAllCode
 ;
 ; allocFunc
 ;
+; Allocates a function block (in the FBLKDEF chain) and initializes its LBLREF
+; table (FBLK_REFS).
+;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	If successful, carry clear, ES:DI -> first available byte, CX = length
+;	If successful, carry clear, ES:DI -> first available byte
 ;
 ; Modifies:
-;	AX, CX, SI, DI, ES
+;	AX, SI, DI, ES
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	allocFunc
 	mov	si,ds:[PSP_HEAP]
@@ -617,6 +694,9 @@ ENDPROC	allocFunc
 ; Modifies:
 ;	DX
 ;
+; Called by:
+;	doChain, emitJmp, ensureRoom, findCode, genCode, genFuncExpr
+;
 DEFPROC	codeSeg
 	push	ax
 	push	bx
@@ -633,6 +713,8 @@ ENDPROC	codeSeg
 ;
 ; freeFunc
 ;
+; Frees a function block (from the FBLKDEF chain).
+;
 ; Inputs:
 ;	ES -> code block
 ;
@@ -641,6 +723,9 @@ ENDPROC	codeSeg
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	freeFunc
 	mov	si,ds:[PSP_HEAP]
@@ -652,6 +737,8 @@ ENDPROC	freeFunc
 ;
 ; allocText
 ;
+; Allocates a text block (in the TBLKDEF chain).
+;
 ; Inputs:
 ;	None
 ;
@@ -661,6 +748,9 @@ ENDPROC	freeFunc
 ;
 ; Modifies:
 ;	AX, SI, DI, ES
+;
+; Called by:
+;	cmdLoad, loadTokens, splitBlock, storeLine
 ;
 DEFPROC	allocText
 	mov	si,ds:[PSP_HEAP]
@@ -683,6 +773,9 @@ ENDPROC	allocText
 ; Modifies:
 ;	CX, SI
 ;
+; Called by:
+;	cmdLoad, cmdNew
+;
 DEFPROC	freeAllText
 	call	freeCache		; the program's code goes with its text
 	mov	si,ds:[PSP_HEAP]
@@ -699,8 +792,18 @@ ENDPROC	freeAllText
 ; code depends on both.  The next READ position (see readData) also depends
 ; on the text, so it's reset, too.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	cmdDelete, freeAllText, freeAllVars, freeIdleVars, keepCode,
+;	restoreChains, saveChains, storeLine
 ;
 DEFPROC	freeCache
 	mov	si,ds:[PSP_HEAP]
@@ -727,8 +830,14 @@ ENDPROC	freeCache
 ; Inputs:
 ;	Carry set if the code failed (eg, a syntax error)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	ctrlc, genCode
 ;
 DEFPROC	keepCode
 	mov	si,ds:[PSP_HEAP]	; (preserves carry)
@@ -758,8 +867,14 @@ ENDPROC	keepCode
 ; Inputs:
 ;	BX -> CMDHEAP
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	Any but AX and BX
+;
+; Called by:
+;	cmdRun
 ;
 DEFPROC	resetVars
 	cmp	[bx].CODE_CACHE,0
@@ -789,6 +904,9 @@ ENDPROC	resetVars
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	allocTempVars
 	push	di
@@ -826,6 +944,9 @@ ENDPROC	allocTempVars
 ; Modifies:
 ;	SI
 ;
+; Called by:
+;	genDefFn
+;
 DEFPROC	updateTempVars
 	push	es
 	mov	si,ds:[PSP_HEAP]	; we know there's only one block
@@ -849,6 +970,9 @@ ENDPROC	updateTempVars
 ;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	freeTempVars
 	push	es
@@ -874,6 +998,9 @@ ENDPROC	freeTempVars
 ;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	cmdNew, doChain, freeIdleVars, freeVarsRetry, resetVars
 ;
 DEFPROC	freeAllVars
 	call	freeCache		; (the code depends on the vars)
@@ -906,6 +1033,9 @@ ENDPROC	freeAllVars
 ;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	cmdFile
 ;
 DEFPROC	freeIdleVars
 	call	freeCache		; free any cached code, too
@@ -943,6 +1073,9 @@ ENDPROC	freeIdleVars
 ; Modifies:
 ;	AX, CX, SI, DI, ES
 ;
+; Called by:
+;	allocStr
+;
 DEFPROC	allocStrSpace
 	mov	si,ds:[PSP_HEAP]
 	lea	si,[si].SBLKDEF
@@ -963,6 +1096,9 @@ ENDPROC	allocStrSpace
 ;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	freeAllVars
 ;
 DEFPROC	freeStrSpace
 	mov	si,ds:[PSP_HEAP]
@@ -993,6 +1129,10 @@ ENDPROC	freeStrSpace
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	findArray, genDefFn, genExpr, genFor, genLet, genNext, genRead,
+;	genVarRef
 ;
 DEFPROC	addVar
 	push	bx
@@ -1138,6 +1278,9 @@ ENDPROC	addVar
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	addVar, chkStrVar, findArray, genArrayRef, getStrVar, removeVar
 ;
 DEFPROC	findVar
 	push	es
@@ -1295,6 +1438,9 @@ ENDPROC	findVar
 ; Modifies:
 ;	SI
 ;
+; Called by:
+;	genFuncParm
+;
 DEFPROC	getVar
 	push	ds
 	mov	ds,dx
@@ -1307,6 +1453,9 @@ ENDPROC	getVar
 ;
 ; getVarLen
 ;
+; Returns the length of a variable's data, from its type (and for a VAR_FUNC,
+; its parm count).
+;
 ; Inputs:
 ;	AH = var type
 ;	ES:DI -> var data
@@ -1316,6 +1465,9 @@ ENDPROC	getVar
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	clearVars, findVar, listVars, removeVar
 ;
 DEFPROC	getVarLen
 	cmp	ah,VAR_FUNC
@@ -1341,6 +1493,9 @@ ENDPROC	getVarLen
 ;
 ; removeVar
 ;
+; Removes a variable (by overwriting its name and data with VAR_DEAD), unless
+; it's predefined.
+;
 ; Inputs:
 ;	AH = var type (VAR_*)
 ;	CX = length of name
@@ -1352,6 +1507,9 @@ ENDPROC	getVarLen
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	removeVar
 	IFDEF	MAXDEBUG
@@ -1405,6 +1563,9 @@ ENDPROC	removeVar
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	setVar
 	push	ds

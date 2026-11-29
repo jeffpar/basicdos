@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these commands:
 ;
@@ -82,6 +82,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genDef
 ;
 DEFPROC	genDefFn
 	LOCVAR	segVars,word
@@ -367,6 +370,9 @@ ENDPROC	genDefFn
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	genDim, genExpr, genLet, genRead, genVarRef
+;
 DEFPROC	genArrayRef
 	push	si
 	push	cx
@@ -464,6 +470,9 @@ ENDPROC	genArrayRef
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	genArrayRef, genArrayVar, genErase
+;
 DEFPROC	findArray
 	push	di
 	push	es
@@ -523,6 +532,9 @@ ENDPROC	findArray
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (CLEAR)
+;
 DEFPROC	genClear
 gcl1:	call	peekNextSymbol
 	jz	gcl8			; no more tokens
@@ -561,6 +573,9 @@ ENDPROC	genClear
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DIM)
+;
 DEFPROC	genDim
 gdm1:	mov	al,CLS_VAR
 	call	getNextToken
@@ -592,6 +607,9 @@ ENDPROC	genDim
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (ERASE)
 ;
 DEFPROC	genErase
 ger1:	mov	al,CLS_VAR
@@ -626,6 +644,9 @@ ENDPROC	genErase
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (OPTION)
 ;
 DEFPROC	genOption
 	mov	al,CLS_KEYWORD
@@ -667,6 +688,9 @@ ENDPROC	genOption
 ; Modifies:
 ;	BX, SI
 ;
+; Called by:
+;	KEYWORD_TOKENS (DATA)
+;
 DEFPROC	genData
 	mov	si,ds:[PSP_HEAP]
 gdt1:	cmp	bx,[si].TOKLET_END	; any tokens left?
@@ -707,6 +731,10 @@ ENDPROC	genData
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genInput (via genReadVars), genInputFile (via genReadVars),
+;	KEYWORD_TOKENS (READ)
 ;
 DEFPROC	genRead
 	mov	cx,offset readData
@@ -811,6 +839,9 @@ ENDPROC	genRead
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (RESTORE)
 ;
 DEFPROC	genRestore
 	mov	al,CLS_DEC

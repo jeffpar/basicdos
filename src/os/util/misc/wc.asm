@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: WC [-B] [-L] [-W] [-C] [files...]
 ;
@@ -34,6 +34,26 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; WC's entry point: parses the arguments (selecting all three counts if none
+; of -L, -W, and -C were specified), and displays the counts of STDIN or of
+; each file, followed by the totals if more than one file was counted.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> UTILVARS
@@ -75,6 +95,15 @@ ENDPROC	main
 ;	BP -> UTILVARS
 ;	DX -> name to display
 ;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	main (passes it to eachFile)
+;
 DEFPROC	wcFile
 	inc	[bp].UV_COUNT
 ;
@@ -99,8 +128,14 @@ ENDPROC	wcFile
 ;	BP -> UTILVARS
 ;	DX -> name to display (0 if none)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	main, wcFile (falls into it)
 ;
 DEFPROC	countFile
 	push	dx
@@ -226,13 +261,22 @@ ENDPROC	countFile
 ;
 ; printCounts
 ;
+; Displays the counts selected by -L, -W, and -C, followed by the name (if
+; any).
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;	BX -> counts (lines, words, and bytes)
 ;	DX -> name to display (0 if none)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, SI, DI
+;
+; Called by:
+;	countFile (falls into it), main
 ;
 DEFPROC	printCounts
 	mov	si,offset SWITCHES
@@ -272,6 +316,9 @@ ENDPROC	printCounts
 ; Modifies:
 ;	SI
 ;
+; Called by:
+;	countFile
+;
 DEFPROC	pendCode
 	call	pend
 ;
@@ -295,6 +342,9 @@ ENDPROC	pendCode
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	countFile, pendCode (falls into it)
 ;
 DEFPROC	commit
 	mov	dh,1
@@ -323,6 +373,12 @@ ENDPROC	commit
 ;
 ; Outputs:
 ;	CX and DL updated
+;
+; Modifies:
+;	CX, DL
+;
+; Called by:
+;	countFile, pendCode
 ;
 DEFPROC	pend
 	inc	cx

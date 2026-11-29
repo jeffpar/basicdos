@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Only protected mode needs this code, so it follows dos_fault, in the part of
 ; the kernel's resident code that real mode doesn't keep (see set_fault, which
@@ -55,6 +55,12 @@ DOS	segment word public 'CODE'
 ;	Carry clear if successful: REG_AX = code segment (or selector), or
 ;	with REG_AL = 1, the block's segment (or selector)
 ;	Carry set if error: REG_AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	set_fault (puts it in UTILTBL)
 ;
 DEFPROC	utl_alias,DOS
 	sti
@@ -137,6 +143,12 @@ ENDPROC	utl_alias
 ;	(or with REG_AL = 2, the machine, and REG_DX = its video memory's
 ;	segment, or zero, and with REG_AL = 3, the V86X_* exit)
 ;	Carry set if error: REG_AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	set_fault (puts it in UTILTBL)
 ;
 DEFPROC	utl_mapseg,DOS
 	sti
@@ -247,15 +259,29 @@ ENDPROC	utl_mapseg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_ulock, r3_uunlock, r3_uwait, r3_uendwait, r3_uhotkey, and r3_uhprintf
+; r3_ulock (AH = 1Dh)
 ;
 ; With ring 3 programs, set_fault puts these in UTILTBL, in place of the
 ; functions they name, which are for drivers and the kernel: a lock stops every
 ; other session, an end of wait or hotkey affects them, and an SFH could be any
-; session's file.  So a ring 3 caller gets ERR_ACCDENIED.
+; session's file.  So a ring 3 caller gets ERR_ACCDENIED.  Its r3_uunlock,
+; r3_uwait, r3_uendwait, r3_uhotkey, and r3_uhprintf entries stand in for
+; utl_unlock, utl_wait, utl_endwait, utl_hotkey, and utl_hprintf the same
+; way, as r3_ulock does for utl_lock.
 ;
-; Inputs and outputs:
-;	See the functions named
+; Inputs:
+;	As for the function named
+;
+; Outputs:
+;	As for the function named, or for a ring 3 caller, carry set and
+;	REG_AX = ERR_ACCDENIED
+;
+; Modifies:
+;	SI, and as for the function named
+;
+; Called by:
+;	r3_funcs (set_fault's table for UTILTBL; also via r3_uendwait, via
+;	r3_uhotkey, via r3_uhprintf, via r3_uunlock, via r3_uwait)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_ulock,DOS
@@ -296,8 +322,18 @@ ENDPROC	r3_ulock
 ; length of zero still counts as one byte, since a driver may store a result
 ; regardless.
 ;
-; Inputs and outputs:
-;	See hdl_ioctl
+; Inputs:
+;	As for hdl_ioctl
+;
+; Outputs:
+;	As for hdl_ioctl, or for a ring 3 caller's handle that its session may
+;	not use, carry set and REG_AX = ERR_BADHANDLE
+;
+; Modifies:
+;	As for hdl_ioctl
+;
+; Called by:
+;	r3_funcs (set_fault's table for FUNCTBL)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_ioctl,DOS
@@ -342,16 +378,29 @@ ENDPROC	r3_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_close (REG_AH = 3Eh), r3_seek (REG_AH = 42h), r3_dup (REG_AH = 45h), and
-; r3_time (REG_AH = 57h)
+; r3_close (REG_AH = 3Eh)
 ;
 ; With ring 3 programs, set_fault puts these in FUNCTBL, in place of the
 ; functions they name: a program can write anything in its PSP_PFT, so a ring 3
 ; caller's handle has to lead to an SFB that its session may use (see
-; r3_sfhok).
+; r3_sfhok).  Its r3_seek (REG_AH = 42h), r3_dup (REG_AH = 45h), and r3_time
+; (REG_AH = 57h) entries stand in for hdl_seek, hdl_dup, and hdl_time the
+; same way, as r3_close does for hdl_close; its rh7 entry (used by r3_ioctl)
+; returns ERR_BADHANDLE.
 ;
-; Inputs and outputs:
-;	See the functions named
+; Inputs:
+;	As for the function named
+;
+; Outputs:
+;	As for the function named, or for a ring 3 caller's handle that its
+;	session may not use, carry set and REG_AX = ERR_BADHANDLE
+;
+; Modifies:
+;	SI, and as for the function named
+;
+; Called by:
+;	r3_funcs (set_fault's table for FUNCTBL; also via r3_dup, via r3_seek,
+;	via r3_time), r3_ioctl (via rh7)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_close,DOS
@@ -380,14 +429,24 @@ ENDPROC	r3_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_open (REG_AH = 3Dh) and r3_create (REG_AH = 3Ch)
+; r3_open (REG_AH = 3Dh)
 ;
 ; With ring 3 programs, set_fault puts these in FUNCTBL, in place of hdl_open
 ; and hdl_create, to record that a ring 3 caller's session may use the SFB that
-; it just opened (see r3_sfhok).
+; it just opened (see r3_sfhok).  Its r3_create (REG_AH = 3Ch) entry does the
+; same for hdl_create.
 ;
-; Inputs and outputs:
-;	See hdl_open and hdl_create
+; Inputs:
+;	As for hdl_open (or hdl_create)
+;
+; Outputs:
+;	As for hdl_open (or hdl_create)
+;
+; Modifies:
+;	AX, BX, CX, SI, DI, ES, and as for hdl_open (or hdl_create)
+;
+; Called by:
+;	r3_funcs (set_fault's table for FUNCTBL; also via r3_create)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_open,DOS
@@ -425,6 +484,9 @@ ENDPROC	r3_open
 ;
 ; Modifies:
 ;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	r3_open, r3_sfhok
 ;
 DEFPROC	r3_sfhbit,DOS
 	ASSUME	DS:NOTHING
@@ -464,6 +526,9 @@ ENDPROC	r3_sfhbit
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	r3_pfhok, r3_pftfix, r3_uload
+;
 DEFPROC	r3_sfhok,DOS
 	ASSUME	DS:NOTHING
 	pusha
@@ -497,6 +562,9 @@ ENDPROC	r3_sfhok
 ;
 ; r3_pfhok
 ;
+; Checks that the current session may use the SFB of a handle in the current
+; PSP.
+;
 ; Inputs:
 ;	BX = handle (PFH)
 ;
@@ -505,6 +573,9 @@ ENDPROC	r3_sfhok
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_close, r3_ioctl, r3_read
 ;
 DEFPROC	r3_pfhok,DOS
 	ASSUME	DS:NOTHING
@@ -534,8 +605,14 @@ ENDPROC	r3_pfhok
 ; Inputs:
 ;	AX = PSP
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_chkterm, r3_exec, r3_pspcopy
 ;
 DEFPROC	r3_pftfix,DOS
 	ASSUME	DS:NOTHING
@@ -566,8 +643,14 @@ ENDPROC	r3_pftfix
 ; Inputs:
 ;	BX -> SFB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	init_sess (sets sfb_hook), through sfb_hook (from sfb_close)
 ;
 DEFPROC	r3_sfbfree,DOS
 	ASSUME	DS:NOTHING

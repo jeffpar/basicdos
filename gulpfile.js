@@ -193,7 +193,7 @@ function diskFiles(diskName, fileSpecs)
 
 let disks = {
     "BASICDOS-360K": {
-        config: "./disks/downloads/CONFIG.SYS",
+        config: "./disks/release/CONFIG.SYS",
         label: "BASIC-DOS",
         title: "BASIC-DOS " + VERSION + " (Release)",
         folders: distFolders,
@@ -201,7 +201,7 @@ let disks = {
         final: true
     },
     "BASICDOS-1440K": {
-        config: "./disks/downloads/CONFIG.SYS",
+        config: "./disks/release/CONFIG.SYS",
         label: "BASIC-DOS",
         kb: 1440,
         folders: distFolders,
@@ -637,7 +637,7 @@ if (process.env["BD_CHANGED"]) {
  * While it runs, the watcher's process ID is in WATCHPID, which tells mk.sh and mkdos.sh that they don't need to run
  * "gulp demos" themselves (see watching() in tools/release.sh).
  */
-const WATCHED = WATCHALL.concat([ SRC + "/**", "./machines/demos/**", "./disks/downloads/**" ]);
+const WATCHED = WATCHALL.concat([ SRC + "/**", "./machines/demos/**", "./disks/release/**" ]);
 const WATCHPID = "./tools/pc/disks/watch.pid";
 const WATCHBUSY = "./tools/pc/disks/watch.busy";
 

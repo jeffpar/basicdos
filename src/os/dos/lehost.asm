@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; le_host, which an LE program runs as, as far as DOS can tell, and which makes
 ; the program's DOS calls, along with le_sel and le_mapseg, which give it its
@@ -42,12 +42,18 @@ DOS	segment word public 'CODE'
 ; (the kernel's own ring 3 alias, r3_code, is execute-only).  It's created
 ; the first time an LE program is loaded.
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry clear: AX = selector
 ;	Carry set: AX = error code
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	load_le
 ;
 DEFPROC	le_sel
 	mov	ax,cs:[le_csel]
@@ -91,6 +97,12 @@ ENDPROC	le_sel
 ;	Carry set if error: REG_AX = error code (with REG_AL = 5, if it's
 ;	ERR_NOMEMORY, REG_DX:REG_CX = the most bytes that it could add)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	utl_mapseg
+;
 DEFPROC	le_mapseg,DOS
 	cmp	al,5
 	mov	ax,ERR_INVALID
@@ -126,6 +138,11 @@ lm9:	mov	[bp].REG_AX,ax
 	ret
 ENDPROC	le_mapseg
 
+;
+; le_code is the start of le_host's code (see le_sel).
+;
+	DEFLBL	le_code,near
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; le_host
@@ -150,7 +167,18 @@ ENDPROC	le_mapseg
 ; much, ERR_NOMEMORY and EBX = the most it could add (as DOS returns BX = the
 ; largest block), so EBX = FFFFFFFFh asks how much memory is free.
 ;
-	DEFLBL	le_code,near
+; Inputs:
+;	SS:SP -> le_host's stack, in the PSP block (see load_le)
+;
+; Outputs:
+;	None (it ends the program)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	EXEC (an LE program's entry point; see load_le)
+;
 DEFPROC	le_host
 lh1:	cld
 	push	ss
@@ -351,24 +379,23 @@ ENDPROC	le_host
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; le_one, le_ptr, and le_call (for le_host)
+; le_one
 ;
-; le_ptr points one of the machine's selectors at the linear address in a
-; register; le_call makes the program's DOS call, with the low words of its
-; registers, DS = LED_DS, and ES = LED_ES, and stores the results (EAX's upper
-; half is zeroed, and the others' are unchanged); and le_one makes a DOS call
-; with DS:0 for the pointer in a register.
+; Makes the program's DOS call (see le_call) with DS:0 for the pointer in a
+; register, which le_ptr points the machine's first selector at (for le_host).
 ;
 ; Inputs:
 ;	DS = ES = SS = PSP
-;	BX -> the register (le_one and le_ptr), SI = selector to use (le_ptr)
+;	BX -> the register
 ;
 ; Outputs:
-;	Carry set if the pointer isn't in the machine's memory (le_one and
-;	le_ptr); otherwise, AX = selector, CX = its limit (le_ptr)
+;	Carry set if the pointer isn't in the machine's memory
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	le_host
 ;
 DEFPROC	le_one
 	sub	si,si			; SI = 0 (VR_DSSEL)
@@ -392,6 +419,28 @@ DEFPROC	le_one
 lo9:	ret
 ENDPROC	le_one
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; le_ptr
+;
+; Points one of the machine's selectors at the linear address in a register
+; (for le_host).
+;
+; Inputs:
+;	DS = PSP
+;	BX -> the register
+;	SI = selector to use (0 or 1)
+;
+; Outputs:
+;	Carry set if the address isn't in the machine's memory; otherwise,
+;	AX = selector, CX = its limit
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	le_host, le_one
+;
 DEFPROC	le_ptr
 	mov	cx,ds:[bx]
 	mov	dx,ds:[bx+2]
@@ -400,6 +449,26 @@ DEFPROC	le_ptr
 	ret
 ENDPROC	le_ptr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; le_call
+;
+; Makes the program's DOS call (for le_host), with the low words of its
+; registers, DS = LED_DS, and ES = LED_ES, and stores the results (EAX's
+; upper half is zeroed, and the others' are unchanged).
+;
+; Inputs:
+;	DS = ES = SS = PSP
+;
+; Outputs:
+;	LED_REGS updated with the results
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	le_host, le_one
+;
 DEFPROC	le_call
 	mov	ax,word ptr ds:[LED_REGS].VR_EAX
 	mov	bx,word ptr ds:[LED_REGS].VR_EBX
@@ -428,9 +497,13 @@ ENDPROC	le_call
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; le_hex and le_hex4 (for le_host)
+; le_hex4
 ;
-; Store AX as CX hex digits (4, for le_hex4) at DS:DI.
+; Stores AX as 4 hex digits at DS:DI (for le_host), by falling into le_hex.
+;
+; Inputs:
+;	AX = value
+;	DS:DI -> buffer
 ;
 ; Outputs:
 ;	DI -> after the digits
@@ -438,10 +511,33 @@ ENDPROC	le_call
 ; Modifies:
 ;	AX, CX
 ;
+; Called by:
+;	le_host
+;
 DEFPROC	le_hex4
 	mov	cx,4
 ENDPROC	le_hex4				; fall into le_hex
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; le_hex
+;
+; Stores AX as CX hex digits at DS:DI (for le_host).
+;
+; Inputs:
+;	AX = value
+;	CX = # of digits
+;	DS:DI -> buffer
+;
+; Outputs:
+;	DI -> after the digits
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	le_hex4 (falls into it), le_host
+;
 DEFPROC	le_hex
 	add	di,cx
 	push	di

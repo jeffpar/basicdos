@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	include	macros.inc
@@ -48,6 +48,10 @@ DOS	segment word public 'CODE'
 ; for output only (see sfb_open), except on a machine with 64K or less (which
 ; has only one console), where it's an ordinary name (see ses_con).
 ;
+; ses_con returns through its entry points: chk_devlist (search the device
+; list), chk_devsfh (BX -> SCB, AL = SCB offset of the SFH), and chk_devret
+; (return CX), each with BX pushed.
+;
 ; Inputs:
 ;	AH = 10h if DS:SI -> FCB (whose name follows its drive byte)
 ;	DS:SI -> name
@@ -61,6 +65,10 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	CX, DI, ES
+;
+; Called by:
+;	ses_con (via chk_devlist, via chk_devret, via chk_devsfh), sfb_create,
+;	sfb_open, utl_getdev
 ;
 DEFPROC	chk_devname,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -209,6 +217,9 @@ DEV_ALIASES	db	"CON",SCB_SFHOUT,"AUX",SCB_SFHAUX,"PRN",SCB_SFHPRN
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	chk_devname, name_fcb
+;
 DEFPROC	copy_name,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
 	mov	cx,size FCB_NAME
@@ -252,6 +263,9 @@ ENDPROC	copy_name
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	fcb_parse, parse_comp
 ;
 DEFPROC	parse_name,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -386,6 +400,9 @@ ENDPROC	parse_name
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
 ;
+; Called by:
+;	msc_sigctrlc, reset_keys (via fc1)
+;
 DEFPROC	flush_console,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	bx,cs:[scb_active]
@@ -448,6 +465,9 @@ ENDPROC	flush_console
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	psp_term
+;
 DEFPROC	reset_keys,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
@@ -471,6 +491,11 @@ ENDPROC	reset_keys
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dev_request
+;
+; Builds a request packet (DDP) on the stack and calls the driver's DDH_REQUEST
+; entry, converting any driver error to a DOS error code; a block device error
+; (other than an IOCTL error) goes to dev_error first, and its response decides
+; whether the request is reissued, ignored, or failed.
 ;
 ; Inputs:
 ;	AH = device driver command (DDC)
@@ -502,6 +527,12 @@ ENDPROC	reset_keys
 ;	Here, DOS creates the BPBs and requests the driver to check them
 ;	and rebuild them as needed; READ and WRITE requests also look up the
 ;	BPB and pass it to the driver via the DDPRW_BPB field.
+;
+; Called by:
+;	file_request, flush_console, flush_stdin, get_bpb, get_dtime,
+;	hdl_ioctl, msc_getdate, msc_gettime, msc_setdate, msc_settime,
+;	read_buffer, sfb_close, sfb_open, sfb_read, sfb_write, utl_getdate,
+;	utl_sleep, utl_sound, write_buffer
 ;
 DEFPROC	dev_request,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -707,6 +738,9 @@ dev_errs	db	DDERR_WP,ERR_WRPROTECT, DDERR_UNKUNIT,ERR_BADUNIT
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	dev_request, msc_sigctrlc (via err_jump)
+;
 DEFPROC	dev_error,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
@@ -839,6 +873,13 @@ ENDPROC	dev_error
 ; Outputs:
 ;	AL = response (CRERR_*)
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	INT_TABLES, load_program (sets SCB_ERROR), r3_error, the session's
+;	SCB_ERROR (which dev_error calls)
+;
 DEFPROC	dos_error,DOSFAR
 	push	bx
 	push	cx
@@ -934,8 +975,14 @@ ENDPROC	dos_error
 ; Inputs:
 ;	AL = character
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	dos_error
 ;
 DEFPROC	err_char,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -971,6 +1018,9 @@ ENDPROC	err_char
 ; Modifies:
 ;	AX, BX, CX, DI, ES
 ;
+; Called by:
+;	dos_error, err_char
+;
 DEFPROC	err_print,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	dx
@@ -1002,6 +1052,9 @@ ENDPROC	err_print
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	dos_error
 ;
 DEFPROC	err_skip,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -33,6 +33,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	bootTime, KEYWORD_TOKENS (DATE)
 ;
 DEFPROC	cmdDate
 	mov	ax,offset promptDate
@@ -95,6 +98,9 @@ ENDPROC	cmdDate
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	bootTime, KEYWORD_TOKENS (TIME)
 ;
 DEFPROC	cmdTime
 	TESTSW	<'D'>			; /D present?
@@ -189,6 +195,9 @@ ENDPROC	cmdTime
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	cmdInit
+;
 DEFPROC	bootTime
 	mov	si,PSP_CMDTAIL
 	lodsb
@@ -259,6 +268,9 @@ ENDPROC	bootTime
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	cmdDate, cmdTime
+;
 DEFPROC	getInput
 	mov	dl,[bx].CMD_ARG
 	call	getToken
@@ -314,6 +326,9 @@ ENDPROC	getInput
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	cmdDate, cmdTime
 ;
 DEFPROC	getValues
 	push	bx
@@ -383,6 +398,9 @@ ENDPROC	getValues
 ;
 ; Modifies:
 ;	AX, BL, SI
+;
+; Called by:
+;	getValues
 ;
 DEFPROC	getValue
 	push	di

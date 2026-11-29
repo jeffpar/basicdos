@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Every line of the loaded program is stored in the program's text blocks as
 ; a label # (a word, zero if the line has none), a length (a byte), and the
@@ -58,6 +58,9 @@ MAX_LINE	equ	65529		; largest line # (as in MSBASIC)
 ;
 ; Modifies:
 ;	Any except DX
+;
+; Called by:
+;	cmdFile, doChain, mergeFile, runFile, KEYWORD_TOKENS (LOAD)
 ;
 DEFPROC	cmdLoad
 	LOCVAR	lineLabel,word		; current line label
@@ -291,6 +294,9 @@ ENDPROC	cmdLoad
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (LIST)
+;
 DEFPROC	cmdList
 	mov	dl,1
 	call	getToken		; option or line range?
@@ -338,6 +344,9 @@ ENDPROC	cmdList
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (SAVE)
 ;
 DEFPROC	cmdSave
 	mov	dl,[bx].CMD_ARG
@@ -387,6 +396,9 @@ ENDPROC	cmdSave
 ; Modifies:
 ;	Any but BX
 ;
+; Called by:
+;	cmdDelete, cmdList, cmdLlist, cmdSave
+;
 DEFPROC	walkLines
 	push	bp
 	push	si			; [bp+6]: function
@@ -433,6 +445,9 @@ ENDPROC	walkLines
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	cmdList, cmdLlist (each passes it to walkLines)
+;
 DEFPROC	listLine
 	mov	ax,es:[di]
 	test	ax,ax			; does the line have a label #?
@@ -464,6 +479,9 @@ ENDPROC	listLine
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdSave (passes it to walkLines)
 ;
 DEFPROC	saveLine
 	mov	ax,es:[di]
@@ -512,11 +530,17 @@ ENDPROC	saveLine
 ; ERR_USAGE, so that parseDOS displays the command's usage once the command
 ; line's redirections are undone (see cmdUsage).
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry set
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	chkSwitches, cmdDelete, cmdKill, cmdList, cmdRen, getRange
 ;
 DEFPROC	usageError
 	push	bx
@@ -547,6 +571,9 @@ ENDPROC	usageError
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	cmdAuto, cmdDelete, cmdEdit, cmdList, cmdLlist
 ;
 DEFPROC	getRange
 	push	ax
@@ -597,6 +624,9 @@ ENDPROC	getRange
 ; Modifies:
 ;	AX, SI
 ;
+; Called by:
+;	getRange, parseLine
+;
 DEFPROC	getNum
 	push	dx
 	sub	dx,dx
@@ -637,6 +667,9 @@ ENDPROC	getNum
 ; Modifies:
 ;	AX, DI
 ;
+; Called by:
+;	editPrompt, saveLine
+;
 DEFPROC	putNum
 	push	cx
 	push	dx
@@ -675,6 +708,9 @@ ENDPROC	putNum
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdAuto, cmdDelete, cmdEdit, cmdLoad, cmdMerge, cmdNew
+;
 DEFPROC	chkProgram
 	cmp	[bx].CBLKDEF.BDEF_NEXT,0; is a program running?
 	je	cp9			; no (carry clear)
@@ -703,6 +739,9 @@ ENDPROC	chkProgram
 ; Modifies:
 ;	AX, DX (and anything but BX, DS, and ES if carry clear)
 ;
+; Called by:
+;	main
+;
 DEFPROC	enterLine
 	call	parseLine
 	jc	el9
@@ -717,6 +756,9 @@ ENDPROC	enterLine
 ;
 ; parseLine
 ;
+; Parses the line # at the start of an input line (which must be followed by
+; a space or nothing), skipping one space after it.
+;
 ; Inputs:
 ;	DS:SI -> input (with length CL)
 ;
@@ -726,6 +768,9 @@ ENDPROC	enterLine
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	editPrompt, enterLine
 ;
 DEFPROC	parseLine
 	mov	dx,si
@@ -762,6 +807,9 @@ ENDPROC	parseLine
 ;
 ; Modifies:
 ;	Any but BX and DS
+;
+; Called by:
+;	editPrompt, enterLine, mergeFile
 ;
 DEFPROC	storeLine
 	dec	ax
@@ -814,6 +862,9 @@ ENDPROC	storeLine
 ; Modifies:
 ;	AX, CX, SI, DI, ES
 ;
+; Called by:
+;	storeLine
+;
 DEFPROC	insLine
 	call	tryLine
 	jnc	il9
@@ -833,6 +884,9 @@ ENDPROC	insLine
 ;
 ; tryLine
 ;
+; Inserts a line (its label #, length, and text) at the insertion point, if
+; the text block has room for it.
+;
 ; Inputs:
 ;	DX = label #
 ;	DS:SI -> text (with length CX)
@@ -844,6 +898,9 @@ ENDPROC	insLine
 ;
 ; Modifies:
 ;	AX (and CX, SI, DI if successful)
+;
+; Called by:
+;	insLine
 ;
 DEFPROC	tryLine
 	push	si
@@ -897,6 +954,9 @@ ENDPROC	tryLine
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	insLine
 ;
 DEFPROC	splitBlock
 	push	cx
@@ -958,6 +1018,9 @@ ENDPROC	splitBlock
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdDelete (passes it to walkLines), storeLine
+;
 DEFPROC	delLine
 	push	cx
 	push	si
@@ -998,6 +1061,9 @@ ENDPROC	delLine
 ; Modifies:
 ;	AX, CX, DI, ES
 ;
+; Called by:
+;	cmdEdit, editPrompt, storeLine
+;
 DEFPROC	findLine
 	call	firstLine
 fl1:	jc	fl9
@@ -1014,6 +1080,10 @@ ENDPROC	findLine
 ;
 ; firstLine (nextLine, getLine)
 ;
+; Gets the program's first line.  Its nextLine entry gets the line after the
+; current line, and its getLine entry gets the line at ES:DI (or, at the end
+; of a text block, the first line of the next block).
+;
 ; Inputs:
 ;	BX -> CMDHEAP (firstLine)
 ;	ES:DI -> current line, CX = its length (nextLine)
@@ -1025,6 +1095,10 @@ ENDPROC	findLine
 ;
 ; Modifies:
 ;	AX, CX, DI, ES
+;
+; Called by:
+;	findLine (also via nextLine), mergeFile (via nextLine),
+;	walkLines (also via getLine, via nextLine)
 ;
 DEFPROC	firstLine
 	mov	cx,[bx].TBLKDEF.BLK_NEXT

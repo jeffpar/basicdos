@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	8086.inc
@@ -30,12 +30,24 @@ DOS	segment word public 'CODE'
 ; For no validation (and to leave SI pointing to the first non-digit), set
 ; DI to -1.
 ;
-; Returns:
-;	AX = value, DS:SI -> next character (ie, AFTER first non-digit)
+; Its atoi_len entry takes the string's length in CX (instead of -1), and its
+; atoi_base entry takes the base in BL (instead of REG_BL), too; DI = -2 for
+; either means no validation and a 32-bit result (in REG_DX:REG_AX).
+;
+; Inputs:
+;	REG_DS:SI -> string
+;	REG_BL = base
+;	REG_ES:DI -> validation values (or DI = -1 or -2; see above)
+;
+; Outputs:
+;	REG_AX = value, REG_SI -> next character (ie, AFTER first non-digit)
 ;	Carry set on a validation error (AX will be set to the default value)
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI, DS, ES
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	utl_atoi16, utl_atoi32 (via atoi_len), utl_atoi32d (via atoi_base)
 ;
 DEFPROC	atoi,DOS
 	mov	cx,-1
@@ -163,8 +175,19 @@ ENDPROC	atoi
 ;
 ; Divide DX:AX by CX, returning quotient in DX:AX and remainder in BX.
 ;
+; Inputs:
+;	DX:AX = dividend
+;	CX = divisor
+;
+; Outputs:
+;	DX:AX = quotient
+;	BX = remainder
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	fcb_size, itoa
 ;
 DEFPROC	div_32_16
 	mov	bx,ax			; save low dividend in BX
@@ -183,8 +206,18 @@ ENDPROC	div_32_16
 ;
 ; Multiply DX:AX by CX, returning result in DX:AX.
 ;
+; Inputs:
+;	DX:AX = multiplicand
+;	CX = multiplier
+;
+; Outputs:
+;	DX:AX = result
+;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	fcb_sread
 ;
 DEFPROC	mul_32_16
 	push	bx

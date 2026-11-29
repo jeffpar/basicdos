@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; cmdFile, which runs a program, BAT, or BAS file for cmd.asm, and its helper
 ; functions; it's separate only because cmd.asm has no symbol space for it.
@@ -43,6 +43,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdDOS
 ;
 DEFPROC	cmdFile
 	push	bp
@@ -463,6 +466,9 @@ ENDPROC	cmdFile
 ; Modifies:
 ;	CX
 ;
+; Called by:
+;	cmdFile
+;
 DEFPROC	freeVarsRetry
 	cmp	ax,ERR_NOMEMORY		; not enough memory?
 	jne	fvr8			; no
@@ -485,6 +491,9 @@ ENDPROC	freeVarsRetry
 ;
 ; getFileName
 ;
+; Copies the specified token (or the default filespec, if there's no such
+; token) to LINEBUF, with a terminating null, and converts it to upper case.
+;
 ; Inputs:
 ;	SI = default filespec
 ;	CX = default filespec length (zero if no default)
@@ -501,6 +510,9 @@ ENDPROC	freeVarsRetry
 ;	If the token is the name of a string variable (eg, "DIR D$"), the
 ;	variable's value is used instead, and quotes are removed from a
 ;	quoted token (eg, "TEST$"); see chkStrVar.
+;
+; Called by:
+;	cmdChdir, cmdDOS, cmdMkdir, cmdRen, cmdSave, cmdType, runFile
 ;
 DEFPROC	getFileName
 	push	cx
@@ -557,6 +569,9 @@ ENDPROC	getFileName
 ;
 ; Modifies:
 ;	AX, CX, SI, DS
+;
+; Called by:
+;	cmdDel, copyArgs, getFileName, openVar
 ;
 DEFPROC	chkStrVar
 	cmp	byte ptr [si],'"'	; quoted?
@@ -654,6 +669,9 @@ ENDPROC	chkStrVar
 ;
 ; Modifies:
 ;	AX, CX, SI, DI
+;
+; Called by:
+;	cmdFile, cmdStartSes (via copyArgsTo)
 ;
 DEFPROC	copyArgs
 	lea	ax,[di+126]		; AX -> end of buffer

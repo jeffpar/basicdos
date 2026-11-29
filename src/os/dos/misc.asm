@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -40,6 +40,9 @@ DOS	segment word public 'CODE'
 ;
 ; msc_setvec (REG_AH = 25h)
 ;
+; Sets an interrupt vector: vectors that the SCB shadows (INT 22h through INT
+; 24h) are set in the active SCB, and the rest in the IVT (DDINT_SETVEC).
+;
 ; Inputs:
 ;	REG_AL = vector #
 ;	REG_DS:REG_DX = address for vector
@@ -60,6 +63,9 @@ DOS	segment word public 'CODE'
 ;	COM program's PSP block), but in protected mode, DS is the block's data
 ;	selector, which can't be executed, so the vector gets the block's code
 ;	alias instead (see mem_alias), which in real mode is the same segment.
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_setvec,DOS
 ;
@@ -102,6 +108,8 @@ ENDPROC	msc_setvec
 ;
 ; msc_getdate (REG_AH = 2Ah)
 ;
+; Gets the date from the CLOCK$ driver (IOCTL_GETDATE).
+;
 ; Inputs:
 ;	None
 ;
@@ -113,7 +121,10 @@ ENDPROC	msc_setvec
 ;	REG_AL = day of week (0-6 for Sun-Sat)
 ;
 ; Modifies:
-;	AX, CX, DX, SI
+;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FUNCTBL, utl_getdate
 ;
 DEFPROC	msc_getdate,DOS
 	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_GETDATE
@@ -150,6 +161,8 @@ ENDPROC	msc_getdate
 ;
 ; msc_setdate (REG_AH = 2Bh)
 ;
+; Sets the date with the CLOCK$ driver (IOCTL_SETDATE), if it's valid.
+;
 ; Inputs:
 ;	REG_CX = year (1980-2099)
 ;	REG_DH = month (1-12)
@@ -160,6 +173,9 @@ ENDPROC	msc_getdate
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_setdate,DOS
 	mov	byte ptr [bp].REG_AL,-1
@@ -203,6 +219,8 @@ ENDPROC	msc_setdate
 ;
 ; msc_gettime (REG_AH = 2Ch)
 ;
+; Gets the time from the CLOCK$ driver (IOCTL_GETTIME).
+;
 ; Inputs:
 ;	None
 ;
@@ -214,7 +232,10 @@ ENDPROC	msc_setdate
 ;	REG_DL = hundredths
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	FUNCTBL, utl_gettime
 ;
 DEFPROC	msc_gettime,DOS
 	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_GETTIME
@@ -260,8 +281,17 @@ ENDPROC	msc_gettime
 ; program can't always read for itself (a ring 3 program can't address the
 ; BIOS segment; see r3supp.asm).
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	REG_DX:REG_AX = BIOS tick count
+;
+; Modifies:
+;	AX, DX, ES
+;
+; Called by:
+;	utl_gettime
 ;
 DEFPROC	get_ticks,DOS
 	mov	ax,BIOS
@@ -282,6 +312,8 @@ ENDPROC	get_ticks
 ;
 ; msc_settime (REG_AH = 2Dh)
 ;
+; Sets the time with the CLOCK$ driver (IOCTL_SETTIME), if it's valid.
+;
 ; Inputs:
 ;	REG_CH = hours (0-23)
 ;	REG_CL = minutes (0-59)
@@ -293,6 +325,9 @@ ENDPROC	get_ticks
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_settime,DOS
 	mov	byte ptr [bp].REG_AL,-1
@@ -316,6 +351,9 @@ ENDPROC	msc_settime
 ;
 ; msc_getver (REG_AH = 30h)
 ;
+; Returns the BASIC-DOS version (or the version that the caller compares
+; against; see below).
+;
 ; Inputs:
 ;	None
 ;
@@ -328,6 +366,9 @@ ENDPROC	msc_settime
 ;
 ; Modifies:
 ;	AX, SI, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_getver,DOS
 	mov	ax,(VERSION_MINOR SHL 8) OR VERSION_MAJOR
@@ -356,6 +397,9 @@ ENDPROC	msc_getver
 ;
 ; msc_setctrlc (REG_AH = 33h)
 ;
+; Gets or sets the session's CTRLC checking state (SCB_CTRLC_ALL), or sets
+; whether the program gets exception signals.
+;
 ; Inputs:
 ;	REG_AL = 0 to get current CTRLC state in REG_DL
 ;	REG_AL = 1 to set current CTRLC state in REG_DL
@@ -365,6 +409,12 @@ ENDPROC	msc_getver
 ; Outputs:
 ;	REG_DL = current state if REG_AL = 0, or REG_AL = 0FFh (and carry set)
 ;	if REG_AL isn't 0, 1, or 2
+;
+; Modifies:
+;	AX, BX, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_setctrlc,DOS
 	mov	bx,[scb_active]
@@ -395,6 +445,14 @@ ENDPROC	msc_setctrlc
 ;
 ; msc_sigctrlc
 ;
+; Signals a CTRLC: it discards the console's type-ahead, echoes the CTRLC to
+; STDERR, and leaves the DOS function for the session's CTRLC handler (see
+; SCB_CTRLC), which returns to dos_restart; a CTRLC inside an ERROR handler
+; ends the handler with an ABORT response instead.  Its msc_retctrlc entry
+; (used by psp_retcode) signals a child's CTRLC to its parent without echoing
+; it or flushing the console, and its msc_readctrlc entry (with BX -> active
+; SCB) flushes the console only if SCB_CTRLC_ACT is set.
+;
 ; Inputs:
 ;	None
 ;
@@ -403,6 +461,11 @@ ENDPROC	msc_setctrlc
 ;
 ; Modifies:
 ;	Any; this function does not return directly to the caller
+;
+; Called by:
+;	dos_func (via msc_readctrlc), psp_retcode (via msc_retctrlc),
+;	psp_term (also via msc_retctrlc), sfb_read,
+;	sfb_write (via msc_readctrlc)
 ;
 DEFPROC	msc_sigctrlc,DOSFAR
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -533,6 +596,9 @@ ENDPROC	msc_sigctrlc
 ; Modifies:
 ;	BX, ES (all other registers preserved)
 ;
+; Called by:
+;	tty_flush
+;
 DEFPROC	flush_stdin,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	ax
@@ -560,6 +626,9 @@ ENDPROC	flush_stdin
 ;
 ; msc_getvec (REG_AH = 35h)
 ;
+; Gets an interrupt vector: vectors that the SCB shadows (see get_vecoff) come
+; from the active SCB, and the rest from the IVT (DDINT_GETVEC).
+;
 ; Inputs:
 ;	REG_AL = vector #
 ;
@@ -569,6 +638,9 @@ ENDPROC	flush_stdin
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	msc_getvec,DOS
 ;
@@ -623,6 +695,9 @@ ENDPROC	msc_getvec
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	msc_getswc,DOS
 	mov	bx,[scb_active]
 	ASSERT	STRUCT,[bx],SCB
@@ -670,6 +745,9 @@ ENDPROC	msc_getswc
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	msc_getvars,DOS
 	mov	[bp].REG_ES,ds
 	mov	[bp].REG_BX,offset mcb_head + 2
@@ -681,6 +759,9 @@ ENDPROC	msc_getvars
 ;
 ; get_vecoff
 ;
+; Returns the offset of a vector: in the active SCB for the vectors that it
+; shadows (INT_DOSEXIT through INT_DOSERROR), or else in the IVT.
+;
 ; Inputs:
 ;	AL = vector #
 ;
@@ -689,6 +770,9 @@ ENDPROC	msc_getvars
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	msc_getvec, msc_setvec
 ;
 DEFPROC	get_vecoff,DOS
 	mov	ah,0			; AX = vector #
@@ -730,7 +814,10 @@ ENDPROC	get_vecoff
 ;	Date value(s) updated
 ;
 ; Modifies:
-;	CX, DX
+;	BX, CX, DX
+;
+; Called by:
+;	utl_incdate
 ;
 DEFPROC	add_date,DOS
 	ASSERT	Z,<cmp ax,1>
@@ -795,6 +882,9 @@ ENDPROC	add_date
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	msc_getdate, sprintf
 ;
 DEFPROC	day_of_week,DOS
 	ASSUME	ES:NOTHING

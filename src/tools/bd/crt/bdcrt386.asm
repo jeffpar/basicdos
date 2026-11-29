@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; CL386 (the Microsoft 386 C Compiler) comes with a C library for OS/2 2.0
 ; (LIBC.LIB, in TOOLS\LIB\386), whose startup module (crt0) expects OS/2's

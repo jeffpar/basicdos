@@ -5,7 +5,7 @@
  * @copyright (c) 2026 Jeff Parsons
  * @license MIT <https://basicdos.com/LICENSE.txt>
  *
- * This file is part of PCjs, a computer emulation software project at pcjs.org
+ * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * CRT32.OBJ is the startup code and library of a 32-bit C program for
  * BASIC-DOS: it calls main(argc, argv), where argv[0] is an empty string

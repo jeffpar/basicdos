@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -38,6 +38,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (CD)
 ;
 DEFPROC	cmdChdir
 	mov	dl,[bx].CMD_ARG
@@ -90,6 +93,9 @@ ENDPROC	cmdChdir
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdDel (via rn8), KEYWORD_TOKENS (REN)
 ;
 DEFPROC	cmdRen
 	push	di
@@ -166,6 +172,10 @@ ENDPROC	cmdRen
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	cmdMkdir (via noFile), cmdSave (via noFile), cmdType (via noFile),
+;	openVar (via noFile), KEYWORD_TOKENS (DEL)
+;
 DEFPROC	cmdDel
 	push	ds
 	push	si
@@ -220,6 +230,9 @@ ENDPROC	cmdDel
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdDel, cmdKill
+;
 DEFPROC	askSure
 as1:	PRINTF	<"Are you sure (Y/N)? ">
 	push	dx
@@ -257,6 +270,9 @@ ENDPROC	askSure
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	cmdDel
+;
 DEFPROC	delFile
 	mov	dx,si			; DS:DX -> filename
 	mov	ah,DOS_DSK_DELETE
@@ -291,6 +307,9 @@ UTIL_PCH equ byte ptr ss:[bx].PATH_CHAR
 ;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	cmdDir, cmdRen, cmdType
 ;
 DEFPROC	chkDir
 	mov	al,[di-1]
@@ -341,6 +360,9 @@ ENDPROC	chkDir
 ; Modifies:
 ;	AX, CX, DX, SI, DS
 ;
+; Called by:
+;	cmdChdir
+;
 DEFPROC	getCwd
 	xchg	cx,ax			; CL = drive letter
 	mov	dl,cl
@@ -368,6 +390,9 @@ ENDPROC	getCwd
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	pv6 (CURDIR$)
 ;
 DEFPROC	strCurDir,FAR
 	RETVAR	retDir,dword
@@ -401,6 +426,9 @@ ENDPROC	strCurDir
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	printPrompt, strCurDir
 ;
 DEFPROC	getCurDir
 	push	ss
@@ -453,6 +481,9 @@ ENDPROC	getCurDir
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	pv6 (EXISTS)
+;
 DEFPROC	getExists,FAR
 	RETVAR	retExists,dword
 	ARGVAR	pSpec,dword
@@ -504,6 +535,9 @@ ENDPROC	getExists
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	PREDEF_VARS (DIR$)
 ;
 DEFPROC	strDir,FAR
 	RETVAR	retFind,dword
@@ -558,6 +592,9 @@ ENDPROC	strDir
 ; Modifies:
 ;	AX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	getExists, strDir
+;
 DEFPROC	findSpec
 	push	cx
 	push	es
@@ -608,6 +645,9 @@ ENDPROC	findSpec
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genLet, pv4 (PATH$), strPrompt (via strKeep)
+;
 DEFPROC	strPath,FAR
 	mov	si,PATH_BUF
 	DEFLBL	strKeep,near
@@ -638,11 +678,14 @@ ENDPROC	strPath
 ; Inputs:
 ;	DI = buffer in CMDHEAP, DL = maximum length (setKeep only)
 ;
-; Output stack:
-;	None
+; Outputs:
+;	None (the string value is removed from the stack)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genLet, setPrompt (via setKeep)
 ;
 DEFPROC	setPath,FAR
 	mov	di,PATH_BUF
@@ -675,6 +718,8 @@ sp1:	mov	al,cl
 	RETURN
 ENDPROC	setPath
 
+ENV_LEN	equ	176			; environment size
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; buildEnv
@@ -698,8 +743,9 @@ ENDPROC	setPath
 ; Modifies:
 ;	None
 ;
-ENV_LEN	equ	176			; environment size
-
+; Called by:
+;	cmdFile
+;
 DEFPROC	buildEnv
 	push	ax
 	push	si
@@ -766,8 +812,14 @@ ENV_VARS	db	"COMSPEC=",0,"PATH=",0
 ; Inputs:
 ;	BP -> CMDHEAP
 ;
+; Outputs:
+;	EPB_ENVSEG zeroed
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	cmdExec, cmdFile, copyData, ctrlc
 ;
 DEFPROC	freeEnv
 	push	ax
@@ -808,6 +860,9 @@ ENDPROC	freeEnv
 ;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	cmdFile, cmdLoad, cmdMerge, cmdStartSes, doChain, runFile
 ;
 DEFPROC	findProgram
 	push	bp
@@ -894,6 +949,10 @@ ENDPROC	findProgram
 ;
 ; tryProgram
 ;
+; Looks for the named program: if the name has an extension, it simply
+; checks that the file exists; otherwise, it appends each extension in turn
+; (from DX through BAS_EXT) until a file with that name is found.
+;
 ; Inputs:
 ;	SS:BX -> CMDHEAP
 ;	DS:SI -> null-terminated name
@@ -907,6 +966,9 @@ ENDPROC	findProgram
 ;
 ; Modifies:
 ;	AX, DX, DI
+;
+; Called by:
+;	findProgram
 ;
 DEFPROC	tryProgram
 	call	chkExt			; any extension?
@@ -941,6 +1003,9 @@ ENDPROC	tryProgram
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (MD)
 ;
 DEFPROC	cmdMkdir
 	mov	al,DOS_DSK_MKDIR
@@ -985,6 +1050,9 @@ ENDPROC	cmdMkdir
 ; Modifies:
 ;	DI
 ;
+; Called by:
+;	cmdSave, tryProgram
+;
 DEFPROC	chkExt
 	push	ax
 	push	bx
@@ -1027,6 +1095,9 @@ ENDPROC	chkExt
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	cmdLoad, copyCat, copyWild, findFile
+;
 DEFPROC	openInput
 	mov	dx,si			; DX -> filename
 	mov	ax,DOS_HDL_OPENRO
@@ -1052,6 +1123,9 @@ ENDPROC	openInput
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	cmdSave, copyCat, copyWild
 ;
 DEFPROC	openOutput
 	push	cx
@@ -1088,6 +1162,12 @@ ENDPROC	openOutput
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	cmdChdir (via fileError), cmdDel (via fileError),
+;	cmdDir (via fileError), cmdFile, cmdLoad, cmdMerge,
+;	cmdMkdir (via fileError), cmdRen (via fileError), cmdSave, cmdStartSes,
+;	cmdType, copyCat, copyWild, openName, openPipe, runFile, startV86
 ;
 DEFPROC	openError
 	push	dx
@@ -1180,6 +1260,9 @@ VERB_OPEN	db	"open",0
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	parseDOS
+;
 DEFPROC	openPipe
 	push	dx
 	push	ds
@@ -1216,6 +1299,9 @@ ENDPROC	openPipe
 ;
 ; Modifies:
 ;	CX
+;
+; Called by:
+;	cmdFile
 ;
 DEFPROC	pipeStages
 	push	ax
@@ -1272,6 +1358,9 @@ ENDPROC	pipeStages
 ; Modifies:
 ;	CX
 ;
+; Called by:
+;	ctrlc, parseDOS
+;
 DEFPROC	endPipes
 	mov	cx,32			; CL = SCB # (counting down from 32)
 ep1:	dec	cx
@@ -1300,8 +1389,14 @@ ENDPROC	endPipes
 ;	BP -> CMDHEAP
 ;	CL = SCB #
 ;
+; Outputs:
+;	The SCB's bit set in PIPE_SCB
+;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	cmdFile
 ;
 DEFPROC	addPipe
 	push	cx
@@ -1334,6 +1429,10 @@ ENDPROC	addPipe
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdLoad, copyCat (via closeOutput), copyData,
+;	copyWild (via closeOutput), findFile
 ;
 DEFPROC	closeInput
 	mov	ax,HDL_INPUT
@@ -1375,6 +1474,9 @@ ENDPROC	closeInput
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	cmdLoad, copyData, dtByte
+;
 DEFPROC	readInput
 	push	bx
 	mov	dx,si
@@ -1410,6 +1512,10 @@ ENDPROC	readInput
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	cmdSave (via writeError), copyCat (via writeError), copyData,
+;	copyWild (via writeError), saveLine
 ;
 DEFPROC	writeOutput
 	push	bx
@@ -1463,6 +1569,9 @@ ENDPROC	writeOutput
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	parseDOS
+;
 DEFPROC	openHandle
 	push	cx
 	push	dx
@@ -1501,6 +1610,9 @@ ENDPROC	openHandle
 ; Modifies:
 ;	AX, CX, SI, DI, ES
 ;
+; Called by:
+;	openHandle, redirOut
+;
 DEFPROC	openVar
 	push	ax
 	call	chkStrVar		; DS:SI -> name (eg, F$'s value)
@@ -1521,21 +1633,21 @@ ENDPROC	openVar
 ; openName
 ;
 ; Open a file (or device) for redirection, as described for openHandle;
-; openVar uses this, too.  openMode (for OPEN; see openFile) does the same,
-; without reporting an error.  Like MSBASIC (whose FCB opens are read-only
-; for a read-only file), random access opens a read-only file for reading.
+; openVar uses this, too.  It uses openMode, and reports any error.
 ;
 ; Inputs:
-;	AL = 0 for input, 1 for output, or 2 for append (see openHandle),
-;	or 3 for random access (openMode only; like append, without the seek)
+;	AL = 0 for input, 1 for output, or 2 for append (see openHandle)
 ;	DS:DX -> null-terminated name
 ;
 ; Outputs:
-;	If carry clear, AX is new handle; otherwise, AX is error (reported
-;	by openName only)
+;	If carry clear, AX is new handle; otherwise, AX is error (which has
+;	been reported)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	openVar (falls into it)
 ;
 DEFPROC	openName
 	call	openMode
@@ -1547,6 +1659,30 @@ DEFPROC	openName
 on9:	ret
 ENDPROC	openName
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; openMode
+;
+; Opens a file (or device) as openName does (and for OPEN; see openFile),
+; without reporting an error.  Output creates the file, and append opens an
+; existing file (creating it if necessary) and seeks to its end.  Like
+; MSBASIC (whose FCB opens are read-only for a read-only file), random access
+; opens a read-only file for reading.
+;
+; Inputs:
+;	AL = 0 for input, 1 for output, 2 for append, or 3 for random access
+;	(like append, without the seek)
+;	DS:DX -> null-terminated name
+;
+; Outputs:
+;	If carry clear, AX is new handle; otherwise, AX is error
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	openFile, openName
+;
 DEFPROC	openMode
 	push	bx
 	push	cx

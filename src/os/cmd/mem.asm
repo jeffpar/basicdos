@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -36,6 +36,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (MEM)
 ;
 DEFPROC	cmdMem
 	sub	sp,size SYSINFO
@@ -95,6 +98,10 @@ ENDPROC	cmdMem
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	allocBlockMin, genCommands, genFuncExpr, genInit, genUpper, insLine,
+;	openError (via memMsg), splitBlock
 ;
 DEFPROC	memError
 	push	bx

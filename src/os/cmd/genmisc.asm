@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for DEF SEG, POKE, PROMPT$ =, RANDOMIZE, SCREEN, SWAP, and
 ; WIDTH, whose runtime functions are in upmisc.asm.  This module is linked
@@ -47,6 +47,9 @@ CODE	SEGMENT
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genDef
+;
 DEFPROC	genDefSeg
 	call	peekNextSymbol
 	jbe	gds8			; no segment
@@ -78,6 +81,9 @@ ENDPROC	genDefSeg
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (POKE)
+;
 DEFPROC	genPoke
 	mov	si,offset pokeByte
 	mov	cl,2
@@ -99,6 +105,9 @@ ENDPROC	genPoke
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (RANDOMIZE)
 ;
 DEFPROC	genRandomize
 	call	genExpr			; push the seed, if any
@@ -136,6 +145,9 @@ ENDPROC	genRandomize
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (SCREEN)
+;
 DEFPROC	genScreen
 	mov	si,offset setScreen
 	jmp	genArgs
@@ -157,6 +169,9 @@ ENDPROC	genScreen
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (WIDTH)
 ;
 DEFPROC	genWidth
 	mov	al,CLS_ANY
@@ -188,6 +203,9 @@ ENDPROC	genWidth
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (SWAP)
 ;
 DEFPROC	genSwap
 	call	genVarRef		; push pointer to the 1st variable
@@ -228,6 +246,9 @@ ENDPROC	genSwap
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genStrVar, genSwap
+;
 DEFPROC	genVarRef
 	mov	al,CLS_VAR
 	call	getNextToken
@@ -266,6 +287,9 @@ ENDPROC	genVarRef
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLet
 ;
 DEFPROC	genSetPrompt
 	call	getNextSymbol

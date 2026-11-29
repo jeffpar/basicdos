@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The runtime function for PAINT (see gengfx.asm), which uses the drawing
 ; functions in gfx.asm; it's separate only because gfx.asm has no symbol space
@@ -21,6 +21,9 @@ CODE    SEGMENT
 	EXTNEAR	<getColor,getPoint,gfxInit,hline,inClip,rowAddr,setLastPt>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
+
+PT_SEEDS	equ	2000		; preferred maximum # of seeds
+PT_TABLE	equ	512		; size of the tables (seeds follow them)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -62,9 +65,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
-PT_SEEDS	equ	2000		; preferred maximum # of seeds
-PT_TABLE	equ	512		; size of the tables (seeds follow them)
-
+; Called by:
+;	genPaint, gfxDraw
+;
 DEFPROC	gfxPaint,FAR
 	ARGVAR	ptX,dword
 	ARGVAR	ptY,dword
@@ -277,8 +280,18 @@ ENDPROC	gfxPaint
 ; Builds the tables at DS:0 and DS:256 that map every screen byte to a mask of
 ; its boundary pixels and a mask of its pixels that need paint (see gfxPaint).
 ;
+; Inputs:
+;	BP -> gfxPaint's frame
+;	DS -> temporary block (for the tables and seeds)
+;
+; Outputs:
+;	Tables at DS:0 and DS:256 built
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	gfxPaint
 ;
 DEFPROC	ptTable
 	push	cx
@@ -318,12 +331,18 @@ ENDPROC	ptTable
 ; and it can't have more than two consecutive background bytes (ptBack), or
 ; painting might never end (since such bytes always need paint).
 ;
+; Inputs:
+;	BP -> gfxPaint's frame (ptPaint and ptBack)
+;
 ; Outputs:
 ;	ptTiles = length of the tile
 ;	DX:AX = -1 (the default paint color)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	gfxPaint
 ;
 DEFPROC	ptTile
 	push	bx
@@ -370,7 +389,10 @@ ENDPROC	ptTile
 ;
 ; ptPat (gfxPaint internal function, using its frame)
 ;
+; Returns the tile byte for a row (the tile's byte at row MOD length).
+;
 ; Inputs:
+;	BP -> gfxPaint's frame
 ;	DX = row
 ;
 ; Outputs:
@@ -379,6 +401,9 @@ ENDPROC	ptTile
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	gfxPaint
 ;
 DEFPROC	ptPat
 	mov	al,0
@@ -409,8 +434,19 @@ ENDPROC	ptPat
 ; Adds a seed (in direction ptDir, with ptXL and ptXR as its parent span) for
 ; every fillable span of row DX from CX to SI.
 ;
+; Inputs:
+;	BP -> gfxPaint's frame
+;	DS -> temporary block
+;	CX = leftmost x, SI = rightmost x, DX = row
+;
+; Outputs:
+;	Seeds added (ptTop updated)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	gfxPaint
 ;
 DEFPROC	ptSeeds
 	cmp	cx,si			; is the range empty?
@@ -447,8 +483,19 @@ ENDPROC	ptSeeds
 ; Adds a seed for DX:CX (with direction ptDir and parent span ptXL to ptXR),
 ; if there's room.
 ;
+; Inputs:
+;	BP -> gfxPaint's frame
+;	DS -> temporary block
+;	CX = x, DL = y
+;
+; Outputs:
+;	Seed added (ptTop updated), unless there's no room
+;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	gfxPaint, ptSeeds
 ;
 DEFPROC	ptPush
 	mov	si,[ptTop]
@@ -474,7 +521,10 @@ ENDPROC	ptPush
 ;
 ; pixRef (gfxPaint internal function, using its frame)
 ;
+; Returns the address and mask bit of a pixel.
+;
 ; Inputs:
+;	BP -> gfxPaint's frame
 ;	CX = x, DX = y (both on the screen)
 ;
 ; Outputs:
@@ -483,6 +533,9 @@ ENDPROC	ptPush
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	gfxPaint, ptSeeds
 ;
 DEFPROC	pixRef
 	call	rowAddr
@@ -522,6 +575,9 @@ ENDPROC	pixRef
 ;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	gfxPaint
 ;
 DEFPROC	scanLeft
 sl1:	cmp	cx,[ptMinX]		; at the left edge?
@@ -571,6 +627,9 @@ ENDPROC	scanLeft
 ;
 ; Modifies:
 ;	AX, CX, DI
+;
+; Called by:
+;	gfxPaint, ptSeeds
 ;
 DEFPROC	scanRight
 sr1:	cmp	cx,si			; past the end?

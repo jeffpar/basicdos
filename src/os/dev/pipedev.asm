@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Every open of "PIPE$" makes a new pipe, which COMMAND shares between the
 ; programs in a pipeline.  An open of "PIPE$:name" (the name's first 8
@@ -63,12 +63,22 @@ CTSTAT_NAMED	equ	10h	; set for a named pipe (see ddpipe_open)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddpipe_req
+;
+; Driver request: calls the request's CMDTBL handler, with the context of
+; the pipe's open (if any) in DS.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	ddpipe_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_req,far
@@ -88,15 +98,23 @@ ENDPROC	ddpipe_req
 ;
 ; ddpipe_read
 ;
-; A zero-length read means that the reader is done (eg, the session reading
-; the pipe has ended), so from then on, writes fail instead of waiting for
-; room that will never be made (see push_data).
+; Reads the pipe's data (waiting for enough).  A zero-length read means that
+; the reader is done (eg, the session reading the pipe has ended), so from
+; then on, writes fail instead of waiting for room that will never be made
+; (see push_data).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = device context
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_read
@@ -122,6 +140,9 @@ ENDPROC	ddpipe_read
 ;
 ; ddpipe_open
 ;
+; Opens a pipe: allocates its context (with an empty buffer), which a name
+; after "PIPE$:" makes a named pipe (see pipe_name).
+;
 ; Inputs:
 ;	ES:DI -> DDP
 ;	[DDP].DDP_PTR -> context descriptor (eg, "PIPE$" or "PIPE$:name")
@@ -131,6 +152,10 @@ ENDPROC	ddpipe_read
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL, ddpipe_close (via ddpipe_done), ddpipe_ioctl (via ddpipe_done),
+;	ddpipe_read (via ddpipe_done), ddpipe_write (via ddpipe_done)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_open
@@ -189,6 +214,9 @@ ENDPROC	ddpipe_open
 ; Modifies:
 ;	AX, BX, CX, DX, DS
 ;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_close
 	mov	cx,ds
@@ -209,13 +237,21 @@ ENDPROC	ddpipe_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddpipe_none (handler for unimplemented functions)
+; ddpipe_none
+;
+; Handler for unimplemented functions.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
+;	Carry set, DDP_STATUS = DDERR_UNKCMD error
+;
+; Modifies:
 ;	None
+;
+; Called by:
+;	CMDTBL, ddpipe_init (puts it in CMDTBL at 64K), ddpipe_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_none
@@ -243,6 +279,9 @@ ENDPROC	ddpipe_none
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	ddpipe_read
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_data
@@ -300,6 +339,9 @@ ENDPROC	pull_data
 ;
 ; push_data
 ;
+; Adds a write's bytes to the pipe's buffer, waiting while it's full, and wakes
+; a reader that's waiting for data.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = device context
@@ -309,6 +351,9 @@ ENDPROC	pull_data
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	ddpipe_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_data
@@ -366,6 +411,9 @@ ENDPROC	push_data
 ;
 ; wait_data
 ;
+; Waits (DOSUTIL WAIT) on the context, until another request ends the wait (see
+; endwait_data).
+;
 ; Inputs:
 ;	DS = device context
 ;
@@ -374,6 +422,10 @@ ENDPROC	push_data
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddpipe_write (via wait_id), endwait_data (via wait_call), pull_data,
+;	push_data
 ;
 DEFPROC	wait_data
 	mov	ah,DOS_UTL_WAIT
@@ -391,6 +443,8 @@ ENDPROC	wait_data
 ;
 ; endwait_data
 ;
+; Ends a wait on the context (see wait_data).
+;
 ; Inputs:
 ;	DS = device context
 ;
@@ -399,6 +453,9 @@ ENDPROC	wait_data
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddpipe_read, ddpipe_write, pull_data, push_data
 ;
 DEFPROC	endwait_data
 	mov	ah,DOS_UTL_ENDWAIT
@@ -409,11 +466,22 @@ ENDPROC	endwait_data
 ;
 ; ddpipe_write
 ;
+; Writes data to the pipe (waiting for room), or for a named pipe, to the
+; buffer of every other open of the same name; a zero-length write marks
+; the data truncated (CTSTAT_TRUNC), and wakes a waiting reader.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	DS = device context
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, BP, DS
+;
+; Called by:
+;	CMDTBL, ddpipe_init (via pipe_opt, its end at 64K)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_write
@@ -524,6 +592,9 @@ ENDPROC	ddpipe_write
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_ioctl
 	test	ds:[CT_STATUS],CTSTAT_NAMED
@@ -539,8 +610,23 @@ ddi8:	mov	es:[di].DDP_CONTEXT,ax
 ddi9:	jmp	ddpipe_none
 ENDPROC	ddpipe_ioctl
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Return the number of bytes waiting in AX, with ZF set if empty.
+; pipe_count
+;
+; Returns the number of bytes waiting in a pipe's buffer.
+;
+; Inputs:
+;	DS = device context
+;
+; Outputs:
+;	AX = number of bytes, ZF set if none
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddpipe_ioctl
 ;
 DEFPROC	pipe_count
 	mov	ax,ds:[CT_TAIL]
@@ -566,6 +652,9 @@ ENDPROC	pipe_count
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, DS
+;
+; Called by:
+;	ddpipe_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pipe_name
@@ -612,6 +701,9 @@ ENDPROC	pipe_name
 ; Modifies:
 ;	BX, DX, DS
 ;
+; Called by:
+;	ddpipe_close
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pipe_unlink
 	mov	dx,ds:[CT_NEXT]		; DX = next context
@@ -630,13 +722,22 @@ ENDPROC	pipe_unlink
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddpipe_init
+;
+; Driver initialization: with 64K of memory or less, the driver ends at
+; pipe_opt, without named pipes or IOCTLs.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	AX, CX, DS
+;
+; Called by:
+;	PIPE (DDH_REQUEST, for DDC_INIT)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 

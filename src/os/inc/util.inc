@@ -5,13 +5,23 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Included in the code segment by COMMAND (dir.asm) and by the FIND and WC
 ; utilities (utilproc.inc).  The includer must define DOSFFB (before including
 ; dosapi.inc), and UTIL_PCH as the operand that holds the path char (eg,
 ; byte ptr ss:[bx].PATH_CHAR).  DS and ES must equal SS.
 ;
+
+;
+; walkFiles' stack frame: a DTA, the name buffer, and the function's data
+; and address.
+;
+WF_NAME	equ	(size FFB + 1) AND 0FFFEh
+WF_END	equ	WF_NAME + 80		; end of the drive and path in WF_NAME
+WF_DATA	equ	WF_END + 2		; data for the function
+WF_FUNC	equ	WF_DATA + 2		; function
+WF_SIZE	equ	WF_FUNC + 2
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -39,12 +49,10 @@
 ; Modifies:
 ;	AX, CX, DX, DI, ES (and whatever the function modifies)
 ;
-WF_NAME	equ	(size FFB + 1) AND 0FFFEh
-WF_END	equ	WF_NAME + 80		; end of the drive and path in WF_NAME
-WF_DATA	equ	WF_END + 2		; data for the function
-WF_FUNC	equ	WF_DATA + 2		; function
-WF_SIZE	equ	WF_FUNC + 2
-
+; Called by:
+;	cmdDel (in dir.asm), cmdType (in dircopy.asm), eachFile (in
+;	utilproc.inc)
+;
 DEFPROC	walkFiles
 	push	bp
 	push	si
@@ -110,6 +118,10 @@ ENDPROC	walkFiles
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	cmdDel (in dir.asm), cmdRen, cmdType (in dircopy.asm), copyWild,
+;	eachFile (in utilproc.inc)
 ;
 DEFPROC	scanSpec
 	push	si

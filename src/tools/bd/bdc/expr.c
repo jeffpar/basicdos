@@ -5,7 +5,7 @@
  * @copyright (c) 2026 Jeff Parsons
  * @license MIT <https://basicdos.com/LICENSE.txt>
  *
- * This file is part of PCjs, a computer emulation software project at pcjs.org
+ * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * Expressions.  Each expression becomes a tree of nodes, with its types and
  * conversions worked out, pointer arithmetic scaled, and constants folded,

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the second of two CPU$ drivers (see cpu.inc), and it stays only if
 ; the first (386dev.asm) didn't, ie, on an 8086 or 8088 (or an 80286 that
@@ -49,7 +49,9 @@ mv_pkt	MOVEPKT	<0,0,0>			; CPU_MOVE's packet, as it goes
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcpu_req
+;
+; Driver request: only OPEN and CLOSE succeed.
 ;
 ; The only requests we support are OPEN and CLOSE (which always succeed).
 ;
@@ -61,6 +63,9 @@ mv_pkt	MOVEPKT	<0,0,0>			; CPU_MOVE's packet, as it goes
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcpu_init
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcpu_req,far
@@ -90,6 +95,9 @@ ENDPROC	ddcpu_req
 ;
 ; Modifies:
 ;	AX, CX, DX (unless returning values); all other flags are restored
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	cpu_entry,far
 	push	ds
@@ -130,22 +138,26 @@ ENDPROC	cpu_entry
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; rm_getvec and rm_setvec (DDINT_GETVEC and DDINT_SETVEC)
+; rm_setvec (DDINT_SETVEC)
 ;
-; They're the only way that drivers and the kernel read and write interrupt
-; vectors, since the vector table's segment (00h) isn't a valid selector in
-; protected mode.  A vector is passed in DX:CX, not a segment register, since
-; its segment isn't necessarily a valid selector either.
+; Sets an interrupt vector.  It and rm_getvec are the only way that drivers
+; and the kernel read and write interrupt vectors, since the vector table's
+; segment (00h) isn't a valid selector in protected mode.  A vector is passed
+; in DX:CX, not a segment register, since its segment isn't necessarily a
+; valid selector either.
 ;
 ; Inputs:
 ;	AL = vector #
-;	DX:CX = new vector (rm_setvec)
+;	DX:CX = new vector
 ;
 ; Outputs:
-;	DX:CX = vector (the previous vector, for rm_setvec)
+;	DX:CX = the previous vector
 ;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	rm_setvec,far
 	push	ds
@@ -159,6 +171,24 @@ DEFPROC	rm_setvec,far
 	jmp	short rg9
 ENDPROC	rm_setvec
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; rm_getvec (DDINT_GETVEC)
+;
+; Gets an interrupt vector (see rm_setvec).
+;
+; Inputs:
+;	AL = vector #
+;
+; Outputs:
+;	DX:CX = vector
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	ddcpu_init, rm_setvec (via rg9)
+;
 DEFPROC	rm_getvec,far
 	push	ds
 	push	bx
@@ -170,6 +200,24 @@ rg9:	pop	bx
 	ret
 ENDPROC	rm_getvec
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ivt_ptr
+;
+; Returns a far pointer to an interrupt vector.
+;
+; Inputs:
+;	AL = vector #
+;
+; Outputs:
+;	DS:BX -> vector
+;
+; Modifies:
+;	BX, DS
+;
+; Called by:
+;	rm_getvec, rm_setvec
+;
 DEFPROC	ivt_ptr
 	sub	bx,bx
 	mov	ds,bx
@@ -185,9 +233,20 @@ ENDPROC	ivt_ptr
 ;
 ; ddcpu_getinfo (CPU_GETINFO)
 ;
+; Returns the CPU type and flags, and the length of the largest free block.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AL = CPU type, AH = CPUF_* flags (only CPUF_HWTYPE), DX:CX = length
 ;	of largest free block
+;
+; Modifies:
+;	AX, CX, DX, DS, ES
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_getinfo
 	call	mcb_largest		; DX:CX = length of largest free block
@@ -219,6 +278,12 @@ ENDPROC	ddcpu_getinfo
 ;	address
 ;	Carry set if error: AX = error code (if ERR_NOMEMORY, DX:CX = length
 ;	of the largest free block)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_alloc
 	push	ax			; save MEMF_* flags
@@ -298,6 +363,12 @@ ENDPROC	ddcpu_alloc
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_BADADDR)
 ;
+; Modifies:
+;	AX, BX, CX, DX, BP, ES
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_free
 	call	mcb_find		; ES = MCB, DX = free MCB before it
 	jc	df9
@@ -324,6 +395,12 @@ ENDPROC	ddcpu_free
 ;
 ; Outputs:
 ;	Carry clear
+;
+; Modifies:
+;	AX, DX, ES
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_freeall
 	mov	ax,[mcb_first]
@@ -368,6 +445,12 @@ ENDPROC	ddcpu_freeall
 ;	Carry clear if successful; carry set if error: AX = error code (if
 ;	ERR_NOMEMORY, the block wasn't changed, and DX:CX = the longest it
 ;	could be)
+;
+; Modifies:
+;	AX, BX, CX, DX, BP, ES
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_realloc
 	call	mcb_find		; ES = MCB
@@ -437,6 +520,12 @@ ENDPROC	ddcpu_realloc
 ;	Carry clear if successful: AX = segment, CX = 1
 ;	Carry set if error: AX = ERR_INVALID
 ;
+; Modifies:
+;	AX, BX, CX, DX, BP
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_map
 	mov	bx,si
 	or	bx,di			; is the length zero?
@@ -455,6 +544,18 @@ ENDPROC	ddcpu_map
 ;
 ; There's nothing to do (and there are no LDTs, for CPU_SETLDT).
 ;
+; Inputs:
+;	As for the function (ignored)
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_unmap
 	clc
 	ret
@@ -472,6 +573,12 @@ ENDPROC	ddcpu_unmap
 ; Outputs:
 ;	Carry clear: AX = segment, DX:CX = its address
 ;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_alias
 	mov	ax,bx
 	mov	cx,bx
@@ -482,6 +589,8 @@ ENDPROC	ddcpu_alias
 ;
 ; ddcpu_seginfo (CPU_SEGINFO)
 ;
+; Returns a segment's address and limit.
+;
 ; Inputs:
 ;	AL = ADDR_* flags, BX = segment
 ;
@@ -489,6 +598,12 @@ ENDPROC	ddcpu_alias
 ;	Carry clear if successful: DX:CX = its address, AX = FFFFh (its limit,
 ;	or with ADDR_RIGHTS, zero, since there's no descriptor)
 ;	Carry set if BX is a selector: AX = ERR_INVALID
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_seginfo
 	test	al,ADDR_SEL		; a selector?
@@ -512,6 +627,9 @@ ENDPROC	ddcpu_seginfo
 ;
 ; ddcpu_rwmem (CPU_RWMEM)
 ;
+; Reads (or with ADDR_WRITE, writes) memory at a segment:offset or physical
+; address below 1Mb.
+;
 ; Inputs:
 ;	AL = ADDR_* flags, BX:SI = address (segment:offset), CX = length
 ;	ES:DI -> buffer
@@ -520,6 +638,12 @@ ENDPROC	ddcpu_seginfo
 ;	Carry clear if successful
 ;	Carry set if BX is a selector, or the bytes would wrap past the end of
 ;	the segment: AX = ERR_INVALID
+;
+; Modifies:
+;	BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	CPU_FUNCS, ddcpu_seginfo (via rw8)
 ;
 DEFPROC	ddcpu_rwmem
 	test	al,ADDR_SEL		; a selector?
@@ -564,6 +688,12 @@ ENDPROC	ddcpu_rwmem
 ; Outputs:
 ;	Carry clear: DX:CX = previous handler
 ;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_setfault
 	xchg	cx,[fault_ptr]._OFF
 	xchg	dx,[fault_ptr]._SEG
@@ -584,6 +714,14 @@ ENDPROC	ddcpu_setfault
 ; Outputs:
 ;	Carry clear if successful (PMB copied to ES:DI)
 ;	Carry set if no such MCB (AX = ERR_INVALID, or ERR_BADADDR)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	cpu_entry (via cpu_inval), CPU_FUNCS (also via cpu_inval),
+;	ddcpu_alloc (via cpu_inval), ddcpu_map (via cpu_inval),
+;	ddcpu_realloc (via cpu_inval), ddcpu_rwmem (via cpu_inval)
 ;
 DEFPROC	ddcpu_query
 	mov	ax,[mcb_first]
@@ -661,6 +799,12 @@ ENDPROC	ddcpu_query
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_BADADDR)
 ;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP, DS, ES
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_setblk
 	push	es
 	push	ax
@@ -693,6 +837,12 @@ ENDPROC	ddcpu_setblk
 ;
 ; Outputs:
 ;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_move
 	push	ds
@@ -770,6 +920,9 @@ ENDPROC	ddcpu_move
 ; Modifies:
 ;	AX, BX, DX, SI
 ;
+; Called by:
+;	ddcpu_move
+;
 DEFPROC	mv_ptr
 	mov	ax,[si].LW
 	mov	dx,[si].HW		; DX:AX = address
@@ -799,6 +952,9 @@ ENDPROC	mv_ptr
 ;
 ; Finds the allocated block at DX:CX (or with DX = -1, at segment CX).
 ;
+; Inputs:
+;	DX:CX = address of block (or DX = -1, CX = segment)
+;
 ; Outputs:
 ;	Carry clear if successful: ES:0 -> its MCB, DX = the MCB before it
 ;	if that block is free (otherwise zero)
@@ -806,6 +962,9 @@ ENDPROC	mv_ptr
 ;
 ; Modifies:
 ;	AX, CX, DX, BP, ES
+;
+; Called by:
+;	ddcpu_free, ddcpu_query, ddcpu_realloc, ddcpu_setblk
 ;
 DEFPROC	mcb_find
 	cmp	dx,-1			; is CX a segment?
@@ -845,8 +1004,14 @@ ENDPROC	mcb_find
 ; Inputs:
 ;	ES:0 -> free MCB, BP = new MCB, BX = owner, CX = paragraphs
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcpu_alloc
 ;
 DEFPROC	mcb_carve
 	mov	dl,es:[MCB_SIG]		; DL = signature of the last block
@@ -889,8 +1054,16 @@ ENDPROC	mcb_carve
 ; Inputs:
 ;	ES:0 -> MCB, AL = signature, BX = owner, CX = paragraphs
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	ddcpu_free (via mcb_own), ddcpu_freeall (via mcb_own), ddcpu_init,
+;	ddcpu_realloc, ddcpu_setblk (via mcb_own),
+;	mcb_carve (also falls into it)
 ;
 DEFPROC	mcb_set
 	mov	es:[MCB_SIG],al
@@ -917,8 +1090,14 @@ ENDPROC	mcb_set
 ; Inputs:
 ;	ES:0 -> free MCB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcpu_free, ddcpu_freeall
 ;
 DEFPROC	mcb_merge
 	cmp	es:[MCB_SIG],MCBSIG_LAST
@@ -945,11 +1124,19 @@ ENDPROC	mcb_merge
 ;
 ; mcb_largest
 ;
+; Returns the length of the largest free block.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	DX:CX = length of the largest free block (zero if none), carry clear
 ;
 ; Modifies:
 ;	AX, CX, DX, ES
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_getinfo
 ;
 DEFPROC	mcb_largest
 	sub	cx,cx			; CX = most free paragraphs so far
@@ -970,11 +1157,20 @@ ENDPROC	mcb_largest
 ;
 ; para_len
 ;
+; Converts paragraphs (or a segment) to bytes (or its address).
+;
 ; Inputs:
 ;	CX = paragraphs (or a segment)
 ;
 ; Outputs:
 ;	DX:CX = bytes (or the segment's address), carry clear
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	ddcpu_alias, ddcpu_alloc, ddcpu_query, ddcpu_realloc, ddcpu_seginfo,
+;	mcb_find, mcb_largest (falls into it)
 ;
 DEFPROC	para_len
 	push	ax
@@ -991,6 +1187,8 @@ ENDPROC	para_len
 ;
 ; addr_mcb
 ;
+; Returns where the MCB for an address would be.
+;
 ; Inputs:
 ;	DX:CX = address
 ;
@@ -1000,6 +1198,9 @@ ENDPROC	para_len
 ;
 ; Modifies:
 ;	DX, BP
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_map, mcb_find
 ;
 DEFPROC	addr_mcb
 	test	cl,0Fh			; a multiple of 16?
@@ -1024,6 +1225,8 @@ ENDPROC	addr_mcb
 ;
 ; len_paras
 ;
+; Converts a length to paragraphs.
+;
 ; Inputs:
 ;	SI:DI = length
 ;
@@ -1033,6 +1236,9 @@ ENDPROC	addr_mcb
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_realloc
 ;
 DEFPROC	len_paras
 	mov	ax,di
@@ -1062,7 +1268,9 @@ ENDPROC	len_paras
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddcpu_init
+;
+; Driver initialization.
 ;
 ; If the 80386 driver stayed, we don't; otherwise, we put the first MCB in the
 ; paragraph at cpu_mcb, with all the conventional memory after it free (our
@@ -1078,6 +1286,9 @@ ENDPROC	len_paras
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, DS, ES
+;
+; Called by:
+;	CPU86
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcpu_init,far
@@ -1132,8 +1343,17 @@ ENDPROC	ddcpu_init
 ; Stores a far jump to CS:AX at ES:DI (a DDINT slot), and advances DI to the
 ; next slot.
 ;
+; Inputs:
+;	AX = offset (in CS), ES:DI -> DDINT slot
+;
+; Outputs:
+;	DI -> next slot
+;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	ddcpu_init
 ;
 DEFPROC	set_ddint
 	push	ax

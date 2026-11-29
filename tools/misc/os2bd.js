@@ -5,7 +5,7 @@
  * @copyright (c) 2026 Jeff Parsons
  * @license MIT <https://basicdos.com/LICENSE.txt>
  *
- * This file is part of PCjs, a computer emulation software project at pcjs.org
+ * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * Usage: node tools/misc/os2bd.js in.exe out.exe
  *

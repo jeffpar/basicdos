@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -23,6 +23,12 @@ CODE    SEGMENT
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
 	org	100h
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; HARDERR's entry point.
 ;
 ; The BPB tests use drive B:, which must be empty, so that every request fails
 ; with "not ready" (BIOS error 80h); each failure takes a few seconds, since
@@ -55,10 +61,10 @@ CODE    SEGMENT
 ; returning FAIL from INT 24h.  Each FAT test first extends the file by one
 ; cluster (up to RW_SIZE), which is all it takes to change the FAT, so on a
 ; diskette with 1K clusters, the file needs 6K of disk space, not 12K.  A
-; second disk reset must try the write again.  After a successful reset, BIOS reads verify
-; the saved metadata on disk (in real mode only, since in protected mode, the
-; diskette BIOS can't reach our memory), and reopening the file verifies its
-; size, cluster chain, and contents.
+; second disk reset must try the write again.  After a successful reset,
+; BIOS reads verify the saved metadata on disk (in real mode only, since in
+; protected mode, the diskette BIOS can't reach our memory), and reopening
+; the file verifies its size, cluster chain, and contents.
 ;
 ; Finally, fail FAT reads while locating a cluster after a seek.  The read
 ; must return the error without changing the destination or advancing the
@@ -83,6 +89,18 @@ CODE    SEGMENT
 ; and the disk buffers are shared, so if any other session has a program (eg,
 ; one running STRESS), we print "HARDERR skipped" and exit with code 0 rather
 ; than disturb its disk.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program)
 ;
 DEFPROC	main
 	cld
@@ -169,6 +187,7 @@ m8:	mov	dx,offset failed
 	jmp	m8a
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; trigger
 ;
@@ -181,6 +200,12 @@ ENDPROC	main
 ; Outputs:
 ;	Carry set if the open failed, AX = error code
 ;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	main
+;
 DEFPROC	trigger
 	mov	[responses],si
 	mov	[count],0
@@ -190,6 +215,7 @@ DEFPROC	trigger
 	ret
 ENDPROC	trigger
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; hook_tests
 ;
@@ -197,8 +223,17 @@ ENDPROC	trigger
 ; which include the metadata and seek tests), unless we're running at ring 3,
 ; where we print "HARDERR hook tests skipped" instead.
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry set if any test failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	hook_tests
 	mov	ax,cs
@@ -216,15 +251,27 @@ ht8:	mov	dx,offset hookskip
 	ret
 ENDPROC	hook_tests
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; data_retries
 ;
 ; Create a patterned file before installing the BIOS fault hook, then run
 ; each request with two injected errors.  The buffers live in our heap.
 ; Always restore the BIOS vector and remove the temporary file on return.
+; It also runs the metadata, seek, and delete tests (metadata_retries,
+; seek_failures, and delete_failure) while the hook is installed.
+;
+; Inputs:
+;	None
 ;
 ; Outputs:
 ;	Carry set if any test failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	hook_tests
 ;
 DEFPROC	data_retries
 	mov	ah,DOS_DSK_GETDRV
@@ -387,6 +434,7 @@ dr8b:
 	ret
 ENDPROC	data_retries
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; volume_writes
 ;
@@ -394,10 +442,21 @@ ENDPROC	data_retries
 ; handle.  Check the returned byte count and the number of BIOS sectors
 ; written, including partial sectors and a nonzero aligned offset.
 ; Install the write-suppressing hook only after opening the volume, so
-; that pending metadata is flushed normally first.
+; that pending metadata is flushed normally first.  Prints "HARDERR large
+; writes passed" if every count is right.
+;
+; Inputs:
+;	None (rwname's drive letter is the current drive's; see data_retries)
 ;
 ; Outputs:
-;	Carry set if any boundary count failed
+;	Carry set if any boundary count failed (or the buffer couldn't be
+;	allocated, or the volume opened)
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, BP
+;
+; Called by:
+;	hook_tests
 ;
 DEFPROC	volume_writes
 	mov	bx,1000h
@@ -479,6 +538,7 @@ vw8:	pushf
 vw9:	ret
 ENDPROC	volume_writes
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; metadata_retries
 ;
@@ -488,8 +548,17 @@ ENDPROC	volume_writes
 ; Each extension is one cluster (EXTSIZE), which allocates a cluster, but
 ; no more than RW_SIZE (a 4K hard disk cluster), the size of the data.
 ;
+; Inputs:
+;	rwhandle = handle of the test file
+;
 ; Outputs:
 ;	Carry set if a failed metadata write could not be recovered
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	data_retries
 ;
 DEFPROC	metadata_retries
 	mov	ah,DOS_DSK_GETINFO
@@ -525,12 +594,26 @@ mr8:
 	ret
 ENDPROC	metadata_retries
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; metadata_case
 ;
 ; Fail the initial flush and a subsequent disk reset, then let the next
 ; reset succeed.  Retain a snapshot of the failed sector for a BIOS read
 ; that bypasses the DOS cache after recovery.
+;
+; Inputs:
+;	BP = 0 (first FAT), 1 (second FAT), or 2 (directory)
+;	rwhandle = handle of the test file
+;
+; Outputs:
+;	Carry set if a check failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	metadata_retries
 ;
 DEFPROC	metadata_case
 	cmp	bp,2			; the directory is updated on close
@@ -589,11 +672,25 @@ mc9:
 	ret
 ENDPROC	metadata_case
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; arm_metadata / check_metadata
+; arm_metadata
 ;
-; Arm one BIOS write failure and an INT 24h FAIL response, and verify that
-; the failure was reported for the expected disk area.
+; Arm one BIOS write failure and an INT 24h FAIL response, and set metaarea
+; to the disk area (FAT or directory) that the failure must be reported for
+; (see check_metadata).
+;
+; Inputs:
+;	BP = 0 (first FAT), 1 (second FAT), or 2 (directory)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	metadata_case
 ;
 DEFPROC	arm_metadata
 	mov	[rwcmd],3
@@ -613,6 +710,25 @@ am2:
 	ret
 ENDPROC	arm_metadata
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; check_metadata
+;
+; Verify that the armed failure reached the BIOS and was reported (once)
+; for the expected disk area (metaarea).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if not
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	delete_failure, metadata_case, seek_failures
+;
 DEFPROC	check_metadata
 	cmp	[count],1		; each flush must report the injected failure
 	jne	cm8
@@ -629,6 +745,7 @@ cm8:
 	ret
 ENDPROC	check_metadata
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; metadata_sector
 ;
@@ -637,6 +754,18 @@ ENDPROC	check_metadata
 ; heap buffer, so that this read cannot cross a DMA boundary.  In protected
 ; mode, ES must be a selector and our memory is beyond the diskette BIOS's
 ; reach (see pm_rw in fdcdev.asm), so we skip the read.
+;
+; Inputs:
+;	None (faultcx and faultdx hold the failed request's CX and DX)
+;
+; Outputs:
+;	Carry set if the read failed or the sector doesn't match
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	metadata_case
 ;
 DEFPROC	metadata_sector
 	mov	ah,CPU_GETINFO
@@ -673,12 +802,26 @@ ms9:
 	ret
 ENDPROC	metadata_sector
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; metadata_readback
 ;
 ; Reopen the file after the directory flush and cache invalidation, and
 ; verify the original data and both appended copies of its first EXTSIZE
 ; bytes.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if a check failed
+;	rwhandle = handle of the reopened file
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	metadata_retries
 ;
 DEFPROC	metadata_readback
 	mov	dx,offset rwname
@@ -728,6 +871,7 @@ mb9:
 	ret
 ENDPROC	metadata_readback
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; seek_failures
 ;
@@ -736,8 +880,17 @@ ENDPROC	metadata_readback
 ; handle and empty disk buffers, locating that cluster requires a FAT read.
 ; Fail two successive reads with INT 24h FAIL, then allow recovery.
 ;
+; Inputs:
+;	rwhandle = handle of the test file
+;
 ; Outputs:
 ;	Carry set if an error, buffer, position, or recovery check failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	data_retries
 ;
 DEFPROC	seek_failures
 	call	seek_setup
@@ -803,12 +956,25 @@ sf2:
 	ret
 ENDPROC	seek_failures
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; seek_setup / seek_read
+; seek_setup
 ;
 ; Reopen the file to reset its cluster hint, seek beyond its first cluster,
-; and invalidate cached FAT sectors before fault injection.  seek_read then
-; issues the same read for each failing attempt and the recovery attempt.
+; and invalidate cached FAT sectors before fault injection.
+;
+; Inputs:
+;	rwhandle = handle of the test file
+;
+; Outputs:
+;	Carry set if the close, open, or seek failed
+;	rwhandle = handle of the reopened file (-1 if the close or open failed)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	seek_failures
 ;
 DEFPROC	seek_setup
 	mov	bx,[rwhandle]
@@ -834,6 +1000,26 @@ ss9:
 	ret
 ENDPROC	seek_setup
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; seek_read
+;
+; Issue the same read (128 bytes into the second heap buffer) for each
+; failing attempt and the recovery attempt.
+;
+; Inputs:
+;	rwhandle = handle of the test file
+;
+; Outputs:
+;	Carry set if the read failed, AX = error code (or bytes read)
+;	DX -> second heap buffer
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	seek_failures
+;
 DEFPROC	seek_read
 	mov	bx,[rwhandle]
 	mov	dx,ds:[PSP_HEAP]
@@ -844,6 +1030,7 @@ DEFPROC	seek_read
 	ret
 ENDPROC	seek_read
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; delete_failure
 ;
@@ -853,8 +1040,18 @@ ENDPROC	seek_read
 ; Restore that first character in the pinned directory buffer so cleanup
 ; can reclaim the fixture, even when the wrapper returns the wrong error.
 ;
+; Inputs:
+;	rwhandle = handle of the test file
+;
 ; Outputs:
 ;	Carry set if the delete did not return the original FAT read error
+;	rwhandle = -1 (the file is closed)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	data_retries
 ;
 DEFPROC	delete_failure
 	mov	bx,[rwhandle]
@@ -943,6 +1140,7 @@ df9:	push	ds
 	ret
 ENDPROC	delete_failure
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; disk_handler (INT 13h)
 ;
@@ -951,6 +1149,20 @@ ENDPROC	delete_failure
 ; Skip successful operations when testing a failure after partial progress.
 ; For large volume writes, count sectors and suppress the actual writes.
 ; All other operations go to the original BIOS handler.
+;
+; Inputs:
+;	AH = BIOS function, DL = drive (and the function's other inputs)
+;
+; Outputs:
+;	Carry set and AX = 8000h for an injected failure, carry clear and
+;	AH = 0 for a suppressed write; otherwise, the BIOS's outputs
+;
+; Modifies:
+;	AX (and whatever the BIOS function modifies)
+;
+; Called by:
+;	INT 13h (which data_retries and volume_writes install),
+;	data_retries (installs it), volume_writes (installs it)
 ;
 DEFPROC	disk_handler,far
 	cmp	dl,cs:[rwdrive]		; only the test file's BIOS drive
@@ -999,11 +1211,25 @@ dh9:
 	jmp	cs:[old_disk]
 ENDPROC	disk_handler
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; handler (INT 24h)
 ;
 ; Records the registers DOS passed, counts the call, and returns the next
 ; response from the list.
+;
+; Inputs:
+;	AH = error flags (CRERR_*), AL = drive, DI = error code,
+;	BP:SI -> device header
+;
+; Outputs:
+;	AL = response (CRERR_RETRY, CRERR_FAIL, etc)
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	INT 24h (which main installs), main (installs it)
 ;
 DEFPROC	handler,far
 	push	ds
@@ -1023,6 +1249,25 @@ DEFPROC	handler,far
 	iret
 ENDPROC	handler
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints the $-terminated string at DS:DX.
+;
+; Inputs:
+;	DX -> string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	delete_failure, hook_tests, main, metadata_retries, seek_failures,
+;	volume_writes
+;
 DEFPROC	print
 	mov	ah,DOS_TTY_PRINT
 	int	21h

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The runtime function for CIRCLE (see genCircle in gengfx.asm), which uses
 ; the drawing functions in gfx.asm.
@@ -53,6 +53,9 @@ CI_ELINE	equ	02h		; draw a line to the end
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	ciCount (via ciErr), genCircle
 ;
 DEFPROC	gfxCircle,FAR
 	ARGVAR	ciX,dword
@@ -236,6 +239,9 @@ ENDPROC	gfxCircle
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	gfxCircle
+;
 DEFPROC	ciCount
 	mov	ax,ds
 	cmp	ax,1			; is there an angle?
@@ -281,8 +287,14 @@ ENDPROC	ciCount
 ;	AX = X', DX = Y'
 ;	BL = color, BH = mode, ES -> video memory
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	gfxCircle
 ;
 DEFPROC	ciPlot8
 	mov	[ciYP],dx
@@ -358,8 +370,14 @@ ENDPROC	ciPlot8
 ;	CX = count
 ;	BL = color, BH = mode, ES -> video memory
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DX, SI, DI
+;
+; Called by:
+;	ciPlot8 (also falls into it)
 ;
 DEFPROC	ciPoint
 	push	cx
@@ -407,6 +425,9 @@ ENDPROC	ciPoint
 ; Modifies:
 ;	DX
 ;
+; Called by:
+;	ciPlot8
+;
 DEFPROC	ciScale
 	push	ax
 	mov	dx,[ciAsp]
@@ -440,6 +461,9 @@ ENDPROC	ciScale
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	ciCount, gfxCircle
 ;
 DEFPROC	dblFix
 	push	di

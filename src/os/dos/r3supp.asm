@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; In protected mode, unless a "RING=0" line in CONFIG.SYS keeps them at ring 0
 ; (see set_fault), every session's first program (eg, COMMAND.COM) and the
@@ -108,6 +108,15 @@ DOS	segment word public 'CODE'
 ; Inputs:
 ;	DS:BX -> SCB
 ;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	psp_term, scb_load, scb_switch
+;
 DEFPROC	r3_setldt,DOS
 	push	ax
 	push	cx
@@ -138,6 +147,9 @@ ENDPROC	r3_setldt
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	scb_load
 ;
 DEFPROC	r3_stage,DOS
 	push	[bp].REG_ES
@@ -209,6 +221,11 @@ ENDPROC	r3_stage
 ; Modifies:
 ;	AX, CX
 ;
+; Called by:
+;	r3_call5, r3_cbret (via r3_chkrd), r3_ctrlc, r3_error, r3_exec,
+;	r3_ioctl (also via r3_chkrd), r3_popret, r3_read (also via r3_chkrd),
+;	r3_reflect, r3_signal, utl_mapseg
+;
 DEFPROC	r3_chkstk,DOS
 	ASSUME	DS:NOTHING
 	verw	dx			; is it still a writable segment?
@@ -241,6 +258,10 @@ ENDPROC	r3_chkstk
 ; Modifies:
 ;	DX
 ;
+; Called by:
+;	r3_call5, r3_chkterm, r3_ctrlc, r3_error, r3_exec, r3_free, r3_popret,
+;	r3_reflect, r3_signal
+;
 DEFPROC	r3_chkcode,DOS
 	ASSUME	DS:NOTHING
 	mov	dl,al
@@ -266,28 +287,31 @@ ENDPROC	r3_chkcode
 ; Ends the current program as if it had caused a general protection fault,
 ; when DOS finds that continuing would cause one in the kernel.
 ;
-; Inputs:
-;	AX = error code
-;	CX:DX = address of the program's instruction
-;
-; r3_end
-;
-; Ends the current program for a fault, in its own code, or in the kernel while
-; working for it (see dos_fault).  What the kernel was doing is abandoned, so
-; we reset what it could have left changed, go back to the top of the program's
-; ring 0 stack, which is the only part of it that's still needed (and the fault
-; could have happened on another stack, eg, the hard error stack, or an alias
-; of the caller's; see r3_sprintf), and report it.  Then dos_abort ends the
-; program (see r3_uterm).  SCSTAT_FAULT makes any fault before the program is
-; gone fatal, rather than a loop.
+; Its r3_end entry ends the current program for a fault, in its own code, or
+; in the kernel while working for it (see dos_fault).  What the kernel was
+; doing is abandoned, so we reset what it could have left changed, go back to
+; the top of the program's ring 0 stack, which is the only part of it that's
+; still needed (and the fault could have happened on another stack, eg, the
+; hard error stack, or an alias of the caller's; see r3_sprintf), and report
+; it.  Then dos_abort ends the program (see r3_uterm).  SCSTAT_FAULT makes
+; any fault before the program is gone fatal, rather than a loop.
 ;
 ; If the fault happened in a ring 3 ERROR handler, DOS is in the middle of a
 ; call that's waiting for its response, so that all stays as it is, and
 ; r3_uterm ends the handler instead.
 ;
 ; Inputs:
-;	AX = vector, SI = error code
-;	CX:DX = address of the instruction
+;	AX = error code (r3_gp), or AX = vector, SI = error code (r3_end)
+;	CX:DX = address of the program's instruction
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dos_fault (via r3_end), r3_call5, r3_cbret, r3_free, r3_reflect
 ;
 DEFPROC	r3_gp,DOS
 	ASSUME	DS:NOTHING
@@ -344,6 +368,15 @@ ENDPROC	r3_gp
 ; Inputs:
 ;	SS:BP -> the caller's BP, IP, CS, SP, and SS (see dos_call5)
 ;	CL = DOS function
+;
+; Outputs:
+;	As for dos_func
+;
+; Modifies:
+;	AH, and as for dos_func
+;
+; Called by:
+;	dos_call5
 ;
 DEFPROC	r3_call5,DOSFAR
 	push	ds
@@ -412,6 +445,12 @@ ENDPROC	r3_call5
 ;
 ; Outputs:
 ;	AL = response (CRERR_*)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dev_error
 ;
 	ASSUME	CS:DOS, DS:DOS, ES:NOTHING, SS:NOTHING
 DEFPROC	r3_error,DOS
@@ -493,8 +532,14 @@ ENDPROC	r3_error
 ;	SS:BP -> REG_FRAME (REG_WS.JMP_CS:JMP_IP = the CTRLC handler)
 ;	DS:BX -> SCB
 ;
+; Outputs:
+;	None (REG_WS.JMP_CS:JMP_IP is updated)
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	msc_sigctrlc
 ;
 DEFPROC	r3_ctrlc,DOS
 	and	[bx].SCB_STATUS,NOT SCSTAT_FAULT
@@ -533,6 +578,26 @@ rt8:	mov	[bp].REG_WS.JMP_IP,offset dos_ctrlc
 	ret
 ENDPROC	r3_ctrlc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; r3_iret
+;
+; Where msc_sigctrlc's RETF goes for a ring 3 CTRLC handler (see r3_ctrlc):
+; it skips the rest of REG_WS, and IRETs to the handler.
+;
+; Inputs:
+;	SS:SP -> REG_WS's RET_IP, RET_CS, and RET_FL, then the REG_FRAME's
+;	IP, CS, and FLAGS (the handler's address)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	r3_ctrlc (sets REG_WS.JMP_IP to it)
+;
 DEFPROC	r3_iret,DOSFAR
 	add	sp,size WS_TEMP - 4	; skip REG_WS's RET_IP, RET_CS, RET_FL
 	iret
@@ -567,6 +632,19 @@ ENDPROC	r3_iret
 ;
 ; msc_sigctrlc comes to r3_cbabort when a CTRLC ends the ERROR handler, with
 ; AL = CRERR_ABORT.
+;
+; Inputs:
+;	SS:SP -> the IP, CS, FLAGS, SP, and SS of the INT 22h
+;
+; Outputs:
+;	None (see above)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dos_exit, msc_sigctrlc (via r3_cbabort), r3_error (via r3_cbabort),
+;	r3_term (via r3_cbabort)
 ;
 DEFPROC	r3_cbret,DOS
 	ASSUME	DS:NOTHING
@@ -708,6 +786,15 @@ ENDPROC	r3_cbret
 ;	SS:BP -> BP, BX, DS, 5 words of room, the program's AX, and the
 ;	exception's IP, CS, FLAGS, SP, and SS (see dos_dverr)
 ;
+; Outputs:
+;	None (the handler is entered, or the error is reported)
+;
+; Modifies:
+;	AX (the signal, for the handler)
+;
+; Called by:
+;	dos_oferr (for dos_dverr, too)
+;
 DEFPROC	r3_signal,DOS
 	ASSUME	DS:DOS
 	push	ax			; [BP-2] = the signal
@@ -788,6 +875,9 @@ ENDPROC	r3_signal
 ; Modifies:
 ;	AX, CX, DX, DI
 ;
+; Called by:
+;	r3_cbret
+;
 DEFPROC	r3_popret,DOS
 	mov	dx,[bp+28]
 	mov	di,[bp+26]		; DX:DI -> the caller's stack
@@ -815,6 +905,11 @@ DEFPROC	r3_popret,DOS
 rp9:	ret
 ENDPROC	r3_popret
 
+;
+; The most words of parameters that r3_sprintf copies (see below).
+;
+R3_PARAMS	equ	32
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; r3_sprintf
@@ -832,11 +927,19 @@ ENDPROC	r3_popret
 ; R3_PARAMS words of parameters (as many as the caller's stack segment's limit
 ; allows) below our stack instead.
 ;
-; Inputs and outputs:
-;	The same as sprintf's
+; Inputs:
+;	As for sprintf
 ;
-R3_PARAMS	equ	32
-
+; Outputs:
+;	As for sprintf
+;
+; Modifies:
+;	CX, DX, SI, and as for sprintf
+;
+; Called by:
+;	set_fault (sets sprintf_hook),
+;	through sprintf_hook (eg, from utl_printf)
+;
 DEFPROC	r3_sprintf,DOS
 	ASSUME	DS:NOTHING
 	test	byte ptr [bp].REG_CS,3	; a ring 3 caller?
@@ -956,6 +1059,15 @@ ENDPROC	r3_sprintf
 ;	SS:SP -> RVEC+3, then the interrupt's IP, CS, and FLAGS (and SP and SS,
 ;	from ring 3)
 ;
+; Outputs:
+;	None (the handler is entered)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	r3_vecs (each RVEC's RV_CALL)
+;
 DEFPROC	r3_reflect,DOS
 	ASSUME	DS:NOTHING
 	push	bp
@@ -1072,6 +1184,9 @@ ENDPROC	r3_reflect
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	msc_getvec
+;
 	ASSUME	DS:DOS
 DEFPROC	r3_getvec,DOS
 	push	bx
@@ -1128,6 +1243,9 @@ ENDPROC	r3_getvec
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	msc_setvec
 ;
 DEFPROC	r3_setvec,DOS
 	call	r3_hookok		; can it hook this vector?
@@ -1227,6 +1345,9 @@ ENDPROC	r3_setvec
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	r3_getvec, r3_setvec
+;
 DEFPROC	r3_hookok,DOS
 	ASSUME	DS:NOTHING
 	cmp	al,INT_OF		; INT_DV through INT_OF?
@@ -1260,8 +1381,14 @@ ENDPROC	r3_hookok
 ;	SI -> RVEC
 ;	DS = DOS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_endvec, r3_setvec
 ;
 DEFPROC	r3_freevec,DOS
 	push	ax
@@ -1310,8 +1437,14 @@ ENDPROC	r3_freevec
 ; Inputs:
 ;	DS = DOS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	psp_term
 ;
 DEFPROC	r3_endvec,DOS
 	push	ax
@@ -1339,6 +1472,8 @@ ENDPROC	r3_endvec
 ;
 ; r3_newvec
 ;
+; Allocates an RVEC for the current program, for vector AL.
+;
 ; Inputs:
 ;	AL = vector #
 ;	DX:CX = its handler now (the new RVEC's RV_ORIG)
@@ -1350,6 +1485,9 @@ ENDPROC	r3_endvec
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	r3_getvec, r3_setvec
 ;
 DEFPROC	r3_newvec,DOS
 	push	cx
@@ -1382,11 +1520,19 @@ ENDPROC	r3_newvec
 ;
 ; r3_who
 ;
+; Returns the current program's PSP and session #.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	BX = current PSP, AH = current session #
 ;
 ; Modifies:
 ;	AH, BX
+;
+; Called by:
+;	r3_endvec, r3_getvec, r3_newvec, r3_setvec
 ;
 DEFPROC	r3_who,DOS
 	push	ax
@@ -1402,16 +1548,21 @@ ENDPROC	r3_who
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_stubof and r3_vecof
+; r3_stubof
 ;
-; Convert between an RVEC (SI) and its stub's offset in r3_stubs (CX).
+; Converts an RVEC (SI) to its stub's offset in r3_stubs (CX).
+;
+; Inputs:
+;	SI -> RVEC
 ;
 ; Outputs:
-;	CX = stub offset (r3_stubof)
-;	Carry clear if CX was a stub's offset: SI -> its RVEC (r3_vecof)
+;	CX = stub offset
 ;
 ; Modifies:
-;	CX (r3_stubof) or SI (r3_vecof)
+;	CX
+;
+; Called by:
+;	r3_getvec
 ;
 DEFPROC	r3_stubof,DOS
 	push	ax
@@ -1427,6 +1578,24 @@ so9:	pop	ax
 	ret
 ENDPROC	r3_stubof
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; r3_vecof
+;
+; Converts a stub's offset in r3_stubs (CX) to its RVEC (SI).
+;
+; Inputs:
+;	CX = stub offset (or any other value)
+;
+; Outputs:
+;	Carry clear if CX was a stub's offset: SI -> its RVEC
+;
+; Modifies:
+;	SI
+;
+; Called by:
+;	r3_cbret, r3_setvec
+;
 DEFPROC	r3_vecof,DOS
 	push	cx
 	test	cl,1			; a stub's offset is even
@@ -1450,11 +1619,19 @@ ENDPROC	r3_vecof
 ;
 ; r3_isvec
 ;
+; Checks whether SI points to one of the RVECs.
+;
+; Inputs:
+;	SI = any offset
+;
 ; Outputs:
 ;	Carry clear if SI -> one of the RVECs
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_getvec
 ;
 DEFPROC	r3_isvec,DOS
 	push	ax

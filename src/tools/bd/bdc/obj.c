@@ -5,7 +5,7 @@
  * @copyright (c) 2026 Jeff Parsons
  * @license MIT <https://basicdos.com/LICENSE.txt>
  *
- * This file is part of PCjs, a computer emulation software project at pcjs.org
+ * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * The object file, which has the same segments, group, and comment records
  * as a small model object file from Microsoft C 4.00:

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for CLOSE, DOS, FIELD, GET #, INPUT #, IOCTL #, KEY n,
 ; LINE INPUT #, LPRINT, LSET, the MID$ statement, OPEN, PRINT #, PUT #, RSET,
@@ -65,6 +65,9 @@ FM_DEVICE	equ	10h		; a device opened without FOR, eg COM1
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genOpen
 ;
 DEFPROC	openFile,FAR
 	ARGVAR	pName,dword
@@ -176,6 +179,9 @@ ENDPROC	openFile
 ; Modifies:
 ;	AX, BX, CX
 ;
+; Called by:
+;	genClose, runFile
+;
 DEFPROC	closeFile,FAR
 	ARGVAR	lCloseNum,dword
 	ENTER
@@ -196,6 +202,9 @@ ENDPROC	closeFile
 ;
 ; closeSlot
 ;
+; Closes the specified file, if it's open, and zeroes its handle in the slot; a
+; failed close is a "Device I/O error".
+;
 ; Inputs:
 ;	AX = file number
 ;
@@ -204,6 +213,9 @@ ENDPROC	closeFile
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	closeFile
 ;
 DEFPROC	closeSlot
 	call	getSlot			; SS:BX -> slot
@@ -240,6 +252,9 @@ ENDPROC	closeSlot
 ; Modifies:
 ;	AX, BX, CX, DI, ES
 ;
+; Called by:
+;	genFileOut
+;
 DEFPROC	fileOut,FAR
 	ARGVAR	lOutNum,dword
 	ARGVAR	pOutW,dword
@@ -275,6 +290,9 @@ ENDPROC	fileOut
 ; Modifies:
 ;	AX, DI, ES
 ;
+; Called by:
+;	genLprint
+;
 DEFPROC	prnOut,FAR
 	ARGVAR	pPrnW,dword
 	ENTER
@@ -302,6 +320,9 @@ ENDPROC	prnOut
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	genInputFile
 ;
 DEFPROC	selectInput,FAR
 	ARGVAR	lInNum,dword
@@ -335,6 +356,9 @@ ENDPROC	selectInput
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	PREDEF_VARS
 ;
 DEFPROC	fileEof,FAR
 	RETVAR	retEof,dword
@@ -395,6 +419,9 @@ ENDPROC	fileEof
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	PREDEF_VARS
+;
 DEFPROC	fileLof,FAR
 	RETVAR	retLof,dword
 	ARGVAR	lLofNum,dword
@@ -436,6 +463,9 @@ ENDPROC	fileLof
 ; Modifies:
 ;	AX, BX, CX, DX, DI
 ;
+; Called by:
+;	PREDEF_VARS
+;
 DEFPROC	fileLoc,FAR
 	RETVAR	retLoc,dword
 	ARGVAR	lLocNum,dword
@@ -471,6 +501,9 @@ ENDPROC	fileLoc
 ;
 ; seekCur
 ;
+; Returns the current position of the specified open file, along with its
+; handle, mode, and slot.
+;
 ; Inputs:
 ;	AX = file number (any mode)
 ;
@@ -479,6 +512,9 @@ ENDPROC	fileLoc
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	fileLoc, fileLof
 ;
 DEFPROC	seekCur
 	mov	dl,FM_INPUT OR FM_OUTPUT OR FM_APPEND OR FM_RANDOM OR FM_DEVICE
@@ -511,6 +547,9 @@ ENDPROC	seekCur
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	fileEof, fileLoc
 ;
 DEFPROC	inCount
 	push	dx
@@ -547,6 +586,9 @@ ENDPROC	inCount
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FALSE_DATA (the PREDEF_VARS entry for INPUT$ that follows it)
 ;
 DEFPROC	strInput,FAR
 	RETVAR	retInput,dword
@@ -617,6 +659,9 @@ ENDPROC	strInput
 ; Modifies:
 ;	AX, DI, ES
 ;
+; Called by:
+;	genKeyDef, widthDev (via kdX)
+;
 DEFPROC	keyDef,FAR
 	ARGVAR	lKeyNum,dword
 	ARGVAR	pKeyStr,dword
@@ -654,6 +699,9 @@ ENDPROC	keyDef
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genWidthDev
+;
 DEFPROC	widthDev,FAR
 	ARGVAR	pDev,dword
 	ARGVAR	lDevWidth,dword
@@ -689,14 +737,19 @@ ENDPROC	widthDev
 ;
 ; chkScrn
 ;
+; Checks for one of the screen's names in SCRN_NAMES.
+;
 ; Inputs:
 ;	DS:SI -> string (at its length byte)
 ;
 ; Outputs:
-;	ZF set if the string is "SCRN:" (in any case)
+;	ZF set if the string is "SCRN:", "CON", or "CON:" (in any case)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	openFile, widthDev
 ;
 DEFPROC	chkScrn
 	push	cx
@@ -751,6 +804,9 @@ CON_NAME	db	3,"CON"
 ; Modifies:
 ;	AX, DI, ES
 ;
+; Called by:
+;	genField, setField (via fvX)
+;
 DEFPROC	fieldVar,FAR
 	ARGVAR	pFvEntry,dword
 	ARGVAR	lFvWidth,dword
@@ -790,6 +846,9 @@ ENDPROC	fieldVar
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	genField
 ;
 DEFPROC	setField,FAR
 	ARGVAR	lFldNum,dword
@@ -847,6 +906,9 @@ ENDPROC	setField
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genGetFile, seekRecord (via frX)
 ;
 DEFPROC	fileRecord,FAR
 	ARGVAR	lRecNum,dword
@@ -947,6 +1009,9 @@ ENDPROC	fileRecord
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genIoctl
+;
 DEFPROC	fileIoctl,FAR
 	ARGVAR	lIoNum,dword
 	ARGVAR	lIoCode,dword
@@ -992,6 +1057,10 @@ ENDPROC	fileIoctl
 ;
 ; seekRecord
 ;
+; Positions the slot's file at the specified record (or at the record after the
+; last one used) and makes it the last record used; if there's no next record,
+; it's a "Bad record number" error.
+;
 ; Inputs:
 ;	AX = record # (or 0 for the record after the last one used)
 ;	SS:BX -> slot
@@ -1001,6 +1070,9 @@ ENDPROC	fileIoctl
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	fileRecord
 ;
 DEFPROC	seekRecord
 	test	ax,ax
@@ -1048,6 +1120,9 @@ ENDPROC	seekRecord
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	FALSE_DATA (the PREDEF_VARS entry for IOCTL$ that follows it)
+;
 DEFPROC	fileIoctlStr,FAR
 	RETVAR	retIoctl,dword
 	ARGVAR	lIsNum,dword
@@ -1088,9 +1163,25 @@ is9:	pop	ds
 	RETURN
 ENDPROC	fileIoctlStr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ioctlErr converts the DOS error in AL to a BASIC error (see fileIoctl and
-; dosCall).
+; ioctlErr
+;
+; Converts the DOS error in AL to a BASIC error, using IOCTL_ERRS (see
+; fileIoctl), and reports it as a runtime error.  dosCall enters at ie1 with
+; SI -> DOS_ERRS, which continues with IOCTL_ERRS.
+;
+; Inputs:
+;	AL = DOS error
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dosCall (via ie1), fileIoctl, fileIoctlStr
 ;
 DEFPROC	ioctlErr
 	mov	si,offset IOCTL_ERRS
@@ -1142,6 +1233,9 @@ IOCTL_ERRS	db	ERR_WRPROTECT,BERR_ACCESS, ERR_NOTREADY,BERR_NOTREADY
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genDosCall
 ;
 DEFPROC	dosCall,FAR
 	ARGVAR	lDosAX,dword
@@ -1208,6 +1302,9 @@ ENDPROC	dosCall
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	PREDEF_VARS
+;
 DEFPROC	getDos,FAR
 	RETVAR	retDos,dword
 	ARGVAR	lDosReg,dword
@@ -1246,6 +1343,9 @@ ENDPROC	getDos
 ;
 ; Modifies:
 ;	AX, SI, DI, ES
+;
+; Called by:
+;	fileRecord
 ;
 DEFPROC	doFields
 	push	bx
@@ -1341,6 +1441,9 @@ ENDPROC	doFields
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genLset
 ;
 DEFPROC	lsetStr,FAR
 	ARGVAR	pLsVar,dword
@@ -1444,6 +1547,9 @@ ENDPROC	lsetStr
 ; Modifies:
 ;	AX, BX, DX
 ;
+; Called by:
+;	pv4 (the PREDEF_VARS entry for LPOS)
+;
 DEFPROC	getLpos,FAR
 	RETVAR	retLpos,dword
 	ARGVAR	lLpos,dword
@@ -1483,6 +1589,9 @@ ENDPROC	getLpos
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genMidSet
 ;
 DEFPROC	midSet,FAR
 	ARGVAR	pMsVar,dword
@@ -1549,6 +1658,9 @@ ENDPROC	midSet
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	MID_DATA (also via fileMki, via fileMkl)
+;
 DEFPROC	fileMkd,FAR
 	RETVAR	retMk,dword
 	ARGVAR	vMk,dword
@@ -1597,6 +1709,9 @@ ENDPROC	fileMkd
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	PREDEF_VARS (also via fileCvi, via fileCvl)
+;
 DEFPROC	fileCvd,FAR
 	RETVAR	retCv,dword
 	ARGVAR	sCv,dword
@@ -1643,6 +1758,9 @@ ENDPROC	fileCvd
 ;
 ; getFile
 ;
+; Returns the handle and mode of the specified file, after checking that the
+; file is open and that its mode is one of those allowed.
+;
 ; Inputs:
 ;	AX = file number
 ;	DL = modes allowed (FM_* bits)
@@ -1653,6 +1771,10 @@ ENDPROC	fileCvd
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	fileEof, fileIoctl, fileIoctlStr, fileOut, fileRecord, seekCur,
+;	selectInput, setField, strInput
 ;
 DEFPROC	getFile
 	call	getSlot
@@ -1675,6 +1797,9 @@ ENDPROC	getFile
 ;
 ; getSlot
 ;
+; Returns the slot of the specified file number, after checking that the number
+; is valid.
+;
 ; Inputs:
 ;	AX = file number
 ;
@@ -1683,6 +1808,9 @@ ENDPROC	getFile
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	closeSlot, getFile (also via gsX), openFile
 ;
 DEFPROC	getSlot
 	dec	ax

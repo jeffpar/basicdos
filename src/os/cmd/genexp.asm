@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for expressions (genExpr, including operators and function
 ; calls); the code-emitting helpers that push values and call functions (eg,
@@ -42,9 +42,9 @@ ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genExpression (aka genExpr)
+; genExpr
 ;
-; Generate code for an expression.
+; Generate code for an expression (genExpr is short for genExpression).
 ;
 ; The code block at ES:DI serves as the operand queue, the stack at SP serves
 ; as the operator stack, and with VAR_LONG operands being joined by VAR_DOUBLE
@@ -76,6 +76,14 @@ ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 ;
 ; Modifies:
 ;	AX, BX, DX, DI
+;
+; Called by:
+;	dblFnCall, genArgs, genArrayRef, genCircle, genCoords, genDefFn,
+;	genDosCall, genEnd, genField, genFileNum, genFor, genGetFile, genIf,
+;	genInput, genIoctl, genLet, genLong, genLset, genMidSet, genOn,
+;	genOpen, genOptArg, genPaint, genParm, genPoint, genPrint, genPrintf,
+;	genRandomize, genReturn, genSetPrompt, genStr, genView, genWhile,
+;	genWrite
 ;
 DEFPROC	genExpr
 	LOCVAR	exprToks,byte

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
 ; that DIR shares with them (eg, chkDir and fileError), are in dir.asm.
@@ -21,6 +21,14 @@ CODE    SEGMENT
 	EXTBYTE	<VERB_FIND>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+;
+; dirFlags values (DIRF_*), and the stack space for a saved FFB (see dirTree).
+;
+DIRF_SUBS	equ	01h		; /S (list subdirectories, too)
+DIRF_LISTED	equ	02h		; a directory has been listed
+DIRF_EMPTY	equ	04h		; an empty root is being listed
+FFB_SAVE	equ	(size FFB + 1) AND NOT 1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -44,11 +52,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
-DIRF_SUBS	equ	01h		; /S (list subdirectories, too)
-DIRF_LISTED	equ	02h		; a directory has been listed
-DIRF_EMPTY	equ	04h		; an empty root is being listed
-FFB_SAVE	equ	(size FFB + 1) AND NOT 1
-
+; Called by:
+;	KEYWORD_TOKENS (DIR)
+;
 DEFPROC	cmdDir
 	LOCVAR	dirClus,word		; bytes per cluster
 	LOCVAR	dirFree,word		; available clusters
@@ -165,6 +171,9 @@ ENDPROC	cmdDir
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	cmdDir
+;
 DEFPROC	dirTree
 	call	dirSpec			; append dirPat to the directory part
 	call	dirFirst		; find the first match
@@ -236,6 +245,9 @@ ENDPROC	dirTree
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	cmdDir, dirHeader (via dirFirst), dirTree (also via dirFirst)
+;
 DEFPROC	dirSpec
 	push	di
 	lea	si,[dirPat]
@@ -271,6 +283,9 @@ ENDPROC	dirSpec
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	cmdDir, dirTree
 ;
 DEFPROC	dirList
 	call	dirHeader
@@ -382,6 +397,9 @@ ENDPROC	dirList
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	dirList
+;
 DEFPROC	dirHeader
 	mov	al,ds:[PSP_DTA].FFB_DRIVE
 	push	ax
@@ -469,6 +487,9 @@ ENDPROC	dirHeader
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	dirHeader, dirList
 ;
 DEFPROC	splitName
 	lea	si,ds:[PSP_DTA].FFB_NAME

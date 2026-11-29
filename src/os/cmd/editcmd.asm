@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; AUTO, DELETE, EDIT, and LLIST, and editPrompt, which the main loop calls
 ; when AUTO or EDIT has set a line to edit (see EDIT_STATE).  The program's
@@ -55,6 +55,9 @@ MAX_LINE	equ	65529		; largest line # (see edit.asm)
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (LLIST)
+;
 DEFPROC	cmdLlist
 	mov	al,'-'
 	call	getRange		; AX = 1st line #, DX = last line #
@@ -88,6 +91,9 @@ ENDPROC	cmdLlist
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (AUTO)
 ;
 DEFPROC	cmdAuto
 	call	chkProgram
@@ -124,6 +130,9 @@ ENDPROC	cmdAuto
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DELETE)
+;
 DEFPROC	cmdDelete
 	call	chkProgram
 	jc	de9
@@ -158,6 +167,9 @@ ENDPROC	cmdDelete
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (EDIT)
 ;
 DEFPROC	cmdEdit
 	call	chkProgram
@@ -198,6 +210,9 @@ ENDPROC	cmdEdit
 ;
 ; Modifies:
 ;	Any but BX
+;
+; Called by:
+;	main
 ;
 DEFPROC	editPrompt
 	xchg	dx,ax			; DX = line #
@@ -290,6 +305,9 @@ ENDPROC	editPrompt
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	parseCmd
+;
 DEFPROC	cmdPipe
 	push	bx
 	mov	cl,[si].INP_CNT		; CL = # chars in the line
@@ -370,6 +388,9 @@ ENDPROC	cmdPipe
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	parseDOS
+;
 DEFPROC	runLine
 	add	cx,si			; CX -> pipe symbol
 	mov	si,[bx].INPUT_BUF
@@ -385,6 +406,10 @@ DEFPROC	runLine
 	mov	[si].INP_CNT,cl		; restore the line's length
 	ret
 ENDPROC	runLine
+
+SU_NAMELEN	equ	12		; longest name we give HELP
+SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad
+					; byte (to keep the stack word-aligned)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -405,10 +430,9 @@ ENDPROC	runLine
 ; Modifies:
 ;	Any but BX
 ;
-SU_NAMELEN	equ	12		; longest name we give HELP
-SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad
-					; byte (to keep the stack word-aligned)
-
+; Called by:
+;	cmdUsage
+;
 DEFPROC	showUsage
 	push	bx
 	sub	sp,SU_BUFLEN
@@ -493,6 +517,9 @@ ENDPROC	showUsage
 ; Modifies:
 ;	AX, CX, DI, ES
 ;
+; Called by:
+;	cmdLoad
+;
 DEFPROC	setName
 	push	si
 	mov	di,si			; DI -> name (so far)
@@ -539,6 +566,9 @@ ENDPROC	setName
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	cmdList (through genUpper)
 ;
 DEFPROC	listVars
 	push	bx
@@ -646,6 +676,9 @@ ENDPROC	listVars
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	listVars
+;
 DEFPROC	listKeep
 	mov	si,offset keepStr
 lk0:	mov	di,cs:[si]
@@ -687,6 +720,9 @@ keepStr	label	word
 ;
 ; Modifies:
 ;	AX, CX, DX, DI, ES
+;
+; Called by:
+;	listVars
 ;
 DEFPROC	listDims
 	mov	ax,es:[di]._SEG

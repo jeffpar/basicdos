@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; On an 80386 in protected mode (CPU_TYPE 3), a V86 machine runs real-mode
 ; code in virtual-8086 mode, at ring 3, for a host program (eg, V86.COM) that

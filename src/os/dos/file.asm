@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	bios.inc
@@ -53,6 +53,9 @@ ATTR_CREATE	equ	ATTR_RHS OR DIRATTR_ARCHIVE
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	sfb_close
 ;
 DEFPROC	sfb_commit,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -121,7 +124,10 @@ ENDPROC	sfb_commit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; write_file (called by sfb_write for block devices)
+; write_file
+;
+; Writes CX bytes from DS:SI to the file at its CURPOS, allocating clusters
+; as needed (called by sfb_write for block devices).
 ;
 ; Inputs:
 ;	AL = I/O mode (not used)
@@ -139,6 +145,9 @@ ENDPROC	sfb_commit
 ; Notes:
 ;	Like PC DOS, running out of disk space is not treated as an error;
 ;	the number of bytes returned will simply be less than requested.
+;
+; Called by:
+;	sfb_write
 ;
 DEFPROC	write_file,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -275,6 +284,9 @@ ENDPROC	write_file
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	sfb_read, write_file
+;
 DEFPROC	clns_request,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	bx
@@ -339,6 +351,9 @@ ENDPROC	clns_request
 ;
 ; Modifies:
 ;	AX, DX, SI, DI, ES
+;
+; Called by:
+;	clns_request, vol_io
 ;
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -460,6 +475,9 @@ ENDPROC	file_request
 ; Modifies:
 ;	AX, DX, SI
 ;
+; Called by:
+;	resize_file, write_file
+;
 DEFPROC	get_wcln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	mov	dx,[bx].SFB_CURCLN
@@ -517,6 +535,9 @@ ENDPROC	get_wcln
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DS
+;
+; Called by:
+;	dsk_mkdir, mv_file, sfb_create
 ;
 DEFPROC	add_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -629,6 +650,9 @@ ENDPROC	add_dirent
 ; Modifies:
 ;	AX, SI, DS
 ;
+; Called by:
+;	add_dirent, dsk_mkdir
+;
 DEFPROC	init_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	cx
@@ -684,6 +708,8 @@ ENDPROC	init_cln
 ;
 ; dsk_mkdir (REG_AH = 39h)
 ;
+; Creates a new directory.
+;
 ; Inputs:
 ;	REG_DS:REG_DX -> path of new directory
 ;
@@ -693,6 +719,9 @@ ENDPROC	init_cln
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_mkdir,DOS
 	LOCK_SCB
@@ -798,6 +827,8 @@ ENDPROC	dsk_mkdir
 ;
 ; dsk_rmdir (REG_AH = 3Ah)
 ;
+; Removes an empty directory.
+;
 ; Inputs:
 ;	REG_DS:REG_DX -> path of directory to remove
 ;
@@ -811,6 +842,9 @@ ENDPROC	dsk_mkdir
 ; Notes:
 ;	The directory must be empty, and it can't be the current directory
 ;	of any session.
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_rmdir,DOS
 	LOCK_SCB
@@ -917,6 +951,9 @@ ENDPROC	dsk_rmdir
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	dsk_mkdir, dsk_rmdir
+;
 DEFPROC	chk_dirname,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	call	get_dirpath		; DL = drive #, DI -> BPB
@@ -953,6 +990,9 @@ ENDPROC	chk_dirname
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	add_dirent, dsk_mkdir, sfb_commit, sfb_create
+;
 DEFPROC	get_dtime,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	di
@@ -971,12 +1011,13 @@ ENDPROC	get_dtime
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sfb_create, sfb_create_fcb
+; sfb_create
 ;
 ; Creates a new file, or truncates an existing file, and then opens it for
 ; reading and writing (even if it was created read-only; see MODE_CREATE).
 ; If the name is a device or volume name, the device or volume is simply
-; opened (there's nothing to truncate).
+; opened (there's nothing to truncate).  Its sfb_create_fcb entry takes an
+; FCB (AX = 1000h).
 ;
 ; Inputs:
 ;	CL = attributes (see DIRATTR_*)
@@ -989,6 +1030,9 @@ ENDPROC	get_dtime
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	fcb_create (via sfb_create_fcb), hdl_create
 ;
 DEFPROC	sfb_create,DOS
 	sub	ax,ax			; AH = 0 (filename), AL = 0 (attrs)

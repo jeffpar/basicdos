@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -27,6 +27,8 @@ CODE    SEGMENT
 ;
 ; evalAddLong
 ;
+; Adds two longs; a sum that doesn't fit is an "Overflow" error (see ovError).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -35,6 +37,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalAddLong,FAR
 	ARGVAR	addA,dword
@@ -53,6 +58,9 @@ ENDPROC	evalAddLong
 ;
 ; evalSubLong
 ;
+; Subtracts the second long from the first; a difference that doesn't fit is an
+; "Overflow" error (see ovError).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -61,6 +69,9 @@ ENDPROC	evalAddLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalSubLong,FAR
 	ARGVAR	subA,dword
@@ -82,6 +93,19 @@ ENDPROC	evalSubLong
 ; Raises an "Overflow" runtime error, for the long operations above and below
 ; (and forNext), which jump here with their frames still on the stack (rtError
 ; doesn't return).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (does not return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	evalAddLong, evalDivLong, evalExpLong, evalMulLong, evalNegLong,
+;	evalSubLong, forNext
 ;
 DEFPROC	ovError
 	mov	al,BERR_OVERFLOW
@@ -136,6 +160,9 @@ ENDPROC	ovError
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	EVAL_LONG, evalExpLong
 ;
 DEFPROC	evalMulLong,FAR
 	ARGVAR	mulA,dword
@@ -234,6 +261,10 @@ ENDPROC	evalMulLong
 ;
 ; evalDivLong
 ;
+; Divides the first long by the second (truncating the quotient); a zero
+; divisor is a "Division by zero" error.  Its evalDivModLong entry, with
+; AL = 1, returns the remainder instead (see evalModLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -245,6 +276,9 @@ ENDPROC	evalMulLong
 ;
 ; Adapted from sample code in "The Art of Assembly Language" by Randall Hyde
 ; and Stack Overflow (https://stackoverflow.com/questions/55429707/).
+;
+; Called by:
+;	EVAL_LONG, evalModLong (via evalDivModLong)
 ;
 DEFPROC	evalDivLong,FAR
 	mov	al,0			; AL = 0 for quotient, 1 for remainder
@@ -362,6 +396,9 @@ ENDPROC	evalDivLong
 ;
 ; evalModLong
 ;
+; Returns the remainder of dividing the first long by the second (see
+; evalDivLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -370,6 +407,9 @@ ENDPROC	evalDivLong
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalModLong,FAR
 	mov	al,1
@@ -403,6 +443,9 @@ ENDPROC	evalModLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalExpLong,FAR
 	ARGVAR	expA,dword
@@ -494,6 +537,8 @@ ENDPROC	evalExpLong
 ;
 ; evalNegLong
 ;
+; Negates a long; only -(&H80000000) is an "Overflow" error.
+;
 ; Inputs:
 ;	1 32-bit arg on stack (popped)
 ;
@@ -505,6 +550,9 @@ ENDPROC	evalExpLong
 ;
 ; We subtract the arg from zero (rather than negating each word), so that
 ; the overflow flag is valid: only -(&H80000000) overflows.
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalNegLong,FAR
 	ARGVAR	negA,dword
@@ -523,6 +571,8 @@ ENDPROC	evalNegLong
 ;
 ; evalNotLong
 ;
+; Returns the bitwise NOT of a long.
+;
 ; Inputs:
 ;	1 32-bit arg on stack (popped)
 ;
@@ -531,6 +581,9 @@ ENDPROC	evalNegLong
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalNotLong,FAR
 	ARGVAR	notA,dword
@@ -545,6 +598,8 @@ ENDPROC	evalNotLong
 ;
 ; evalImpLong
 ;
+; Returns the bitwise IMP of two longs (NOT A OR B).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -553,6 +608,9 @@ ENDPROC	evalNotLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalImpLong,FAR
 	ARGVAR	impA,dword
@@ -572,6 +630,8 @@ ENDPROC	evalImpLong
 ;
 ; evalEqvLong
 ;
+; Returns the bitwise EQV of two longs (NOT (A XOR B)).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -580,6 +640,9 @@ ENDPROC	evalImpLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalEqvLong,FAR
 	ARGVAR	eqvA,dword
@@ -599,6 +662,8 @@ ENDPROC	evalEqvLong
 ;
 ; evalXorLong
 ;
+; Returns the bitwise XOR of two longs.
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -607,6 +672,9 @@ ENDPROC	evalEqvLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalXorLong,FAR
 	ARGVAR	xorA,dword
@@ -624,6 +692,8 @@ ENDPROC	evalXorLong
 ;
 ; evalOrLong
 ;
+; Returns the bitwise OR of two longs.
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -632,6 +702,9 @@ ENDPROC	evalXorLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalOrLong,FAR
 	ARGVAR	orA,dword
@@ -649,6 +722,8 @@ ENDPROC	evalOrLong
 ;
 ; evalAndLong
 ;
+; Returns the bitwise AND of two longs.
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -657,6 +732,9 @@ ENDPROC	evalOrLong
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalAndLong,FAR
 	ARGVAR	andA,dword
@@ -674,6 +752,10 @@ ENDPROC	evalAndLong
 ;
 ; evalEQLong
 ;
+; Compares two longs, returning -1 if they're equal, otherwise 0.  The other
+; comparisons (eg, evalNELong) enter at evalRelLong with BX -> the code that
+; tests their condition (eg, evalNE).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -682,6 +764,13 @@ ENDPROC	evalAndLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG, evalGELong (via evalGE, via evalRelLong),
+;	evalGTLong (via evalGT, via evalRelLong),
+;	evalLELong (via evalLE, via evalRelLong),
+;	evalLTLong (via evalLT, via evalRelLong),
+;	evalNELong (via evalNE, via evalRelLong)
 ;
 DEFPROC	evalEQLong,FAR
 	mov	bx,offset evalEQ
@@ -741,6 +830,9 @@ ENDPROC	evalEQLong
 ;
 ; evalNELong
 ;
+; Compares two longs, returning -1 if they're not equal, otherwise 0 (see
+; evalEQLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -749,6 +841,9 @@ ENDPROC	evalEQLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalNELong,FAR
 	mov	bx,offset evalNE
@@ -759,6 +854,9 @@ ENDPROC	evalNELong
 ;
 ; evalLTLong
 ;
+; Compares two longs, returning -1 if the first is less than the second,
+; otherwise 0 (see evalEQLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -767,6 +865,9 @@ ENDPROC	evalNELong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalLTLong,FAR
 	mov	bx,offset evalLT
@@ -777,6 +878,9 @@ ENDPROC	evalLTLong
 ;
 ; evalGTLong
 ;
+; Compares two longs, returning -1 if the first is greater than the second,
+; otherwise 0 (see evalEQLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -785,6 +889,9 @@ ENDPROC	evalLTLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalGTLong,FAR
 	mov	bx,offset evalGT
@@ -795,6 +902,9 @@ ENDPROC	evalGTLong
 ;
 ; evalLELong
 ;
+; Compares two longs, returning -1 if the first is less than or equal to the
+; second, otherwise 0 (see evalEQLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -803,6 +913,9 @@ ENDPROC	evalGTLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalLELong,FAR
 	mov	bx,offset evalLE
@@ -813,6 +926,9 @@ ENDPROC	evalLELong
 ;
 ; evalGELong
 ;
+; Compares two longs, returning -1 if the first is greater than or equal to the
+; second, otherwise 0 (see evalEQLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -821,6 +937,9 @@ ENDPROC	evalLELong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalGELong,FAR
 	mov	bx,offset evalGE
@@ -831,6 +950,9 @@ ENDPROC	evalGELong
 ;
 ; evalShlLong
 ;
+; Shifts the first long left by the second (a count that's negative or 32 or
+; more gives 0).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -839,6 +961,9 @@ ENDPROC	evalGELong
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	EVAL_LONG, evalShrLong (via shl8, via shl9)
 ;
 DEFPROC	evalShlLong,FAR
 	ARGVAR	shlA,dword
@@ -869,6 +994,9 @@ ENDPROC	evalShlLong
 ;
 ; evalShrLong
 ;
+; Shifts the first long right (arithmetically) by the second (a count that's
+; negative or 32 or more gives 0; see evalShlLong).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -877,6 +1005,9 @@ ENDPROC	evalShlLong
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	EVAL_LONG
 ;
 DEFPROC	evalShrLong,FAR
 	ARGVAR	shrA,dword
@@ -926,6 +1057,9 @@ ENDPROC	evalShrLong
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	pv7 (ERRORLEVEL)
+;
 DEFPROC	getErrorLevel,FAR
 	RETVAR	retErrorLevel,dword
 	ENTER
@@ -954,6 +1088,9 @@ ENDPROC	getErrorLevel
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	genEnd (generated code)
+;
 DEFPROC	setErrorLevel,FAR
 	ARGVAR	lLevel,dword
 	ENTER
@@ -968,15 +1105,21 @@ ENDPROC	setErrorLevel
 ;
 ; setVarLong
 ;
-; Input stack:
-;	pointer to var data
-;	32-bit value
+; Sets a long variable, popping its arguments.  Its setVarRet entry returns to
+; the far address in DX:CX (for setVarDouble).
 ;
-; Output stack:
+; Inputs:
+;	pointer to var data and then 32-bit value on the stack (popped)
+;
+; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	genFor (generated code), genLet (generated code),
+;	genRead (generated code), setVarDouble (via setVarRet)
 ;
 DEFPROC	setVarLong,FAR
 	pop	cx
@@ -1001,15 +1144,18 @@ ENDPROC	setVarLong
 ; Doubles are always passed by reference, so the value is a pointer to the
 ; double, which we copy to the var data.
 ;
-; Input stack:
-;	pointer to var data
-;	pointer to double
+; Inputs:
+;	pointer to var data and then pointer to double on the stack (popped)
 ;
-; Output stack:
+; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genDefFn (generated code), genFor (generated code),
+;	genLet (generated code), genRead (generated code)
 ;
 DEFPROC	setVarDouble,FAR
 	pop	cx
@@ -1046,6 +1192,9 @@ ENDPROC	setVarDouble
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	pv4 (CINT)
+;
 DEFPROC	cvtLong,FAR
 	RETVAR	retCvtL,dword
 	ARGVAR	lCvtL,dword
@@ -1074,6 +1223,9 @@ ENDPROC	cvtLong
 ;
 ; Modifies:
 ;	CX, SI, DI, ES
+;
+; Called by:
+;	pv4 (CDBL, CSNG)
 ;
 DEFPROC	cvtDbl,FAR
 	RETVAR	pCvtDRet,dword

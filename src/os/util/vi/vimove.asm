@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ;
 ; The motion functions, the command and motion tables, and the heap (so this
@@ -30,12 +30,25 @@ CODE	SEGMENT word public 'CODE'
 ; and returns BX = new offset and DL = motion flags (M_*), or carry set if
 ; the motion failed.
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; motionAt
 ;
+; Performs the motion for a key (see Motions).
+;
 ; Inputs:
 ;	AL = motion key, BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset and DL = motion flags (M_*); carry set if the key
+;	isn't a motion, or the motion failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdOp
 ;
 DEFPROC	motionAt
 	mov	si,offset MOTTBL
@@ -50,8 +63,19 @@ ENDPROC	motionAt
 ;
 ; chkMoved
 ;
+; Checks whether a motion moved the cursor.
+;
+; Inputs:
+;	BX = new offset
+;
 ; Outputs:
 ;	Carry set if BX is the cursor offset (ie, the motion didn't move)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	mBack, mEndWord, mFirst, mHome, mLeft, mRepeat, mWord
 ;
 DEFPROC	chkMoved
 	cmp	bx,[bp].V_CUR
@@ -63,7 +87,21 @@ ENDPROC	chkMoved
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mLeft (h, BACKSPACE, DEL), mRight (l, SPACE)
+; mLeft (h, BACKSPACE, DEL)
+;
+; Moves left CX characters, stopping at the start of the line.
+;
+; Inputs:
+;	BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = 0; carry set if BX didn't move
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL, mRight (via ml9)
 ;
 DEFPROC	mLeft
 	push	bx
@@ -78,6 +116,24 @@ ml9:	mov	dl,0
 	jmp	chkMoved
 ENDPROC	mLeft
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mRight (l, SPACE)
+;
+; Moves right CX characters, stopping at the LF that ends the line.
+;
+; Inputs:
+;	BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = 0; carry set if BX didn't move
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mRight
 	push	bx
 	call	lineEnd
@@ -92,7 +148,23 @@ ENDPROC	mRight
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mDown (j), mUp (k), mNext (+, ENTER), mPrev (-)
+; mDown (j)
+;
+; Moves down CX lines, to the column closest to V_WANT (see vertMove in
+; mUp).
+;
+; Inputs:
+;	BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE OR M_VERT; carry set if the line didn't
+;	change
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	mNext, MOTTBL
 ;
 DEFPROC	mDown
 	call	lineStart
@@ -100,6 +172,26 @@ DEFPROC	mDown
 	jmp	short vertMove
 ENDPROC	mDown
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mUp (k)
+;
+; Moves up CX lines, to the column closest to V_WANT.  Its vertMove entry
+; moves to that column of the line at BX, unless it's the cursor's line.
+;
+; Inputs:
+;	BX = offset (or start of the new line, for vertMove), CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE OR M_VERT; carry set if the line didn't
+;	change
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	mDown (via vertMove), MOTTBL, mPrev
+;
 DEFPROC	mUp
 	call	lineStart
 	call	upN
@@ -119,11 +211,48 @@ DEFPROC	mUp
 vm9:	ret
 ENDPROC	mUp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mNext (+, ENTER)
+;
+; Moves down CX lines, to the line's first non-blank (see toFirst in mPrev).
+;
+; Inputs:
+;	BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE; carry set if the line didn't change
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mNext
 	call	mDown
 	jmp	short toFirst
 ENDPROC	mNext
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mPrev (-)
+;
+; Moves up CX lines, to the line's first non-blank.  Its toFirst entry
+; moves to the first non-blank of the line at BX, unless carry is set.
+;
+; Inputs:
+;	BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE; carry set if the line didn't change
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	mNext (via toFirst), MOTTBL
+;
 DEFPROC	mPrev
 	call	mUp
 	DEFLBL	toFirst,near
@@ -135,18 +264,69 @@ ENDPROC	mPrev
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mHome (0), mFirst (^), mEnd ($)
+; mHome (0)
+;
+; Moves to the start of the line.
+;
+; Inputs:
+;	BX = offset
+;
+; Outputs:
+;	BX = new offset; carry set if BX didn't move
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mHome
 	call	lineStart
 	jmp	chkMoved
 ENDPROC	mHome
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mFirst (^)
+;
+; Moves to the line's first non-blank.
+;
+; Inputs:
+;	BX = offset
+;
+; Outputs:
+;	BX = new offset; carry set if BX didn't move
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mFirst
 	call	firstNonBlank
 	jmp	chkMoved
 ENDPROC	mFirst
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mEnd ($)
+;
+; Moves to the end of the line (its LF), and sets V_WANT so that vertical
+; motions stay at the end of the line.
+;
+; Inputs:
+;	BX = offset
+;
+; Outputs:
+;	BX = new offset, DL = M_VERT (carry clear)
+;
+; Modifies:
+;	AL, BX, DL
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mEnd
 	call	lineEnd
 	mov	[bp].V_WANT,7FFFh	; stay at the end of the line
@@ -157,10 +337,24 @@ ENDPROC	mEnd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mWord (w, W), mBack (b, B), mEndWord (e, E)
+; mWord (w, W)
+;
+; Moves forward CX words, to the start of the next word.
 ;
 ; Words are runs of letters, digits, and underscores, or runs of other
 ; non-blank characters; big words (W, B, and E) are runs of non-blanks.
+;
+; Inputs:
+;	AL = key, BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = 0; carry set if BX didn't move
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mWord
 	call	setBig
@@ -182,6 +376,24 @@ mw9:	mov	dl,0
 	jmp	chkMoved
 ENDPROC	mWord
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mBack (b, B)
+;
+; Moves back CX words, to the start of a word (see mWord).
+;
+; Inputs:
+;	AL = key, BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = 0; carry set if BX didn't move
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mBack
 	call	setBig
 mb1:	call	decB
@@ -201,6 +413,24 @@ mb9:	mov	dl,0
 	jmp	chkMoved
 ENDPROC	mBack
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mEndWord (e, E)
+;
+; Moves forward CX words, to the end of a word (see mWord).
+;
+; Inputs:
+;	AL = key, BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_INCL; carry set if BX didn't move
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mEndWord
 	call	setBig
 me1:	call	incB
@@ -220,6 +450,25 @@ me9:	mov	dl,M_INCL
 	jmp	chkMoved
 ENDPROC	mEndWord
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setBig
+;
+; Sets F_BIG for an upper-case word motion key (W, B, or E), and clears it
+; otherwise (see classAt).
+;
+; Inputs:
+;	AL = key
+;
+; Outputs:
+;	V_FLAGS updated
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	mBack, mEndWord, mWord
+;
 DEFPROC	setBig
 	and	[bp].V_FLAGS,NOT F_BIG
 	cmp	al,'a'			; upper-case key?
@@ -232,9 +481,20 @@ ENDPROC	setBig
 ;
 ; classAt
 ;
+; Classifies the character at an offset, for the word motions.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	AL = character at BX, AH = its class: 0 for blanks (including LF and
 ;	the end of the text), 1 for word characters, and 2 for others
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmdOp, mBack, mEndWord, mWord
 ;
 DEFPROC	classAt
 	call	getc
@@ -270,7 +530,22 @@ ENDPROC	classAt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mGoto (G), mG (gg)
+; mGoto (G)
+;
+; Moves to the first non-blank of line CX (see gg2 in mG), or with no
+; count, of the last line.
+;
+; Inputs:
+;	CX = count (V_COUNT is zero if none was specified)
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE (carry clear)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mGoto
 	cmp	[bp].V_COUNT,0		; line # specified?
@@ -281,6 +556,25 @@ DEFPROC	mGoto
 	jmp	short gg3
 ENDPROC	mGoto
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mG (gg)
+;
+; If the next key is also 'g', moves to the first non-blank of line CX.
+; Its gg2 entry moves to line CX without reading a key.
+;
+; Inputs:
+;	CX = count (at least 1)
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE; carry set if the next key isn't 'g'
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	mGoto (via gg2, via gg3), MOTTBL
+;
 DEFPROC	mG
 	push	cx
 	call	getKey
@@ -298,6 +592,21 @@ ENDPROC	mG
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; mScreen (H, M, L)
+;
+; Moves to the first non-blank of the line CX-1 lines below the top of the
+; screen (H), above its last line (L), or of its middle line (M).
+;
+; Inputs:
+;	AL = key, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = M_LINE (carry clear)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mScreen
 	mov	bx,[bp].V_TOP
@@ -329,7 +638,22 @@ ENDPROC	mScreen
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mFind (f, F, t, T), mRepeat (;, ,)
+; mFind (f, F, t, T)
+;
+; Reads a character, records it and the command (for mRepeat), and finds
+; the CX'th occurrence of it on the line (see findChr in mRepeat).
+;
+; Inputs:
+;	AL = key, BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = motion flags; carry set if the motion failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mFind
 	push	cx
@@ -339,6 +663,8 @@ DEFPROC	mFind
 	pop	cx
 	test	ah,ah			; non-ASCII key?
 	jnz	mf8			; yes
+	test	al,al			; failed read (BX is gone)?
+	jz	mf8			; yes
 	cmp	al,CHR_ESCAPE
 	je	mf8
 	mov	[bp].V_FCHR,al
@@ -349,6 +675,27 @@ mf8:	stc
 	ret
 ENDPROC	mFind
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mRepeat (;, ,)
+;
+; Repeats the last f, F, t, or T command (',' in the opposite direction).
+; Its findChr entry finds the CX'th V_FCHR on the line, forward for f and t
+; (inclusive) or backward for F and T, stopping before it for t and after
+; it for T.
+;
+; Inputs:
+;	AL = key (or the command, for findChr), BX = offset, CX = count
+;
+; Outputs:
+;	BX = new offset, DL = motion flags; carry set if the motion failed
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	mFind (via findChr), MOTTBL
+;
 DEFPROC	mRepeat
 	mov	ah,al
 	mov	al,[bp].V_FCMD
@@ -402,6 +749,18 @@ ENDPROC	mRepeat
 ;
 ; Finds the next bracket on the line, and then its matching bracket.
 ;
+; Inputs:
+;	BX = offset
+;
+; Outputs:
+;	BX = new offset, DL = M_INCL; carry set if the motion failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	MOTTBL
+;
 DEFPROC	mMatch
 mm1:	call	getc
 	jc	mm9
@@ -444,6 +803,20 @@ ENDPROC	mMatch
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; mSearch (n, N)
+;
+; Repeats the last search, in the same (n) or opposite (N) direction.
+;
+; Inputs:
+;	AL = key, BX = offset
+;
+; Outputs:
+;	BX = new offset, DL = 0; carry set if the pattern isn't found
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	MOTTBL
 ;
 DEFPROC	mSearch
 	cmp	al,'N'

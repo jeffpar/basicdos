@@ -242,7 +242,7 @@ A `-` begins a switch only at the start of an argument, so that it can also appe
 
 Sets a string variable in the sessions of the SHELL lines that follow it: each one's startup commands begin with the setting.  For example, after `PATH$="A:\;A:\EXT\CMD"`, the line `SHELL=COMMAND.COM DIR` runs as if it were `SHELL=A:COMMAND.COM PATH$="A:\;A:\EXT\CMD" : DIR`.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 4 variables can be set.
 
-With [startup menus](#startup-menus), a chosen block can change a variable for the configuration's SHELL lines, as long as the block comes before them in the file; the [BASIC-DOS Release](/disks/downloads/) diskette's "Use hard disk" item, for example, sets PATH$ to directories on drive C:, so that every SHELL line runs C:COMMAND.COM, with PATH$ on drive C:.
+With [startup menus](#startup-menus), a chosen block can change a variable for the configuration's SHELL lines, as long as the block comes before them in the file; the [BASIC-DOS Release](/disks/release/) diskette's "Use hard disk" item, for example, sets PATH$ to directories on drive C:, so that every SHELL line runs C:COMMAND.COM, with PATH$ on drive C:.
 
 ### Startup Menus
 
@@ -306,7 +306,7 @@ For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configu
 	[SHELL]
 	SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS"
 
-Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/downloads/) diskette's CONFIG.SYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
+Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.SYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
 
 ### Sample Configuration
 

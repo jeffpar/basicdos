@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -33,6 +33,28 @@ CODE    SEGMENT
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; COMMAND's main loop: after startup (cmdInit and endInit), it runs any
+; startup command, and then repeatedly prompts for a command (or displays a
+; program line to edit), passes a numbered program line to enterLine, and
+; tokenizes and runs anything else (parseCmd).  For COMMAND /C, it returns
+; ERRORLEVEL as the exit code once the command has run (see cmdExitCode).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ctrlc (via m1), entry
+;
 DEFPROC	main
 	call	cmdInit			; BX -> CMDHEAP, AL = startup length
 	call	endInit
@@ -126,6 +148,9 @@ ENDPROC	main
 ; Modifies:
 ;	CX, SI, ES
 ;
+; Called by:
+;	ctrlc, main
+;
 DEFPROC	endInit
 	cmp	cs:[TRANS_SUM],0	; done already?
 	jne	ei9			; yes
@@ -162,6 +187,9 @@ ENDPROC	endInit
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	printPrompt
 	push	ds
@@ -202,6 +230,12 @@ MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 ;
 ; cleanUp
 ;
+; Restores the original STD handles, closes every non-STD handle, restores any
+; '<' that parseDOS replaced with a null, updates OPEN files (syncFiles), and
+; ends any program that was loaded but not started.  Its cleanUpTo entry point,
+; which parseDOS uses, restores the STD handles in AX and leaves the handles in
+; DX open.
+;
 ; Inputs:
 ;	None
 ;
@@ -211,6 +245,9 @@ MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	ctrlc, parseCmd, parseDOS (via cleanUpTo)
 ;
 DEFPROC	cleanUp
 	mov	bx,ss:[PSP_HEAP]	; restore the original STD handles
@@ -296,6 +333,9 @@ ENDPROC	cleanUp
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	cmdInit, doChain, redirOut, rtError, runTransient
+;
 DEFPROC	ctrlc,FAR
 	cmp	ah,CTRLC_SIGNAL		; an exception signal?
 	jne	cta1			; no
@@ -380,6 +420,10 @@ ENDPROC	ctrlc
 ;
 ; parseCmd
 ;
+; Runs a tokenized command line: a BASIC keyword, an implicit LET, or a line
+; containing more than one command (a colon that ends the command) goes to
+; genCode (or cmdPipe, if it's loaded), and anything else goes to parseDOS.
+;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	DI -> TOKENBUF
@@ -389,6 +433,9 @@ ENDPROC	ctrlc
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	parseCmd
 	mov	dl,0
@@ -529,6 +576,9 @@ ENDPROC	parseCmd
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	callDOS, cmdPipe, parseCmd
 ;
 DEFPROC	parseDOS
 ;
@@ -947,6 +997,10 @@ ENDPROC	parseDOS
 ; Modifies:
 ;	Any but BX
 ;
+; Called by:
+;	parseDOS (also via syntaxMsg), showUsage (via syntaxMsg),
+;	storeLine (via syntaxMsg)
+;
 DEFPROC	cmdUsage
 	mov	[bx].EXIT_CODE,1
 	cmp	word ptr ds:[PSP_CODESIZE],offset showUsage
@@ -962,6 +1016,9 @@ ENDPROC	cmdUsage
 ;
 ; getHandles
 ;
+; Returns the current STDIN and STDOUT SFHs and a mask of the open non-STD
+; handles, which parseDOS passes to cleanUpTo.
+;
 ; Inputs:
 ;	None
 ;
@@ -971,6 +1028,9 @@ ENDPROC	cmdUsage
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	parseDOS
 ;
 DEFPROC	getHandles
 	push	bx
@@ -1015,6 +1075,9 @@ ENDPROC	getHandles
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	parseDOS
 ;
 DEFPROC	cmdDOS
 	test	ax,ax			; has command already been ID'ed?
@@ -1073,6 +1136,9 @@ ENDPROC	cmdDOS
 ;
 ; Modifies:
 ;	None (AX, if the switches are invalid)
+;
+; Called by:
+;	cmdDOS
 ;
 DEFPROC	chkSwitches
 	cmp	al,2			; deferred command?
@@ -1147,6 +1213,9 @@ CMD_SWITCHES	label	byte
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	cleanUp, cmdFile (via cmdDone, via cmdStart), parseDOS
+;
 DEFPROC	cmdExec
 	sub	bx,bx
 	xchg	bx,[bp].CMD_PROCESS
@@ -1188,6 +1257,9 @@ ENDPROC	cmdExec
 ;
 ; getToken
 ;
+; Returns the specified token from TOKENBUF; a symbol token is treated as the
+; end of the tokens.
+;
 ; Inputs:
 ;	DL = token # (0-based)
 ;	DI -> TOKENBUF
@@ -1197,6 +1269,10 @@ ENDPROC	cmdExec
 ;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	cmdDel, cmdKill, cmdList, cmdRen, cmdRun, cmdStartSes, cmdType,
+;	getFileName, getInput, getRange, parseCmd
 ;
 DEFPROC	getToken
 	cmp	dl,[di].TOK_CNT
@@ -1237,6 +1313,9 @@ ENDPROC	getToken
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	main (via cmdExitCode), KEYWORD_TOKENS (EXIT)
+;
 DEFPROC	cmdExit
 	mov	al,0
 	DEFLBL	cmdExitCode,near
@@ -1269,6 +1348,9 @@ ENDPROC	cmdExit
 ; Modifies:
 ;	AX, BX, DX
 ;
+; Called by:
+;	cmdExec, printLine
+;
 DEFPROC	endLine
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETPOS
 	mov	bx,STDOUT
@@ -1283,6 +1365,8 @@ ENDPROC	endLine
 ;
 ; printCRLF
 ;
+; Prints CHR_RETURN and CHR_LINEFEED.
+;
 ; Inputs:
 ;	None
 ;
@@ -1291,6 +1375,10 @@ ENDPROC	endLine
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	askSure, compError, dirHeader, dirList, editPrompt, endLine, getInput,
+;	listVars, main, rtError
 ;
 DEFPROC	printCRLF
 	PRINTF	<13,10>			; print CHR_RETURN, CHR_LINEFEED
@@ -1301,14 +1389,20 @@ ENDPROC	printCRLF
 ;
 ; cmdNew
 ;
+; Handles NEW: frees all program text and variables, unless a program is
+; running.
+;
 ; Inputs:
 ;	DI -> TOKENBUF
 ;
 ; Outputs:
-;	None
+;	Carry set if a program is running (and a message was printed)
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdFile, KEYWORD_TOKENS (NEW)
 ;
 DEFPROC	cmdNew
 ;
@@ -1368,6 +1462,10 @@ ENDPROC	cmdNew
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	cmdFile (via cmdRunFlags), runFile (via cmdRunFlags),
+;	KEYWORD_TOKENS (RUN)
+;
 DEFPROC	cmdRun
 	mov	dl,[bx].CMD_ARG
 	call	getToken		; was a file specified?
@@ -1421,6 +1519,9 @@ ENDPROC	cmdRun
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	KEYWORD_TOKENS (VER)
+;
 DEFPROC	cmdVer
 	mov	ah,DOS_MSC_GETVER
 	int	21h			; AL = BASIC-DOS major version
@@ -1462,6 +1563,9 @@ ENDPROC	cmdVer
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	tryProgram
+;
 DEFPROC	findFile
 	push	dx
 	call	openInput
@@ -1486,6 +1590,9 @@ ENDPROC	findFile
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdSave, tryProgram
 ;
 DEFPROC	addString
 	push	si
@@ -1516,6 +1623,9 @@ ENDPROC	addString
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	addPath, cmdFile, cmdStartSes, splitName
 ;
 DEFPROC	chkString
 	mov	di,si			; ES:DI -> target

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This module holds what r3supp.asm's programs need to start and end, and the
 ; checks on the DOS calls that change their memory and their PSPs.  Like
@@ -84,6 +84,12 @@ DOS	segment word public 'CODE'
 ; Outputs:
 ;	None (we leave through dos_leave)
 ;
+; Modifies:
+;	Any
+;
+; Called by:
+;	psp_exec
+;
 	ASSUME	CS:DOS, DS:DOS, ES:NOTHING, SS:NOTHING
 DEFPROC	r3_start,DOS
 	mov	ds,cs:[dos_data]
@@ -145,6 +151,9 @@ ENDPROC	r3_start
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	scb_load
 ;
 DEFPROC	r3_load,DOS
 	mov	es,dx
@@ -218,6 +227,9 @@ ENDPROC	r3_load
 ;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	psp_calcsum
 ;
 DEFPROC	r3_share,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -324,8 +336,14 @@ ENDPROC	r3_share
 ;	DX:SI -> the REG_CHECK marker (if any) and REG_FRAME
 ;	ES:DI -> the copy
 ;
+; Outputs:
+;	ES:DI -> just past the copy (eg, for the program's R3REC)
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	r3_load, r3_start
 ;
 DEFPROC	r3_frame,DOS
 	push	ds
@@ -358,6 +376,9 @@ ENDPROC	r3_frame
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	r3_load
+;
 DEFPROC	r3_top,DOS
 	mov	al,[bx].SCB_NUM
 	inc	ax
@@ -371,18 +392,24 @@ ENDPROC	r3_top
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_sp0
+; r3_resume
 ;
 ; Sets the ring 0 stack (CPU_SETSTACK) for the session's current program, when
-; it becomes current (when a session switch resumes it, or, through r3_resume,
-; when the program it started ends, which also ends any fault in that program;
-; see r3_end).
+; it becomes current (when a session switch resumes it, through the r3_sp0
+; entry, or, through r3_resume, when the program it started ends, which also
+; ends any fault in that program; see r3_end).
 ;
 ; Inputs:
 ;	DS:BX -> SCB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	psp_term, scb_switch (via r3_sp0)
 ;
 DEFPROC	r3_resume,DOS
 	and	[bx].SCB_STATUS,NOT SCSTAT_FAULT
@@ -397,17 +424,29 @@ ENDPROC	r3_resume
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_free (REG_AH = 49h) and r3_realloc (REG_AH = 4Ah)
+; r3_free (REG_AH = 49h)
 ;
-; With ring 3 programs, set_fault puts these in FUNCTBL, in place of mem_free
-; and mem_realloc.  A ring 3 caller may change only a block that it owns (see
-; r3_chkblk).  Afterward, any of its selectors that are gone can't be reloaded
-; when it returns: a DS or ES selector becomes 0, as in mem_free, and if the
-; code it would return to, or its stack, is gone, it ends, as it would have at
-; its next instruction, or its next use of the stack.
+; With ring 3 programs, set_fault puts this and its r3_realloc entry (REG_AH =
+; 4Ah) in FUNCTBL, in place of mem_free and mem_realloc.  A ring 3 caller may
+; change only a block that it owns (see r3_chkblk).  Afterward, any of its
+; selectors that are gone can't be reloaded when it returns: a DS or ES
+; selector becomes 0, as in mem_free, and if the code it would return to, or
+; its stack, is gone, it ends, as it would have at its next instruction, or its
+; next use of the stack.  Its r3_gpcall entry ends the caller (see r3_gp), for
+; what it just asked DOS to do.
 ;
-; Inputs and outputs:
+; Inputs:
 ;	See mem_free and mem_realloc
+;
+; Outputs:
+;	See mem_free and mem_realloc
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_exec (via r3_gpcall), r3_funcs (also via r3_realloc),
+;	r3_ioctl (via r3_gpcall), r3_read (via r3_gpcall)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_free,DOS
@@ -456,17 +495,29 @@ ENDPROC	r3_free
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_read (REG_AH = 3Fh), r3_write (REG_AH = 40h), and the FCB equivalents
+; r3_read (REG_AH = 3Fh)
 ;
-; With ring 3 programs, set_fault puts these in FUNCTBL, in place of the
+; With ring 3 programs, set_fault puts this, its r3_write entry (REG_AH =
+; 40h), and its entries for the FCB equivalents (r3_sread, r3_swrite,
+; r3_rread, r3_rwrite, r3_rbread, and r3_rbwrite) in FUNCTBL, in place of the
 ; functions they name: a disk transfer goes to a physical address, which a
 ; driver computes from just the base of the buffer's selector, ignoring its
 ; limit, and a fault in a driver is fatal; so before we let the kernel transfer
 ; anything for a ring 3 caller, the entire buffer has to be in the caller's
 ; memory.
 ;
-; Inputs and outputs:
+; Inputs:
 ;	See the functions named
+;
+; Outputs:
+;	See the functions named
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_funcs (also via r3_rbread, via r3_rbwrite, via r3_rread,
+;	via r3_rwrite, via r3_sread, via r3_swrite, via r3_write)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_read,DOS
@@ -582,6 +633,9 @@ ENDPROC	r3_read
 ; Modifies:
 ;	AX, CX, DX, DI, ES
 ;
+; Called by:
+;	r3_free, r3_pspcopy, utl_alias
+;
 DEFPROC	r3_chkblk,DOS
 	ASSUME	DS:NOTHING
 	sub	sp,size PMB
@@ -617,12 +671,25 @@ ENDPROC	r3_chkblk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_pspcopy (REG_AH = 26h) and r3_pspnew (REG_AH = 55h)
+; r3_pspcopy (REG_AH = 26h)
 ;
-; With ring 3 programs, set_fault puts these in FUNCTBL, in place of psp_copy
-; and psp_create, which write a PSP at the selector in REG_DX; since that's not
-; in a segment register, the processor hasn't checked it, so a ring 3 caller's
-; must be a block that it owns (see r3_chkblk).
+; With ring 3 programs, set_fault puts this and its r3_pspnew entry (REG_AH =
+; 55h) in FUNCTBL, in place of psp_copy and psp_create, which write a PSP at
+; the selector in REG_DX; since that's not in a segment register, the
+; processor hasn't checked it, so a ring 3 caller's must be a block that it
+; owns (see r3_chkblk).
+;
+; Inputs:
+;	See psp_copy and psp_create
+;
+; Outputs:
+;	See psp_copy and psp_create
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_funcs (also via r3_pspnew)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_pspcopy,DOS
@@ -657,6 +724,12 @@ ENDPROC	r3_pspcopy
 ;
 ; Outputs:
 ;	On failure, carry set, REG_AX = ERR_BADADDR
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	r3_funcs
 ;
 DEFPROC	r3_pspset,DOS
 	test	byte ptr [bp].REG_CS,3	; a ring 3 caller?
@@ -711,8 +784,17 @@ ENDPROC	r3_pspset
 ; to the other; DOS_PSP_EXEC1 returned them, but the caller could have changed
 ; them.
 ;
-; Inputs and outputs:
+; Inputs:
 ;	See psp_exec
+;
+; Outputs:
+;	See psp_exec
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_funcs
 ;
 DEFPROC	r3_exec,DOS
 	test	byte ptr [bp].REG_CS,3	; a ring 3 caller?
@@ -804,8 +886,17 @@ ENDPROC	r3_exec
 ; where a fault couldn't end the caller; so we read it first.  It's a pointer
 ; in memory, too, so it gets RPL 3, as in r3_exec.
 ;
-; Inputs and outputs:
+; Inputs:
 ;	See utl_load
+;
+; Outputs:
+;	See utl_load
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_funcs
 ;
 DEFPROC	r3_uload,DOS
 	test	byte ptr [bp].REG_CS,3	; a ring 3 caller?
@@ -840,10 +931,11 @@ ENDPROC	r3_uload
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_term (REG_AH = 00h), r3_return (REG_AH = 4Ch), and r3_uterm (DOS_UTL_TERM)
+; r3_term (REG_AH = 00h)
 ;
-; With ring 3 programs, set_fault puts these in FUNCTBL and UTILTBL, in place
-; of psp_term, psp_return, and utl_term.  If the kernel called this (eg,
+; With ring 3 programs, set_fault puts this and its r3_return (REG_AH = 4Ch)
+; and r3_uterm (DOS_UTL_TERM) entries in FUNCTBL and UTILTBL, in place of
+; psp_term, psp_return, and utl_term.  If the kernel called this (eg,
 ; dos_abort, on behalf of dos_fault or dos_restart), we start over at the top
 ; of the ring 0 stack, as if the program had made this call, since that's where
 ; its registers are (eg, for its CTRLC handler; see r3_ctrlc).  Then the PSP's
@@ -855,6 +947,15 @@ ENDPROC	r3_uload
 ; Inputs:
 ;	AL = exit code (r3_return)
 ;	DL = exit code, DH = exit type (r3_uterm)
+;
+; Outputs:
+;	None (the program ends)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	r3_funcs (also via r3_return, via r3_uterm)
 ;
 	ASSUME	DS:DOS
 DEFPROC	r3_term,DOS
@@ -913,8 +1014,14 @@ ENDPROC	r3_term
 ; Inputs:
 ;	DS = DOS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_term
 ;
 DEFPROC	r3_chkterm,DOS
 	pusha
@@ -991,6 +1098,9 @@ ENDPROC	r3_chkterm
 ;
 ; r3_inchain
 ;
+; Checks whether a PSP is the running program's, or one of its ancestors'
+; (following the R3RECs that RR_SP0 links).
+;
 ; Inputs:
 ;	ES:DI -> the running program's R3REC
 ;	CX = PSP
@@ -1000,6 +1110,9 @@ ENDPROC	r3_chkterm
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	r3_chkterm, r3_exec
 ;
 DEFPROC	r3_inchain,DOS
 	ASSUME	DS:NOTHING

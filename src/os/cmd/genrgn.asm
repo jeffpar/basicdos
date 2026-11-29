@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; genRegion generates a program's lines out of order, so that a program whose
 ; first forward jump goes far ahead (eg, a GOSUB to a subroutine at the end)
@@ -78,6 +78,9 @@ REG_GAP		equ	2		; lines to skip without a new region
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genInit, genMore
 ;
 DEFPROC	genRegion,FAR
 	mov	bx,ss:[PSP_HEAP]
@@ -394,6 +397,9 @@ ENDPROC	genRegion
 ;
 ; chkPlace
 ;
+; Checks whether a region's placeholder hasn't been replaced yet (ie, it's
+; still a far CALL to genMore).
+;
 ; Inputs:
 ;	[bp+2] -> placeholder (see genRegion)
 ;
@@ -402,6 +408,9 @@ ENDPROC	genRegion
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	genRegion
 ;
 DEFPROC	chkPlace
 	lds	si,dword ptr [bp+2]	; DS:SI -> placeholder
@@ -419,6 +428,9 @@ ENDPROC	chkPlace
 ;
 ; closeRegion
 ;
+; Frees a region (zeroing its REG_CAP segment) and decrements the count of open
+; regions.
+;
 ; Inputs:
 ;	[bp-4] = region (see genRegion)
 ;
@@ -427,6 +439,9 @@ ENDPROC	chkPlace
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	genRegion
 ;
 DEFPROC	closeRegion
 	push	es
@@ -446,6 +461,8 @@ ENDPROC	closeRegion
 ;
 ; endCode
 ;
+; Returns the end of the generated code, in the last code block.
+;
 ; Inputs:
 ;	None
 ;
@@ -454,6 +471,9 @@ ENDPROC	closeRegion
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	genRegion
 ;
 DEFPROC	endCode
 	push	es
@@ -488,6 +508,9 @@ ENDPROC	endCode
 ;
 ; Modifies:
 ;	AX, DX, SI, DS
+;
+; Called by:
+;	genRegion
 ;
 DEFPROC	findText
 	ASSUME	DS:NOTHING
@@ -530,6 +553,9 @@ ENDPROC	findText
 ;
 ; getRegions
 ;
+; Returns the table of regions, which follows addLabel's maps in the first code
+; block, starting with the number of open regions.
+;
 ; Inputs:
 ;	None
 ;
@@ -538,6 +564,9 @@ ENDPROC	findText
 ;
 ; Modifies:
 ;	SI, ES
+;
+; Called by:
+;	closeRegion, genRegion, saveRegion
 ;
 DEFPROC	getRegions
 	mov	si,ss:[PSP_HEAP]
@@ -563,6 +592,9 @@ ENDPROC	getRegions
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	genRegion
 ;
 DEFPROC	saveRegion
 	push	es

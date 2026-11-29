@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for INPUT and LINE INPUT (from the keyboard, or from a
 ; file selected by selectInput) and WRITE (to the screen, or to a file made
@@ -48,6 +48,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genInput (generated code)
 ;
 DEFPROC	inputLine,FAR
 	ARGVAR	pPrompt,dword
@@ -112,6 +115,9 @@ ENDPROC	inputLine
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genInput (generated code), genInputFile (generated code)
 ;
 DEFPROC	fileItem,FAR
 	RETVAR	retFI,dword
@@ -366,6 +372,9 @@ ENDPROC	fileItem
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genWrite (generated code)
+;
 DEFPROC	writeValue,FAR
 	ARGVAR	wvValue,dword
 	ARGVAR	wvType,word
@@ -419,6 +428,9 @@ ENDPROC	writeValue
 ;
 ; Modifies:
 ;	CX, SI, DI
+;
+; Called by:
+;	cleanUp
 ;
 DEFPROC	syncFiles
 	lea	si,[bx].FILE_DATA

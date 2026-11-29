@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage (in CONFIG.SYS):
 ;
@@ -361,6 +361,12 @@ CMD_MAX		equ	79
 ; Outputs:
 ;	DDP_STATUS updated
 ;
+; Modifies:
+;	AX, CX, DX, SI, DS (and for INIT, any; see dbgdev_init)
+;
+; Called by:
+;	DBGDEV (DDH_REQUEST)
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	dbgdev_req,far
 	mov	al,es:[bx].DDP_CMD
@@ -398,6 +404,18 @@ ENDPROC	dbgdev_req
 ; it during a report (and enabled the THR interrupt that got us here); other
 ; input is discarded.  If our UART isn't interrupting, chain to the original
 ; handler (eg, for another port that shares the IRQ).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	dbgdev_init (installs it)
 ;
 DEFPROC	dbgdev_com,far
 	push	ax
@@ -448,14 +466,40 @@ ENDPROC	dbgdev_com
 ; and run the monitor on our own stack, with DS, ES, and SS all addressing
 ; our data (DDH_DATA, which in protected mode is a data alias of CS).
 ;
+; Its entry points are dbg_int0 and dbg_int4 (INT 00h and INT 04h), dbg_int1
+; and dbg_int3 (INT 01h and INT 03h), dbg_brk (a Ctrl-C or BREAK; see
+; dbgdev_com), dbg_int21 and dbg_int13 (whose trapped functions are reported
+; and passed on), dbg_fault (CPU$'s fault handler; see CPU_SETFAULT), and
+; dbg_fatal (where a fault that the previous handler declines returns);
+; mon_sp is the MOV that switches to the monitor's stack (which program mode
+; changes, and which GT jumps to for a halt).
+;
+; An exception (dbg_fault, dbg_int0, or dbg_int4) whose vector VT doesn't
+; trap (see chk_trap) goes to the previous handler instead, as it was, except
+; that a fault's return address is replaced with dbg_fatal.
+;
 ; Inputs:
 ;	Interrupt frame on SS:SP (with interrupts disabled), which for
 ;	dbg_fault (see CPU_SETFAULT) follows a return address, the vector,
 ;	and the error code (and for dbg_fatal, just the vector and error code)
 ;
-; An exception (dbg_fault, dbg_int0, or dbg_int4) whose vector VT doesn't
-; trap (see chk_trap) goes to the previous handler instead, as it was, except
-; that a fault's return address is replaced with dbg_fatal.
+; Outputs:
+;	None (the monitor resumes the interrupted code, and a call that
+;	doesn't stop is passed on)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	cmd_g (via mon_sp, and it pushes dbg_fatal as a return address),
+;	cmd_p (compares vectors with dbg_int13 and dbg_int21),
+;	COM_JMPS (via dbg_brk, which com_main makes cm5c jump to),
+;	com_main (via dbg_brk), dbgdev_com (via dbg_brk),
+;	dbgdev_init (installs dbg_fault; see CPU_SETFAULT),
+;	vec_save (dbg_int0, dbg_int4, dbg_int1, dbg_int3, dbg_int13, and
+;	dbg_int21, which swap_vecs and dbgdev_init install),
+;	CPU$ (dbg_fault, for a fault, and dbg_fatal, when the previous
+;	handler declines it)
 ;
 DEFPROC	dbgdev_enter,far
 	DEFLBL	dbg_int0,near
@@ -645,7 +689,22 @@ ENDPROC	dbgdev_enter
 ; On an 80386, save the rest of the registers in xregs (nothing so far has
 ; changed them), and then get the processor's mode (and system registers, if
 ; CPU$ is the 80386 driver), remove breakpoints, finish any G past a
-; breakpoint (or T or P with a count), and process commands.
+; breakpoint (or T or P with a count), and process commands.  cmd_p goes to
+; mon1 when a step that it simulated is done, and cmd_stop goes back to the
+; prompt at mon4; program mode changes mon3b, mon4, and mon4a (see com_main).
+;
+; Inputs:
+;	DS = SS = CODE (with SP = mon_stack_end), and regs, why, and
+;	frame_ptr as dbgdev_enter set them
+;
+; Outputs:
+;	None (it never returns: G, GT, P, and T resume the machine)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmd_p (via mon1), cmd_stop (via mon4), dbgdev_enter
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	monitor
@@ -850,16 +909,31 @@ mon8:	mov	al,'?'
 	jmp	mon4
 ENDPROC	monitor
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; cmd_stop abandons whatever the monitor is doing, for a Ctrl-C while it's
-; displaying something (see put_char, or in program mode, com_ctrlc), so we
-; can't assume anything about the stack (but SS is the monitor's, whose top
-; is mon_sp's, which program mode changes), and go back to the prompt, as
-; get_line does for a Ctrl-C; this also
-; ends a T or P with steps remaining.  Nothing that we can interrupt needs more
-; than that, because breakpoints aren't in memory while the monitor runs, and
-; any muted output (see put_name) wouldn't have come here; only ln_find can be
-; left set.
+; cmd_stop
+;
+; Abandons whatever the monitor is doing, for a Ctrl-C while it's displaying
+; something (see put_char, or in program mode, com_ctrlc), so we can't assume
+; anything about the stack (but SS is the monitor's, whose top is mon_sp's,
+; which program mode changes), and go back to the prompt, as get_line does
+; for a Ctrl-C; this also ends a T or P with steps remaining.  Nothing that
+; we can interrupt needs more than that, because breakpoints aren't in memory
+; while the monitor runs, and any muted output (see put_name) wouldn't have
+; come here; only ln_find can be left set.  Its cmd_reset entry does the same
+; without the newline (for DOS's ^C, which ends the line; see com_ctrlc).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it goes back to the prompt, at mon4, instead of returning)
+;
+; Modifies:
+;	Any (SP is reset to the top of the monitor's stack)
+;
+; Called by:
+;	com_ctrlc (via cmd_reset), put_char (for a Ctrl-C)
 ;
 DEFPROC	cmd_stop
 	call	newline
@@ -870,6 +944,25 @@ DEFPROC	cmd_stop
 	jmp	mon4
 ENDPROC	cmd_stop
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mon_reset
+;
+; Ends any T or P with steps remaining (so that show_step shows the
+; registers), and discards any buffered input and any XOFF pause.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmd_stop, monitor
+;
 DEFPROC	mon_reset
 	sub	ax,ax
 	mov	[trace_cnt],ax		; no more steps
@@ -898,10 +991,22 @@ ENDPROC	mon_reset
 ; address (see ip_mem), that an address with no prefix is one, too (see
 ; parse_addr), and that the code at one has 32-bit operands and addresses
 ; (see decode).  CPU$ sends us its INT 3s (and its single-step traps, when
-; rs3 asks for them) the same way.
+; rs3 asks for them) the same way.  It falls into map_v86 (with DL zero) to
+; copy the machine's registers to regs.
+;
+; Inputs:
+;	frame_ptr -> end of the interrupt frame's FLAGS, and sys_regs as
+;	CPU_SYSREGS stored them
+;
+; Outputs:
+;	If stopped in a machine, ip_mode = ADDR_V86 (or for a flat machine,
+;	ADDR_SEL OR ADDR_LIN), and regs and xregs = its registers
 ;
 ; Modifies:
 ;	AX, BX, DX, SI, DI, ES
+;
+; Called by:
+;	monitor
 ;
 DEFPROC	get_v86
 	les	bx,[frame_ptr]
@@ -925,14 +1030,24 @@ mv0:	mov	[ip_mode],al
 	mov	dl,0
 ENDPROC	get_v86				; fall into map_v86
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; map_v86
 ;
 ; Copies the low words of the V86REGS in xregs to regs (DL = 0), or from
 ; regs (DL nonzero); FS and GS are always in xregs (see SEG_386).
 ;
+; Inputs:
+;	DL = 0 (xregs to regs) or nonzero (regs to xregs)
+;
+; Outputs:
+;	regs (or xregs) updated
+;
 ; Modifies:
 ;	AX, BX, SI, DI
+;
+; Called by:
+;	get_v86 (via mv9, also falls into it), resume
 ;
 DEFPROC	map_v86
 	mov	si,offset V86_MAP
@@ -965,7 +1080,22 @@ ENDPROC	map_v86
 ; 80386, xregs are restored first (with a POPAD, whose low words the rest
 ; replace).  A V86 machine's registers go back to it instead (see get_v86),
 ; and the handler that we interrupted gets its own (still on its stack),
-; since its caller (CPU$) resumes the machine with the machine's.
+; since its caller (CPU$) resumes the machine with the machine's.  Its
+; rs_pass entry resumes that handler without giving the machine its
+; registers back (see flat_fault).  A loaded program that hasn't started yet
+; is started instead (see start_hook).
+;
+; Inputs:
+;	regs (and xregs) = the registers to resume with
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any (every register becomes its value in regs)
+;
+; Called by:
+;	cmd_g (also via rs_pass), flat_fault (via rs_pass), monitor, r3_go
 ;
 DEFPROC	resume
 	cmp	[notstart],0		; a loaded program not yet started?
@@ -1064,8 +1194,18 @@ ENDPROC	resume
 ; machine's registers back (at rs_pass), which passes the fault on, as GT
 ; does (the machine exits, and DOS ends its program).
 ;
+; Inputs:
+;	ip_mode, why, and xregs (from get_v86)
+;
+; Outputs:
+;	If VT traps the fault, why = -1, with fault_vec and fault_ec set
+;	(it doesn't return for a fault that isn't trapped)
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	monitor
 ;
 DEFPROC	flat_fault
 	test	[ip_mode],ADDR_LIN	; in a flat machine?
@@ -1093,11 +1233,17 @@ ENDPROC	flat_fault
 ; the interrupted SS:SP before the FLAGS, CS, and IP (see frame_ptr), and an
 ; IRET to that ring pops them again.
 ;
+; Inputs:
+;	regs (CS) and cpu_mode
+;
 ; Outputs:
 ;	ZF clear if regs are from another ring
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	monitor, resume, sim_int
 ;
 DEFPROC	chk_ring
 	test	[cpu_mode],ADDR_SEL	; protected mode?
@@ -1108,16 +1254,23 @@ DEFPROC	chk_ring
 ck9:	ret
 ENDPROC	chk_ring
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; put_sssp
 ;
 ; Stores regs' SS:SP in the interrupt frame (see chk_ring).
+;
+; Inputs:
+;	regs (SS:SP) and frame_ptr
 ;
 ; Outputs:
 ;	ES:BX -> SS:SP in the frame
 ;
 ; Modifies:
 ;	AX, BX, ES
+;
+; Called by:
+;	resume, sim_int
 ;
 DEFPROC	put_sssp
 	les	bx,[frame_ptr]
@@ -1128,15 +1281,29 @@ DEFPROC	put_sssp
 	ret
 ENDPROC	put_sssp
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; Commands (DS = CS and interrupts disabled; DF clear for strings).
+;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmd_b
 ;
 ; BP[n] addr sets breakpoint n (1-9, or 0 for the temporary one), or the
 ; first free one (1-9); BC clears the listed breakpoints (or * for all); BL
 ; lists them.
+;
+; Inputs:
+;	SI -> command text after B
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_TABLE
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	cmd_b
@@ -1204,12 +1371,22 @@ ENDPROC	cmd_b
 ;
 ; set_bp
 ;
+; Sets breakpoint BX to the address at SI.  Its put_bp entry sets it to the
+; address in BP:AX (in mem_mode) instead, without parsing (see cmd_p).
+;
 ; Inputs:
 ;	BX -> BP_TAB entry
-;	SI -> address (the default segment is CS)
+;	SI -> address (the default segment is CS), or BP:AX = address
+;	(put_bp)
 ;
 ; Outputs:
 ;	Carry clear if successful, set if invalid
+;
+; Modifies:
+;	AX, CX, DX, SI, BP
+;
+; Called by:
+;	cmd_b, cmd_g, cmd_p (via put_bp)
 ;
 DEFPROC	set_bp
 	call	ip_seg
@@ -1259,14 +1436,26 @@ sb1:	mov	[bx],ax
 sb9:	ret
 ENDPROC	set_bp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; bl_mem makes breakpoint BX the memory to access, as bp_mem does, except
-; that a machine's is displayed as it was set (&segment:offset, or a flat
-; machine's linear address), if the machine that & (or %) means now has it
-; there, or else at its physical address.
+; bl_mem
+;
+; Makes breakpoint BX the memory to access, as bp_mem does, except that a
+; machine's is displayed as it was set (&segment:offset, or a flat machine's
+; linear address), if the machine that & (or %) means now has it there, or
+; else at its physical address.
+;
+; Inputs:
+;	BX -> BP_TAB entry
+;
+; Outputs:
+;	mem_seg:DI = its address (in mem_mode)
 ;
 ; Modifies:
 ;	AX, CX, DI
+;
+; Called by:
+;	cmd_b
 ;
 DEFPROC	bl_mem
 	call	bp_mem
@@ -1295,9 +1484,24 @@ bk8:	pop	dx
 bk9:	ret
 ENDPROC	bl_mem
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; bl_mode returns the mode of a machine's breakpoint as it was set: ADDR_V86,
-; or for a flat machine's (BP_FLAT), ADDR_LIN.
+; bl_mode
+;
+; Returns the mode of a machine's breakpoint as it was set: ADDR_V86, or for
+; a flat machine's (BP_FLAT), ADDR_LIN.
+;
+; Inputs:
+;	BX -> BP_TAB entry
+;
+; Outputs:
+;	AL = mode
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	bl_mem
 ;
 DEFPROC	bl_mode
 	mov	al,ADDR_V86
@@ -1311,6 +1515,8 @@ ENDPROC	bl_mode
 ;
 ; get_slot
 ;
+; Returns the BP_TAB entry of a breakpoint number.
+;
 ; Inputs:
 ;	AL = breakpoint number ('0'-'9')
 ;
@@ -1319,6 +1525,9 @@ ENDPROC	bl_mode
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	cmd_b
 ;
 DEFPROC	get_slot
 	sub	al,'0'
@@ -1339,6 +1548,18 @@ ENDPROC	get_slot
 ; E addr [list] stores the list of bytes and quoted strings at addr, or if
 ; there's no list, displays each byte and prompts for a list to replace it;
 ; an empty line ends.
+;
+; Inputs:
+;	SI -> command text after E
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_TABLE
 ;
 DEFPROC	cmd_e
 	mov	bp,[dump_seg]
@@ -1370,6 +1591,9 @@ ENDPROC	cmd_e
 ;
 ; store_list
 ;
+; Stores a list of bytes (and the characters of quoted strings) at
+; mem_seg:DI, one byte at a time (see poke_b).
+;
 ; Inputs:
 ;	SI -> list of bytes and quoted strings (separated by spaces or
 ;	commas, as A's DB allows)
@@ -1377,6 +1601,12 @@ ENDPROC	cmd_e
 ;
 ; Outputs:
 ;	Carry clear if successful (DI updated), set if invalid
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	asm_line, cmd_e
 ;
 DEFPROC	store_list
 sl1:	call	skip_space
@@ -1425,7 +1655,21 @@ ENDPROC	store_list
 ; fault, the handler returns to dbg_fatal if it declines it.  GT after a
 ; declined fault returns it to CPU$, which reports it and offers us the halt,
 ; after which GT just keeps it halted (see mon2h), so that we never give up
-; control.
+; control.  Its step entry (AL = 1 for T or P, or 2 for G past a
+; breakpoint) sets TF and resumes.
+;
+; Inputs:
+;	SI -> command text after G
+;
+; Outputs:
+;	Carry set if invalid (otherwise, it resumes the machine)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmd_p (via cg1, via step), CMD_TABLE, monitor (via cg1),
+;	r3_go (via step)
 ;
 DEFPROC	cmd_g
 	lodsb
@@ -1493,14 +1737,27 @@ ENDPROC	cmd_g
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; cmd_p, cmd_t
+; cmd_p
 ;
 ; T [count] executes count (default 1) instructions, displaying the next
 ; instruction after each (TR displays the registers, too).  Like DEBUG, it
 ; steps into an INT (other than one that we handle) by simulating it.  P (or
 ; PR) is the same, except that it steps over a CALL, INT, LOOP, or REP string
 ; instruction, by setting the temporary breakpoint after it (with BP_STEP)
-; and resuming, as G does.
+; and resuming, as G does.  Its cmd_t entry is T, and its do_trace entry
+; (which the monitor calls while steps remain) performs the next step.
+;
+; Inputs:
+;	SI -> command text after P (or T)
+;
+; Outputs:
+;	Carry set if invalid (otherwise, it resumes the machine)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_LN (also via cmd_t), monitor (via do_trace)
 ;
 DEFPROC	cmd_p
 	mov	bl,TRACE_BRIEF OR TRACE_OVER
@@ -1597,8 +1854,14 @@ ENDPROC	cmd_p
 ; Inputs:
 ;	DX:CX = handler, DI = return offset (in the interrupted CS)
 ;
+; Outputs:
+;	ES:BX -> the frame pushed (regs' SS:SP), and regs' CS:IP = DX:CX
+;
 ; Modifies:
 ;	AX, BX, ES
+;
+; Called by:
+;	cmd_g, cmd_p
 ;
 DEFPROC	sim_int
 	les	bx,dword ptr regs[R_SP]
@@ -1625,6 +1888,18 @@ ENDPROC	sim_int
 ;
 ; R displays the registers; R reg displays one and prompts for a new value
 ; (unless one follows), and R F displays the flags and prompts for new ones.
+;
+; Inputs:
+;	SI -> command text after R
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_LN
 ;
 DEFPROC	cmd_r
 	call	end_command
@@ -1751,6 +2026,18 @@ ENDPROC	cmd_r
 ; U [range] disassembles 20h bytes (or the range), continuing from the last
 ; U (or CS:IP).
 ;
+; Inputs:
+;	SI -> command text after U
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_LN
+;
 DEFPROC	cmd_u
 	mov	bp,[u_seg]
 	mov	di,[u_off]
@@ -1780,6 +2067,18 @@ ENDPROC	cmd_u
 ;
 ; LN [address] ("list near") displays an address (CS:IP by default), its
 ; linear address, and the name of the memory it's in, as DM would show it.
+;
+; Inputs:
+;	SI -> command text after L
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_LN, com_l
 ;
 DEFPROC	cmd_l
 	lodsb
@@ -1819,7 +2118,20 @@ ENDPROC	cmd_l
 ; below the first block (see ma_low), with each of the system's blocks shown
 ; as the drivers in it (see ma_drvs).  If CPU$ describes no blocks, DM is
 ; invalid.  At ring 3, where we can't call CPU$, r3_cpu gets the blocks from
-; DOS and reads the driver chain itself (see r3_base).
+; DOS and reads the driver chain itself (see r3_base).  Its ma_walk entry
+; walks the blocks without checking the command (see put_name).
+;
+; Inputs:
+;	SI -> command text after DM
+;
+; Outputs:
+;	Carry set if invalid (or there are no blocks)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	dump_memory, put_name (via ma_walk)
 ;
 DEFPROC	dump_blocks
 	call	end_command
@@ -1873,19 +2185,23 @@ ENDPROC	dump_blocks
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ma_low, ma_sys
+; ma_low
 ;
 ; The 8086 CPU$'s blocks start after its own code (and the first block's MCB),
 ; so if the first block doesn't start at zero, ma_low displays the memory below
-; it (up to that MCB) as the system's.  ma_sys displays a block if it's the
-; system's (and has no name), and otherwise returns carry set (after checking
-; the block for put_name; see ln_span).
+; it (up to that MCB) as the system's (see ma_drvs).
 ;
 ; Inputs:
-;	ES:DI -> PMB
+;	ES:DI -> PMB (of the first block)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	dump_blocks
 ;
 DEFPROC	ma_low
 	mov	cx,es:[di].PMB_ADDR.LW
@@ -1898,6 +2214,26 @@ DEFPROC	ma_low
 ml9:	ret
 ENDPROC	ma_low
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ma_sys
+;
+; Displays a block if it's the system's (and has no name), as the drivers in
+; it (see ma_drvs), and otherwise returns carry set (after checking the block
+; for put_name; see ln_span).
+;
+; Inputs:
+;	ES:DI -> PMB
+;
+; Outputs:
+;	Carry clear if the block was displayed
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	dump_blocks
+;
 DEFPROC	ma_sys
 	mov	ax,es:[di].PMB_ADDR.LW
 	mov	dx,es:[di].PMB_ADDR.HW	; DX:AX = address
@@ -1935,6 +2271,9 @@ ENDPROC	ma_sys
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	ma_low, ma_sys
 ;
 DEFPROC	ma_drvs
 	LOCVAR	mrCur,dword
@@ -2023,17 +2362,22 @@ ENDPROC	ma_drvs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; md_addr, md_sys, md_span
+; md_addr
 ;
-; For ma_drvs (whose frame they use): md_addr returns the address of the
-; driver at mem_seg:DI in DX:CX (carry set if it's not valid); md_sys displays
-; the memory from mrCur to DX:CX, if any, as SYS (or DOS, if DOS's segment is
-; in it); md_span displays the address and length of the memory from mrCur to
-; DX:CX, advances mrCur to DX:CX, and returns the owner (the system) in AX
-; (after checking the memory for put_name; see ln_span).
+; For ma_drvs: returns the address of the driver at mem_seg:DI (see
+; lin_addr).
+;
+; Inputs:
+;	mem_seg:DI -> driver (in mem_mode)
+;
+; Outputs:
+;	Carry clear if valid: DX:CX = its address
 ;
 ; Modifies:
-;	AX, BX (md_addr and md_sys), CX, DX, SI (md_sys and md_span)
+;	AX, BX, CX, DX
+;
+; Called by:
+;	ma_drvs
 ;
 DEFPROC	md_addr
 	mov	bx,[mem_seg]
@@ -2041,6 +2385,25 @@ DEFPROC	md_addr
 	jmp	lin_addr
 ENDPROC	md_addr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; md_sys
+;
+; For ma_drvs (whose frame it uses): displays the memory from mrCur to DX:CX,
+; if any, as SYS (or DOS, if DOS's segment is in it), and advances mrCur.
+;
+; Inputs:
+;	BP -> ma_drvs's frame, DX:CX = end
+;
+; Outputs:
+;	mrCur = DX:CX
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ma_drvs
+;
 DEFPROC	md_sys
 	cmp	cx,[mrCur].LW
 	jne	ds1
@@ -2073,6 +2436,26 @@ ds2:	mov	cx,[mrNext].LW
 ds9:	ret
 ENDPROC	md_sys
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; md_span
+;
+; For ma_drvs (whose frame it uses): displays the address and length of the
+; memory from mrCur to DX:CX, advances mrCur to DX:CX, and returns the owner
+; (the system) in AX (after checking the memory for put_name; see ln_span).
+;
+; Inputs:
+;	BP -> ma_drvs's frame, DX:CX = end
+;
+; Outputs:
+;	AX = MCBOWNER_SYSTEM, and mrCur = DX:CX
+;
+; Modifies:
+;	AX, SI
+;
+; Called by:
+;	ma_drvs, md_sys
+;
 DEFPROC	md_span
 	mov	ax,[mrCur].LW
 	push	dx
@@ -2099,8 +2482,17 @@ ENDPROC	md_span
 ;
 ; Displays DL:AX as 6 hex digits (an address or length), and a space.
 ;
+; Inputs:
+;	DL:AX = value
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmd_l, dump_blocks, md_span
 ;
 DEFPROC	hex_addr6
 	push	ax
@@ -2113,21 +2505,47 @@ ENDPROC	hex_addr6
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ma_type, put_type, ma_name
+; ma_type
 ;
-; ma_type displays the owner in AX and then the name of block type DL; put_type
-; displays the name of block type DL; ma_name displays the owner in AX and then
-; the 8-character name at ES:SI.  Each is followed by a newline, and put_type
-; displays nothing but the newline for an unknown type.
+; Displays the owner in AX, and then falls into put_type to display the name
+; of block type DL and a newline.
+;
+; Inputs:
+;	AX = owner, DL = block type
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AL, CX, SI
+;	AX, CX, SI
+;
+; Called by:
+;	dump_blocks, md_sys
 ;
 DEFPROC	ma_type
 	call	hex_word
 	call	space
 ENDPROC	ma_type				; fall into put_type
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_type
+;
+; Displays the name of block type DL (from MA_TYPES), and a newline; for an
+; unknown type, it displays only the newline.
+;
+; Inputs:
+;	DL = block type
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL, CX, SI
+;
+; Called by:
+;	ma_type (falls into it)
+;
 DEFPROC	put_type
 	call	ln_on
 	push	es
@@ -2152,6 +2570,25 @@ pt3:	pop	es
 	jmp	newline
 ENDPROC	put_type
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ma_name
+;
+; Displays the owner in AX, and then the 8-character name at ES:SI, and a
+; newline.
+;
+; Inputs:
+;	AX = owner, ES:SI -> name
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	dump_blocks
+;
 DEFPROC	ma_name
 	call	hex_word
 	call	space
@@ -2170,8 +2607,17 @@ ENDPROC	ma_name
 ; it (or nothing, if no block has it), by walking the blocks as DM does, with
 ; the output muted except for that name (see ln_span, ln_on, and ln_off).
 ;
+; Inputs:
+;	DX:CX = linear address
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	cmd_l
 ;
 DEFPROC	put_name
 	push	bx
@@ -2202,14 +2648,22 @@ ENDPROC	put_name
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ln_span, ln_on, ln_off
+; ln_span
 ;
 ; While put_name looks for ln_addr, ln_span marks the memory from DX:AX up to
-; SI:CX as the memory to name, if it contains that address; then ln_on unmutes
-; the output for that memory's name, and ln_off mutes it again.
+; SI:CX as the memory to name, if it contains that address (see ln_on).
+;
+; Inputs:
+;	DX:AX = start, SI:CX = end
+;
+; Outputs:
+;	ln_find = 2 if it's the memory to name
 ;
 ; Modifies:
-;	Nothing
+;	None
+;
+; Called by:
+;	ma_sys, md_span
 ;
 DEFPROC	ln_span
 	cmp	[ln_find],1		; looking?
@@ -2230,6 +2684,25 @@ lsp8:	pop	bx
 lsp9:	ret
 ENDPROC	ln_span
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ln_on
+;
+; Unmutes the output for the name of the memory that ln_span marked (if this
+; is that memory).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ma_drvs, ma_name, put_type
+;
 DEFPROC	ln_on
 	cmp	[ln_find],2		; naming this memory?
 	jne	lo9			; no
@@ -2237,6 +2710,25 @@ DEFPROC	ln_on
 lo9:	ret
 ENDPROC	ln_on
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ln_off
+;
+; Mutes the output again after ln_on (if this memory was named), which also
+; ends put_name's search.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ma_drvs, ma_name, put_type
+;
 DEFPROC	ln_off
 	cmp	[ln_find],2		; was this memory named?
 	jne	lf9			; no
@@ -2268,11 +2760,19 @@ MA_DOS	equ	MCBTYPE_NONE-2
 ;
 ; put_n
 ;
+; Displays up to CX characters (stopping at a null).
+;
 ; Inputs:
 ;	ES:SI -> characters to display, up to CX (or a null)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL, CX, SI
+;
+; Called by:
+;	list_sess, ma_name, put_type
 ;
 DEFPROC	put_n
 pn1:	lods	byte ptr es:[si]
@@ -2286,6 +2786,21 @@ ENDPROC	put_n
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmd_help
+;
+; ? displays the list of commands (HELP_MSG).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	CMD_VEC (in CMD_TABLE),
+;	COM_JMPS (com_main makes it a JMP to com_help)
 ;
 DEFPROC	cmd_help
 	mov	si,offset HELP_MSG
@@ -2301,11 +2816,17 @@ ENDPROC	cmd_help
 ; (see dbg_fault and chk_hlt) before any ring 3 handler of INT 3 could take
 ; it (eg, DEBUG's, run as a program in that session).
 ;
+; Inputs:
+;	bp_tab, and CS:IP in regs
+;
 ; Outputs:
 ;	Carry set if a breakpoint is at CS:IP (and DL zero, either way)
 ;
 ; Modifies:
 ;	AX, BX, DX, DI
+;
+; Called by:
+;	cmd_g, monitor, r3_go
 ;
 DEFPROC	arm
 	mov	bx,offset bp_tab
@@ -2338,14 +2859,25 @@ ar3:	add	bx,BP_SIZE
 	ret
 ENDPROC	arm
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chk_fault returns carry set if dbg_fault should stop for fault AX: with AL
-; = 3 for a HLT breakpoint (see arm), whose frame's IP (at BP+10) it moves
-; past the HLT, as for an INT 3, or AL = -1 if VT traps the vector.  chk_hlt
-; returns carry set if the frame is at a HLT breakpoint.
+; chk_fault
+;
+; Returns carry set if dbg_fault should stop for fault AX: with AL = 3 for a
+; HLT breakpoint (see arm), whose frame's IP (at BP+10) it moves past the
+; HLT, as for an INT 3, or AL = -1 if VT traps the vector.
+;
+; Inputs:
+;	AX = vector, BP -> dbg_fault's frame
+;
+; Outputs:
+;	Carry set to stop (AL = 3 or -1)
 ;
 ; Modifies:
-;	AX (chk_fault only if it returns carry)
+;	AL
+;
+; Called by:
+;	dbgdev_enter
 ;
 DEFPROC	chk_fault
 	cmp	ax,0Dh			; #GP (INT_GP in 8086.inc)?
@@ -2361,6 +2893,25 @@ cf1:	call	chk_trap		; is it trapped?
 	ret
 ENDPROC	chk_fault
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_hlt
+;
+; Returns carry set if dbg_fault's frame is at one of our HLT breakpoints
+; (an armed BP_HLT; see arm).
+;
+; Inputs:
+;	BP -> dbg_fault's frame (the faulting IP at BP+10, and CS at BP+12)
+;
+; Outputs:
+;	Carry set if so
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	chk_fault
+;
 DEFPROC	chk_hlt
 	push	bx
 	mov	bx,offset bp_tab
@@ -2390,8 +2941,17 @@ ENDPROC	chk_hlt
 ; Restore the original bytes at all the breakpoints, in reverse order (in
 ; case two share an address); if INT 3 stopped at one, back up IP to it.
 ;
+; Inputs:
+;	bp_tab, why, and CS:IP in regs
+;
+; Outputs:
+;	If INT 3 stopped at a breakpoint, IP is backed up, and why is zero
+;
 ; Modifies:
-;	AX, BX, DI
+;	AX, BX, DX, DI
+;
+; Called by:
+;	com_main, monitor
 ;
 DEFPROC	disarm
 	mov	bx,offset bp_end
@@ -2430,6 +2990,9 @@ ENDPROC	disarm
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	arm, chk_fmt, dis_line, disarm, monitor
+;
 DEFPROC	at_ip
 	push	bx
 	push	cx
@@ -2466,6 +3029,9 @@ ENDPROC	at_ip
 ;
 ; lin_addr
 ;
+; Returns the physical address of an address in any mode, through CPU$
+; (see CPU_SEGINFO).
+;
 ; Inputs:
 ;	AL = mode (ADDR_SEL, plus any other bits), BX:DI = address
 ;
@@ -2474,6 +3040,9 @@ ENDPROC	at_ip
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	at_ip, bl_mem, cmd_l, md_addr, md_sys, set_bp
 ;
 DEFPROC	lin_addr
 	and	al,ADDR_SEL OR ADDR_PHYS OR ADDR_V86 OR ADDR_LIN
@@ -2490,13 +3059,26 @@ ENDPROC	lin_addr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ip_mem, bp_mem
+; ip_mem
 ;
-; Make CS:IP (in the current mode; see ip_seg), or the breakpoint at BX, the
-; memory to access (mem_seg and mem_mode), with its offset in DI.
+; Make CS:IP (in the current mode; see ip_seg) the memory to access (mem_seg
+; and mem_mode), with its offset in DI.  Its ax_mem entry makes segment AX
+; (in the system's mode, cpu_mode) the memory to access instead, leaving DI
+; alone.
+;
+; Inputs:
+;	regs (CS:IP), or AX = segment (ax_mem)
+;
+; Outputs:
+;	mem_seg:DI (in mem_mode) = the address
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	chk_sess (via ax_mem), cmd_l, cmd_p, dis_line, fcb_mem (via ax_mem),
+;	get_sess (via ax_mem), list_sess (via ax_mem), monitor,
+;	put_fmt (via ax_mem), r3_go, set_step (via ax_mem), show_regs
 ;
 DEFPROC	ip_mem
 	push	cx
@@ -2512,6 +3094,26 @@ DEFPROC	ip_mem
 	jmp	short bm1
 ENDPROC	ip_mem
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; bp_mem
+;
+; Make the breakpoint at BX the memory to access (mem_seg and mem_mode),
+; with its offset in DI; a V86 machine's is its physical address (see
+; put_bp).
+;
+; Inputs:
+;	BX -> BP_TAB entry
+;
+; Outputs:
+;	mem_seg:DI (in mem_mode) = the address
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	arm, bl_mem, disarm, ip_mem (via bm1), monitor
+;
 DEFPROC	bp_mem
 	mov	di,[bx]
 	mov	ax,[bx+2]
@@ -2529,18 +3131,23 @@ bm1:	and	al,ADDR_SEL OR ADDR_V86 OR ADDR_PHYS
 	ret
 ENDPROC	bp_mem
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ip_seg returns CS and its mode, or in a flat machine (see get_v86), bits
-; 16-31 of EIP and ADDR_LIN, since EIP is a linear address there.
+; ip_add
+;
+; Adds AX (signed) to IP, or in a flat machine, to EIP.
+;
+; Inputs:
+;	AX = amount
 ;
 ; Outputs:
-;	AX = segment, CL = mode
-;
-;
-; ip_add adds AX (signed) to IP, or in a flat machine, to EIP.
+;	regs' IP (or EIP) updated
 ;
 ; Modifies:
-;	AX, DX
+;	DX
+;
+; Called by:
+;	cmd_p, disarm
 ;
 DEFPROC	ip_add
 	cwd
@@ -2552,6 +3159,25 @@ DEFPROC	ip_add
 ia9:	ret
 ENDPROC	ip_add
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ip_seg
+;
+; Returns CS and its mode, or in a flat machine (see get_v86), bits 16-31 of
+; EIP and ADDR_LIN, since EIP is a linear address there.
+;
+; Inputs:
+;	regs and ip_mode
+;
+; Outputs:
+;	AX = segment, CL = mode
+;
+; Modifies:
+;	AX, CL
+;
+; Called by:
+;	at_ip, ip_mem, set_bp
+;
 DEFPROC	ip_seg
 	mov	ax,regs[R_CS]
 	mov	cl,[ip_mode]
@@ -2566,12 +3192,20 @@ ENDPROC	ip_seg
 ;
 ; chk_flat
 ;
+; Checks whether the memory to access is a flat machine's (32-bit) code.
+;
+; Inputs:
+;	ip_mode and mem_mode
+;
 ; Outputs:
 ;	ZF clear if the memory to access is a linear address while we're
 ;	stopped in a flat machine (see get_v86), whose code is 32-bit code
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	asm_line, decode, dis_line
 ;
 DEFPROC	chk_flat
 	mov	al,[ip_mode]
@@ -2580,20 +3214,28 @@ DEFPROC	chk_flat
 	ret
 ENDPROC	chk_flat
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; Monitor helpers.
+;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; poll_rx
 ;
 ; Read a byte from the UART, if one has arrived; a BREAK is returned as
 ; Ctrl-C, and if XON/XOFF is enabled, XON and XOFF update paused instead.
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	ZF clear if a byte was returned in AL
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	dbgdev_com, get_char, monitor, put_char
 ;
 DEFPROC	poll_rx
 	mov	dx,[com_port]
@@ -2623,28 +3265,61 @@ ENDPROC	poll_rx
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; space, put_char
+; space
 ;
-; Transmit a space (or AL), honoring XON/XOFF and RTS/CTS flow control;
-; while waiting, received bytes are buffered for get_char (eg, so that
-; pasted commands aren't lost during long dumps), except while the machine is
-; running after a report (see dbg_int13), when a Ctrl-C enables the THR
-; interrupt instead, so that dbgdev_com enters the monitor once the report is
-; over and interrupts are enabled, and other input is discarded.  A VT100's
-; buffer has room for only 32 more bytes when it sends XOFF, so a report must
-; poll for it, too.  Nothing is transmitted while mute is set, but col is
-; always updated.
+; Transmit a space (falling into put_char).
 ;
 ; Inputs:
-;	AL = byte to send (put_char)
+;	None
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AL (space only)
+;	AL
+;
+; Called by:
+;	cmd_b, cmd_r, cmd_v, decode, dt_line, dump_memory, get_line, hex_addr,
+;	hex_addr6, list_sess, ma_drvs, ma_name, ma_type, pad, put_opnd,
+;	put_regval, put_vec, rpt_vec, show_flags, show_regs
 ;
 DEFPROC	space
 	mov	al,' '
 ENDPROC	space				; fall into put_char
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_char
+;
+; Transmit AL, honoring XON/XOFF and RTS/CTS flow control; while waiting,
+; received bytes are buffered for get_char (eg, so that pasted commands
+; aren't lost during long dumps), except while the machine is running after
+; a report (see dbg_int13), when a Ctrl-C enables the THR interrupt instead,
+; so that dbgdev_com enters the monitor once the report is over and
+; interrupts are enabled, and other input is discarded; at any other time, a
+; Ctrl-C goes to cmd_stop.  A VT100's buffer has room for only 32 more bytes
+; when it sends XOFF, so a report must poll for it, too.  Nothing is
+; transmitted while mute is set, but col is always updated.  Program mode
+; changes its put_raw entry (see COM_JMPS).
+;
+; Inputs:
+;	AL = byte to send
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	cmd_b, cmd_e, cmd_r, cmd_v, com_help,
+;	COM_JMPS (com_main makes put_raw a JMP to dos_put),
+;	dbgdev_req, decode, dt_line, dump_memory, get_line, hex_addr,
+;	hex_digit, list_sess, ma_drvs, monitor, newline, put_2ch, put_ah,
+;	put_desc, put_err, put_fmt, put_mnemx, put_n, put_opnd, put_prompt,
+;	put_regval, put_sbyte, put_seg, put_string, put_type, put_vec,
+;	show_regs, skip_fmt, space (falls into it)
+;
 DEFPROC	put_char
 	inc	[col]
 	cmp	[mute],0
@@ -2703,8 +3378,17 @@ ENDPROC	put_char
 ;
 ; Transmit at least one space, and more until col reaches AH.
 ;
+; Inputs:
+;	AH = column
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	cmd_a, cmd_v, decode, dis_line, list_sess
 ;
 DEFPROC	pad
 pd1:	call	space
@@ -2717,11 +3401,20 @@ ENDPROC	pad
 ;
 ; get_char
 ;
+; Returns the next byte of input: the oldest that put_char buffered, or else
+; the next one received (waiting for it).
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AL = next byte (buffered or received)
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	COM_JMPS (com_main makes it a JMP to dos_get), get_line, sw_get
 ;
 DEFPROC	get_char
 	push	bx
@@ -2744,14 +3437,20 @@ ENDPROC	get_char
 ;
 ; put_string
 ;
+; Displays a null-terminated string.
+;
 ; Inputs:
 ;	SI -> null-terminated string
 ;
 ; Outputs:
-;	Carry clear
+;	Carry clear (and SI -> the byte after the null)
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	cmd_a, cmd_help, com_help, com_main, dbgdev_init, dis_line, dsl_show,
+;	dump_blocks, dump_tbl, monitor, put_err, sel_type, show_regs, skip_fmt
 ;
 DEFPROC	put_string
 ps1:	lodsb
@@ -2766,8 +3465,21 @@ ENDPROC	put_string
 ;
 ; newline
 ;
+; Transmits a CR and LF, and resets col.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	cmd_a, cmd_l, cmd_r, cmd_stop, cmd_v, com_main, dis_line, dsl_show,
+;	dump_memory, get_line, list_sess, ma_drvs, ma_name, monitor, put_err,
+;	put_type, rpt_vec, show_regs
 ;
 DEFPROC	newline
 	mov	al,CHR_RETURN
@@ -2780,14 +3492,23 @@ ENDPROC	newline
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hex_addr, hex_word, hex_byte, hex_digit
+; hex_addr
+;
+; Displays mem_seg:DI, and a space: with its mode's prefix (& or #) if CPU$
+; is the 80386 driver, or for a linear or physical address, % (or %%) and
+; bits 16-31 (or 16-23 before an 80386) and then the offset.
 ;
 ; Inputs:
-;	mem_seg:DI (hex_addr, which displays its mode's prefix if CPU$ is the
-;	80386 driver), AX (hex_word), AL (hex_byte), or AL = 0-15
+;	mem_seg:DI (in mem_mode)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmd_a, cmd_e, cmd_l, dis_line, dump_memory
 ;
 DEFPROC	hex_addr
 	test	[mem_mode],ADDR_PHYS OR ADDR_LIN	; physical or linear?
@@ -2820,6 +3541,26 @@ ha3:	mov	ax,di
 	jmp	space
 ENDPROC	hex_addr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hex_word
+;
+; Displays AX as 4 hex digits (falling into hex_byte for the low byte).
+;
+; Inputs:
+;	AX = value
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	cmd_r, cmd_v, dsl_show, dt_line, dump_memory, dump_tbl, hex_addr,
+;	hex_addr6, hex_eax, ma_drvs, ma_name, ma_type, put_desc, put_fmt,
+;	put_opnd, put_regval, put_vec, show_regs
+;
 DEFPROC	hex_word
 	push	ax
 	mov	al,ah
@@ -2827,6 +3568,26 @@ DEFPROC	hex_word
 	pop	ax
 ENDPROC	hex_word			; fall into hex_byte
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hex_byte
+;
+; Displays AL as 2 hex digits (falling into hex_digit for the low digit).
+;
+; Inputs:
+;	AL = value
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	cmd_e, cmd_v, dis_line, dsl_show, dump_memory, hex_addr, hex_addr6,
+;	hex_word (also falls into it), list_sess, put_desc, put_fmt, put_opnd,
+;	put_prompt, put_sbyte, skip_fmt
+;
 DEFPROC	hex_byte
 	push	ax
 	push	cx
@@ -2838,6 +3599,24 @@ DEFPROC	hex_byte
 	and	al,0Fh
 ENDPROC	hex_byte			; fall into hex_digit
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hex_digit
+;
+; Displays AL as a hex digit.
+;
+; Inputs:
+;	AL = 0-15
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	hex_byte (also falls into it), put_dec, put_prompt
+;
 DEFPROC	hex_digit
 	add	al,90h			; convert AL to '0'-'9' or 'A'-'F'
 	daa
@@ -2848,13 +3627,21 @@ ENDPROC	hex_digit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; put_reg, put_2ch
+; put_reg
+;
+; Displays the name of a register (falling into put_2ch).
 ;
 ; Inputs:
-;	AL = register (as in REGNAMES), or AX = 2 characters (put_2ch)
+;	AL = register (as in REGNAMES)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AX, BX (put_reg only)
+;	AX, BX
+;
+; Called by:
+;	put_opnd, put_seg
 ;
 DEFPROC	put_reg
 	cbw
@@ -2863,6 +3650,24 @@ DEFPROC	put_reg
 	mov	ax,word ptr REGNAMES[bx]
 ENDPROC	put_reg				; fall into put_2ch
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_2ch
+;
+; Displays 2 characters (AL, and then AH).
+;
+; Inputs:
+;	AX = 2 characters
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	cmd_r, put_opnd, put_reg (falls into it), put_regval, show_flags
+;
 DEFPROC	put_2ch
 	call	put_char
 	mov	al,ah
@@ -2874,10 +3679,19 @@ ENDPROC	put_2ch
 ; show_step
 ;
 ; After a T or P step (without R), display only the instruction at CS:IP;
-; otherwise, display the registers, too.
+; otherwise, display the registers, too (falling into show_regs).
+;
+; Inputs:
+;	trace_mode
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	monitor
 ;
 DEFPROC	show_step
 	test	[trace_mode],TRACE_BRIEF
@@ -2896,8 +3710,17 @@ ENDPROC	show_step			; fall into show_regs
 ; 32-bit registers, FS, and GS; in protected mode, each segment register has
 ; its [base,limit], followed by the system registers.
 ;
+; Inputs:
+;	regs (and xregs), and sys_regs
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmd_r, show_step (via sr9, also falls into it)
 ;
 DEFPROC	show_regs
 	mov	si,offset REG_TABLE
@@ -3033,18 +3856,47 @@ spf3:	shl	dx,1
 spf9:	jmp	sr8
 ENDPROC	show_regs
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chk_386 returns carry clear on an 80386 (see set_cpu), and hex_eax displays
-; EAX (8 hex digits).
+; chk_386
+;
+; Returns carry clear on an 80386 (see set_cpu).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry clear on an 80386, set otherwise
 ;
 ; Modifies:
-;	AX, DX (hex_eax)
+;	None
+;
+; Called by:
+;	find_ereg, hex_addr, monitor, put_desc, put_regval, resume, show_regs
 ;
 DEFPROC	chk_386
 	cmp	[cpu_flags],CPUTYPE_80386 SHL 6
 	ret
 ENDPROC	chk_386
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hex_eax
+;
+; Displays EAX (8 hex digits).
+;
+; Inputs:
+;	EAX = value
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	show_regs
+;
 DEFPROC	hex_eax
 	db	66h,50h			; PUSH EAX
 	pop	dx
@@ -3063,8 +3915,17 @@ ENDPROC	hex_eax
 ; EAX), followed in protected mode by a segment register's [base,limit], and
 ; then a space.
 ;
+; Inputs:
+;	SI -> register's name and offset (eg, in REG_TABLE)
+;
+; Outputs:
+;	SI -> next register
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI (advanced to the next register), DI
+;
+; Called by:
+;	show_regs
 ;
 DEFPROC	put_regval
 	lodsw
@@ -3105,14 +3966,22 @@ ENDPROC	put_regval
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; put_dtr, put_desc
+; put_dtr
 ;
-; Display [base,limit] for the GDTR or IDTR at BX, or for the selector in AX
-; (see CPU_SEGINFO; nothing is displayed if it isn't valid), with a 24-bit
-; base before an 80386.
+; Display [base,limit] for the GDTR or IDTR at BX, with a 24-bit base before
+; an 80386 (see put_desc).
+;
+; Inputs:
+;	BX -> GDTR or IDTR (as SGDT or SIDT stores it)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, CX, DX
+;
+; Called by:
+;	show_regs
 ;
 DEFPROC	put_dtr
 	mov	ax,[bx]			; AX = limit
@@ -3121,6 +3990,26 @@ DEFPROC	put_dtr
 	jmp	short put_bl
 ENDPROC	put_dtr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_desc
+;
+; Display [base,limit] for the selector in AX (see CPU_SEGINFO; nothing is
+; displayed if it isn't valid), with a 24-bit base before an 80386.  Its
+; put_bl entry displays DX:CX and AX as [base,limit] (see put_dtr).
+;
+; Inputs:
+;	AX = selector (or for put_bl, DX:CX = base and AX = limit)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	put_dtr (via put_bl), put_regval, show_regs
+;
 DEFPROC	put_desc
 	xchg	bx,ax
 	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL OR ADDR_LIN
@@ -3158,8 +4047,17 @@ ENDPROC	put_desc
 ; PSP's PSP_MODE, since cpu_mode can't tell at ring 3 (or in a V86 machine);
 ; a driver uses ip_mode (see get_v86).
 ;
+; Inputs:
+;	prog_chars and ip_mode
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	cmd_r, monitor
 ;
 DEFPROC	put_prompt
 	mov	ax,[prog_chars]		; AL = left, AH = right
@@ -3191,8 +4089,20 @@ ENDPROC	put_prompt
 ;
 ; show_flags
 ;
+; Displays the flags in FLAG_MASK as DEBUG does (eg, NV UP EI PL), with
+; their names from FLAG_NAMES.
+;
+; Inputs:
+;	regs (FLAGS)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	cmd_r, show_regs
 ;
 DEFPROC	show_flags
 	mov	si,offset FLAG_NAMES
@@ -3235,6 +4145,9 @@ ENDPROC	show_flags
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CMD_TABLE
 ;
 DEFPROC	dump_memory
 	mov	ah,1
@@ -3382,11 +4295,19 @@ ENDPROC	dump_memory
 ;
 ; fetch_word (see fetch, in dbgdis.asm)
 ;
+; Reads the word at mem_seg:DI (see peek_w), and advances DI past it.
+;
 ; Inputs:
 ;	mem_seg:DI -> next instruction word
 ;
 ; Outputs:
 ;	AX = next instruction word; DI advanced
+;
+; Modifies:
+;	AX, DI (and mem_seg, if DI wraps; see mem_carry)
+;
+; Called by:
+;	chk_fmt, ma_drvs, put_opnd
 ;
 DEFPROC	fetch_word
 	call	peek_w
@@ -3396,31 +4317,75 @@ ENDPROC	fetch_word
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; peek_w, peek_b, poke_b, mem_io
+; peek_w
 ;
-; Read a word (or a byte) at mem_seg:DI, or write AL there (and advance DI),
-; through CPU$ (see CPU_RWMEM), which checks the address; mem_io reads (or
-; writes) AH bytes (1 or 2) of mem_val, with AL = 0 (or ADDR_WRITE).  inc_di
-; advances DI, and when it wraps, mem_carry carries into mem_seg, if that's
-; bits 16-31 of a linear or physical address (preserving the flags).
+; Read the word at mem_seg:DI through CPU$ (see mem_io).
+;
+; Inputs:
+;	mem_seg:DI (in mem_mode)
 ;
 ; Outputs:
-;	Carry clear if successful: AX (or AL) = mem_val
+;	Carry clear if successful: AX = mem_val
 ;	Carry set if the address isn't valid: AX = FFFFh
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	chk_sess, cmd_p, fetch_word, get_sess, list_sess, put_fmt, set_step
 ;
 DEFPROC	peek_w
 	mov	ax,200h
 	jmp	short mem_io
 ENDPROC	peek_w
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; peek_b
+;
+; Read the byte at mem_seg:DI through CPU$ (see mem_io).
+;
+; Inputs:
+;	mem_seg:DI (in mem_mode)
+;
+; Outputs:
+;	Carry clear if successful: AL = mem_val
+;	Carry set if the address isn't valid: AX = FFFFh
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	arm, chk_sess, cmd_e, dump_memory, fcb_mem, fetch, get_sess, list_sess,
+;	ma_drvs, monitor, put_fmt, r3_go, set_step
+;
 DEFPROC	peek_b
 	mov	ax,100h
 	jmp	short mem_io
 ENDPROC	peek_b
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; poke_b
+;
+; Write AL at mem_seg:DI through CPU$ (see mem_io), and advance DI.  Its
+; inc_di entry just advances DI, and when DI wraps, mem_carry carries into
+; mem_seg, if that's bits 16-31 of a linear or physical address (preserving
+; the flags).
+;
+; Inputs:
+;	AL = byte, mem_seg:DI (in mem_mode)
+;
+; Outputs:
+;	Carry set if the address isn't valid; DI advanced
+;
+; Modifies:
+;	AX, DI (and mem_seg, if DI wraps)
+;
+; Called by:
+;	arm, asm_line, com_rd, disarm, dump_memory (via mem_carry),
+;	fetch (via inc_di), fetch_word (via inc_di), set_step, store_list
+;
 DEFPROC	poke_b
 	mov	byte ptr [mem_val],al
 	mov	ax,100h OR ADDR_WRITE
@@ -3437,6 +4402,26 @@ pk8:	popf
 pk9:	ret
 ENDPROC	poke_b
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mem_io
+;
+; Reads (or writes) AH bytes (1 or 2) of mem_val at mem_seg:DI, through CPU$
+; (see CPU_RWMEM), which checks the address.
+;
+; Inputs:
+;	AH = 1 or 2, AL = 0 (read) or ADDR_WRITE, mem_seg:DI (in mem_mode)
+;
+; Outputs:
+;	Carry clear if successful: AX = mem_val
+;	Carry set if the address isn't valid: AX = FFFFh
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	dump_memory, peek_b, peek_w, poke_b
+;
 DEFPROC	mem_io
 	push	bx
 	push	cx
@@ -3474,6 +4459,21 @@ ENDPROC	mem_io
 ; CPU$ can't be called, can make this a JMP to r3_cpu instead (see com_main).
 ; Since a near CALL is relative, com_sels and com_free can use it, too, from
 ; CS before (or after) it's rebased.
+;
+; Inputs:
+;	AH = CPU$ function (and its other inputs; see cpu.inc)
+;
+; Outputs:
+;	As the function returns them
+;
+; Modifies:
+;	What the function modifies
+;
+; Called by:
+;	com_free, COM_JMPS (at ring 3, com_main makes it a JMP to r3_cpu),
+;	com_sels, dbgdev_init, dt_line, dump_blocks,
+;	dump_tbl, get_v86, lin_addr, list_sess, mem_io, monitor, parse_addr,
+;	put_desc, resume, sel_lin, set_cpu
 ;
 DEFPROC	cpu_call
 	call	far ptr DDINT_CPU

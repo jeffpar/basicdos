@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; There's one driver instance (LPT1, LPT2, and LPT3) for each parallel port
 ; that the BIOS found (see PRINTER_BASE), and all their requests go to the
@@ -37,12 +37,23 @@ LPT1	DDH	<LPT1_LEN,,DDATTR_OPEN+DDATTR_CHAR,LPT1_INIT,-1,202020203154504Ch>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddlpt_req
+;
+; LPT1's driver request: passes the request to ddlpt_cmd (in the first
+; driver instance, whose code every instance shares), with LPT1's printer #
+; and instance.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	ddlpt_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE1, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddlpt_req,far
@@ -53,7 +64,9 @@ ENDPROC	ddlpt_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver command handler
+; ddlpt_cmd
+;
+; Driver command handler.
 ;
 ; WRITE requests print each byte with INT 17h, and stop at the first byte
 ; that the BIOS reports an error for (a time-out is "not ready", like DOS),
@@ -72,6 +85,12 @@ ENDPROC	ddlpt_req
 ;
 ; Outputs:
 ;	DDP updated
+;
+; Modifies:
+;	AX, CX, SI, DI, DS
+;
+; Called by:
+;	ddlpt_init (sets the ddlpt_cmdp that each ddlpt_req jumps to)
 ;
 DEFPROC	ddlpt_cmd,far
 	mov	ax,DDSTAT_DONE		; AX = status (assume success)
@@ -159,12 +178,23 @@ LPT2	DDH	<LPT2_LEN,,DDATTR_CHAR,LPT2_INIT,-1,202020203254504Ch>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddlpt_req2
+;
+; LPT2's driver request: passes the request to ddlpt_cmd (in the first
+; driver instance, whose code every instance shares), with LPT2's printer #
+; and instance.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	DOS (DDH_REQUEST, which ddlpt_init sets)
 ;
         ASSUME	CS:CODE2, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddlpt_req2,far
@@ -193,12 +223,23 @@ LPT3	DDH	<LPT3_LEN,,DDATTR_CHAR,LPT3_INIT,-1,202020203354504Ch>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddlpt_req3
+;
+; LPT3's driver request: passes the request to ddlpt_cmd (in the first
+; driver instance, whose code every instance shares), with LPT3's printer #
+; and instance.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP, DS
+;
+; Called by:
+;	DOS (DDH_REQUEST, which ddlpt_init sets)
 ;
         ASSUME	CS:CODE3, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddlpt_req3,far
@@ -215,15 +256,25 @@ INIT	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddlpt_init
 ;
-; If there are no LPT ports, then the offset portion of DDPI_END will be zero.
+; Driver initialization: an instance whose port the BIOS didn't find keeps
+; nothing (the offset of DDPI_END is zero), and every other instance records
+; its printer #, and the address of the first instance's ddlpt_cmd, which
+; every instance's requests go to.  LPT3, the last instance, also discards
+; the initialization code.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	AX, BX, SI, DI, DS
+;
+; Called by:
+;	DOS (DDH_REQUEST of LPT1, LPT2, and LPT3, for DDC_INIT)
 ;
         ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddlpt_init,far

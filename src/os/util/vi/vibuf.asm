@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ;
 ; The text (gap buffer) access and modification functions, and the screen
@@ -28,15 +28,27 @@ CODE	SEGMENT word public 'CODE'
 ; Unless otherwise noted, they take a logical offset in BX and return
 ; another in BX, and modify only AX.
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; getc
+;
+; Returns the character at a logical offset, skipping the gap.
+;
+; Inputs:
+;	BX = offset
+;	ES = text segment
 ;
 ; Outputs:
 ;	If carry clear, AL = character at BX; carry set if BX >= V_LEN
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	clampCur, classAt, cmdIns, cmdJoin, cmdOp, cmdPut, cmdReplace,
+;	colToOff, dispCol, drawRow, firstNonBlank, lineEnd, lineStart,
+;	loadFile, matchAt, mMatch, mRepeat, saveFile, startIns
 ;
 DEFPROC	getc
 	cmp	bx,[bp].V_LEN
@@ -54,11 +66,22 @@ ENDPROC	getc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; incB, decB
+; incB
+;
+; Advances BX, unless that would move it past the end of the text.
+;
+; Inputs:
+;	BX = offset
 ;
 ; Outputs:
-;	BX incremented (or decremented), unless that would move it past the
-;	end (or the start) of the text, in which case carry is set
+;	BX incremented, unless that would make it V_LEN or more, in which case
+;	carry is set
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	cmdJoin, mEndWord, mWord
 ;
 DEFPROC	incB
 	inc	bx
@@ -69,6 +92,24 @@ DEFPROC	incB
 ib9:	ret
 ENDPROC	incB
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; decB
+;
+; Backs up BX, unless it's at the start of the text.
+;
+; Inputs:
+;	BX = offset
+;
+; Outputs:
+;	BX decremented, unless it's zero, in which case carry is set
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	clampCur, cmdJoin, mBack, mRepeat, startIns
+;
 DEFPROC	decB
 	test	bx,bx
 	stc
@@ -82,8 +123,20 @@ ENDPROC	decB
 ;
 ; lineStart
 ;
+; Finds the start of a line.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	BX = start of the line containing BX (carry clear)
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	cmdOp, cmdOpen, cmdPut, cmdScroll, dispCol, exSub, firstNonBlank,
+;	mDown, mHome, mLeft, mUp, prevLine, refresh
 ;
 DEFPROC	lineStart
 ls1:	test	bx,bx
@@ -100,8 +153,19 @@ ENDPROC	lineStart
 ;
 ; lineEnd
 ;
+; Finds the end of a line.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	BX = offset of the LF ending the line (carry set if past the end)
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	cmdIns, cmdJoin, cmdOp, cmdOpen, cmdTilde, mEnd, mRight, nextLine
 ;
 DEFPROC	lineEnd
 le1:	call	getc
@@ -117,9 +181,20 @@ ENDPROC	lineEnd
 ;
 ; nextLine
 ;
+; Finds the start of the next line.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	BX = start of the next line; if there's no next line, carry is set
 ;	and BX = V_LEN
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	cmdPut, downN, drawRows, exSub, findRow, refresh
 ;
 DEFPROC	nextLine
 	call	lineEnd
@@ -134,9 +209,20 @@ ENDPROC	nextLine
 ;
 ; prevLine
 ;
+; Finds the start of the previous line.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	BX = start of the previous line; if there's no previous line, carry
 ;	is set and BX = 0
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	upN
 ;
 DEFPROC	prevLine
 	call	lineStart
@@ -150,18 +236,23 @@ ENDPROC	prevLine
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; downN, upN
+; downN
+;
+; Moves down CX lines, stopping at the last line.
 ;
 ; Inputs:
 ;	BX = start of a line
-;	CX = # lines to move down (or up)
+;	CX = # lines to move down
 ;
 ; Outputs:
-;	BX = start of the line, stopping at the last (or first) line
-;	AX = # lines moved (downN only)
+;	BX = start of the line, stopping at the last line
+;	AX = # lines moved
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX
+;
+; Called by:
+;	cmdOp, cmdScroll, gotoLine, mDown, mScreen
 ;
 DEFPROC	downN
 	sub	ax,ax
@@ -178,6 +269,25 @@ dn8:	mov	bx,dx
 dn9:	ret
 ENDPROC	downN
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; upN
+;
+; Moves up CX lines, stopping at the first line.
+;
+; Inputs:
+;	BX = start of a line
+;	CX = # lines to move up
+;
+; Outputs:
+;	BX = start of the line, stopping at the first line
+;
+; Modifies:
+;	AL, BX, CX
+;
+; Called by:
+;	cmdScroll, mScreen, mUp, refresh
+;
 DEFPROC	upN
 	jcxz	un9
 un1:	call	prevLine
@@ -189,8 +299,19 @@ ENDPROC	upN
 ;
 ; firstNonBlank
 ;
+; Finds the first character of a line that isn't a space or TAB.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	BX = first non-blank character of the line containing BX
+;
+; Modifies:
+;	AL, BX
+;
+; Called by:
+;	cmdEx, cmdIns, cmdOp, cmdPut, gotoLine, mFirst, mGoto, mPrev, mScreen
 ;
 DEFPROC	firstNonBlank
 	call	lineStart
@@ -208,6 +329,8 @@ ENDPROC	firstNonBlank
 ;
 ; advCol
 ;
+; Advances a display column past a character.
+;
 ; Inputs:
 ;	AL = character
 ;	DX = display column
@@ -215,6 +338,12 @@ ENDPROC	firstNonBlank
 ; Outputs:
 ;	DX = display column after the character (TABs stop every 8 columns,
 ;	and control characters are displayed as "^" plus a letter)
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	colToOff, dispCol
 ;
 DEFPROC	advCol
 	cmp	al,CHR_TAB
@@ -235,11 +364,19 @@ ENDPROC	advCol
 ;
 ; dispCol
 ;
+; Returns the display column of an offset (see advCol).
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	AX = display column of BX (BX unchanged)
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	cmdLoop, insMap, refresh
 ;
 DEFPROC	dispCol
 	push	bx
@@ -263,6 +400,8 @@ ENDPROC	dispCol
 ;
 ; colToOff
 ;
+; Finds the character of a line displayed at a column (see advCol).
+;
 ; Inputs:
 ;	BX = start of a line
 ;	AX = display column
@@ -272,7 +411,10 @@ ENDPROC	dispCol
 ;	if the line is shorter)
 ;
 ; Modifies:
-;	AX
+;	AX, BX
+;
+; Called by:
+;	cmdScroll, mUp
 ;
 DEFPROC	colToOff
 	push	cx
@@ -297,11 +439,21 @@ ENDPROC	colToOff
 ;
 ; countLines
 ;
+; Counts the LFs before an offset, by scanning the text before the gap and
+; the text after it (see scanLF).
+;
+; Inputs:
+;	BX = offset
+;	ES = text segment
+;
 ; Outputs:
 ;	AX = # LFs before BX (BX unchanged)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdInfo, infoMsg
 ;
 DEFPROC	countLines
 	push	cx
@@ -338,6 +490,8 @@ ENDPROC	countLines
 ;
 ; gotoLine
 ;
+; Moves to a line by number.
+;
 ; Inputs:
 ;	CX = line # (1-based)
 ;
@@ -345,7 +499,10 @@ ENDPROC	countLines
 ;	BX = first non-blank character of the line (or the last line)
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX
+;
+; Called by:
+;	cmdEx, mG
 ;
 DEFPROC	gotoLine
 	sub	bx,bx
@@ -361,8 +518,17 @@ ENDPROC	gotoLine
 ; In command mode, the cursor must be on a character, not the LF at the end
 ; of a (non-empty) line.
 ;
+; Inputs:
+;	V_CUR = cursor offset
+;
+; Outputs:
+;	V_CUR (and BX) = cursor offset, moved back if necessary
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	cmdLoop
 ;
 DEFPROC	clampCur
 	mov	bx,[bp].V_CUR
@@ -388,14 +554,25 @@ ENDPROC	clampCur
 ;
 ; Text modification functions
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; moveGap
 ;
 ; Moves the gap to logical offset BX.
 ;
+; Inputs:
+;	BX = offset
+;	ES = text segment
+;
+; Outputs:
+;	V_GS = BX
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	cmdOp, cmdUndo, cutText, insChar, insText
 ;
 DEFPROC	moveGap
 	push	cx
@@ -438,11 +615,19 @@ ENDPROC	moveGap
 ; Makes sure the gap holds at least CX bytes, by growing the text segment
 ; (or, if it can't grow, by copying the text to a larger segment).
 ;
+; Inputs:
+;	CX = # bytes needed
+;	ES = text segment
+;
 ; Outputs:
-;	Carry set if out of memory (and a message is displayed)
+;	ES = V_TSEG (the text segment, which may have moved); carry set if
+;	out of memory (and a message is displayed)
 ;
 ; Modifies:
-;	None
+;	ES
+;
+; Called by:
+;	cmdUndo, insChar, insText
 ;
 DEFPROC	makeRoom
 	cmp	[bp].V_GL,cx		; is the gap big enough?
@@ -529,6 +714,8 @@ ENDPROC	makeRoom
 ;
 ; insChar
 ;
+; Inserts a character at BX, counting it in V_UINS (for undo).
+;
 ; Inputs:
 ;	AL = character to insert at BX
 ;
@@ -536,7 +723,11 @@ ENDPROC	makeRoom
 ;	BX advanced; carry set if out of memory
 ;
 ; Modifies:
-;	None
+;	BX, ES (see makeRoom)
+;
+; Called by:
+;	cmdJoin, cmdOp, cmdOpen, cmdReplace, cmdTilde, exSub, loadFile,
+;	startIns
 ;
 DEFPROC	insChar
 	push	cx
@@ -558,6 +749,9 @@ ENDPROC	insChar
 ;
 ; insText
 ;
+; Inserts text from another segment at BX, adding its length to V_UINS (for
+; undo).
+;
 ; Inputs:
 ;	AX = segment of the text to insert at BX (at offset 0)
 ;	CX = length
@@ -566,7 +760,10 @@ ENDPROC	insChar
 ;	BX advanced; carry set if out of memory
 ;
 ; Modifies:
-;	None
+;	BX, ES (see makeRoom)
+;
+; Called by:
+;	cmdPut, cmdUndo, startIns
 ;
 DEFPROC	insText
 	jcxz	it9
@@ -597,6 +794,8 @@ ENDPROC	insText
 ;
 ; copyOut
 ;
+; Copies text from the text segment to a newly allocated block.
+;
 ; Inputs:
 ;	SI = text segment offset of the text to copy
 ;	CX = length
@@ -607,6 +806,9 @@ ENDPROC	insText
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdOp, cmdUndo, cutText
 ;
 DEFPROC	copyOut
 	sub	ax,ax
@@ -649,13 +851,22 @@ ENDPROC	copyOut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; setUndo, setYank
+; setUndo
 ;
-; Replaces the undo (or yank) block with the block in AX, freeing the old
-; block unless the other one is still using it.
+; Replaces the undo block with the block in AX, freeing the old block unless
+; the yank block is still using it (see freeSeg in setYank).
+;
+; Inputs:
+;	AX = segment of the new undo block (0 if none)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	beginChange, cmdUndo, cutText
 ;
 DEFPROC	setUndo
 	xchg	ax,[bp].V_USEG
@@ -663,6 +874,26 @@ DEFPROC	setUndo
 	jmp	short freeSeg
 ENDPROC	setUndo
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setYank
+;
+; Replaces the yank block with the block in AX, freeing the old block unless
+; the undo block is still using it.  Its freeSeg entry frees the block in AX,
+; unless AX is zero or ZF is set (ie, the other block is the same).
+;
+; Inputs:
+;	AX = segment of the new yank block (0 if none)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmdOp, cutText, setUndo (via freeSeg)
+;
 DEFPROC	setYank
 	xchg	ax,[bp].V_YSEG
 	cmp	ax,[bp].V_USEG
@@ -685,8 +916,17 @@ ENDPROC	setYank
 ; Starts a new undo record for a change at BX.  Every change deletes (at
 ; most once) and then inserts at that offset.
 ;
+; Inputs:
+;	BX = offset of the change
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdJoin, cmdOp, cmdOpen, cmdPut, cmdReplace, cmdTilde, exSub, startIns
 ;
 DEFPROC	beginChange
 	sub	ax,ax
@@ -713,11 +953,18 @@ ENDPROC	beginChange
 ; Deletes CX bytes at BX, saving them for undo, and if AL is non-zero,
 ; yanking them as well (and AH is non-zero if they're linewise).
 ;
+; Inputs:
+;	AL = non-zero to yank, AH = non-zero if linewise
+;	BX = offset, CX = length
+;
 ; Outputs:
 ;	Carry set if out of memory
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	cmdJoin, cmdOp, cmdReplace, cmdTilde, exSub, startIns
 ;
 DEFPROC	cutText
 	clc
@@ -748,15 +995,24 @@ ENDPROC	cutText
 ;
 ; Screen functions
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; markLine, markBelow, markAll, markStatus
+; markLine
 ;
-; Mark the cursor's row, the rows from the cursor's row to the end of the
-; screen, every row, or the status row, to be redrawn.
+; Marks the cursor's row to be redrawn.
+;
+; Inputs:
+;	V_CROW = cursor's row
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	cmdJoin, cmdReplace, cmdTilde, markCut, startIns
 ;
 DEFPROC	markLine
 	mov	al,[bp].V_CROW
@@ -768,11 +1024,51 @@ DEFPROC	markLine
 	ret
 ENDPROC	markLine
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; markStatus
+;
+; Marks the status row to be redrawn.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmdLoop, msgEnd, readCmd, startIns
+;
 DEFPROC	markStatus
 	mov	al,[bp].V_TROWS
 	jmp	short ma1
 ENDPROC	markStatus
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; markAll
+;
+; Marks every row to be redrawn.  Its markBelow entry marks the rows from
+; the cursor's row to the end of the screen, and its ma1 code marks the rows
+; from row AL down (for markStatus and scrollRows).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	beginChange, clearAll, cmdPut (via markBelow),
+;	cmdReplace (via markBelow), cmdUndo, exSub, markCut (via markBelow),
+;	markStatus (via ma1), refresh, scrollScreen (also via ma1)
+;
 DEFPROC	markAll
 	mov	al,0
 	jmp	short ma1
@@ -798,8 +1094,17 @@ ENDPROC	markAll
 ; text rows scroll (see scrollScreen), which also moves the cursor to the
 ; first one.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	cmdRedraw, getKey, main, refresh
 ;
 DEFPROC	clearAll
 	call	clearScreen
@@ -819,10 +1124,23 @@ ENDPROC	clearAll
 ;
 ; clearScreen
 ;
-; Makes every row a scrolling row again, and clears them all.
+; Makes every row a scrolling row again, and clears them all.  Its setRows
+; entry makes the first DH rows the scrolling rows, and its setRowsDX entry
+; makes rows DL through DH-1 the scrolling rows (IOCTL_SCROLL with CX = 0).
+;
+; Inputs:
+;	DH = # of scrolling rows (setRows)
+;	DL = first row, DH = last row + 1 (setRowsDX)
+;
+; Outputs:
+;	Carry set if the IOCTL_SCROLL request failed
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	clearAll (also via setRows), quit,
+;	scrollScreen (via setRows, via setRowsDX)
 ;
 DEFPROC	clearScreen
 	mov	dh,[bp].V_ROWS
@@ -846,8 +1164,17 @@ ENDPROC	clearScreen
 ; Makes sure the cursor is on the screen (scrolling or redrawing as needed),
 ; redraws any rows that need it, and positions the cursor.
 ;
+; Inputs:
+;	V_CUR = cursor offset, V_TOP = offset of the top line
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdLoop, startIns
 ;
 DEFPROC	refresh
 	cmp	[fCtrlC],0		; did a CTRLC mess up the screen?
@@ -938,6 +1265,8 @@ ENDPROC	refresh
 ;
 ; findRow
 ;
+; Finds the screen row of a line.
+;
 ; Inputs:
 ;	BX = start of a line
 ;	SI = start of the top line
@@ -947,6 +1276,9 @@ ENDPROC	refresh
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	cmdScroll, refresh
 ;
 DEFPROC	findRow
 	sub	dx,dx
@@ -976,8 +1308,19 @@ ENDPROC	findRow
 ; scrolling rows meanwhile; a terminal needs at least two, so with fewer, the
 ; rows are simply redrawn.
 ;
+; Inputs:
+;	CX = 1 to scroll up, -1 to scroll down
+;	AL = first row (scrollRows only)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdJoin (via scrollRows), cmdOpen (via scrollRows),
+;	markCut (via scrollRows), refresh, startIns (via scrollRows)
 ;
 DEFPROC	scrollScreen
 	mov	al,0
@@ -1085,8 +1428,17 @@ ENDPROC	scrollScreen
 ;
 ; Redraws every row that's marked.
 ;
+; Inputs:
+;	V_TOP = offset of the top line
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	refresh
 ;
 DEFPROC	drawRows
 	mov	bx,[bp].V_TOP
@@ -1128,8 +1480,14 @@ ENDPROC	drawRows
 ;	SI -> text
 ;	CL = length
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	drawRows, readCmd
 ;
 DEFPROC	putText
 	mov	ch,0
@@ -1152,12 +1510,22 @@ ENDPROC	putText
 ;
 ; drawRow
 ;
+; Builds a line's row in V_ROWBUF (from column V_LEFT, with TABs expanded
+; and control characters displayed as "^" plus a letter, or "~" past the end
+; of the text), and displays it (see putRow).
+;
 ; Inputs:
 ;	BX = start of a line (or V_LEN if past the end)
 ;	CL = row
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	drawRows
 ;
 DEFPROC	drawRow
 	lea	di,[bp].V_ROWBUF
@@ -1211,8 +1579,14 @@ ENDPROC	drawRow
 ;	CL = row
 ;	DI -> end of the row's contents in V_ROWBUF
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	drawRow, putText
 ;
 DEFPROC	putRow
 	lea	dx,[bp].V_ROWBUF
@@ -1305,6 +1679,8 @@ ENDPROC	putRow
 ;
 ; putCell
 ;
+; Stores a character in V_ROWBUF, if its column is displayed.
+;
 ; Inputs:
 ;	AL = character for display column DX
 ;	DI -> next position in V_ROWBUF
@@ -1312,6 +1688,12 @@ ENDPROC	putRow
 ; Outputs:
 ;	DX and (if the column is displayed) DI advanced; carry set if the row
 ;	is full
+;
+; Modifies:
+;	DX, DI
+;
+; Called by:
+;	drawRow
 ;
 DEFPROC	putCell
 	cmp	dx,[bp].V_LEFT		; is the column displayed?
@@ -1328,12 +1710,20 @@ ENDPROC	putCell
 ;
 ; writeOut
 ;
+; Writes data to STDOUT, adding its length to V_POS's column.
+;
 ; Inputs:
 ;	DX -> data to write to STDOUT
 ;	CX = length (less than 256)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	putRow
 ;
 DEFPROC	writeOut
 	add	byte ptr [bp].V_POS,cl	; the cursor moves, too (see setPos)
@@ -1356,8 +1746,14 @@ ENDPROC	writeOut
 ;	For setPosAX only: AL = 2, and AH = 1 to erase from the new position
 ;	to the end of the row
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	putRow (also via setPosAX), readCmd, refresh
 ;
 DEFPROC	setPos
 	mov	ax,2			; leave the cursor's visibility alone

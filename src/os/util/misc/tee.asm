@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: TEE [-A] file
 ;
@@ -19,6 +19,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; TEE's entry point: parses the arguments, creates the file (or with -A,
+; opens it and seeks to its end), and copies input to STDOUT and to the file
+; until the end of input (or CTRL-Z), exiting with 2 if the file couldn't be
+; opened or fully written.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> UTILVARS

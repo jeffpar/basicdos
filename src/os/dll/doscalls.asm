@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DOSCALLS.DLL is an NE library (see DOSCALLS.DEF) that gives protected-mode
 ; NE programs OS/2's DOSCALLS functions, at OS/2's ordinals, as far as
@@ -64,11 +64,22 @@ CODE	segment word public 'CODE'
 ; saves the caller's registers, so that the function's last parameter is at
 ; [BP+6], and ends at api_exit.
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	BP -> the caller's BP, return address, and parameters
 ;
 ; Modifies:
-;	AX
+;	AX, BP
+;
+; Called by:
+;	DOSALLOCSEG, DOSCHGFILEPTR, DOSCLOSE, DOSDELETE, DOSDEVCONFIG,
+;	DOSEXECPGM, DOSFINDCLOSE, DOSFINDFIRST, DOSFINDNEXT, DOSFREESEG,
+;	DOSGETDATETIME, DOSGETENV, DOSGETMACHINEMODE, DOSGETPID, DOSGETVERSION,
+;	DOSNEWSIZE, DOSOPEN, DOSQCURDIR, DOSQCURDISK, DOSQFILEINFO,
+;	DOSQFILEMODE, DOSQHANDTYPE, DOSREAD, DOSREALLOCSEG, DOSSELECTDISK,
+;	DOSSETFILEINFO, DOSSETSIGHANDLER, DOSSETVEC, DOSWRITE
 ;
 DEFPROC	api_enter
 	pop	ax			; AX = our return address
@@ -96,7 +107,7 @@ DOSHUGEINCR equ	api_enter + 8
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosExit (ordinal 5)
+; DOSEXIT (DosExit, ordinal 5)
 ;
 ; Ends the program (BASIC-DOS has no threads, so the action code makes no
 ; difference).
@@ -108,6 +119,12 @@ DOSHUGEINCR equ	api_enter + 8
 ; Outputs:
 ;	None (it doesn't return)
 ;
+; Modifies:
+;	None (it doesn't return)
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSEXIT,FAR
 	mov	bp,sp
 	mov	al,[bp+4]		; AL = exit code
@@ -117,7 +134,7 @@ ENDPROC	DOSEXIT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosSetSigHandler (ordinal 14)
+; DOSSETSIGHANDLER (DosSetSigHandler, ordinal 14)
 ;
 ; Sets the action for a CTRL-C signal (SIG_CTRLC or SIG_CTRLBREAK, which are
 ; the same signal here; BASIC-DOS has no others): SIGA_KILL ends the program
@@ -135,6 +152,12 @@ ENDPROC	DOSEXIT
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, ERROR_BAD_SIGNAL
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSSETSIGHANDLER,FAR
 	call	api_enter
@@ -187,9 +210,25 @@ ss9:	mov	si,16
 	jmp	api_exit
 ENDPROC	DOSSETSIGHANDLER
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sigproc is the program's CTRL-C handler (see DosSetSigHandler), which
-; returns with carry set to end the program, or clear to continue.
+; sigproc
+;
+; The program's CTRL-C handler (see DosSetSigHandler), which returns with
+; carry set to end the program, or clear to continue.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if the action is SIGA_KILL; otherwise, carry clear (after
+;	calling the program's handler, if the action is SIGA_ACCEPT)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	DOSSETSIGHANDLER (installs it), DOS (INT_DOSCTRLC, on a CTRL-C)
 ;
 DEFPROC	sigproc,FAR
 	pusha
@@ -215,7 +254,9 @@ ENDPROC	sigproc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetDateTime (ordinal 33)
+; DOSGETDATETIME (DosGetDateTime, ordinal 33)
+;
+; Stores the current date and time (DOS_MSC_GETTIME and DOS_MSC_GETDATE).
 ;
 ; Inputs:
 ;	[BP+6] -> where to store the date and time (far pointer): the hours,
@@ -225,6 +266,12 @@ ENDPROC	sigproc
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSGETDATETIME,FAR
 	call	api_enter
@@ -254,20 +301,24 @@ ENDPROC	DOSGETDATETIME
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosAllocSeg (ordinal 34) and DosReallocSeg (ordinal 38)
+; DOSALLOCSEG (DosAllocSeg, ordinal 34)
 ;
-; Inputs (DosAllocSeg):
+; Allocates a segment (DOS_MEM_ALLOC) and stores its selector.
+;
+; Inputs:
 ;	[BP+12] = size in bytes (0 means 64K)
 ;	[BP+8] -> where to store the selector (far pointer)
 ;	[BP+6] = flags (ignored: segments aren't shared or discarded)
 ;
-; Inputs (DosReallocSeg):
-;	[BP+8] = new size in bytes (0 means 64K)
-;	[BP+6] = selector
-;
 ; Outputs:
-;	AX = 0 if successful (and for DosAllocSeg, the selector is stored);
-;	otherwise, a DOS error code
+;	AX = 0 if successful (and the selector is stored); otherwise, a DOS
+;	error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSALLOCSEG,FAR
 	call	api_enter
@@ -283,6 +334,25 @@ as9:	mov	si,8
 	jmp	api_exit
 ENDPROC	DOSALLOCSEG
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSREALLOCSEG (DosReallocSeg, ordinal 38)
+;
+; Changes the size of a segment (DOS_MEM_REALLOC).
+;
+; Inputs:
+;	[BP+8] = new size in bytes (0 means 64K)
+;	[BP+6] = selector
+;
+; Outputs:
+;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSREALLOCSEG,FAR
 	call	api_enter
 	mov	bx,[bp+6]
@@ -298,8 +368,23 @@ rs9:	mov	si,4
 	jmp	api_exit
 ENDPROC	DOSREALLOCSEG
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_paras converts a size in bytes (BX, where 0 means 64K) to paragraphs.
+; api_paras
+;
+; Converts a size in bytes to paragraphs.
+;
+; Inputs:
+;	BX = size in bytes (0 means 64K)
+;
+; Outputs:
+;	BX = size in paragraphs
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	DOSALLOCSEG, DOSREALLOCSEG
 ;
 DEFPROC	api_paras
 	dec	bx
@@ -308,10 +393,26 @@ DEFPROC	api_paras
 	ret
 ENDPROC	api_paras
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_sel loads ES with a selector (BX) that a caller says is a segment's,
-; or returns carry set and ERR_BADADDR if it isn't one that the caller can
-; write (eg, a segment that's been freed), since loading it would fault.
+; api_sel
+;
+; Loads ES with a selector (BX) that a caller says is a segment's, or returns
+; carry set and ERR_BADADDR if it isn't one that the caller can write (eg, a
+; segment that's been freed), since loading it would fault.
+;
+; Inputs:
+;	BX = selector
+;
+; Outputs:
+;	Carry clear and ES = BX if successful; otherwise, carry set
+;	AX = ERR_BADADDR (either way)
+;
+; Modifies:
+;	AX, ES
+;
+; Called by:
+;	api_hdir, DOSFREESEG, DOSREALLOCSEG
 ;
 DEFPROC	api_sel
 	verw	bx			; a writable data segment?
@@ -325,13 +426,21 @@ ENDPROC	api_sel
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosFreeSeg (ordinal 39)
+; DOSFREESEG (DosFreeSeg, ordinal 39)
+;
+; Frees a segment (DOS_MEM_FREE).
 ;
 ; Inputs:
 ;	[BP+6] = selector
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX (and ES, which is 0 if it was the selector freed)
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSFREESEG,FAR
 	call	api_enter
@@ -355,7 +464,7 @@ ENDPROC	DOSFREESEG
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosCreateCSAlias (ordinal 43)
+; DOSCREATECSALIAS (DosCreateCSAlias, ordinal 43)
 ;
 ; A data segment's code alias is the kernel's to make (for a program's own
 ; code segments), so this fails.
@@ -367,6 +476,12 @@ ENDPROC	DOSFREESEG
 ; Outputs:
 ;	AX = ERR_ACCDENIED
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSCREATECSALIAS,FAR
 	mov	ax,ERR_ACCDENIED
 	ret	6
@@ -374,7 +489,7 @@ ENDPROC	DOSCREATECSALIAS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetMachineMode (ordinal 49)
+; DOSGETMACHINEMODE (DosGetMachineMode, ordinal 49)
 ;
 ; Stores 1, which is OS/2's value for protected mode (0 is the DOS
 ; environment).  A program that sees 0 may use DOS calls and real-mode
@@ -388,6 +503,12 @@ ENDPROC	DOSCREATECSALIAS
 ; Outputs:
 ;	AX = 0
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSGETMACHINEMODE,FAR
 	call	api_enter
 	les	di,[bp+6]
@@ -400,7 +521,7 @@ ENDPROC	DOSGETMACHINEMODE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosDevConfig (ordinal 52)
+; DOSDEVCONFIG (DosDevConfig, ordinal 52)
 ;
 ; Stores a byte of information about the machine's devices (eg, item 3 is
 ; whether it has a math coprocessor), which is always zero: a program that's
@@ -415,6 +536,12 @@ ENDPROC	DOSGETMACHINEMODE
 ; Outputs:
 ;	AX = 0
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSDEVCONFIG,FAR
 	call	api_enter
 	les	di,[bp+10]
@@ -426,7 +553,7 @@ ENDPROC	DOSDEVCONFIG
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosDevIOCtl (ordinal 53)
+; DOSDEVIOCTL (DosDevIOCtl, ordinal 53)
 ;
 ; OS/2's device control functions (by category and function number) aren't
 ; BASIC-DOS's, and none are supported.
@@ -441,6 +568,12 @@ ENDPROC	DOSDEVCONFIG
 ; Outputs:
 ;	AX = ERR_INVALID
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSDEVIOCTL,FAR
 	mov	ax,ERR_INVALID
 	ret	14
@@ -448,7 +581,9 @@ ENDPROC	DOSDEVIOCTL
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosChgFilePtr (ordinal 58)
+; DOSCHGFILEPTR (DosChgFilePtr, ordinal 58)
+;
+; Moves a file's position (DOS_HDL_SEEK) and stores the new position.
 ;
 ; Inputs:
 ;	[BP+16] = file handle
@@ -459,6 +594,12 @@ ENDPROC	DOSDEVIOCTL
 ; Outputs:
 ;	AX = 0 if successful (and the position is stored); otherwise, a DOS
 ;	error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSCHGFILEPTR,FAR
 	call	api_enter
@@ -480,13 +621,21 @@ ENDPROC	DOSCHGFILEPTR
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosClose (ordinal 59)
+; DOSCLOSE (DosClose, ordinal 59)
+;
+; Closes a file handle (DOS_HDL_CLOSE).
 ;
 ; Inputs:
 ;	[BP+6] = file handle
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSCLOSE,FAR
 	call	api_enter
@@ -501,7 +650,9 @@ ENDPROC	DOSCLOSE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosDelete (ordinal 60)
+; DOSDELETE (DosDelete, ordinal 60)
+;
+; Deletes a file (DOS_DSK_DELETE).
 ;
 ; Inputs:
 ;	[BP+10] -> file name (far pointer)
@@ -509,6 +660,12 @@ ENDPROC	DOSCLOSE
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSDELETE,FAR
 	call	api_enter
@@ -523,7 +680,7 @@ ENDPROC	DOSDELETE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosDupHandle (ordinal 61)
+; DOSDUPHANDLE (DosDupHandle, ordinal 61)
 ;
 ; BASIC-DOS has no function that duplicates a handle, so this fails.
 ;
@@ -534,6 +691,12 @@ ENDPROC	DOSDELETE
 ; Outputs:
 ;	AX = ERR_INVALID
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSDUPHANDLE,FAR
 	mov	ax,ERR_INVALID
 	ret	6
@@ -541,13 +704,21 @@ ENDPROC	DOSDUPHANDLE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosFindClose (ordinal 63)
+; DOSFINDCLOSE (DosFindClose, ordinal 63)
+;
+; Ends a search that DosFindFirst started (see api_fclose).
 ;
 ; Inputs:
 ;	[BP+6] = directory handle
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSFINDCLOSE,FAR
 	call	api_enter
@@ -557,9 +728,25 @@ DEFPROC	DOSFINDCLOSE,FAR
 	jmp	api_exit
 ENDPROC	DOSFINDCLOSE
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_fclose ends the search with directory handle BX: HDIR_SYSTEM has
-; nothing to free, and any other handle is its search's segment.
+; api_fclose
+;
+; Ends the search with directory handle BX: HDIR_SYSTEM has nothing to free,
+; and any other handle is its search's segment.
+;
+; Inputs:
+;	BX = directory handle
+;
+; Outputs:
+;	AX = 0 (and carry clear) if successful; otherwise, carry set and AX =
+;	an error code
+;
+; Modifies:
+;	AX, DX, ES
+;
+; Called by:
+;	DOSFINDCLOSE, DOSFINDFIRST
 ;
 DEFPROC	api_fclose
 	call	api_hdir		; ES = the handle's segment
@@ -573,9 +760,25 @@ fc8:	sub	ax,ax
 fc9:	ret
 ENDPROC	api_fclose
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_hdir returns the address (ES:DX) of the FFB for directory handle BX,
-; or carry set and ERR_BADHANDLE if BX isn't a handle.
+; api_hdir
+;
+; Returns the address (ES:DX) of the FFB for directory handle BX, or carry
+; set and ERR_BADHANDLE if BX isn't a handle.
+;
+; Inputs:
+;	BX = directory handle
+;
+; Outputs:
+;	Carry clear and ES:DX -> the handle's FFB if successful; otherwise,
+;	carry set and AX = ERR_BADHANDLE
+;
+; Modifies:
+;	AX, DX, ES
+;
+; Called by:
+;	api_fclose, api_find
 ;
 DEFPROC	api_hdir
 	mov	dx,DGROUP
@@ -591,17 +794,17 @@ ENDPROC	api_hdir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosFindFirst (ordinal 64) and DosFindNext (ordinal 65)
+; DOSFINDFIRST (DosFindFirst, ordinal 64)
 ;
-; A search is a DOS search (DOS_DSK_FFIRST and DOS_DSK_FNEXT) with an FFB of
-; its own, so that a program can have several: the directory handle is either
-; HDIR_SYSTEM, whose FFB is in our data segment, or -1 (HDIR_CREATE), for
-; which DosFindFirst allocates a segment for the FFB and stores its selector
-; as the new handle (which DosFindClose frees).  Each call finds one file,
-; whatever number the caller asks for, and the file's allocated size is its
-; size.
+; Starts a search and finds its first file.  A search is a DOS search
+; (DOS_DSK_FFIRST and DOS_DSK_FNEXT) with an FFB of its own, so that a
+; program can have several: the directory handle is either HDIR_SYSTEM, whose
+; FFB is in our data segment, or -1 (HDIR_CREATE), for which DosFindFirst
+; allocates a segment for the FFB and stores its selector as the new handle
+; (which DosFindClose frees).  Each call finds one file, whatever number the
+; caller asks for, and the file's allocated size is its size.
 ;
-; Inputs (DosFindFirst):
+; Inputs:
 ;	[BP+26] -> file specification (far pointer)
 ;	[BP+22] -> directory handle (far pointer to HDIR_SYSTEM or -1)
 ;	[BP+20] = attributes (as for DOS_DSK_FFIRST)
@@ -611,17 +814,16 @@ ENDPROC	api_hdir
 ;	pointer)
 ;	[BP+6] = 0 (a reserved dword)
 ;
-; Inputs (DosFindNext):
-;	[BP+16] = directory handle
-;	[BP+12] -> FILEFINDBUF (far pointer)
-;	[BP+10] = size of that buffer
-;	[BP+6] -> # files to find, and where to store the # found (far
-;	pointer)
-;
 ; Outputs:
 ;	AX = 0 if successful (and the buffer and the # found, which is 1,
 ;	are stored); otherwise, a DOS error code, ERROR_NO_MORE_FILES (if
-;	there are no files, or no more), or ERROR_BUFFER_OVERFLOW
+;	there are no files), or ERROR_BUFFER_OVERFLOW
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSFINDFIRST,FAR
 	call	api_enter
@@ -652,6 +854,31 @@ ff9:	sub	bp,4
 	jmp	api_exit
 ENDPROC	DOSFINDFIRST
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSFINDNEXT (DosFindNext, ordinal 65)
+;
+; Finds the next file of a search that DosFindFirst started (one file per
+; call, as DosFindFirst finds).
+;
+; Inputs:
+;	[BP+16] = directory handle
+;	[BP+12] -> FILEFINDBUF (far pointer)
+;	[BP+10] = size of that buffer
+;	[BP+6] -> # files to find, and where to store the # found (far
+;	pointer)
+;
+; Outputs:
+;	AX = 0 if successful (and the buffer and the # found, which is 1,
+;	are stored); otherwise, a DOS error code, ERROR_NO_MORE_FILES (if
+;	there are no more files), or ERROR_BUFFER_OVERFLOW
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSFINDNEXT,FAR
 	call	api_enter
 	mov	bx,[bp+16]
@@ -661,12 +888,32 @@ DEFPROC	DOSFINDNEXT,FAR
 	jmp	api_exit
 ENDPROC	DOSFINDNEXT
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_find issues DOS function AH (DOS_DSK_FFIRST, with DS:DX -> file
-; specification and CX = attributes, or DOS_DSK_FNEXT) for directory handle
-; BX, with the handle's FFB as the DTA (the program's DTA is restored
-; afterward), and stores the file it finds in the caller's FILEFINDBUF.  It
-; returns AX = 0 or an error code.
+; api_find
+;
+; Issues DOS function AH (DOS_DSK_FFIRST, with DS:DX -> file specification
+; and CX = attributes, or DOS_DSK_FNEXT) for directory handle BX, with the
+; handle's FFB as the DTA (the program's DTA is restored afterward), and
+; stores the file it finds in the caller's FILEFINDBUF.  It returns AX = 0
+; or an error code.
+;
+; Inputs:
+;	AH = DOS_DSK_FFIRST or DOS_DSK_FNEXT
+;	BX = directory handle
+;	CX = attributes, DS:DX -> file specification (for DOS_DSK_FFIRST)
+;	BP -> DosFindNext's parameters (FILEFINDBUF, its size, and the #
+;	files)
+;
+; Outputs:
+;	AX = 0 if successful (and the FILEFINDBUF and the # found, which is
+;	1, are stored); otherwise, an error code
+;
+; Modifies:
+;	AX, BX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	DOSFINDFIRST, DOSFINDNEXT
 ;
 DEFPROC	api_find
 	xchg	si,ax			; SI = function
@@ -757,7 +1004,7 @@ ENDPROC	api_find
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosNewSize (ordinal 68)
+; DOSNEWSIZE (DosNewSize, ordinal 68)
 ;
 ; Sets a file's size, as DOS does, with a zero-length write at that position;
 ; the file's position is then restored, since OS/2's function doesn't move it.
@@ -768,6 +1015,12 @@ ENDPROC	api_find
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSNEWSIZE,FAR
 	call	api_enter
@@ -804,7 +1057,7 @@ ENDPROC	DOSNEWSIZE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosOpen (ordinal 70)
+; DOSOPEN (DosOpen, ordinal 70)
 ;
 ; The open flags say what to do if the file exists (bits 0-3: 0 to fail, 1
 ; to open it, 2 to replace it) and if it doesn't (bit 4: set to create it),
@@ -827,6 +1080,12 @@ ENDPROC	DOSNEWSIZE
 ; Outputs:
 ;	AX = 0 if successful (and the handle and action are stored);
 ;	otherwise, a DOS error code, or ERROR_OPEN_FAILED
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSOPEN,FAR
 	call	api_enter
@@ -874,7 +1133,10 @@ ENDPROC	DOSOPEN
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosQCurDisk (ordinal 72)
+; DOSQCURDISK (DosQCurDisk, ordinal 72)
+;
+; Stores the current drive, and a bit for each drive (DOS_DSK_SETDRV's #
+; of drives).
 ;
 ; Inputs:
 ;	[BP+10] -> where to store the current drive (far pointer; 1 is A:)
@@ -883,6 +1145,12 @@ ENDPROC	DOSOPEN
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSQCURDISK,FAR
 	call	api_enter
@@ -916,7 +1184,9 @@ ENDPROC	DOSQCURDISK
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosQCurDir (ordinal 71)
+; DOSQCURDIR (DosQCurDir, ordinal 71)
+;
+; Stores a drive's current directory (DOS_DSK_GETCWD).
 ;
 ; Inputs:
 ;	[BP+14] = drive (0 for the current drive, 1 for A:)
@@ -928,6 +1198,12 @@ ENDPROC	DOSQCURDISK
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code, or
 ;	ERROR_BUFFER_OVERFLOW
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSQCURDIR,FAR
 	call	api_enter
@@ -961,7 +1237,7 @@ ENDPROC	DOSQCURDIR
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosQFileInfo (ordinal 74) and DosSetFileInfo (ordinal 83)
+; DOSQFILEINFO (DosQFileInfo, ordinal 74)
 ;
 ; A file's information (level 1, the only level) is a FILEFINDBUF without
 ; the name: DosQFileInfo stores the date and time of the last write (the
@@ -977,6 +1253,12 @@ ENDPROC	DOSQCURDIR
 ; Outputs:
 ;	AX = 0 if successful; otherwise, a DOS error code, or
 ;	ERROR_BUFFER_OVERFLOW
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSQFILEINFO,FAR
 	call	api_enter
@@ -1028,6 +1310,29 @@ qi9:	mov	si,10
 	jmp	api_exit
 ENDPROC	DOSQFILEINFO
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSSETFILEINFO (DosSetFileInfo, ordinal 83)
+;
+; Sets the date and time of a file's last write (DOS_HDL_SETTIME) from its
+; information (see DosQFileInfo).
+;
+; Inputs:
+;	[BP+14] = file handle
+;	[BP+12] = level
+;	[BP+8] -> information (far pointer)
+;	[BP+6] = size of the information
+;
+; Outputs:
+;	AX = 0 if successful; otherwise, a DOS error code, or
+;	ERROR_BUFFER_OVERFLOW
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSSETFILEINFO,FAR
 	call	api_enter
 	call	api_finfo		; ES:DI -> information, BX = handle
@@ -1042,9 +1347,25 @@ si9:	mov	si,10
 	jmp	api_exit
 ENDPROC	DOSSETFILEINFO
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_finfo returns DosQFileInfo's and DosSetFileInfo's handle (BX) and
-; information (ES:DI), or carry set and an error code.
+; api_finfo
+;
+; Returns DosQFileInfo's and DosSetFileInfo's handle (BX) and information
+; (ES:DI), or carry set and an error code.
+;
+; Inputs:
+;	BP -> DosQFileInfo's or DosSetFileInfo's parameters
+;
+; Outputs:
+;	BX = file handle, ES:DI -> information; carry set (and AX =
+;	ERROR_BUFFER_OVERFLOW) if the information is too small
+;
+; Modifies:
+;	AX, BX, DI, ES
+;
+; Called by:
+;	DOSQFILEINFO, DOSSETFILEINFO
 ;
 DEFPROC	api_finfo
 	mov	bx,[bp+14]
@@ -1060,7 +1381,9 @@ ENDPROC	api_finfo
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosQFileMode (ordinal 75)
+; DOSQFILEMODE (DosQFileMode, ordinal 75)
+;
+; Stores a file's attributes (DOS_DSK_GETATTR).
 ;
 ; Inputs:
 ;	[BP+14] -> file name (far pointer)
@@ -1070,6 +1393,12 @@ ENDPROC	api_finfo
 ; Outputs:
 ;	AX = 0 if successful (and the attributes are stored); otherwise, a
 ;	DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSQFILEMODE,FAR
 	call	api_enter
@@ -1087,7 +1416,10 @@ ENDPROC	DOSQFILEMODE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosQHandType (ordinal 77)
+; DOSQHANDTYPE (DosQHandType, ordinal 77)
+;
+; Stores whether a file handle is a file or a device, and its device data
+; (IOCTL_GETDATA).
 ;
 ; Inputs:
 ;	[BP+14] = file handle
@@ -1099,6 +1431,12 @@ ENDPROC	DOSQFILEMODE
 ; Outputs:
 ;	AX = 0 if successful (and both are stored); otherwise, a DOS error
 ;	code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSQHANDTYPE,FAR
 	call	api_enter
@@ -1121,13 +1459,21 @@ ENDPROC	DOSQHANDTYPE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosSelectDisk (ordinal 81)
+; DOSSELECTDISK (DosSelectDisk, ordinal 81)
+;
+; Makes a drive the current drive (DOS_DSK_SETDRV).
 ;
 ; Inputs:
 ;	[BP+6] = drive (1 for A:)
 ;
 ; Outputs:
 ;	AX = 0 if successful; otherwise, ERR_BADDRIVE
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSSELECTDISK,FAR
 	call	api_enter
@@ -1147,7 +1493,7 @@ ENDPROC	DOSSELECTDISK
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosSetMaxFH (ordinal 85)
+; DOSSETMAXFH (DosSetMaxFH, ordinal 85)
 ;
 ; A program's file handles are those in its PSP, so their number can't change.
 ;
@@ -1156,6 +1502,12 @@ ENDPROC	DOSSELECTDISK
 ;
 ; Outputs:
 ;	AX = 0 if it has that many; otherwise, ERR_NOHANDLE
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSSETMAXFH,FAR
 	push	bp
@@ -1170,7 +1522,7 @@ ENDPROC	DOSSETMAXFH
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosSetVec (ordinal 89)
+; DOSSETVEC (DosSetVec, ordinal 89)
 ;
 ; Sets an exception's handler (eg, 0 for a divide error), which is the
 ; exception's interrupt vector; a null handler leaves it as it is.
@@ -1182,6 +1534,12 @@ ENDPROC	DOSSETMAXFH
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSSETVEC,FAR
 	call	api_enter
@@ -1205,7 +1563,10 @@ ENDPROC	DOSSETVEC
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetEnv (ordinal 91)
+; DOSGETENV (DosGetEnv, ordinal 91)
+;
+; Stores the selector of the program's environment and the offset there of
+; its command line (which os2start made).
 ;
 ; Inputs:
 ;	[BP+10] -> where to store the environment's selector (far pointer)
@@ -1214,6 +1575,12 @@ ENDPROC	DOSSETVEC
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSGETENV,FAR
 	call	api_enter
@@ -1234,7 +1601,9 @@ ENDPROC	DOSGETENV
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetVersion (ordinal 92)
+; DOSGETVERSION (DosGetVersion, ordinal 92)
+;
+; Stores the DOS version (DOS_MSC_GETVER).
 ;
 ; Inputs:
 ;	[BP+6] -> where to store the version (far pointer to a word: the
@@ -1242,6 +1611,12 @@ ENDPROC	DOSGETENV
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSGETVERSION,FAR
 	call	api_enter
@@ -1257,7 +1632,9 @@ ENDPROC	DOSGETVERSION
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetPid (ordinal 94)
+; DOSGETPID (DosGetPid, ordinal 94)
+;
+; Stores the program's process, thread, and parent process IDs.
 ;
 ; Inputs:
 ;	[BP+6] -> where to store three words (far pointer): the process ID
@@ -1265,6 +1642,12 @@ ENDPROC	DOSGETVERSION
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSGETPID,FAR
 	call	api_enter
@@ -1285,7 +1668,7 @@ ENDPROC	DOSGETPID
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosError (ordinal 120)
+; DOSERROR (DosError, ordinal 120)
 ;
 ; Turns the system's handling of hard errors and exceptions on or off for
 ; the program, which BASIC-DOS doesn't offer, so this does nothing.
@@ -1296,6 +1679,12 @@ ENDPROC	DOSGETPID
 ; Outputs:
 ;	AX = 0
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
 DEFPROC	DOSERROR,FAR
 	sub	ax,ax
 	ret	2
@@ -1303,17 +1692,25 @@ ENDPROC	DOSERROR
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosRead (ordinal 137) and DosWrite (ordinal 138)
+; DOSREAD (DosRead, ordinal 137)
+;
+; Reads from a file handle (DOS_HDL_READ), with DosWrite's code.
 ;
 ; Inputs:
 ;	[BP+16] = file handle
 ;	[BP+12] -> buffer (far pointer)
-;	[BP+10] = # bytes to read or write
-;	[BP+6] -> where to store the # bytes read or written (far pointer)
+;	[BP+10] = # bytes to read
+;	[BP+6] -> where to store the # bytes read (far pointer)
 ;
 ; Outputs:
 ;	AX = 0 if successful (and the # bytes is stored); otherwise, a DOS
 ;	error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSREAD,FAR
 	call	api_enter
@@ -1321,6 +1718,29 @@ DEFPROC	DOSREAD,FAR
 	jmp	short dw1
 ENDPROC	DOSREAD
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSWRITE (DosWrite, ordinal 138)
+;
+; Writes to a file handle (DOS_HDL_WRITE).  DosRead jumps to its dw1, with
+; DOS_HDL_READ in AH.
+;
+; Inputs:
+;	[BP+16] = file handle
+;	[BP+12] -> buffer (far pointer)
+;	[BP+10] = # bytes to write
+;	[BP+6] -> where to store the # bytes written (far pointer)
+;
+; Outputs:
+;	AX = 0 if successful (and the # bytes is stored); otherwise, a DOS
+;	error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	DOSREAD (via dw1), programs (DOSCALLS import)
+;
 DEFPROC	DOSWRITE,FAR
 	call	api_enter
 	mov	ah,DOS_HDL_WRITE
@@ -1338,7 +1758,7 @@ ENDPROC	DOSWRITE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosExecPgm (ordinal 144)
+; DOSEXECPGM (DosExecPgm, ordinal 144)
 ;
 ; Runs a program and waits for it to end (flags of 0; no other way of running
 ; one is supported).  The arguments are two strings, one after the other: the
@@ -1347,7 +1767,7 @@ ENDPROC	DOSWRITE
 ; if there is one, and otherwise shares ours, as a BASIC-DOS program shares
 ; its parent's; a compiler's driver, for one, passes its options to each pass
 ; in an environment string.  The buffer for the name of whatever kept the
-; program from loading is ignored.
+; program from loading is ignored.  It falls into api_exit.
 ;
 ; Inputs:
 ;	[BP+26] -> buffer for a failing module's name (far pointer)
@@ -1362,6 +1782,12 @@ ENDPROC	DOSWRITE
 ; Outputs:
 ;	AX = 0 if successful (and the two words are stored); otherwise, a DOS
 ;	error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
 ;
 DEFPROC	DOSEXECPGM,FAR
 	call	api_enter
@@ -1443,15 +1869,37 @@ ENDPROC	DOSEXECPGM
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_exit
+; api_return
 ;
-; Restores the registers that api_enter saved and returns to the function's
-; caller, removing the function's parameters.
+; Its api_exit entry point (a near label, which every function that calls
+; api_enter jumps to) restores the registers that api_enter saved and returns
+; to the function's caller, removing the function's parameters.
 ;
 ; Inputs:
 ;	AX = the function's result
 ;	SI = size of the function's parameters
 ;	BP and SP as api_enter left them
+;
+; Outputs:
+;	AX = the function's result
+;
+; Modifies:
+;	AX (every other register is the caller's again)
+;
+; Called by:
+;	DOSALLOCSEG (via api_exit), DOSCHGFILEPTR (via api_exit), DOSCLOSE (via
+;	api_exit), DOSDELETE (via api_exit), DOSDEVCONFIG (via api_exit),
+;	DOSEXECPGM (falls into it), DOSFINDCLOSE (via api_exit), DOSFINDFIRST
+;	(via api_exit), DOSFINDNEXT (via api_exit), DOSFREESEG (via api_exit),
+;	DOSGETDATETIME (via api_exit), DOSGETENV (via api_exit),
+;	DOSGETMACHINEMODE (via api_exit), DOSGETPID (via api_exit),
+;	DOSGETVERSION (via api_exit), DOSNEWSIZE (via api_exit), DOSOPEN (via
+;	api_exit), DOSQCURDIR (via api_exit), DOSQCURDISK (via api_exit),
+;	DOSQFILEINFO (via api_exit), DOSQFILEMODE (via api_exit), DOSQHANDTYPE
+;	(via api_exit), DOSREALLOCSEG (via api_exit), DOSSELECTDISK (via
+;	api_exit), DOSSETFILEINFO (via api_exit), DOSSETSIGHANDLER (via
+;	api_exit), DOSSETVEC (via api_exit), DOSWRITE (via api_exit), every
+;	function that calls api_enter (jumps to api_exit)
 ;
 DEFPROC	api_return,FAR
 api_exit label near
@@ -1474,10 +1922,26 @@ api_exit label near
 	ret
 ENDPROC	api_return
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; api_env copies DosExecPgm's environment (the strings at [BP+14], up to an
-; empty one) to a segment of its own, and returns its selector in AX (0 if
-; there's no environment), or carry set and an error code.
+; api_env
+;
+; Copies DosExecPgm's environment (the strings at [BP+14], up to an empty
+; one) to a segment of its own, and returns its selector in AX (0 if there's
+; no environment), or carry set and an error code.
+;
+; Inputs:
+;	BP -> DosExecPgm's parameters
+;
+; Outputs:
+;	Carry clear and AX = the copy's selector (or 0) if successful;
+;	otherwise, carry set and AX = an error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	DOSEXECPGM
 ;
 DEFPROC	api_env
 	lds	si,[bp+14]
@@ -1528,6 +1992,12 @@ ENDPROC	api_env
 ;
 ; Outputs:
 ;	AX, BX, CX, DS, and ES as above, and the rest zero
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	NE loader (ne_os2 starts each OS/2 program here)
 ;
 DEFPROC	os2start,FAR
 	pop	ax			; discard the zero

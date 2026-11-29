@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; COPY (cmdCopy) and its helpers, which use the file functions in dir.asm;
 ; it's separate only because dir.asm has no symbol space for it.
@@ -23,7 +23,10 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; cmdCopy
+; cmdType
+;
+; Process "TYPE file", which copies the file to STDOUT (see below).  Its
+; cmdCopy entry processes "COPY", as follows.
 ;
 ; Copy the specified input file to the specified output file, creating the
 ; output file if it doesn't exist (or truncating it if it does).  Like DOS,
@@ -53,6 +56,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (TYPE, and COPY via cmdCopy)
 ;
 DEFPROC	cmdType
 	ASSERT	STRUCT,[bx],CMD
@@ -126,14 +132,15 @@ ENDPROC	cmdType
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; copyFile
+; copyWild
 ;
-; Copy one input file (or device) to an output file (or device): open the
-; input, open the output, copy the data, and then close them both.  If the
-; output is already open (eg, STDOUT for TYPE), it's used and left open.
+; Print the input filename (for walkFiles) and then copy the file.  Its
+; copyFile entry copies one input file (or device) to an output file (or
+; device): open the input, open the output, copy the data, and then close
+; them both.  If the output is already open (eg, STDOUT for TYPE), it's used
+; and left open.
 ; Like DOS, the output gets the input file's date and time (a concatenated
-; copy keeps the current date and time; see copyCat).  copyWild (for
-; walkFiles) prints the input filename first.
+; copy keeps the current date and time; see copyCat).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -147,6 +154,9 @@ ENDPROC	cmdType
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdType (also via copyFile; passes it to walkFiles)
 ;
 DEFPROC	copyWild
 	PRINTF	<"%s",13,10>,si
@@ -210,10 +220,14 @@ ENDPROC	copyWild
 ;	SS:SI -> input filenames
 ;
 ; Outputs:
-;	Carry clear if successful; otherwise, carry set (the error was reported)
+;	Carry clear if successful; otherwise, carry set (the error was
+;	reported)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdType
 ;
 DEFPROC	copyCat
 	push	si
@@ -252,6 +266,8 @@ cc9:	stc
 cc9a:	ret
 ENDPROC	copyCat
 
+COPY_BUFLEN	equ	8000h		; largest temporary block
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; copyData
@@ -273,13 +289,15 @@ ENDPROC	copyCat
 ;	HDL_INPUT and HDL_OUTPUT are open
 ;
 ; Outputs:
-;	Carry clear if successful; otherwise, carry set (the error was reported)
+;	Carry clear if successful; otherwise, carry set (the error was
+;	reported)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
-COPY_BUFLEN	equ	8000h		; largest temporary block
-
+; Called by:
+;	copyCat, copyWild
+;
 DEFPROC	copyData
 	push	bp
 	mov	si,[bx].HDL_INPUT
@@ -366,8 +384,23 @@ cy7:	push	ss
 cy9:	ret
 ENDPROC	copyData
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chkDevice returns DX = 80h if the handle in SI is a device, otherwise zero.
+; chkDevice
+;
+; Checks whether a handle is a device (with IOCTL_GETDATA).
+;
+; Inputs:
+;	SI = handle
+;
+; Outputs:
+;	DX = 80h if the handle is a device, otherwise zero
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	copyData
 ;
 DEFPROC	chkDevice
 	push	bx

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	8086.inc
@@ -36,20 +36,27 @@ DEV	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Device driver initialization
+; devinit
 ;
-; Entry:
+; Device driver initialization: initializes each driver (with SKIP= and the
+; chosen configuration's CFG_FILE lines applied), links the ones that remain,
+; and then has CPU$ move DOS_FILE after them and "return" to it.
+;
+; Inputs:
 ;	DS = ES = 0
 ;	DI = end of drivers (which start at BIOS_END)
 ;	DS:SI -> boot BPB, followed by DEV_FILE, DOS_FILE, and CFG_FILE info
 ;	BX = offset of the boot code's read_file (in segment 0)
 ;
-; Exit:
+; Outputs:
 ;	None (we have CPU$ move DOS_FILE after the drivers and "return" to
 ;	it, in either mode; see i9)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	part2 (in the boot sector, see boot.asm)
 ;
         ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -434,8 +441,14 @@ ENDPROC	devinit
 ;	DS:SI -> next driver, DI = end of drivers
 ;	SS:BP -> DDPI
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	devinit
 ;
 DEFPROC	chk_cpu
 	cmp	cs:[drv_addr],0		; did we claim our memory already?
@@ -506,20 +519,23 @@ ENDPROC	chk_cpu
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dv_move and dv_down
+; dv_move
 ;
-; dv_move moves our code and CFG_FILE data to DI + 16 (the 8086 CPU$ puts our
-; MCB at DI) and continues with the copy, which has our new address; dv_down
-; does that for i9, in real mode, once the drivers' block fits them: it frees
-; our block first, and then claims the new one (with the scratch buffer), so
-; that DOS_FILE's block can start that much lower (see load_dos).
+; Moves our code and CFG_FILE data to DI + 16 (the 8086 CPU$ puts our MCB
+; at DI) and continues with the copy, which has our new address.
 ;
 ; Inputs:
 ;	DI = end of the drivers
-;	ES = DEV (dv_move)
+;	ES = DEV
+;
+; Outputs:
+;	CS = DEV = our new address
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI (dv_down), DI (dv_down), ES (dv_down)
+;	AX, BX, CX, DX
+;
+; Called by:
+;	chk_cpu, dv_down
 ;
 	ASSUME	CS:DEV, DS:NOTHING, ES:DEV, SS:NOTHING
 DEFPROC	dv_move
@@ -546,6 +562,27 @@ dvm1:	push	cs
 	ret
 ENDPROC	dv_move
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dv_down
+;
+; Does what dv_move does, for i9, in real mode, once the drivers' block fits
+; them: it frees our block first, and then claims the new one (with the
+; scratch buffer), so that DOS_FILE's block can start that much lower (see
+; load_dos).
+;
+; Inputs:
+;	DI = end of the drivers
+;
+; Outputs:
+;	CS = ES = DEV = our new address
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	devinit
+;
 	ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	dv_down
 	push	di
@@ -580,6 +617,9 @@ ENDPROC	dv_down
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	chk_cpu, devinit
 ;
 	ASSUME	CS:DEV, DS:NOTHING, ES:DEV, SS:NOTHING
 DEFPROC	load_dos
@@ -651,6 +691,9 @@ ENDPROC	load_dos
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	chk_cpu, devinit
+;
 DEFPROC	get_sels
 	mov	ax,(BIOS_END - RS232_BASE + BIOS_DATA) SHR 4
 	mov	dx,ax
@@ -690,8 +733,14 @@ ENDPROC	get_sels
 ; Inputs:
 ;	AX = code selector (zero if none), BX = data selector, DX = length
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	BX, CX
+;
+; Called by:
+;	chk_cpu, devinit
 ;
 DEFPROC	fit_sels
 	test	ax,ax			; any selectors?
@@ -726,18 +775,29 @@ ENDPROC	fit_sels
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; claim, cpu_blk, and cpu_chk
+; claim
 ;
-; claim allocates the block at CX (in the first 64K) of length DI from CPU$,
-; for the system; cpu_blk calls CPU$ function AH with that block, and cpu_chk
-; calls CPU$ function AH with any inputs.  Failures shouldn't happen, but an
-; INT 3 stops the machine in protected mode (see cpu_fatal).
+; Allocates the block at CX (in the first 64K) of length DI from CPU$, for
+; the system; its cpu_blk entry calls CPU$ function AH with that block, and
+; its cpu_chk entry calls CPU$ function AH with any inputs.  Failures
+; shouldn't happen, but an INT 3 stops the machine in protected mode (see
+; cpu_fatal).
+;
+; Inputs:
+;	CX = address (claim and cpu_blk)
+;	DI = length (claim and cpu_blk)
+;	AH = CPU$ function (cpu_blk and cpu_chk), and its other inputs
 ;
 ; Outputs:
 ;	As for the CPU$ function (see cpu.inc)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI (except cpu_chk), DI (as for the CPU$ function)
+;
+; Called by:
+;	chk_cpu, devinit (via cpu_blk, via cpu_chk),
+;	dv_down (also via cpu_blk), dv_move (via cpu_chk),
+;	fit_sels (via cpu_chk), get_sels (via cpu_chk), load_dos (via cpu_chk)
 ;
 DEFPROC	claim
 	mov	ax,(CPU_ALLOC SHL 8) OR MEMF_AT OR MEMF_NONE
@@ -769,6 +829,9 @@ ENDPROC	claim
 ; Modifies:
 ;	AX, CX, DX, BP, DI
 ;
+; Called by:
+;	devinit, load_dos
+;
 DEFPROC	rd_file
 	push	cs
 	mov	ax,offset rf9
@@ -796,6 +859,9 @@ ENDPROC	rd_file
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	chk_skip (via next_skip), devinit
 ;
 DEFPROC	find_skip
 	cmp	word ptr cs:[si],'KS'
@@ -836,6 +902,9 @@ ENDPROC	find_skip
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	devinit
 ;
 DEFPROC	chk_skip
 	push	di

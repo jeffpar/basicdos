@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The helpers that all the gen*.asm files use to emit code: calls (genCallCS
 ; and genCallFar, used by GENCALL) and pushes of immediate values (eg,
@@ -23,6 +23,9 @@ CODE    SEGMENT
 ;
 ; genCallCS
 ;
+; Generates a far CALL to a function in CS.  Its genCallFar entry generates
+; a far CALL to the function at DX:CX.
+;
 ; Inputs:
 ;	CS:CX -> function to call (or DX:CX if using genCallFar)
 ;
@@ -31,6 +34,19 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	CX, DX, DI
+;
+; Called by:
+;	dblCallFPUDst2 (via genCallFar), doChain, genArgs, genArrayRef,
+;	genChain, genCircle, genClear, genClose, genCLS, genCvtType, genDefFn,
+;	genDefSeg, genDOS, genDosCall, genDraw, genEcho, genEnd, genErase,
+;	genExpr, genField, genFileOut, genFor,
+;	genFuncExpr (also via genCallFar), genGetFile, genGetGfx, genGosub,
+;	genInit, genInput, genInputFile, genIoctl, genJmp5, genKeyDef, genLet,
+;	genLineGfx, genLongs, genLprint, genLset, genMidSet, genMore, genMouse,
+;	genNext, genOn, genOpen, genOption, genPaint, genPlay, genPoint,
+;	genPrint, genPset, genPutGfx, genRandomize, genRead, genRedir,
+;	genRedirEnd, genRegion, genRestore, genResume, genReturn, genSetPrompt,
+;	genSwap, genView, genVW, genWidthDev, genWindow, genWrite, getNextLine
 ;
 DEFPROC	genCallCS
 	mov	dx,cs
@@ -51,6 +67,8 @@ ENDPROC	genCallCS
 ;
 ; genPopBPOffset
 ;
+; Generates a POP to [BP+offset] (with an 8-bit offset if it fits).
+;
 ; Inputs:
 ;	CX = offset
 ;
@@ -59,6 +77,9 @@ ENDPROC	genCallCS
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genDefFn
 ;
 DEFPROC	genPopBPOffset
 	cmp	cx,7Fh
@@ -79,6 +100,8 @@ ENDPROC	genPopBPOffset
 ;
 ; genPushBPOffset
 ;
+; Generates a PUSH of [BP+offset] (with an 8-bit offset if it fits).
+;
 ; Inputs:
 ;	CX = offset
 ;
@@ -87,6 +110,9 @@ ENDPROC	genPopBPOffset
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genDefFn, genFuncParm
 ;
 DEFPROC	genPushBPOffset
 	cmp	cx,7Fh
@@ -105,17 +131,30 @@ ENDPROC	genPushBPOffset
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genPushImmByte
+; genPushImmByteAL
+;
+; Generates code to push the byte in AL (MOV AL,value and PUSH AX, so the
+; pushed word's high byte isn't set).  Its genPushImmByteAH entry pushes the
+; byte in AH instead, and its genPushImmByte entry generates the opcode in AL
+; and the byte in AH (eg, OP_MOV_AL and the value).
 ;
 ; Inputs:
-;	AL = OP_MOV_AL
-;	AH = value to push
+;	AL = value to push (or AH, for genPushImmByteAH; or AL = OP_MOV_AL
+;	and AH = value, for genPushImmByte)
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genChain, genDosCall (also via genPushImmByte),
+;	genIoctl (also via genPushImmByte), genLset (also via genPushImmByte),
+;	genPrint (also via genPushImmByte, via genPushImmByteAH),
+;	genPrintf (via genPushImmByte), genRead (via genPushImmByteAH),
+;	genSwap (also via genPushImmByte, via genPushImmByteAH),
+;	genWrite (also via genPushImmByte, via genPushImmByteAH)
 ;
 DEFPROC	genPushImmByteAL
 	mov	ah,al
@@ -163,6 +202,13 @@ ENDPROC	genPushImmByteAL
 ; Modifies:
 ;	AX, CX, DX, DI
 ;
+; Called by:
+;	genArgs, genArrayRef, genClose, genDOS, genDosCall, genEnd, genExpr,
+;	genField, genFileOut, genFor, genFuncExpr, genGetFile, genInput,
+;	genInputFile, genIoctl, genLineGfx, genLprint, genMidSet, genOpen,
+;	genOptArg, genPaint, genPutGfx, genRandomize, genRedir, genRedirEnd,
+;	genRestore, genView, genVW, getNextLine
+;
 DEFPROC	genPushImmLong
 	IFDEF MAXDEBUG
 	DPRINTF	<"num %ld\r\n">,cx,dx
@@ -209,7 +255,10 @@ ENDPROC	genPushImmLong
 ;	None
 ;
 ; Modifies:
-;	AX, CX DI
+;	AX, CX, DI
+;
+; Called by:
+;	genExpr
 ;
 DEFPROC	genPushStr
 	mov	ax,OP_PUSH_CS OR (OP_CALL SHL 8)
@@ -227,6 +276,9 @@ ENDPROC	genPushStr
 ;
 ; genPushZeroLong
 ;
+; Generates code to push a 32-bit zero.  Its genPushLong entry generates just
+; the two PUSH AX instructions (eg, to make room for a 32-bit value).
+;
 ; Inputs:
 ;	None
 ;
@@ -235,6 +287,10 @@ ENDPROC	genPushStr
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genChain, genFuncExpr (via genPushLong), genPushImmLong,
+;	genRead (via genPushLong)
 ;
 DEFPROC	genPushZeroLong
 	mov	ax,OP_ZERO_AX

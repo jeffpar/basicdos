@@ -49,17 +49,19 @@ getModes() {
         *) return 1 ;;
     esac
 }
+built=
 #
 # waitWatch
 #
 # Waits while "gulp watch" has disk updates pending or running (it keeps tools/pc/disks/watch.busy while it does; see
 # gulpfile.js), or any "gulp demos" is running, after giving the watcher a few seconds to see the files that a build
-# just wrote, so that setMode doesn't swap the build outputs while the last mode's disks are still being updated (eg,
-# between the builds of "mk.sh all").  It gives up after 10 minutes.
+# just wrote (only if this script just built something, which updateDisks records in $built), so that setMode doesn't
+# swap the build outputs while the last mode's disks are still being updated (eg, between the builds of "mk.sh all").
+# It gives up after 10 minutes.
 #
 waitWatch() {
     local n=0
-    watching && sleep 3
+    [ -n "$built" ] && watching && sleep 3
     while { [ -e tools/pc/disks/watch.busy ] && watching; } || pgrep -f "gulp demos" > /dev/null; do
         [ $n -ge 600 ] && break
         sleep 1; n=$((n + 1))
@@ -107,9 +109,11 @@ setMode() {
 #
 # After a successful build (if PCJS is set), updates the disk images of the build's mode (see gulpfile.js: FINAL
 # builds update disks/current, and DEBUG builds disks/debug), unless "gulp watch" is running, which updates them itself
-# a couple of seconds later.
+# a couple of seconds later.  It also sets $built, so the next mode switch gives the watcher time to see the new files
+# (see waitWatch).
 #
 updateDisks() {
+    built=1
     if [ -n "$PCJS" ] && ! watching && ! npx gulp demos --silent > /dev/null; then
         echo "error: unable to update the disks (run \"npx gulp demos\" for details)" >&2
         return 1

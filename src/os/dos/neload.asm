@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Only protected mode needs this code, so it follows dos_fault, in the part of
 ; the kernel's resident code that real mode doesn't keep (see set_fault).
@@ -74,6 +74,17 @@ NELIB		ends
 ;	BX = file handle
 ;	DS:DI = ES:DI -> EXE header (at NEBUF in the PSP's block)
 ;	SS:BP -> REG_FRAME (see load_program)
+;
+; Outputs:
+;	None (it continues at load_done or load_fail)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	load_le (via ne_mz), load_program, ne_lib (via ne_err, via ne_fail),
+;	ne_load (via ne_err, via ne_fail, via ne_le, via ne_mz),
+;	ne_os2 (via ne_err), ne_tab (via ne_fail)
 ;
 DEFPROC	load_ne,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -187,8 +198,14 @@ ENDPROC	load_ne
 ;	DS = module's block, with the file's EXE header at NEBUF
 ;	SS:BP -> load_ne's frame
 ;
+; Outputs:
+;	None (a failure continues at ne_err or ne_fail)
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	load_ne, ne_lib
 ;
 DEFPROC	ne_load
 	mov	si,NEBUF		; DS:SI -> EXE header
@@ -417,6 +434,9 @@ ENDPROC	ne_load
 ; Modifies:
 ;	AX, DX, DI, ES
 ;
+; Called by:
+;	ne_load
+;
 DEFPROC	ne_lib
 	push	bx
 	push	cx
@@ -567,6 +587,9 @@ LIB_DIR	db	"\EXT\DLL",0
 ; Modifies:
 ;	AX, DX, SI
 ;
+; Called by:
+;	ne_load
+;
 DEFPROC	ne_tab
 	mov	ax,si
 	xchg	ax,[di]			; AX = offset from the NE header
@@ -600,6 +623,9 @@ ENDPROC	ne_tab
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	ne_load
 ;
 DEFPROC	ne_fix
 	push	bx
@@ -692,6 +718,9 @@ ENDPROC	ne_fix
 ; Modifies:
 ;	AX, DX, DI
 ;
+; Called by:
+;	ne_fix
+;
 DEFPROC	ne_imp
 	push	bx
 	push	cx
@@ -767,6 +796,10 @@ ENDPROC	ne_imp
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	le_hread, le_page, ne_lib (also via ne_next),
+;	ne_load (also via ne_next), ne_tab
+;
 DEFPROC	ne_read
 	push	cx
 	xchg	cx,dx
@@ -804,6 +837,9 @@ ENDPROC	ne_read
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	ne_fix, ne_imp, ne_os2
+;
 DEFPROC	ne_sel
 	push	di
 	call	ne_seg			; DS:DI -> segment table entry
@@ -820,6 +856,8 @@ ENDPROC	ne_sel
 ;
 ; ne_seg
 ;
+; Locates the segment table entry for a segment #.
+;
 ; Inputs:
 ;	AX = segment # (1 or more)
 ;	DS = module's block
@@ -829,6 +867,9 @@ ENDPROC	ne_sel
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	load_ne, ne_sel
 ;
 DEFPROC	ne_seg
 	dec	ax
@@ -859,8 +900,14 @@ ENDPROC	ne_seg
 ;	DS = PSP, with PSP_START and PSP_STACK set (see load_ne)
 ;	SS:BP -> load_ne's frame
 ;
+; Outputs:
+;	None (an OS/2 program's PSP_START and PSP_STACK are updated)
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	load_ne
 ;
 DEFPROC	ne_os2
 	cmp	ds:[NEBUF].NE_OS,NEOS_OS2

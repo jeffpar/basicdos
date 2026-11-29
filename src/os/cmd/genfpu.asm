@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these floating-point operations:
 ;
@@ -49,16 +49,32 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genConstDouble, genPushSlot, genFnCall, genCallFPUDst2, genCallFPUDst,
-; genCallFPU
+; genConstDouble
 ;
-; These generators are needed only for doubles, so they're outside COMMAND's
-; core, in gendbl.asm (eg, dblConst for genConstDouble; see there for their
-; inputs and outputs), and we reach them through genUpper, which reports
-; "Not enough memory" if only the core was loaded.
+; Generates a double constant (through dblConst).  It and its genPushSlot,
+; genFnCall, genCallFPUDst2, genCallFPUDst, and genCallFPU entries are stubs
+; for generators that are needed only for doubles, so they're outside
+; COMMAND's core, in gendbl.asm (eg, dblConst for genConstDouble; see there
+; for their inputs and outputs), and we reach them through genUpper, which
+; reports "Not enough memory" if only the core was loaded.
+;
+; Inputs:
+;	See the generator in gendbl.asm (dblConst, dblPushSlot, dblFnCall,
+;	dblCallFPUDst2, dblCallFPUDst, or dblCallFPU)
+;
+; Outputs:
+;	See the generator in gendbl.asm
 ;
 ; Modifies:
 ;	DX, and whatever the generator modifies
+;
+; Called by:
+;	genCvtType (via genCallFPU, via genCallFPUDst),
+;	genExpr (also via genCallFPU, via genCallFPUDst, via genCallFPUDst2,
+;	via genFnCall),
+;	genFuncExpr (via genPushSlot), genPoint (via genCallFPUDst),
+;	genRead (via genPushSlot),
+;	genTestDouble (via genCallFPU, via genPushSlot)
 ;
 DEFPROC	genConstDouble
 	mov	dx,offset dblConst
@@ -101,6 +117,13 @@ ENDPROC	genConstDouble
 ;
 ; Modifies:
 ;	CX, DX, DI (and AX and SI if the types are incompatible)
+;
+; Called by:
+;	dblFnCall, genArgs, genArrayRef, genCircle, genCoords, genDefFn,
+;	genDosCall, genEnd, genField, genFileNum, genFor, genFuncExpr,
+;	genGetFile, genIoctl, genLet, genLong, genLset, genMidSet, genOn,
+;	genOpen, genOptArg, genPaint, genPoint, genPrintf, genRandomize,
+;	genRead, genReturn, genSetPrompt, genStr, genView
 ;
 DEFPROC	genCvtType
 	cmp	al,VAR_CHAR		; character code required?
@@ -146,6 +169,9 @@ ENDPROC	genCvtType
 ;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	genIf, genWhile
 ;
 DEFPROC	genTestDouble
 	cmp	dl,VAR_DOUBLE

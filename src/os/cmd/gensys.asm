@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these statements, whose runtime functions are in sys.asm
 ; (except for PLAY and SOUND, which are in snd.asm, and raiseError, which is in
@@ -52,6 +52,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DEF)
+;
 DEFPROC	genDef
 	mov	al,CLS_KEYWORD
 	call	peekNextToken
@@ -81,6 +84,9 @@ ENDPROC	genDef
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (ERROR)
+;
 DEFPROC	genError
 	mov	si,offset raiseError
 	mov	cl,1
@@ -103,6 +109,9 @@ ENDPROC	genError
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (KEY)
 ;
 DEFPROC	genKey
 	mov	al,CLS_KEYWORD
@@ -140,6 +149,9 @@ ENDPROC	genKey
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genDefSeg, genError, genPoke, genSound
+;
 DEFPROC	genLongs
 	push	si			; save the function
 gl1:	push	cx
@@ -175,6 +187,9 @@ ENDPROC	genLongs
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genChain, genClear, genKeyDef, genLongs, genMidSet, genWidthDev
 ;
 DEFPROC	genLong
 	call	genExpr

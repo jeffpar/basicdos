@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -20,6 +20,25 @@
 ;
 CODE    SEGMENT PUBLIC 'CODE'
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; PRIMES' entry point: installs a CTRL-C handler (ctrlc), then displays the
+; primes below 10000, five per line, followed by their total.
+;
+; Inputs:
+;	DS = ES = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:STACK
 DEFPROC	main
 
@@ -94,6 +113,25 @@ m9:	PRINTF	<13,10,"total primes < 10000: %d",13,10>,nPrimes
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ctrlc
+;
+; PRIMES' CTRL-C handler: returns with carry set, so DOS ends the program
+; (in MAXDEBUG builds, it first displays a message).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set (to end the program)
+;
+; Modifies:
+;	AX (in MAXDEBUG builds only)
+;
+; Called by:
+;	main (installs it as the INT 23h handler)
+;
 DEFPROC	ctrlc,FAR
 	IFDEF MAXDEBUG
 	PRINTF	<"CTRL-C detected, aborting...",13,10>

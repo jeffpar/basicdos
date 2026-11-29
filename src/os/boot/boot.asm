@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -87,6 +87,9 @@ CFG_FILE	db	"CONFIG  SYS",-1
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	read_sector
+;
 DEFPROC	get_chs
 	sub	dx,dx
 	add	ax,[si].BPB_HIDDENSECS.LW
@@ -122,6 +125,10 @@ ENDPROC	get_chs
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	main, get_lba2 (its copy in PART2, which read_data calls),
+;	CFG_FILE2 (its offset places get_lba2)
+;
 DEFPROC	get_lba
 	sub	ax,2
 	jb	gl9
@@ -143,11 +150,15 @@ ENDPROC	get_lba
 ;	DS:SI -> BPB
 ;	ES:DI -> buffer
 ;
-; Output:
+; Outputs:
 ;	Carry clear if successful, set if error (see AH for reason)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	main, read_sector2 (its copy in PART2, which read_data and read_fat
+;	call), get_lba2 (its offset places read_sector2)
 ;
 DEFPROC	read_sector
 	push	bx
@@ -165,9 +176,11 @@ ENDPROC	read_sector
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; print
+; printp
 ;
-; Print the null-terminated string at DS:SI.
+; Prints the null-terminated string at DS:SI.  Callers use its print entry,
+; which loads the next character and stops at the null; printp itself first
+; prints the character in AL.
 ;
 ; Inputs:
 ;	DS:SI -> string
@@ -177,6 +190,9 @@ ENDPROC	read_sector
 ;
 ; Modifies:
 ;	AX, BX, SI
+;
+; Called by:
+;	main (via print), print2 (via print), read_sector2 (via print)
 ;
 DEFPROC	printp
 	mov	ah,VIDEO_TTYOUT
@@ -231,6 +247,19 @@ ENDPROC	printp
 ; Display a message, and then look for all the required files in the root
 ; directory (starting with DEV_FILE), load the first sector of the first file,
 ; and continue booting from there.
+;
+; Inputs:
+;	DL = boot drive #
+;	DS = ES = 0
+;
+; Outputs:
+;	None (it jumps to part2, or halts on an error)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	PART1 (jumps to it)
 ;
 DEFPROC	main,far			; now at BOOT_SECTOR_LO
 	mov	ds:[mybpb].BPB_DRIVE,dl	; save boot drive (DL) in BPB
@@ -354,6 +383,7 @@ ENDPROC	main
 ;
 ; Inputs:
 ;	DS:BX -> filename
+;	DS:SI -> BPB
 ;	ES:DI -> directory sector
 ;
 ; Outputs:
@@ -361,6 +391,9 @@ ENDPROC	main
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	find_dirent
 	push	cx		; CH is zero on entry
@@ -438,7 +471,9 @@ errmsg2		db	"System file(s) missing, halted",0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Part 2 of the boot process:
+; part2
+;
+; Runs part 2 of the boot process, in three steps:
 ;
 ;   (1) Copy critical data from PART1 to PART2, before FAT reads (if any)
 ;	overwrite it.
@@ -453,6 +488,22 @@ errmsg2		db	"System file(s) missing, halted",0
 ;	device drivers, and jump to it, with BX = offset of read_file, which
 ;	it uses to load CFG_FILE and DOS_FILE; it never returns (it has the
 ;	CPU$ driver move DOS_FILE after the drivers and jumps to it).
+;
+; Inputs:
+;	AX = bytes of DEV_FILE already read (one sector)
+;	CX = 0
+;	DS = ES = 0
+;	DI -> next load address (after the first part of DEV_FILE)
+;
+; Outputs:
+;	None (it jumps to DEV_FILE's init code, with BX = offset of read_file
+;	and DI -> end of drivers, or to load_error)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main (jumps to part2 + 2, skipping its fake INT 20h)
 ;
 DEFPROC	part2,far
 	int	20h		; fake DOS terminate call
@@ -525,17 +576,26 @@ ENDPROC	part2
 ; read_data
 ;
 ; Read file data into ES:DI using directory info at BX and BPB at DS:SI.
+; Its read_file entry, which part2 passes to DEV_FILE's init code in BX,
+; reads the whole file (DEV_FILE uses it to load CFG_FILE and DOS_FILE);
+; read_data itself skips the file's first sector, which main already read.
+; A read error jumps to load_error (via read_error).
 ;
 ; Inputs:
 ;	BX -> DIR info
 ;	DS:SI -> BPB
 ;	ES:DI -> buffer
 ;
-; Output:
+; Outputs:
 ;	ES:DI updated to next available address
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, CX, DX, BP
+;
+; Called by:
+;	part2 (also via read_file), read_fat (via read_error), devinit.asm's
+;	rd_file (via read_file, whose offset part2 passes to DEV_FILE's init
+;	code in BX)
 ;
 DEFPROC	read_data
 	mov	dx,1		; DX = sectors already read
@@ -612,6 +672,9 @@ ENDPROC	read_data
 ; Modifies:
 ;	AX, CX, DX, BP
 ;
+; Called by:
+;	read_data
+;
 DEFPROC	read_fat
 	push	bx
 	push	di
@@ -671,11 +734,19 @@ ENDPROC	read_fat
 ;
 ; load_error
 ;
-; Print load error message and "halt"
+; Prints the load error message and "halts".
 ;
-; Returns: Nothing
+; Inputs:
+;	None
 ;
-; Modifies: AX, BX, SI
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	AX, BX, SI
+;
+; Called by:
+;	part2, read_data (via read_error, as does read_fat)
 ;
 DEFPROC	load_error
 	mov	si,offset errmsg3

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver supports IBM PC XT (model 5160) and PC AT (model 5170) hard
 ; disks, by way of the ROM BIOS (INT 13h with drive numbers 80h and up).  At
@@ -85,12 +85,21 @@ PART_FAT16	equ	04h		; FAT16 with fewer than 65536 sectors
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddhdc_req
+;
+; Driver request: calls the request's CMDTBL handler.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddhdc_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_req,far
@@ -122,6 +131,9 @@ ENDPROC	ddhdc_req
 ;
 ; Modifies:
 ;	AX, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_mediachk
@@ -156,6 +168,9 @@ ENDPROC	ddhdc_mediachk
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, BP, SI, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_buildbpb
@@ -222,6 +237,9 @@ ENDPROC	ddhdc_buildbpb
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ddhdc_buildbpb, set_parms
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	init_bpb
@@ -303,6 +321,8 @@ ENDPROC	init_bpb
 ;
 ; set_geo
 ;
+; Sets a BPB's geometry and location from a VOL.
+;
 ; Inputs:
 ;	CS:BX -> VOL
 ;	ES:DI -> BPB
@@ -312,6 +332,9 @@ ENDPROC	init_bpb
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddhdc_buildbpb, init_bpb
 ;
 DEFPROC	set_geo
 	mov	ah,0
@@ -344,6 +367,9 @@ ENDPROC	set_geo
 ; Modifies:
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
+; Called by:
+;	CMDTBL
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_rw
 	mov	al,es:[di].DDP_UNIT
@@ -358,12 +384,21 @@ ENDPROC	ddhdc_rw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddhdc_none (handler for unimplemented functions)
+; ddhdc_none
+;
+; Handler for unimplemented functions.
 ;
 ; Inputs:
-;	DS:DI -> DDP
+;	ES:DI -> DDP
 ;
 ; Outputs:
+;	DDP_STATUS = DDERR_UNKCMD error
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL, ddhdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_none
@@ -389,6 +424,9 @@ ENDPROC	ddhdc_none
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, BP, DS
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddhdc_ioctl
@@ -425,6 +463,8 @@ ENDPROC	ddhdc_ioctl
 ;
 ; set_parms (IOCTL_SETPARMS)
 ;
+; Sets a volume's BPB from the caller's.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_ADDR -> BPB data, DDPRW_LENGTH = its length)
 ;
@@ -434,6 +474,9 @@ ENDPROC	ddhdc_ioctl
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	ddhdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_parms
@@ -467,6 +510,9 @@ ENDPROC	set_parms
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, DS, ES
+;
+; Called by:
+;	ddhdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_part
@@ -526,6 +572,8 @@ ENDPROC	get_part
 ;
 ; find_vol
 ;
+; Finds the volume (drive letter) that begins at a partition.
+;
 ; Inputs:
 ;	CS:BX -> a VOL on the disk
 ;	DS:SI -> a partition entry on the same disk
@@ -535,6 +583,9 @@ ENDPROC	get_part
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	get_part
 ;
 DEFPROC	find_vol
 	push	bx
@@ -585,6 +636,9 @@ ENDPROC	find_vol
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, DS, ES
+;
+; Called by:
+;	ddhdc_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_part
@@ -741,6 +795,8 @@ mbr_mis	db	"Missing operating system",0
 ;
 ; get_vol
 ;
+; Returns the VOL of a drive #.
+;
 ; Inputs:
 ;	AL = drive #
 ;
@@ -749,6 +805,9 @@ mbr_mis	db	"Missing operating system",0
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	ddhdc_buildbpb, ddhdc_rw, get_part, set_parms, set_part
 ;
 	ASSUME	DS:NOTHING
 DEFPROC	get_vol
@@ -764,9 +823,11 @@ DEFPROC	get_vol
 gv9:	ret
 ENDPROC	get_vol
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddhdc_init
+;
+; Driver initialization.
 ;
 ; For every hard disk, get the drive geometry, read the MBR (with fdc_mbr,
 ; so that the FDC driver's INT 13h work-arounds apply, and copy it to the
@@ -779,6 +840,12 @@ ENDPROC	get_vol
 ;
 ; Outputs:
 ;	DDPI's DDPI_UNITS and DDPI_END updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	HDC
 ;
 DEFPROC	ddhdc_init,far
 	push	es
@@ -863,9 +930,12 @@ hi9:	mov	es:[bx].DDPI_END._OFF,cx
 	ret
 ENDPROC	ddhdc_init
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; add_vols
+;
+; Adds a volume for each FAT12 or FAT16 primary partition of a hard disk (or
+; one for the whole disk, if it has none).
 ;
 ; Inputs:
 ;	DL = BIOS drive #
@@ -877,6 +947,9 @@ ENDPROC	ddhdc_init
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddhdc_init
 ;
 DEFPROC	add_vols
 	mov	ah,HDC_GETPARMS
@@ -961,6 +1034,8 @@ ENDPROC	add_vols
 ;
 ; add_vol
 ;
+; Fills in a VOL for a volume of a hard disk, and counts it.
+;
 ; Inputs:
 ;	BX = # cylinders
 ;	CL = sectors per track
@@ -974,6 +1049,9 @@ ENDPROC	add_vols
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	add_vols
 ;
 DEFPROC	add_vol
 	cmp	ds:[hdc_vols],MAX_VOLS

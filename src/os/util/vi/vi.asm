@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: VI [/WS] [file]
 ;
@@ -44,6 +44,27 @@ CODE	SEGMENT word public 'CODE'
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; Clears VIVARS (in the heap after the image), reads the command tail (see
+; getName), checks the console's dimensions (IOCTL_GETDIM), loads the file,
+; installs the CTRLC handler, switches to raw keys, and enters cmdLoop.  On
+; an error, its m8 code displays the message at SI and exits with code 1.
+;
+; Inputs:
+;	DS = ES = SS = PSP (and CS)
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	getName (via m8), DOS (the program's entry point)
+;
 	ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> VIVARS
@@ -103,11 +124,19 @@ ENDPROC	main
 ;
 ; writeErr
 ;
+; Writes a null-terminated string to STDERR.
+;
 ; Inputs:
 ;	SI -> null-terminated string to write to STDERR
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	writeErr
 	DOSUTIL	STRLEN			; AX = length
@@ -128,6 +157,18 @@ ENDPROC	writeErr
 ; our block's offsets, whereas in protected mode, CS can't be written, and DS
 ; may be the text segment.
 ;
+; Inputs:
+;	SS = our segment
+;
+; Outputs:
+;	fCtrlC set (see cmdLoop and refresh)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	main (installs it), DOS (INT 23h)
+;
 	ASSUME	DS:NOTHING, ES:NOTHING
 DEFPROC	ctrlC,FAR
 	mov	byte ptr ss:[fCtrlC],1
@@ -145,8 +186,19 @@ ENDPROC	ctrlC
 ; MODE_WS for a /WS switch anywhere in the tail.  Anything else is a usage
 ; error.
 ;
+; Inputs:
+;	BP -> VIVARS
+;	DS = PSP
+;
+; Outputs:
+;	V_FNAME = file name (empty if none); on a usage error, it exits (with
+;	ERR_USAGE if we have a parent; otherwise, through main's m8 code)
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	getName
 	mov	ax,DOS_MSC_GETSWC
@@ -205,11 +257,17 @@ ENDPROC	getName
 ; Allocates the text segment and loads V_FNAME (if any) into it, removing
 ; every CR and anything after CTRLZ, and makes sure the text ends with LF.
 ;
+; Inputs:
+;	BP -> VIVARS
+;
 ; Outputs:
 ;	If carry clear, ES = text segment; otherwise, SI -> error message
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	loadFile
 	sub	cx,cx			; CX = file size (none yet)
@@ -349,6 +407,9 @@ ENDPROC	loadFile
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	writeTo
+;
 DEFPROC	saveFile
 	push	dx
 	mov	ah,DOS_HDL_CREATE
@@ -398,6 +459,8 @@ ENDPROC	saveFile
 ;
 ; flushOut
 ;
+; Writes the data in V_OBUF to the file V_HDL (see saveFile).
+;
 ; Inputs:
 ;	DI -> end of data in V_OBUF
 ;
@@ -406,6 +469,9 @@ ENDPROC	saveFile
 ;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	saveFile
 ;
 DEFPROC	flushOut
 	lea	dx,[bp].V_OBUF
@@ -426,17 +492,24 @@ ENDPROC	flushOut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; infoMsg, nameMsg
+; infoMsg
 ;
 ; Displays the name of a file, followed by the text's lines and bytes (with
-; a CR for every LF), or for nameMsg, by another message.
+; a CR for every LF).  Its nameMsg entry displays the name followed by
+; another message instead.
 ;
 ; Inputs:
 ;	DX -> file name
 ;	SI -> message to follow the name (nameMsg only)
 ;
+; Outputs:
+;	Carry clear (see msgEnd)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	loadFile (also via nameMsg), saveFile
 ;
 DEFPROC	infoMsg
 	call	msgName
@@ -486,6 +559,9 @@ ENDPROC	infoMsg
 ; Modifies:
 ;	AX, SI, DI
 ;
+; Called by:
+;	cmdInfo, infoMsg
+;
 DEFPROC	msgName
 	lea	di,[bp].V_MSG
 	mov	byte ptr [di],CHR_DQUOTE
@@ -502,6 +578,19 @@ ENDPROC	msgName
 ; cmdLoop
 ;
 ; Reads and performs commands until the editor exits.
+;
+; Inputs:
+;	BP -> VIVARS
+;	ES = text segment
+;
+; Outputs:
+;	None (it doesn't return; see quit)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	cmdLoop
 	call	clampCur
@@ -553,6 +642,9 @@ ENDPROC	cmdLoop
 ;
 ; getCount
 ;
+; Adds any digit keys to a command count, reading the next key after each
+; one (a leading '0' isn't a count, since it's a motion).
+;
 ; Inputs:
 ;	AX = key (from getKey)
 ;	CX = count so far
@@ -561,7 +653,10 @@ ENDPROC	cmdLoop
 ;	AX = first key after the count, CX = count (0 if none)
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	cmdLoop, cmdOp
 ;
 DEFPROC	getCount
 	test	ah,ah			; non-ASCII key?
@@ -589,6 +684,8 @@ ENDPROC	getCount
 ;
 ; lookup
 ;
+; Finds a key in a command (or motion) table.
+;
 ; Inputs:
 ;	AL = key
 ;	SI -> table of 3-byte entries (key, handler), ending with zero
@@ -598,6 +695,9 @@ ENDPROC	getCount
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	cmdLoop, insMap, motionAt
 ;
 DEFPROC	lookup
 lk1:	cmp	byte ptr [si],0		; end of the table?
@@ -623,12 +723,19 @@ ENDPROC	lookup
 ; the key twice (eg, CTRLY is "dd"), so the second one is made pending.
 ; Other control keys are returned unchanged.
 ;
+; Inputs:
+;	BP -> VIVARS
+;
 ; Outputs:
 ;	AL = key, AH = non-zero if the key was mapped (AX = 0 if the read
 ;	failed, eg, due to CTRLC)
 ;
 ; Modifies:
-;	AX, CX, DX, SI
+;	AX, BX (only if the read failed; see clearAll), CX, DX, SI
+;
+; Called by:
+;	cmdLoop, cmdOp, cmdReplace, cmdZZ, getCount, mFind, mG, readCmd,
+;	startIns
 ;
 DEFPROC	getKey
 	sub	ax,ax
@@ -684,6 +791,8 @@ ENDPROC	getKey
 ;
 ; mapKey
 ;
+; Finds a key in a key mapping table (eg, SCAN_KEYS).
+;
 ; Inputs:
 ;	AL = key
 ;	SI -> table of 2-byte entries (key, mapping), ending with zero
@@ -693,6 +802,9 @@ ENDPROC	getKey
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	cmdAlias, getKey
 ;
 DEFPROC	mapKey
 mk1:	cmp	byte ptr [si],0		; end of the table?
@@ -709,11 +821,19 @@ ENDPROC	mapKey
 ;
 ; readKey
 ;
+; Reads a byte from the console (DOS_TTY_IN).
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AL = next byte from the console; carry set if the read failed
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	getKey
 ;
 DEFPROC	readKey
 	mov	ah,DOS_TTY_IN
@@ -723,14 +843,23 @@ ENDPROC	readKey
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; setKeys, setIns
+; setKeys
+;
+; Selects raw or normal keys for STDIN (IOCTL_SETKEYS).  Its setIns entry
+; selects the insert (block) or normal cursor for STDOUT (IOCTL_SETINS).
 ;
 ; Inputs:
 ;	CL = 1 for raw keys, 0 for normal keys (setKeys)
 ;	CL = 1 for the insert cursor (a block), 0 for normal (setIns)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	main, quit, startIns (via setIns)
 ;
 DEFPROC	setKeys
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
@@ -747,6 +876,20 @@ ENDPROC	setKeys
 ;
 ; quit
 ;
+; Restores normal keys, clears the screen, and exits.
+;
+; Inputs:
+;	BP -> VIVARS
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdEx
+;
 DEFPROC	quit
 	mov	cl,0
 	call	setKeys
@@ -759,9 +902,12 @@ ENDPROC	quit
 ;
 ; Message functions
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; setMsg
+;
+; Copies a message to V_MSG, and marks the status row to be redrawn.
 ;
 ; Inputs:
 ;	SI -> null-terminated message
@@ -771,6 +917,9 @@ ENDPROC	quit
 ;
 ; Modifies:
 ;	AX, SI, DI
+;
+; Called by:
+;	cmdEx, copyOut, exSub, findPat, makeRoom, saveFile, writeTo
 ;
 DEFPROC	setMsg
 	lea	di,[bp].V_MSG
@@ -784,6 +933,9 @@ ENDPROC	setMsg
 ;
 ; msgEnd
 ;
+; Ends the message in V_MSG at DI (setting V_MSGLEN), and marks the status
+; row to be redrawn.
+;
 ; Inputs:
 ;	DI -> end of the message in V_MSG
 ;
@@ -792,6 +944,9 @@ ENDPROC	setMsg
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	cmdInfo, infoMsg, setMsg
 ;
 DEFPROC	msgEnd
 	lea	ax,[bp].V_MSG
@@ -805,11 +960,19 @@ ENDPROC	msgEnd
 ;
 ; msgStr
 ;
+; Appends a null-terminated string (without its null) to a message.
+;
 ; Inputs:
 ;	SI -> null-terminated string to append at DI
 ;
+; Outputs:
+;	DI -> end of the message
+;
 ; Modifies:
 ;	AL, SI, DI
+;
+; Called by:
+;	cmdInfo, infoMsg, msgName, setMsg
 ;
 DEFPROC	msgStr
 ms1:	lodsb
@@ -823,12 +986,23 @@ ENDPROC	msgStr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; msgNum, msgSpNum
+; msgSpNum
 ;
-; Appends the decimal value of DX:AX (or AX, preceded by a space) at DI.
+; Appends a space and the decimal value of AX at DI.  Its msgNum entry
+; appends the decimal value of DX:AX (with no space).
+;
+; Inputs:
+;	AX = value (or DX:AX, for msgNum)
+;	DI -> end of the message
+;
+; Outputs:
+;	DI -> end of the message
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdInfo, infoMsg (also via msgNum)
 ;
 DEFPROC	msgSpNum
 	mov	byte ptr [di],CHR_SPACE
@@ -873,6 +1047,9 @@ ENDPROC	msgSpNum
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdEx, cmdSearch
 ;
 DEFPROC	readCmd
 	mov	[bp].V_LINE,al

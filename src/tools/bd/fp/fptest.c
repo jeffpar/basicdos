@@ -5,7 +5,7 @@
  * @copyright (c) 2026 Jeff Parsons
  * @license MIT <https://basicdos.com/LICENSE.txt>
  *
- * This file is part of PCjs, a computer emulation software project at pcjs.org
+ * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * Compiled with /FPa, this prints the same 23 lines with Microsoft's
  * alternate math library (eg, SLIBFA.LIB) as with the BASIC-DOS version of

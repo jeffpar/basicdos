@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -61,6 +61,9 @@ DEV	segment para public 'CODE'
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	devinit
 ;
 DEFPROC	multi_cfg
 	push	ds
@@ -123,6 +126,9 @@ ENDPROC	multi_cfg
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	copy_blk, multi_cfg, run_menu, scan_menu
+;
 DEFPROC	with_blk
 	mov	bx,si
 	mov	al,0FFh
@@ -156,6 +162,9 @@ ENDPROC	with_blk
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	multi_cfg
 ;
 DEFPROC	copy_blk
 cb1:	mov	al,[si]
@@ -214,6 +223,9 @@ ENDPROC	copy_blk
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	copy_blk
+;
 DEFPROC	chk_var
 	push	si
 cv1:	lodsb
@@ -240,6 +252,8 @@ ENDPROC	chk_var
 ;
 ; find_var
 ;
+; Finds a variable's mc_vars slot.
+;
 ; Inputs:
 ;	SI -> variable name (ending with "$")
 ;
@@ -249,6 +263,9 @@ ENDPROC	chk_var
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	chk_var, copy_shell
 ;
 DEFPROC	find_var
 	mov	bx,offset mc_vars
@@ -294,6 +311,9 @@ ENDPROC	find_var
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	copy_blk
 ;
 DEFPROC	copy_shell
 	push	si
@@ -378,11 +398,17 @@ ENDPROC	copy_shell
 ; before choosing it.  The menu uses the ROM BIOS, so it's on the video
 ; adapter's screen (or without one, a terminal on COM1; see pr_char).
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	mc_path -> names of the chosen blocks (if any)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	multi_cfg
 ;
 DEFPROC	run_menu
 	mov	bx,offset MENU_NAME
@@ -540,6 +566,9 @@ ENDPROC	run_menu
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
 ;
+; Called by:
+;	run_menu
+;
 DEFPROC	scan_menu
 sm1:	mov	al,[si]
 	cmp	al,'['			; the next block?
@@ -602,8 +631,17 @@ ENDPROC	scan_menu
 ; there's a timeout (or blanks, if it just ended), and backs up to the choice
 ; again.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	run_menu
 ;
 DEFPROC	show_choice
 	mov	al,CHR_BACKSPACE
@@ -647,8 +685,17 @@ ENDPROC	show_choice
 ; 386init.asm), by which FLAGS bits 12-15 can be changed, and hard disks as
 ; HDC$ finds them.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	mc_hw, mc_conv, mc_ext, and mc_port set
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	multi_cfg
 ;
 DEFPROC	get_hw
 	push	ds
@@ -792,6 +839,9 @@ ENDPROC	get_hw
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	copy_blk, run_menu, scan_menu
+;
 DEFPROC	find_blk
 	mov	si,offset mc_end
 	mov	al,[si]
@@ -813,6 +863,8 @@ ENDPROC	find_blk
 ;
 ; match_blk
 ;
+; Checks whether a block has a name, and its conditions are met.
+;
 ; Inputs:
 ;	SI -> block's name, BX -> name
 ;
@@ -821,6 +873,9 @@ ENDPROC	find_blk
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	find_blk, multi_cfg
 ;
 DEFPROC	match_blk
 	call	cmp_name
@@ -872,6 +927,9 @@ ENDPROC	match_blk
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	match_blk
 ;
 DEFPROC	chk_hw
 	push	si
@@ -928,8 +986,17 @@ ENDPROC	chk_hw
 ;
 ; Advances SI to the next line (or the null at the end of the data).
 ;
+; Inputs:
+;	SI -> line
+;
 ; Outputs:
 ;	SI -> next line, AL = its first character
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	copy_blk, find_blk, multi_cfg, scan_menu, with_blk
 ;
 DEFPROC	next_ln
 nl1:	lodsb
@@ -958,6 +1025,9 @@ ENDPROC	next_ln
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	chk_hw, match_blk, run_menu
+;
 DEFPROC	cmp_name
 	push	bx
 	push	si
@@ -980,12 +1050,20 @@ ENDPROC	cmp_name
 ;
 ; chk_end
 ;
+; Checks whether a character ends a name.
+;
 ; Inputs:
 ;	AL = character
 ;
 ; Outputs:
 ;	ZF set if the character ends a name: "]", ",", ":", "+", a space, or a
 ;	control character
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	chk_hw, cmp_name, match_blk
 ;
 DEFPROC	chk_end
 	cmp	al,']'
@@ -1018,6 +1096,9 @@ ENDPROC	chk_end
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	copy_blk, scan_menu
+;
 DEFPROC	chk_menu
 	mov	bx,offset CFG_MENUITEM
 cm1:	call	chk_key
@@ -1035,6 +1116,8 @@ ENDPROC	chk_menu
 ;
 ; chk_key
 ;
+; Checks whether a line starts with a keyword.
+;
 ; Inputs:
 ;	SI -> line, BX -> length-prefixed keyword (eg, CFG_INCLUDE)
 ;
@@ -1043,6 +1126,9 @@ ENDPROC	chk_menu
 ;
 ; Modifies:
 ;	SI
+;
+; Called by:
+;	chk_menu, copy_blk, scan_menu
 ;
 DEFPROC	chk_key
 	push	cx
@@ -1068,11 +1154,17 @@ ENDPROC	chk_key
 ; Returns a key typed at the keyboard, or without a video adapter, at a
 ; terminal on COM1 (see pr_char).
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry set if there's a key (AL = its character), clear if not
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	run_menu
 ;
 DEFPROC	get_key
 	mov	ah,KBD_CHECK
@@ -1099,8 +1191,19 @@ ENDPROC	get_key
 ;
 ; get_ticks
 ;
+; Returns the BIOS tick count's low word.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AX = low word of the BIOS tick count
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	run_menu
 ;
 DEFPROC	get_ticks
 	push	ds
@@ -1115,15 +1218,24 @@ ENDPROC	get_ticks
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pr_text, pr_crlf, and pr_char
+; pr_text
 ;
-; pr_text displays the text at SI up to the first control character (eg, the
-; CR at the end of a line, or a null), pr_crlf displays a CR and LF, and
-; pr_char displays the character in AL, all with the ROM BIOS, on the video
-; adapter's screen, or without one, on a terminal on COM1 (see get_hw).
+; Displays the text at SI up to the first control character (eg, the CR at the
+; end of a line, or a null); its pr_crlf entry displays a CR and LF, and its
+; pr_char entry displays the character in AL, all with the ROM BIOS, on the
+; video adapter's screen, or without one, on a terminal on COM1 (see get_hw).
+;
+; Inputs:
+;	SI -> text (pr_text), AL = character (pr_char)
+;
+; Outputs:
+;	SI -> the byte after the control character (pr_text)
 ;
 ; Modifies:
 ;	AX, SI (pr_text)
+;
+; Called by:
+;	run_menu (also via pr_crlf), show_choice (also via pr_char)
 ;
 DEFPROC	pr_text
 pt1:	lodsb

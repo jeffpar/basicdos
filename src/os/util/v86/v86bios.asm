@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The machine has no ROM BIOS of its own to call (its code does I/O, which a
 ; V86 machine can't), so the common video (INT 10h), keyboard (INT 16h), and
@@ -33,6 +33,13 @@ CODE    SEGMENT word public 'CODE'
 
         ASSUME  CS:CODE, DS:CODE, ES:NOTHING, SS:CODE
 
+;
+; The handlers (in int10) for video functions 00h-0Fh (AH).
+;
+	DEFLBL	I10_PROCS,word
+	dw	v0,v1,v2,v3,v4,v9,v6,v6,v10,v11,v11,v9,v9,v9,v14,v15
+I10_MAX	equ	($ - I10_PROCS) / 2 - 1
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; int10
@@ -41,10 +48,18 @@ CODE    SEGMENT word public 'CODE'
 ; ones with no console equivalent do nothing, as do any others), and then
 ; runs the machine again.
 ;
-	DEFLBL	I10_PROCS,word
-	dw	v0,v1,v2,v3,v4,v9,v6,v6,v10,v11,v11,v9,v9,v9,v14,v15
-I10_MAX	equ	($ - I10_PROCS) / 2 - 1
-
+; Inputs:
+;	The machine's registers (AH = function)
+;
+; Outputs:
+;	The machine's registers updated (as the function says)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I10_PROCS (the handlers at its labels v0-v15), main
+;
 DEFPROC	int10
 	call	pft_load
 	mov	ax,word ptr [VARS+VR_EAX]
@@ -235,16 +250,22 @@ ENDPROC	int10
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; con_ioctl, con_write, con_save, set_color, and set_rows
+; con_save
 ;
-; con_ioctl does the console function AL (IOCTL_*) with CX and DX, con_write
-; writes CX bytes at DX, set_color sets the console's attributes to CL, and
-; set_rows sets its scrolling rows (DL = first row, DH = last row + 1), which
-; moves the cursor.  con_save leaves the cursor's position and the console's
-; attributes on the stack, for v12.
+; Leaves the cursor's position and the console's attributes on the stack (in
+; that order, after it returns), for v12 (in int10) to restore.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Two words pushed: DL = column and DH = row, then DL = attributes
 ;
 ; Modifies:
-;	AX, BX, CX, DX (and SI, for con_save)
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	int10
 ;
 DEFPROC	con_save
 	pop	si			; (our return address)
@@ -257,17 +278,74 @@ DEFPROC	con_save
 	jmp	si
 ENDPROC	con_save
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_rows
+;
+; Sets the console's scrolling rows, which moves the cursor.
+;
+; Inputs:
+;	DL = first row, DH = last row + 1
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	int10
+;
 DEFPROC	set_rows
 	sub	cx,cx
 	mov	al,IOCTL_SCROLL
 	jmp	short con_ioctl
 ENDPROC	set_rows
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_color
+;
+; Sets the console's attributes (all of them, but not the border's).
+;
+; Inputs:
+;	CL = attributes
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	int10
+;
 DEFPROC	set_color
 	mov	dx,00FFh		; (all of them, and not the border's)
 	mov	al,IOCTL_SETCOLOR
 ENDPROC	set_color			; fall into con_ioctl
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; con_ioctl
+;
+; Does the console function AL (IOCTL_*) with CX and DX, on STDERR (the
+; current PSP's console; see pft_load).  Its con_dos entry does the DOS
+; function AH on STDERR (for con_write).
+;
+; Inputs:
+;	AL = IOCTL_* (AH = DOS function, for con_dos), CX and DX as it needs
+;
+; Outputs:
+;	Carry set if error; otherwise, the function's results (eg, in DX)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	con_save, con_write (via con_dos), int10, main, pop_on,
+;	set_color (falls into it), set_rows
+;
 DEFPROC	con_ioctl
 	mov	ah,DOS_HDL_IOCTL
 	DEFLBL	con_dos,near
@@ -276,6 +354,24 @@ DEFPROC	con_ioctl
 	ret
 ENDPROC	con_ioctl
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; con_write
+;
+; Writes CX bytes at DX to STDERR (see con_ioctl).
+;
+; Inputs:
+;	DS:DX -> bytes, CX = length
+;
+; Outputs:
+;	Carry clear if successful, AX = bytes written; set if error
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	int10, mem_need, pop_on
+;
 DEFPROC	con_write
 	mov	ah,DOS_HDL_WRITE
 	jmp	con_dos
@@ -290,6 +386,18 @@ ENDPROC	con_write
 ; AH = scan code), 01h returns the next key without removing it (or the zero
 ; flag set if there's none), and 02h has no shift states to return; 10h-12h
 ; are the same.
+;
+; Inputs:
+;	The machine's registers (AH = function)
+;
+; Outputs:
+;	The machine's AX and zero flag updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	int16
 	call	pft_load
@@ -335,6 +443,9 @@ ENDPROC	int16
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	int16
+;
 DEFPROC	key_get
 	mov	ax,[key_ax]
 	cmp	[key_have],0		; do we have one already?
@@ -368,12 +479,27 @@ kg8:	pushf
 kg9:	ret
 ENDPROC	key_get
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; set_keys sets the console's raw keys mode (CL bit 0), and tells it where
-; the machine's BIOS data is (CL bit 1, and the machine's first selector), so
+; set_keys
+;
+; Sets the console's raw keys mode (CL bit 0), and tells it where the
+; machine's BIOS data is (CL bit 1, and the machine's first selector), so
 ; that it keeps the keyboard data there current (see IOCTL_SETKEYS): some
 ; programs call INT 16h only when the BIOS's keyboard buffer isn't empty (eg,
 ; BASIC compares BUFFER_HEAD and BUFFER_TAIL).  CL = 0 ends that.
+;
+; Inputs:
+;	CL = mode bits (see above)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	key_get, main, tick
 ;
 DEFPROC	set_keys
 	mov	dx,[machine]
@@ -391,6 +517,18 @@ ENDPROC	set_keys
 ; the character AL, by writing it to the current PSP's STDPRN, and returns
 ; the status that 01h (initialize) and 02h (get status) always return, which
 ; is selected and not busy (90h), or if the write failed, a time-out (01h).
+;
+; Inputs:
+;	The machine's registers (AH = function, AL = character)
+;
+; Outputs:
+;	The machine's AH = status
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	int17
 	call	pft_load
@@ -416,6 +554,18 @@ ENDPROC	int17
 ; the BIOS tick count in CX:DX (eg, for a C program's startup code), with AL
 ; zero, since midnight is DOS's to see; any other returns with carry set, as
 ; the real-time clock functions do when there's no clock.
+;
+; Inputs:
+;	The machine's registers (AH = function)
+;
+; Outputs:
+;	The machine's CX:DX and AL (or carry) updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	int1a
 	cmp	byte ptr [VARS+VR_EAX+1],TIME_GETTICKS

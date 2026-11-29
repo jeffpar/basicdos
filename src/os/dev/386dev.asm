@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the first built-in driver, and the first of two CPU$ drivers (see
 ; cpu.inc); it stores the processor type in CPU_HWTYPE and CPU_TYPE, and on
@@ -68,9 +68,10 @@ CPU	DDH	<offset DEV:ddcpu_end+16,,DDATTR_CHAR,offset DEV:ddcpu_init,-1,202020202
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddcpu_req
 ;
-; The only requests we support are OPEN and CLOSE (which always succeed).
+; Driver request.  The only requests we support are OPEN and CLOSE (which
+; always succeed).
 ;
 ; Inputs:
 ;	ES:BX -> DDP
@@ -80,6 +81,9 @@ CPU	DDH	<offset DEV:ddcpu_end+16,,DDATTR_CHAR,offset DEV:ddcpu_init,-1,202020202
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	ddcpu_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcpu_req,far
@@ -93,6 +97,13 @@ DEFPROC	ddcpu_req,far
 dcr9:	mov	es:[bx].DDP_STATUS,ax
 	ret
 ENDPROC	ddcpu_req
+
+;
+; sys_seg is the system area's segment (see cpu_entry).
+;
+        ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+	public	sys_seg
+sys_seg	dw	0			; system area segment (see ddcpu_init)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -117,10 +128,10 @@ ENDPROC	ddcpu_req
 ; Modifies:
 ;	AX, CX, DX (unless returning values); all other flags are restored
 ;
-        ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-	public	sys_seg
-sys_seg	dw	0			; system area segment (see ddcpu_init)
-
+; Called by:
+;	ddcpu_init (installs it at DDINT_CPU), gdt_init (its call gate),
+;	pm_pmode (installs it at DDINT_CPU)
+;
 DEFPROC	cpu_entry,far
 	push	ds
 	push	bp
@@ -195,9 +206,21 @@ ENDPROC	cpu_entry
 ;
 ; ddcpu_getinfo (CPU_GETINFO)
 ;
+; Returns the processor type and flags, and the length of the largest free
+; block (see pmb_largest).
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AL = CPU type, AH = CPUF_* flags (including CPUF_HWTYPE), DX:CX =
 ;	length of largest free block
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_getinfo
 	mov	ds:[SYS_VARS].SV_ARG,0	; (anywhere; see pmb_largest)
@@ -214,7 +237,8 @@ ENDPROC	ddcpu_getinfo
 ; Allocates a block (see pmb_fit), rounding its length up to a multiple of
 ; 16, so that every block starts on a paragraph boundary.  In protected mode,
 ; it gets selectors (see map_block), unless MEMF_NONE is set; in real mode, AX
-; is its segment (or zero, above 1Mb).
+; is its segment (or zero, above 1Mb).  Its alloc_at entry allocates at a
+; given address in a free block (see below).
 ;
 ; Inputs:
 ;	AL = MEMF_* flags, BX = owner, SI:DI = length
@@ -224,6 +248,13 @@ ENDPROC	ddcpu_getinfo
 ;	Carry clear if successful: AX = selector (or segment), DX:CX = address
 ;	Carry set if error: AX = error code (if ERR_NOMEMORY, DX:CX = length
 ;	of largest free block)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	alloc_page (via alloc_at), CPU_FUNCS, pg_chunk (via alloc_at),
+;	v86_setup
 ;
 DEFPROC	ddcpu_alloc
 	call	len_round		; is the length zero?
@@ -277,6 +308,12 @@ ENDPROC	ddcpu_alloc
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	blk_move (via pmb_free), CPU_FUNCS, ddcpu_alloc (via pmb_free),
+;	ddcpu_freeall (via pmb_free), ddcpu_realloc (via pmb_free),
+;	fl_create (via pmb_free), pg_chunk (via pmb_free),
+;	v86_create (via pmb_free)
 ;
 DEFPROC	ddcpu_free
 	call	pmb_used		; BX -> PMB
@@ -344,6 +381,12 @@ ENDPROC	ddcpu_free
 ; Outputs:
 ;	Carry clear
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	CPU_FUNCS, ddcpu_realloc (via cr8)
+;
 DEFPROC	ddcpu_freeall
 	xchg	ax,bx
 	call	enc_owner
@@ -387,6 +430,12 @@ ENDPROC	ddcpu_freeall
 ;	Carry clear if successful; carry set if error: AX = error code (if
 ;	ERR_NOMEMORY, the block wasn't changed, and DX:CX = the longest it
 ;	could be)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_realloc
 	call	len_round		; is the length zero?
@@ -466,6 +515,12 @@ ENDPROC	ddcpu_realloc
 ;	MEMF_LDT in protected mode, DX = the selector's ID (see enc_owner)
 ;	Carry set if error: AX = error code
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_map
 	test	al,MEMF_REMAP		; change a selector instead?
 	jnz	cm5			; yes
@@ -498,6 +553,12 @@ ENDPROC	ddcpu_map
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_INVALID)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_unmap
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
 	jz	cu9			; (carry is clear)
@@ -520,6 +581,12 @@ ENDPROC	ddcpu_unmap
 ; Outputs:
 ;	Carry clear if successful: AX = selector, DX:CX = base address
 ;	Carry set if error: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_alias
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
@@ -619,6 +686,12 @@ ENDPROC	ddcpu_alias
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_INVALID)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_setlim
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
 	jz	sl9			; (carry is clear)
@@ -654,6 +727,9 @@ ENDPROC	ddcpu_setlim
 ;
 ; Modifies:
 ;	AX (if error), CX, DX, SI, DI, BP
+;
+; Called by:
+;	ddcpu_setlim, pm_remap
 ;
 DEFPROC	lim_desc
 	mov	bp,di
@@ -703,6 +779,9 @@ ENDPROC	lim_desc
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	CPU_FUNCS, ddcpu_rwmem (also via sg8), seg_lin (via sg0)
 ;
 DEFPROC	ddcpu_seginfo
 	test	al,ADDR_V86		; a V86 machine's segment?
@@ -787,6 +866,9 @@ ENDPROC	ddcpu_seginfo
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_rwmem
 	test	al,ADDR_V86		; a V86 machine's address?
@@ -888,6 +970,19 @@ ENDPROC	ddcpu_rwmem
 ; so the base plus SI is the address's physical address, and the limit ends
 ; with SI's page.
 ;
+; Inputs:
+;	BX:SI = linear address
+;
+; Outputs:
+;	Carry clear if successful: DX:CX = base address, AX = limit
+;	Carry set if the page isn't present (AX = ERR_INVALID)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	ddcpu_seginfo
+;
 DEFPROC	seg_lin
 	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; paging?
 	jne	sn1			; no
@@ -928,19 +1023,26 @@ sn3:	and	ax,NOT (PG_SIZE - 1)	; DX:AX = page directory
 sn8:	jmp	cpu_inval
 ENDPROC	seg_lin
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pg_entry returns the page that a page directory or table entry maps, or
-; carry set if it's not present, reading it through SEL_TMP2 (which it
-; restores, as ddcpu_rwmem does, in case CPU$ itself was interrupted).
+; pg_entry
+;
+; Returns the page that a page directory or table entry maps, or carry set if
+; it's not present, reading it through SEL_TMP2 (which it restores, as
+; ddcpu_rwmem does, in case CPU$ itself was interrupted).
 ;
 ; Inputs:
 ;	DX:AX = page directory or table (physical), CX = entry #
 ;
 ; Outputs:
 ;	Carry clear: DX:AX = page (physical)
+;	Carry set if it's not present
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	seg_lin, v86_find
 ;
 DEFPROC	pg_entry
 	push	bx
@@ -977,6 +1079,9 @@ ENDPROC	pg_entry
 ;
 ; ddcpu_sysregs (CPU_SYSREGS)
 ;
+; Returns the processor's system registers, along with the address of
+; v86_irqret (see v86_irq).
+;
 ; Inputs:
 ;	ES:DI -> 16-byte buffer
 ;
@@ -984,6 +1089,12 @@ ENDPROC	pg_entry
 ;	Carry clear: GDTR, IDTR, and v86_irqret's address (offset, selector)
 ;	stored at ES:DI, AX = MSW, CX = LDTR, and DX = TR (both zero in real
 ;	mode, where they can't be read)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_sysregs
 	DTREG	sgdt,<es:[di]>
@@ -1002,7 +1113,11 @@ ENDPROC	ddcpu_sysregs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcpu_setfault (CPU_SETFAULT) and ddcpu_setstack (CPU_SETSTACK)
+; ddcpu_setfault (CPU_SETFAULT)
+;
+; Sets the fault handler (see to_fault), returning the previous one.  Its
+; ddcpu_setstack entry (CPU_SETSTACK) sets the ring 0 stack for interrupts
+; from ring 3 (see SYS_TSS) instead, returning the previous stack.
 ;
 ; Inputs:
 ;	DX:CX = fault handler (0:0 for none; see to_fault), or the ring 0
@@ -1012,7 +1127,10 @@ ENDPROC	ddcpu_sysregs
 ;	Carry clear: DX:CX = previous handler (or stack)
 ;
 ; Modifies:
-;	BX (which cpu_entry restores), CX, DX
+;	BX and SI (which cpu_entry restores), CX, DX
+;
+; Called by:
+;	CPU_FUNCS (also via ddcpu_setstack)
 ;
 DEFPROC	ddcpu_setfault
 	mov	bx,SYS_VARS + SV_FAULT
@@ -1046,6 +1164,9 @@ ENDPROC	ddcpu_setfault
 ; Modifies:
 ;	AX, CX, DX (and BX, which cpu_entry restores)
 ;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_setldt
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM	; protected mode?
 	jz	stl9			; no, so nothing to do
@@ -1069,8 +1190,14 @@ ENDPROC	ddcpu_setldt
 ; Inputs:
 ;	AX = the LDT's offset, CX = where it ends
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	ddcpu_setldt, ldt_grow
 ;
 DEFPROC	ldt_load
 	mov	ds:[SYS_VARS].SV_LDT,ax
@@ -1091,6 +1218,19 @@ ENDPROC	ldt_load
 ; Switches to protected mode (see pm_pmode), if this is an 80286 or later
 ; and we passed our self-test.
 ;
+; Inputs:
+;	cpu_entry's frame on the stack (see pm_pmode)
+;
+; Outputs:
+;	Carry clear if successful: AX = a data selector for the caller's CS
+;	Carry set if error: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_pmode
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PMOK
 	jz	cpu_inval
@@ -1101,6 +1241,9 @@ ENDPROC	ddcpu_pmode
 ;
 ; ddcpu_query (CPU_QUERY)
 ;
+; Copies a PMB to ES:DI.  Its cpu_inval entry returns carry set with AX =
+; ERR_INVALID (for any CPU$ function that rejects its inputs).
+;
 ; Inputs:
 ;	BX = PMB # (0 for the first), or -1 for the block at DX:CX
 ;	ES:DI -> buffer for PMB
@@ -1108,6 +1251,21 @@ ENDPROC	ddcpu_pmode
 ; Outputs:
 ;	Carry clear if successful (PMB copied to ES:DI)
 ;	Carry set if no such PMB (AX = ERR_INVALID, or ERR_BADADDR)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	CPU_FUNCS, ddcpu_alias (via cpu_inval), ddcpu_alloc (via cpu_inval),
+;	ddcpu_freeall (via cpu_inval), ddcpu_map (via cpu_inval),
+;	ddcpu_pmode (via cpu_inval), ddcpu_seginfo (via cpu_inval),
+;	ddcpu_setlim (via cpu_inval), ddcpu_v86 (via cpu_inval),
+;	fl_create (via cpu_inval), fl_grow (via cpu_inval),
+;	fl_lin (via cpu_inval), lim_desc (via cpu_inval),
+;	pm_remap (via cpu_inval), seg_lin (via cpu_inval),
+;	v86_create (via cpu_inval), v86_find (via cpu_inval),
+;	v86_func (via cpu_inval), v86_info (via cpu_inval),
+;	v86_ports (via cpu_inval), v86_regs (via cpu_inval)
 ;
 DEFPROC	ddcpu_query
 	cmp	bx,-1				; the block at DX:CX?
@@ -1136,6 +1294,18 @@ ENDPROC	ddcpu_query
 ; V86 machines (see v86.inc) need protected mode with the 80386's features,
 ; and only then is their code (see 386v86.asm) still loaded.
 ;
+; Inputs:
+;	AL = V86 function, and its other inputs (see v86_func)
+;
+; Outputs:
+;	As the function returns them
+;
+; Modifies:
+;	Any (cpu_entry restores BX, SI, DI, BP, and DS)
+;
+; Called by:
+;	CPU_FUNCS
+;
 DEFPROC	ddcpu_v86
 	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; 80386 features?
 	jne	cpu_inval		; no
@@ -1157,6 +1327,12 @@ ENDPROC	ddcpu_v86
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_BADADDR)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_setblk
 	push	bx
@@ -1202,6 +1378,12 @@ ENDPROC	ddcpu_setblk
 ;
 ; Outputs:
 ;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	CPU_FUNCS
 ;
 DEFPROC	ddcpu_move
 	push	ds
@@ -1281,6 +1463,9 @@ ENDPROC	ddcpu_move
 ; Modifies:
 ;	BX, DX, SI
 ;
+; Called by:
+;	ddcpu_move
+;
 DEFPROC	mv_ptr
 	push	ax
 	mov	ax,[si].LW
@@ -1337,6 +1522,9 @@ ENDPROC	mv_ptr
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ddcpu_realloc
 ;
 DEFPROC	blk_move
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
@@ -1422,8 +1610,14 @@ ENDPROC	blk_move
 ; Inputs:
 ;	BX -> PMB to copy, DI -> PMB of a block that's at least as long
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI, BP
+;
+; Called by:
+;	blk_move
 ;
 DEFPROC	blk_copy
 	push	es
@@ -1491,8 +1685,14 @@ ENDPROC	blk_copy
 ; Inputs:
 ;	BX -> new PMB, DI -> old PMB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	blk_move
 ;
 DEFPROC	blk_rebase
 	mov	si,SYS_GDT + GDT_FIXED * (size DESC)
@@ -1541,6 +1741,9 @@ ENDPROC	blk_rebase
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	ddcpu_alloc
+;
 DEFPROC	blk_sel
 	mov	cx,ds:[bx].PMB_ADDR.LW
 	mov	dx,ds:[bx].PMB_ADDR.HW
@@ -1584,6 +1787,9 @@ ENDPROC	blk_sel
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	blk_move, ddcpu_realloc
 ;
 DEFPROC	blk_room
 	mov	bp,ds:[bx].PMB_NSEL	; BP = # of selectors it has
@@ -1636,8 +1842,14 @@ ENDPROC	blk_room
 ; Inputs:
 ;	BX -> PMB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	blk_move, ddcpu_realloc
 ;
 DEFPROC	blk_fit
 	mov	bp,ds:[bx].PMB_NSEL	; BP = # of selectors it has
@@ -1693,6 +1905,8 @@ ENDPROC	blk_fit
 ;
 ; addr_seg
 ;
+; Returns the real-mode segment of an address.
+;
 ; Inputs:
 ;	DX:CX = address
 ;
@@ -1701,6 +1915,9 @@ ENDPROC	blk_fit
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	blk_sel, ddcpu_map
 ;
 DEFPROC	addr_seg
 	cmp	dx,10h
@@ -1728,8 +1945,17 @@ ENDPROC	addr_seg
 ;
 ; Rounds the length in SI:DI up to a multiple of 16, and stores it in SV_LEN.
 ;
+; Inputs:
+;	SI:DI = length
+;
 ; Outputs:
 ;	SI:DI = SV_LEN = length; zero flag set if it's zero
+;
+; Modifies:
+;	SI, DI
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_realloc
 ;
 DEFPROC	len_round
 	add	di,15
@@ -1760,6 +1986,9 @@ ENDPROC	len_round
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	alloc_page, blk_move, ddcpu_alloc
 ;
 DEFPROC	pmb_fit
 	test	al,MEMF_AT
@@ -1817,13 +2046,15 @@ pf8:	stc
 pf9:	ret
 ENDPROC	pmb_fit
 
+	ASSERT	<size PMB>,EQ,32
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; pmb_find
 ;
-; The block that it found last (SV_PMBHIT) is checked first, since the same
-; one is often found again (eg, a V86 machine's memory, every time CPU_V86
-; runs the machine).
+; Finds the PMB of the block that contains an address.  The block that it
+; found last (SV_PMBHIT) is checked first, since the same one is often found
+; again (eg, a V86 machine's memory, every time CPU_V86 runs the machine).
 ;
 ; Inputs:
 ;	DX:CX = address
@@ -1834,7 +2065,9 @@ ENDPROC	pmb_fit
 ; Modifies:
 ;	AX, BX, SI, DI
 ;
-	ASSERT	<size PMB>,EQ,32
+; Called by:
+;	blk_move, pmb_fit, pmb_used
+;
 DEFPROC	pmb_find
 	mov	si,ds:[SYS_VARS].SV_NPMBS
 	mov	ax,si
@@ -1881,12 +2114,19 @@ ENDPROC	pmb_find
 ; Finds the block that CPU_ALLOC returned at DX:CX (or with DX = -1, the block
 ; whose selector or segment is CX).
 ;
+; Inputs:
+;	DX:CX = block (or DX = -1, CX = selector or segment)
+;
 ; Outputs:
 ;	Carry clear if successful: BX -> PMB
 ;	Carry set if error: AX = ERR_BADADDR
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	ddcpu_alias, ddcpu_free, ddcpu_query, ddcpu_realloc, ddcpu_setblk,
+;	fl_create, fl_find, pg_chunk, v86_create, v86_find
 ;
 DEFPROC	pmb_used
 	push	si
@@ -1941,6 +2181,12 @@ ENDPROC	pmb_used
 ; Outputs:
 ;	AX = owner ID
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_freeall, ddcpu_setblk, pm_map, v86_vsel
+;
 DEFPROC	enc_owner
 	test	al,SEL_TI		; an LDT selector?
 	jz	eo9			; no
@@ -1956,14 +2202,22 @@ ENDPROC	enc_owner
 ;
 ; pmb_largest
 ;
+; Returns the length of the largest free block.
+;
 ; Only blocks below 1Mb count if MEMF_LOW is set in SV_ARG (ie, for a
 ; CPU_ALLOC that had to be there).
+;
+; Inputs:
+;	SV_ARG = MEMF_* flags (only MEMF_LOW matters)
 ;
 ; Outputs:
 ;	DX:CX = length of the largest free block (zero if none)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ddcpu_alloc, ddcpu_getinfo, fl_grow, pg_chunk
 ;
 DEFPROC	pmb_largest
 	sub	cx,cx
@@ -2005,6 +2259,9 @@ ENDPROC	pmb_largest
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	blk_move, ddcpu_alloc, pmb_split (via pc9)
+;
 DEFPROC	pmb_cut
 	sub	cx,ds:[bx].PMB_ADDR.LW
 	sbb	dx,ds:[bx].PMB_ADDR.HW	; DX:CX = length of the first part
@@ -2035,6 +2292,9 @@ ENDPROC	pmb_cut
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	blk_move, ddcpu_alloc, ddcpu_realloc
 ;
 DEFPROC	pmb_split
 	mov	cx,ds:[SYS_VARS].SV_LEN.LW
@@ -2067,6 +2327,12 @@ ENDPROC	pmb_split
 ; Outputs:
 ;	Carry clear
 ;
+; Modifies:
+;	None
+;
+; Called by:
+;	pmb_cut, pmb_split
+;
 DEFPROC	pmb_rest
 	add	ds:[bx].PMB_ADDR.LW,cx
 	adc	ds:[bx].PMB_ADDR.HW,dx
@@ -2091,6 +2357,9 @@ ENDPROC	pmb_rest
 ;
 ; Modifies:
 ;	AX, SI, DI
+;
+; Called by:
+;	pmb_cut, pmb_split
 ;
 DEFPROC	pmb_dup
 	call	pmb_end
@@ -2148,6 +2417,9 @@ ENDPROC	pmb_dup
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	ddcpu_free, ddcpu_realloc (via pmb_drop)
+;
 DEFPROC	pmb_merge
 	cmp	ds:[bx].PMB_TYPE,PMBTYPE_FREE
 	jne	pm9
@@ -2180,14 +2452,21 @@ ENDPROC	pmb_merge
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pmb_end and pmb_ptr
+; pmb_end
+;
+; Returns the end of the PMB table.
 ;
 ; Inputs:
-;	BX = PMB # (pmb_ptr only)
+;	None
 ;
 ; Outputs:
-;	pmb_end: AX -> end of the PMB table (SV_NPMBS entries)
-;	pmb_ptr: BX -> that PMB
+;	AX -> end of the PMB table (SV_NPMBS entries)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	blk_move, ldt_grow, pmb_dup, pmb_merge
 ;
 DEFPROC	pmb_end
 	push	bx
@@ -2198,6 +2477,24 @@ DEFPROC	pmb_end
 	ret
 ENDPROC	pmb_end
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pmb_ptr
+;
+; Returns the address of a PMB from its #.
+;
+; Inputs:
+;	BX = PMB #
+;
+; Outputs:
+;	BX -> that PMB
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	ddcpu_query, pmb_end
+;
 DEFPROC	pmb_ptr
 	shl	bx,5
 	ASSERT	<size PMB>,EQ,32
@@ -2209,6 +2506,8 @@ ENDPROC	pmb_ptr
 ;
 ; pm_map (CPU_MAP in protected mode)
 ;
+; Maps memory with one or more selectors (see map_block).
+;
 ; Inputs:
 ;	AL = MEMF_* flags, DX:CX = address, SI:DI = length (non-zero)
 ;
@@ -2216,6 +2515,12 @@ ENDPROC	pmb_ptr
 ;	Carry clear if successful: AX = selector, CX = # of selectors, and DX =
 ;	its ID, if it's an LDT selector (see enc_owner)
 ;	Carry set if error: AX = ERR_NOMEMORY
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ddcpu_map
 ;
 DEFPROC	pm_map
 	call	map_block
@@ -2246,6 +2551,12 @@ ENDPROC	pm_map
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_INVALID)
+;
+; Modifies:
+;	AX, BX, SI, DI, BP
+;
+; Called by:
+;	ddcpu_map
 ;
 DEFPROC	pm_remap
 	call	id_desc			; BX -> the selector's descriptor
@@ -2290,6 +2601,9 @@ ENDPROC	pm_remap
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	pm_remap, pm_unmap, v86_vid
+;
 DEFPROC	id_desc
 	mov	ax,bx
 	sub	ah,80h			; AH = its LDT #
@@ -2326,6 +2640,12 @@ ENDPROC	id_desc
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = ERR_INVALID)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcpu_unmap
 ;
 DEFPROC	pm_unmap
 	test	bh,80h			; a selector ID?
@@ -2364,6 +2684,9 @@ ENDPROC	pm_unmap
 ;
 ; pm_alias (CPU_ALIAS in protected mode)
 ;
+; Creates a selector with the same base, limit, and extended byte as BX's, and
+; the access rights that the MEMF_* flags select (see desc_alloc).
+;
 ; Inputs:
 ;	AL = MEMF_* flags, BX = selector to alias
 ;
@@ -2371,6 +2694,12 @@ ENDPROC	pm_unmap
 ;	Carry clear if successful: AX = selector, DX:CX = base address
 ;	Carry set if error: AX = error code (ERR_INVALID if BX isn't in use,
 ;	or ERR_NOMEMORY if there's no free descriptor)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcpu_alias
 ;
 DEFPROC	pm_alias
 	call	sel_desc		; is BX's descriptor in use?
@@ -2404,6 +2733,8 @@ ENDPROC	pm_alias
 ;
 ; sel_desc
 ;
+; Finds a selector's descriptor, in the GDT or the active LDT.
+;
 ; Inputs:
 ;	BX = selector
 ;
@@ -2413,6 +2744,10 @@ ENDPROC	pm_alias
 ;
 ; Modifies:
 ;	CX, DX, SI (and AX, if carry is set)
+;
+; Called by:
+;	blk_fit, blk_room, ddcpu_alias, ddcpu_setlim, fl_lin, pm_alias,
+;	pmb_used, v86_alias, v86_find, v86_info, v86_vsel
 ;
 DEFPROC	sel_desc
 	mov	si,bx
@@ -2449,6 +2784,13 @@ ENDPROC	sel_desc
 ; Outputs:
 ;	DX:CX = address (carry is clear)
 ;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	blk_rebase, ddcpu_seginfo, pm_alias, pmb_used, v86_info, v86_vid,
+;	v86_vsel
+;
 DEFPROC	desc_addr
 	mov	cx,ds:[si].DESC_BASE
 	mov	dl,ds:[si].DESC_BASE16
@@ -2464,8 +2806,19 @@ ENDPROC	desc_addr
 ;
 ; ldt_num
 ;
+; Returns the number of descriptors in the active LDT.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	DX = # of descriptors in the active LDT
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	desc_alloc, pm_unmap, sel_desc
 ;
 DEFPROC	ldt_num
 	mov	dx,ds:[SYS_GDT + SEL_LDTD].DESC_LIMIT
@@ -2496,6 +2849,9 @@ ENDPROC	ldt_num
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	blk_room, desc_alloc
 ;
 DEFPROC	ldt_grow
 	pusha
@@ -2573,6 +2929,13 @@ ENDPROC	ldt_grow
 ; Outputs:
 ;	BX = selector, AX = offset (zero)
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	blk_copy, ddcpu_rwmem, fl_newpt, fl_pte, mv_ptr, pd_master, pg_entry,
+;	pm_pmode, v86_pdes, v86_setup
+;
 DEFPROC	pm_ptr
 	push	bx
 	add	bx,SYS_GDT
@@ -2605,6 +2968,9 @@ ENDPROC	pm_ptr
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
 ;
+; Called by:
+;	blk_sel, pm_map
+;
 DEFPROC	map_block
 	push	dx
 	push	cx
@@ -2630,11 +2996,19 @@ ENDPROC	map_block
 ;
 ; len_sels
 ;
+; Returns the number of selectors that a length needs.
+;
 ; Inputs:
 ;	SI:DI = length (non-zero)
 ;
 ; Outputs:
 ;	CX = # of selectors that it needs (one for every 64K, or part of it)
+;
+; Modifies:
+;	CX
+;
+; Called by:
+;	blk_fit, blk_room, map_block
 ;
 DEFPROC	len_sels
 	mov	cx,si
@@ -2655,8 +3029,14 @@ ENDPROC	len_sels
 ;	BX -> first DESC, CX = # of descriptors
 ;	DX:BP = address, SI:DI = length (non-zero)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	blk_fit, map_block
 ;
 DEFPROC	desc_fill
 	add	dh,ds:[SYS_VARS].SV_LINHI	; (see LIN_HI)
@@ -2693,6 +3073,9 @@ ENDPROC	desc_fill
 ;
 ; Modifies:
 ;	AX, BX, DX, SI, DI
+;
+; Called by:
+;	fl_create, map_block, pm_alias, seg_sel, v86_setup, v86_tiles
 ;
 DEFPROC	desc_alloc
 da0:	mov	bx,SYS_GDT + GDT_FIXED * (size DESC)
@@ -2755,11 +3138,20 @@ ENDPROC	desc_alloc
 ;
 ; desc_free
 ;
+; Frees consecutive selectors by zeroing their descriptors, in the GDT or the
+; active LDT.  Its desc_zero entry zeroes CX descriptors at DI.
+;
 ; Inputs:
 ;	AX = first selector, CX = # of selectors (may be zero)
 ;
+; Outputs:
+;	Carry clear (unless CX is zero)
+;
 ; Modifies:
 ;	AX, CX, DI
+;
+; Called by:
+;	blk_fit, ddcpu_free, pm_unmap (also via desc_zero)
 ;
 DEFPROC	desc_free
 	jcxz	df9
@@ -2800,7 +3192,10 @@ ENDPROC	desc_free
 ;	Carry set if error (still in real mode): AX = error code
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI, BP, ES
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	ddcpu_pmode
 ;
 DEFPROC	pm_pmode
 	mov	bp,sp			; BP -> cpu_entry's frame: return, DI,
@@ -2927,8 +3322,17 @@ ENDPROC	pm_pmode
 ; Stores a far jump to SEL_CPUCODE:AX at ES:DI (a DDINT slot), and advances
 ; DI to the next slot.
 ;
+; Inputs:
+;	AX = offset, ES:DI -> DDINT slot
+;
+; Outputs:
+;	DI -> the next slot
+;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	pm_pmode
 ;
 DEFPROC	set_ddint
 	push	ax
@@ -2959,6 +3363,9 @@ ENDPROC	set_ddint
 ;
 ; Modifies:
 ;	AX, CX, SI, DI
+;
+; Called by:
+;	pm_pmode
 ;
 DEFPROC	seg_sel
 	push	bx
@@ -3019,8 +3426,14 @@ ENDPROC	seg_sel
 ; Inputs:
 ;	AH = vector base
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	pm_pmode
 ;
 DEFPROC	pic_init
 	in	al,21h
@@ -3075,6 +3488,15 @@ ENDPROC	pic_init
 ; Inputs:
 ;	AL = vector
 ;	PUSHA frame on the stack, followed by the error code (if any)
+;
+; Outputs:
+;	None (it returns from the exception, or calls cpu_fatal)
+;
+; Modifies:
+;	None (except DS or ES, for a fault that's retried)
+;
+; Called by:
+;	exc_stubs
 ;
 DEFPROC	exc_common
 	mov	bp,sp
@@ -3173,6 +3595,15 @@ ENDPROC	exc_common
 ;	AL = real-mode vector
 ;	PUSHA frame on the stack, followed by room for a far address
 ;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	irq_stubs
+;
 DEFPROC	irq_common
 	mov	bp,sp
 	call	rm_vector		; DX:CX = handler (if in the ROM)
@@ -3203,6 +3634,18 @@ ENDPROC	irq_common
 ;
 ; The stack above the PUSHA frame holds the handler's address (BP+16), its
 ; frame (BP+20), and the caller's frame (BP+26).
+;
+; Inputs:
+;	The handler's inputs, and the caller's interrupt frame
+;
+; Outputs:
+;	As the handler returns them (see si_ret)
+;
+; Modifies:
+;	As the handler does
+;
+; Called by:
+;	exc_common, idt_default (sets its default gates)
 ;
 DEFPROC	sw_int
 	sub	sp,10
@@ -3250,6 +3693,18 @@ ENDPROC	sw_int
 ; A software interrupt's handler returns here (see sw_int), with the caller's
 ; frame on the stack.
 ;
+; Inputs:
+;	The handler's flags, and the caller's interrupt frame on the stack
+;
+; Outputs:
+;	The caller's CF, ZF, SF, and OF set from the handler's
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	sw_int (its handler's return address)
+;
 DEFPROC	si_ret
 	push	bp
 	mov	bp,sp
@@ -3267,30 +3722,50 @@ ENDPROC	si_ret
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pm_getvec and pm_setvec (DDINT_GETVEC and DDINT_SETVEC in protected mode)
+; pm_getvec (DDINT_GETVEC in protected mode)
 ;
-; A vector is its IDT gate (for vectors 08h-0Fh, the gates for IRQs 0-7, at
-; 78h-7Fh), unless the gate is one of our defaults, in which case it's the
-; real-mode vector, if that's in the ROM, or 0:0 if not (see get_vec), and
-; setting a vector replaces its gate's selector and offset, keeping its DPL
-; (see idt_default): 3 for INT 0 and the software interrupts that ring 3 code
-; may issue (eg, INT 21h), and 0 for everything else, which it may not.
+; Returns a vector: its IDT gate (for vectors 08h-0Fh, the gates for IRQs
+; 0-7, at 78h-7Fh), unless the gate is one of our defaults, in which case it's
+; the real-mode vector, if that's in the ROM, or 0:0 if not (see get_vec).
 ;
 ; Inputs:
 ;	AL = vector #
-;	DX:CX = new vector (pm_setvec)
 ;
 ; Outputs:
-;	DX:CX = vector (the previous vector, for pm_setvec)
+;	DX:CX = vector
 ;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	pm_pmode (installs it at DDINT_GETVEC)
 ;
 DEFPROC	pm_getvec,far
 	call	get_vec
 	ret
 ENDPROC	pm_getvec
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pm_setvec (DDINT_SETVEC in protected mode)
+;
+; Sets a vector (see pm_getvec), returning the previous one: it replaces its
+; gate's selector and offset, keeping its DPL (see idt_default): 3 for INT 0
+; and the software interrupts that ring 3 code may issue (eg, INT 21h), and 0
+; for everything else, which it may not.
+;
+; Inputs:
+;	AL = vector #, DX:CX = new vector
+;
+; Outputs:
+;	DX:CX = the previous vector
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	pm_pmode (installs it at DDINT_SETVEC)
+;
 DEFPROC	pm_setvec,far
 	pushf
 	cli
@@ -3312,6 +3787,8 @@ ENDPROC	pm_setvec
 ;
 ; get_vec
 ;
+; Returns a vector, as pm_getvec does.
+;
 ; Inputs:
 ;	AL = vector #
 ;
@@ -3320,6 +3797,9 @@ ENDPROC	pm_setvec
 ;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	pm_getvec, pm_setvec, sw_int
 ;
 DEFPROC	get_vec
 	push	bx
@@ -3339,6 +3819,8 @@ ENDPROC	get_vec
 ;
 ; rm_vector
 ;
+; Returns a vector's real-mode handler, if it's in the ROM.
+;
 ; Inputs:
 ;	AL = vector #
 ;
@@ -3348,6 +3830,9 @@ ENDPROC	get_vec
 ;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	get_vec, irq_common
 ;
 DEFPROC	rm_vector
 	push	ds
@@ -3375,11 +3860,19 @@ ENDPROC	rm_vector
 ;
 ; idt_gate
 ;
+; Returns the address of a vector's gate in the protected-mode IDT.
+;
 ; Inputs:
 ;	AL = vector #
 ;
 ; Outputs:
 ;	DS:BX -> the vector's gate in the protected-mode IDT
+;
+; Modifies:
+;	BX, DS
+;
+; Called by:
+;	get_vec, pm_setvec
 ;
 DEFPROC	idt_gate
 	mov	bx,SEL_SYS
@@ -3419,6 +3912,9 @@ ENDPROC	idt_gate
 ;
 ; Modifies:
 ;	BX, DX, DI
+;
+; Called by:
+;	cpu_fatal, exc_common, sw_int
 ;
 DEFPROC	to_fault
 	push	ds
@@ -3484,7 +3980,8 @@ ENDPROC	to_fault			; fall into cpu_fatal
 ; followed by "System halted", and then offers the halt to the fault handler
 ; (see to_fault), with FAULT_HALTED in the vector's high byte, so that a
 ; debugger can keep control; if the handler declines it (or there's none, or
-; it can't be used), we stop the machine for good.
+; it can't be used), we stop the machine for good, at the cpu_halt entry
+; (where a handler that declines it returns).
 ;
 ; Inputs:
 ;	AH = vector (0FFh for an unknown software interrupt)
@@ -3492,6 +3989,16 @@ ENDPROC	to_fault			; fall into cpu_fatal
 ;	SS:BP -> PUSHA frame (see to_fault)
 ;	SS:SI -> IP, CS, and FLAGS
 ;	DS and ES as they were
+;
+; Outputs:
+;	None (it never returns)
+;
+; Modifies:
+;	None (it never returns)
+;
+; Called by:
+;	exc_common, sw_int, to_fault (falls into it, and makes cpu_halt a
+;	handler's return address)
 ;
 DEFPROC	cpu_fatal
 	push	si
@@ -3535,13 +4042,22 @@ ENDPROC	cpu_fatal
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pr_hex and pr_char
+; pr_hex
 ;
-; Print the high CX digits of AX (in hex) or the character in AL with the
-; BIOS.
+; Prints the high CX digits of AX (in hex) with the BIOS.  Its pr_char entry
+; prints the character in AL.
+;
+; Inputs:
+;	AX = value, CX = # of digits (or for pr_char, AL = character)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	cpu_fatal (also via pr_char)
 ;
 DEFPROC	pr_hex
 ph1:	rol	ax,4

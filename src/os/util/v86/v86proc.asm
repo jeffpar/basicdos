@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The machine's memory blocks (MCBs, as DOS has them), loading its programs
 ; (COM and EXE files) and their PSPs, and copying FPU$'s functions into it.
@@ -30,8 +30,17 @@ CODE    SEGMENT word public 'CODE'
 ;
 ; Makes all of the machine's memory after ARENA_SEG one free block.
 ;
+; Inputs:
+;	None (mach_paras = the machine's memory)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DI, ES
+;
+; Called by:
+;	init_mem
 ;
 DEFPROC	mem_init
 	mov	ax,ARENA_SEG
@@ -70,6 +79,9 @@ ENDPROC	mem_init
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI, ES
+;
+; Called by:
+;	fpu_copy, i21alloc, init_mem, ld_alloc
 ;
 DEFPROC	mem_alloc
 	push	bp
@@ -157,6 +169,9 @@ ENDPROC	mem_alloc
 ; Modifies:
 ;	AX, DI, ES
 ;
+; Called by:
+;	i21alloc, load_prog
+;
 DEFPROC	mem_free
 	dec	ax
 	call	mcb_ptr
@@ -174,6 +189,10 @@ ENDPROC	mem_free
 ;
 ; mem_realloc
 ;
+; Changes the size of a block: it shrinks (and the rest becomes a free
+; block), or grows into any free blocks that follow it; if they aren't
+; enough, it stays as it was.
+;
 ; Inputs:
 ;	AX = segment, BX = paragraphs
 ;
@@ -183,6 +202,9 @@ ENDPROC	mem_free
 ;
 ; Modifies:
 ;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	i21alloc, load_prog, term_prog
 ;
 DEFPROC	mem_realloc
 	dec	ax
@@ -224,6 +246,9 @@ ENDPROC	mem_realloc
 ; Modifies:
 ;	DI, ES
 ;
+; Called by:
+;	mem_alloc, mem_realloc
+;
 DEFPROC	mcb_split
 	push	ax
 	push	cx
@@ -261,8 +286,14 @@ ENDPROC	mcb_split
 ; Inputs:
 ;	DX = owner
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DI, ES
+;
+; Called by:
+;	mem_free, term_prog
 ;
 DEFPROC	mem_freeall
 	mov	ax,ARENA_SEG
@@ -298,6 +329,9 @@ ENDPROC	mem_freeall
 ;
 ; Modifies:
 ;	AX, CX, DI, ES
+;
+; Called by:
+;	uqrymem
 ;
 DEFPROC	mem_query
 	mov	ax,ARENA_SEG
@@ -335,6 +369,9 @@ ENDPROC	mem_query
 ;
 ; mcb_ptr
 ;
+; Returns a pointer to an MCB in the machine, if it's in the machine's arena
+; and has an MCB's signature.
+;
 ; Inputs:
 ;	AX = MCB segment
 ;
@@ -344,6 +381,10 @@ ENDPROC	mem_query
 ;
 ; Modifies:
 ;	DI, ES (and AX on error)
+;
+; Called by:
+;	dd_query, mcb_join, mem_alloc, mem_free, mem_freeall, mem_query,
+;	mem_realloc, vec_rest
 ;
 DEFPROC	mcb_ptr
 	cmp	ax,ARENA_SEG		; in the machine's arena?
@@ -375,6 +416,9 @@ ENDPROC	mcb_ptr
 ;
 ; Modifies:
 ;	DI, ES
+;
+; Called by:
+;	mem_alloc, mem_freeall, mem_realloc
 ;
 DEFPROC	mcb_join
 	push	bx
@@ -429,6 +473,9 @@ ENDPROC	mcb_join
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	i21exec, main
 ;
 DEFPROC	load_prog
 	mov	[ld_hdl],bx
@@ -773,6 +820,9 @@ ENDPROC	load_prog
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	load_prog
+;
 DEFPROC	ld_alloc
 	push	ax
 	mov	bx,-1
@@ -804,11 +854,17 @@ ENDPROC	ld_alloc
 ; Reads CX bytes (at most 32K) of the program into the machine at AX:DI,
 ; once that memory has its pages (see mem_need).
 ;
+; Inputs:
+;	AX:DI = where in the machine, CX = bytes, ld_hdl = the program's handle
+;
 ; Outputs:
 ;	Carry set if error (AX = error code)
 ;
 ; Modifies:
 ;	BX, DX (and AX, on error)
+;
+; Called by:
+;	load_prog
 ;
 DEFPROC	ld_read
 	call	mem_need
@@ -842,8 +898,18 @@ ENDPROC	ld_read
 ; restore, its parent, its handles (its parent's, or for the first program,
 ; ours), its environment, its FCBs and command tail, and its MCB's name.
 ;
+; Inputs:
+;	ld_psp, ld_paras, ld_par (parent), ld_env (environment), V_PATH,
+;	V_TAIL, and V_EPB (see load_prog)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	load_prog
 ;
 DEFPROC	psp_build
 	mov	ax,[ld_psp]
@@ -888,7 +954,7 @@ pb1:	mov	es:[di].PSP_PARENT,ax
 ;
 ; Its handles are its parent's (or for the first program, ours, other than
 ; our last one; see snd_lend), each one another reference to its SFH (see
-; sfh_ref), and its last one is unused.
+; sfh_close), and its last one is unused.
 ;
 	mov	si,PSP_PFT
 	mov	di,offset VARS + V_BUF
@@ -1024,10 +1090,21 @@ ENDPROC	psp_build
 ; start_prog
 ;
 ; Starts the program that load_prog loaded, as the current program: its
-; registers are as DOS_PSP_EXEC sets them, and its DTA is in its PSP.
+; registers are as DOS_PSP_EXEC sets them, and its DTA is in its PSP.  Its
+; set_dta entry points our DTA at the machine's (at [dta]).
+;
+; Inputs:
+;	ld_cs:ld_ip, ld_ss:ld_sp, and cur_psp (the program's PSP)
+;
+; Outputs:
+;	The machine's registers and DTA set
 ;
 ; Modifies:
 ;	AX, DX, DI, ES
+;
+; Called by:
+;	i21exec (also via set_dta), i21sv (via set_dta), main,
+;	term_prog (via set_dta)
 ;
 DEFPROC	start_prog
 	mov	ax,[ld_cs]
@@ -1082,6 +1159,9 @@ ENDPROC	start_prog
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	i21ioctl
 ;
 DEFPROC	fpu_copy
 	mov	[fc_tsel],ax

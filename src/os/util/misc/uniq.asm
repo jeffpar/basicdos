@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: UNIQ [-C] [-D] [-I] [-U] [file]
 ;
@@ -29,6 +29,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; UNIQ's entry point: parses the arguments, opens the file (if any), and
+; reads the lines of input, saving the first line of each run of identical
+; lines (ignoring case with -I) and counting the rest, and writing each run
+; with putRun.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> UNIQVARS
@@ -93,8 +114,14 @@ ENDPROC	main
 ; Inputs:
 ;	BP -> UNIQVARS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	putRun
 	mov	si,'D'-'A'		; -D skips a line that occurred once

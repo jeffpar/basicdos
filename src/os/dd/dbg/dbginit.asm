@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the part of DEBUG.COM that a driver doesn't keep (see dbgdev.asm):
 ; INIT, which opens the COM port and installs the hooks, and program mode.
@@ -67,6 +67,12 @@ SEC_BYTES	equ	512	; bytes per sector (see com_rd)
 ;
 ; Outputs:
 ;	DDPI updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dbgdev_req
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	dbgdev_init,far
@@ -216,11 +222,17 @@ ENDPROC	dbgdev_init
 ; last line (or immediately, if there were no lines), since we're not
 ; resident.
 ;
+; Inputs:
+;	DS = our data
+;
 ; Outputs:
 ;	AL = next byte
 ;
 ; Modifies:
-;	AX
+;	AX (and DX, from get_char, once the switches are done)
+;
+; Called by:
+;	dbgdev_init
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	sw_get
@@ -280,6 +292,9 @@ ENDPROC	sw_get
 ; Modifies:
 ;	AL
 ;
+; Called by:
+;	dbgdev_init, sw_get
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	skip_h
 sh1:	mov	al,[si]
@@ -322,16 +337,22 @@ ENDPROC	skip_h
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; set_jmp, set_rel
+; set_jmp
 ;
-; Make the instruction at BX a JMP to AX (set_jmp), or change the target of
-; the JMP or CALL at BX to AX (set_rel).
+; Make the instruction at BX a JMP to AX.  Its set_rel entry changes the
+; target of the JMP or CALL at BX to AX instead.
 ;
 ; Inputs:
 ;	AX = target, DS:BX -> instruction (DS = our data)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	com_main, dbgdev_init (via set_rel), sw_get (via set_rel)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	set_jmp
@@ -354,8 +375,14 @@ ENDPROC	set_jmp
 ; Inputs:
 ;	DS = our data (DDH_DATA)
 ;
+; Outputs:
+;	dos_seg, dos_vars, and dos_scb set (and see set_cpu)
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	com_main, dbgdev_init
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	set_dos
@@ -388,8 +415,14 @@ ENDPROC	set_dos				; fall into set_cpu
 ;	DS = our data (DDH_DATA)
 ;	AH = CPUF_* flags (set_cpux only)
 ;
+; Outputs:
+;	cpu_flags = CPUF_* flags
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	com_main (via set_cpux), set_dos (falls into it)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	set_cpu
@@ -442,25 +475,23 @@ ENDPROC	set_cpu
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hook_vecs, swap_vecs
+; hook_vecs
 ;
-; Exchange the INT 00h, INT 01h, and INT 03h vectors with vec_save (in the
-; resident code, since dbg_int0 and cmd_g use the previous INT 00h handler),
-; which hook_vecs first points at our handlers.  INT 04h's entry is skipped,
-; since only the driver hooks it (see dbgdev_init): DOS restores the others if
-; a program ends with them hooked (see psp_restvec), but not INT 04h.
-;
-; At ring 3, DOS gets and sets them instead, which reflects an interrupt from
-; ring 3 code in our session to our handler (see RVEC in r3supp.asm), and gets
-; us a stub in place of the previous handler (which chains to it); setting
-; the stub again restores it.  INT 00h isn't hooked there, since only VT
-; needs it.
+; Points vec_save's INT 00h, 04h, 01h, and 03h entries at our handlers (by
+; setting their segments to CS), and then exchanges them with the vectors
+; (see swap_vecs).
 ;
 ; Inputs:
 ;	DS = our data (DDH_DATA)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	com_main, dbgdev_init
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	hook_vecs
@@ -470,6 +501,37 @@ DEFPROC	hook_vecs
 	mov	[vec_save+14],cs
 ENDPROC	hook_vecs			; fall into swap_vecs
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; swap_vecs
+;
+; Exchange the INT 00h, INT 01h, and INT 03h vectors with vec_save (in the
+; resident code, since dbg_int0 and cmd_g use the previous INT 00h handler),
+; which hook_vecs first points at our handlers.  INT 04h's entry is skipped,
+; since only the driver hooks it (see dbgdev_init): DOS restores the others if
+; a program ends with them hooked (see psp_restvec), but not INT 04h.  Its sv1
+; exchanges vector AL with the entry at BX and advances BX past it (as
+; dbgdev_init does for INT 04h, 13h, and 21h).
+;
+; At ring 3, DOS gets and sets them instead, which reflects an interrupt from
+; ring 3 code in our session to our handler (see RVEC in r3supp.asm), and gets
+; us a stub in place of the previous handler (which chains to it); setting
+; the stub again restores it.  INT 00h isn't hooked there, since only VT
+; needs it.
+;
+; Inputs:
+;	DS = our data (DDH_DATA)
+;	AL = vector, BX -> its vec_save entry (sv1 only)
+;
+; Outputs:
+;	None (sv1 advances BX to the next entry)
+;
+; Modifies:
+;	AX, BX (and CX and DX, for sv1)
+;
+; Called by:
+;	com_l, com_main, dbgdev_init (via sv1), hook_vecs (falls into it)
+;
 DEFPROC	swap_vecs
 	push	cx
 	push	dx
@@ -559,12 +621,27 @@ ENDPROC	swap_vecs
 ; monitor as if the program's first instruction had been interrupted, so no
 ; breakpoint is needed to stop it there.
 ;
-; The L command loads one that way after we've started (see com_l), and ?
-; lists our commands with the monitor's (see com_help).  At ring 3 (see
-; com_sels), we change some JMPs (see COM_JMPS): CPU$ calls go to r3_cpu, T
-; steps over an INT n (see ct1v), and we don't disable interrupts (which ring
-; 3 can't); and GT, LN, VC, VL, and VT are invalid, as ? shows.  DG, DI, and
-; DL are invalid in program mode in any ring (see dump_tbl).
+; The L command loads one that way after we've started (see com_l), which
+; re-enters at cm1t to parse the new command tail, and ? lists our commands
+; with the monitor's (see com_help).  At ring 3 (see com_sels), we change
+; some JMPs (see COM_JMPS): CPU$ calls go to r3_cpu, T steps over an INT n
+; (see ct1v), and we don't disable interrupts (which ring 3 can't); and GT,
+; LN, VC, VL, and VT are invalid, as ? shows.  DG, DI, and DL are invalid in
+; program mode in any ring (see dump_tbl).
+;
+; Inputs:
+;	CS = DS = ES = our PSP (as DOS starts a COM program)
+;
+; Outputs:
+;	None (it exits with DOS_PSP_RETURN)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	com_exec2 (via cm8), COM_JMPS (patches cm5c),
+;	com_l (via cm1t, via cm5a), com_quit (via cm9),
+;	in_buf (its JMP, which the DDH's COM_JMP reaches), DOS (program entry)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	com_main,far
@@ -838,6 +915,18 @@ MODE_CHARS	db	"<>[]()"	; for PSPMODE_REAL, PROT, and V86
 ;
 ; Program mode's Q command.
 ;
+; Inputs:
+;	SI -> command text after the Q
+;
+; Outputs:
+;	Carry set if the command was invalid (otherwise, we exit)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_Q (its CMD_TABLE entry, which com_main enables)
+;
 DEFPROC	com_quit
 	call	end_command
 	jc	cq9
@@ -862,6 +951,18 @@ ENDPROC	com_quit
 ; trap flag), which psp_exec keeps, so no breakpoint is written (eg, in an NE
 ; program's code).  A register the user changed before this first resume isn't
 ; applied (the program starts at its loaded entry).
+;
+; Inputs:
+;	DS = our data, and epb set by DOS_PSP_EXEC1 (see com_main)
+;
+; Outputs:
+;	None (it continues at com_main's cm8)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	com_main (sets start_hook, which resume jumps to)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	com_exec2
@@ -898,6 +999,19 @@ ENDPROC	com_exec2
 ; stops again, as it does with no program.  LN is still cmd_l's, except at
 ; ring 3, where it needs CPU$.  With a drive in place of a file, L reads
 ; sectors instead (see com_rd), whether or not a program is loaded.
+;
+; Inputs:
+;	SI -> command text after the L
+;	DS = our data
+;
+; Outputs:
+;	Carry set if the command was invalid (a program load doesn't return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	com_main (sets CMD_LN's entry; also via com_lf), com_rd (via ld9)
 ;
 DEFPROC	com_l
 	cmp	byte ptr [si],'N'	; LN?
@@ -983,6 +1097,9 @@ ENDPROC	com_l
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	com_l
 ;
 DEFPROC	com_rd
 	mov	bx,si			; BX -> drive name
@@ -1075,6 +1192,9 @@ ENDPROC	com_rd
 ; Modifies:
 ;	AX, SI (and CX and DX in DEBUG builds)
 ;
+; Called by:
+;	com_main, com_rd
+;
 DEFPROC	put_err
 	cmp	ax,ERR_BADDRIVE		; no such drive?
 	jne	pe1			; no
@@ -1112,6 +1232,18 @@ ENDPROC	put_err
 ; Program mode's ? command (in place of cmd_help): HELP_MSG's lines, merged in
 ; order with our own (com_lines, for L and Q), except at ring 3, the lines for
 ; the commands that we don't support there (R3_NOHELP), which are skipped.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, SI, ES
+;
+; Called by:
+;	COM_JMPS (makes cmd_help a JMP to it)
 ;
 DEFPROC	com_help
 	push	ds
@@ -1167,11 +1299,17 @@ ENDPROC	com_help
 ; offset 0 of a block of our own instead, which DOS frees when we exit, and
 ; return its selector and code alias, with com_r3 set in the copy.
 ;
+; Inputs:
+;	CS = our PSP's code segment, DS = ES = our PSP
+;
 ; Outputs:
 ;	AX = code segment, DX = data segment
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	com_main
 ;
 DEFPROC	com_sels
 	mov	ax,cs
@@ -1233,10 +1371,25 @@ csl9:	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
 csl8:	ret
 ENDPROC	com_sels
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; com_free frees the segment (or selector) in BX (see com_sels); in real mode,
+; com_free
+;
+; Frees the segment (or selector) in BX (see com_sels); in real mode,
 ; there's nothing to free.  It runs at PSP:0000h (see cm9d), so it can't use
 ; any absolute addresses.
+;
+; Inputs:
+;	BX = segment (or selector)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	com_main
 ;
 DEFPROC	com_free
 	push	cx
@@ -1247,21 +1400,6 @@ DEFPROC	com_free
 	ret
 ENDPROC	com_free
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_cpu
-;
-; At ring 3, CPU$ calls come here (see cpu_call), since ring 3 code can't call
-; CPU$: CPU_RWMEM accesses the memory itself (see r3_rwmem), CPU_QUERY asks DOS
-; for the block (see DOS_UTL_QRYMEM), and CPU_SEGINFO returns a GDT selector's
-; base (see r3_base), or an LDT selector (with RPL 3) in place of its base, so
-; that at_ip can still compare addresses; anything else fails (eg, CPU_SYSREGS,
-; so that the monitor works as it does with the 8086 CPU$).  DM's first
-; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.
-;
-; Inputs and outputs:
-;	The same as CPU$'s (but a failure leaves AX unchanged)
-;
 ;
 ; DTREG assembles SGDT or SIDT (op) with a 6-byte operand (mem), as it does in
 ; 386dev.inc: MASM5 calls that size an FWORD, but MASM 4.00 has no FWORD (.TYPE
@@ -1276,6 +1414,32 @@ ENDIF
 	endm
 
 	.286p
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; r3_cpu
+;
+; At ring 3, CPU$ calls come here (see cpu_call), since ring 3 code can't call
+; CPU$: CPU_RWMEM accesses the memory itself (see r3_rwmem), CPU_QUERY asks DOS
+; for the block (see DOS_UTL_QRYMEM), and CPU_SEGINFO returns a GDT selector's
+; base (see r3_base), or an LDT selector (with RPL 3) in place of its base, so
+; that at_ip can still compare addresses; anything else fails (eg, CPU_SYSREGS,
+; so that the monitor works as it does with the 8086 CPU$).  DM's first
+; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.
+;
+; Inputs:
+;	The same as CPU$'s
+;
+; Outputs:
+;	The same as CPU$'s (but a failure leaves AX unchanged)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	COM_JMPS (makes cpu_call a JMP to it),
+;	com_main (via rc8, which it makes CMD_VEC's entry, so VC, VL, VT fail)
+;
 DEFPROC	r3_cpu
 	cmp	ah,CPU_RWMEM
 	je	r3_rwmem
@@ -1307,15 +1471,31 @@ rc8:	stc
 	ret
 ENDPROC	r3_cpu
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_rwmem copies CX bytes from BX:SI to ES:DI (or with ADDR_WRITE, from ES:DI
-; to BX:SI), if LSL, VERR, and VERW say that the selector allows it (so that
+; r3_rwmem
+;
+; Copies CX bytes from BX:SI to ES:DI (or with ADDR_WRITE, from ES:DI to
+; BX:SI), if LSL, VERR, and VERW say that the selector allows it (so that
 ; we don't fault).  A code selector isn't writable, so if it's the code alias
 ; of a block (eg, a COM program's CS, or an NE program's code segment, for a
 ; breakpoint or an E), we write through the block's own selector instead.  A
 ; selector that LSL rejects may still be readable, by address (see r3_base),
 ; which stores a word, as mem_val has room for.  It preserves only DS (mem_io,
 ; the only caller, saves the rest).
+;
+; Inputs:
+;	AL = ADDR_* flags (ADDR_WRITE for a write), CX = number of bytes
+;	BX:SI -> memory, ES:DI -> buffer
+;
+; Outputs:
+;	Carry set if the memory can't be accessed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	r3_cpu
 ;
 DEFPROC	r3_rwmem
 	push	ds
@@ -1371,9 +1551,24 @@ rw9:	pop	ds
 	ret
 ENDPROC	r3_rwmem
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_dos records the selector in the INT 20h gate as DOS's (DOS_MSC_GETVARS's
-; ES doesn't survive the return to ring 3).  SIDT and SGDT aren't privileged.
+; r3_dos
+;
+; Records the selector in the INT 20h gate as DOS's (DOS_MSC_GETVARS's ES
+; doesn't survive the return to ring 3).  SIDT and SGDT aren't privileged.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	dos_seg = DOS's selector (unless the gate can't be read)
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	r3_cpu
 ;
 DEFPROC	r3_dos
 	push	bx
@@ -1393,10 +1588,13 @@ rds8:	pop	bx
 	ret
 ENDPROC	r3_dos
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_base reads the descriptor of a GDT selector.  Ring 3 can't use one that
-; isn't DPL 3 (eg, the BIOS data selector or a driver's), but its base and
-; limit are in the GDT, which is below 1Mb, in memory that we can read (see
+; r3_base
+;
+; Reads the descriptor of a GDT selector.  Ring 3 can't use one that isn't
+; DPL 3 (eg, the BIOS data selector or a driver's), but its base and limit
+; are in the GDT, which is below 1Mb, in memory that we can read (see
 ; r3_peek), and which doesn't cross a 64K boundary.
 ;
 ; Inputs:
@@ -1407,6 +1605,9 @@ ENDPROC	r3_dos
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	r3_cpu, r3_rwmem
 ;
 DEFPROC	r3_base
 	test	bl,4			; is it in the LDT?
@@ -1440,17 +1641,26 @@ rb8:	stc
 rb9:	ret
 ENDPROC	r3_base
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; r3_peek returns the word at physical address DX:CX, below 1Mb, and advances
-; CX past it.  It doesn't use DOS_UTL_MAPSEG's selector, because a session has
+; r3_peek
+;
+; Returns the word at physical address DX:CX, below 1Mb, and advances CX
+; past it.  It doesn't use DOS_UTL_MAPSEG's selector, because a session has
 ; only one, and replacing it would free one that our parent may still be using
 ; (eg, for a BASIC program's DEF SEG).
+;
+; Inputs:
+;	DX:CX = physical address
 ;
 ; Outputs:
 ;	Carry clear if successful: AX = word
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	r3_base, r3_dos, r3_rwmem
 ;
 DEFPROC	r3_peek
 	mov	bx,dx
@@ -1474,6 +1684,18 @@ ENDPROC	r3_peek
 ; (or after the string that follows it; see chk_over), with BP_GO, so that
 ; reaching it resumes (see mon1), and resume without TF, as we do if P put
 ; it there.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	None (it resumes the machine)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	COM_JMPS (makes cg1 a JMP to it)
 ;
 DEFPROC	r3_go
 	call	ip_mem			; mem_seg:DI -> CS:IP
@@ -1508,11 +1730,19 @@ ENDPROC	r3_go
 ;
 ; put_dec (DEBUG builds only)
 ;
+; Displays a value in decimal (for put_err's error numbers).
+;
 ; Inputs:
-;	AX = unsigned value (displayed in decimal)
+;	AX = unsigned value
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	put_err
 ;
 DEFPROC	put_dec
 	mov	cx,10
@@ -1529,12 +1759,22 @@ ENDPROC	put_dec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_put, dos_get
+; dos_put
 ;
-; Program versions of put_char (which preserves all registers) and get_char
-; (which returns the next byte in AL and modifies AX and DX); get_char reads
-; without checking for Ctrl-C, so that Ctrl-C cancels a line, as it does on
-; the serial port.
+; Program version of put_char (which preserves all registers): displays AL
+; with DOS_TTY_WRITE.
+;
+; Inputs:
+;	AL = byte to display
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	COM_JMPS (makes put_raw a JMP to it)
 ;
 DEFPROC	dos_put
 	push	dx
@@ -1547,6 +1787,25 @@ DEFPROC	dos_put
 	ret
 ENDPROC	dos_put
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dos_get
+;
+; Program version of get_char: reads without checking for Ctrl-C, so that
+; Ctrl-C cancels a line, as it does on the serial port.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AL = next byte
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	COM_JMPS (makes get_char a JMP to it)
+;
 DEFPROC	dos_get
 	mov	ah,DOS_TTY_IN
 	int	21h
@@ -1563,6 +1822,18 @@ ENDPROC	dos_get
 ; prompt (see cmd_stop), as the driver does; otherwise (eg, in com_main, or
 ; in a program that we loaded, which inherits this handler), it ends the
 ; program, as DOS's own handler would, with a RETF and carry set.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set (to end the program), unless the monitor is running
+;
+; Modifies:
+;	None (or DS, when it goes to cmd_reset, which doesn't return)
+;
+; Called by:
+;	com_main (installs it), DOS (INT 23h)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	com_ctrlc,far

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -27,17 +27,30 @@ DOS	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_dverr (INT 00h) and dos_oferr (INT 04h)
+; dos_dverr (INT 00h)
 ;
 ; A divide error (eg, a DIV by zero, or FPU$'s division by zero) or an
-; overflow (INTO, or FPU$'s overflow or invalid result) is a signal to the
-; program's CTRLC handler, if it asked for exception signals (see
-; psp_setsigs), with AH = CTRLC_SIGNAL, AL = EXTYPE_DVERR or EXTYPE_OVERR, and
-; its other registers as they were; on its stack (as the exception left it),
-; we push its AX and the handler's return address (dos_sigdv or dos_sigof, or
-; at ring 3, r3_sigdv or r3_sigof; see r3_signal).  Otherwise, or while DOS or
-; an interrupt handler is running (or at ring 0, with ring 3 programs),
-; dos_dvdef or dos_ofdef reports it and ends the program.
+; overflow (INTO, or FPU$'s overflow or invalid result; see dos_oferr) is a
+; signal to the program's CTRLC handler, if it asked for exception signals
+; (see psp_setsigs), with AH = CTRLC_SIGNAL, AL = EXTYPE_DVERR or
+; EXTYPE_OVERR, and its other registers as they were; on its stack (as the
+; exception left it), we push its AX and the handler's return address
+; (dos_sigdv or dos_sigof, or at ring 3, r3_sigdv or r3_sigof; see
+; r3_signal).  Otherwise, or while DOS or an interrupt handler is running (or
+; at ring 0, with ring 3 programs), dos_dvdef or dos_ofdef reports it and
+; ends the program.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (the CTRLC handler is entered, or the program ends)
+;
+; Modifies:
+;	AX (for the CTRLC handler)
+;
+; Called by:
+;	INT_TABLES
 ;
 DEFPROC	dos_dverr,DOSFAR
 	push	ax
@@ -45,6 +58,30 @@ DEFPROC	dos_dverr,DOSFAR
 	jmp	short de1
 ENDPROC	dos_dverr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dos_oferr (INT 04h)
+;
+; Signals an overflow to the program's CTRLC handler, or reports it and ends
+; the program, as described for dos_dverr, which enters at de1.  Its dos_xdef
+; entry (used by r3_signal) is the path for an exception that isn't
+; signaled, and its dos_dvdef and dos_ofdef entries report a divide error or
+; overflow and end the program (with dos_abort).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (the CTRLC handler is entered, or the program ends)
+;
+; Modifies:
+;	AX (for the CTRLC handler)
+;
+; Called by:
+;	dos_dverr (via de1), dos_sigdv (via dos_dvdef, via dos_ofdef),
+;	INT_TABLES, r3_cbret (via dos_dvdef, via dos_ofdef),
+;	r3_signal (via dos_xdef)
+;
 DEFPROC	dos_oferr,DOSFAR
 	push	ax
 	mov	ax,(CTRLC_SIGNAL SHL 8) OR EXTYPE_OVERR
@@ -155,13 +192,26 @@ ENDPROC	dos_oferr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_sigdv and dos_sigof
+; dos_sigdv
 ;
 ; Where a CTRLC handler returns from an exception signal (see dos_dverr): an
 ; IRET from an overflow (see dos_sigof) resumes the program after its INT 04h
 ; (or INTO), with its own AX; a RETF with carry set (which leaves the FLAGS on
 ; the stack), or any return from a divide error, reports it and ends the
-; program.
+; program.  Its dos_sigof entry is the return address for an overflow.
+;
+; Inputs:
+;	Carry set if the handler returned with RETF
+;	SS:SP -> the program's AX (after the FLAGS, for a RETF)
+;
+; Outputs:
+;	None (the program resumes, for an IRET from an overflow, or ends)
+;
+; Modifies:
+;	None (the program's AX is restored)
+;
+; Called by:
+;	dos_oferr (stores it, or dos_sigof, as the handler's return address)
 ;
 DEFPROC	dos_sigdv,DOSFAR
 	jnc	sd1			; (an IRET, which popped its FLAGS)
@@ -184,6 +234,18 @@ ENDPROC	dos_sigdv
 ; If a trace interrupt (or an explicit INT 10h) occurs, and no debugger
 ; is currently running, we catch it here and ignore it.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES
+;
 DEFPROC	dos_sstep,DOSFAR
 	iret
 ENDPROC	dos_sstep
@@ -198,6 +260,18 @@ ENDPROC	dos_sstep
 ; program, as dos_dverr does, unless the session is locked (eg, by sysinit)
 ; or a driver is handling a hardware interrupt, which can't be abandoned, so
 ; we halt instead.  To stop at every assertion, load DEBUG.COM as a driver.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None (an assertion failure doesn't return)
+;
+; Called by:
+;	INT_TABLES
 ;
 DEFPROC	dos_brkpt,DOSFAR
 	IFDEF	DEBUG
@@ -237,11 +311,25 @@ ENDPROC	dos_brkpt
 ;
 ; dos_term (INT 20h)
 ;
+; Ends the program with DOS_PSP_TERM.
+;
 ; NOTE: In PC DOS, this interrupt, as well as INT 21h AH=00h, apparently
 ; requires the call to be made from the segment containing the PSP (CS == PSP).
 ; We do not.  Also, the underlying function here (DOS_PSP_TERM) sets a default
 ; exit code (we use zero), whereas DOS_PSP_RETURN (4Ch) allows any exit code
 ; to be returned.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	dos_exit, INT_TABLES
 ;
 DEFPROC	dos_term,DOSFAR
 	mov	ah,DOS_PSP_TERM
@@ -254,13 +342,22 @@ ENDPROC	dos_term
 ; dos_restart
 ;
 ; Default CTRLC response handler; if carry is set, call DOS_PSP_RETURN with
-; (arbitrary) exit code -1.
+; (arbitrary) exit code -1.  Otherwise, it restarts the DOS call (in
+; dos_func).  Its dos_abort entry ends the program (with DOSUTIL TERM) with
+; the exit type in AH and exit code 0FFh.
 ;
 ; Inputs:
 ;	Carry determines whether we exit the process or restart the DOS call
 ;
 ; Outputs:
 ;	None
+;
+; Modifies:
+;	Any (as for the restarted DOS call; ending the program doesn't return)
+;
+; Called by:
+;	dos_brkpt (via dos_abort), dos_fault (via dos_abort),
+;	dos_oferr (via dos_abort), msc_sigctrlc, r3_cbret (via dos_abort)
 ;
 DEFPROC	dos_restart,DOSFAR
 	jnc	dos_func
@@ -276,11 +373,30 @@ ENDPROC	dos_restart
 ;
 ; dos_func (INT 21h)
 ;
+; Builds a REG_FRAME and calls the DOS function in AH (or, for an INT 2Bh
+; utility function from dos_util, AH = 80h plus the function) through
+; FUNCTBL, with BP -> REG_FRAME; the function's carry is returned in
+; REG_FL.  Its dos_enter entry (used by int_leave, which pushes AX through DS
+; itself) finishes the frame, dos_check is the REG_CHECK marker, dos_leave
+; returns from a function (ending the program if an ABORT is pending), and
+; dos_leave2 restores the caller's registers and returns with IRET.
+;
 ; Inputs:
-;	Varies
+;	AH = DOS function
+;	Other registers vary
 ;
 ; Outputs:
 ;	Varies
+;
+; Modifies:
+;	Varies (the function's outputs)
+;
+; Called by:
+;	dos_call5, dos_restart, dos_util, int_leave (via dos_enter),
+;	INT_TABLES, load_program (via dos_check), psp_exec (via dos_leave),
+;	psp_term (via dos_leave2), r3_call5, r3_cbret, r3_start (via
+;	dos_leave), r3_term, scb_switch (via dos_leave), sel_wait (via
+;	dos_check, via dos_leave), sysinit_tail (via dos_leave)
 ;
 DEFPROC	dos_func,DOSFAR
 	cld				; we assume CLD everywhere
@@ -426,7 +542,23 @@ ENDPROC	dos_func
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_exit (INT 22h handler)
+; dos_exit (INT 22h)
+;
+; The INT 22h handler: with ring 3 programs, a program's termination address
+; that returns to ring 0 (see r3_stub and r3_cbret); otherwise, it's never
+; used (and asserts), so it ends the program with dos_term.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it doesn't return)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES
 ;
 DEFPROC	dos_exit,DOSFAR
 	cmp	cs:[prog_user],0	; ring 3 programs?
@@ -438,7 +570,22 @@ ENDPROC	dos_exit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_ctrlc (INT 23h handler)
+; dos_ctrlc (INT 23h)
+;
+; The default CTRLC handler: resets the disks (DOS_DSK_RESET) and returns
+; with carry set (and a RETF), so that the program ends (see dos_restart).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES, load_program (sets SCB_CTRLC), r3_ctrlc (returns to it)
 ;
 DEFPROC	dos_ctrlc,DOSFAR
 	push	ax
@@ -451,7 +598,22 @@ ENDPROC	dos_ctrlc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_default (currently used for INT 28h, INT 2Ah, and INT 2Ch-2Fh)
+; dos_default
+;
+; Ignores an interrupt (currently used for INT 28h, INT 2Ah, and INT
+; 2Ch-2Fh).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES, sysinit (installs it)
 ;
 DEFPROC	dos_default,DOSFAR
 	iret
@@ -463,6 +625,18 @@ ENDPROC	dos_default
 ;
 ; Not supported; a program can open the volume as a file (eg, "C:") instead.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES
+;
 DEFPROC	disk_read,DOSFAR
 	iret
 ENDPROC	disk_read
@@ -473,6 +647,18 @@ ENDPROC	disk_read
 ;
 ; Not supported; a program can open the volume as a file (eg, "C:") instead.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES
+;
 DEFPROC	disk_write,DOSFAR
 	iret
 ENDPROC	disk_write
@@ -482,6 +668,18 @@ ENDPROC	disk_write
 ; dos_tsr (INT 27h)
 ;
 ; Not supported.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	INT_TABLES
 ;
 DEFPROC	dos_tsr,DOSFAR
 	iret
@@ -499,6 +697,19 @@ ENDPROC	dos_tsr
 ;
 ; Not being familiar with the CALL 0005h interface, whether that's actually
 ; sufficient remains to be seen.
+;
+; Inputs:
+;	CL = DOS function
+;	Other registers as for the function
+;
+; Outputs:
+;	Varies (as for dos_func)
+;
+; Modifies:
+;	AH, and the function's outputs
+;
+; Called by:
+;	set_call5 (stores a far jump to it at INT_DOSCALL5 * 4)
 ;
 DEFPROC	dos_call5,DOSFAR
 	push	bp
@@ -521,9 +732,24 @@ ENDPROC	dos_call5
 ;
 ; dos_util (INT 2Bh)
 ;
+; Calls a DOSUTIL function (see UTILTBL) through dos_func.
+;
 ; We could jump straight to dos_func after adjusting the function number,
 ; but if a breakpoint has been set on dos_func, we'd rather not have dos_util
 ; calls triggering it as well; hence the redundant CLD and jmp + 1.
+;
+; Inputs:
+;	AH = DOSUTIL function (eg, DOS_UTL_YIELD)
+;	Other registers vary
+;
+; Outputs:
+;	Varies
+;
+; Modifies:
+;	Varies (the function's outputs)
+;
+; Called by:
+;	INT_TABLES
 ;
 DEFPROC	dos_util,DOSFAR
 	cld
@@ -535,13 +761,20 @@ ENDPROC	dos_util
 ;
 ; int_enter
 ;
-; DDINT_ENTER is "revectored" here by sysinit.
+; DDINT_ENTER is "revectored" here by sysinit.  It counts a driver's entry
+; into a hardware interrupt handler (int_level).
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-; 	Carry clear (DOS interrupt processing enabled)
+;	Carry clear (DOS interrupt processing enabled)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	sysinit_tail (revectors DDINT_ENTER)
 ;
 DEFPROC	int_enter,DOSFAR
 	push	ds
@@ -558,13 +791,22 @@ ENDPROC	int_enter
 ;
 ; int_leave
 ;
-; DDINT_LEAVE is "revectored" here by sysinit.
+; DDINT_LEAVE is "revectored" here by sysinit.  It counts a driver's exit
+; from a hardware interrupt handler, and when int_level drops below zero with
+; carry set, it enters DOS (at dos_enter) to reschedule (DOSUTIL YIELD), or to
+; end the program if an ABORT is pending; it returns with IRET.
 ;
 ; Inputs:
 ;	Carry set to reschedule, assuming int_level has dropped below zero
 ;
 ; Outputs:
-; 	None
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	sysinit_tail (revectors DDINT_LEAVE)
 ;
 DEFPROC	int_leave,DOSFAR
 	cli
@@ -641,6 +883,9 @@ ENDPROC	int_leave
 ; Modifies:
 ;	AX (LOCK only)
 ;
+; Called by:
+;	sysinit (revectors DDINT_UTIL)
+;
 DEFPROC	int_util,DOSFAR
 	pushf
 	push	ax
@@ -700,13 +945,22 @@ ENDPROC	int_util
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; func_none (handler for unimplemented DOS functions)
+; func_none
+;
+; The handler for unimplemented DOS functions: returns ERR_INVALID (in DEBUG
+; builds, it also prints the caller's address).
 ;
 ; Inputs:
 ;	Varies
 ;
 ; Outputs:
 ;	REG_AX = ERR_INVALID, carry set
+;
+; Modifies:
+;	AX, DX, ES
+;
+; Called by:
+;	dos_func, FUNCTBL, set_fault (stores it in FUNCTBL)
 ;
 DEFPROC	func_none,DOS
 	IFDEF	DEBUG

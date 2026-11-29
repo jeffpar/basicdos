@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: SORT [-R] [-+n] [file]
 ;
@@ -23,6 +23,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; SORT's entry point: parses the arguments, opens the file (if any),
+; allocates a segment for line storage, reads all the lines into it, sorts
+; them with sortLines, and writes them in order, exiting with 1 if there
+; isn't enough memory, or 2 if the file couldn't be opened.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> UTILVARS
@@ -112,6 +133,8 @@ ENDPROC	main
 ;
 ; sortLines
 ;
+; Shell sorts the line pointers (using compare), halving the gap each pass.
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;
@@ -119,7 +142,10 @@ ENDPROC	main
 ;	ES = UV_SEG, and the line pointers above UV_PTRS are sorted
 ;
 ; Modifies:
-;	Any except ES
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	sortLines
 	mov	es,[bp].UV_SEG
@@ -180,6 +206,9 @@ ENDPROC	sortLines
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	sortLines
+;
 DEFPROC	compare
 	CHKSW	'R'
 	jz	cp1
@@ -205,6 +234,8 @@ ENDPROC	compare
 ;
 ; skipCol
 ;
+; Skips a line's characters before column UV_COL.
+;
 ; Inputs:
 ;	BP -> UTILVARS
 ;	ES:SI -> line
@@ -214,6 +245,9 @@ ENDPROC	compare
 ;
 ; Modifies:
 ;	CX, SI
+;
+; Called by:
+;	compare
 ;
 DEFPROC	skipCol
 	mov	cx,[bp].UV_COL

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The label and control-structure bookkeeping for genflow.asm's statements
 ; (eg, addLabel, findLabel, pushCtl, and checkRefs), which is separate only
@@ -26,20 +26,24 @@ LBL_MAX		equ	LBL_DATA	; highest label defined so far
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; firstBlock and nextBlock
+; firstBlock
 ;
-; Labels (and open FORs and WHILEs) may be in any block of the code block
-; chain, since each block has its own LBLREF table; a function block, however,
-; is a chain of one.
+; Gets the first block of the chain that ES is in (see nextBlock).  Labels
+; (and open FORs and WHILEs) may be in any block of the code block chain,
+; since each block has its own LBLREF table; a function block, however, is a
+; chain of one.
 ;
 ; Inputs:
 ;	ES -> code (or function) block
 ;
 ; Outputs:
-;	AX = first (or next) block, or zero if none
+;	AX = first block
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	addLabel, findCtl, findErl, findLabel
 ;
 DEFPROC	firstBlock
 	mov	ax,es
@@ -52,6 +56,24 @@ DEFPROC	firstBlock
 fb9:	ret
 ENDPROC	firstBlock
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; nextBlock
+;
+; Gets the block after ES in its chain (see firstBlock).
+;
+; Inputs:
+;	ES -> code (or function) block
+;
+; Outputs:
+;	AX = next block, or zero if none
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	addLabel, findCtl, findErl, findLabel
+;
 DEFPROC	nextBlock
 	sub	ax,ax
 	cmp	es:[BLK_SIG],SIG_CBLK	; code block?
@@ -91,6 +113,9 @@ ENDPROC	nextBlock
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	findLabel, getNextLine
 ;
 DEFPROC	addLabel
 	push	bx
@@ -195,6 +220,9 @@ ENDPROC	addLabel
 ; Modifies:
 ;	AX, BX, ES
 ;
+; Called by:
+;	addLabel, findLabel
+;
 DEFPROC	lblBit
 	push	cx
 	mov	cl,dl
@@ -232,6 +260,9 @@ ENDPROC	lblBit
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	addLabel, genNext, genWend
 ;
 DEFPROC	removeRef
 	push	cx
@@ -277,6 +308,9 @@ ENDPROC	removeRef
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	doChain, genGoto
 ;
 DEFPROC	findLabel
 	push	si
@@ -342,6 +376,9 @@ ENDPROC	findLabel
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	genFor, genWhile
+;
 DEFPROC	pushCtl
 	xchg	dx,ax			; DX = CTL_FOR or CTL_WHILE
 	call	getLineNum		; CX = line #, SI -> heap
@@ -382,6 +419,9 @@ ENDPROC	pushCtl
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	checkCtl (via findCtlAt), genNext, genWend
 ;
 DEFPROC	findCtl
 	mov	si,ss:[PSP_HEAP]
@@ -448,6 +488,9 @@ ENDPROC	findCtl
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	genMore, genRegion
+;
 DEFPROC	checkCtl
 	push	es
 	mov	cx,0FFFFh		; (any line)
@@ -477,6 +520,10 @@ ENDPROC	checkCtl
 ;
 ; checkRefs
 ;
+; Checks a chain of blocks for label references that were never resolved,
+; reporting the first one as an "Undefined line number" error.  Its undefLine
+; entry reports that error for the label # in AX (see genRegion).
+;
 ; Inputs:
 ;	AX = first block of a chain of code (or function) blocks
 ;
@@ -486,6 +533,9 @@ ENDPROC	checkCtl
 ;
 ; Modifies:
 ;	AX, SI, ES
+;
+; Called by:
+;	checkCtl, genRegion (via undefLine)
 ;
 DEFPROC	checkRefs
 crf1:	test	ax,ax			; any more blocks?

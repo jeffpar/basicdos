@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ;
 ; The command functions (see CMDTBL in vimove.asm).
@@ -34,9 +34,25 @@ CODE	SEGMENT word public 'CODE'
 ; (at least 1, and V_COUNT is zero if none was specified); returning carry
 ; set means the command failed.
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmdIns (i, a, I, A)
+;
+; Enters insert mode at the cursor (i), after it (a, unless the line is
+; empty), at the line's first non-blank (I), or at its end (A).
+;
+; Inputs:
+;	AL = key, BX = cursor offset
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdIns
 	cmp	al,'a'
@@ -60,6 +76,21 @@ ENDPROC	cmdIns
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmdOpen (o, O)
+;
+; Opens a new line below (o) or above (O) the cursor's line, and enters
+; insert mode on it.
+;
+; Inputs:
+;	AL = key, BX = cursor offset
+;
+; Outputs:
+;	Carry set if out of memory
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdOpen
 	push	ax
@@ -101,6 +132,15 @@ ENDPROC	cmdOpen
 ; Inputs:
 ;	AL = 1 to begin a new change, 0 to continue the current one
 ;	BX = offset to insert at
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdIns, cmdOp, cmdOpen
 ;
 DEFPROC	startIns
 	mov	[bp].V_CUR,bx
@@ -249,6 +289,9 @@ ENDPROC	startIns
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	startIns
+;
 DEFPROC	insMap
 	push	ax
 	test	[bp].V_FLAGS,F_KEEPW	; keep the desired column?
@@ -282,7 +325,20 @@ ENDPROC	insMap
 ;
 ; cmdAlias (x, X, D, C, s, S, Y)
 ;
-; These are aliases for operator commands (eg, 'x' is "dl").
+; These are aliases for operator commands (eg, 'x' is "dl"): the motion key
+; is made pending, and cmdOp performs the operator.
+;
+; Inputs:
+;	AL = key, CX = count
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdAlias
 	mov	si,offset ALIASES
@@ -299,6 +355,18 @@ ENDPROC	cmdAlias
 ;
 ; Reads a motion (or the same key again, for whole lines), and deletes,
 ; changes, or yanks the text from the cursor to the motion's destination.
+;
+; Inputs:
+;	AL = operator key, CX = count
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdAlias, CMDTBL
 ;
 DEFPROC	cmdOp
 	mov	[bp].V_OP,al
@@ -445,8 +513,14 @@ ENDPROC	cmdOp
 ;	AX = segment of the text, CX = its length
 ;	DH = non-zero if linewise
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	cmdOp, cmdPut
 ;
 DEFPROC	markCut
 	jcxz	mc6
@@ -486,6 +560,21 @@ ENDPROC	markCut
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmdPut (p, P)
+;
+; Puts the yanked text CX times after the cursor (p) or before it (P);
+; linewise text goes after (or before) the cursor's line.
+;
+; Inputs:
+;	AL = key, BX = cursor offset, CX = count
+;
+; Outputs:
+;	Carry set if there's nothing to put
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdPut
 	cmp	[bp].V_YLEN,0		; anything to put?
@@ -538,12 +627,29 @@ ENDPROC	cmdPut
 ;
 ; cmdReplace (r)
 ;
+; Replaces CX characters with the next key (a RETURN replaces them with one
+; new line), as long as there are that many before the end of the line.
+;
+; Inputs:
+;	BX = cursor offset, CX = count
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 DEFPROC	cmdReplace
 	push	cx
 	call	getKey
 	pop	cx
 	test	ah,ah			; non-ASCII key?
 	jnz	cr8			; yes
+	test	al,al			; failed read (BX is gone)?
+	jz	cr8			; yes
 	cmp	al,CHR_ESCAPE
 	je	cr8
 	cmp	al,CHR_RETURN
@@ -589,6 +695,18 @@ ENDPROC	cmdReplace
 ;
 ; Toggles the case of CX characters (up to the end of the line).
 ;
+; Inputs:
+;	BX = cursor offset, CX = count
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 DEFPROC	cmdTilde
 	mov	dx,bx
 	push	bx
@@ -630,6 +748,18 @@ ENDPROC	cmdTilde
 ; Joins the next line to this one, replacing the LF and any leading blanks
 ; with a space (unless this line is empty or ends with a blank, or the next
 ; line is empty or starts with ')').
+;
+; Inputs:
+;	BX = cursor offset
+;
+; Outputs:
+;	Carry set if there's no next line (or out of memory)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdJoin
 	call	lineEnd
@@ -685,6 +815,18 @@ ENDPROC	cmdJoin
 ; Undoes the last change, by deleting what it inserted and inserting what
 ; it deleted, which in turn becomes the change (so another 'u' redoes it).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if there's nothing to undo (or out of memory)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 DEFPROC	cmdUndo
 	mov	bx,[bp].V_UOFF
 	cmp	bx,-1			; anything to undo?
@@ -721,6 +863,21 @@ ENDPROC	cmdUndo
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmdSearch (/, ?)
+;
+; Reads a search pattern (an empty one reuses the previous pattern), and
+; searches forward (/) or backward (?) for it (see findPat).
+;
+; Inputs:
+;	AL = key
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdSearch
 	push	ax
@@ -761,6 +918,9 @@ ENDPROC	cmdSearch
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	cmdSearch, mSearch
+;
 DEFPROC	findPat
 	mov	si,offset NOPAT_ERR
 	cmp	[bp].V_PATLEN,0		; is there a pattern?
@@ -789,11 +949,19 @@ ENDPROC	findPat
 ;
 ; matchAt
 ;
+; Compares V_PAT with the text at an offset.
+;
+; Inputs:
+;	BX = offset
+;
 ; Outputs:
 ;	Carry clear if V_PAT matches the text at BX
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	findPat
 ;
 DEFPROC	matchAt
 	push	ax
@@ -825,6 +993,18 @@ ENDPROC	matchAt
 ; Scrolls the screen forward or backward by pages (CTRLF and CTRLB), half
 ; pages (CTRLD and CTRLU, which move the cursor too), or lines (CTRLE and
 ; CTRLY), keeping the cursor on the screen.
+;
+; Inputs:
+;	AL = key, CX = count
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdScroll
 	mov	dh,al			; DH = key
@@ -904,6 +1084,21 @@ ENDPROC	cmdScroll
 ;
 ; cmdInfo (CTRLG)
 ;
+; Displays the file name, whether the text was modified, the cursor's line
+; number, and the number of lines.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 DEFPROC	cmdInfo
 	lea	dx,[bp].V_FNAME
 	call	msgName
@@ -929,6 +1124,20 @@ ENDPROC	cmdInfo
 ;
 ; cmdRedraw (CTRLL)
 ;
+; Clears the screen, and marks every row to be redrawn (see clearAll).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
+;
 DEFPROC	cmdRedraw
 	jmp	clearAll
 ENDPROC	cmdRedraw
@@ -936,6 +1145,21 @@ ENDPROC	cmdRedraw
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; cmdZZ (ZZ)
+;
+; If the next key is also 'Z', writes the file (if it was modified) and
+; quits (see exX in cmdEx).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if the next key isn't 'Z' (or the write failed)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL
 ;
 DEFPROC	cmdZZ
 	call	getKey
@@ -951,7 +1175,20 @@ ENDPROC	cmdZZ
 ; cmdEx (:)
 ;
 ; Supports :n (go to line n), :$, :w [file], :wq [file], :x, :q, :q!, and
-; :s/old/new/[g] (with % for every line).
+; :s/old/new/[g] (with % for every line).  Its exX entry (for :x and ZZ)
+; writes the file if it was modified, and quits.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMDTBL, cmdZZ (via exX)
 ;
 DEFPROC	cmdEx
 	mov	al,':'
@@ -1042,8 +1279,19 @@ ENDPROC	cmdEx
 ;
 ; skipSp
 ;
+; Skips spaces.
+;
+; Inputs:
+;	SI -> text
+;
 ; Outputs:
 ;	SI -> first non-blank character, AL = that character
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	cmdEx
 ;
 DEFPROC	skipSp
 sk1:	lodsb
@@ -1060,11 +1308,17 @@ ENDPROC	skipSp
 ; Writes the file named at SI (or the current file, if it's empty); if there
 ; was no current file, the name becomes the current file.
 ;
+; Inputs:
+;	SI -> null-terminated file name (possibly empty)
+;
 ; Outputs:
 ;	Carry clear if successful
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdEx
 ;
 DEFPROC	writeTo
 	lea	di,[bp].V_FNAME
@@ -1106,6 +1360,15 @@ ENDPROC	writeTo
 ; Inputs:
 ;	DL = 1 for every line (otherwise, just the cursor's line)
 ;	SI -> 's'
+;
+; Outputs:
+;	Carry set if the command failed
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdEx
 ;
 DEFPROC	exSub
 	inc	si
@@ -1214,11 +1477,19 @@ ENDPROC	exSub
 ;
 ; matchCut
 ;
+; Compares V_PAT with the cut text (see exSub).
+;
+; Inputs:
+;	SI = offset in the cut text (in V_USEG)
+;
 ; Outputs:
 ;	Carry clear if V_PAT matches the cut text (in V_USEG) at SI
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	exSub
 ;
 DEFPROC	matchCut
 	mov	cx,[bp].V_PATLEN

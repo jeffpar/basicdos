@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; MOUSE$ supports a Microsoft-compatible serial mouse on any COM port, with
 ; a minimal INT 33h interface (functions 00h-04h, 07h, 08h, and 10h), plus one
@@ -130,15 +130,22 @@ UPD_DRAW	equ	02h
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddmou_req
 ;
-; There are no driver commands (other than INIT); see INT 33h instead.
+; Driver request.  There are no driver commands (other than INIT); see
+; INT 33h instead.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
 ;	DDP_STATUS updated
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddmou_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_req,far
@@ -157,6 +164,12 @@ ENDPROC	ddmou_req
 ;
 ; Outputs:
 ;	Varies
+;
+; Modifies:
+;	None (other than the function's outputs)
+;
+; Called by:
+;	INT 33h (from programs), ddmou_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_int33,far
@@ -226,11 +239,23 @@ ENDPROC	ddmou_int33
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; m_reset (function 00h): hides the pointer, centers it, resets the limits,
-; empties the event queue, and determines the video mode.
+; m_reset (function 00h)
+;
+; Hides the pointer, centers it, resets the limits, empties the event queue,
+; and determines the video mode.  Its m_none entry (for the unsupported
+; functions in MOU_TBL) just returns.
+;
+; Inputs:
+;	DS = CS
 ;
 ; Outputs:
 ;	AX = -1 (mouse installed), BX = 2 (number of buttons)
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	MOU_TBL (also via m_none)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_reset
@@ -264,12 +289,25 @@ ENDPROC	m_reset
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; m_show (function 01h) and m_hide (function 02h)
+; m_show (function 01h)
 ;
-; As with Microsoft's driver, every m_hide must be matched by an m_show
-; before the pointer will be visible again (and redundant m_shows are
-; ignored).  The video mode is determined again whenever the pointer becomes
-; visible, so a program should hide the pointer before changing modes.
+; Shows the pointer.  As with Microsoft's driver, every m_hide must be
+; matched by an m_show before the pointer will be visible again (and
+; redundant m_shows are ignored).  The video mode is determined again
+; whenever the pointer becomes visible, so a program should hide the pointer
+; before changing modes.
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	MOU_TBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_show
@@ -277,6 +315,24 @@ DEFPROC	m_show
 	jmp	ptr_show
 ENDPROC	m_show
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; m_hide (function 02h)
+;
+; Hides the pointer; every m_hide must be matched by an m_show (see m_show).
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	MOU_TBL
+;
 DEFPROC	m_hide
 	jmp	ptr_hide
 ENDPROC	m_hide
@@ -295,6 +351,16 @@ ENDPROC	m_hide
 ; Inputs:
 ;	CX, DX = upper left x, y
 ;	SI, DI = lower right x, y (SI is on the stack; see ddmou_int33)
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	MOU_TBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_condoff
@@ -344,6 +410,9 @@ ENDPROC	m_condoff
 ; Modifies:
 ;	CX, DX, SI, DI
 ;
+; Called by:
+;	m_condoff
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_rect
 	cmp	[vid_type],VT_CGA2	; graphics mode?
@@ -380,9 +449,20 @@ ENDPROC	chk_rect
 ;
 ; m_getpos (function 03h)
 ;
+; Returns the buttons and the current position.
+;
+; Inputs:
+;	DS = CS
+;
 ; Outputs:
 ;	BX = buttons (bit 0 left, bit 1 right)
 ;	CX = x, DX = y (virtual coordinates)
+;
+; Modifies:
+;	BX, CX, DX
+;
+; Called by:
+;	MOU_TBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_getpos
@@ -398,8 +478,20 @@ ENDPROC	m_getpos
 ;
 ; m_setpos (function 04h)
 ;
+; Sets the current position, and moves the pointer (within the limits).
+;
 ; Inputs:
 ;	CX = x, DX = y (virtual coordinates)
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	MOU_TBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_setpos
@@ -413,10 +505,23 @@ ENDPROC	m_setpos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; m_setx (function 07h) and m_sety (function 08h)
+; m_setx (function 07h)
+;
+; Sets the horizontal limits, and moves the pointer within them (using
+; m_sety's code).
 ;
 ; Inputs:
 ;	CX = minimum, DX = maximum (in either order)
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	MOU_TBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	m_setx
@@ -427,6 +532,26 @@ DEFPROC	m_setx
 	jmp	short msr
 ENDPROC	m_setx
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; m_sety (function 08h)
+;
+; Sets the vertical limits (in mickeys, including the 2nd mickey of the
+; maximum), and moves the pointer within them.
+;
+; Inputs:
+;	CX = minimum, DX = maximum (in either order)
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	m_setx (via msr), MOU_TBL
+;
 DEFPROC	m_sety
 	push	cx
 	push	dx
@@ -461,6 +586,18 @@ ENDPROC	m_sety
 ; writes (functions 09h and 0Ah) that don't overlap the pointer leave it on
 ; the screen; it's only marked hidden during the call (so that it can't move
 ; onto the characters being written), and then it's moved, if necessary.
+;
+; Inputs:
+;	AH = function (and the function's other inputs)
+;
+; Outputs:
+;	Those of the original INT 10h handler (int10_ptr)
+;
+; Modifies:
+;	Whatever the original INT 10h handler modifies
+;
+; Called by:
+;	INT 10h (from programs and drivers), ddmou_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_int10,far
@@ -537,6 +674,9 @@ ENDPROC	ddmou_int10
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	ddmou_int10
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_cell
 	cmp	[vid_type],VT_CGA2	; graphics mode?
@@ -591,11 +731,25 @@ ENDPROC	chk_cell
 ;
 ; ddmou_irq (serial mouse hardware interrupt handler)
 ;
+; Collects each packet from the mouse, adds its deltas to the position,
+; moves the pointer, and queues an event for each button that changed.
 ; Each packet is 3 bytes, where only the 1st byte has bit 6 set:
 ;
 ;	byte 1:	0 1 L R Y7 Y6 X7 X6
 ;	byte 2:	0 0 X5 X4 X3 X2 X1 X0
 ;	byte 3:	0 0 Y5 Y4 Y3 Y2 Y1 Y0
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddmou_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_irq,far
@@ -697,8 +851,14 @@ ENDPROC	ddmou_irq
 ;	AL = event code
 ;	DS = ES = CS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DX, DI
+;
+; Called by:
+;	ddmou_irq
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:NOTHING
 DEFPROC	add_event
@@ -727,15 +887,23 @@ ENDPROC	add_event
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ptr_hide, ptr_show, ptr_clear, and ptr_move
+; ptr_hide
 ;
-; These preserve all registers (and the interrupt flag), and call do_hide,
-; do_show, do_erase, or do_move with interrupts disabled; ptr_clear erases
-; the pointer (if it's drawn) without changing the hidden count.
+; Decrements the hidden count and erases the pointer, by calling do_hide
+; with interrupts disabled.  Like ptr_show, ptr_clear, and ptr_move, this
+; preserves all registers (and the interrupt flag).
 ;
 ; Inputs:
 ;	DS = CS
-;	Carry set (for ptr_show) to determine the mode if the pointer appears
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddmou_int10, m_condoff, m_hide, m_reset
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ptr_hide
@@ -744,18 +912,80 @@ DEFPROC	ptr_hide
 	jmp	short ptr_call
 ENDPROC	ptr_hide
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ptr_show
+;
+; Shows the pointer (if the hidden count reaches zero), by calling do_show
+; with interrupts disabled; preserves all registers (and the interrupt flag).
+;
+; Inputs:
+;	DS = CS
+;	Carry set to determine the mode if the pointer appears
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddmou_int10, m_show
+;
 DEFPROC	ptr_show
 	push	si
 	mov	si,offset do_show
 	jmp	short ptr_call
 ENDPROC	ptr_show
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ptr_clear
+;
+; Erases the pointer (if it's drawn) without changing the hidden count, by
+; calling do_erase with interrupts disabled; preserves all registers (and
+; the interrupt flag).
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	m_condoff
+;
 DEFPROC	ptr_clear
 	push	si
 	mov	si,offset do_erase
 	jmp	short ptr_call
 ENDPROC	ptr_clear
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ptr_move
+;
+; Clamps the position and moves the pointer, by calling do_move with
+; interrupts disabled; preserves all registers (and the interrupt flag).
+; Its ptr_call entry (with SI pushed, and SI -> the function to call) is
+; shared by ptr_hide, ptr_show, and ptr_clear.
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddmou_int10, m_setpos, m_sety, ptr_clear (via ptr_call),
+;	ptr_hide (via ptr_call), ptr_show (via ptr_call)
+;
 DEFPROC	ptr_move
 	push	si
 	mov	si,offset do_move
@@ -784,14 +1014,23 @@ ENDPROC	ptr_move
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; do_hide, do_show, do_erase, and do_move
+; do_hide
+;
+; Disables interrupts, decrements the hidden count, and erases the pointer
+; (if it's drawn).  Its do_erase entry erases the pointer without changing
+; the hidden count.
 ;
 ; Inputs:
 ;	DS = CS
-;	Carry set (for do_show) to determine the mode if the pointer appears
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI, BP, ES
+;	AX, BX, CX, SI, DI, BP, ES
+;
+; Called by:
+;	ptr_clear (via do_erase, through ptr_call), ptr_hide (through ptr_call)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	do_hide
@@ -802,6 +1041,27 @@ DEFPROC	do_hide
 	jmp	short ptr_erase
 ENDPROC	do_hide
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; do_show
+;
+; Increments the hidden count (unless the pointer is already visible), and
+; if that makes it visible, disables interrupts and draws the pointer (or
+; moves it, if it's still drawn).
+;
+; Inputs:
+;	DS = CS
+;	Carry set to determine the mode if the pointer appears
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	do_move (shares ds9), ptr_show (through ptr_call)
+;
 DEFPROC	do_show
 	jnc	ds1
 	cmp	[hidden],-1		; will the pointer appear?
@@ -815,6 +1075,25 @@ ds1:	cli
 ds9:	ret
 ENDPROC	do_show
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; do_move
+;
+; Disables interrupts, clamps the current position to its limits, and if
+; the pointer is visible, draws it, or moves it if its position changed.
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	ddmou_irq, do_show (jumps to it), ptr_move (through ptr_call)
+;
 DEFPROC	do_move
 	cli
 	mov	si,offset cur_x
@@ -836,13 +1115,22 @@ ENDPROC	do_move
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ptr_draw and ptr_erase
+; ptr_draw
+;
+; Draws the pointer at the current position, unless the video mode is
+; unsupported.
 ;
 ; Inputs:
 ;	DS = CS (and interrupts disabled)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	do_move
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ptr_draw
@@ -853,6 +1141,24 @@ DEFPROC	ptr_draw
 	jmp	short ptr_update
 ENDPROC	ptr_draw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ptr_erase
+;
+; Erases the pointer, if it's drawn.
+;
+; Inputs:
+;	DS = CS (and interrupts disabled)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, SI, DI, BP, ES
+;
+; Called by:
+;	do_hide, ptr_draw (shares pe9)
+;
 DEFPROC	ptr_erase
 	cmp	[drawn],0		; is the pointer drawn?
 	je	pe9			; no
@@ -884,8 +1190,15 @@ ENDPROC	ptr_erase
 ;	CX, DX = new position, if UPD_DRAW (see get_scr)
 ;	DS = CS (and interrupts disabled)
 ;
+; Outputs:
+;	drawn updated (and if UPD_DRAW, old_x, old_y, old_buf, and old_xb
+;	through old_addr = the new pointer's)
+;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI, BP, ES
+;	AX, BX, CX, SI, DI, BP, ES
+;
+; Called by:
+;	do_move, ptr_draw, ptr_erase
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ptr_update
@@ -976,8 +1289,14 @@ ENDPROC	ptr_update
 ; Inputs:
 ;	DS = CS, ES = video memory
 ;
+; Outputs:
+;	ers_buf = the old pointer's restored bytes
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ptr_update
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	pu_erase
@@ -1028,8 +1347,15 @@ ENDPROC	pu_erase
 ;	CX = x, DX = y (pixels)
 ;	DS = CS, ES = video memory
 ;
+; Outputs:
+;	new_buf's S and D bytes, new_xb, new_n, new_rows, and new_addr set
+;	(and ers_buf updated where the pointers overlap)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ptr_update
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	pu_draw
@@ -1151,8 +1477,14 @@ ENDPROC	pu_draw
 ;	DS:SI -> bytes (ROW_BYTES per row)
 ;	ES = video memory
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	BX, CX, DX, SI, DI
+;
+; Called by:
+;	ptr_update
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	pu_blit
@@ -1184,9 +1516,16 @@ ENDPROC	pu_blit
 ;	CX = column, DX = row
 ;	SI -> sav_buf half
 ;	BP = 1 to draw, 0 to erase
+;	DS = CS, ES = video memory
+;
+; Outputs:
+;	D saved in the sav_buf half, if drawing
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	ptr_update
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	pu_text
@@ -1223,8 +1562,17 @@ ENDPROC	pu_text
 ; On a CGA, waits for the start of a horizontal retrace (unless a vertical
 ; retrace is in progress), when video memory can be accessed without "snow".
 ;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	pu_text
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	snow_wait
@@ -1257,8 +1605,14 @@ ENDPROC	snow_wait
 ; Inputs:
 ;	DS:BX -> SHAPE row
 ;
+; Outputs:
+;	row_mask = the row's covered bits, followed by its white bits
+;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	pu_draw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	pr_mask
@@ -1303,11 +1657,19 @@ ENDPROC	pr_mask
 ;
 ; clamp
 ;
+; Limits a value to its minimum and maximum.
+;
 ; Inputs:
 ;	DS:SI -> value, minimum, and maximum
 ;
+; Outputs:
+;	Value updated (and SI -> minimum)
+;
 ; Modifies:
-;	AX
+;	AX, SI
+;
+; Called by:
+;	do_move
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	clamp
@@ -1324,17 +1686,24 @@ ENDPROC	clamp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_pos and get_scr
+; get_pos
 ;
-; get_pos returns the current position in screen units: a column and row
-; (starting at 0) in text modes, or pixels in graphics modes; get_scr converts
-; the virtual position in CX, DX to screen units.
+; Returns the current position in screen units: a column and row (starting
+; at 0) in text modes, or pixels in graphics modes.  Its get_scr entry
+; converts the virtual position in CX, DX to screen units.
+;
+; Inputs:
+;	DS = CS
+;	CX, DX = virtual position (get_scr only)
 ;
 ; Outputs:
 ;	CX, DX = position
 ;
 ; Modifies:
 ;	CX, DX
+;
+; Called by:
+;	chk_rect (via get_scr), ddmou_int33 (via get_scr), do_move, ptr_draw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	get_pos
@@ -1368,8 +1737,17 @@ ENDPROC	get_pos
 ; driver answers for the caller's session), and the corresponding pointer
 ; type, video memory segment, and text column width.
 ;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	vid_type, vid_seg, and vid_shift set
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddmou_init, do_show, m_reset
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	get_mode
@@ -1410,17 +1788,23 @@ ENDPROC	get_mode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddmou_init
 ;
-; Looks for a serial mouse on each COM port, and if one responds, installs
-; the hardware interrupt, INT 33h, and INT 10h handlers; otherwise, DDPI_END
-; remains zero, so the driver isn't installed.
+; Driver initialization.  Looks for a serial mouse on each COM port, and if
+; one responds, installs the hardware interrupt, INT 33h, and INT 10h
+; handlers; otherwise, DDPI_END remains zero, so the driver isn't installed.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	AX, CX, DX, SI, DS
+;
+; Called by:
+;	MOUSE (DDH_REQUEST, for DDC_INIT)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_init,far
@@ -1503,7 +1887,10 @@ ENDPROC	ddmou_init
 ;	Carry clear if a mouse was found (port set to 1200 baud, 7N1)
 ;
 ; Modifies:
-;	AX, BX, DI
+;	AX, BX
+;
+; Called by:
+;	ddmou_init
 ;
 	ASSUME	CS:CODE, DS:BIOS, ES:NOTHING, SS:NOTHING
 DEFPROC	find_mouse
@@ -1590,6 +1977,9 @@ ENDPROC	find_mouse
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	find_mouse
 ;
 	ASSUME	CS:CODE, DS:BIOS, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_ticks

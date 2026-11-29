@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFCB equ 1
 	DOSFUNC equ 1
@@ -65,6 +65,9 @@ RENBUF		equ	size FCB_DRIVE + size FCB_NAME
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	fcb_create,DOS
 	LOCK_SCB			; lock until the FCB is associated
 	call	fcb_ptr			; DS:SI -> FCB, AL = attributes
@@ -96,6 +99,9 @@ ENDPROC	fcb_create
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	fcb_create (via fo0), FUNCTBL
 ;
 DEFPROC	fcb_open,DOS
 	LOCK_SCB			; lock until the FCB is associated
@@ -190,6 +196,9 @@ ENDPROC	fcb_open
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	fcb_close,DOS
 	call	get_fcb			; DS:BX -> SFB
 	jc	fc8
@@ -209,14 +218,16 @@ ENDPROC	fcb_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fcb_sread, fcb_swrite, fcb_rread, fcb_rwrite, fcb_rbread, fcb_rbwrite
+; fcb_sread (REG_AH = 14h)
 ;
 ; Transfer sequential (14h/15h), random (21h/22h), or random block (27h/28h)
 ; records through the DTA.  Sequential calls advance CURBLK and CURREC without
 ; changing RELREC.  Single random calls set CURBLK and CURREC from RELREC
 ; without advancing anything.  Block calls advance RELREC, CURBLK, and CURREC
 ; by the number of records transferred, including a padded last record.  A
-; zero-record block write truncates (or extends) the file to RELREC.
+; zero-record block write truncates (or extends) the file to RELREC.  Its
+; fcb_swrite (15h), fcb_rread (21h), fcb_rwrite (22h), fcb_rbread (27h), and
+; fcb_rbwrite (28h) entries are the same code (REG_AH selects the call).
 ;
 ; Inputs:
 ;	REG_DS:REG_DX -> opened normal or extended FCB
@@ -229,6 +240,11 @@ ENDPROC	fcb_close
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL (also via fcb_rbread, fcb_rbwrite, fcb_rread, fcb_rwrite,
+;	and fcb_swrite), r3_read (also via fcb_rbread, fcb_rbwrite,
+;	fcb_rread, fcb_rwrite, and fcb_swrite)
 ;
 DEFPROC	fcb_sread,DOS
 	DEFLBL	fcb_swrite,near
@@ -333,6 +349,9 @@ ENDPROC	fcb_sread
 ; Modifies:
 ;	AX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	fcb_setrel,DOS
 	call	fcb_ptr			; DS:SI -> FCB
 	push	ds
@@ -359,6 +378,9 @@ ENDPROC	fcb_setrel
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	fcb_size,DOS
 	LOCK_SCB
@@ -401,6 +423,10 @@ ENDPROC	fcb_size
 ; Modifies:
 ;	AX, SI, DS
 ;
+; Called by:
+;	fcb_create, fcb_delete, fcb_ffirst, fcb_fnext, fcb_open, fcb_setrel,
+;	fcb_size, get_fcb
+;
 DEFPROC	fcb_ptr,DOS
 	mov	si,[bp].REG_DX
 	mov	ds,[bp].REG_DS
@@ -415,11 +441,12 @@ ENDPROC	fcb_ptr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_relrec, set_relrec
+; get_relrec
 ;
 ; Gets or sets an FCB's RELREC.  Only the low 3 bytes of RELREC are used when
 ; FCB_RECSIZE >= 64, and set_relrec leaves its 4th byte unchanged in that case
 ; (get_relrec simply sets RELREC to its current value, which masks DX:AX).
+; Its set_relrec entry sets RELREC to DX:AX.
 ;
 ; Inputs:
 ;	DX:AX = record # (set_relrec only)
@@ -430,6 +457,10 @@ ENDPROC	fcb_ptr
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	fcb_setrel (via set_relrec), fcb_size (via set_relrec),
+;	fcb_sread (also via set_relrec)
 ;
 DEFPROC	get_relrec
 	mov	ax,es:[di].FCBF_RELREC.LW
@@ -460,6 +491,9 @@ ENDPROC	get_relrec
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	fcb_setrel, fcb_sread
+;
 DEFPROC	seq_fcb
 	mov	ax,es:[di].FCB_CURBLK
 	sub	dx,dx
@@ -488,6 +522,9 @@ ENDPROC	seq_fcb
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	fcb_sread
 ;
 DEFPROC	setcur_fcb
 	push	ax
@@ -523,6 +560,9 @@ ENDPROC	setcur_fcb
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	fcb_sread
 ;
 DEFPROC	read_fcb
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -592,6 +632,9 @@ ENDPROC	read_fcb
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	fcb_sread
 ;
 DEFPROC	write_fcb
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -663,8 +706,10 @@ ENDPROC	write_fcb
 ;	REG_DS:REG_SI -> next unparsed character
 ;
 ; Modifies:
-;
 ;	AX, BX, CX, DX, SI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	fcb_parse,DOS
 	mov	ds,[bp].REG_DS
@@ -709,6 +754,9 @@ ENDPROC	fcb_parse
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	fcb_close, fcb_sread
+;
 DEFPROC	get_fcb,DOS
 	call	fcb_ptr
 	mov	dx,si
@@ -741,6 +789,9 @@ ENDPROC	get_fcb
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	fcb_ffirst,DOS
 	call	fcb_ptr			; DS:SI -> FCB, AL = attributes
 	mov	word ptr [si].FCB_CURBLK,0
@@ -762,6 +813,9 @@ ENDPROC	fcb_ffirst
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	fcb_ffirst (via ff0), FUNCTBL
 ;
 DEFPROC	fcb_fnext,DOS
 	call	fcb_ptr			; DS:SI -> FCB, AL = attributes
@@ -824,6 +878,9 @@ ENDPROC	fcb_fnext
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	fcb_delete, fcb_fnext, rename_fcb
+;
 DEFPROC	find_fcb,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	[bp].TMP_AL,al
@@ -872,6 +929,9 @@ ENDPROC	find_fcb
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	chk_filename, find_fcb
+;
 DEFPROC	name_fcb,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	es,cs:[dos_data]
@@ -911,6 +971,9 @@ ENDPROC	name_fcb
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL (also via fcb_rename)
 ;
 DEFPROC	fcb_delete,DOS
 	DEFLBL	fcb_rename,near
@@ -962,6 +1025,9 @@ ENDPROC	fcb_delete
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	fcb_delete
 ;
 DEFPROC	rename_fcb
 	sub	sp,RENBUF

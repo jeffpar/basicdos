@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for GET and PUT (see gengfx.asm), which copy rectangles
 ; of CGA video memory to and from integer or double arrays (see arr.inc); the
@@ -48,6 +48,9 @@ PUT_AND		equ	4
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genGetGfx
 ;
 DEFPROC	gfxGet,FAR
 	ARGVAR	gtX1,dword
@@ -118,8 +121,19 @@ ENDPROC	gfxGet
 ; Stores the byte in AL in the next element (low byte first), or for a double
 ; array, in the next byte.
 ;
+; Inputs:
+;	AL = image byte
+;	DS:DI -> next element (or byte, for a double array)
+;
+; Outputs:
+;	DI advanced past the element once both of its bytes are stored (or
+;	past the byte, for a double array)
+;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	gfxGet
 ;
 DEFPROC	gtPut
 	cmp	[gtRaw],0		; double array?
@@ -169,6 +183,9 @@ ENDPROC	gtPut
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPutGfx
 ;
 DEFPROC	gfxPut,FAR
 	ARGVAR	puX,dword
@@ -316,7 +333,10 @@ PUT_OPS		dw	opXor, opPset, opPreset, opOr, opAnd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; putOps (opXor, opPset, opPreset, opOr, and opAnd)
+; opXor
+;
+; One of the PUT_OPS functions, which combine the masked bits of the screen
+; byte with the image byte; opXor is PUT's XOR action.
 ;
 ; Inputs:
 ;	AL = image byte
@@ -329,16 +349,63 @@ PUT_OPS		dw	opXor, opPset, opPreset, opOr, opAnd
 ; Modifies:
 ;	AX, DL
 ;
+; Called by:
+;	PUT_OPS
+;
 DEFPROC	opXor
 	and	al,dl
 	xor	es:[di],al
 	ret
 ENDPROC	opXor
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; opPreset
+;
+; The PUT_OPS function for PUT's PRESET action, which stores the inverted
+; image byte in the masked bits of the screen byte (by inverting AL and
+; falling into opPset).
+;
+; Inputs:
+;	AL = image byte
+;	DL = mask
+;	ES:DI -> screen byte
+;
+; Outputs:
+;	The masked bits of the screen byte are replaced by the inverted image
+;	byte
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	PUT_OPS
+;
 DEFPROC	opPreset
 	not	al			; fall into opPset
 ENDPROC	opPreset
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; opPset
+;
+; The PUT_OPS function for PUT's PSET action, which stores the image byte in
+; the masked bits of the screen byte.
+;
+; Inputs:
+;	AL = image byte
+;	DL = mask
+;	ES:DI -> screen byte
+;
+; Outputs:
+;	The masked bits of the screen byte are replaced by the image byte
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	opPreset (falls into it), PUT_OPS
+;
 DEFPROC	opPset
 	mov	ah,es:[di]
 	xor	al,ah
@@ -347,12 +414,54 @@ DEFPROC	opPset
 	ret
 ENDPROC	opPset
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; opOr
+;
+; The PUT_OPS function for PUT's OR action, which ORs the masked bits of the
+; image byte into the screen byte.
+;
+; Inputs:
+;	AL = image byte
+;	DL = mask
+;	ES:DI -> screen byte
+;
+; Outputs:
+;	The masked bits of the screen byte are ORed with the image byte
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	PUT_OPS
+;
 DEFPROC	opOr
 	and	al,dl
 	or	es:[di],al
 	ret
 ENDPROC	opOr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; opAnd
+;
+; The PUT_OPS function for PUT's AND action, which ANDs the image byte into
+; the masked bits of the screen byte.
+;
+; Inputs:
+;	AL = image byte
+;	DL = mask
+;	ES:DI -> screen byte
+;
+; Outputs:
+;	The masked bits of the screen byte are ANDed with the image byte
+;
+; Modifies:
+;	AL, DL
+;
+; Called by:
+;	PUT_OPS
+;
 DEFPROC	opAnd
 	not	dl
 	or	al,dl
@@ -363,6 +472,8 @@ ENDPROC	opAnd
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; getArray
+;
+; Returns the elements of a dimensioned numeric array, for GET and PUT.
 ;
 ; Inputs:
 ;	DS:DI -> array variable
@@ -377,6 +488,9 @@ ENDPROC	opAnd
 ;
 ; Modifies:
 ;	AX, DI, DS
+;
+; Called by:
+;	getImage (also via ga9), gfxPut
 ;
 DEFPROC	getArray
 	mov	ax,[di]._SEG		; AX = array block, if any
@@ -417,6 +531,9 @@ ENDPROC	getArray
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, DS
+;
+; Called by:
+;	gfxGet
 ;
 DEFPROC	getImage
 	push	dx
@@ -460,6 +577,9 @@ ENDPROC	getImage
 ;
 ; getRect
 ;
+; Returns the corners of the rectangle at SS:SI (in order, with the top left
+; first), after checking that the rectangle is on the screen.
+;
 ; Inputs:
 ;	SS:SI -> x1 (an ARGVAR, followed by y1, x2, and y2)
 ;
@@ -470,6 +590,9 @@ ENDPROC	getImage
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	gfxGet
 ;
 DEFPROC	getRect
 	call	gfxInit
@@ -508,6 +631,8 @@ ENDPROC	getRect
 ;
 ; chkPixel
 ;
+; Checks whether a pixel is on the screen (see pixAddr).
+;
 ; Inputs:
 ;	CX = x, DX = y
 ;	BH = mode (see gfxInit)
@@ -517,6 +642,9 @@ ENDPROC	getRect
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	getRect, gfxPut
 ;
 DEFPROC	chkPixel
 	push	ax
@@ -533,6 +661,9 @@ ENDPROC	chkPixel
 ;
 ; bitPos
 ;
+; Returns the position of x's pixel within a row, as a byte offset and a bit
+; offset.
+;
 ; Inputs:
 ;	AX = x
 ;	BH = mode (see gfxInit)
@@ -543,6 +674,9 @@ ENDPROC	chkPixel
 ;
 ; Modifies:
 ;	AX, CL
+;
+; Called by:
+;	gfxGet, gfxPut
 ;
 DEFPROC	bitPos
 	test	bh,bh			; 2 bits per pixel?
@@ -560,6 +694,9 @@ ENDPROC	bitPos
 ;
 ; rowBytes
 ;
+; Returns the number of bytes that a row of bits occupies, and a mask for its
+; last byte.
+;
 ; Inputs:
 ;	AX = # of bits
 ;
@@ -569,6 +706,9 @@ ENDPROC	bitPos
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	gfxGet, gfxPut
 ;
 DEFPROC	rowBytes
 	mov	cl,al

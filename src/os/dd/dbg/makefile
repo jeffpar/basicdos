@@ -5,7 +5,7 @@
 # @copyright (c) 2026 Jeff Parsons
 # @license MIT <https://basicdos.com/LICENSE.txt>
 #
-# This file is part of PCjs, a computer emulation software project at pcjs.org
+# This file is part of BASIC-DOS, a pcjs.org retro-programming project
 #
 # MASM5 is MASM 5.10B; use ASM=MASM on MAKE's command line to assemble with
 # MASM 4.00 instead.

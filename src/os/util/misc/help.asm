@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: HELP [keyword|ALL|BASIC|CORE|FUNC|CMD|EXT]
 ;
@@ -27,19 +27,36 @@ CODE    SEGMENT
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
+;
+; HELP_TEXTLEN is the size of doHelp's text buffer (on the stack).
+;
+HELP_TEXTLEN	equ	256
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; main
 ;
-; If a keyword is specified, display help for that keyword, or if it's a
-; category (ALL, BASIC, FUNC, CMD, or EXT), list the keywords in that category
-; (see findHelp), or for CORE, display help for CORE and then list the keywords
-; that aren't in COMMAND's core; otherwise, display help for HELP, which
-; describes the categories.  Categories are checked first, so a category hides
-; any keyword with the same name.
+; HELP's entry point.  If a keyword is specified, display help for that
+; keyword, or if it's a category (ALL, BASIC, FUNC, CMD, or EXT), list the
+; keywords in that category (see findHelp), or for CORE, display help for CORE
+; and then list the keywords that aren't in COMMAND's core; otherwise, display
+; help for HELP, which describes the categories.  Categories are checked
+; first, so a category hides any keyword with the same name.  The exit code
+; is 1 if there's no help for the keyword (or HELP.TXT can't be read), or
+; ERR_USAGE for a switch or a second argument.
 ;
-HELP_TEXTLEN	equ	256
-
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
 DEFPROC	main
 ;
 ; Get the console width (80 if STDOUT doesn't support GETDIM), and the switch
@@ -151,6 +168,9 @@ ENDPROC	main
 ;
 ; doHelp
 ;
+; Opens HELP.TXT, finds the entry for a name (or lists the entries; see
+; findHelp), and displays it, printing only whole words that fit on each line.
+;
 ; Inputs:
 ;	DS:SI -> name
 ;	CL = length of name (zero to list entries), CH = tag (zero for all)
@@ -160,6 +180,9 @@ ENDPROC	main
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	doHelp
 	mov	dx,offset HELP_PATH
@@ -261,6 +284,9 @@ ENDPROC	doHelp
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	doHelp
+;
 DEFPROC	fillHelp
 	mov	di,sp
 	inc	di
@@ -300,6 +326,11 @@ fl1:	sub	cx,ax			; CX = # bytes left after this read
 fl9:	ret
 ENDPROC	fillHelp
 
+;
+; HELP_BUFLEN is the size of findHelp's input buffer (on the stack).
+;
+HELP_BUFLEN	equ	128
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; findHelp
@@ -331,8 +362,9 @@ ENDPROC	fillHelp
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
-HELP_BUFLEN	equ	128
-
+; Called by:
+;	doHelp
+;
 DEFPROC	findHelp
 	push	bp
 	mov	bp,sp
@@ -529,6 +561,10 @@ ENDPROC	findHelp
 ;
 ; readInput
 ;
+; Reads from the HELP file into a buffer, reporting any error.  Its fileError
+; entry reports the error (AX) of an operation (CX -> verb) on HELP.TXT, and
+; sets carry.
+;
 ; Inputs:
 ;	BX = handle
 ;	CX = # bytes to read
@@ -540,6 +576,9 @@ ENDPROC	findHelp
 ;
 ; Modifies:
 ;	AX, CX (on error), DX
+;
+; Called by:
+;	doHelp (via fileError), fillHelp, findHelp
 ;
 DEFPROC	readInput
 	mov	dx,si
@@ -563,14 +602,20 @@ ENDPROC	readInput
 ;
 ; getWord
 ;
+; Returns the length of the next word in the buffer.
+;
 ; Inputs:
 ;	DS:SI -> characters to print
 ;
 ; Outputs:
 ;	AX = # of characters in next non-whitespace sequence (ie, "word")
+;	DL incremented if the word ends with a line-ending backslash
 ;
 ; Modifies:
-;	AX
+;	AX, DX
+;
+; Called by:
+;	doHelp
 ;
 DEFPROC	getWord
 	push	si
@@ -594,6 +639,8 @@ ENDPROC	getWord
 ;
 ; printChar
 ;
+; Prints a character (with DOS_TTY_WRITE).
+;
 ; Inputs:
 ;	AL = character
 ;
@@ -602,6 +649,9 @@ ENDPROC	getWord
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	findHelp, printChars, printSpace
 ;
 DEFPROC	printChar
 	push	dx
@@ -616,6 +666,10 @@ ENDPROC	printChar
 ;
 ; printChars
 ;
+; Prints the characters of a word, printing each backslash as the path char and
+; each '~' as the switch char, and skipping asterisks around words.  A
+; backslash that ends a line ends the line instead (see skipSpace).
+;
 ; Inputs:
 ;	AL = character count
 ;	DS:SI -> characters to print
@@ -627,6 +681,9 @@ ENDPROC	printChar
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	doHelp
 ;
 DEFPROC	printChars
 	push	ax
@@ -685,6 +742,11 @@ ENDPROC	printChars
 ;
 ; printSpace
 ;
+; Prints the whitespace that follows a word, unless the last word didn't fit or
+; the line is almost full, in which case its skipSpace entry ends the line and
+; skips the whitespace that follows (printing any tabs that indent the next
+; line).  A line break in the text ends the line and adds a blank one.
+;
 ; Inputs:
 ;	DS:SI -> characters to print
 ;	DL = avail characters on line
@@ -695,6 +757,9 @@ ENDPROC	printChars
 ;
 ; Modifies:
 ;	AX, DX, SI
+;
+; Called by:
+;	doHelp, printChars (via skipSpace)
 ;
 DEFPROC	printSpace
 ps1:	cmp	dl,dh			; more than a line can have (ie, the
@@ -732,6 +797,9 @@ ENDPROC	printSpace
 ;
 ; printEOL
 ;
+; Ends the line, and resets the line's available characters.  Its printCRLF
+; entry only ends the line.
+;
 ; Inputs:
 ;	DL = avail characters on line
 ;	DH = maximum characters on line
@@ -741,6 +809,10 @@ ENDPROC	printSpace
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	doHelp (also via printCRLF), findHelp (via printCRLF),
+;	main (via printCRLF), printSpace
 ;
 DEFPROC	printEOL
 	mov	dl,dh			; reset available characters in DL

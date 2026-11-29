@@ -66,17 +66,17 @@ CODE	segment
 ; Exercise the standard DOS FCB functions and verify file data and size.
 ;
 ; Inputs:
-;
 ;	CS = PSP/COM segment
 ;	PSP command tail = S to enable BIOS serial output
 ;
 ; Outputs:
-;
 ;	Prints a pass or failure message, then terminates with INT 20h
 ;
 ; Modifies:
+;	Any
 ;
-;	AX, BX, CX, DX, SI, DI, DS, ES, SP
+; Called by:
+;	BASIC-DOS or PC DOS (runs the program), ownership_tests (via failed)
 ;
 DEFPROC	main
 	cld
@@ -705,6 +705,7 @@ failhex:
 	int	20h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; ownership_tests
 ;
@@ -712,6 +713,19 @@ ENDPROC	main
 ; writes its own file, and exits with file and device FCBs still open.
 ; Repeat to check that references return to their original count and that
 ; child file metadata is committed before the SFBs are released.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;	havecon = non-zero if CON can be opened
+;
+; Outputs:
+;	None (on a failure, it jumps to main's failed label)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	main
 ;
 DEFPROC	ownership_tests
 	mov	si,offset fname
@@ -835,10 +849,23 @@ ot4:	sub	si,size FCBF
 	ret
 ENDPROC	ownership_tests
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; refcount
 ;
 ; Return the sum of open SFB references in AX without changing SI or ES.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = sum of open SFB references (SI_SFBREFS)
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	ownership_tests
 ;
 DEFPROC	refcount
 	push	di
@@ -913,16 +940,16 @@ childend label byte
 ; Convert a hexadecimal digit to its uppercase ASCII character.
 ;
 ; Inputs:
-;
 ;	AL = digit (0-15)
 ;
 ; Outputs:
-;
 ;	AL = ASCII character (0-9 or A-F)
 ;
 ; Modifies:
+;	AL
 ;
-;	AX
+; Called by:
+;	main
 ;
 DEFPROC	hexchr
 	add	al,'0'
@@ -941,17 +968,17 @@ ENDPROC	hexchr
 ; Pass S on PC DOS to enable the mirror; BASIC-DOS owns COM1.
 ;
 ; Inputs:
-;
 ;	DS:DX -> dollar-terminated string
 ;	srlout = non-zero to enable BIOS serial output
 ;
 ; Outputs:
-;
 ;	String written to the console and optional serial port
 ;
 ; Modifies:
-;
 ;	AX, DX, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	print
 	mov	ah,9

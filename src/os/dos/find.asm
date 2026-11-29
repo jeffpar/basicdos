@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFFB equ 1
 	include	macros.inc
@@ -25,6 +25,10 @@ DOS	segment word public 'CODE'
 ;
 ; dsk_ffirst (REG_AH = 4Eh)
 ;
+; Finds the first file that matches the filespec and attributes, and fills in
+; the DTA (an FFB) with it.  Its dsk_ffill entry (used by dsk_fnext) fills in
+; the DTA from the DIRENT at DS:SI.
+;
 ; Inputs:
 ;	REG_CX = attribute bits
 ;	REG_DS:REG_DX -> filespec
@@ -34,7 +38,10 @@ DOS	segment word public 'CODE'
 ;	If not found, carry set, AX = error code
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI, DS
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	dsk_fnext (via dsk_ffill), FUNCTBL
 ;
 DEFPROC	dsk_ffirst,DOS
 	LOCK_SCB
@@ -93,6 +100,9 @@ ENDPROC	dsk_ffirst
 ;
 ; dsk_fnext (REG_AH = 4Fh)
 ;
+; Finds the next file that matches the search in the DTA (from dsk_ffirst), and
+; fills in the DTA with it.
+;
 ; Inputs:
 ;	DTA -> data from previous dsk_ffirst/dsk_fnext
 ;
@@ -101,7 +111,10 @@ ENDPROC	dsk_ffirst
 ;	If not found, carry set, AX = error code
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI, DS
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_fnext,DOS
 	LOCK_SCB

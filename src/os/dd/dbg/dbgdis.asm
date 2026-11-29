@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The 80386 (and 80286 and 8086) and 80387 disassembler for U, BL, and the
 ; instruction at CS:IP (see dis_line), and P's test for instructions to step
@@ -533,6 +533,9 @@ PFX_REP	equ	0FFh
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	cmd_b, cmd_u, show_regs
+;
 DEFPROC	dis_line
 	push	bx
 	push	dx
@@ -598,11 +601,11 @@ ENDPROC	dis_line
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; next_insn, next_skip
+; next_skip
 ;
 ; Find the next instruction, by decoding this one with the output muted (and
-; col unchanged); next_skip also skips any string that follows it (see
-; skip_fmt).
+; col unchanged), and skip any string that follows it (see skip_fmt); it
+; shares next_insn's code.
 ;
 ; Inputs:
 ;	mem_seg:DI -> instruction
@@ -613,11 +616,33 @@ ENDPROC	dis_line
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	chk_over
+;
 DEFPROC	next_skip
 	stc
 	jmp	short ni1
 ENDPROC	next_skip
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; next_insn
+;
+; Find the next instruction, by decoding this one with the output muted (and
+; col unchanged).
+;
+; Inputs:
+;	mem_seg:DI -> instruction
+;
+; Outputs:
+;	DI -> next instruction
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	dis_line, next_skip (jumps to its ni1)
+;
 DEFPROC	next_insn
 	clc
 ni1:	mov	al,[col]
@@ -650,6 +675,9 @@ ENDPROC	next_insn
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmd_p, r3_go
 ;
 DEFPROC	chk_over
 	call	next_skip
@@ -687,6 +715,9 @@ ENDPROC	chk_over
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	dc_fpu (jumps back to its dc8), dis_line, next_insn, probe
 ;
 DEFPROC	decode
 	sub	ax,ax
@@ -925,6 +956,7 @@ dc5k:	add	dl,al
 	jmp	dc6a
 ENDPROC	decode
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_fmt
 ;
@@ -937,8 +969,14 @@ ENDPROC	decode
 ; Inputs:
 ;	mem_seg:DI -> the byte after INT n
 ;
+; Outputs:
+;	fmt_str incremented if a string follows the INT (DI unchanged)
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	decode
 ;
 DEFPROC	chk_fmt
 	dec	di
@@ -966,6 +1004,7 @@ cf8:	inc	di
 cf9:	ret
 ENDPROC	chk_fmt
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; skip_fmt
 ;
@@ -980,7 +1019,10 @@ ENDPROC	chk_fmt
 ;	DI -> the byte after its string, if any
 ;
 ; Modifies:
-;	AX, SI
+;	AX, SI, DI
+;
+; Called by:
+;	dis_line, next_insn
 ;
 DEFPROC	skip_fmt
 	cmp	[fmt_str],0		; a string?
@@ -1019,6 +1061,7 @@ sf8:	mov	al,'"'
 sf9:	ret
 ENDPROC	skip_fmt
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dc_fpu
 ;
@@ -1038,6 +1081,12 @@ ENDPROC	skip_fmt
 ; Outputs:
 ;	DL = mnemonic, DH = operand types; wbit = memory's size (as in BYTE
 ;	PTR through TBYTE PTR, or FFh if none); then it goes to dc8
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	decode (jumps to it)
 ;
 DEFPROC	dc_fpu
 	mov	cl,3
@@ -1180,19 +1229,46 @@ ENDPROC	dc_fpu
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; put_mnem, put_mnemx
+; put_mnem
+;
+; Display a mnemonic (it falls into put_mnemx, skipping none of its
+; characters).
 ;
 ; Inputs:
 ;	AL = mnemonic index
-;	CL = number of its characters to skip (put_mnemx only)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, CL, SI
+;
+; Called by:
+;	decode, put_opnd
 ;
 DEFPROC	put_mnem
 	mov	cl,0
 ENDPROC	put_mnem			; fall into put_mnemx
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_mnemx
+;
+; Display a mnemonic from MNEMS, after skipping some of its characters.
+;
+; Inputs:
+;	AL = mnemonic index
+;	CL = number of its characters to skip
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CL, SI
+;
+; Called by:
+;	decode, put_mnem (falls into it)
+;
 DEFPROC	put_mnemx
 	mov	si,offset MNEMS
 	mov	ah,al
@@ -1219,8 +1295,17 @@ ENDPROC	put_mnemx
 ;
 ; Display the segment override, if any.
 ;
+; Inputs:
+;	seg_ovr = segment override register (as in REGNAMES), or 0 if none
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	decode, put_opnd
 ;
 DEFPROC	put_seg
 	mov	al,[seg_ovr]
@@ -1240,9 +1325,16 @@ ENDPROC	put_seg
 ;
 ; Inputs:
 ;	AL = operand type (1-15; see OPND_TAB)
+;	mem_seg:DI -> next instruction byte
+;
+; Outputs:
+;	DI advanced past any bytes it fetched
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	decode, OPND_TAB (the op_* handlers in it, which put_opnd jumps to)
 ;
 DEFPROC	put_opnd
 	call	fix_type
@@ -1613,6 +1705,9 @@ ENDPROC	put_opnd
 ; Modifies:
 ;	AH
 ;
+; Called by:
+;	put_opnd, te_opnd
+;
 DEFPROC	fix_type
 	cmp	al,0Ch			; one with other meanings?
 	jb	ft9			; no
@@ -1631,11 +1726,19 @@ ENDPROC	fix_type
 ;
 ; chk_dw
 ;
+; Checks whether the operands are dwords.
+;
+; Inputs:
+;	wbit and sz (from decode)
+;
 ; Outputs:
 ;	Carry set if the operands are dwords (words, with a 66h prefix)
 ;
 ; Modifies:
 ;	AH
+;
+; Called by:
+;	decode, put_opnd
 ;
 DEFPROC	chk_dw
 	mov	ah,[wbit]
@@ -1648,13 +1751,21 @@ ENDPROC	chk_dw
 ;
 ; fetch
 ;
-; While A is probing (see probe), the instruction is in our own data.
+; Fetch the next instruction byte.  While A is probing (see probe), the
+; instruction is in our own data.
 ;
 ; Inputs:
 ;	mem_seg:DI -> next instruction byte
 ;
 ; Outputs:
 ;	AL = next instruction byte; DI advanced
+;	Carry set if the address isn't valid
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	chk_fmt, decode, dis_line, put_opnd, skip_fmt
 ;
 DEFPROC	fetch
 	test	[mute],MUTE_PROBE	; probing for A?
@@ -1670,8 +1781,19 @@ ENDPROC	fetch
 ;
 ; put_ah
 ;
+; Display the character in AH.
+;
 ; Inputs:
 ;	AH = character
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	put_opnd
 ;
 DEFPROC	put_ah
 	push	ax
@@ -1685,11 +1807,19 @@ ENDPROC	put_ah
 ;
 ; put_sbyte
 ;
+; Display a signed byte as +XX or -XX.
+;
 ; Inputs:
-;	AL = signed byte (displayed as +XX or -XX)
+;	AL = signed byte
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	put_opnd
 ;
 DEFPROC	put_sbyte
 	mov	ah,'+'
@@ -1795,6 +1925,18 @@ SZ_W16	equ	04h			; a_sz: a 16-bit operand (see al7a)
 ; can't be assembled displays "^ Error" below where it went wrong, and the
 ; same address again.
 ;
+; Inputs:
+;	SI -> command text (after the A)
+;
+; Outputs:
+;	Carry set if the command was invalid
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CMD_TABLE (monitor calls it for A)
+;
 DEFPROC	cmd_a
 	push	ds
 	pop	es
@@ -1859,6 +2001,10 @@ ENDPROC	cmd_a
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	cmd_a, parse_opnd (jumps to its asm_err), set_seg (jumps to its
+;	asm_err)
 ;
 DEFPROC	asm_line
 	mov	[a_sp0],sp
@@ -2146,6 +2292,9 @@ ENDPROC	asm_line
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	asm_line
 ;
 DEFPROC	parse_opnd
 	mov	byte ptr [bx+OP_SIZE],0FFh	; (no size given)
@@ -2452,6 +2601,9 @@ ENDPROC	parse_opnd
 ;
 ; set_seg
 ;
+; Sets the segment override prefix for a segment register followed by a
+; colon (eg, ES:).
+;
 ; Inputs:
 ;	AL = register (as in REGNAMES), which must be a segment register
 ;	SI -> the colon that must follow it
@@ -2461,6 +2613,9 @@ ENDPROC	parse_opnd
 ;
 ; Modifies:
 ;	AX, CL, SI
+;
+; Called by:
+;	asm_line, parse_opnd
 ;
 DEFPROC	set_seg
 	sub	al,16
@@ -2487,6 +2642,9 @@ ENDPROC	set_seg
 ;
 ; get_reg
 ;
+; Parse a register's name: an 8-bit, 16-bit, or segment register's, or
+; EAX through EDI.
+;
 ; Inputs:
 ;	SI -> text
 ;
@@ -2495,7 +2653,10 @@ ENDPROC	set_seg
 ;	and SI advanced
 ;
 ; Modifies:
-;	AX, DI
+;	AX, SI, DI
+;
+; Called by:
+;	asm_line, parse_opnd
 ;
 DEFPROC	get_reg
 	call	gr0			; an 8-bit, 16-bit, or segment reg?
@@ -2553,6 +2714,9 @@ ENDPROC	get_reg
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	asm_line, parse_opnd
+;
 DEFPROC	get_num
 	call	skip_space
 	cmp	byte ptr [si],'-'	; negative?
@@ -2596,14 +2760,23 @@ gn8:	pop	cx
 	ret
 ENDPROC	get_num
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_hw
+;
+; Checks whether a 32-bit value fits in 16 bits (signed or unsigned).
 ;
 ; Inputs:
 ;	DX = high word of a value
 ;
 ; Outputs:
 ;	ZF set if the value fits in 16 bits (DX is 0 or FFFFh)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	asm_line, parse_opnd
 ;
 DEFPROC	chk_hw
 	push	dx
@@ -2628,6 +2801,9 @@ ENDPROC	chk_hw
 ;
 ; Modifies:
 ;	AX, DI, SI
+;
+; Called by:
+;	asm_line
 ;
 DEFPROC	find_op
 	call	find_mnem
@@ -2667,6 +2843,9 @@ ENDPROC	find_op
 ;
 ; Modifies:
 ;	AX, DI, SI (only if found)
+;
+; Called by:
+;	find_op, parse_opnd
 ;
 DEFPROC	find_mnem
 	push	bx
@@ -2721,6 +2900,8 @@ ENDPROC	find_mnem
 ;
 ; cmp_name
 ;
+; Checks whether the text starts with a name.
+;
 ; Inputs:
 ;	BX -> name (bit 7 set in its last character)
 ;	SI -> text
@@ -2731,6 +2912,9 @@ ENDPROC	find_mnem
 ;
 ; Modifies:
 ;	AX, BX, DI
+;
+; Called by:
+;	find_mnem
 ;
 DEFPROC	cmp_name
 	mov	di,si
@@ -2752,6 +2936,8 @@ ENDPROC	cmp_name
 ;
 ; chk_end
 ;
+; Checks whether a character ends a name.
+;
 ; Inputs:
 ;	DI -> character
 ;
@@ -2760,6 +2946,9 @@ ENDPROC	cmp_name
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	find_mnem, get_reg, parse_opnd
 ;
 DEFPROC	chk_end
 	mov	al,[di]
@@ -2789,6 +2978,9 @@ ENDPROC	chk_end
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	asm_line
 ;
 DEFPROC	probe
 	push	dx
@@ -2829,8 +3021,15 @@ ENDPROC	probe
 ; Inputs:
 ;	AL = mnemonic
 ;
+; Outputs:
+;	If it fits, a_mask updated, and if it's the shortest so far, a_best =
+;	the encoding and a_len = its length
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	asm_line, te_opnd (jumps to its ae_fail)
 ;
 DEFPROC	try_enc
 	cmp	al,[a_mnem]		; the mnemonic we want?
@@ -2934,6 +3133,10 @@ ENDPROC	try_enc
 ;
 ; Each ae_* procedure gets AL = number (OP_NUM), CL = kind, CH = size, and
 ; DX = value.
+;
+; Called by:
+;	ASM_TAB (the ae_* handlers in it, which te_opnd jumps to),
+;	try_enc
 ;
 DEFPROC	te_opnd
 	test	al,al			; an operand?
@@ -3220,14 +3423,20 @@ ENDPROC	te_opnd
 ;
 ; emit_pfx
 ;
+; Stores the encoding's prefixes: LOCK or REP, a segment override, and any
+; 66h or 67h size prefixes.
+;
 ; Inputs:
-;	DI -> encoding
+;	ES:DI -> encoding
 ;
 ; Outputs:
 ;	DI advanced past any prefixes
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	asm_line, try_enc
 ;
 DEFPROC	emit_pfx
 	mov	ax,word ptr [a_pfx]	; AL = LOCK or REP, AH = segment
@@ -3278,11 +3487,19 @@ ENDPROC	emit_pfx
 ;
 ; chk_sb
 ;
+; Checks whether a value fits in a signed byte.
+;
 ; Inputs:
 ;	AX = value
 ;
 ; Outputs:
 ;	ZF set if it's a signed byte (-80h to 7Fh)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	parse_opnd, te_opnd
 ;
 DEFPROC	chk_sb
 	push	ax

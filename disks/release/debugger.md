@@ -1,10 +1,11 @@
 ---
 layout: page
 title: BASIC-DOS Release with Debugger
-permalink: /disks/downloads/debugger/
+permalink: /disks/release/debugger/
 redirect_from:
   - /download/debugger/
   - /downloads/debugger/
+  - /disks/downloads/debugger/
 machines:
   - id: ibm5150
     type: pcx86

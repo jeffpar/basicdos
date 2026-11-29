@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DLLTESTS.EXE is an NE program (see DLLTESTS.DEF) that imports DOSCALLS.DLL's
 ; functions by ordinal, so it tests the NE loader's library support (see
@@ -89,6 +89,25 @@ CODE	segment word public 'CODE'
 
 	IFDEF	STUB
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; The stub's entry point: says that the tests were skipped, and exits (exit
+; code 0).
+;
+; Inputs:
+;	CS = CODE
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the stub, in real mode)
+;
 DEFPROC	main
 	push	cs
 	pop	ds
@@ -103,6 +122,26 @@ skipped	db	"DLLTESTS skipped",13,10,'$'
 
 	ELSE
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; DLLTESTS' entry point: calls each DOSCALLS function (see the description at
+; the top of this file), checking each result, and ends with DosExit (exit
+; code 0); a failed check ends the program with exit code 1 (see chk0).
+;
+; Inputs:
+;	SS:SP -> DGROUP's stack
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (loads the NE program)
+;
 DEFPROC	main
 	mov	ax,DGROUP
 	mov	ds,ax
@@ -385,9 +424,26 @@ DEFPROC	main
 	call	chk0
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pushArgs pushes DosRead's and DosWrite's parameters, for CX bytes at DS:SI
-; and handle DX.
+; pushArgs
+;
+; Pushes DosRead's and DosWrite's parameters, for CX bytes at DS:SI and
+; handle DX.
+;
+; Inputs:
+;	DX = file handle
+;	DS:SI -> buffer
+;	CX = # bytes
+;
+; Outputs:
+;	Parameters pushed (under our return address)
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	main
 ;
 DEFPROC	pushArgs
 	pop	bx			; BX = return address
@@ -399,8 +455,24 @@ DEFPROC	pushArgs
 	jmp	bx
 ENDPROC	pushArgs
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; find calls DosFindFirst for our file, with a buffer of AX bytes.
+; find
+;
+; Calls DosFindFirst for our file, with a buffer of AX bytes.
+;
+; Inputs:
+;	AX = size of the buffer
+;	DS = DGROUP
+;
+; Outputs:
+;	AX = DosFindFirst's result
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	find
 	PUSHP	fname
@@ -415,11 +487,24 @@ DEFPROC	find
 	ret
 ENDPROC	find
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; open calls DosOpen for our file, with open flags AX, to read and write;
-; seek calls DosChgFilePtr for it with method AX and no distance, and checks
-; the result; close calls DosClose for it and checks the result; and qmode
-; calls DosQFileMode for it.
+; open
+;
+; Calls DosOpen for our file, with open flags AX, to read and write.
+;
+; Inputs:
+;	AX = open flags
+;	DS = DGROUP
+;
+; Outputs:
+;	AX = DosOpen's result (hf and action set on success)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	open
 	PUSHP	fname
@@ -436,6 +521,26 @@ DEFPROC	open
 	ret
 ENDPROC	open
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; seek
+;
+; Calls DosChgFilePtr for our file with method AX and no distance, and checks
+; the result (see chk0).
+;
+; Inputs:
+;	AX = method
+;	DS = DGROUP
+;
+; Outputs:
+;	pos = new position
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	seek
 	push	[hf]
 	push	0
@@ -446,12 +551,48 @@ DEFPROC	seek
 	jmp	short chk0
 ENDPROC	seek
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; close
+;
+; Calls DosClose for our file and checks the result (see chk0).
+;
+; Inputs:
+;	DS = DGROUP
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	close
 	push	[hf]
 	call	DOSCLOSE
 	jmp	short chk0
 ENDPROC	close
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; qmode
+;
+; Calls DosQFileMode for our file.
+;
+; Inputs:
+;	DS = DGROUP
+;
+; Outputs:
+;	AX = DosQFileMode's result (value = attributes on success)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	qmode
 	PUSHP	fname
 	PUSHP	value
@@ -461,11 +602,26 @@ DEFPROC	qmode
 	ret
 ENDPROC	qmode
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Each check counts itself and ends the program if it fails: chk0 requires AX
-; to be zero (a function's success), chkw requires that and CX bytes written,
-; chkerr requires AX not to be zero, and chkz and chknz require the zero flag
-; to be set and clear.
+; chkw
+;
+; Each check counts itself and ends the program if it fails (see chk0):
+; chkw requires AX to be zero (a function's success) and CX bytes written.
+;
+; Inputs:
+;	AX = function result
+;	CX = # bytes that should have been written
+;	DS = DGROUP
+;
+; Outputs:
+;	step incremented
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	chkw
 	test	ax,ax
@@ -474,11 +630,52 @@ DEFPROC	chkw
 	jmp	short chkz
 ENDPROC	chkw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkerr
+;
+; Counts the check, and ends the program unless AX isn't zero (a function's
+; failure).
+;
+; Inputs:
+;	AX = function result
+;	DS = DGROUP
+;
+; Outputs:
+;	step incremented
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	chkerr
 	test	ax,ax
 	jmp	short chknz
 ENDPROC	chkerr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk0
+;
+; Counts the check, and ends the program unless AX is zero (a function's
+; success).  Its chkz and chknz entries require the zero flag to be set and
+; clear.  A failed check prints its number (step) and exits with code 1.
+;
+; Inputs:
+;	AX = function result (chk0 only)
+;	DS = DGROUP
+;
+; Outputs:
+;	step incremented
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	chkerr, chkw, close, main, seek
+;
 DEFPROC	chk0
 	test	ax,ax
 chkz	label	near
@@ -503,9 +700,23 @@ fail:	mov	ax,[step]
 	int	21h
 ENDPROC	chk0
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sighand is the signal handler that we give DosSetSigHandler; nothing
-; signals it.
+; sighand
+;
+; The signal handler that we give DosSetSigHandler; nothing signals it.
+;
+; Inputs:
+;	Signal parameters (2 words) above the far return address
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	main (passes it to DosSetSigHandler)
 ;
 DEFPROC	sighand,FAR
 	ret	4

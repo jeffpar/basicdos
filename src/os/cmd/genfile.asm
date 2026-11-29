@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these file I/O statements:
 ;
@@ -72,6 +72,9 @@ FIELD_MAX	equ	16		; max fields per FIELD statement
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (OPEN)
 ;
 DEFPROC	genOpen
 	jmp	short go0
@@ -156,6 +159,9 @@ ENDPROC	genOpen
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (CLOSE)
+;
 DEFPROC	genClose
 	mov	al,CLS_ANY
 	call	peekNextToken		; any file numbers?
@@ -192,6 +198,9 @@ ENDPROC	genClose
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genPrint
+;
 DEFPROC	genPrintFile
 	call	genFileOut		; DX:CX -> redirection word
 	jc	gpf9
@@ -219,6 +228,9 @@ ENDPROC	genPrintFile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (LPRINT)
 ;
 DEFPROC	genLprint
 	mov	ax,(2 SHL 8) OR OP_JMPS	; JMP over the redirection word
@@ -254,6 +266,9 @@ ENDPROC	genLprint
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genPrintf
+;
 DEFPROC	genPrintfFile
 	call	genFileOut		; DX:CX -> redirection word
 	jc	gpff9
@@ -282,6 +297,9 @@ ENDPROC	genPrintfFile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genInput
 ;
 DEFPROC	genInputFile
 	push	cx
@@ -316,6 +334,9 @@ ENDPROC	genInputFile
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genWrite
+;
 DEFPROC	genWriteFile
 	call	genFileOut		; DX:CX -> redirection word
 	jc	gwf9
@@ -342,6 +363,9 @@ ENDPROC	genWriteFile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (FIELD)
 ;
 DEFPROC	genField
 	push	bx
@@ -442,6 +466,9 @@ ENDPROC	genField
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (LSET, and RSET via genRset)
+;
 DEFPROC	genLset
 	mov	dx,0			; DX = 0 for LSET
 	jmp	short gls1
@@ -486,6 +513,9 @@ ENDPROC	genLset
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLet
 ;
 DEFPROC	genMidSet
 	mov	al,CLS_SYM
@@ -545,6 +575,9 @@ ENDPROC	genMidSet
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genKey (through genUpper), genWidthDev (via gkd8, via gkd9)
+;
 DEFPROC	genKeyDef
 	call	genLong			; the key number
 	jc	gkd9
@@ -575,6 +608,9 @@ ENDPROC	genKeyDef
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genWidth
+;
 DEFPROC	genWidthDev
 	call	genStr			; the device name
 	jc	gkd9
@@ -602,6 +638,9 @@ ENDPROC	genWidthDev
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genGet, genPut (via genPutFile)
 ;
 DEFPROC	genGetFile
 	mov	dx,0			; DX = 0 for GET
@@ -648,6 +687,9 @@ ENDPROC	genGetFile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (IOCTL)
 ;
 DEFPROC	genIoctl
 	call	genFileNum		; push the file number
@@ -721,6 +763,9 @@ ENDPROC	genIoctl
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DOS)
+;
 DEFPROC	genDosCall
 	mov	cx,4			; CX = # of values left
 gds1:	push	cx
@@ -779,6 +824,9 @@ ENDPROC	genDosCall
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genField, genLset, genMidSet
+;
 DEFPROC	genStrVar
 	call	genVarRef		; AH = variable type
 	jc	gsv9
@@ -807,6 +855,9 @@ ENDPROC	genStrVar
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPrintfFile, genPrintFile, genWriteFile
 ;
 DEFPROC	genFileOut
 	mov	ax,(2 SHL 8) OR OP_JMPS	; JMP over the redirection word
@@ -851,6 +902,10 @@ ENDPROC	genFileOut
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genClose, genField, genFileOut, genGetFile, genInputFile, genIoctl,
+;	genOpen
+;
 DEFPROC	genFileNum
 	call	peekNextSymbol
 	jbe	gfn1
@@ -872,6 +927,8 @@ ENDPROC	genFileNum
 ;
 ; getKeyword
 ;
+; Gets the next token if it's a keyword.
+;
 ; Inputs:
 ;	DS:BX -> TOKLETs
 ;
@@ -880,6 +937,9 @@ ENDPROC	genFileNum
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	genField, genOpen
 ;
 DEFPROC	getKeyword
 	mov	al,CLS_KEYWORD
@@ -892,11 +952,12 @@ ENDPROC	getKeyword
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genGet, genPut
+; genGet
 ;
-; GET and PUT are both file statements (GET # and PUT #) and graphics
-; statements (see gengfx.asm), so these keywords come here, where we decide
-; which kind of statement it is and then jump to its generator.
+; Process "GET".  GET and PUT are both file statements (GET # and PUT #) and
+; graphics statements (see gengfx.asm), so these keywords come here, where we
+; decide which kind of statement it is and then jump to its generator
+; (genGetGfx or genGetFile).
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -908,6 +969,9 @@ ENDPROC	getKeyword
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (GET)
+;
 DEFPROC	genGet
 	call	peekNextSymbol
 	jbe	gge0			; not a symbol, so GET #
@@ -917,6 +981,26 @@ DEFPROC	genGet
 gge0:	jmp	genGetFile
 ENDPROC	genGet
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genPut
+;
+; Process "PUT", which is either a file statement (PUT #) or a graphics
+; statement (see genGet), by jumping to genPutGfx or genPutFile.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (PUT)
+;
 DEFPROC	genPut
 	call	peekNextSymbol
 	jbe	gpe0			; not a symbol, so PUT #

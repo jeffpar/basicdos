@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the last module of COMMAND's core (see CMD.LRF), and it's the
 ; core's startup portion (from CORE_INIT to CORE_END): code that runs only
@@ -40,6 +40,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	cmdInit
 ;
@@ -265,6 +268,9 @@ ENDPROC	cmdInit
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdInit
 ;
 DEFPROC	initEnv
 	mov	[bx].EXECDATA.EPB_ENVSEG,0; no environment yet (see buildEnv)

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's video code (scrolling, pages, focus, modes, and writing), which
 ; is linked after condev.asm, and ends with the driver's initialization code
@@ -52,8 +52,15 @@ CODE	segment byte public 'CODE'
 ;	CL = # lines
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_close, ddcon_open, ddcon_scroll, ddcon_setmode, draw_char,
+;	save_screen, set_pmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	scroll
@@ -143,6 +150,13 @@ ENDPROC	scroll
 ; Outputs:
 ;	Those of the INT 10h function
 ;
+; Modifies:
+;	Whatever the INT 10h function modifies
+;
+; Called by:
+;	ddcon_close, ddcon_getchar, ddcon_setclr, ddcon_setmode, draw_cursor,
+;	scroll, set_bios, set_font, write_context, write_curpos
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	video_ctx
 	cli
@@ -179,6 +193,9 @@ ENDPROC	video_ctx
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	ddcon_int10, ddcon_ioctl
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_focus
 	cmp	ax,[ct_focus]		; does the context have focus?
@@ -203,6 +220,9 @@ ENDPROC	wait_focus
 ;
 ; chk_snow
 ;
+; Checks whether the context's page is in a CGA's video memory, where writes
+; outside of retrace cause "snow" (see write_curpos and scroll_buf).
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -212,6 +232,9 @@ ENDPROC	wait_focus
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	scroll_buf, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_snow
@@ -235,8 +258,14 @@ ENDPROC	chk_snow
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	ddcon_setins, show_cursor
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_curtype
@@ -286,6 +315,9 @@ ENDPROC	set_curtype
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	release_mode, release_now, set_pmode, switch_focus
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_cursor
 	call	draw_cursor
@@ -308,6 +340,9 @@ ENDPROC	show_cursor
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, ddcon_setins, scroll_buf, switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	unlock_bios
@@ -337,6 +372,8 @@ ENDPROC	unlock_bios
 ;
 ; chk_graphics
 ;
+; Checks whether the context is in one of a CGA's graphics modes.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -346,6 +383,9 @@ ENDPROC	unlock_bios
 ; Modifies:
 ;	AH
 ;
+; Called by:
+;	ddcon_getclr, ddcon_setclr, scroll, update_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_graphics
 	mov	ah,ds:[CT_MODE]
@@ -353,6 +393,32 @@ DEFPROC	chk_graphics
 	cmp	ah,3
 	ret
 ENDPROC	chk_graphics
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_mode
+;
+; Like chk_blocked (see below), except that while the context that has the
+; screen (mode_ctx) is hidden, the others are still blocked, and it isn't.
+;
+; Inputs:
+;	AX = CONSOLE context
+;
+; Outputs:
+;	Carry set if another context on its adapter has the screen
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcon_ioctl
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_mode
+	push	cx
+	mov	cl,0			; (as if mode_ctx isn't hidden)
+	jmp	short cb0
+ENDPROC	chk_mode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -377,13 +443,11 @@ ENDPROC	chk_graphics
 ; Modifies:
 ;	None
 ;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	chk_mode
-	push	cx
-	mov	cl,0			; (as if mode_ctx isn't hidden)
-	jmp	short cb0
-ENDPROC	chk_mode
-
+; Called by:
+;	chk_mode (via cb0), chk_output, ddcon_open, draw_cursor, hide_cursor,
+;	mode_switch, save_screen, scroll, set_curtype, set_slot, show_now,
+;	swap_now, wait_focus
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_blocked
 	push	cx
@@ -430,6 +494,9 @@ ENDPROC	chk_blocked
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	update_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	release_mode
 	mov	es,cs:[0].DDH_DATA
@@ -459,6 +526,9 @@ ENDPROC	release_mode
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	ddcon_ioctl, ddcon_write, draw_border
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_output
 	call	chk_blocked		; is another context blocking it?
@@ -471,6 +541,9 @@ ENDPROC	chk_output
 ;
 ; slot_addr
 ;
+; Returns the address and length of the video memory of the context's adapter
+; (see set_slot).
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -479,6 +552,10 @@ ENDPROC	chk_output
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	copy_alloc, ddcon_getmode, hide_vga, keep_others, restore_screen,
+;	set_slot, xchg_copy
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	slot_addr
@@ -498,12 +575,20 @@ ENDPROC	slot_addr
 ;
 ; get_sesctx
 ;
+; Returns the context of the current session's console, if it's one of ours.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	AX = the current session's context and ZF clear if it's one of ours;
 ;	otherwise, AX is zero and ZF is set (see chk_context)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, ddcon_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_sesctx
@@ -532,6 +617,9 @@ ENDPROC	get_sesctx			; fall into chk_context
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, ddcon_open, get_sesctx (falls into it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_context
@@ -568,6 +656,9 @@ ENDPROC	chk_context
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, open_nofocus, set_curtype, set_hwmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_biosdata
@@ -640,6 +731,9 @@ ENDPROC	update_biosdata
 ; Modifies:
 ;	CH, ES
 ;
+; Called by:
+;	set_hwmode, update_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_rows
 	mov	ch,25
@@ -704,6 +798,9 @@ ENDPROC	set_rows
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, set_pmode (via um0c)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_mode
@@ -829,6 +926,9 @@ ENDPROC	update_mode
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	ddcon_open, ddcon_setmode, update_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_geometry
 	mov	ax,0101h
@@ -865,6 +965,9 @@ ENDPROC	set_geometry
 ;
 ; get_start
 ;
+; Returns the offset of the context's page in its adapter's video memory (or
+; 0 for a virtual page, whose buffer holds only that page).
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -873,6 +976,9 @@ ENDPROC	set_geometry
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	scroll_buf, set_geometry, set_slot, show_now, update_biosdata
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_start
@@ -889,11 +995,19 @@ ENDPROC	get_start
 ;
 ; get_place
 ;
+; Returns the con_place (and shown_page) index of the context's adapter.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
 ; Outputs:
 ;	BX = con_place index of the context's adapter (0 or 4)
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	chk_vpage, hide_mode, scroll, show_now, swap_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_place
@@ -907,6 +1021,9 @@ ENDPROC	get_place
 ;
 ; chk_vpage
 ;
+; Checks whether the context is on a virtual page (beyond its adapter's
+; pages).
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -915,6 +1032,9 @@ ENDPROC	get_place
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	chk_snow, ddcon_open, free_vbuf, get_start, show_now, swap_page
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_vpage
@@ -931,11 +1051,21 @@ ENDPROC	chk_vpage
 ;
 ; get_frame
 ;
+; Returns the segment of the video memory of the context's adapter (B000h for
+; an MDA, B800h otherwise).
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
 ; Outputs:
 ;	AX = segment of the context's adapter's video memory
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	chk_mem, ddcon_open, hide_vga, keep_others, restore_screen,
+;	save_screen, slot_addr, swap_now, xchg_copy
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_frame
@@ -961,6 +1091,9 @@ ENDPROC	get_frame
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_context
@@ -1034,6 +1167,9 @@ ENDPROC	update_context
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	ddcon_open
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:BIOS, SS:NOTHING
 DEFPROC	update_curtype
 	mov	ax,[CURSOR_MODE]
@@ -1055,6 +1191,8 @@ ENDPROC	update_curtype
 ;
 ; write_char
 ;
+; Writes a character with INT 10h (VIDEO_TTYOUT, on page 0).
+;
 ; Inputs:
 ;	AL = character to display
 ;
@@ -1063,6 +1201,9 @@ ENDPROC	update_curtype
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_int29, ddcon_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_char
@@ -1080,6 +1221,9 @@ ENDPROC	write_char
 ;
 ; write_context
 ;
+; Writes a character to a context, at its cursor position (which it then
+; advances), with RETURN, LINEFEED, TAB, and BELL done as the BIOS does them.
+;
 ; Inputs:
 ;	AL = character
 ;	ES = CONSOLE context
@@ -1089,6 +1233,9 @@ ENDPROC	write_char
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_int29, ddcon_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_context
@@ -1163,6 +1310,10 @@ ENDPROC	write_context
 ;
 ; write_curpos
 ;
+; Writes a character and its attributes at a cursor position, in the
+; context's video memory (between a CGA's horizontal retraces), or with INT
+; 10h if the context uses passthrough (CTSTAT_INT10).
+;
 ; Inputs:
 ;	AH = attributes
 ;	CL = character
@@ -1174,6 +1325,9 @@ ENDPROC	write_context
 ;
 ; Modifies:
 ;	AL, DI
+;
+; Called by:
+;	ddcon_setpos, draw_char, draw_horzpair, draw_vertpair
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_curpos
@@ -1240,6 +1394,9 @@ ENDPROC	write_curpos
 ;
 ; write_crtc16
 ;
+; Writes a 16-bit value to a pair of 6845 registers (the high byte to the
+; first), with interrupts off.
+;
 ; Inputs:
 ;	AH = 6845 register #
 ;	BX = 16-bit value to write
@@ -1250,6 +1407,9 @@ ENDPROC	write_curpos
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	draw_cursor, show_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_crtc16
@@ -1267,6 +1427,8 @@ ENDPROC	write_crtc16
 ;
 ; write_crtc8
 ;
+; Writes an 8-bit value to a 6845 register.
+;
 ; Inputs:
 ;	AH = 6845 register #
 ;	AL = 8-bit value to write
@@ -1277,6 +1439,9 @@ ENDPROC	write_crtc16
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	set_hwmode, write_crtc16
 ;
 DEFPROC	write_crtc8
 	mov	dx,ds:[CT_PORT]
@@ -1319,6 +1484,9 @@ ENDPROC	write_crtc8
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	IOCTBL
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setkeys
 	mov	ds:[CT_SCAN],0
@@ -1353,8 +1521,14 @@ ENDPROC	ddcon_setkeys
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None (the flags are preserved, too)
+;
+; Called by:
+;	ddcon_inflush, ddcon_int09, ddcon_read, set_bios, switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	kbd_update
@@ -1370,12 +1544,21 @@ ENDPROC	kbd_update
 ;
 ; chk_opt
 ;
+; Checks whether there's only one console (see con_opt).
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry set if there's only one console, which means that nothing after
 ;	con_opt can be called
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_close, ddcon_int09, ddcon_int10, ddcon_open, ddcon_setkeys,
+;	release_mode, show_page (also via co9), update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_opt
@@ -1403,7 +1586,10 @@ ENDPROC	chk_opt
 ;	None
 ;
 ; Modifies:
-;	AX, BX, DX
+;	AX, BX, CH, DX
+;
+; Called by:
+;	release_now, switch_focus, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_page
@@ -1426,6 +1612,24 @@ ENDPROC	show_page			; fall into show_now (after con_opt)
 ;
 	DEFLBL	con_opt,near
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; show_now
+;
+; The rest of show_page, for more than one console.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CH, DX
+;
+; Called by:
+;	show_page (falls into it)
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_now
 	mov	ax,ds
@@ -1475,6 +1679,19 @@ sp2:	pop	es
 sp9:	ret
 ENDPROC	show_now
 
+;
+; CGA_MODES has the CGA register values that set_hwmode programs.
+;
+	DEFLBL	CGA_MODES,byte
+	db	2Ch,28h,2Dh,29h		; mode register values for modes 0-3
+	db	2Ah,2Eh,1Eh		; and for modes 4-6
+	db	38h,28h,2Dh,0Ah		; 6845 registers 0-3 for 40 columns
+	db	71h,50h,5Ah,0Ah		; and for 80 columns
+	db	1Fh,7Fh,4		; register 4 for text and for graphics
+	db	19h,64h,6		; and registers 6, 7, and 9
+	db	1Ch,70h,7
+	db	07h,01h,9
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; set_hwmode
@@ -1492,19 +1709,15 @@ ENDPROC	show_now
 ;	AL = mode (0-6)
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CH, DX, ES
 ;
-	DEFLBL	CGA_MODES,byte
-	db	2Ch,28h,2Dh,29h		; mode register values for modes 0-3
-	db	2Ah,2Eh,1Eh		; and for modes 4-6
-	db	38h,28h,2Dh,0Ah		; 6845 registers 0-3 for 40 columns
-	db	71h,50h,5Ah,0Ah		; and for 80 columns
-	db	1Fh,7Fh,4		; register 4 for text and for graphics
-	db	19h,64h,6		; and registers 6, 7, and 9
-	db	1Ch,70h,7
-	db	07h,01h,9
-
+; Called by:
+;	set_mode, show_now
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_hwmode
 	test	[adapters],ADAPTER_EGA
@@ -1604,6 +1817,9 @@ ENDPROC	set_hwmode
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	ddcon_int10
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_pmode
 	mov	al,[bp+4]		; AL = mode requested
@@ -1686,8 +1902,14 @@ ENDPROC	set_pmode
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	save_screen, show_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	swap_page
@@ -1715,6 +1937,7 @@ DEFPROC	swap_page
 	pop	ax
 swp10:	ret
 ENDPROC	swap_page
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; save_screen
@@ -1739,8 +1962,14 @@ ENDPROC	swap_page
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_int10
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	save_screen
@@ -1812,6 +2041,10 @@ ENDPROC	save_screen
 ; Modifies:
 ;	BX, ES
 ;
+; Called by:
+;	hide_mode, hide_vga, keep_others, restore_screen, save_screen,
+;	show_mode
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	move_ctxs
 	push	cx
@@ -1861,6 +2094,9 @@ ENDPROC	move_ctxs
 ; Modifies:
 ;	AX, SI, DI
 ;
+; Called by:
+;	save_ctx, save_screen
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	copy_alloc
 	push	bx
@@ -1909,8 +2145,15 @@ ENDPROC	copy_alloc
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	Carry clear if successful (the context's CT_SCREEN._SEG is the copy);
+;	carry set if there's no memory for a new one
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddcon_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	save_ctx
@@ -1958,6 +2201,9 @@ ENDPROC	save_ctx
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	mode_switch
@@ -2034,8 +2280,15 @@ ENDPROC	mode_switch
 ;	DS = CONSOLE context (mode_ctx)
 ;	CX = context to display
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hide_vga (via shown_mode), mode_switch, show_mode (via shown_mode),
+;	show_vga (via shown_mode)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	hide_mode
@@ -2073,8 +2326,14 @@ ENDPROC	hide_mode
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	mode_switch
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_mode
@@ -2092,11 +2351,11 @@ shw2:	mov	al,0			; AL = new mode_hid
 	jmp	shown_mode
 ENDPROC	show_mode
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hide_vga and show_vga
+; hide_vga
 ;
-; hide_vga hides the context that has the screen (mode_ctx) in one of a
+; Hides the context that has the screen (mode_ctx) in one of a
 ; VGA's graphics modes (0Dh-13h), whose programs set the adapter's registers
 ; themselves, so its programs must stop, and the adapter's state must be
 ; saved: the BIOS saves its registers, DAC, and BIOS data (VIDEO_STATE), and
@@ -2107,20 +2366,18 @@ ENDPROC	show_mode
 ; present (see set_slot), so its programs wait when they touch it, and a V86
 ; machine that had the adapter's ports doesn't run at all (see CPU_V86).
 ;
-; show_vga does the reverse: the other contexts go back to their copy, the
-; planes and then the rest of the adapter's state are restored (see
-; vga_restore), and the context's selector is present again, so its programs
-; continue.
-;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
-;	CX = context to display (hide_vga)
+;	CX = context to display
 ;
 ; Outputs:
-;	Carry set if it can't be hidden (hide_vga)
+;	Carry set if it can't be hidden
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	mode_switch
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	hide_vga
@@ -2163,6 +2420,28 @@ hg8:	pop	cx
 	ret
 ENDPROC	hide_vga
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; show_vga
+;
+; Does the reverse of hide_vga: the other contexts go back to their copy, the
+; planes and then the rest of the adapter's state are restored (see
+; vga_restore), and the context's selector is present again, so its programs
+; continue.
+;
+; Inputs:
+;	DS = CONSOLE context (mode_ctx)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	mode_switch
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_vga
 	call	keep_others		; the others use their copy again
 	push	ds
@@ -2195,11 +2474,17 @@ VGA_NIDX	equ	$ - VGA_IDX
 ; be read), and only in protected mode, where the block can be anywhere (in
 ; real mode, a program would also write the adapter's memory itself).
 ;
+; Inputs:
+;	DS = CODE
+;
 ; Outputs:
 ;	Carry clear if successful (vga_addr and vga_state set)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hide_vga
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	vga_alloc
@@ -2239,21 +2524,29 @@ ENDPROC	vga_alloc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_save and vga_restore
+; vga_save
 ;
-; vga_save has the BIOS save the adapter's state (see VIDEO_STATE), and then
-; sets the registers that let us read each plane in turn (see vga_raw) and
-; copies them; vga_restore copies the planes back, and then has the BIOS
-; restore the state, which includes the registers that vga_raw changed.  The
-; index registers (and the DAC's state and address) are copied, too, before
-; the BIOS saves the state and after it restores it (since its own register
-; accesses change them), so that a program interrupted between an index and
-; its data continues as before (see VGA_IDX); a DAC color that's only partly
-; written or read can't be, nor can the latches, exactly (which the BIOS
-; saves through the last byte of each plane).
+; Has the BIOS save the adapter's state (see VIDEO_STATE), and then sets the
+; registers that let us read each plane in turn (see vga_raw) and copies
+; them to the block (see vga_alloc).  The index registers (and the DAC's
+; state and address) are copied, too, before the BIOS saves the state (since
+; its own register accesses change them), so that a program interrupted
+; between an index and its data continues as before (see VGA_IDX); a DAC
+; color that's only partly written or read can't be.  The BIOS saves the
+; latches through the last byte of each plane, which it overwrites (see
+; vga_latch).
+;
+; Inputs:
+;	DS = CODE
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hide_vga
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	vga_save
@@ -2284,6 +2577,32 @@ vgs1:	mov	dx,3CEh
 	ret
 ENDPROC	vga_save
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; vga_restore
+;
+; Copies the planes back from the block (see vga_save), and then has the
+; BIOS restore the state, which includes the registers that vga_raw changed,
+; and reloads the latches, which the BIOS restores wrongly (see vga_latch),
+; and the index registers, which it changes.
+;
+; Its vga_bios entry has the BIOS save the state (AL = 1, for vga_save) or
+; restore it (AL = 2), copying the index registers before a save or after a
+; restore.
+;
+; Inputs:
+;	DS = CODE
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	show_vga, vga_save (via vga_bios)
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	vga_restore
 	call	vga_raw
 	sub	bx,bx			; BX = plane
@@ -2361,8 +2680,13 @@ vgr2:	push	cx
 	pop	di
 	pop	si
 	pop	cx
-	mov	dh,3
 	jcxz	vgr9			; (it was a save)
+	push	cx
+	push	si
+	call	vga_latch
+	pop	si
+	pop	cx
+	mov	dh,3
 	dec	cx
 	dec	cx			; (all but the DAC's)
 vgr3:	lods	byte ptr cs:[si]
@@ -2397,8 +2721,24 @@ vgr4:	mov	al,ah
 vgr9:
 ENDPROC	vga_restore			; fall into vga_unmap
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_unmap frees the selector in ES (from vga_map).
+; vga_unmap
+;
+; Frees the selector in ES (from vga_map).
+;
+; Inputs:
+;	ES = selector
+;	DS = CODE
+;
+; Outputs:
+;	ES = DS
+;
+; Modifies:
+;	AX, BX, CX, ES
+;
+; Called by:
+;	vga_restore (also falls into it), vga_save
 ;
 DEFPROC	vga_unmap
 	mov	bx,es
@@ -2410,11 +2750,27 @@ DEFPROC	vga_unmap
 	ret
 ENDPROC	vga_unmap
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_map returns a selector (AX) for plane BX's copy (0-3), or the state's
-; (4), in the block (see vga_alloc).  The state's selector covers 64K, too,
-; since the BIOS's restore reads past it (eg, its port address at 463h,
-; while DS is the state's), which real mode allows.
+; vga_map
+;
+; Returns a selector for plane BX's copy (0-3), or the state's (4), in the
+; block (see vga_alloc).  The state's selector covers 64K, too, since the
+; BIOS's restore reads past it (eg, its port address at 463h, while DS is
+; the state's), which real mode allows.
+;
+; Inputs:
+;	BX = plane (0-3), or 4 for the state
+;	DS = CODE
+;
+; Outputs:
+;	AX = selector
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	vga_restore, vga_save
 ;
 DEFPROC	vga_map
 	mov	cx,vga_addr[0]
@@ -2427,12 +2783,27 @@ DEFPROC	vga_map
 	ret
 ENDPROC	vga_map
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_raw sets the registers that make each plane a 64K array at A0000h: no
-; chain-4 or odd/even addressing, read mode 0 and write mode 0 (with no
-; set/reset, rotation, or function, and every bit written), with the screen
-; off, since it would show the planes that way while they're copied (the
-; mode that's set afterward, or the state that's restored, turns it on).
+; vga_raw
+;
+; Sets the registers that make each plane a 64K array at A0000h: no chain-4
+; or odd/even addressing, read mode 0 and write mode 0 (with no set/reset,
+; rotation, or function, and every bit written), with the screen off, since
+; it would show the planes that way while they're copied (the mode that's
+; set afterward, or the state that's restored, turns it on).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	vga_latch, vga_restore, vga_save
 ;
 DEFPROC	vga_raw
 	call	vga_off
@@ -2453,12 +2824,80 @@ DEFPROC	vga_raw
 	ret
 ENDPROC	vga_raw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_off turns the screen off, and vga_on turns it on again, with the
+; vga_latch
+;
+; Loads the latches again after the BIOS restores the state, since the IBM
+; VGA BIOS loads them from the wrong planes (its map masks are 0, 1, 2, and
+; 4, rather than 1, 2, 4, and 8): each byte that it saved is written to the
+; last byte of its plane, which is then read, and the registers that changes
+; are set again from the state.
+;
+; Inputs:
+;	ES = the state's selector
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	vga_restore
+;
+DEFPROC	vga_latch
+	push	ds
+	mov	bx,es:[0]		; ES:BX -> the hardware state
+	call	vga_raw
+	mov	ax,0A000h
+	mov	ds,ax
+	mov	dx,3C4h
+	mov	ax,0102h		; AH = plane 0's map mask
+	lea	si,[bx+42h]		; (the latches)
+vgl1:	out	dx,ax
+	mov	cl,es:[si]
+	mov	ds:[0FFFFh],cl
+	inc	si
+	shl	ah,1
+	cmp	ah,10h
+	jb	vgl1
+	mov	cl,ds:[0FFFFh]		; (which loads them)
+	pop	ds
+	mov	al,1			; (DX = 3C4h)
+	lea	si,[bx+5]		; sequencer registers 1-4
+	mov	cx,4
+	call	vgl2
+	mov	dl,0CEh
+	mov	al,0
+	lea	si,[bx+37h]		; graphics registers 0-8
+	mov	cl,9
+vgl2:	mov	ah,es:[si]
+	out	dx,ax
+	inc	ax			; (the next register)
+	inc	si
+	loop	vgl2
+	ret
+ENDPROC	vga_latch
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; vga_off
+;
+; Turns the screen off, and its vga_on entry turns it on again, with the
 ; screen off bit of the sequencer's clocking mode register.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	hide_vga (also via vga_on), vga_raw
 ;
 DEFPROC	vga_off
 	push	ax
@@ -2481,11 +2920,26 @@ vgb1:	push	dx
 	ret
 ENDPROC	vga_off
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chk_owner returns carry set if the registers of DS's adapter are a
-; program's: the context that has the screen (mode_ctx) is on it, shown, and
-; in one of an EGA or VGA's graphics modes (0Dh-13h), whose programs set
-; them themselves (see hide_vga), so a focus switch leaves its cursor alone.
+; chk_owner
+;
+; The registers of a context's adapter are a program's if the context that
+; has the screen (mode_ctx) is on it, shown, and in one of an EGA or VGA's
+; graphics modes (0Dh-13h), whose programs set them themselves (see
+; hide_vga), so a focus switch leaves its cursor alone.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry set if the registers of its adapter are a program's
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_owner
@@ -2509,8 +2963,23 @@ cw9:	pop	es
 	ret
 ENDPROC	chk_owner
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_free frees the block (see vga_alloc), if any.
+; vga_free
+;
+; Frees the block (see vga_alloc), if any.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	save_screen, show_vga
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	vga_free
@@ -2542,8 +3011,14 @@ ENDPROC	vga_free
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	BX, CX, ES
+;
+; Called by:
+;	hide_mode, hide_vga, show_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_mode
@@ -2598,6 +3073,9 @@ ENDPROC	set_mode
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_font
@@ -2707,8 +3185,14 @@ ENDPROC	set_font
 ;	DS = CONSOLE context (whose mode the BIOS just set)
 ;	ES = BIOS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, ES
+;
+; Called by:
+;	set_rows
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:BIOS, SS:NOTHING
 DEFPROC	load_font
@@ -2726,8 +3210,24 @@ DEFPROC	load_font
 lf9:	ret
 ENDPROC	load_font
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; font_regs sets the inputs of VIDEO_FONT for our font.
+; font_regs
+;
+; Sets the inputs of VIDEO_FONT for our font (see set_font).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = VIDEO_FONT, BH = lines per character, BL = 0 (font block 0)
+;	CX = 256 characters, DX = 0 (the first), ES:BP -> our font
+;
+; Modifies:
+;	AX, BX, CX, DX, BP, ES
+;
+; Called by:
+;	load_font, set_font
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	font_regs
@@ -2755,6 +3255,9 @@ ENDPROC	font_regs
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hide_mode, show_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	xchg_copy
@@ -2788,8 +3291,14 @@ ENDPROC	xchg_copy
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	save_screen, show_vga
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	keep_others
@@ -2827,6 +3336,9 @@ ENDPROC	keep_others
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	chk_output
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_saved
 	push	ds
@@ -2843,6 +3355,8 @@ ENDPROC	chk_saved
 ;
 ; chk_mem
 ;
+; Checks whether the context's memory is its adapter's video memory.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -2851,6 +3365,9 @@ ENDPROC	chk_saved
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	chk_saved, scroll_buf
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_mem
@@ -2873,8 +3390,14 @@ ENDPROC	chk_mem
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	release_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	restore_screen
@@ -2913,8 +3436,17 @@ ENDPROC	restore_screen
 ; Frees the block that holds the copy of an adapter's memory (see
 ; copy_alloc).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	copy_alloc, restore_screen
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_copy
@@ -2929,9 +3461,20 @@ ENDPROC	free_copy
 ;
 ; copy_addr
 ;
+; Returns the address of the copy of an adapter's memory (see copy_alloc).
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	DX:CX = the address of the copy of an adapter's memory (on an 80386,
 ;	the first page boundary in its block; see copy_alloc)
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	copy_alloc, set_slot
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	copy_addr
@@ -2949,12 +3492,20 @@ ENDPROC	copy_addr
 ;
 ; chk_paged
 ;
+; Checks whether the processor is an 80386, whose driver uses pages.
+;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry set (ie, below) if the processor is not an 80386, which is the
 ;	only one whose driver uses pages
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	copy_addr, copy_alloc
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_paged
@@ -2990,6 +3541,9 @@ ENDPROC	chk_paged
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	ddcon_setkeys
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_bios
@@ -3043,8 +3597,14 @@ ENDPROC	set_bios
 ; Inputs:
 ;	AL = scan code (and interrupts are off)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	kbd_scan
@@ -3082,8 +3642,14 @@ ENDPROC	kbd_scan
 ; Inputs:
 ;	DS = CONSOLE context (with BIOS data to update)
 ;
-; Modifies:
+; Outputs:
 ;	None
+;
+; Modifies:
+;	None (the flags on the stack are restored)
+;
+; Called by:
+;	kbd_update
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	kbd_now
@@ -3132,8 +3698,15 @@ ENDPROC	kbd_now
 ;	CX = focus context, if any
 ;	BX = context to switch to, or 0 for the next (switch_to only)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	check_hotkey, close_focus (via switch_to),
+;	open_nofocus (via switch_to), unlock_bios (via switch_now)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	switch_focus
@@ -3242,8 +3815,14 @@ ENDPROC	switch_focus
 ;	DH,DL = row,col of bottom right
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	scroll
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	scroll_buf
@@ -3368,6 +3947,9 @@ ENDPROC	scroll_buf
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	scroll_buf
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	scroll_wait
 	test	bh,bh
@@ -3394,8 +3976,14 @@ ENDPROC	scroll_wait
 ; Inputs:
 ;	DS = CONSOLE context (on a virtual page)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, DS, ES
+;
+; Called by:
+;	swap_page
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	swap_now
@@ -3492,6 +4080,9 @@ ENDPROC	swap_now
 ; Modifies:
 ;	ES
 ;
+; Called by:
+;	ddcon_open
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_vbuf
 	push	ax
@@ -3537,13 +4128,20 @@ ENDPROC	get_vbuf
 ;
 ; release_now
 ;
-; The rest of release_mode, for more than one console.
+; The rest of release_mode, for more than one console.  hide_mode enters at
+; wake_ctxs, which skips restoring and redrawing the other contexts.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hide_mode (via wake_ctxs), release_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	release_now
@@ -3612,8 +4210,17 @@ ENDPROC	release_now
 ; Calls set_slot for every context, after a change to which context is
 ; blocking the others (mode_ctx).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	release_now, swap_page, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_slots
@@ -3651,8 +4258,14 @@ ENDPROC	update_slots
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcon_getmode, update_slots
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_slot
@@ -3716,8 +4329,14 @@ ENDPROC	set_slot
 ; Inputs:
 ;	ES = CONSOLE context (no longer in our chain)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	ddcon_close
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_vbuf
@@ -3743,6 +4362,8 @@ ENDPROC	free_vbuf
 ;
 ; find_page
 ;
+; Finds a context on a page of an adapter.
+;
 ; Inputs:
 ;	AL = CTSTAT_ADAPTER bit, AH = page
 ;
@@ -3752,6 +4373,9 @@ ENDPROC	free_vbuf
 ;
 ; Modifies:
 ;	ES
+;
+; Called by:
+;	free_vbuf, get_vbuf, next_page
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	find_page
@@ -3790,6 +4414,9 @@ ENDPROC	find_page
 ; Modifies:
 ;	AX, ES
 ;
+; Called by:
+;	ddcon_open
+;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_page
 	cmp	word ptr con_place[si],0	; at the top left of a page?
@@ -3820,8 +4447,14 @@ ENDPROC	next_page
 ;	SI = con_place index
 ;	DS = CODE
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddcon_open
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_place
@@ -3852,8 +4485,14 @@ ENDPROC	next_place
 ; Inputs:
 ;	DS = CONSOLE context
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcon_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	open_nofocus
@@ -3881,8 +4520,14 @@ ENDPROC	open_nofocus
 ; Inputs:
 ;	CX = ES = CONSOLE context (closing)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	ddcon_close
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	close_focus
@@ -3906,13 +4551,21 @@ ENDPROC	close_focus
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddcon_init
+;
+; Driver initialization.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	VKD (DDH_REQUEST, for DDC_INIT)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_init,far

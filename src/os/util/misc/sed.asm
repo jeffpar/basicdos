@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: SED [-I] [-N] script [file]
 ;
@@ -81,6 +81,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; SED's entry point: parses the arguments, compiles the script, opens the
+; file (if any), and for each line of input, runs each command that selects
+; it, and then writes the line (unless -N).  The exit code is 2 if the script
+; is invalid or the file couldn't be opened.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> SEDVARS
@@ -159,6 +180,8 @@ ENDPROC	main
 ;
 ; compile
 ;
+; Compiles the script into SV_CMDS (and its REs into SV_RES).
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	SI -> script (null-terminated)
@@ -168,6 +191,9 @@ ENDPROC	main
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	compile
 	lea	bx,[bp].SV_CMDS
@@ -254,6 +280,8 @@ ENDPROC	compile
 ;
 ; getAddr
 ;
+; Parses an address (a line #, '$', or /RE/), if any.
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	BX -> address (offset by SC_A1)
@@ -267,6 +295,9 @@ ENDPROC	compile
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	compile
 ;
 DEFPROC	getAddr
 	lodsb
@@ -304,6 +335,9 @@ ENDPROC	getAddr
 ;
 ; getRE
 ;
+; Compiles an RE into SV_RES, or for an empty RE, reuses the previous one
+; (SV_LASTRE).
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	SI -> RE (after its opening delimiter)
@@ -316,6 +350,9 @@ ENDPROC	getAddr
 ;
 ; Modifies:
 ;	AX, CX, SI, DI
+;
+; Called by:
+;	compile, getAddr
 ;
 DEFPROC	getRE
 	mov	cx,[bp].SV_LASTRE
@@ -336,11 +373,19 @@ ENDPROC	getRE
 ;
 ; skipSpace
 ;
+; Skips the spaces in the script.
+;
 ; Inputs:
 ;	SI -> script
 ;
 ; Outputs:
 ;	AL = next character that isn't a space, and SI -> it
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	compile
 ;
 DEFPROC	skipSpace
 ss1:	lodsb
@@ -368,6 +413,9 @@ ENDPROC	skipSpace
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	select
 	test	[bx].SC_FLAGS,SCF_RANGE	; in a range?
@@ -401,6 +449,8 @@ ENDPROC	select
 ;
 ; matchAddr
 ;
+; Checks whether an address selects the line.
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	SI -> address (its type, followed by its line # or RE)
@@ -410,6 +460,9 @@ ENDPROC	select
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	select
 ;
 DEFPROC	matchAddr
 	lodsb				; AL = type
@@ -444,8 +497,14 @@ ENDPROC	matchAddr
 ;	BP -> SEDVARS
 ;	BX -> SEDCMD
 ;
+; Outputs:
+;	If anything was replaced, UV_LBEG and UV_LEND -> the result
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	subst
 	lea	di,[bp].SV_BUF
@@ -507,8 +566,14 @@ ENDPROC	subst
 ; Inputs:
 ;	BP -> SEDVARS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	main, subst
 ;
 DEFPROC	printPS
 	push	bx
@@ -527,6 +592,9 @@ ENDPROC	printPS
 ;
 ; putRepl
 ;
+; Copies an s command's text to the result, replacing '&' with the match, each
+; \1-\9 with its group, and each \n with CR/LF.
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	SI -> s command's text
@@ -537,6 +605,9 @@ ENDPROC	printPS
 ;
 ; Modifies:
 ;	AX, CX, SI, DI
+;
+; Called by:
+;	subst
 ;
 DEFPROC	putRepl
 pr1:	lodsb
@@ -593,6 +664,9 @@ ENDPROC	putRepl
 ; Modifies:
 ;	AL, SI, DI
 ;
+; Called by:
+;	putRepl, subst
+;
 DEFPROC	putSpan
 pp1:	cmp	si,cx
 	jae	pp9
@@ -606,13 +680,21 @@ ENDPROC	putSpan
 ;
 ; putChar
 ;
+; Stores a character in the result, if there's room.
+;
 ; Inputs:
 ;	BP -> SEDVARS
 ;	AL = character
 ;	DI -> result (the character is dropped if DI has reached SV_LIMIT)
 ;
+; Outputs:
+;	DI advanced if the character was stored
+;
 ; Modifies:
 ;	DI
+;
+; Called by:
+;	putRepl, putSpan, subst
 ;
 DEFPROC	putChar
 	cmp	di,[bp].SV_LIMIT

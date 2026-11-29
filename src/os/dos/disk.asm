@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	bios.inc
@@ -30,6 +30,10 @@ DOS	segment word public 'CODE'
 ;
 ; dsk_flush (REG_AH = 0Dh)
 ;
+; Writes any modified buffers (for all drives) and then invalidates them.  Its
+; drv_flush entry (AL = drive #) invalidates a drive's buffers without writing
+; them.
+;
 ; Inputs:
 ;	None (use drv_flush to flush drive # in AL only)
 ;
@@ -44,6 +48,9 @@ DOS	segment word public 'CODE'
 ;	dsk_flush writes any modified buffers before invalidating them,
 ;	retaining all buffers if a write fails.  drv_flush (used when the
 ;	media has changed) simply discards them.
+;
+; Called by:
+;	FUNCTBL, get_bpb (via drv_flush), write_file (via drv_flush)
 ;
 DEFPROC	dsk_flush,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -67,17 +74,26 @@ ENDPROC	dsk_flush
 ;
 ; dsk_setdrv (REG_AH = 0Eh)
 ;
+; Sets the active session's current drive.
+;
 ; Inputs:
 ;	REG_DL = drive #
 ;
 ; Outputs:
 ;	REG_AL = # of (logical) drives
+;	Carry set if REG_DL isn't a valid drive #
+;
+; Modifies:
+;	AX, BX
 ;
 ; Notes:
 ;	The spec isn't clear if this should return an error (carry set)
 ;	if REG_DL >= # drives; we assume that we should.
 ;
 ; TODO: Add support for logical drives; all we currently support are physical.
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_setdrv,DOS
 	mov	al,[bpb_total]		; AL = # (physical) drives
@@ -94,6 +110,8 @@ ENDPROC	dsk_setdrv
 ;
 ; dsk_setdta (REG_AH = 1Ah)
 ;
+; Sets the active session's DTA.
+;
 ; Inputs:
 ;	REG_DS:REG_DX -> Disk Transfer Area (DTA)
 ;
@@ -102,6 +120,9 @@ ENDPROC	dsk_setdrv
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_setdta,DOS
 	mov	bx,[scb_active]
@@ -115,11 +136,19 @@ ENDPROC	dsk_setdta
 ;
 ; dsk_getdrv (REG_AH = 19h)
 ;
+; Returns the active session's current drive.
+;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
 ;	REG_AL = current drive #
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_getdrv,DOS
 	mov	bx,[scb_active]
@@ -132,6 +161,8 @@ ENDPROC	dsk_getdrv
 ;
 ; dsk_getdta (REG_AH = 2Fh)
 ;
+; Returns the active session's DTA.
+;
 ; Inputs:
 ;	None
 ;
@@ -140,6 +171,9 @@ ENDPROC	dsk_getdrv
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_getdta,DOS
 	mov	bx,[scb_active]
@@ -166,7 +200,10 @@ ENDPROC	dsk_getdta
 ;	REG_DX = clusters per disk
 ;
 ; Modifies:
-;	AX, BX
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_getinfo,DOS
 	LOCK_SCB
@@ -222,6 +259,9 @@ ENDPROC	dsk_getinfo
 ;
 ; chk_filename
 ;
+; Finds the DIRENT for a filename, FCB name, or filespec, in its directory on
+; its drive.
+;
 ; Inputs:
 ;	AL = search attributes (0 if none)
 ;	AH = 00h for filename, 10h for FCB, 80h for filespec (w/wildcards)
@@ -238,6 +278,10 @@ ENDPROC	dsk_getinfo
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	dsk_attr, dsk_delete, dsk_ffirst, dsk_rename, fcb_size, rename_fcb,
+;	sfb_create, sfb_open
 ;
 DEFPROC	chk_filename,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -294,6 +338,19 @@ ENDPROC	chk_filename
 ; Same as get_bpb, except that the BPB is always rebuilt (eg, after a volume
 ; has been written by a program that may have reformatted it).
 ;
+; Inputs:
+;	DL = drive # (0-based)
+;
+; Outputs:
+;	On success, DI -> BPB, carry clear
+;	On failure, AX = error code (device or ERR_BADDRIVE), carry set
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	sfb_close
+;
 DEFPROC	new_bpb,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	cx
@@ -319,6 +376,11 @@ ENDPROC	new_bpb
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	chk_volume, del_dirent, dsk_fnext, dsk_getcwd, dsk_getinfo, get_path,
+;	mv_file, name_fcb, new_bpb (via gb0), resize_file, sfb_commit,
+;	sfb_create, sfb_read, write_file
 ;
 DEFPROC	get_bpb,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -386,6 +448,9 @@ ENDPROC	get_bpb
 ;
 ; get_dirent
 ;
+; Searches the directory in SCB_DIRCLN for the next DIRENT that matches
+; SCB_FILENAME and the attributes in BL.
+;
 ; Inputs:
 ;	AX = next DIRENT #, -1 if don't care
 ;	BL = file attributes, 0 if don't care
@@ -406,6 +471,10 @@ ENDPROC	get_bpb
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DS
+;
+; Called by:
+;	chk_filename, dsk_fnext, dsk_mkdir, dsk_rmdir, find_fcb, get_dir,
+;	get_parent, mv_file, sfb_commit
 ;
 DEFPROC	get_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -567,6 +636,8 @@ ENDPROC	get_dirent
 ;
 ; get_dircln
 ;
+; Returns the active session's current directory cluster (SCB_DIRCLN).
+;
 ; Inputs:
 ;	None
 ;
@@ -575,6 +646,9 @@ ENDPROC	get_dirent
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	add_dirent, dir_lba, dsk_mkdir, dsk_rmdir, get_dirent
 ;
 DEFPROC	get_dircln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -603,6 +677,9 @@ ENDPROC	get_dircln
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	add_dirent, get_dirent
 ;
 DEFPROC	dir_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -668,6 +745,9 @@ ENDPROC	dir_lba
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	dsk_chdir, dsk_getcwd, dsk_rmdir, get_path, init_scb, name_fcb
 ;
 DEFPROC	get_cdir,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

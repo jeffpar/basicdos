@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for PRINTF (genPrintf; see genfile.asm for PRINTF #), and
 ; provides its runtime function (printfArgs).
@@ -52,6 +52,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPrintfFile (via genPrintfArgs), KEYWORD_TOKENS (PRINTF)
 ;
 DEFPROC	genPrintf
 	call	peekNextSymbol
@@ -109,6 +112,9 @@ ENDPROC	genPrintf
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPrintf
 ;
 DEFPROC	printfArgs,FAR
 	push	bp			; preserve BP (see genEnd)

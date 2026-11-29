@@ -5,7 +5,7 @@
 ; @copyright (c) 2022 Jeff Parsons
 ; @license MIT <https://www.pcjs.org/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -51,6 +51,28 @@ MAX_SECTOR	equ	20
 MAX_BUFFER	equ	(MAX_SECTOR * SECTOR_SIZE)
 MAX_ATTEMPTS 	equ	3
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; DISKREAD's entry point: parses the drive and file name arguments,
+; creates the file, and copies the diskette's sectors to it, one
+; sector at a time until a read fails and then a track at a time
+; (reducing maxSN and maxHD to the limits it finds), until it reaches
+; the last track or an error persists after MAX_ATTEMPTS.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it returns to DOS)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
 DEFPROC	main
 	cld
 	mov	dl,0		; DL = default drive
@@ -216,14 +238,24 @@ m50:	mov	ax,offset finmsg
 	ret			; return to DOS
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: get_drv
+; get_drv
 ;
-; INPUTS: AL = drive letter ('A', 'b', etc)
+; Converts a drive letter to an INT 13h drive number.
 ;
-; OUTPUTS: AL = INT 13h drive number if carry clear; carry set if error
+; Inputs:
+;	AL = drive letter ('A', 'b', etc)
 ;
-; USES: AL only
+; Outputs:
+;	If carry clear, AL = INT 13h drive number
+;	Carry set if error
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	main
 ;
 DEFPROC	get_drv
 	cmp	al,'a'		; lower case?
@@ -236,14 +268,24 @@ gd1:	sub	al,'A'		;
 gd9:	ret			;
 ENDPROC	get_drv
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: pr_parms
+; pr_parms
 ;
-; INPUTS: None
+; Prints all the current disk read parameters (curTK:curHD:curSN...totSN),
+; after a CR.
 ;
-; OUTPUTS: Prints all the current disk read parameters
+; Inputs:
+;	None
 ;
-; USES: AX only
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	pr_parms
 	mov	al,0Dh
@@ -265,14 +307,24 @@ DEFPROC	pr_parms
 	ret
 ENDPROC	pr_parms
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: pr_byte (pr_word)
+; pr_byte
 ;
-; INPUTS: AL = byte (AX = word)
+; Prints the byte in AL in decimal.  Its pr_word entry prints the word
+; in AX.
 ;
-; OUTPUTS: Prints the specified number in decimal
+; Inputs:
+;	AL = byte (AX = word for pr_word)
 ;
-; USES: AX only
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main, pr_parms
 ;
 DEFPROC	pr_byte			; print the byte in AL
 	mov	ah,0		;
@@ -299,14 +351,23 @@ pw9:	pop	dx
 	ret
 ENDPROC	pr_byte
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: pr_char
+; pr_char
 ;
-; INPUTS: AL = character
+; Prints the character in AL.
 ;
-; OUTPUTS: Prints the specified character
+; Inputs:
+;	AL = character
 ;
-; USES: AX only
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	pr_byte, pr_parms
 ;
 DEFPROC	pr_char			; print the char in AL
 	push	dx
@@ -317,14 +378,23 @@ DEFPROC	pr_char			; print the char in AL
 	ret
 ENDPROC	pr_char
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: pr_str
+; pr_str
 ;
-; INPUTS: AX -> '$'-terminated string
+; Prints the '$'-terminated string at offset AX.
 ;
-; OUTPUTS: Prints the specified string
+; Inputs:
+;	AX -> '$'-terminated string
 ;
-; USES: AX only
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main, pr_parms
 ;
 DEFPROC	pr_str			; print the string at offset AX
 	push	dx
@@ -335,14 +405,23 @@ DEFPROC	pr_str			; print the string at offset AX
 	ret
 ENDPROC	pr_str
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; FUNCTION: rd_char
+; rd_char
 ;
-; INPUTS: None
+; Reads a character from CON (checking for CTRL-C).
 ;
-; OUTPUTS: AL = character
+; Inputs:
+;	None
 ;
-; USES: AX only
+; Outputs:
+;	AL = character
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	rd_char
 	mov	ah,DOS_TTY_READ

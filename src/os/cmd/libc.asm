@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	GFXDEFS equ 1
@@ -38,6 +38,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genDOS, showUsage
 ;
 DEFPROC	callDOS,FAR
 	ARGVAR	pHandler,word
@@ -110,6 +113,9 @@ ENDPROC	callDOS
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genRedir
+;
 DEFPROC	redirOut,FAR
 	ARGVAR	pRedir,dword
 	ARGVAR	idMode,word
@@ -168,6 +174,9 @@ ENDPROC	redirOut
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	genRedirEnd
+;
 DEFPROC	redirEnd,FAR
 	ARGVAR	pRedirW,dword
 	ENTER
@@ -213,6 +222,9 @@ ENDPROC	redirEnd
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	cmdLlist, redirEnd
+;
 DEFPROC	chkOut
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_OUTSTATUS
 	int	21h			; did a printer report an error?
@@ -256,6 +268,9 @@ ENDPROC	chkOut
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	genCLS
+;
 DEFPROC	clearScreen,FAR
 	mov	bx,ss:[PSP_HEAP]
 	cmp	byte ptr ss:[bx].GFX_DATA.GFX_SAVED,0
@@ -295,6 +310,9 @@ ENDPROC	clearScreen
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	setColor, setPos, setRows, setScreen, setWidth
 ;
 DEFPROC	getArgs
 	push	bp
@@ -361,6 +379,9 @@ ENDPROC	getArgs
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdRun
+;
 DEFPROC	saveMode
 	push	bx
 	push	cx
@@ -410,6 +431,9 @@ ENDPROC	saveMode
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	cmdRun, ctrlc, rtError
+;
 DEFPROC	restoreMode
 	push	ax
 	push	bx
@@ -458,7 +482,10 @@ ENDPROC	restoreMode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; showCursor, hideCursor, markCursor, screenCursor
+; showCursor
+;
+; Shows the cursor, and its hideCursor, markCursor, and screenCursor entry
+; points hide it, under the conditions described here.
 ;
 ; As in MSBASIC, the cursor is hidden while a BAS program runs, except during
 ; keyboard input (see inputLine) and while an external program that it starts
@@ -482,6 +509,11 @@ ENDPROC	restoreMode
 ;
 ; Modifies:
 ;	None (other than flags)
+;
+; Called by:
+;	clearScreen (via markCursor), cmdFile (also via hideCursor),
+;	inputLine (via hideCursor), restoreMode, setPos (via markCursor),
+;	setScreen (via markCursor, via screenCursor)
 ;
 DEFPROC	showCursor
 	push	dx
@@ -525,6 +557,8 @@ ENDPROC	showCursor
 ;
 ; ioctlCon
 ;
+; Issues a DOS_HDL_IOCTL request for STDOUT (ie, the console).
+;
 ; Inputs:
 ;	AL = IOCTL code (eg, IOCTL_GETPOS)
 ;	CX, DX = IOCTL inputs, if any
@@ -534,6 +568,10 @@ ENDPROC	showCursor
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	clearScreen, getCol, getMode, getScreen, gfxInit, restoreMode,
+;	saveMode, setColor, setPos, setRows, setScreen, showCursor
 ;
 DEFPROC	ioctlCon
 	mov	ah,DOS_HDL_IOCTL
@@ -561,6 +599,9 @@ ENDPROC	ioctlCon
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	genPrint, genWrite
 ;
 DEFPROC	printArgs,FAR
 	push	bp			; preserve BP (see genEnd)
@@ -668,6 +709,8 @@ ENDPROC	printArgs
 ;
 ; printEcho
 ;
+; Prints whether ECHO is on or off.
+;
 ; Inputs:
 ;	None
 ;
@@ -676,6 +719,9 @@ ENDPROC	printArgs
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	genEcho
 ;
 DEFPROC	printEcho,FAR
 	mov	bx,ss:[PSP_HEAP]
@@ -691,6 +737,9 @@ ENDPROC	printEcho
 ;
 ; printLine
 ;
+; Prints a BAT file line that's being echoed (preceded by "@", on a new line),
+; unless ECHO is off; it falls into printStr.
+;
 ; Inputs:
 ;	Pointer to length-prefixed string pushed on stack
 ;
@@ -699,6 +748,9 @@ ENDPROC	printEcho
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	getNextLine
 ;
 DEFPROC	printLine,FAR
 	mov	bx,ss:[PSP_HEAP]
@@ -713,6 +765,8 @@ ENDPROC	printLine
 ;
 ; printStr
 ;
+; Prints a length-prefixed string, followed by CHR_RETURN and CHR_LINEFEED.
+;
 ; Inputs:
 ;	Pointer to length-prefixed string pushed on stack
 ;
@@ -721,6 +775,9 @@ ENDPROC	printLine
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	printLine (falls into it)
 ;
 DEFPROC	printStr,FAR
 	ARGVAR	pStr,dword
@@ -737,6 +794,8 @@ ENDPROC	printStr
 ;
 ; writeStr
 ;
+; Writes a length-prefixed string to STDOUT.
+;
 ; Inputs:
 ;	DS:SI -> length-prefixed string
 ;
@@ -746,6 +805,9 @@ ENDPROC	printStr
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	listKeep, listVars, printArgs, writeStrCRLF
 ;
 DEFPROC	writeStr
 	push	bx
@@ -765,15 +827,20 @@ ENDPROC	writeStr
 ;
 ; writeStrCRLF
 ;
+; Writes a length-prefixed string to STDOUT, followed by CHR_RETURN and
+; CHR_LINEFEED.
+;
 ; Inputs:
 ;	DS:SI -> length-prefixed string
 ;
 ; Outputs:
-;	AX = # bytes written
 ;	SI updated to end of string
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	listLine, printStr
 ;
 DEFPROC	writeStrCRLF
 	call	writeStr
@@ -800,6 +867,9 @@ ENDPROC	writeStrCRLF
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	genColor
 ;
 DEFPROC	setColor,FAR
 	call	getArgs			; AX = fgnd, DX = bgnd, CX = border
@@ -853,6 +923,9 @@ ENDPROC	setColor
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	genLocate
+;
 DEFPROC	setPos,FAR
 	call	getArgs			; AX = row, DX = col, CX = cursor
 ;
@@ -901,6 +974,9 @@ ENDPROC	setPos
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	genEcho
 ;
 DEFPROC	setFlags,FAR
 	mov	bx,ss:[PSP_HEAP]

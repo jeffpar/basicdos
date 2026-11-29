@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; V86.COM's modules: V86.ASM (startup, the machine's memory, and running it),
 ; V86BIOS.ASM (BIOS video, keyboard, and printer functions), V86DOS.ASM (DOS
@@ -64,7 +64,7 @@ V_TAIL		equ	V_PATH + NAME_LEN + 16	; a command tail (for a PSP)
 V_EPB		equ	V_TAIL + 128	; an EPB (or SPB)
 V_HDR		equ	V_EPB + 24	; an EXE header (or a far pointer)
 V_FCB		equ	V_HDR + 32	; an FCB (from DOS_FCB_PARSE)
-V_REFS		equ	V_FCB + 40	; references to each SFH (see sfh_ref)
+V_REFS		equ	V_FCB + 40	; references to each SFH (see i21open)
 V_BUF		equ	V_REFS + 256	; (relocations, strings, tokens)
 BUF_LEN		equ	512
 V_STUB		equ	V_BUF + BUF_LEN	; INT 2Bh and a format (uprintf)

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: V86 [PATH$="path"[:]] [/M:size] [program [arguments]]
 ;
@@ -38,6 +38,35 @@ CODE    SEGMENT word public 'CODE'
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; Checks for an 80386 in protected mode, parses our command line (see Usage,
+; above), finds and opens the program, creates the machine (see init_mem),
+; loads the program into it, and runs it until its first program ends.
+; Its run entry runs the machine (DOSUTIL MAPSEG with AL = 3) and handles its
+; exit: memory for a page that it touched (see mem_lin), an IN or OUT (see
+; do_io), a timer tick (see tick), an INT (see do_int), or a HLT of ours
+; (eg, a default handler's); anything else goes to its fault entry, which
+; reports it and ends the program (or us, for the first one).  Its do_exit
+; entry ends us, with exit code AL.
+;
+; Inputs:
+;	None (our PSP's command tail)
+;
+; Outputs:
+;	None (it ends with DOS_PSP_RETURN)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dd_cpu (via run), do_io (via fault, via run), i21exec (via run), int10
+;	(via run), int16 (via run), int17 (via run), int1a (via run), int21
+;	(via run), term_prog (via do_exit, via run), tick (via run), v86_ctrlc
+;	(via ctrlc_end, via run), virq_ret (via run)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	sub	sp,size SYSINFO
@@ -473,7 +502,23 @@ ENDPROC	main
 ; Our CTRLC handler, which DOS calls when it sees a CTRLC during a call that
 ; we passed on for the machine's program (see in_call), or one of our own:
 ; the program gets the CTRLC instead (see do_ctrlc), and its call is
-; restarted when its handler returns (as DOS would).
+; restarted when its handler returns (as DOS would).  Its do_ctrlc entry
+; gives the program a CTRLC (simulating an INT 23h, unless its vector is the
+; default, which ends it), and its ctrlc_ret entry is where the program's
+; handler returns (to STUB_CTRLC).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (the machine runs again, or the program ends)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (INT 23h, which main sets), i21retcode (via do_ctrlc),
+;	main (sets INT 23h; also via ctrlc_ret)
 ;
 DEFPROC	v86_ctrlc,far
 	mov	ds,cs:[our_ds]
@@ -547,12 +592,19 @@ ENDPROC	v86_ctrlc
 ; and a copy of ours, followed by a count (1) and the program's name, as DOS
 ; 3.0 and up provide.
 ;
+; Inputs:
+;	mach_paras = the machine's memory, path_arg = the PATH$ (if any),
+;	V_PATH = the program's name
+;
 ; Outputs:
 ;	Carry clear if successful, AX = the environment's segment
 ;	Carry set if error, AX = error code
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
 ;
 DEFPROC	init_mem
 	sub	ax,ax
@@ -668,6 +720,9 @@ ENDPROC	init_mem
 ; Modifies:
 ;	AX, DX, SI, DI
 ;
+; Called by:
+;	main
+;
 DEFPROC	try_open
 	mov	si,offset VARS + V_NAME
 to1:	lodsb
@@ -705,6 +760,9 @@ ENDPROC	try_open
 ; Modifies:
 ;	AX, SI, DI
 ;
+; Called by:
+;	init_mem, main
+;
 DEFPROC	copy_name
 	mov	ah,0			; AH = 0 (no period yet)
 cn1:	lodsb
@@ -732,23 +790,25 @@ ENDPROC	copy_name
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_ptr and seg_ptr
+; seg_ptr
 ;
-; Return a pointer to the machine's memory at a linear address (or at a
-; segment and offset), through the machine's selectors (one for every 32K,
-; each covering 64K), so that anything smaller than 32K is in reach; above
-; its memory (mach_top), everything below 1Mb (eg, the ROMs and video memory)
-; is the system's, and the 64K above 1Mb wraps to the first 64K, as on an
-; 8086.
+; Returns a pointer to the machine's memory at a segment and offset (see
+; v86_ptr).
 ;
 ; Inputs:
-;	DX:AX = linear address (v86_ptr), or AX:DI = segment:offset (seg_ptr)
+;	AX:DI = segment:offset
 ;
 ; Outputs:
 ;	ES:DI -> the address
 ;
 ; Modifies:
 ;	DI, ES
+;
+; Called by:
+;	dd_cpu, fpu_copy, get_word, init_mem, int10, ld_read, load_prog, main,
+;	mcb_ptr, mcb_split, mem_init, pf_far, psp_build, put_word, start_prog,
+;	stk_ptr, tick, uload, uqryscb, v86_ctrlc, v86_get, v86_put, vec_ptr,
+;	vec_rest, virq_ret
 ;
 DEFPROC	seg_ptr
 	push	ax
@@ -764,6 +824,28 @@ DEFPROC	seg_ptr
 	ret
 ENDPROC	seg_ptr
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_ptr
+;
+; Returns a pointer to the machine's memory at a linear address, through the
+; machine's selectors (one for every 32K, each covering 64K), so that
+; anything smaller than 32K is in reach; above its memory (mach_top),
+; everything below 1Mb (eg, the ROMs and video memory) is the system's, and
+; the 64K above 1Mb wraps to the first 64K, as on an 8086.
+;
+; Inputs:
+;	DX:AX = linear address
+;
+; Outputs:
+;	ES:DI -> the address
+;
+; Modifies:
+;	DI, ES
+;
+; Called by:
+;	init_mem, seg_ptr
+;
 DEFPROC	v86_ptr
 	cmp	dx,10h			; below 1Mb?
 	jb	vp0			; yes
@@ -814,13 +896,23 @@ ENDPROC	v86_ptr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; v86_get and v86_put
+; v86_get
 ;
-; Copy CX bytes (less than 32K) from the machine's memory at AX:SI to our DI
-; (v86_get), or from our SI to the machine's memory at AX:DI (v86_put).
+; Copies CX bytes (less than 32K) from the machine's memory at AX:SI to our
+; DI.
+;
+; Inputs:
+;	AX:SI -> the machine's memory, DI -> ours, CX = bytes
+;
+; Outputs:
+;	DI -> after the copy
 ;
 ; Modifies:
 ;	CX, SI, DI, ES
+;
+; Called by:
+;	i21exec, i21sv, load_prog, pft_load, psp_build, term_prog, uload,
+;	uprintf, ustrstr, utokid
 ;
 DEFPROC	v86_get
 	push	ds
@@ -838,6 +930,25 @@ DEFPROC	v86_get
 	ret
 ENDPROC	v86_get
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; v86_put
+;
+; Copies CX bytes (less than 32K) from our SI to the machine's memory at
+; AX:DI, once that memory has its pages (see mem_need).
+;
+; Inputs:
+;	SI -> ours, AX:DI -> the machine's memory, CX = bytes
+;
+; Outputs:
+;	SI -> after the bytes copied
+;
+; Modifies:
+;	CX, SI, DI, ES
+;
+; Called by:
+;	call_dos, i21sv, psp_build, term_prog, uparsesw
+;
 DEFPROC	v86_put
 	call	mem_need
 	call	seg_ptr			; ES:DI -> the machine's memory
@@ -847,19 +958,29 @@ ENDPROC	v86_put
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mem_need and mem_lin
+; mem_need
 ;
 ; A machine's memory gets its pages as they're touched (see v86.inc), and a
 ; page that DOS or a driver touches can't wait for one, so before we have
 ; DOS fill part of it (or fill it ourselves), we give the CX bytes at the
-; machine's AX:DI (mem_need), or at its linear address DX:AX (mem_lin), their
-; pages (CPU_V86 with AL = 9).  When there's no memory for them, we say so
-; (see pop_on), and try again every half second, until another session has
-; freed some, or a CTRLC ends the wait (see v86_ctrlc), which DOS looks for
-; only when it reads or writes a console, so we write nothing to ours.
+; machine's AX:DI (mem_need), or at its linear address DX:AX (its mem_lin
+; entry), their pages (CPU_V86 with AL = 9).  When there's no memory for
+; them, we say so (see pop_on), and try again every half second, until
+; another session has freed some, or a CTRLC ends the wait (see v86_ctrlc),
+; which DOS looks for only when it reads or writes a console, so we write
+; nothing to ours.
+;
+; Inputs:
+;	CX = bytes, AX:DI = address (or DX:AX = linear address, for mem_lin)
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	int21, ld_read, main (via mem_lin), v86_put
 ;
 DEFPROC	mem_need
 	pusha
@@ -897,17 +1018,25 @@ ENDPROC	mem_need
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pop_on and pop_off
+; pop_on
 ;
-; pop_on tells the user that the machine is waiting for memory: on a console
-; with video memory in a text mode, with a popup in the middle of the screen,
+; Tells the user that the machine is waiting for memory: on a console with
+; video memory in a text mode, with a popup in the middle of the screen,
 ; which is stored in that memory (so it's seen whenever the console is), in
-; exchange for what it covers (pop_off exchanges them again); in a graphics
-; mode, with a beep; and on any other console (eg, a terminal), with a
-; message.
+; exchange for what it covers (see pop_off); in a graphics mode, with a beep;
+; and on any other console (eg, a terminal), with a message.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (pop_up = 1, or 2 with a popup)
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	mem_need
 ;
 DEFPROC	pop_on
 	cmp	[pop_up],0		; have we said so already?
@@ -979,6 +1108,25 @@ pn_row:	stosw
 	ret
 ENDPROC	pop_on
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pop_off
+;
+; Removes pop_on's popup (if any), by exchanging it and what it covered
+; again, and clears pop_up.  Its pop_swap entry exchanges them (for pop_on).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	mem_need, pop_on (via pop_swap), v86_ctrlc
+;
 DEFPROC	pop_off
 	cmp	[pop_up],2		; is a popup there?
 	mov	[pop_up],0
@@ -1008,12 +1156,22 @@ ENDPROC	pop_off
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_word and put_word
+; get_word
 ;
-; Get (into AX) or put (from DX) the word at the machine's AX:DI.
+; Gets the word at the machine's AX:DI.
+;
+; Inputs:
+;	AX:DI = segment:offset
+;
+; Outputs:
+;	AX = the word
 ;
 ; Modifies:
-;	AX (get_word), DI, ES
+;	AX, DI, ES
+;
+; Called by:
+;	i21exec, i21ioctl, i21retcode, load_prog, main, pf_getw, psp_build,
+;	term_prog, uterm, utokid
 ;
 DEFPROC	get_word
 	call	seg_ptr
@@ -1021,6 +1179,25 @@ DEFPROC	get_word
 	ret
 ENDPROC	get_word
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_word
+;
+; Puts DX at the machine's AX:DI.
+;
+; Inputs:
+;	AX:DI = segment:offset, DX = the word
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	DI, ES
+;
+; Called by:
+;	fpu_copy, i21exec, i21ioctl, i21retcode, ld_alloc, load_prog, main,
+;	psp_build, save_regs, term_prog
+;
 DEFPROC	put_word
 	call	seg_ptr
 	mov	es:[di],dx
@@ -1029,12 +1206,21 @@ ENDPROC	put_word
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; push_word and pop_word
+; push_word
 ;
-; Push AX onto (or pop AX from) the machine's stack.
+; Pushes AX onto the machine's stack.
+;
+; Inputs:
+;	AX = the word
+;
+; Outputs:
+;	None (the machine's SP is 2 lower)
 ;
 ; Modifies:
-;	AX (pop_word), DI, ES
+;	DI, ES
+;
+; Called by:
+;	save_regs, v86_ctrlc, virq_ret
 ;
 DEFPROC	push_word
 	sub	word ptr [VARS+VR_ESP],2
@@ -1047,6 +1233,24 @@ DEFPROC	push_word
 	ret
 ENDPROC	push_word
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pop_word
+;
+; Pops AX from the machine's stack.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = the word (and the machine's SP is 2 higher)
+;
+; Modifies:
+;	AX, DI, ES
+;
+; Called by:
+;	i21exec, main, pop_ret, term_prog, v86_ctrlc, virq_ret
+;
 DEFPROC	pop_word
 	call	stk_ptr
 	mov	ax,es:[di]
@@ -1054,8 +1258,23 @@ DEFPROC	pop_word
 	ret
 ENDPROC	pop_word
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pop_ret pops a far return address into the machine's CS:IP.
+; pop_ret
+;
+; Pops a far return address from the machine's stack into its CS:IP.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	The machine's CS:IP (and SP) updated
+;
+; Modifies:
+;	DI, ES
+;
+; Called by:
+;	main, virq_ret
 ;
 DEFPROC	pop_ret
 	push	ax
@@ -1067,6 +1286,24 @@ DEFPROC	pop_ret
 	ret
 ENDPROC	pop_ret
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; stk_ptr
+;
+; Returns a pointer to the top of the machine's stack (its SS:SP).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	ES:DI -> the top of the stack
+;
+; Modifies:
+;	DI, ES
+;
+; Called by:
+;	pop_word, push_word
+;
 DEFPROC	stk_ptr
 	push	ax
 	mov	ax,word ptr [VARS+VR_SS]

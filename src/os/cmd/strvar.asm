@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The functions that PLAY and DRAW (see snd.asm and gfx.asm) use for the
 ; variables in their strings: "=variable;" for a number, and "Xvariable;" for
@@ -43,6 +43,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	AX, CX, DX, SI, DI, DS
 ;
+; Called by:
+;	doPlay, gfxDraw
+;
 DEFPROC	execStr
 	cmp	byte ptr ss:[di],8	; are too many X commands in progress?
 	jae	es9			; yes
@@ -68,7 +71,35 @@ ENDPROC	execStr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getStrVar and getStrPtr
+; getStrPtr
+;
+; Used for the X command in PLAY and DRAW strings (eg, DRAW "XA$;"), which
+; uses the named string variable (see execStr).  It shares getStrVar's code,
+; which parses the name and finds the variable.
+;
+; Inputs:
+;	DS:SI -> name (CX = # characters left in the string)
+;
+; Outputs:
+;	DX:AX -> string (its length, followed by its characters), or DX = 0
+;	if the string is empty; carry is clear, and DS:SI and CX are advanced
+;	past the name and ';' (an "Illegal function call" error occurs if the
+;	name is invalid, or if the variable isn't a string)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	execStr
+;
+DEFPROC	getStrPtr
+	mov	al,VAR_STR
+	jmp	short gsv0
+ENDPROC	getStrPtr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getStrVar
 ;
 ; Used for "=variable;" in PLAY and DRAW strings (eg, PLAY "O=J;"), which
 ; uses the value of the named numeric variable (getStrVar), and for the X
@@ -92,11 +123,9 @@ ENDPROC	execStr
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
-DEFPROC	getStrPtr
-	mov	al,VAR_STR
-	jmp	short gsv0
-ENDPROC	getStrPtr
-
+; Called by:
+;	getStrPtr (via gsv0), playNum
+;
 DEFPROC	getStrVar
 	mov	al,0			; (a numeric type)
 gsv0:	push	bx

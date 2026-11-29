@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The functions behind the statements in genmisc.asm, CSRLIN, PEEK, POS,
 ; PROMPT$, RND, SCREEN, SGN, TAB, and VIEW PRINT (see gengfx.asm), and the
@@ -55,6 +55,9 @@ CODE	SEGMENT
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	genScreen, setWidth (via ss4, via ss4b, via ss9a)
 ;
 DEFPROC	setScreen,FAR
 	call	getArgs			; AX = mode, DX = burst
@@ -150,6 +153,8 @@ MODE_INFO	db	2,0,3,1,4,6,9,1
 ;
 ; getMode
 ;
+; Returns the current video mode of STDOUT (see IOCTL_GETMODE).
+;
 ; Inputs:
 ;	None
 ;
@@ -160,6 +165,9 @@ MODE_INFO	db	2,0,3,1,4,6,9,1
 ;
 ; Modifies:
 ;	AX, BX, CL, DX
+;
+; Called by:
+;	setScreen, setWidth
 ;
 DEFPROC	getMode
 	mov	al,IOCTL_GETMODE
@@ -197,6 +205,9 @@ ENDPROC	getMode
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	genWidth, widthDev
 ;
 DEFPROC	setWidth,FAR
 	call	getArgs			; AX = width, DX = rows (-1 if omitted)
@@ -248,6 +259,9 @@ ENDPROC	setWidth
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
+; Called by:
+;	genView
+;
 DEFPROC	setRows,FAR
 	call	getArgs			; AX = top, DX = bottom
 	push	dx
@@ -279,20 +293,23 @@ ENDPROC	setRows
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getCsrlin (CSRLIN) and getPos (POS)
+; getPos (POS)
 ;
-; Return the cursor's row (CSRLIN) or column (POS), starting at 1 (or 1 if
-; STDOUT isn't a console).  The parameter of POS is ignored.
+; Returns the cursor's column, starting at 1 (or 1 if STDOUT isn't a
+; console).  The parameter of POS is ignored.
 ;
 ; Inputs:
 ;	32-bit return value
-;	32-bit value (POS only; popped)
+;	32-bit value (popped)
 ;
 ; Outputs:
 ;	32-bit return value updated
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	MID_DATA (the PREDEF_VARS entry for POS that follows it)
 ;
 DEFPROC	getPos,FAR
 	RETVAR	retPos,dword
@@ -305,6 +322,24 @@ DEFPROC	getPos,FAR
 	RETURN
 ENDPROC	getPos
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getCsrlin (CSRLIN)
+;
+; Returns the cursor's row, starting at 1 (or 1 if STDOUT isn't a console).
+;
+; Inputs:
+;	32-bit return value
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	pv6 (the PREDEF_VARS entry for CSRLIN)
+;
 DEFPROC	getCsrlin,FAR
 	RETVAR	retCsrlin,dword
 	ENTER
@@ -335,6 +370,9 @@ ENDPROC	getCsrlin
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	pv6 (the PREDEF_VARS entry for SCREEN)
 ;
 DEFPROC	getScreen,FAR
 	RETVAR	retScreen,dword
@@ -371,6 +409,9 @@ ENDPROC	getScreen
 ;
 ; getCol
 ;
+; Returns the cursor's position (with column 1 and row 0 if STDOUT isn't a
+; console).
+;
 ; Inputs:
 ;	None
 ;
@@ -379,6 +420,9 @@ ENDPROC	getScreen
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	getCsrlin, getPos, strTab
 ;
 DEFPROC	getCol
 	mov	al,IOCTL_GETPOS
@@ -408,6 +452,9 @@ ENDPROC	getCol
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	STR_DATA (the PREDEF_VARS entry for TAB that follows it)
 ;
 DEFPROC	strTab,FAR
 	RETVAR	retTab,dword
@@ -470,6 +517,9 @@ ENDPROC	strTab
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	MID_DATA (the PREDEF_VARS entry for RND that follows it)
 ;
 DEFPROC	getRnd,FAR
 	RETVAR	pRnd,dword
@@ -535,6 +585,9 @@ ENDPROC	getRnd
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	MID_DATA (the PREDEF_VARS entry for RND% that follows it)
+;
 DEFPROC	getRndLong,FAR
 	RETVAR	retRndLong,dword
 	ARGVAR	seed,dword
@@ -569,6 +622,9 @@ ENDPROC	getRndLong
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	getRnd, getRndLong, randomize
 ;
 DEFPROC	nextRnd
 	mov	cx,ax
@@ -640,6 +696,9 @@ ENDPROC	nextRnd
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	genRandomize
+;
 DEFPROC	randomize,FAR
 	ARGVAR	lSeed,dword
 	ARGVAR	wSeedTicks,word
@@ -679,6 +738,9 @@ ENDPROC	randomize
 ; Modifies:
 ;	AX, DX, SI, ES
 ;
+; Called by:
+;	MID_DATA (the PREDEF_VARS entry for SGN that follows it)
+;
 DEFPROC	getSgn,FAR
 	RETVAR	retSgn,dword
 	ARGVAR	pSgn,dword
@@ -705,6 +767,30 @@ ENDPROC	getSgn
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; defSegBasic
+;
+; Used by "DEF SEG" (without a segment), which selects BASIC's own data
+; segment (ie, our heap), using defSeg's code.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	genDefSeg
+;
+DEFPROC	defSegBasic,FAR
+	mov	ax,ss
+	jmp	short dfs1
+ENDPROC	defSegBasic
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; defSeg
 ;
 ; Used by "DEF SEG=segment" (and, via defSegBasic, by "DEF SEG", which selects
@@ -722,11 +808,9 @@ ENDPROC	getSgn
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
-DEFPROC	defSegBasic,FAR
-	mov	ax,ss
-	jmp	short dfs1
-ENDPROC	defSegBasic
-
+; Called by:
+;	defSegBasic (via dfs1), genDefSeg
+;
 DEFPROC	defSeg,FAR
 	pop	cx
 	pop	dx			; DX:CX = return address
@@ -751,6 +835,8 @@ ENDPROC	defSeg
 ;
 ; peekByte (PEEK)
 ;
+; Returns the byte at DEF SEG:offset.
+;
 ; Inputs:
 ;	32-bit return value
 ;	32-bit offset (popped)
@@ -760,6 +846,9 @@ ENDPROC	defSeg
 ;
 ; Modifies:
 ;	AX, BX, DX, ES
+;
+; Called by:
+;	pv4 (the PREDEF_VARS entry for PEEK)
 ;
 DEFPROC	peekByte,FAR
 	RETVAR	retPeek,dword
@@ -792,6 +881,9 @@ ENDPROC	peekByte
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genPoke
 ;
 DEFPROC	pokeByte,FAR
 	pop	si
@@ -832,6 +924,8 @@ ENDPROC	pokeByte
 ;
 ; chkWord
 ;
+; Checks that a 32-bit value is a valid segment or offset.
+;
 ; Inputs:
 ;	BX:AX = 32-bit value
 ;
@@ -841,6 +935,9 @@ ENDPROC	pokeByte
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	defSeg, peekByte, pokeByte (also via cw8)
 ;
 DEFPROC	chkWord
 	test	bx,bx
@@ -857,6 +954,8 @@ ENDPROC	chkWord
 ;
 ; getSeg
 ;
+; Returns the DEF SEG segment, which PEEK_SEG stores XOR SS (see defSeg).
+;
 ; Inputs:
 ;	None
 ;
@@ -865,6 +964,9 @@ ENDPROC	chkWord
 ;
 ; Modifies:
 ;	BX, DX, ES
+;
+; Called by:
+;	peekByte, pokeByte
 ;
 DEFPROC	getSeg
 	mov	dx,ss
@@ -892,6 +994,9 @@ ENDPROC	getSeg
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	genSwap
 ;
 DEFPROC	swapVars,FAR
 	ARGVAR	pSwapA,dword
@@ -926,8 +1031,23 @@ swv9:	pop	ds
 	RETURN
 ENDPROC	swapVars
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; swapOwner: makes the variable at DS:SI the owner of its pool string, if any.
+; swapOwner
+;
+; Makes the variable at DS:SI the owner of its pool string, if any.
+;
+; Inputs:
+;	DS:SI -> string variable
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	DI, ES
+;
+; Called by:
+;	swapVars
 ;
 DEFPROC	swapOwner
 	les	di,[si]			; ES:DI = string value
@@ -941,6 +1061,12 @@ DEFPROC	swapOwner
 	mov	es:[di-STR_HDR+3],ds
 so9:	ret
 ENDPROC	swapOwner
+
+;
+; PROMPT_MAX is the longest prompt format that PROMPT_BUF holds (with its
+; length byte and null).
+;
+PROMPT_MAX	equ	DOS_REGS - PROMPT_BUF - 2
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -958,8 +1084,9 @@ ENDPROC	swapOwner
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
-PROMPT_MAX	equ	DOS_REGS - PROMPT_BUF - 2
-
+; Called by:
+;	genLet, pv6 (the PREDEF_VARS entry for PROMPT$)
+;
 DEFPROC	strPrompt,FAR
 	mov	si,PROMPT_BUF
 	jmp	strKeep
@@ -971,14 +1098,17 @@ ENDPROC	strPrompt
 ;
 ; Copies up to PROMPT_MAX characters of the string to PROMPT_BUF (see setPath).
 ;
-; Input stack:
-;	string value
+; Inputs:
+;	string value (popped)
 ;
-; Output stack:
-;	None
+; Outputs:
+;	None (the string value is removed from the stack)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genSetPrompt
 ;
 DEFPROC	setPrompt,FAR
 	mov	di,PROMPT_BUF
@@ -1014,6 +1144,9 @@ ENDPROC	setPrompt
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	printPrompt
 ;
 DEFPROC	showPrompt
 	push	bx

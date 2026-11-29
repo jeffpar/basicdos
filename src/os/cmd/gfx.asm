@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for LINE, PRESET, PSET, and VIEW (see gengfx.asm; DRAW
 ; is in gfxdraw.asm, PAINT is in gfxpaint.asm, GET and PUT are in gfximg.asm,
@@ -50,6 +50,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	genLineGfx (generated code)
+;
 DEFPROC	gfxLastPt,FAR
 	pop	cx
 	pop	si			; SI:CX = return address
@@ -80,6 +83,9 @@ ENDPROC	gfxLastPt
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLineGfx (generated code)
 ;
 DEFPROC	gfxLine,FAR
 	ARGVAR	lnX1,dword
@@ -119,6 +125,8 @@ ENDPROC	gfxLine
 ;
 ; drawBox
 ;
+; Draws a box (or a filled box) with the corners x1,y1 and x2,y2.
+;
 ; Inputs:
 ;	AL = 1 for a box, 2 for a filled box
 ;	CX = x1, DX = y1, SI = x2, DI = y2
@@ -130,6 +138,9 @@ ENDPROC	gfxLine
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	gfxLine, gfxView
 ;
 DEFPROC	drawBox
 	push	cx
@@ -189,6 +200,9 @@ ENDPROC	drawBox
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genView (generated code)
 ;
 DEFPROC	gfxView,FAR
 	ARGVAR	vwScreen,dword
@@ -264,7 +278,9 @@ ENDPROC	gfxView
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vwColor (gfxView internal function)
+; vwColor
+;
+; Gets one of gfxView's colors (an internal function of gfxView).
 ;
 ; Inputs:
 ;	SS:AX -> color (-1 if none)
@@ -275,6 +291,9 @@ ENDPROC	gfxView
 ;
 ; Modifies:
 ;	AX, BL
+;
+; Called by:
+;	gfxView
 ;
 DEFPROC	vwColor
 	push	dx
@@ -310,6 +329,9 @@ ENDPROC	vwColor
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genView (generated code)
+;
 DEFPROC	gfxViewOff,FAR
 	mov	bx,ss:[PSP_HEAP]
 	and	ss:[bx].GFX_DATA.GFX_FLAGS,NOT (GF_VIEW OR GF_VREL)
@@ -333,6 +355,9 @@ ENDPROC	gfxViewOff
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPset (generated code)
 ;
 DEFPROC	gfxPset,FAR
 	ARGVAR	psX,dword
@@ -377,6 +402,9 @@ ENDPROC	gfxPset
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ciPoint, drawBox, gfxDraw, gfxLine
 ;
 DEFPROC	drawLine
 	cmp	dx,di			; horizontal?
@@ -550,6 +578,9 @@ ENDPROC	drawLine
 ;
 ; getColor
 ;
+; Gets a color argument, masked to fit the mode.  Its maskColor entry masks
+; the color in BL.
+;
 ; Inputs:
 ;	DX:AX = color, or -1 for the default
 ;	BL = default color, BH = mode (see gfxInit)
@@ -559,6 +590,9 @@ ENDPROC	drawLine
 ;
 ; Modifies:
 ;	AX, BL
+;
+; Called by:
+;	gfxCircle, gfxDraw (via maskColor), gfxLine, gfxPaint, gfxPset, vwColor
 ;
 DEFPROC	getColor
 	push	ax
@@ -580,6 +614,8 @@ ENDPROC	getColor
 ;
 ; getPoint
 ;
+; Gets the x and y of a point argument.
+;
 ; Inputs:
 ;	SS:SI -> x, followed by y (as ARGVARs, so y is at SI-4)
 ;
@@ -590,6 +626,9 @@ ENDPROC	getColor
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	getRect, gfxCircle, gfxLine, gfxPaint, gfxPset, gfxPut
 ;
 DEFPROC	getPoint
 	cmp	word ptr ss:[si].HW,GFX_MARK
@@ -620,6 +659,8 @@ ENDPROC	getPoint
 ;
 ; clampCoord
 ;
+; Clamps a 32-bit coordinate to 16 bits.
+;
 ; Inputs:
 ;	DX:AX = coordinate
 ;
@@ -628,6 +669,9 @@ ENDPROC	getPoint
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	getPoint, getRadius, gfxPmap, mpCoord, mwCoord, rdScale
 ;
 DEFPROC	clampCoord
 	test	dx,dx
@@ -649,14 +693,8 @@ ENDPROC	clampCoord
 ;
 ; gfxInit
 ;
-; Inputs:
-;	None
-;
-; Outputs:
-;	BH = 0 for 2 bits per pixel (modes 4 and 5), 1 for 1 (mode 6)
-;	BL = default (foreground) color: 3 or 1
-;	ES -> video memory
-;	(an "Illegal function call" error occurs in any other mode)
+; Gets the graphics mode, its default color, and its video memory, for the
+; graphics statements.
 ;
 ; The mode is cached in GFX_MODE, and the segment (or, in protected mode,
 ; the selector) of its video memory in GFX_FRAME, so that we ask the CON
@@ -667,8 +705,22 @@ ENDPROC	clampCoord
 ; by statements that call mouseArea themselves) doesn't.  Unless VIEW defined
 ; a viewport, drawing is clipped to the screen (see setClip).
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	BH = 0 for 2 bits per pixel (modes 4 and 5), 1 for 1 (mode 6)
+;	BL = default (foreground) color: 3 or 1
+;	ES -> video memory
+;	(an "Illegal function call" error occurs in any other mode)
+;
 ; Modifies:
 ;	AX, BX, DX, ES
+;
+; Called by:
+;	getRect, gfxCircle, gfxDraw (also via gfxMode), gfxLine (via gfxMode),
+;	gfxPaint, gfxPmap, gfxPoint, gfxPset (via gfxMode), gfxPut, gfxView,
+;	gfxViewOff, gfxWindow
 ;
 DEFPROC	gfxInit
 	call	mouseGfx		; hide the mouse pointer, if necessary
@@ -720,8 +772,14 @@ ENDPROC	gfxInit
 ; Inputs:
 ;	BH = mode (see gfxInit)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	gfxInit, gfxView
 ;
 DEFPROC	setClip
 	push	di
@@ -743,6 +801,8 @@ ENDPROC	setClip
 ;
 ; inClip
 ;
+; Checks whether a point is in the clipping rectangle.
+;
 ; Inputs:
 ;	CX = x, DX = y
 ;
@@ -751,6 +811,9 @@ ENDPROC	setClip
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	drawLine, gfxPaint, pixAddr
 ;
 DEFPROC	inClip
 	push	bx
@@ -775,6 +838,8 @@ ENDPROC	inClip
 ;
 ; setLastPt
 ;
+; Sets the last point referenced (GFX_LPX and GFX_LPY).
+;
 ; Inputs:
 ;	CX = x, DX = y
 ;
@@ -783,6 +848,9 @@ ENDPROC	inClip
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	gfxCircle, gfxLine, gfxPaint, gfxPset
 ;
 DEFPROC	setLastPt
 	push	bx
@@ -797,6 +865,8 @@ ENDPROC	setLastPt
 ;
 ; setPixel
 ;
+; Sets a pixel to a color.
+;
 ; Inputs:
 ;	CX = x, DX = y
 ;	BL = color, BH = mode (see gfxInit)
@@ -807,6 +877,9 @@ ENDPROC	setLastPt
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ciPoint, drawLine, gfxPset
 ;
 DEFPROC	setPixel
 	push	ax
@@ -832,6 +905,8 @@ ENDPROC	setPixel
 ;
 ; getPixel
 ;
+; Gets a pixel's color.
+;
 ; Inputs:
 ;	CX = x, DX = y
 ;	BH = mode (see gfxInit)
@@ -842,6 +917,9 @@ ENDPROC	setPixel
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	gfxPoint
 ;
 DEFPROC	getPixel
 	push	cx
@@ -877,6 +955,9 @@ ENDPROC	getPixel
 ;
 ; Modifies:
 ;	AX, CX, DI
+;
+; Called by:
+;	chkPixel, drawLine, getPixel, setPixel
 ;
 DEFPROC	pixAddr
 	call	inClip
@@ -923,6 +1004,9 @@ ENDPROC	pixAddr
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	gfxGet, gfxPut, hline, pixAddr, pixRef
+;
 DEFPROC	rowAddr
 	push	dx
 	mov	ax,dx
@@ -961,6 +1045,9 @@ ENDPROC	rowAddr
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	drawLine, gfxPaint
 ;
 DEFPROC	hline
 	push	bx
@@ -1048,6 +1135,8 @@ ENDPROC	hline
 ;
 ; maskByte
 ;
+; Replaces the masked bits of a byte of video memory with a pattern.
+;
 ; Inputs:
 ;	AH = mask, BL = pattern
 ;	ES:DI -> byte
@@ -1057,6 +1146,9 @@ ENDPROC	hline
 ;
 ; Modifies:
 ;	AL
+;
+; Called by:
+;	hline
 ;
 DEFPROC	maskByte
 	mov	al,es:[di]
@@ -1083,6 +1175,9 @@ ENDPROC	maskByte
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	genMouse (generated code)
+;
 DEFPROC	mouseOn,FAR
 	call	mouseReset		; AX = -1 if there's a mouse
 	inc	ax
@@ -1108,6 +1203,9 @@ ENDPROC	mouseOn
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	genMouse (generated code)
 ;
 DEFPROC	mouseOff,FAR
 	call	mouseReset
@@ -1141,6 +1239,9 @@ ENDPROC	mouseOff
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	FALSE_DATA (MOUSE)
 ;
 DEFPROC	getMouse,FAR
 	RETVAR	retMouse,dword
@@ -1187,25 +1288,21 @@ ENDPROC	getMouse
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mouseGfx and mouseArea
+; mouseGfx
 ;
-; Called by gfxInit (for the entire screen), and by LINE and PSET (for just
-; the area they draw), so that if MOUSE ON is in effect, graphics statements
-; (eg, GET and PAINT) never see the pointer.  The pointer is hidden with INT
-; 33h function 10h (conditional off), which leaves it on the screen if it's
-; not in the area, and either way, it's not shown again until the next MOUSE
-; function (see getMouse).
+; Hides the mouse pointer for the entire screen (see mouseArea), for gfxInit.
 ;
-; Inputs (for mouseArea):
-;	CX, DX = one corner (pixels)
-;	SI, DI = the opposite corner (pixels)
-;	BH = mode (see gfxInit)
+; Inputs:
+;	None
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	gfxInit
 ;
 DEFPROC	mouseGfx
 	push	cx
@@ -1219,6 +1316,32 @@ DEFPROC	mouseGfx
 	jmp	short ma3
 ENDPROC	mouseGfx
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mouseArea
+;
+; Hides the mouse pointer if it's in an area.  It's called by gfxInit (for
+; the entire screen, through mouseGfx), and by LINE and PSET (for just the
+; area they draw), so that if MOUSE ON is in effect, graphics statements (eg,
+; GET and PAINT) never see the pointer.  The pointer is hidden with INT 33h
+; function 10h (conditional off), which leaves it on the screen if it's not
+; in the area, and either way, it's not shown again until the next MOUSE
+; function (see getMouse).
+;
+; Inputs:
+;	CX, DX = one corner (pixels)
+;	SI, DI = the opposite corner (pixels)
+;	BH = mode (see gfxInit)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	gfxLine, gfxPset, mouseGfx (via ma3)
+;
 DEFPROC	mouseArea
 	push	cx
 	push	dx
@@ -1275,6 +1398,12 @@ ENDPROC	mouseArea
 ; Outputs:
 ;	Same as the function; if the mouse isn't on, carry is set and AX, BX,
 ;	CX, and DX are zero
+;
+; Modifies:
+;	AX, BX, CX, DX (and whatever the function modifies)
+;
+; Called by:
+;	getMouse, mouseArea, mouseOn, setScreen
 ;
 DEFPROC	mouseCall
 	push	bx

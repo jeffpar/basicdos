@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -29,10 +29,22 @@ DOS	segment word public 'CODE'
 ;
 ; utl_strlen (AH = 00h)
 ;
-; Return the length of the null-terminated REG_DS:REG_SI string in AX.
+; Return the length of the null-terminated REG_DS:REG_SI string in AX.  Its
+; strlen entry, for internal calls (no REG_FRAME), takes DS:SI and the
+; terminator in AL.
+;
+; Inputs:
+;	REG_DS:SI -> string
+;
+; Outputs:
+;	REG_AX = length (zero, with carry set, if there's no terminator)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	err_print (via strlen), sprintf (via strlen), tty_print (via strlen),
+;	UTILTBL, utl_dprintf (via strlen), utl_strstr (via strlen)
 ;
 DEFPROC	utl_strlen,DOS
 	sti
@@ -80,6 +92,9 @@ ENDPROC	utl_strlen
 ;
 ; Modifies:
 ;	AX, BX, CX, DS, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_strstr,DOS
 	sti
@@ -132,13 +147,21 @@ ENDPROC	utl_strstr
 ; utl_strupr (AH = 02h)
 ;
 ; Make the string at REG_DS:SI with length CX upper-case; use length 0
-; if null-terminated.
+; if null-terminated.  Its strupr entry, for internal calls (no REG_FRAME),
+; takes DS:SI.
+;
+; Inputs:
+;	REG_DS:SI -> string
+;	CX = length (0 if null-terminated)
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
-;	AX (but not REG_AX)
+;	AX, CX (but not REG_AX)
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_strupr,DOS
 	sti
@@ -176,6 +199,9 @@ ENDPROC	utl_strupr
 ;
 ; Modifies:
 ;	AL, flags
+;
+; Called by:
+;	con_gettype, copy_name, parse_name, tok_classify, utl_tokid
 ;
 DEFPROC	upper
 	cmp	al,'a'			; below the lowercase range?
@@ -217,6 +243,11 @@ ENDPROC	upper
 ; utl_tprintf (AH = 07h) prints to STDOUT like utl_printf, but the format
 ; string is at DS:BX and the parameters are typed (see sprintf.asm), which
 ; is how COMMAND implements "PRINTF USING".
+;
+; Called by:
+;	r3_ulock (via utl_hprintf),
+;	UTILTBL (also via utl_hprintf, via utl_tprintf),
+;	utl_dprintf (via hprintf)
 ;
 DEFPROC	utl_printf,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -293,6 +324,9 @@ ENDPROC	utl_printf
 ;
 ; See sprintf.asm for more information on the format string.
 ;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_dprintf,DOS
 	IFDEF	DEBUG
 	mov	bl,[sfh_debug]
@@ -336,6 +370,9 @@ ENDPROC	utl_dprintf
 ;
 ; See sprintf.asm for more information on the format string.
 ;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_sprintf,DOS
 	sti
 	mov	ds,[bp].REG_DS
@@ -355,12 +392,21 @@ ENDPROC	utl_sprintf
 ; Convert the value DX:SI to a string representation at ES:DI, using base BL,
 ; flags BH (see itoa for PF definitions), minimum length CX (0 for no minimum).
 ;
-; Returns:
+; Inputs:
+;	DX:SI = value
+;	REG_BL = base, REG_BH = flags
+;	CX = minimum length
+;	REG_ES:DI -> buffer
+;
+; Outputs:
 ;	ES:DI filled in
-;	AL = # of digits
+;	REG_AL = # of digits
 ;
 ; Modifies:
-;	AX, CX, DX, ES
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_itoa,DOS
 	sti
@@ -388,12 +434,20 @@ ENDPROC	utl_itoa
 ; For no validation (and to leave SI pointing to the first non-digit), set
 ; DI to -1.
 ;
-; Returns:
+; Inputs:
+;	REG_DS:SI -> string
+;	REG_BL = base
+;	REG_ES:DI -> validation values (or DI = -1)
+;
+; Outputs:
 ;	AX = value, DS:SI -> next character (ie, AFTER first non-digit)
 ;	Carry set on a validation error (AX will be set to the default value)
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI, DS, ES
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_atoi16,DOS
 	sti
@@ -412,12 +466,20 @@ ENDPROC	utl_atoi16
 ;	2) CX should contain the exact length (use -1 if unknown)
 ;	2) SI will point to the first unprocessed character, not PAST it
 ;
-; Returns:
+; Inputs:
+;	REG_DS:SI -> string
+;	REG_BL = base
+;	CX = length (-1 if unknown)
+;
+; Outputs:
 ;	Carry clear if one or more digits, set otherwise
 ;	DX:AX = value, DS:SI -> first unprocessed character
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI, DS, ES
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_atoi32,DOS
 	sti
@@ -435,6 +497,19 @@ ENDPROC	utl_atoi32
 ; the advantage that the caller's BX and CX registers are ignored (ie, they
 ; can be used for other purposes).
 ;
+; Inputs:
+;	REG_DS:SI -> string
+;
+; Outputs:
+;	Carry clear if one or more digits, set otherwise
+;	DX:AX = value, DS:SI -> first unprocessed character
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_atoi32d,DOS
 	sti
 	mov	bl,10			; always base 10
@@ -442,6 +517,12 @@ DEFPROC	utl_atoi32d,DOS
 	mov	di,-2			; no validation
 	jmp	atoi_base		; atoi returns a 32-bit value
 ENDPROC	utl_atoi32d
+
+;
+; utl_tokify's TOKTYPE calculation relies on these (see its Inputs).
+;
+	ASSERT	<(DOS_UTL_TOKEN2 - DOS_UTL_TOKEN1)>,EQ,TOKTYPE_GENERIC
+	ASSERT	TOKTYPE_BASIC,EQ,0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -469,8 +550,9 @@ ENDPROC	utl_atoi32d
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, TMP_AX, TMP_CX
 ;
-	ASSERT	<(DOS_UTL_TOKEN2 - DOS_UTL_TOKEN1)>,EQ,TOKTYPE_GENERIC
-	ASSERT	TOKTYPE_BASIC,EQ,0
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_tokify,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -615,6 +697,9 @@ ENDPROC	utl_tokify
 ;
 ; tok_classify
 ;
+; Classifies a character, given the classification of the characters before it
+; (see utl_tokify).
+;
 ; Inputs:
 ;	AL = character
 ;	AH = classification of previous character(s)
@@ -624,6 +709,9 @@ ENDPROC	utl_tokify
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	utl_tokify
 ;
 DEFPROC	tok_classify
 ;
@@ -857,6 +945,9 @@ ENDPROC	tok_classify
 ; Modifies:
 ;	AX, BX, CX, DX, DI, DS, ES
 ;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_tokid,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -958,6 +1049,9 @@ ENDPROC	utl_tokid
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_parsesw,DOS
 	sti

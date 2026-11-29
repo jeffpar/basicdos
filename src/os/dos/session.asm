@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -47,6 +47,8 @@ DOS	segment word public 'CODE'
 ;
 ; scb_getnum
 ;
+; Returns the active session's SCB #.
+;
 ; Inputs:
 ;	None
 ;
@@ -55,6 +57,9 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	psp_setmem
 ;
 DEFPROC	scb_getnum,DOS
 	ASSUME	ES:NOTHING
@@ -89,6 +94,9 @@ ENDPROC	scb_getnum
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	r3_stage (via scb_load1), utl_load
 ;
 DEFPROC	scb_load,DOS
 	cmp	byte ptr [bp].REG_AL,1	; a session with its own LDT?
@@ -229,6 +237,9 @@ ENDPROC	scb_load
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	scb_load
+;
 DEFPROC	scb_lock,DOS
 	ASSUME	ES:NOTHING
 	inc	[scb_locked]
@@ -267,11 +278,17 @@ ENDPROC	scb_lock
 ;	BX -> current SCB
 ;	CX -> previous SCB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	BX
 ;
 ; Preserves:
 ;	Flags
+;
+; Called by:
+;	scb_load
 ;
 DEFPROC	scb_unlock,DOS
 	ASSUME	ES:NOTHING
@@ -295,12 +312,22 @@ ENDPROC	scb_unlock
 ; Inputs:
 ;	None
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
 ;
 ; Notes:
 ;	The caller's DS stays on the stack until scb_return pops it, so
 ;	scb_stoke can write through DS = DOS, too.
+;
+; Called by:
+;	dev_error, dsk_attr, dsk_chdir, dsk_delete, dsk_ffirst, dsk_fnext,
+;	dsk_getcwd, dsk_getinfo, dsk_mkdir, dsk_rename, dsk_rmdir, fcb_delete,
+;	fcb_fnext, fcb_open, fcb_size, int_util, load_program, mcb_getsize,
+;	mem_query, mem_session, resize_file, sfb_close, sfb_create, sfb_open,
+;	sfb_read, utl_alias, utl_unlock, write_file
 ;
 DEFPROC	scb_release,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -317,13 +344,21 @@ ENDPROC	scb_release
 ;
 ; scb_stoke
 ;
-; Handler invoked via scb_release to perform a deferred yield request.
+; Handler invoked via scb_release to perform a deferred yield request.  Its
+; scb_return entry pops the caller's DS (see scb_release) and returns.
 ;
 ; Inputs:
 ;	DS = DOS, caller's DS on the stack
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	scb_release (via scb_return), scb_stoked (its default is scb_return),
+;	scb_yield (stores it in scb_stoked)
 ;
 DEFPROC	scb_stoke,DOS
 	ASSUME	DS:DOS, ES:NOTHING
@@ -350,6 +385,12 @@ ENDPROC	scb_stoke
 ;	Carry clear on success, BX -> SCB
 ;	Carry set on error (eg, invalid SCB #), AX = error code
 ;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	utl_start
+;
 DEFPROC	scb_start,DOS
  	call	get_scb
  	jc	ss9
@@ -375,6 +416,12 @@ ENDPROC	scb_start
 ;	Carry clear on success
 ;	Carry set on error (eg, invalid SCB #)
 ;
+; Modifies:
+;	None
+;
+; Called by:
+;	utl_stop
+;
 DEFPROC	scb_stop,DOS
 	DBGBRK
 	ret
@@ -395,6 +442,9 @@ ENDPROC	scb_stop
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	psp_term
 ;
 DEFPROC	scb_close,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -439,6 +489,9 @@ ENDPROC	scb_close
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	psp_term, scb_close, scb_load (via scb_closeh)
+;
 DEFPROC	scb_endio,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	bx
@@ -475,8 +528,14 @@ ENDPROC	scb_endio
 ;	BL = SFH
 ;	DX -> sfb_read or sfb_write
 ;
+; Outputs:
+;	See sfb_read and sfb_write
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	scb_endio
 ;
 DEFPROC	end_io,DOS
 	call	sfb_from_sfh		; BX -> SFB
@@ -510,6 +569,9 @@ ENDPROC	end_io
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	scb_waitend (via sc9), utl_end
+;
 DEFPROC	scb_end,DOS
 	ASSUMES	<DS,DOS>,<ES,DOS>
 	call	get_scb
@@ -540,6 +602,10 @@ ENDPROC	scb_end
 ;	Carry clear on success, set on error
 ;
 ; Modifies:
+;	AX, BX, DX, DI
+;
+; Called by:
+;	utl_waitend
 ;
 DEFPROC	scb_waitend,DOS
 	ASSUMES	<DS,DOS>,<ES,DOS>
@@ -585,6 +651,9 @@ ENDPROC	scb_waitend
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	utl_qryscb
 ;
 DEFPROC	scb_query,DOS
 	ASSUMES	<DS,DOS>,<ES,DOS>
@@ -669,11 +738,20 @@ ENDPROC	scb_query
 ; NOTE: DOSUTIL WAIT requests used to be the second case, but scb_wait now
 ; loops on DOSUTIL YIELD instead, so that it can return the wait's outcome.
 ;
+; Its scb_test entry (which scb_switch shares) returns carry set if the session
+; in BX has an ABORT pending.
+;
 ; Inputs:
 ;	AX = active SCB when called from DOSUTIL YIELD, zero otherwise
 ;
+; Outputs:
+;	Carry set if it returns and the active session has an ABORT pending
+;
 ; Modifies:
 ;	BX, DX
+;
+; Called by:
+;	psp_term, scb_switch (via scb_test), utl_yield
 ;
 DEFPROC	scb_yield,DOS
 	mov	bx,ax
@@ -745,6 +823,15 @@ ENDPROC	scb_yield
 ;
 ; Inputs:
 ;	BX -> SCB
+;
+; Outputs:
+;	None (it leaves through dos_leave, unless BX is active)
+;
+; Modifies:
+;	Any (none if BX is active)
+;
+; Called by:
+;	scb_yield
 ;
 DEFPROC	scb_switch,DOS
 	cli
@@ -818,6 +905,9 @@ ENDPROC	scb_switch
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	int_util, scb_waitend, sel_wait, utl_wait
+;
 DEFPROC	scb_wait,DOS
 	cli
 	mov	bx,[scb_active]
@@ -856,6 +946,12 @@ ENDPROC	scb_wait
 ; Outputs:
 ;	Carry clear if found, set if not
 ;
+; Modifies:
+;	BX
+;
+; Called by:
+;	int_util, scb_close, utl_endwait
+;
 DEFPROC	scb_endwait,DOS
 	cli
 	mov	bx,[scb_table]._OFF
@@ -891,6 +987,9 @@ ENDPROC	scb_endwait
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	psp_term, scb_end, utl_hotkey
+;
 DEFPROC	scb_abort,DOS
 	pushf
 	cli
@@ -917,6 +1016,9 @@ ENDPROC	scb_abort
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	scb_abort, utl_hotkey
 ;
 DEFPROC	scb_intwait,DOS
 ;
@@ -947,6 +1049,9 @@ ENDPROC	scb_intwait
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	psp_term, scb_close, scb_end, scb_lock, scb_start, scb_waitend, ses_con
 ;
 DEFPROC	get_scb,DOS
 	cmp	cl,-1
@@ -980,6 +1085,9 @@ ENDPROC	get_scb
 ; Modifies:
 ;	BX
 ;
+; Called by:
+;	get_scb
+;
 DEFPROC	get_free_scb,DOS
 	mov	bx,[scb_table]._OFF
 fs1:	test	[bx].SCB_STATUS,SCSTAT_LOAD
@@ -1006,8 +1114,14 @@ ENDPROC	get_free_scb
 ;	DS:BX -> SCB (Session Control Block)
 ;	ES:DI -> SPB (Session Parameter Block)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	scb_load
 ;
 DEFPROC	init_scb,DOS
 	push	di

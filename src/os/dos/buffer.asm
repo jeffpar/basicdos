@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	bios.inc
@@ -39,6 +39,9 @@ DOS	segment word public 'CODE'
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	dsk_flush, file_request, init_cln
 ;
 DEFPROC	zap_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -105,6 +108,10 @@ ENDPROC	zap_buffers
 ; Notes:
 ;	If the buffer being reused contains modified data for another LBA,
 ;	that data is written (see write_buffer) before the buffer is reused.
+;
+; Called by:
+;	add_dirent, file_request, get_cln, get_dirent,
+;	init_cln (via new_buffer), mv_par, set_cln
 ;
 DEFPROC	read_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -222,6 +229,9 @@ ENDPROC	read_buffer
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	flush_buffers, init_cln, read_buffer
+;
 DEFPROC	write_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	cmp	[si].BUF_DIRTY,0	; any modified data?
@@ -296,6 +306,10 @@ ENDPROC	write_buffer
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	chk_volume, dsk_attr, dsk_delete, dsk_flush, dsk_mkdir, dsk_rename,
+;	dsk_rmdir, fcb_delete, mv_file, sfb_commit, sfb_create, utl_restart
+;
 DEFPROC	flush_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	cx
@@ -338,6 +352,9 @@ ENDPROC	flush_buffers
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	get_bpb
 ;
 DEFPROC	chk_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

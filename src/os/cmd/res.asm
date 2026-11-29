@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This must be the first module linked, since it begins with the program's
 ; entry point, followed by everything that must remain in memory while an
@@ -72,6 +72,9 @@ MSG_NOMEM	db	13,10,"Can't reload COMMAND, press any key",13,10,'$'
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	cmdFile
 ;
 DEFPROC	runTransient
 	push	dx
@@ -181,6 +184,8 @@ ENDPROC	runTransient
 ;
 ; resPrompt
 ;
+; Prints a message and waits for a key.
+;
 ; Inputs:
 ;	DS:DX -> message (terminated with '$')
 ;
@@ -189,6 +194,9 @@ ENDPROC	runTransient
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	runTransient
 ;
 DEFPROC	resPrompt
 	mov	ah,DOS_TTY_PRINT
@@ -217,6 +225,9 @@ ENDPROC	resPrompt
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	cmdFile, cmdMem
+;
 DEFPROC	transParas
 	push	bx
 	push	cx
@@ -239,6 +250,9 @@ ENDPROC	transParas
 ;
 ; resParas
 ;
+; Returns the # of paras with the transient portion.  Its toParas entry
+; converts the offset in BX to paras.
+;
 ; Inputs:
 ;	None
 ;
@@ -248,6 +262,10 @@ ENDPROC	transParas
 ;
 ; Modifies:
 ;	BX, CX
+;
+; Called by:
+;	endInit, resAllocHi (via toParas), runTransient (also via toParas),
+;	transParas (also via toParas)
 ;
 DEFPROC	resParas
 	mov	bx,ss:[PSP_CODESIZE]
@@ -260,7 +278,10 @@ ENDPROC	resParas
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; resSum, resSumHi
+; resSum
+;
+; Returns the checksum of the transient portion.  Its resSumHi entry returns
+; the checksum of the copy at ES:0 (see resSave).
 ;
 ; Inputs:
 ;	None for resSum; ES:0 -> copy of the transient portion for resSumHi
@@ -270,6 +291,9 @@ ENDPROC	resParas
 ;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	endInit, runTransient (also via resSumHi)
 ;
 DEFPROC	resSum
 	push	es
@@ -307,11 +331,19 @@ ENDPROC	resSum
 ; which is the same memory unless something else has allocated memory there
 ; (and either way, the copy's checksum tells it whether the copy is intact).
 ;
+; Its resFree entry frees the block in ES.
+;
+; Inputs:
+;	DS = CS (since we own the code)
+;
 ; Outputs:
 ;	TRANS_HI = nonzero if there's a copy (zero if there wasn't room)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	runTransient (also via resFree)
 ;
 DEFPROC	resSave
 	ASSUME	DS:CODE			; (DS = CS, since we own the code)
@@ -340,12 +372,18 @@ ENDPROC	resSave
 ; Allocates a block for the transient portion's copy at the top of free
 ; memory (see resSave).
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	Carry clear if successful: AX and ES = block
 ;	Carry set if there's no room
 ;
 ; Modifies:
 ;	AX, BX, ES
+;
+; Called by:
+;	resSave, runTransient
 ;
 DEFPROC	resAllocHi
 	mov	bx,ss:[PSP_CODESIZE]
@@ -364,8 +402,18 @@ ENDPROC	resAllocHi
 ;
 ; Copies the transient portion (or its copy) from DS:SI to ES:DI.
 ;
+; Inputs:
+;	DS:SI -> source
+;	ES:DI -> destination
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	CX, SI, DI
+;
+; Called by:
+;	resSave, runTransient
 ;
 DEFPROC	resCopy
 	mov	cx,ss:[PSP_CODESIZE]
@@ -384,6 +432,19 @@ ENDPROC	resCopy
 ; CTRLC handler while an external program is running (see runTransient),
 ; which, like DOS's default handler, terminates the program, and the handler
 ; while the transient portion is being reloaded (rcIgnore), which doesn't.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set to terminate the program (clear at rcIgnore)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	runTransient (installs it, and rcIgnore, as INT 23h),
+;	DOS (INT 23h, on a CTRLC)
 ;
 DEFPROC	resCtrlC,FAR
 	stc

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -16,14 +16,34 @@
 CODE	SEGMENT
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Run IOERR.BAS in COMMAND /C with an INT 21h hook that can return errors
-; or a short write for a selected handle.  Test-only IOCTLs F0h and F1h arm
-; a fault and report the BASIC test result.  All other calls go to DOS.
+; main
 ;
-; Then run the real VI with scripted keys: insert text, :wq, :q, :q!.
+; IOERR's entry point: runs IOERR.BAS in COMMAND /C with an INT 21h hook
+; (dos_hook) that can return errors or a short write for a selected handle.
+; Test-only IOCTLs F0h and F1h arm a fault and report the BASIC test result.
+; All other calls go to DOS.
+;
+; Then it runs the real VI with scripted keys: insert text, :wq, :q, :q!.
 ; A failed save must consume the final :q!; a successful save must exit at
 ; :wq.  Faults cover close failure, write failure, and short writes.
+;
+; Prints "IOERR passed" and exits with code 0 if every check passes, or
+; prints "IOERR failed" and exits with code 1.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program)
 ;
 DEFPROC	main
 	cld
@@ -125,11 +145,26 @@ m8:
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; run
 ;
-; Execute DS:DX with the current command tail, preserving the parent's
+; Executes DS:DX with the current command tail, preserving the parent's
 ; registers.  Carry reports either a load error or a nonzero child exit.
+;
+; Inputs:
+;	DS:DX -> program filename
+;	exec_parms.EPB_CMDTAIL -> command tail
+;
+; Outputs:
+;	Carry set if the program couldn't be loaded or its exit code (AX)
+;	isn't zero
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	run
 	push	bx
@@ -147,8 +182,15 @@ r9:
 	ret
 ENDPROC	run
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_hook
+; dos_hook (INT 21h)
+;
+; Simulates errors for our session's INT 21h calls, and passes all others to
+; DOS (old_dos).  IOCTL functions F0h and F1h arm a fault on handle BX
+; (mode CL) and record the BASIC test result (CL); while VI runs, it supplies
+; VI's console input from the scripted keys, and arms VI's fault on the
+; handle that VI's create returns.
 ;
 ; Modes: 1 = seek error, 2 = read error, 3 = write error, 4 = short write,
 ; 5 = close error.  Close really closes the handle before returning the
@@ -157,6 +199,20 @@ ENDPROC	run
 ; INT 21h is shared by every session, so calls from other sessions (eg, one
 ; running STRESS) go straight to DOS; otherwise, their handles and input could
 ; trigger our faults and consume our keys.
+;
+; Inputs:
+;	AH = DOS function (and its other inputs)
+;
+; Outputs:
+;	Carry set and AX = ERR_GENFAIL for a simulated error, AX = CX - 1 for
+;	a short write, AX = 0 for F0h and F1h, AL = next key for DOS_TTY_IN;
+;	otherwise, DOS's outputs
+;
+; Modifies:
+;	AX (and whatever the DOS function modifies)
+;
+; Called by:
+;	INT 21h (which main installs), main (installs it)
 ;
 DEFPROC	dos_hook,far
 	push	ax
@@ -290,6 +346,24 @@ h_ok:
 	iret
 ENDPROC	dos_hook
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints the $-terminated string at DS:DX.
+;
+; Inputs:
+;	DX -> string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	print
 	mov	ah,DOS_TTY_PRINT
 	int	21h

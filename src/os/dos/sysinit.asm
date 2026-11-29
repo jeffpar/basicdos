@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -48,15 +48,27 @@ DOS	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; System initialization
+; sysinit
 ;
+; System initialization: sets up the kernel's data, vectors, tables, and
+; sessions, and then continues at sysinit_tail, which loads the SHELLs.  Its
+; sysinit_high entry is where it continues after move_init moves it.
 ; Everything after "sysinit_start" will be recycled.
 ;
-; Entry:
+; Inputs:
 ;	Stack (from the top): offset of CFG_FILE data (if any), our data
 ;	segment, size of CFG_FILE data (if any), offset of initial BPB (in
 ;	segment 0), and our address; devinit pushes them before having CPU$
 ;	move us after the drivers, which then "returns" here (see devinit's i9)
+;
+; Outputs:
+;	None (it continues at sysinit_tail)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	clk_ptr (the JMP SYSINIT at CS:0002h, which devinit's i9 returns to)
 ;
 DEFPROC	sysinit,far
 	pop	bx			; ES:BX -> CFG_FILE data
@@ -869,8 +881,14 @@ ENDPROC	sysinit
 ; Inputs:
 ;	ES:BX -> SCB
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	scb_defs
 	mov	ax,word ptr es:[def_drive]
@@ -890,12 +908,18 @@ ENDPROC	scb_defs
 ; since the previous SHELL line, or else CON_DEVICE.  Once there are no more
 ; SHELL lines, the next call starts over.
 ;
+; Inputs:
+;	SS = our data (see sysinit_high)
+;
 ; Outputs:
 ;	Carry clear if a SHELL line was found, set if not
 ;	DX -> console setting (even if no SHELL line was found)
 ;
 ; Modifies:
 ;	AL, DX, DI
+;
+; Called by:
+;	def_sessions, sysinit
 ;
 DEFPROC	next_con
 	ASSUME	DS:NOTHING, ES:NOTHING

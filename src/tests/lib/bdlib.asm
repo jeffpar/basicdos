@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -24,6 +24,28 @@ DOS	segment word public 'CODE'
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; bd_init
+;
+; The program's entry point: resizes our memory to MINHEAP bytes of heap
+; (lowering the stack to its top), and on a DOS other than BASIC-DOS, hooks
+; INT_DOSUTIL (see bd_util) to provide DOS_UTL_PRINTF; then it calls main
+; (eg, printf's main, in regress/printf.asm), restores INT_DOSUTIL if it
+; hooked it, and exits.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	PC DOS or BASIC-DOS (runs the program)
+;
 DEFPROC	bd_init
 ;
 ; The following REALLOC is not necessary in BASIC-DOS, because it detects
@@ -72,6 +94,26 @@ bd9:	mov	ax,DOS_PSP_RETURN SHL 8
 	ret			; a return is not necessary, but just in case
 ENDPROC	bd_init
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; bd_util
+;
+; The INT_DOSUTIL handler that bd_init installs on a DOS other than BASIC-DOS:
+; passes DOS_UTL_PRINTF to bd_func, and every other function to the original
+; handler (bd_vec).
+;
+; Inputs:
+;	AH = DOSUTIL function
+;
+; Outputs:
+;	Depends on the function (see bd_func for DOS_UTL_PRINTF)
+;
+; Modifies:
+;	Depends on the function (AX for DOS_UTL_PRINTF)
+;
+; Called by:
+;	bd_init (installs it), INT_DOSUTIL (eg, PRINTF in printf's main)
+;
 DEFPROC	bd_util
 	cmp	ah,DOS_UTL_PRINTF
 	je	bd_func
@@ -83,6 +125,28 @@ DEFLONG bd_vec,0		; original DOSUTIL vector
 
 ;
 ; Begin excerpt from OS/DOS/DOSINTS.ASM
+;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; bd_func
+;
+; Handles DOS_UTL_PRINTF for bd_util: builds a REG_FRAME (as the kernel's
+; dispatcher does), calls utl_printf, and returns from the interrupt with the
+; frame's (updated) registers.
+;
+; Inputs:
+;	Format string after the INT, parameters on the stack (see utl_printf)
+;
+; Outputs:
+;	AX = # of characters printed, and the return address is past the
+;	format string
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	bd_util
 ;
 DEFPROC	bd_func
 	cld				; we assume CLD everywhere
@@ -118,9 +182,12 @@ ENDPROC	bd_func
 ;
 ; Begin excerpt from OS/DOS/CONIO.ASM
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; write_string
+;
+; Writes CX characters at DS:SI with the BIOS (INT 10h, AH = 0Eh).
 ;
 ; Inputs:
 ;	CX = length
@@ -131,6 +198,9 @@ ENDPROC	bd_func
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	utl_printf
 ;
 DEFPROC	write_string
 	jcxz	ws8
@@ -157,14 +227,26 @@ ENDPROC	write_string
 ;
 ; Begin excerpt from OS/DOS/MATH.ASM
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; div_32_16
 ;
 ; Divide DX:AX by CX, returning quotient in DX:AX and remainder in BX.
 ;
+; Inputs:
+;	DX:AX = dividend
+;	CX = divisor
+;
+; Outputs:
+;	DX:AX = quotient
+;	BX = remainder
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	itoa (in SPRINTF.OBJ)
 ;
 DEFPROC	div_32_16
 	mov	bx,ax			; save low dividend in BX
@@ -179,6 +261,7 @@ ENDPROC	div_32_16
 ;
 ; Begin excerpt from OS/DOS/MISC.ASM
 ;
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; day_of_week
@@ -213,6 +296,9 @@ ENDPROC	div_32_16
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	sprintf (in SPRINTF.OBJ)
 ;
 DEFPROC	day_of_week
 	ASSUME	ES:NOTHING
@@ -278,6 +364,25 @@ ENDPROC	day_of_week
 ;
 ; Begin excerpt from OS/DOS/UTILITY.ASM
 ;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; strlen
+;
+; Returns the length of the null-terminated string at DS:SI.
+;
+; Inputs:
+;	DS:SI -> string
+;
+; Outputs:
+;	AX = length (zero, with carry set, if there's no terminator)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	sprintf (in SPRINTF.OBJ)
+;
 DEFPROC	strlen			; for internal calls (no REG_FRAME)
 	push	cx
 	push	di
@@ -310,9 +415,12 @@ ENDPROC	strlen
 ; in the CODE segment following the INT XX, which we automatically skip, and
 ; the next instruction should be an "ADD SP,N*2", assuming N word parameters.
 ;
-; Use the PRINTF macro to simplify calls to this function.
+; Use the PRINTF macro to simplify calls to this function, and see sprintf.asm
+; for more information on the format string.  Its hprintf entry takes BL = SFH
+; (or 0 for STDOUT), but this excerpt always writes to STDOUT.
 ;
 ; Inputs:
+;	BP -> REG_FRAME
 ;	format string follows the INT XX
 ;	all other parameters must be pushed onto the stack, right to left
 ;
@@ -322,7 +430,8 @@ ENDPROC	strlen
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
-; See sprintf.asm for more information on the format string.
+; Called by:
+;	bd_func
 ;
 DEFPROC	utl_printf,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING

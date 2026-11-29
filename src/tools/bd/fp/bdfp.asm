@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This replaces the arithmetic of Microsoft's alternate math libraries (eg,
 ; SLIBFA.LIB) with calls to the FPU$ driver (see fpu.inc), so that C programs
@@ -166,6 +166,7 @@ MATH1	macro	name,fn
 _TEXT	segment
 	assume	cs:_TEXT,ds:DGROUP,ss:DGROUP,es:nothing
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; __fpmath
 ;
@@ -175,7 +176,21 @@ _TEXT	segment
 ;
 ; We get the FPUTBL from the FPU$ driver, and make a far pointer for each of
 ; its functions.  Without the driver, the program ends with the library's
-; "Floating point not loaded" message.
+; "Floating point not loaded" message.  Its fm8 label ends the program that
+; way (by jumping to __fptrap).
+;
+; Inputs:
+;	BX = 0 to initialize
+;	SS = DGROUP
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	C library (always with a far call), fppush (via fm8)
 ;
 	public	__fpmath
 __fpmath proc	far
@@ -219,16 +234,24 @@ fm9:	clc
 fm8:	jmp	__fptrap
 __fpmath endp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; fppush
 ;
-; Makes room for another value on the stack.
+; Makes room for another value on the stack (or, if it's full, ends the
+; program by way of __fpmath's fm8).
+;
+; Inputs:
+;	None
 ;
 ; Outputs:
 ;	DI -> the new top value (to be stored)
 ;
 ; Modifies:
 ;	DI
+;
+; Called by:
+;	fpldd, fplds, fpldw
 ;
 fppush	proc	near
 	mov	di,[fpsp]
@@ -247,6 +270,24 @@ fppush	endp
 	ENTRY	ldw,0,fpldw
 	ENTRY	ldl,1,fpldw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpldd
+;
+; Pushes the double at ES:BX.
+;
+; Inputs:
+;	ES:BX -> double
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	ES (set to DS)
+;
+; Called by:
+;	__fdup, __fldd
+;
 fpldd	proc	near
 	push	si
 	push	di
@@ -268,6 +309,24 @@ fpldd	proc	near
 	FPRET
 fpldd	endp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fplds
+;
+; Pushes the single at ES:BX, as a double.
+;
+; Inputs:
+;	ES:BX -> single
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	__flds
+;
 fplds	proc	near
 	push	si
 	push	di
@@ -278,8 +337,24 @@ fplds	proc	near
 	FPRET
 fplds	endp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; AX is 0 for a 16-bit integer, 1 for a long.
+; fpldw
+;
+; Pushes the 16-bit integer or long at ES:BX, as a double.
+;
+; Inputs:
+;	AX = 0 for a 16-bit integer, 1 for a long
+;	ES:BX -> integer
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	__fldl, __fldw
 ;
 fpldw	proc	near
 	push	si
@@ -302,15 +377,25 @@ lw2:	call	fppush
 	FPRET
 fpldw	endp
 
-;
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; fpcvsd
 ;
 ; Converts the single at ES:BX to a double at DS:DI, by widening its
 ; exponent and fraction (a denormal single becomes zero).
 ;
+; Inputs:
+;	ES:BX -> single
+;	DS:DI -> where the double goes
+;
+; Outputs:
+;	The double at DS:DI
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	fplds, fpops
 ;
 fpcvsd	proc	near
 	mov	ax,es:[bx]		; AX = fraction bits 15-0
@@ -358,14 +443,25 @@ sd8:	and	dx,8000h		; and the sign
 	ret
 fpcvsd	endp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; fpcvds
 ;
 ; Converts the double at DS:SI to a single at ES:BX, rounded to nearest (a
 ; value that's too small becomes zero, and one that's too large, infinity).
 ;
+; Inputs:
+;	DS:SI -> double
+;	ES:BX -> where the single goes
+;
+; Outputs:
+;	The single at ES:BX
+;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	fpstd
 ;
 fpcvds	proc	near
 	mov	dx,[si+6]
@@ -426,6 +522,26 @@ fpcvds	endp
 	ENTRY	sts,0,fpsts
 	ENTRY	stsp,1,fpsts
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpstd
+;
+; Copies the top value to the double at ES:BX, and pops it if AX is 1;
+; its fpsts entry stores it as a single instead.
+;
+; Inputs:
+;	AX = 1 to pop the top value
+;	ES:BX -> double (or single, at fpsts)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	__fstd, __fstdp, __fsts (via fpsts), __fstsp (via fpsts)
+;
 fpstd	proc	near
 	push	si
 	push	di
@@ -471,6 +587,30 @@ fpstd	endp
 	ENTRY	divs,FPU_DIV,fpops
 	ENTRY	divsr,<FPU_DIV+100h>,fpops
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpops
+;
+; Replaces the top value with the result of FPU$ function AL, whose
+; operands are the top value and the single at ES:BX (or the reverse if AH
+; is 1); its fpopd entry does the same with a double at ES:BX.
+;
+; Inputs:
+;	AL = FPUTBL index
+;	AH = 1 to reverse the operands
+;	ES:BX -> single (or double, at fpopd)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	__faddd (via fpopd), __fadds, __fdivd (via fpopd),
+;	__fdivdr (via fpopd), __fdivs, __fdivsr, __fmuld (via fpopd), __fmuls,
+;	__fsubd (via fpopd), __fsubdr (via fpopd), __fsubs, __fsubsr
+;
 fpops	proc	near
 	push	si
 	push	di
@@ -527,6 +667,27 @@ STACKOP	macro	name,value
 	STACKOP	__fdiv,FPU_DIV
 	STACKOP	__fdivr,<FPU_DIV+100h>
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpop2
+;
+; Replaces the top two values with the result of FPU$ function AL, whose
+; first operand is the value under the top and second is the top value (or
+; the reverse if AH is 1).
+;
+; Inputs:
+;	AL = FPUTBL index
+;	AH = 1 to reverse the operands
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, ES
+;
+; Called by:
+;	__fadd, __fdiv, __fdivr, __fmul, __fsub, __fsubr
+;
 fpop2	proc	near
 	push	si
 	push	di
@@ -581,6 +742,25 @@ fc1:	sub	[fpsp],16
 	cmp	bx,0
 	FPRET
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpcmp
+;
+; Compares the value under the top with the top value, using FPU$
+; function BX (eg, FPU_LT*2), without popping them.
+;
+; Inputs:
+;	BX = FPUTBL offset
+;
+; Outputs:
+;	ZF clear if the comparison is true
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	__fcmp
+;
 fpcmp	proc	near
 	mov	si,[fpsp]
 	lea	ax,[si-8]

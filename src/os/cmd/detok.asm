@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; BAS files saved by IBM PC BASIC (BASICA) and GW-BASIC are usually tokenized:
 ; after an FFh signature byte, each line consists of a link word (zero at the
@@ -40,6 +40,10 @@ DT_DATA		equ	04h		; inside a DATA statement
 ;
 ; loadTokens
 ;
+; Converts the lines of a tokenized BAS file (after its FFh signature) back
+; into text, storing each line (label, length, and text) in the program's
+; text blocks, allocating new blocks as needed.
+;
 ; Inputs:
 ;	DS:SI -> FFh signature byte in LINEBUF, CX = # bytes at DS:SI
 ;	ES:DI -> next available byte in the current text block
@@ -49,6 +53,9 @@ DT_DATA		equ	04h		; inside a DATA statement
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	cmdLoad
 ;
 DEFPROC	loadTokens
 	push	bx
@@ -331,8 +338,19 @@ ENDPROC	loadTokens
 ;
 ; dtWord
 ;
+; Returns the next word of the file, using dtByte for each byte.
+;
+; Inputs:
+;	DS:SI -> next byte in LINEBUF, CX = # bytes remaining at DS:SI
+;
 ; Outputs:
 ;	AX = next word (zero at the end of the file)
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	loadTokens
 ;
 DEFPROC	dtWord
 	call	dtByte
@@ -349,11 +367,17 @@ ENDPROC	dtWord
 ; Returns the next byte at DS:SI (CX bytes remain), refilling LINEBUF from
 ; the input file as needed; dtUnget backs up one byte.
 ;
+; Inputs:
+;	DS:SI -> next byte in LINEBUF, CX = # bytes remaining at DS:SI
+;
 ; Outputs:
 ;	AL = next byte (zero at the end of the file)
 ;
 ; Modifies:
 ;	AL, CX, SI
+;
+; Called by:
+;	dtWord, loadTokens (also via dtUnget)
 ;
 DEFPROC	dtByte
 	jcxz	gb1

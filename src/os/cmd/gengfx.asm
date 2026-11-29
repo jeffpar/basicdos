@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these graphics statements, whose runtime functions are
 ; in gfx.asm (and gfxc.asm, for CIRCLE, and gfxpaint.asm, for PAINT):
@@ -70,6 +70,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (CIRCLE)
+;
 DEFPROC	genCircle
 	mov	al,0
 	call	genPoint
@@ -122,6 +125,9 @@ ENDPROC	genCircle
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DRAW)
+;
 DEFPROC	genDraw
 	call	genStr
 	jc	gdr9
@@ -145,6 +151,9 @@ ENDPROC	genDraw
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genGet
 ;
 DEFPROC	genGetGfx
 	mov	al,1			; (the 2nd point may be relative to it)
@@ -181,6 +190,9 @@ ENDPROC	genGetGfx
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLine
 ;
 DEFPROC	genLineGfx
 	call	peekNextSymbol
@@ -253,6 +265,9 @@ ENDPROC	genLineGfx
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (PAINT)
+;
 DEFPROC	genPaint
 	mov	al,0
 	call	genPoint
@@ -323,6 +338,9 @@ ENDPROC	genPaint
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (PRESET)
+;
 DEFPROC	genPreset
 	sub	cx,cx
 	jmp	short gps1
@@ -344,6 +362,9 @@ ENDPROC	genPreset
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPreset (via gps1), KEYWORD_TOKENS (PSET)
 ;
 DEFPROC	genPset
 	mov	cx,-1
@@ -375,6 +396,9 @@ ENDPROC	genPset
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPut
 ;
 DEFPROC	genPutGfx
 	mov	al,0
@@ -437,6 +461,9 @@ ENDPROC	genPutGfx
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (VIEW)
 ;
 DEFPROC	genView
 	mov	al,CLS_KEYWORD
@@ -505,6 +532,9 @@ ENDPROC	genView
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (WINDOW)
+;
 DEFPROC	genWindow
 	mov	cl,VAR_DOUBLE
 	mov	si,offset gfxWindowOff
@@ -534,6 +564,9 @@ ENDPROC	genWindow
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genView, genWindow
 ;
 DEFPROC	genVW
 	push	cx
@@ -589,6 +622,9 @@ ENDPROC	genVW
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genVW
+;
 DEFPROC	genCoords
 	push	cx
 	mov	ah,'('
@@ -634,6 +670,9 @@ ENDPROC	genCoords
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genLineGfx, genPset, genView
+;
 DEFPROC	genOptLong
 	mov	al,0
 	mov	dl,VAR_LONG		; fall into genOptArg
@@ -662,6 +701,9 @@ ENDPROC	genOptLong
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genCircle, genOptLong (falls into it), genPaint, genView
 ;
 DEFPROC	genOptArg
 	push	dx
@@ -723,6 +765,9 @@ ENDPROC	genOptArg
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genCircle, genGetGfx, genLineGfx, genPaint, genPset, genPutGfx
 ;
 DEFPROC	genPoint
 	push	ax			; AL bit 0 = convert
@@ -793,6 +838,8 @@ GFX_CVT	dw	gfxPt, gfxStep, gfxPtD, gfxStepD
 ;
 ; genSymbol
 ;
+; Consumes the next token if it's the required symbol.
+;
 ; Inputs:
 ;	AH = required symbol
 ;	DS:BX -> TOKLETs
@@ -802,6 +849,9 @@ GFX_CVT	dw	gfxPt, gfxStep, gfxPtD, gfxStepD
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	genCircle, genCoords, genGetGfx, genLineGfx, genPoint, genPutGfx, genVW
 ;
 DEFPROC	genSymbol
 	push	ax
@@ -829,6 +879,9 @@ ENDPROC	genSymbol
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (MOUSE)
 ;
 DEFPROC	genMouse
 	mov	al,CLS_KEYWORD
@@ -863,6 +916,9 @@ ENDPROC	genMouse
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	genGetGfx, genPutGfx
 ;
 DEFPROC	genArrayVar
 	mov	al,CLS_VAR
@@ -899,6 +955,9 @@ ENDPROC	genArrayVar
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genChain, genDraw, genKeyDef, genPlay, genWidthDev
 ;
 DEFPROC	genStr
 	call	genExpr

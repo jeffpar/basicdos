@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Build it on BASIC-DOS (in protected mode) with the tools in TOOLS\BIN, by
 ; running MAKE in this directory:
@@ -42,8 +42,26 @@
 
 CODE	segment word public 'CODE'
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main (stub)
+;
+; Says that FIND16 requires protected mode, and ends with exit code 2.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it ends the program)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	getArgs (via exit), write (via exit), DOS (program entry, in the stub
+;	build)
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-
 DEFPROC	main
 	push	cs
 	pop	ds
@@ -154,10 +172,20 @@ CODE	segment word public 'CODE'
 ; segment, AX = its environment's selector, and BX = the offset there of its
 ; command line: two strings (the program's name, and the command tail) and
 ; another null.  We copy the tail to our data segment, so that every pointer
-; to it is a near one.
+; to it is a near one.  Its exit entry ends the process, with errcode as the
+; exit code.
 ;
 ; Inputs:
 ;	AX:BX -> command line
+;
+; Outputs:
+;	None (it ends the process)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	getArgs (via exit), write (via exit), OS/2 (program entry)
 ;
 DEFPROC	main,FAR
 	push	ds
@@ -212,8 +240,17 @@ ENDPROC	main
 ; An unknown switch, more than MAXFILES file names, or no string is a syntax
 ; error, which ends the program.
 ;
+; Inputs:
+;	tail = command tail
+;
+; Outputs:
+;	strptr, strlen, files, nfiles, and the switch variables (eg, swV) set
+;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	main
 ;
 DEFPROC	getArgs
 	mov	si,offset DGROUP:tail
@@ -308,8 +345,14 @@ ENDPROC	getArgs
 ; Inputs:
 ;	SI -> file name
 ;
+; Outputs:
+;	errcode updated (see findLines; 2 if an error occurred)
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	main
 ;
 DEFPROC	eachFile
 	mov	di,si
@@ -371,12 +414,20 @@ ENDPROC	eachFile
 ; doFile
 ;
 ; Opens a file, displays its name and its matching lines, and closes it.
+; Its openErr entry reports the error in AX for the file name at SI, and
+; sets errcode to 2.
 ;
 ; Inputs:
 ;	SI -> file name
 ;
+; Outputs:
+;	errcode updated (see findLines; 2 if an error occurred)
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	eachFile (also via openErr)
 ;
 DEFPROC	doFile
 ;
@@ -431,8 +482,17 @@ ENDPROC	doFile
 ; Displays the lines of the input that contain the string (or with /V, those
 ; that don't), or with /C, their number.
 ;
+; Inputs:
+;	hin = input handle
+;
+; Outputs:
+;	nsel = # lines selected (and errcode 1 becomes 0 if any)
+;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	doFile, main
 ;
 DEFPROC	findLines
 	sub	ax,ax
@@ -478,6 +538,8 @@ ENDPROC	findLines
 ;
 ; matchLine
 ;
+; Checks whether a line contains the string (ignoring case with /I).
+;
 ; Inputs:
 ;	DX -> line
 ;	CX = length
@@ -487,6 +549,9 @@ ENDPROC	findLines
 ;
 ; Modifies:
 ;	AX, BX, SI, DI
+;
+; Called by:
+;	findLines
 ;
 DEFPROC	matchLine
 	push	cx
@@ -533,12 +598,18 @@ ENDPROC	matchLine
 ; (eg, the last line of a file, or a line longer than LINE_MAX) gets CR/LF
 ; appended, so every line ends with LF.
 ;
+; Inputs:
+;	hin = input handle (see getc)
+;
 ; Outputs:
 ;	If carry clear, DX -> line, CX = length
 ;	If carry set, there's no more input
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	findLines
 ;
 DEFPROC	readLine
 	mov	di,offset DGROUP:line
@@ -568,12 +639,19 @@ ENDPROC	readLine
 ; Returns the next byte of input.  CTRLZ marks the end of input, so we don't
 ; advance past it, ensuring that every subsequent call also ends.
 ;
+; Inputs:
+;	hin = input handle
+;	inpos and inend = position and end of the data in inbuf
+;
 ; Outputs:
 ;	If carry clear, AL = next byte
 ;	If carry set, there's no more input
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	readLine
 ;
 DEFPROC	getc
 	mov	si,[inpos]
@@ -602,11 +680,19 @@ ENDPROC	getc
 ;
 ; putNum
 ;
+; Writes a number to STDOUT, in decimal (it falls into putStr).
+;
 ; Inputs:
-;	AX = number to write to STDOUT, in decimal
+;	AX = number
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	findLines
 ;
 DEFPROC	putNum
 	mov	di,offset DGROUP:numbuf+5
@@ -627,14 +713,23 @@ ENDPROC	putNum
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; putStr and putErr
+; putStr
+;
+; Writes a null-terminated string to STDOUT (it falls into write).  Its
+; putErr entry writes the string to STDERR instead.
 ;
 ; Inputs:
-;	DX -> null-terminated string to write to STDOUT (putStr) or STDERR
-;	(putErr)
+;	DX -> null-terminated string
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	doFile (also via putErr), findLines, getArgs (via putErr), putNum
+;	(falls into it)
 ;
 DEFPROC	putStr
 	mov	bx,STDOUT
@@ -658,16 +753,23 @@ ENDPROC	putStr
 ;
 ; write
 ;
-; If the write fails (eg, the command reading our output through a pipe has
-; ended), there's no point in continuing, so we exit.
+; Writes data to a file.  If the write fails (eg, the command reading our
+; output through a pipe has ended), there's no point in continuing, so we
+; exit.
 ;
 ; Inputs:
 ;	BX = file handle
 ;	DX -> data to write
 ;	CX = length
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	findLines, putStr (falls into it)
 ;
 DEFPROC	write
 	PCALL	DOSWRITE,bx,<ds,dx>,cx,ADDR,nbytes
@@ -681,11 +783,19 @@ ENDPROC	write
 ;
 ; toUpper
 ;
+; Converts a lower-case letter to upper case.
+;
 ; Inputs:
 ;	AL = character
 ;
 ; Outputs:
 ;	AL = upper-case character
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	getArgs, matchLine
 ;
 DEFPROC	toUpper
 	cmp	al,'a'

@@ -5,7 +5,7 @@
 # @copyright (c) 2026 Jeff Parsons
 # @license MIT <https://basicdos.com/LICENSE.txt>
 #
-# This file is part of PCjs, a computer emulation software project at pcjs.org
+# This file is part of BASIC-DOS, a pcjs.org retro-programming project
 #
 # Run MK in this directory (SRC\SDK on a BASIC-DOS hard disk), with TOOLS\BIN
 # in PATH$, in protected mode; MK.BAT takes the same arguments as SRC's MK.BAT

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; To save MASM symbol space, parts of this file are optional: modules that call
 ; DOS (including through the DOSUTIL, PRINTF, or DPRINTF macros) must define

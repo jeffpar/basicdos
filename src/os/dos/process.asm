@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -37,11 +37,21 @@ DOS	segment word public 'CODE'
 ;
 ; psp_term (REG_AH = 00h)
 ;
+; Terminates the current program, with exit code 0.  Its psp_termcode entry
+; takes the exit code in AL and the exit type (EXTYPE_*) in AH.
+;
 ; Inputs:
-;	None
+;	None (AX = exit code and type at psp_termcode)
 ;
 ; Outputs:
-;	None
+;	None (it returns to the parent through PSP_EXIT)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	FUNCTBL, psp_return (via psp_termcode), r3_term (via psp_termcode),
+;	utl_term (via psp_termcode)
 ;
 DEFPROC	psp_term,DOS
 	sub	ax,ax			; default exit code/type
@@ -238,6 +248,9 @@ ENDPROC	psp_term
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	FUNCTBL, r3_pspcopy
+;
 DEFPROC	psp_copy,DOS
 	mov	bx,[mcb_limit]		; BX = PSP paras (default)
 	call	get_psp
@@ -265,7 +278,7 @@ ENDPROC	psp_copy
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; psp_exec (REG_AX = 4Bh)
+; psp_exec (REG_AH = 4Bh)
 ;
 ; As in PC DOS, the new program gets a copy of the caller's environment
 ; (EPB_ENVSEG), or if that's zero, of the parent's (see load_program).
@@ -284,6 +297,12 @@ ENDPROC	psp_copy
 ; Outputs:
 ;	If successful, carry clear
 ;	If error, carry set, AX = error code
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	FUNCTBL, r3_exec
 ;
 DEFPROC	psp_exec,DOS
 	sub	cx,cx
@@ -430,11 +449,19 @@ ENDPROC	psp_exec
 ;
 ; psp_return (REG_AH = 4Ch)
 ;
+; Terminates the current program with a return code.
+;
 ; Inputs:
 ;	REG_AL = return code
 ;
 ; Outputs:
-;	None
+;	None (see psp_term)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	psp_return,DOS
 	mov	ah,EXTYPE_NORMAL
@@ -456,6 +483,9 @@ ENDPROC	psp_return
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	psp_retcode,DOS
 	call	get_psp
@@ -479,11 +509,19 @@ ENDPROC	psp_retcode
 ;
 ; psp_set (REG_AH = 50h)
 ;
+; Sets the current PSP.
+;
 ; Inputs:
 ;	REG_BX = segment of new PSP
 ;
 ; Outputs:
 ;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	FUNCTBL, r3_pspset
 ;
 DEFPROC	psp_set,DOS
 	mov	ax,[bp].REG_BX
@@ -494,11 +532,19 @@ ENDPROC	psp_set
 ;
 ; psp_get (REG_AH = 51h)
 ;
+; Returns the current PSP.
+;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
 ;	REG_BX = segment of current PSP
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	psp_get,DOS
 	call	get_psp
@@ -521,6 +567,9 @@ ENDPROC	psp_get
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FUNCTBL, r3_pspcopy
 ;
 DEFPROC	psp_create,DOS
 	mov	bx,[mcb_limit]		; BX = PSP paras (default)
@@ -593,6 +642,9 @@ ENDPROC	psp_create
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	scb_load
 ;
 DEFPROC	load_command,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -679,6 +731,9 @@ ENDPROC	load_command
 ; Modifies:
 ;	AX, DX, DI, ES
 ;
+; Called by:
+;	load_command, psp_exec
+;
 DEFPROC	load_args,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
 
@@ -738,6 +793,9 @@ ENDPROC	load_args
 ;
 ; load_program
 ;
+; Loads a program into a new PSP block (see load_args for its command tail and
+; FCBs).
+;
 ; Inputs:
 ;	AX = environment to copy (zero for the caller's, if any)
 ;	DS:SI -> name of program
@@ -748,6 +806,10 @@ ENDPROC	load_args
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	load_command, load_le (via load_done, via load_fail),
+;	load_ne (via load_done, via load_fail), psp_exec
 ;
 DEFPROC	load_program,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -1632,6 +1694,9 @@ ENDPROC	load_program
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	load_program
+;
 DEFPROC	psp_heaprange
 	ASSUME	DS:NOTHING, ES:NOTHING
 	push	ax
@@ -1673,6 +1738,9 @@ ENDPROC	psp_heaprange
 ; Notes:
 ;	Rather than checking every word against the heap, we sum (or skip)
 ;	runs of words: those before the heap, those inside it, and the rest.
+;
+; Called by:
+;	load_program, psp_calcsum
 ;
 DEFPROC	psp_addsum
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -1729,6 +1797,11 @@ ENDPROC	psp_addsum
 ;
 ; psp_calcsum
 ;
+; Checksums the program's code and looks for a PSP block with the same code
+; (see mcb_findpsp), whose code the program can share (at ring 3, a code block;
+; see r3_share).  Its psp_findsum entry takes the checksum in DX of code that
+; isn't in memory (ending at AX).
+;
 ; Inputs:
 ;	DS:100h -> bytes to checksum
 ;	CX = end of region to checksum
@@ -1740,6 +1813,9 @@ ENDPROC	psp_addsum
 ;
 ; Modifies:
 ;	AX, CX, SI
+;
+; Called by:
+;	load_program (also via psp_findsum)
 ;
 DEFPROC	psp_calcsum
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -1783,6 +1859,8 @@ ENDPROC	psp_calcsum
 ;
 ; psp_close
 ;
+; Closes all of the current process's file handles.
+;
 ; Inputs:
 ;	None
 ;
@@ -1791,6 +1869,9 @@ ENDPROC	psp_calcsum
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	load_program, psp_term
 ;
 DEFPROC	psp_close,DOS
 	push	bx
@@ -1845,6 +1926,9 @@ ENDPROC	psp_close
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
 ;
+; Called by:
+;	psp_copy, psp_create
+;
 DEFPROC	psp_init,DOS
 	mov	dx,[bp].REG_DX
 	call	psp_setmem		; DX = PSP segment, BX = PSP paras
@@ -1882,6 +1966,9 @@ ENDPROC	psp_init
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	psp_term
 ;
 DEFPROC	psp_restvec,DOS
 	ASSUME	ES:NOTHING
@@ -1938,6 +2025,9 @@ ENDPROC	psp_restvec
 ;
 ; Modifies:
 ;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	load_program, psp_init
 ;
 DEFPROC	psp_setmem,DOS
 	ASSUME	ES:NOTHING
@@ -2002,6 +2092,16 @@ ENDPROC	psp_setmem
 ; Outputs:
 ;	AX = segment of current PSP (zero if none; ZF set as well)
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	dos_fault, fcb_open, hdl_ioctl, load_args, load_program, mem_alloc,
+;	mem_query, msc_setvec, pfh_alloc, psp_close, psp_copy, psp_exec,
+;	psp_get, psp_init, psp_retcode, psp_setsigs, psp_term, r3_chkblk,
+;	r3_exec, r3_open, r3_pfhok, r3_pspcopy, r3_who, sfb_close, sfb_get,
+;	utl_mapseg
+;
 DEFPROC	get_psp,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
@@ -2030,6 +2130,9 @@ ENDPROC	get_psp
 ; Modifies:
 ;	AX, ES
 ;
+; Called by:
+;	msc_setctrlc
+;
 DEFPROC	psp_setsigs,DOS
 	call	get_psp			; AX = current PSP (and carry clear)
 	jz	pss9			; there isn't one
@@ -2053,6 +2156,12 @@ ENDPROC	psp_setsigs
 ;
 ; Outputs:
 ;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	load_program, psp_set, psp_term
 ;
 DEFPROC	set_psp,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

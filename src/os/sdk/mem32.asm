@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Build it on BASIC-DOS (in protected mode, where LINK386 runs) with the
 ; tools in TOOLS\BIN, by running MAKE in this directory:
@@ -218,6 +218,25 @@ fail:	mov	al,[stage]
 	call	puts
 	mov	ax,4C01h
 	int	21h
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; puts
+;
+; Displays a string (DOS function 09h).
+;
+; Inputs:
+;	EDX -> string (ending with '$')
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	start
+;
 puts	proc	near
 	mov	ah,9
 	int	21h

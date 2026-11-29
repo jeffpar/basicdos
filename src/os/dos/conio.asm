@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -42,6 +42,9 @@ DOS	segment word public 'CODE'
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	tty_echo,DOS
 	call	tty_read
 	jc	te9
@@ -54,6 +57,8 @@ ENDPROC	tty_echo
 ;
 ; tty_write (REG_AH = 02h)
 ;
+; Writes the character in REG_DL to the console (STDOUT).
+;
 ; Inputs:
 ;	REG_DL = character to write
 ;
@@ -62,6 +67,9 @@ ENDPROC	tty_echo
 ;
 ; Modifies:
 ;	AX, SI
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	tty_write,DOS
 	mov	al,[bp].REG_DL
@@ -72,6 +80,8 @@ ENDPROC	tty_write
 ;
 ; aux_read (REG_AH = 03h)
 ;
+; Reads a character from STDAUX into REG_AL.
+;
 ; Inputs:
 ;	None
 ;
@@ -80,6 +90,9 @@ ENDPROC	tty_write
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	aux_read,DOS
 	mov	bx,STDAUX
@@ -97,6 +110,8 @@ ENDPROC	aux_read
 ;
 ; aux_write (REG_AH = 04h)
 ;
+; Writes the character in REG_DL to STDAUX (using prn_write's pw1 entry).
+;
 ; Inputs:
 ;	REG_DL = character to write
 ;
@@ -105,6 +120,9 @@ ENDPROC	aux_read
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	aux_write,DOS
 	mov	bx,STDAUX
@@ -115,6 +133,9 @@ ENDPROC	aux_write
 ;
 ; prn_write (REG_AH = 05h)
 ;
+; Writes the character in REG_DL to STDPRN.  Its pw1 entry (used by aux_write)
+; writes to the handle in BX instead.
+;
 ; Inputs:
 ;	REG_DL = character to write
 ;
@@ -123,6 +144,9 @@ ENDPROC	aux_write
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	aux_read (via pw9), aux_write (via pw1), FUNCTBL
 ;
 DEFPROC	prn_write,DOS
 	mov	bx,STDPRN
@@ -142,6 +166,10 @@ ENDPROC	prn_write
 ;
 ; tty_io (REG_AH = 06h)
 ;
+; Performs direct console I/O: if DL is 0FFh, it reads a character without
+; waiting (ZF is set in REG_FL if none is available); otherwise, it writes the
+; character in DL.
+;
 ; Inputs:
 ;	DL = 0FFh for input check
 ;	DL = character to output otherwise
@@ -151,6 +179,9 @@ ENDPROC	prn_write
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	tty_io,DOS
 	cmp	dl,0FFh			; input request?
@@ -173,6 +204,8 @@ ENDPROC	tty_io
 ;
 ; tty_in (REG_AH = 07h)
 ;
+; Reads a character from the console without echo or CTRLC checking.
+;
 ; Inputs:
 ;	None
 ;
@@ -181,6 +214,9 @@ ENDPROC	tty_io
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	tty_in,DOS
 	mov	al,IO_RAW
@@ -191,6 +227,9 @@ ENDPROC	tty_in
 ;
 ; tty_read (REG_AH = 08h)
 ;
+; Reads a character from the console without echo.  Its ttr1 entry (used by
+; tty_in) reads with the I/O mode in AL.
+;
 ; Inputs:
 ;	None
 ;
@@ -199,6 +238,9 @@ ENDPROC	tty_in
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	FUNCTBL, read_line, tty_echo, tty_in (via ttr1)
 ;
 DEFPROC	tty_read,DOS
 	mov	al,IO_COOKED
@@ -211,6 +253,8 @@ ENDPROC	tty_read
 ;
 ; tty_print (REG_AH = 09h)
 ;
+; Writes a $-terminated string to the console (STDOUT).
+;
 ; Inputs:
 ;	REG_DS:DX -> $-terminated string to print
 ;
@@ -219,6 +263,9 @@ ENDPROC	tty_read
 ;
 ; Modifies:
 ;	AX, CX, SI, DS
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	tty_print,DOS
 	mov	ds,[bp].REG_DS		; DS:SI -> string
@@ -251,6 +298,9 @@ ENDPROC	tty_print
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	tty_input,DOS
 	mov	byte ptr [bp].TMP_AH,0	; TMP_AH = 0 for normal input
 	jmp	read_line		; TODO: deal with carry set on ABORT?
@@ -277,6 +327,9 @@ ENDPROC	tty_input
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	read_line
 ;
 DEFPROC	con_add,near
 	push	ax
@@ -322,6 +375,9 @@ ENDPROC	con_add
 ; Modifies:
 ;	AX, CX
 ;
+; Called by:
+;	con_beg, con_end (via con_fwd), con_left, con_modify
+;
 DEFPROC	con_back
 	mov	ch,0
 	neg	cx
@@ -350,6 +406,9 @@ ENDPROC	con_back
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_beg
 	test	bx,bx			; any data to the left?
 	jz	cbg9			; no
@@ -377,6 +436,9 @@ ENDPROC	con_beg
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	read_line
 ;
 DEFPROC	con_clear
 	call	con_getelen		; CH = display length to end
@@ -414,6 +476,9 @@ ENDPROC	con_clear
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_del
 	cmp	bl,dh			; anything displayed at position?
 	jae	cd9			; no
@@ -443,6 +508,9 @@ ENDPROC	con_del
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	con_clear, con_recall, read_line
+;
 DEFPROC	con_end
 	call	con_getelen
 	mov	cl,ch
@@ -471,6 +539,9 @@ ENDPROC	con_end
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_erase
 	call	con_getclen		; CH = display length to cursor
 	mov	cl,ch
@@ -488,6 +559,9 @@ ENDPROC	con_erase
 ;
 ; con_gettype
 ;
+; Returns the type of the character at BX in the input buffer, so that word
+; movement (see con_cword) can find word boundaries.
+;
 ; Inputs:
 ;	BX = # characters preceding cursor
 ;	ES:DI -> input buffer
@@ -497,6 +571,9 @@ ENDPROC	con_erase
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	con_cword
 ;
 DEFPROC	con_gettype
 	mov	al,es:[di].INP_DATA[bx]
@@ -532,6 +609,9 @@ ENDPROC	con_gettype
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	con_add
+;
 DEFPROC	con_getdlen
 	mov	cl,dh
 	jmp	short con_getlen
@@ -554,6 +634,9 @@ ENDPROC	con_getdlen
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	con_beg, con_erase, con_getdlen (via con_getlen), con_left
 ;
 DEFPROC	con_getclen
 	mov	cl,bl			; CL = # of characters
@@ -582,6 +665,9 @@ ENDPROC	con_getclen
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	con_clear, con_end, con_modify
 ;
 DEFPROC	con_getelen
 	push	dx
@@ -620,6 +706,9 @@ ENDPROC	con_getelen
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	con_lword, read_line
+;
 DEFPROC	con_left
 	cmp	bx,1			; any data to the left?
 	jb	cl9			; no
@@ -650,6 +739,9 @@ ENDPROC	con_left
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	con_right
+;
 DEFPROC	con_next,near
 	mov	ah,es:[di].INP_MAX	; AH = max count
 	sub	ah,bl			; AH = space remaining
@@ -677,6 +769,9 @@ ENDPROC	con_next
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	con_modify
 ;
 DEFPROC	con_out
 	cmp	al,CHR_SPACE		; CONTROL character?
@@ -710,6 +805,9 @@ ENDPROC	con_out
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_recall
 ;
 ; Calling con_end is optional, and in fact, we didn't before con_end existed,
@@ -741,6 +839,9 @@ ENDPROC	con_recall
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	con_recall (also via cr9), con_rword, read_line
+;
 DEFPROC	con_right
 	cmp	bl,es:[di].INP_CNT	; more existing chars?
 	cmc
@@ -767,6 +868,9 @@ ENDPROC	con_right
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	con_lword, con_rword
 ;
 DEFPROC	con_cword
 	call	con_gettype		; AH = 1 if digit or letter
@@ -796,6 +900,9 @@ ENDPROC	con_cword
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_lword
 	call	con_left
 	jc	clw9
@@ -824,6 +931,9 @@ ENDPROC	con_lword
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	read_line
+;
 DEFPROC	con_rword
 	call	con_right
 	jc	crw9
@@ -838,6 +948,9 @@ ENDPROC	con_rword
 ;
 ; con_ioctl
 ;
+; Issues a console IOCTL (DOS_HDL_IOCTL on STDIN) for the line editor; if the
+; IOCTL fails (eg, STDIN is redirected), the result is zero.
+;
 ; Inputs:
 ;	AL = IOCTL function (eg, IOCTL_GETPOS, IOCTL_GETLEN, etc)
 ;	CX = length (for IOCTL_GETLEN or IOCTL_MOVCUR)
@@ -849,6 +962,9 @@ ENDPROC	con_rword
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	con_back, con_getclen, con_getelen, con_modify, read_line
 ;
 DEFPROC	con_ioctl,DOS
 	push	bx
@@ -872,6 +988,9 @@ ENDPROC	con_ioctl
 ;
 ; con_modify
 ;
+; Inserts, replaces, or deletes a character at the cursor (according to
+; TMP_AL), and then redisplays the rest of the line and moves the cursor back.
+;
 ; Inputs:
 ;	AL = character
 ;	TMP_AL = 1 to insert, 0 to replace, -1 to delete
@@ -885,6 +1004,9 @@ ENDPROC	con_ioctl
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	con_add, con_del, con_next
 ;
 DEFPROC	con_modify
 	push	dx
@@ -987,6 +1109,25 @@ cm9:	pop	ax			; this would be pop dx
 	ret
 ENDPROC	con_modify
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tty_status (REG_AH = 0Bh)
+;
+; Does nothing yet: it returns without checking for a character from the
+; console.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	tty_status,DOS
 	ret
 ENDPROC	tty_status
@@ -1007,6 +1148,9 @@ ENDPROC	tty_status
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	tty_flush,DOS
 	call	flush_stdin
@@ -1029,6 +1173,8 @@ ENDPROC	tty_flush
 ;
 ; read_char
 ;
+; Reads a character from STDIN using the I/O mode in AL.
+;
 ; Inputs:
 ;	AL = IO_RAW, IO_COOKED, or IO_DIRECT
 ;
@@ -1037,6 +1183,9 @@ ENDPROC	tty_flush
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	tty_io, tty_read
 ;
 DEFPROC	read_char,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1087,6 +1236,9 @@ ENDPROC	read_char
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	hdl_read
 ;
 DEFPROC	con_read,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1144,6 +1296,9 @@ ENDPROC	con_read
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	con_read, tty_input, utl_editln
 ;
 DEFPROC	read_line,DOS
 	mov	es,[bp].REG_DS
@@ -1329,14 +1484,20 @@ ENDPROC	read_line
 ;
 ; write_char
 ;
+; Writes a character to STDOUT.
+;
 ; Inputs:
 ;	AL = character
 ;
 ; Outputs:
-;	Carry clear if successful, set otherwise
+;	Carry clear (see write_handle)
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	con_clear, con_erase, con_out, con_read, read_line, tty_echo, tty_io,
+;	tty_write
 ;
 DEFPROC	write_char,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1362,15 +1523,20 @@ ENDPROC	write_char
 ;
 ; write_string
 ;
+; Writes a string to STDOUT.
+;
 ; Inputs:
 ;	CX = length
 ;	DS:SI -> string
 ;
 ; Outputs:
-;	Carry clear if successful, set otherwise
+;	Carry clear (see write_handle)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	tty_print, utl_printf, write_char
 ;
 DEFPROC	write_string,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1385,16 +1551,22 @@ ENDPROC	write_string
 ;
 ; write_handle
 ;
+; Writes a string to a handle; if the handle has no SFB, the string is written
+; with INT_FASTCON instead.
+;
 ; Inputs:
 ;	BX = handle (PFH)
 ;	CX = length
 ;	DS:SI -> string
 ;
 ; Outputs:
-;	Carry clear if successful, set otherwise
+;	Carry clear (write errors aren't reported)
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	msc_sigctrlc, write_string
 ;
 DEFPROC	write_handle,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1439,8 +1611,14 @@ ENDPROC	write_handle
 ; Inputs:
 ;	AL = character
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	sysinit (installs it), INT 29h (eg, from write_handle)
 ;
 DEFPROC	dos_fastcon,DOSFAR
 	push	ax

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Run B:\TESTS\MISC\DBGTESTS on BASICDOS-360K-DEBUG, with BASICDOS-360K-TESTS
 ; in drive B:.  Resume both traps with G on the debugger terminal.
@@ -27,6 +27,27 @@ CODE	segment
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; DBGTESTS' entry point: checks that the debugger has COM2 open, then loads
+; known register and flag values and stops at an INT 3 and an INT 1,
+; checking that the values survive G unchanged, and exits with code 0 if
+; they do or 1 if they don't.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	check_port (via failed), DOS (runs the program)
+;
 DEFPROC	main
 	mov	[original_sp],sp
 	mov	dx,offset PORT_NAME
@@ -84,11 +105,25 @@ failed:	cld
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; check_port
 ;
 ; The debugger must have COM2 open exclusively; if we can open it, the driver
-; isn't loaded, so say so rather than just "failed".
+; isn't loaded, so say so rather than just "failed".  It exits with code 1
+; if the open succeeds, or fails with any error other than ERR_SHARE.
+;
+; Inputs:
+;	DX -> port name (ASCIIZ)
+;
+; Outputs:
+;	None (returns only if the open failed with ERR_SHARE)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
 ;
 DEFPROC	check_port
 	mov	ax,DOS_HDL_OPENRW

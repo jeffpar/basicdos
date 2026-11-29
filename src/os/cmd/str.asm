@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	cmd.inc
 	include	str.inc
@@ -72,6 +72,11 @@ MAX_PINS	equ	16		; max pinned strings per block
 ;
 ; Modifies:
 ;	AX, DI, ES
+;
+; Called by:
+;	doFields, evalAddStr, fileIoctlStr, fileItem, fileMkd, fillStr,
+;	getSubStr, lsetStr, newStr, readData, setStr, strChr, strHistory,
+;	strTab, strUCase
 ;
 DEFPROC	allocStr
 	push	bx
@@ -146,6 +151,9 @@ ENDPROC	allocStr
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	allocStr, cmdFile, ctrlc, genCode, strFre
+;
 DEFPROC	compactStrs
 	push	ax
 	push	bx
@@ -207,6 +215,9 @@ ENDPROC	compactStrs
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	compactStrs
 ;
 DEFPROC	compactBlock
 	push	si
@@ -316,6 +327,9 @@ ENDPROC	compactBlock
 ;
 ; freeStr
 ;
+; Frees a string in the pool (if it's at the end of the block, the block's
+; BLK_FREE moves back).
+;
 ; Inputs:
 ;	ES:DI -> length byte of string in the pool
 ;
@@ -324,6 +338,9 @@ ENDPROC	compactBlock
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	freeVarStr, releaseStr, setStr
 ;
 DEFPROC	freeStr
 	push	ax
@@ -359,6 +376,12 @@ ENDPROC	freeStr
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	doChain, doPlay, dosCall, evalAddStr, evalEQStr, fileCvd, fileIoctl,
+;	findSpec, getSubStr, gfxDraw, gfxPaint, inputLine, keyDef, lsetStr,
+;	midSet, openFile, printArgs, printfArgs, setPath, strAsc, strInstr,
+;	strLen, strToChar, strToLong, strVal, widthDev, writeValue
+;
 DEFPROC	releaseStr
 	call	isTempStr
 	jne	rs9
@@ -370,6 +393,8 @@ ENDPROC	releaseStr
 ;
 ; isTempStr
 ;
+; Checks whether a string value is a STR_TEMP string in the pool.
+;
 ; Inputs:
 ;	ES:DI = string value
 ;
@@ -378,6 +403,9 @@ ENDPROC	releaseStr
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	evalAddStr, holdStr, releaseStr, setStr, strUCase
 ;
 DEFPROC	isTempStr
 	test	di,di			; empty string?
@@ -406,6 +434,9 @@ ENDPROC	isTempStr
 ; Modifies:
 ;	DI, ES
 ;
+; Called by:
+;	genFuncExpr (generated code)
+;
 DEFPROC	holdStr,FAR
 	push	bp
 	mov	bp,sp
@@ -433,6 +464,9 @@ ENDPROC	holdStr
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	genFuncExpr (generated code)
+;
 DEFPROC	swapArgs,FAR
 	push	bp
 	mov	bp,sp
@@ -454,15 +488,18 @@ ENDPROC	swapArgs
 ; and then the variable either adopts the new string (if it's STR_TEMP) or
 ; gets a copy of it.
 ;
-; Input stack:
-;	pointer to target string variable
-;	source string value
+; Inputs:
+;	pointer to target string variable and then source string value on the
+;	stack (popped)
 ;
-; Output stack:
+; Outputs:
 ;	None
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	doFields, genLet (generated code), genRead (generated code), lsetStr
 ;
 DEFPROC	setStr,FAR
 	ARGVAR	pTargetVar,dword
@@ -519,15 +556,17 @@ ENDPROC	setStr
 ; block, and there's enough room after it, then B is simply appended to A;
 ; otherwise, a new string is allocated.
 ;
-; Input stack:
-;	string value A
-;	string value B
+; Inputs:
+;	string value A and then string value B on the stack (popped)
 ;
-; Output stack:
-;	string value A + B
+; Outputs:
+;	string value A + B on the stack (pushed)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalAddStr,FAR
 	ARGVAR	pA,dword
@@ -623,6 +662,13 @@ ENDPROC	evalAddStr
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	EVAL_STR, evalGEStr (via evalGE, via evalRelStr),
+;	evalGTStr (via evalGT, via evalRelStr),
+;	evalLEStr (via evalLE, via evalRelStr),
+;	evalLTStr (via evalLT, via evalRelStr),
+;	evalNEStr (via evalNE, via evalRelStr)
+;
 DEFPROC	evalEQStr,FAR
 	mov	bx,offset evalEQ
 	DEFLBL	evalRelStr,near
@@ -693,6 +739,9 @@ ENDPROC	evalEQStr
 ;
 ; evalNEStr
 ;
+; Compares two strings, returning -1 if they're not equal, otherwise 0 (see
+; evalEQStr).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -701,6 +750,9 @@ ENDPROC	evalEQStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalNEStr,FAR
 	mov	bx,offset evalNE
@@ -711,6 +763,9 @@ ENDPROC	evalNEStr
 ;
 ; evalLTStr
 ;
+; Compares two strings, returning -1 if the first is less than the second,
+; otherwise 0 (see evalEQStr).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -719,6 +774,9 @@ ENDPROC	evalNEStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalLTStr,FAR
 	mov	bx,offset evalLT
@@ -729,6 +787,9 @@ ENDPROC	evalLTStr
 ;
 ; evalGTStr
 ;
+; Compares two strings, returning -1 if the first is greater than the second,
+; otherwise 0 (see evalEQStr).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -737,6 +798,9 @@ ENDPROC	evalLTStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalGTStr,FAR
 	mov	bx,offset evalGT
@@ -747,6 +811,9 @@ ENDPROC	evalGTStr
 ;
 ; evalLEStr
 ;
+; Compares two strings, returning -1 if the first is less than or equal to the
+; second, otherwise 0 (see evalEQStr).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -755,6 +822,9 @@ ENDPROC	evalGTStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalLEStr,FAR
 	mov	bx,offset evalLE
@@ -765,6 +835,9 @@ ENDPROC	evalLEStr
 ;
 ; evalGEStr
 ;
+; Compares two strings, returning -1 if the first is greater than or equal to
+; the second, otherwise 0 (see evalEQStr).
+;
 ; Inputs:
 ;	2 32-bit args on stack (popped)
 ;
@@ -773,6 +846,9 @@ ENDPROC	evalLEStr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	EVAL_STR
 ;
 DEFPROC	evalGEStr,FAR
 	mov	bx,offset evalGE
@@ -800,6 +876,8 @@ strError:
 ;
 ; getByteArg
 ;
+; Checks that a 32-bit argument is a byte (0-255).
+;
 ; Inputs:
 ;	DX:AX = 32-bit value
 ;
@@ -808,6 +886,10 @@ strError:
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	fillStr, keyDef, strChr, strInput, strInstr, strLeft, strMid, strRight,
+;	strString, widthDev
 ;
 DEFPROC	getByteArg
 	test	dx,dx
@@ -821,6 +903,8 @@ ENDPROC	getByteArg
 ;
 ; getStrLen
 ;
+; Gets the length of a string value.
+;
 ; Inputs:
 ;	SS:SI -> string value
 ;
@@ -829,6 +913,9 @@ ENDPROC	getByteArg
 ;
 ; Modifies:
 ;	CX, DI, ES
+;
+; Called by:
+;	strInstr, strLeft, strLen, strMid, strRight, strUCase
 ;
 DEFPROC	getStrLen
 	les	di,ss:[si]
@@ -857,6 +944,9 @@ ENDPROC	getStrLen
 ;
 ; Modifies:
 ;	AX, CX, DX, DI, ES
+;
+; Called by:
+;	strLeft, strMid, strRight
 ;
 DEFPROC	getSubStr
 	jcxz	gss8			; empty substring
@@ -913,6 +1003,10 @@ ENDPROC	getSubStr
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	strArg, strCurDir, strDir, strHex, strInkey, strInput, strPath, strStr,
+;	strTime
 ;
 DEFPROC	newStr
 	sub	ax,ax

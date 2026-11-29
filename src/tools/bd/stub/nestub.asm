@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; An MZ stub that makes an NE program run in real mode, on BASIC-DOS or any
 ; other DOS, with no second copy of the program.  In protected mode, BASIC-DOS

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Every FPUTBL function is tested, using FPU_ATOD to create the inputs and
 ; FPU_DTOA to check the outputs, along with the kernel's %f formatter (which
@@ -162,6 +162,26 @@ f	db	fmt,0
 	call	checkSP
 	endm
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; FPUTESTS' entry point: opens the FPU$ driver to get its FPUTBL (and its
+; type and function count), runs the software tests (swTests) if there's no
+; 8087, and then runs fpuTests.  The exit code is the number of failures.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program), checkSP (via m8)
+;
 DEFPROC	main
 	mov	dx,offset fpuName
 	mov	ax,DOS_HDL_OPENRO
@@ -205,6 +225,25 @@ m9:	mov	ah,DOS_PSP_RETURN
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fpuTests
+;
+; Tests every FPUTBL function, along with the kernel's %f formatter, printing
+; each test's description and result.
+;
+; Inputs:
+;	fpuTable -> FPUTBL
+;
+; Outputs:
+;	failures updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	fpuTests
 	TESTA	"0","0"
 	TESTA	"-0.75","-.75"
@@ -384,6 +423,25 @@ DEFPROC	fpuTests
 	ret
 ENDPROC	fpuTests
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; swTests
+;
+; Tests the software (emulation) functions' FPU_NEG and FPU_ABS, checking
+; the bits of their results, and that the operand isn't modified.
+;
+; Inputs:
+;	fpuTable -> FPUTBL
+;
+; Outputs:
+;	failures updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	swTests
 	mov	dx,offset negTest
 	call	print
@@ -413,11 +471,24 @@ sw2:	call	result
 	ret
 ENDPROC	swTests
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; beginInline
 ;
 ; Prints the description that follows the call, and records SP (adjusted for
 ; our return address) for checkSP.
+;
+; Inputs:
+;	Null-terminated description after the call
+;
+; Outputs:
+;	spBegin set; returns after the description
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	fpuTests
 ;
 DEFPROC	beginInline
 	pop	dx			; DX -> description
@@ -430,11 +501,24 @@ DEFPROC	beginInline
 	ret
 ENDPROC	beginInline
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; numsInline
 ;
 ; Converts the strings that follow the call (up to an empty string) to
 ; doubles in numA and numB.
+;
+; Inputs:
+;	Null-terminated strings after the call, ending with an empty string
+;
+; Outputs:
+;	numA (and numB) set; returns after the empty string
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	fpuTests
 ;
 DEFPROC	numsInline
 	pop	si			; SI -> strings
@@ -451,10 +535,25 @@ ni9:	inc	si			; skip the empty string
 	jmp	si
 ENDPROC	numsInline
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; checkDInline, checkOutInline
+; checkDInline
 ;
-; Same as checkD and checkOut, but with the expected string following the call.
+; Same as checkD, but with the expected string following the call.  Its
+; checkOutInline entry does the same for checkOut.
+;
+; Inputs:
+;	Null-terminated expected string after the call
+;	Far pointer to the double above our return address (checkDInline only)
+;
+; Outputs:
+;	failures updated; returns after the expected string
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	fpuTests
 ;
 DEFPROC	checkDInline
 	pop	dx			; DX -> expected string
@@ -466,11 +565,24 @@ DEFPROC	checkDInline
 	jmp	checkOut
 ENDPROC	checkDInline
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; skipInline
 ;
 ; Pushes the address that follows the string at DX as the caller's caller's
-; return address (and preserves DX); modifies AL, CX, and SI.
+; return address (and preserves DX).
+;
+; Inputs:
+;	DX -> null-terminated string
+;
+; Outputs:
+;	Address after the string pushed (under our return address)
+;
+; Modifies:
+;	AL, CX, SI
+;
+; Called by:
+;	beginInline, checkDInline
 ;
 DEFPROC	skipInline
 	pop	cx			; CX = our return address
@@ -482,10 +594,25 @@ si1:	lodsb
 	jmp	cx
 ENDPROC	skipInline
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; checkSP
 ;
 ; Verifies that SP matches the value recorded by beginInline, and then reports.
+; On a mismatch, it counts a failure, restores SP, and ends the tests (at m8 in
+; main).
+;
+; Inputs:
+;	spBegin
+;
+; Outputs:
+;	failures and lastFailures updated
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	fpuTests
 ;
 DEFPROC	checkSP
 	mov	ax,sp
@@ -500,10 +627,25 @@ DEFPROC	checkSP
 	jmp	m8
 ENDPROC	checkSP
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; result
 ;
-; Counts a failure if carry is set, and then reports.
+; Counts a failure if carry is set, and then reports.  Its report entry prints
+; "passed" or "failed", depending on whether any failures occurred since the
+; last report.
+;
+; Inputs:
+;	Carry set if the test failed (result only)
+;
+; Outputs:
+;	failures and lastFailures updated
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	checkSP (via report), fpuTests, swTests
 ;
 DEFPROC	result
 	jnc	report
@@ -525,11 +667,27 @@ rs9:	call	print
 	ret
 ENDPROC	result
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; checkD
 ;
 ; Converts the double (whose pointer is) above our return address to a
-; string, prints it, and compares it to the expected string at DX.
+; string, prints it, and compares it to the expected string at DX.  Its
+; checkOut entry prints the string in outBuf and compares it to the expected
+; string at DX.
+;
+; Inputs:
+;	DX -> null-terminated expected string
+;	Far pointer to the double above our return address (checkD only)
+;
+; Outputs:
+;	failures updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	checkDInline
 ;
 DEFPROC	checkD
 	push	dx
@@ -577,11 +735,25 @@ cd8:	mov	dx,offset expected
 	ret
 ENDPROC	checkD
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; checkBits
 ;
 ; Sets carry unless the double at SI is all zeros except for the top word,
 ; which must match DX.
+;
+; Inputs:
+;	SI -> double
+;	DX = expected top word
+;
+; Outputs:
+;	Carry set if the double doesn't match
+;
+; Modifies:
+;	AX, SI
+;
+; Called by:
+;	swTests
 ;
 DEFPROC	checkBits
 	lodsw
@@ -594,11 +766,25 @@ cb8:	stc
 cb9:	ret
 ENDPROC	checkBits
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; atod
 ;
 ; Converts the string at SI to a double at DI, counting a failure if the
 ; conversion fails.
+;
+; Inputs:
+;	DS:SI -> string
+;	DI -> double
+;
+; Outputs:
+;	SI -> first character after the number (if it converted)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, ES
+;
+; Called by:
+;	numsInline
 ;
 DEFPROC	atod
 	push	ds
@@ -609,10 +795,23 @@ DEFPROC	atod
 at9:	ret
 ENDPROC	atod
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; getFunc
 ;
 ; Sets funcPtr to the FPUTBL function at offset BX.
+;
+; Inputs:
+;	BX = FPUTBL offset
+;
+; Outputs:
+;	funcPtr set
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	atod, checkD, fpuTests, swTests
 ;
 DEFPROC	getFunc
 	push	si
@@ -626,16 +825,47 @@ DEFPROC	getFunc
 	ret
 ENDPROC	getFunc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints the '$'-terminated string at DX.
+;
+; Inputs:
+;	DX -> string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	checkSP, main, result, swTests
+;
 DEFPROC	print
 	mov	ah,DOS_TTY_PRINT
 	int	21h
 	ret
 ENDPROC	print
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; print0
 ;
 ; Prints the null-terminated string at DX.
+;
+; Inputs:
+;	DX -> string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	beginInline, checkD
 ;
 DEFPROC	print0
 	push	si
@@ -650,6 +880,24 @@ p09:	pop	si
 	ret
 ENDPROC	print0
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; printChar
+;
+; Prints the character in DL.
+;
+; Inputs:
+;	DL = character
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	checkD, print0
+;
 DEFPROC	printChar
 	mov	ah,DOS_TTY_WRITE
 	int	21h

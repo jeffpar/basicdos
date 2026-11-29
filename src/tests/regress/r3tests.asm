@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: R3TESTS
 ;
@@ -41,6 +41,28 @@ CODE	segment
 
 	.286p
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; R3TESTS' entry point: in a copy (a tail of a space and a letter), it jumps
+; to that letter's code in the tests table; otherwise, it runs a copy for
+; each test, checking that the copy ended as its results entry says, and
+; prints whether they all passed (or the first test that failed).  It just
+; prints that it was skipped anywhere but ring 3.
+;
+; Inputs:
+;	DS = ES = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program)
+;
 DEFPROC	main
 	mov	ax,cs
 	mov	bx,ds

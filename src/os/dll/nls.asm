@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; NLS.DLL is an NE library (see NLS.DEF) with the one function of OS/2's NLS
 ; module that LINK386 imports; see DOSCALLS.ASM for how these libraries are
@@ -19,7 +19,7 @@ CODE	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; DosGetDBCSEv (ordinal 4)
+; DOSGETDBCSEV (DosGetDBCSEv, ordinal 4)
 ;
 ; Returns the lead byte ranges of a double-byte character set: pairs of bytes
 ; (the first and last of each range), ending with a pair of zeros.  BASIC-DOS
@@ -33,6 +33,12 @@ CODE	segment word public 'CODE'
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (NLS import)
 ;
 DEFPROC	DOSGETDBCSEV,FAR
 	push	bp

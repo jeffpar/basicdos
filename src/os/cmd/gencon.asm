@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these console I/O statements:
 ;
@@ -56,6 +56,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (CLS)
+;
 DEFPROC	genCLS
 	GENCALL	clearScreen
 	ret
@@ -77,6 +80,9 @@ ENDPROC	genCLS
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (COLOR)
+;
 DEFPROC	genColor
 	mov	si,offset setColor
 	jmp	short genArgs
@@ -97,6 +103,9 @@ ENDPROC	genColor
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (LOCATE)
 ;
 DEFPROC	genLocate
 	mov	si,offset setPos
@@ -122,6 +131,9 @@ ENDPROC	genLocate
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genColor, genLocate, genScreen, genWidth
 ;
 DEFPROC	genArgs
 	push	si			; save the function
@@ -174,6 +186,9 @@ ENDPROC	genArgs
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (ECHO)
+;
 DEFPROC	genEcho
 	mov	al,CLS_KEYWORD
 	call	getNextToken
@@ -210,6 +225,10 @@ ENDPROC	genEcho
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLprint (via genPrintArgs), genPrintf (via genPrintVal),
+;	genPrintFile (via genPrintArgs), KEYWORD_TOKENS (PRINT)
 ;
 DEFPROC	genPrint
 	call	peekNextSymbol
@@ -289,6 +308,9 @@ ENDPROC	genPrint
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	genMore, genRegion
 ;
 DEFPROC	genRedir
 	push	bx
@@ -401,6 +423,9 @@ ENDPROC	genRedir
 ; Modifies:
 ;	AX, CX, DX, DI
 ;
+; Called by:
+;	genMore, genRegion, genWrite
+;
 DEFPROC	genRedirEnd
 	mov	ax,16
 	call	ensureRoom
@@ -429,6 +454,9 @@ ENDPROC	genRedirEnd
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLineInput (via gi0), KEYWORD_TOKENS (INPUT)
 ;
 DEFPROC	genInput
 	sub	dx,dx			; DX = 0 (items)
@@ -492,6 +520,9 @@ ENDPROC	genInput
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genLine
+;
 DEFPROC	genLineInput
 	call	skipToken		; consume INPUT
 	mov	dx,1			; DX = 1 (lines)
@@ -518,6 +549,9 @@ ENDPROC	genLineInput
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (LINE)
 ;
 DEFPROC	genLine
 	mov	al,CLS_KEYWORD
@@ -546,6 +580,11 @@ ENDPROC	genLine
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genLprint (via genWriteEnd), genPrintfFile (via genWriteEnd),
+;	genPrintFile (via genWriteEnd), genWriteFile (via genWriteArgs),
+;	KEYWORD_TOKENS (WRITE)
 ;
 DEFPROC	genWrite
 	sub	cx,cx

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -36,6 +36,9 @@ DOS	segment word public 'CODE'
 ;
 ; hdl_create (REG_AH = 3Ch)
 ;
+; Creates (or truncates) a file, or opens a device, and returns a handle for
+; it.
+;
 ; Inputs:
 ;	REG_CX = attributes (see DIRATTR_*)
 ;	REG_DS:REG_DX -> name of device/file
@@ -43,6 +46,12 @@ DOS	segment word public 'CODE'
 ; Outputs:
 ;	On success, carry clear, REG_AX = PFH (or SFH if no active PSP)
 ;	On failure, carry set, REG_AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL, r3_open
 ;
 DEFPROC	hdl_create,DOS
 	mov	dx,offset sfb_create
@@ -53,6 +62,9 @@ ENDPROC	hdl_create
 ;
 ; hdl_open (REG_AH = 3Dh)
 ;
+; Opens a device or file and returns a handle for it.  Its ho0 label (DX =
+; sfb_create or sfb_open) is shared with hdl_create.
+;
 ; Inputs:
 ;	REG_AL = mode (see MODE_*)
 ;	REG_DS:REG_DX -> name of device/file
@@ -60,6 +72,12 @@ ENDPROC	hdl_create
 ; Outputs:
 ;	On success, carry clear, REG_AX = PFH (or SFH if no active PSP)
 ;	On failure, carry set, REG_AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL, hdl_create (via ho0), hdl_dup (via ho8, via ho9), r3_open
 ;
 DEFPROC	hdl_open,DOS
 	mov	dx,offset sfb_open
@@ -95,6 +113,12 @@ ENDPROC	hdl_open
 ;	On success, carry clear, REG_AX = new PFH (or SFH if no active PSP)
 ;	On failure, carry set, REG_AX = error code
 ;
+; Modifies:
+;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	FUNCTBL, r3_close
+;
 DEFPROC	hdl_dup,DOS
 	call	pfh_alloc		; ES:DI = free handle entry
 	ASSUME	ES:NOTHING
@@ -110,12 +134,20 @@ ENDPROC	hdl_dup
 ;
 ; hdl_close (REG_AH = 3Eh)
 ;
+; Closes a handle.
+;
 ; Inputs:
 ;	REG_BX = PFH (Process File Handle)
 ;
 ; Outputs:
 ;	On success, carry clear
 ;	On failure, carry set, REG_AX = error code
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	FUNCTBL, r3_close
 ;
 DEFPROC	hdl_close,DOS
 	mov	bx,[bp].REG_BX		; BX = Process File Handle
@@ -129,6 +161,8 @@ ENDPROC	hdl_close
 ;
 ; hdl_read (REG_AH = 3Fh)
 ;
+; Reads from the device or file open with a handle.
+;
 ; Inputs:
 ;	REG_BX = handle
 ;	REG_CX = byte count
@@ -137,6 +171,12 @@ ENDPROC	hdl_close
 ; Outputs:
 ;	On success, REG_AX = bytes read, carry clear
 ;	On failure, REG_AX = error code, carry set
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	FUNCTBL, r3_read
 ;
 DEFPROC	hdl_read,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -176,6 +216,8 @@ ENDPROC	hdl_read
 ;
 ; hdl_write (REG_AH = 40h)
 ;
+; Writes to the device or file open with a handle.
+;
 ; Inputs:
 ;	REG_BX = handle
 ;	REG_CX = byte count
@@ -184,6 +226,12 @@ ENDPROC	hdl_read
 ; Outputs:
 ;	On success, REG_AX = bytes written, carry clear
 ;	On failure, REG_AX = error code, carry set
+;
+; Modifies:
+;	AX, BX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL, r3_read
 ;
 DEFPROC	hdl_write,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -202,6 +250,8 @@ ENDPROC	hdl_write
 ;
 ; hdl_seek (REG_AH = 42h)
 ;
+; Moves the file position of the file open with a handle.
+;
 ; Inputs:
 ;	REG_BX = handle
 ;	REG_AL = method (ie, SEEK_BEG, SEEK_CUR, or SEEK_END)
@@ -210,6 +260,12 @@ ENDPROC	hdl_write
 ; Outputs:
 ;	On success, carry clear, REG_DX:REG_AX = new file location
 ;	On failure, carry set, REG_AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	FUNCTBL, hdl_ioctl (via hs8), r3_close
 ;
 DEFPROC	hdl_seek,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -247,6 +303,12 @@ ENDPROC	hdl_seek
 ;	REG_DX = date)
 ;	On failure, carry set, REG_AX = error code
 ;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	FUNCTBL, r3_close
+;
 DEFPROC	hdl_time,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
 	call	sfb_get			; BX -> SFB (CX and DX preserved)
@@ -278,6 +340,8 @@ ENDPROC	hdl_time
 ;
 ; hdl_ioctl (REG_AH = 44h)
 ;
+; Sends an IOCTL request to the device (or volume) open with a handle.
+;
 ; Inputs:
 ;	REG_AL = sub-function code (see IOCTL_* in devapi.inc)
 ;	REG_BX = handle
@@ -289,10 +353,16 @@ ENDPROC	hdl_time
 ;	On success, carry clear, REG_DX = result
 ;	On failure, carry set, REG_AX = error code
 ;
+; Modifies:
+;	AX, BX, DX, DI, DS, ES
+;
 ; For a volume handle (see chk_volume), the request goes to the drive's
 ; block driver, with the drive # as the unit (and the IOCTL code in DH, which
 ; dev_request moves to DDP_CODE); block driver IOCTL errors (eg, a FORMAT
 ; failure) are returned to the caller instead of the critical error handler.
+;
+; Called by:
+;	FUNCTBL, r3_ioctl
 ;
 DEFPROC	hdl_ioctl,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -360,7 +430,10 @@ ENDPROC	hdl_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sfb_open, sfb_open_fcb
+; sfb_open
+;
+; Opens a device, volume, or file, returning a new SFB (or for CON, AUX, or
+; PRN, the session's SFB for it).  Its sfb_open_fcb entry takes an FCB.
 ;
 ; Inputs:
 ;	BL = mode (see MODE_*)
@@ -373,6 +446,9 @@ ENDPROC	hdl_ioctl
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	fcb_open (via sfb_open_fcb), hdl_open, sfb_create (via sfb_open_fcb)
 ;
 DEFPROC	sfb_open,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -615,6 +691,9 @@ ENDPROC	sfb_open
 ; Modifies:
 ;	AX, CX, DX, SI, DI, DS, ES (only if a volume name)
 ;
+; Called by:
+;	sfb_open
+;
 DEFPROC	chk_volume,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	cmp	word ptr [si+1],':'	; ':' followed by a null?
@@ -648,21 +727,13 @@ ENDPROC	chk_volume
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sfb_chkopen
+; chk_volopen
 ;
-; Check whether a file is already open, and if so, whether it can be opened
-; again with the specified mode.  Any number of SFBs may have a file open for
-; reading, but an SFB with write access must be the only SFB for that file.
-; A volume (see chk_volume) counts as every file on the volume.
-;
-; chk_volopen is the same, except that it checks only whether the volume is
+; The same as sfb_chkopen, except that it checks only whether the volume is
 ; open (eg, before a directory is modified).
 ;
 ; Inputs:
 ;	AL = drive #
-;	BL = mode (see MODE_*)
-;	CX = DIRENT # (-1 for the volume itself)
-;	SCB_DIRCLN = directory (1st cluster) of DIRENT
 ;
 ; Outputs:
 ;	On success, carry clear
@@ -670,6 +741,9 @@ ENDPROC	chk_volume
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	chk_dirname, dsk_attr, dsk_rename, sfb_create
 ;
 DEFPROC	chk_volopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -683,6 +757,31 @@ DEFPROC	chk_volopen,DOS
 	ret
 ENDPROC	chk_volopen
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sfb_chkopen
+;
+; Check whether a file is already open, and if so, whether it can be opened
+; again with the specified mode.  Any number of SFBs may have a file open for
+; reading, but an SFB with write access must be the only SFB for that file.
+; A volume (see chk_volume) counts as every file on the volume.
+;
+; Inputs:
+;	AL = drive #
+;	BL = mode (see MODE_*)
+;	CX = DIRENT # (-1 for the volume itself, -2 for only a volume SFB)
+;	SCB_DIRCLN = directory (1st cluster) of DIRENT
+;
+; Outputs:
+;	On success, carry clear
+;	On failure, AX = ERR_SHARE, carry set
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	chk_dirent, chk_volopen, chk_volume, dsk_rename, sfb_open, write_fcb
+;
 DEFPROC	sfb_chkopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	dx
@@ -732,6 +831,12 @@ ENDPROC	sfb_chkopen
 ;	On success, carry clear
 ;	On failure, AX = ERR_SHARE, carry set
 ;
+; Modifies:
+;	AX
+;
+; Called by:
+;	sfb_open
+;
 DEFPROC	chk_devopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	si
@@ -768,6 +873,8 @@ ENDPROC	chk_devopen
 ;
 ; sfb_read
 ;
+; Reads from an SFB's device or file.
+;
 ; Inputs:
 ;	AL = I/O mode
 ;	BX -> SFB
@@ -780,6 +887,9 @@ ENDPROC	chk_devopen
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	aux_read, dos_error, hdl_read, read_char, read_fcb, scb_endio
 ;
 DEFPROC	sfb_read,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -921,6 +1031,9 @@ ENDPROC	sfb_read
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	sfb_read, write_file
+;
 DEFPROC	vol_io,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	ax
@@ -944,9 +1057,25 @@ DEFPROC	vol_io,DOS
 vi9:	ret
 ENDPROC	vol_io
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vol_size sets the size of a volume's SFB (BX) from its BPB (DI); the size
-; is zero if the media is unknown (BPB_SECBYTES is zero).
+; vol_size
+;
+; Sets the size of a volume's SFB from its BPB; the size is zero if the
+; media is unknown (BPB_SECBYTES is zero).
+;
+; Inputs:
+;	BX -> SFB
+;	DI -> BPB
+;
+; Outputs:
+;	SFB_SIZE set
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	sfb_open, vol_io
 ;
 DEFPROC	vol_size,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -957,8 +1086,24 @@ DEFPROC	vol_size,DOS
 	ret
 ENDPROC	vol_size
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; lim_count limits the byte count in CX to the bytes between CURPOS and SIZE.
+; lim_count
+;
+; Limits the byte count in CX to the bytes between CURPOS and SIZE.
+;
+; Inputs:
+;	BX -> SFB
+;	CX = byte count
+;
+; Outputs:
+;	CX = byte count (limited)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	sfb_read, vol_io
 ;
 DEFPROC	lim_count,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -981,6 +1126,8 @@ ENDPROC	lim_count
 ;
 ; sfb_seek
 ;
+; Moves an SFB's file position.
+;
 ; Inputs:
 ;	AL = SEEK method (ie, SEEK_BEG, SEEK_CUR, or SEEK_END)
 ;	BX -> SFB
@@ -991,6 +1138,9 @@ ENDPROC	lim_count
 ;
 ; Modifies:
 ;	AX, CX, DX (although technically SEEK_BEG doesn't change CX:DX)
+;
+; Called by:
+;	fcb_sread, hdl_seek
 ;
 DEFPROC	sfb_seek,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1027,6 +1177,8 @@ ENDPROC	sfb_seek
 ;
 ; sfb_write
 ;
+; Writes to an SFB's device or file.
+;
 ; Inputs:
 ;	AL = I/O mode
 ;	BX -> SFB
@@ -1039,6 +1191,10 @@ ENDPROC	sfb_seek
 ;
 ; Modifies:
 ;	AX, BX, DX, DI, ES
+;
+; Called by:
+;	err_print, hdl_write, prn_write, scb_endio, utl_printf, write_fcb,
+;	write_handle
 ;
 DEFPROC	sfb_write,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1088,14 +1244,14 @@ ENDPROC	sfb_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; sfb_lock and sfb_unlock
+; sfb_lock
 ;
 ; Each write to a device (eg, a console that several sessions share) is
 ; whole, as long as it's one write request: sfb_lock waits (yielding) until no
 ; other session is writing to the SFB (see SFB_WRITER), and then makes it this
-; session's, until sfb_unlock.  A writer that has left DOS (eg, one that a
-; fault ended mid-write) no longer counts, and a pending CTRLC or ABORT (which
-; the write then acts on) ends the wait, as it does in scb_wait.
+; session's, until its sfb_unlock entry.  A writer that has left DOS (eg, one
+; that a fault ended mid-write) no longer counts, and a pending CTRLC or ABORT
+; (which the write then acts on) ends the wait, as it does in scb_wait.
 ;
 ; Inputs:
 ;	BX -> SFB
@@ -1105,6 +1261,9 @@ ENDPROC	sfb_write
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	sfb_write (also via sfb_unlock)
 ;
 DEFPROC	sfb_lock,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1165,6 +1324,9 @@ ENDPROC	sfb_lock
 ; Modifies:
 ;	AX, DX, DI, ES
 ;
+; Called by:
+;	fcb_close, fcb_open, psp_close, sfh_close
+;
 DEFPROC	sfb_close,DOS
 	LOCK_SCB
 	sub	dx,dx			; DX = error code (zero if none)
@@ -1222,6 +1384,10 @@ ENDPROC	sfb_close
 ;
 ; sfb_get
 ;
+; Returns the SFB for a handle (PFH).  Its sfb_from_sfh entry returns the SFB
+; for an SFH in BL instead, and its sfb_nohook entry is just a RET (the default
+; sfb_hook).
+;
 ; Inputs:
 ;	BX = handle (PFH)
 ;
@@ -1231,6 +1397,15 @@ ENDPROC	sfb_close
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	aux_read, chk_devname (via sfb_from_sfh), dos_error (via sfb_from_sfh),
+;	end_io (via sfb_from_sfh), err_print (via sfb_from_sfh), flush_console
+;	(via sfb_from_sfh), flush_stdin, hdl_dup, hdl_ioctl, hdl_read (also via
+;	sfb_from_sfh), hdl_seek, hdl_time, hdl_write, pfh_close, prn_write,
+;	read_char, sfb_hook (its default is sfb_nohook), sfh_add_ref (via
+;	sfb_from_sfh), sfh_close (via sfb_from_sfh), sfh_context (via
+;	sfb_from_sfh), utl_printf (via sfb_from_sfh), write_handle
 ;
 DEFPROC	sfb_get,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1264,6 +1439,8 @@ ENDPROC	sfb_get
 ;
 ; sfb_find_fcb
 ;
+; Finds the open SFB for an FCB.
+;
 ; Inputs:
 ;	CX:DX = address of FCB
 ;
@@ -1273,6 +1450,9 @@ ENDPROC	sfb_get
 ;
 ; Modifies:
 ;	BX
+;
+; Called by:
+;	get_fcb
 ;
 DEFPROC	sfb_find_fcb,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1296,6 +1476,8 @@ ENDPROC	sfb_find_fcb
 ;
 ; pfh_alloc
 ;
+; Finds a free entry in the current PSP's PFT.
+;
 ; Inputs:
 ;	None
 ;
@@ -1305,6 +1487,9 @@ ENDPROC	sfb_find_fcb
 ;
 ; Modifies:
 ;	AX, BX, CX, DI, ES
+;
+; Called by:
+;	hdl_dup, hdl_open
 ;
 DEFPROC	pfh_alloc,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -1341,6 +1526,9 @@ ENDPROC	pfh_alloc
 ; Modifies:
 ;	AX, BX, CX, DI
 ;
+; Called by:
+;	hdl_open
+;
 DEFPROC	pfh_set,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	xchg	ax,bx			; AX = SFB address
@@ -1372,6 +1560,9 @@ ENDPROC	pfh_set
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	hdl_close, psp_close
+;
 DEFPROC	pfh_close,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	bx
@@ -1385,12 +1576,20 @@ ENDPROC	pfh_close
 ;
 ; sfh_add_ref
 ;
+; Adds AH references to the SFB for SFH AL.
+;
 ; Inputs:
 ;	AL = SFH
 ;	AH = # refs
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	init_scb, psp_create
 ;
 DEFPROC	sfh_add_ref,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1427,6 +1626,9 @@ ENDPROC	sfh_add_ref
 ; Modifies:
 ;	AX, DX
 ;
+; Called by:
+;	pfh_close (via close_sfb), scb_endio, sfb_close
+;
 DEFPROC	sfh_close,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	bx
@@ -1449,6 +1651,8 @@ ENDPROC	sfh_close
 ;
 ; sfh_context
 ;
+; Returns an SFB's context.
+;
 ; Inputs:
 ;	AL = SFH
 ;
@@ -1457,6 +1661,9 @@ ENDPROC	sfh_close
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	init_scb
 ;
 DEFPROC	sfh_context,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>

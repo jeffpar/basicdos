@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The floating-point generators that only doubles need (see genfpu.asm, whose
 ; genConstDouble, genPushSlot, genFnCall, genCallFPUDst2, genCallFPUDst, and
@@ -47,6 +47,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	genConstDouble (via genUpper)
+;
 DEFPROC	dblConst
 	call	genSlot			; DX = offset of slot
 	push	bx
@@ -75,8 +78,14 @@ ENDPROC	dblConst
 ; Inputs:
 ;	ES:DI -> code block
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX, DI
+;
+; Called by:
+;	genConstDouble (its genPushSlot entry, via genUpper)
 ;
 DEFPROC	dblPushSlot
 	call	genSlot			; DX = offset of slot
@@ -109,6 +118,9 @@ ENDPROC	dblPushSlot
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	genConstDouble (its genFnCall entry, via genUpper)
 ;
 DEFPROC	dblFnCall
 	sub	al,TOK_ABS
@@ -144,10 +156,12 @@ ENDPROC	dblFnCall
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dblCallFPUDst2, dblCallFPUDst, dblCallFPU (genCallFPUDst2, etc)
+; dblCallFPUDst2 (genCallFPUDst2)
 ;
 ; Generates a far call to the FPU$ driver's function at the specified
-; FPUTBL offset.
+; FPUTBL offset.  dblCallFPUDst2 reserves a 16-byte result slot (for
+; FPU_CVT2LD), its dblCallFPUDst entry (for genCallFPUDst) an 8-byte slot,
+; and its dblCallFPU entry (for genCallFPU) none.
 ;
 ; Doubles are always passed by reference, so any FPU function that produces
 ; a double stores it at ES:DI and returns a pointer to it.  Use dblCallFPUDst
@@ -173,6 +187,10 @@ ENDPROC	dblFnCall
 ;
 ; Modifies:
 ;	CX, DX, DI
+;
+; Called by:
+;	dblFnCall (via dblCallFPUDst),
+;	genConstDouble (via genCallFPUDst2, genCallFPUDst, and genCallFPU)
 ;
 DEFPROC	dblCallFPUDst2
 	push	ax
@@ -222,6 +240,9 @@ ENDPROC	dblCallFPUDst2
 ; Modifies:
 ;	AX, DX, DI
 ;
+; Called by:
+;	dblCallFPUDst2 (via genSlotAL), dblConst, dblPushSlot
+;
 DEFPROC	genSlot
 	mov	al,8
 	DEFLBL	genSlotAL,near
@@ -251,6 +272,9 @@ ENDPROC	genSlot
 ;
 ; Modifies:
 ;	AX, BX, plus whatever the function modifies
+;
+; Called by:
+;	dblConst
 ;
 DEFPROC	callFPU
 	push	ds
@@ -288,6 +312,9 @@ ENDPROC	callFPU
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	dblCallFPUDst2, dblPushSlot
 ;
 DEFPROC	genBlkData
 	push	ax

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The FPU$ driver's initialization is linked after FPUDEV.ASM, whose segments
 ; it shares, and is in a module of its own because FPUDEV.ASM doesn't have
@@ -38,9 +38,13 @@ SWCODE	segment para public 'CODE'
 	EXTNEAR	<swEnd>
 SWCODE	ends
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+INIT	segment para public 'CODE'
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddfpu_init
+;
+; Driver initialization.
 ;
 ; If an 8087 is present, we keep the HWCODE functions and discard everything
 ; from SWCODE onward; otherwise, we move the SWCODE functions down on top of
@@ -55,8 +59,9 @@ SWCODE	ends
 ; Modifies:
 ;	AX, CX, DX, SI, DI, BP, DS
 ;
-INIT	segment para public 'CODE'
-
+; Called by:
+;	FPU (DDH_REQUEST, for DDC_INIT)
+;
         ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
 DEFPROC	ddfpu_init,far

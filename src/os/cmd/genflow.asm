@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for these control flow statements:
 ;
@@ -86,6 +86,9 @@ OP_CMP_AX	equ	03Dh		; CMP AX,imm16
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genBlock, genGosub, genOn, genResume, KEYWORD_TOKENS (GOTO)
 ;
 DEFPROC	genGoto
 	mov	al,CLS_DEC
@@ -171,6 +174,9 @@ ENDPROC	genGoto
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (IF)
+;
 DEFPROC	genIf
 	call	genExpr
 	jbe	gif9
@@ -240,6 +246,9 @@ ENDPROC	genIf
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genIf
+;
 DEFPROC	genBlock
 	mov	al,CLS_DEC
 	call	getNextToken
@@ -253,21 +262,21 @@ ENDPROC	genBlock
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genJmp, genPatch
+; genJmp
 ;
-; genJmp generates a near JMP whose target will be patched later, and genPatch
-; patches a JMP to jump to the next unused location in the code block.
+; Generates a near JMP whose target will be patched later (see genPatch).
 ;
 ; Inputs:
 ;	ES:DI -> code block
-;	SI = offset returned by genJmp (for genPatch)
 ;
 ; Outputs:
-;	DX = offset of the byte following the JMP (from genJmp)
-;	Carry clear (from genPatch)
+;	DX = offset of the byte following the JMP
 ;
 ; Modifies:
-;	AX, DX (genJmp), or AX (genPatch)
+;	AX, DX, DI
+;
+; Called by:
+;	genOn
 ;
 DEFPROC	genJmp
 	mov	al,OP_JMP
@@ -277,6 +286,26 @@ DEFPROC	genJmp
 	ret
 ENDPROC	genJmp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genPatch
+;
+; Patches a JMP (from genJmp) to jump to the next unused location in the
+; code block.
+;
+; Inputs:
+;	ES:DI -> code block
+;	SI = offset returned by genJmp
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	genOn
+;
 DEFPROC	genPatch
 	mov	ax,di
 	sub	ax,si			; AX = distance from JMP to here
@@ -301,6 +330,9 @@ ENDPROC	genPatch
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (RETURN)
 ;
 DEFPROC	genReturn
 	mov	si,ds:[PSP_HEAP]
@@ -339,6 +371,9 @@ ENDPROC	genReturn
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (RESUME)
+;
 DEFPROC	genResume
 	mov	al,CLS_DEC
 	call	peekNextToken
@@ -365,6 +400,9 @@ ENDPROC	genResume
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (END and STOP)
 ;
 DEFPROC	genEnd
 	call	genExpr			; push the value, if any
@@ -416,6 +454,9 @@ ENDPROC	genEnd
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (FOR)
 ;
 DEFPROC	genFor
 	mov	al,CLS_VAR
@@ -557,6 +598,9 @@ ENDPROC	genFor
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (NEXT)
+;
 DEFPROC	genNext
 gnx1:	call	findCtl			; DX:SI -> innermost FOR or WHILE
 	cmp	ax,CTL_FOR		; is it a FOR?
@@ -668,6 +712,9 @@ ENDPROC	genNext
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (WHILE)
+;
 DEFPROC	genWhile
 	push	es			; save address of top
 	push	di
@@ -708,6 +755,9 @@ ENDPROC	genWhile
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (WEND)
 ;
 DEFPROC	genWend
 	call	findCtl			; DX:SI -> innermost FOR or WHILE
@@ -757,6 +807,9 @@ ENDPROC	genWend
 ; Modifies:
 ;	CX, DX, DI
 ;
+; Called by:
+;	doChain, genFor, genGoto, genIf, genWhile
+;
 DEFPROC	genJmp5
 	GENCALL	genMore
 	mov	dx,di
@@ -779,6 +832,9 @@ ENDPROC	genJmp5
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genGoto, genNext, genRegion, genWend, patchJmp
 ;
 DEFPROC	emitJmp
 	push	cx
@@ -812,6 +868,8 @@ ENDPROC	emitJmp
 ;
 ; patchJmp
 ;
+; Patches a 5-byte JMP placeholder to jump to the target (with emitJmp).
+;
 ; Inputs:
 ;	ES:SI -> 5-byte JMP placeholder
 ;	DX:AX -> target
@@ -821,6 +879,9 @@ ENDPROC	emitJmp
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	addLabel, genRegion, patchHere
 ;
 DEFPROC	patchJmp
 	push	di
@@ -834,6 +895,9 @@ ENDPROC	patchJmp
 ;
 ; patchHere
 ;
+; Patches a 5-byte JMP placeholder to jump to the next unused location in
+; the code block (with patchJmp).
+;
 ; Inputs:
 ;	DX:SI -> 5-byte JMP placeholder
 ;	ES:DI -> target (ie, the next unused location in the code block)
@@ -843,6 +907,9 @@ ENDPROC	patchJmp
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	genIf, genNext, genWend
 ;
 DEFPROC	patchHere
 	push	es
@@ -875,6 +942,9 @@ ENDPROC	patchHere
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (GOSUB)
 ;
 DEFPROC	genGosub
 	mov	al,OP_MOV_AX
@@ -922,6 +992,9 @@ ENDPROC	genGosub
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (ON)
 ;
 DEFPROC	genOn
 	mov	al,CLS_KEYWORD

@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: MEMTESTS
 ;
@@ -45,6 +45,26 @@ CODE	segment
 
 	.286p
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; MEMTESTS' entry point: prints that the tests were skipped unless we're at
+; ring 3, records the default drive in our file names, and then runs parent,
+; or for a copy, child (or for a copy started by an EXEC, just exits).
+;
+; Inputs:
+;	DS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
 DEFPROC	main
 	mov	ax,cs
 	mov	bx,ds
@@ -78,6 +98,27 @@ ok:	mov	ax,DOS_PSP_RETURN SHL 8
 	int	21h
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; parent
+;
+; Loads and starts NCOPIES copies of us (each with its own letter), waits for
+; them to end, and checks their result files, NROUNDS times; then the PMB
+; table must be as long as it was when we started.  Without enough sessions,
+; it ends the copies that it loaded, and prints that it was skipped.
+;
+; Inputs:
+;	DS = ES = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	parent
 	call	pmb_count
 	mov	[pmbs],ax
@@ -180,14 +221,48 @@ p8b:	PRINTF	<"MEMTESTS skipped (needs more sessions)",13,10>
 	int	20h
 ENDPROC	parent
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fail
+;
+; Prints "MEMTESTS failed" and exits with code 1.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	alloc, child, parent, verify
+;
 DEFPROC	fail
 	PRINTF	<"MEMTESTS failed",13,10>
 	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
 	int	21h
 ENDPROC	fail
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pmb_count returns the number of PMBs in AX.
+; pmb_count
+;
+; Returns the number of PMBs in AX (by copying each one to pmbbuf until
+; QRYMEM fails).
+;
+; Inputs:
+;	DS = ES = PSP
+;
+; Outputs:
+;	AX = # of PMBs
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	parent
 ;
 DEFPROC	pmb_count
 	sub	si,si
@@ -202,10 +277,26 @@ pc9:	xchg	ax,si
 	ret
 ENDPROC	pmb_count
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; alloc allocates a block and records its selector in entry SI, which it tags,
-; and for every other block, runs code through an alias of it.  Carry is set
-; if DOS refused (and any other error fails the test).
+; alloc
+;
+; Allocates a block and records its selector in entry SI, which it tags, and
+; for every other block, runs code through an alias of it.  Carry is set if
+; DOS refused (and any other error fails the test).
+;
+; Inputs:
+;	SI = # of blocks (the entry to record)
+;	DS = PSP
+;
+; Outputs:
+;	Carry clear if allocated (SI incremented), set if DOS refused
+;
+; Modifies:
+;	AX, BX, SI, ES
+;
+; Called by:
+;	child
 ;
 DEFPROC	alloc
 	mov	bx,1
@@ -240,8 +331,26 @@ al8:	cmp	ax,ERR_NOMEMORY
 alf:	jmp	fail
 ENDPROC	alloc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; verify checks that the blocks that we have are still ours.
+; verify
+;
+; Checks that the blocks that we have are still ours (that each selector is
+; still in use and leads to the block that it tagged), and fails the test
+; otherwise.
+;
+; Inputs:
+;	SI = # of blocks
+;	DS = PSP
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, ES
+;
+; Called by:
+;	child
 ;
 DEFPROC	verify
 	push	si
@@ -261,6 +370,28 @@ v9:	pop	si
 	ret
 ENDPROC	verify
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; child
+;
+; A copy's work: allocates blocks (see alloc) until DOS refuses or there are
+; MAXBLOCKS, checking them (see verify) as it goes, then checks that an EXEC
+; works or reports an error, keeps checking while other sessions' LDTs grow,
+; frees every other block and allocates others, and writes its result file
+; (whether it filled the pool).
+;
+; Inputs:
+;	DS = ES = PSP (whose tail holds our letter)
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
 DEFPROC	child
 	mov	al,ds:[PSP_CMDTAIL+2]
 	mov	[resletter],al

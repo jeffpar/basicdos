@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; These functions are used only by SYSINIT (see sysinit.asm), and since this
 ; module is linked immediately after it, they are moved and recycled along
@@ -61,6 +61,9 @@ DOS	segment word public 'CODE'
 ; Modifies:
 ;	AX, CX, DX
 ;
+; Called by:
+;	sysinit
+;
 DEFPROC	set_bpbtime
 	mov	ah,TIME_GETTICKS
 	int	INT_TIME		; CX:DX is current tick count
@@ -78,10 +81,19 @@ ENDPROC	set_bpbtime
 ; the DOS segment too), and advances tbl_next to the next paragraph.  This
 ; runs in sysinit's block (SS = its data), where tbl_next is.
 ;
+; Inputs:
+;	AX = # of entries, DX = length of each entry
+;	BX = offset (in the DOS segment) of the table's offset and limit
+;	SS = sysinit's data (tbl_next)
+;
 ; Outputs:
 ;	Nothing
 ;
-; Modifies: CX, DX, DI
+; Modifies:
+;	CX, DX, DI
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	init_table
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -127,6 +139,9 @@ ENDPROC	init_table
 ; Modifies:
 ;	AX, DX, SI, DI
 ;
+; Called by:
+;	sysinit
+;
 DEFPROC	open_dev
 	call	find_cfg		; look for the setting
 	jc	od1			; not found
@@ -146,12 +161,20 @@ ENDPROC	open_dev
 ;
 ; open_warning
 ;
+; Prints a warning that a device setting couldn't be opened.
+;
 ; Inputs:
 ;	AX = error code
 ;	DX -> device setting (eg, "COM2:9600,N,8,1")
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	open_dev, sysinit
 ;
 DEFPROC	open_warning
 	EPRINTF	<"Warning: unable to open %s">,<13,10>,ax,dx
@@ -173,11 +196,17 @@ ENDPROC	open_warning
 ; In protected mode, the hard error stack (see dev_error) follows the
 ; resident code; in real mode, it's in the vector table (see ERR_STACK_TOP).
 ;
+; Inputs:
+;	DS = DOS
+;
 ; Outputs:
 ;	AX = offset of the end of the kernel's resident code (and stack)
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	sysinit
 ;
 DEFPROC	set_fault
 	mov	ah,CPU_GETINFO
@@ -355,8 +384,14 @@ CFG_RING	db	5,"RING="
 ;	AL = # of sessions, DH = FPU type (FPUTYPE_*, from IOCTL_GETFPU)
 ;	ES = DOS
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	sysinit
 ;
 	ASSUME	ES:DOS
 DEFPROC	init_sess

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
 	CLKTIMER equ 1
@@ -43,12 +43,21 @@ CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_CLOCK+DDATTR_CHAR+DDATTR_IOCTL,offset
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddclk_req
+;
+; Driver request: calls the request's CMDTBL handler.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, DS
+;
+; Called by:
+;	ddclk_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_req,far
@@ -69,6 +78,9 @@ ENDPROC	ddclk_req
 ;
 ; ddclk_ctlin
 ;
+; Handles the clock's IOCTLs: SOUND, WAIT, SETDATE, SETTIME, CLOCK, GETDATE,
+; and GETTIME.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
@@ -76,7 +88,10 @@ ENDPROC	ddclk_req
 ;	Varies
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_ctlin
@@ -390,10 +405,19 @@ ENDPROC	ddclk_ctlin
 ;
 ; ddclk_ctlout
 ;
+; Does nothing.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_ctlout
@@ -414,6 +438,9 @@ ENDPROC	ddclk_ctlout
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddclk_ctlin
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	remove_packet
@@ -454,10 +481,19 @@ ENDPROC	remove_packet
 ;
 ; ddclk_read
 ;
+; Does nothing (so a READ returns no data).
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_read
@@ -468,10 +504,19 @@ ENDPROC	ddclk_read
 ;
 ; ddclk_write
 ;
+; Does nothing.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_write
@@ -480,12 +525,21 @@ ENDPROC	ddclk_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddclk_none (handler for unimplemented functions)
+; ddclk_none
+;
+; Handler for unimplemented functions.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
+;	Carry set, DDP_STATUS = DDERR_UNKCMD error
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_none
@@ -496,7 +550,11 @@ ENDPROC	ddclk_none
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddclk_interrupt (timer hardware interrupt handler)
+; ddclk_interrupt
+;
+; The timer's hardware interrupt handler: counts the ticks of the time of
+; day (and the date at midnight), ends a SOUND, runs the timers (see
+; run_timers), ends any WAIT whose ticks are done, and has DOS yield.
 ;
 ; Inputs:
 ;	None
@@ -506,6 +564,9 @@ ENDPROC	ddclk_none
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	ddclk_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_interrupt,far
@@ -641,6 +702,9 @@ ENDPROC	ddclk_interrupt
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	CLOCK
+;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_timer,far
 	push	ax
@@ -685,8 +749,14 @@ ENDPROC	ddclk_timer
 ; Inputs:
 ;	ES:DI -> TMR
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	ddclk_timer
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	tmr_remove
@@ -722,8 +792,14 @@ ENDPROC	tmr_remove
 ; Inputs:
 ;	DS = CODE
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX, DI, ES
+;
+; Called by:
+;	ddclk_interrupt
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	run_timers
@@ -757,13 +833,22 @@ ENDPROC	run_timers
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver initialization
+; ddclk_init
+;
+; Driver initialization: sets the date and time (from PCjs, a real-time
+; clock, or the BIOS), and installs the timer interrupt handler.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
 ;	DDPI's DDPI_END updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CLOCK (DDH_REQUEST, for DDC_INIT)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddclk_init,far
@@ -896,11 +981,19 @@ ENDPROC	ddclk_init
 ;
 ; bcd_bin
 ;
+; Converts a BCD value to binary.
+;
 ; Inputs:
 ;	AL = BCD value (0-99)
 ;
 ; Outputs:
 ;	AX = binary value
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddclk_init
 ;
 DEFPROC	bcd_bin
 	push	cx

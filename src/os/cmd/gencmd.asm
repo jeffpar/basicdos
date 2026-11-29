@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the core of the code generator: genCode runs the code for a line or
 ; program, genMore generates it as it runs, genCommands dispatches each command
@@ -88,6 +88,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	cmdPipe, cmdRun, genMore (via gc5), parseCmd, runLine
 ;
 DEFPROC	genCode
 	LOCVAR	pCode,dword		; original start of generated code
@@ -172,6 +175,9 @@ ENDPROC	genCode
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	doChain, genCode
 ;
 DEFPROC	genInit
 	test	al,GEN_BATCH
@@ -292,6 +298,10 @@ ENDPROC	genInit
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	checkCtl (via compErrLine), cmdUsage (via compErrMsg), genCode,
+;	genCvtType, genExpr, genNext, genPoint, genResume, genStrVar, genWend
+;
 DEFPROC	compError
 	call	getLineNum		; CX = line #
 	DEFLBL	compErrLine,near
@@ -306,6 +316,8 @@ DEFPROC	compError
 ce9:	stc
 	ret
 ENDPROC	compError
+
+GEN_MIN	equ	768			; min stack space for generating code
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -343,8 +355,10 @@ ENDPROC	compError
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
-GEN_MIN	equ	768			; min stack space for generating code
-
+; Called by:
+;	chkPlace, doChain, genInit, genJmp5 (each generates a call to it),
+;	genRegion (also via genMoreErr, via genMoreSeq)
+;
 DEFPROC	genMore,FAR
 	mov	bx,ss:[PSP_HEAP]
 	lea	ax,[bx].STACK + GEN_MIN
@@ -458,6 +472,9 @@ ENDPROC	genMore
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genBlock, genDefFn, genMore, genRegion
 ;
 DEFPROC	genCommands
 	mov	ax,CODE_ROOM
@@ -630,6 +647,10 @@ ENDPROC	genCommands
 ; Modifies:
 ;	Whatever the generator modifies
 ;
+; Called by:
+;	cmdDOS, cmdList, cmdRun, genConstDouble, genDef, genInput, genKey,
+;	genLet, genLine, genPrint, genWidth, genWrite
+;
 DEFPROC	genUpper
 	cmp	dx,ss:[PSP_CODESIZE]	; is the generator loaded?
 	jb	gu9			; yes
@@ -654,6 +675,9 @@ ENDPROC	genUpper
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genCommands
 ;
 DEFPROC	genDOS
 	push	ax
@@ -729,6 +753,10 @@ ENDPROC	genDOS
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genDefDbl (via genDefVar), genDefStr (via genDefVar),
+;	KEYWORD_TOKENS (DEFINT)
 ;
 DEFPROC	genDefInt
 	mov	al,VAR_LONG
@@ -814,6 +842,9 @@ ENDPROC	genDefInt
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (DEFDBL)
+;
 DEFPROC	genDefDbl
 	mov	al,VAR_DOUBLE
 	jmp	genDefVar
@@ -834,6 +865,9 @@ ENDPROC	genDefDbl
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (DEFSTR)
 ;
 DEFPROC	genDefStr
 	mov	al,VAR_STR
@@ -859,6 +893,9 @@ ENDPROC	genDefStr
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genCommands, KEYWORD_TOKENS (LET)
 ;
 DEFPROC	genLet
 	mov	al,CLS_VAR
@@ -955,6 +992,10 @@ ENDPROC	genLet
 ;
 ; genPushVarPtr
 ;
+; Generates code to push the far pointer DX:SI to a variable (pushing DS if
+; DX is the first var block; see chkVarSeg).  Its genPushImm entry generates
+; code to push the immediate value in DX.
+;
 ; Inputs:
 ;	DX:SI = value to push
 ;
@@ -963,6 +1004,22 @@ ENDPROC	genLet
 ;
 ; Modifies:
 ;	AX, DX, DI
+;
+; Called by:
+;	dblConst (via genPushImm), dblPushSlot (via genPushImm),
+;	genArgs (via genPushImm), genArrayRef (also via genPushImm),
+;	genArrayVar, genClose (via genPushImm), genDOS (via genPushImm),
+;	genDosCall (via genPushImm), genEnd (via genPushImm), genErase,
+;	genExpr, genField (via genPushImm), genFileOut (via genPushImm),
+;	genFor (also via genPushImm), genGetFile (via genPushImm),
+;	genInput (via genPushImm), genInputFile (via genPushImm),
+;	genIoctl (via genPushImm), genLet, genLineGfx (via genPushImm),
+;	genLprint (via genPushImm), genMidSet (via genPushImm),
+;	genNext (via genPushImm), genOpen (via genPushImm),
+;	genOptArg (via genPushImm), genPaint (via genPushImm),
+;	genPutGfx (via genPushImm), genRandomize (via genPushImm), genRead,
+;	genRedir (via genPushImm), genRedirEnd (via genPushImm), genVarRef,
+;	genView (via genPushImm), genVW (via genPushImm)
 ;
 DEFPROC	genPushVarPtr
 	call	chkVarSeg
@@ -1005,6 +1062,9 @@ ENDPROC	genPushVarPtr
 ;
 ; Modifies:
 ;	DX, SI, DI
+;
+; Called by:
+;	genExpr
 ;
 DEFPROC	genPushVarLong
 	push	ax
@@ -1056,6 +1116,9 @@ ENDPROC	genPushVarLong
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	genPushVarLong, genPushVarPtr
 ;
 DEFPROC	chkVarSeg
 	push	si

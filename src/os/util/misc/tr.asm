@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: TR [-C] [-D] [-S] set1 [set2]
 ;
@@ -59,6 +59,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; TR's entry point: builds the translation (XLAT) and FLAGS tables, parses
+; the command tail for switches and sets (exiting with ERR_USAGE if they're
+; invalid), marks and translates the sets, and then copies input to STDOUT
+; a buffer at a time, translating, deleting, and squeezing characters.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> TRVARS
@@ -277,6 +298,9 @@ ENDPROC	main
 ;
 ; expandSet
 ;
+; Copies a set from the command tail to a buffer, expanding its ranges (a
+; backwards range is ignored, and a trailing '-' is itself).
+;
 ; Inputs:
 ;	SI -> set (after any opening quote)
 ;	BH = CHR_DQUOTE if the set is quoted, 0 if not
@@ -289,6 +313,9 @@ ENDPROC	main
 ;
 ; Modifies:
 ;	AX, CX, DI, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	expandSet
 es1:	call	getChar
@@ -319,13 +346,21 @@ ENDPROC	expandSet
 ;
 ; putChar
 ;
+; Stores a character of a set in the buffer, if there's room.
+;
 ; Inputs:
 ;	AL = character
 ;	DI -> buffer
 ;	CX = capacity remaining (the character is dropped if zero)
 ;
+; Outputs:
+;	If CX was non-zero, AL stored at DI, DI advanced, and CX decremented
+;
 ; Modifies:
 ;	CX, DI
+;
+; Called by:
+;	expandSet
 ;
 DEFPROC	putChar
 	jcxz	pc9
@@ -338,6 +373,9 @@ ENDPROC	putChar
 ;
 ; getChar
 ;
+; Gets the next character of a set, decoding any escape (\t, \n, \r, or a
+; backslash before any other character).
+;
 ; Inputs:
 ;	SI -> next character of set
 ;	BH = CHR_DQUOTE if the set is quoted, 0 if not
@@ -348,6 +386,9 @@ ENDPROC	putChar
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	expandSet
 ;
 DEFPROC	getChar
 	lodsb
@@ -380,6 +421,8 @@ ENDPROC	getChar
 ;
 ; isEnd
 ;
+; Checks whether a character ends the set.
+;
 ; Inputs:
 ;	AL = character
 ;	BH = CHR_DQUOTE if the set is quoted, 0 if not
@@ -388,6 +431,12 @@ ENDPROC	getChar
 ;	Carry set if the character ends the set: the end of the tail, the
 ;	closing quote of a quoted set, or a space (or other control char) after
 ;	an unquoted set
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	getChar
 ;
 DEFPROC	isEnd
 	cmp	al,CHR_RETURN
@@ -407,14 +456,22 @@ ENDPROC	isEnd
 ;
 ; markSet
 ;
+; Sets the specified flags in the FLAGS entry of each character in a set.
+;
 ; Inputs:
 ;	SI -> set
 ;	CX = length of set
 ;	BH = FLAGS page
 ;	DL = flags to set for each character in the set
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AL, BL, CX, SI
+;
+; Called by:
+;	main
 ;
 DEFPROC	markSet
 	jcxz	ms9

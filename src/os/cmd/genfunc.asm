@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for calls to predefined and user-defined functions in
 ; expressions (see genExpr in genexp.asm).
@@ -46,6 +46,9 @@ CODE    SEGMENT
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genExpr
 ;
 DEFPROC	genFuncExpr
 	LOCVAR	nFuncParms,byte
@@ -248,6 +251,9 @@ ENDPROC	genFuncExpr
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	genFuncExpr
+;
 DEFPROC	genParm
 	call	peekNextSymbol
 	jbe	gpm1			; not a symbol
@@ -279,6 +285,9 @@ ENDPROC	genParm
 ;
 ; Modifies:
 ;	AX, DI
+;
+; Called by:
+;	genExpr
 ;
 DEFPROC	genFuncParm
 	call	getVar			; AL = parm type, AH = parm #

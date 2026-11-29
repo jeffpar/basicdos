@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; KBDCALLS.DLL is an NE library (see KBDCALLS.DEF) with the one function of
 ; OS/2's KBDCALLS module that LINK386 imports; see DOSCALLS.ASM for how these
@@ -21,7 +21,7 @@ CODE	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; KbdFlushBuffer (ordinal 13)
+; KBDFLUSHBUFFER (KbdFlushBuffer, ordinal 13)
 ;
 ; Discards any type-ahead (see DOS_TTY_FLUSH).
 ;
@@ -30,6 +30,12 @@ CODE	segment word public 'CODE'
 ;
 ; Outputs:
 ;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (KBDCALLS import)
 ;
 DEFPROC	KBDFLUSHBUFFER,FAR
 	mov	ax,DOS_TTY_FLUSH SHL 8

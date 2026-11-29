@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The BASIC string functions (eg, LEFT$, MID$, and STR$) moved here from
 ; STR.ASM, which keeps the string pool and string comparison support; the
@@ -41,6 +41,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	BX, plus whatever the function modifies
 ;
+; Called by:
+;	strStr, strVal
+;
 DEFPROC	callFPUFunc
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
 	stc
@@ -67,14 +70,17 @@ ENDPROC	callFPUFunc
 ; Converts a string value on the stack to the code of its first character
 ; (zero if empty), for functions that accept either (eg, STRING$).
 ;
-; Input stack:
-;	string value
+; Inputs:
+;	string value on the stack
 ;
-; Output stack:
-;	32-bit character code
+; Outputs:
+;	32-bit character code on the stack (in place of the string value)
 ;
 ; Modifies:
 ;	AX, DI, ES
+;
+; Called by:
+;	genCvtType
 ;
 DEFPROC	strToChar,FAR
 	RETVAR	pStrChr,dword
@@ -95,6 +101,8 @@ ENDPROC	strToChar
 ;
 ; strLen (LEN)
 ;
+; Returns the length of the string.
+;
 ; Inputs:
 ;	32-bit return value
 ;	string value (popped)
@@ -104,6 +112,9 @@ ENDPROC	strToChar
 ;
 ; Modifies:
 ;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	PREDEF_VARS (LEN)
 ;
 DEFPROC	strLen,FAR
 	RETVAR	retLen,dword
@@ -139,6 +150,9 @@ ENDPROC	strLen
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	PREDEF_VARS (ARG$)
 ;
 DEFPROC	strArg,FAR
 	RETVAR	retArg,dword
@@ -190,10 +204,28 @@ ag9:	call	newStr
 	RETURN
 ENDPROC	strArg
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; argToken returns the token at SS:SI (up to DI) for strArg: if the token is
-; quoted, SI is advanced past the opening quote, and the length in CX stops
-; before the closing quote; BX -> character after the token.
+; argToken
+;
+; Returns the token at SS:SI (up to DI) for strArg: if the token is quoted,
+; SI is advanced past the opening quote, and the length in CX stops before
+; the closing quote; BX -> character after the token.
+;
+; Inputs:
+;	SS:SI -> token
+;	DI -> end of command line
+;
+; Outputs:
+;	SI -> token's first character (after any opening quote)
+;	CX = length of token
+;	BX -> character after the token (and any closing quote)
+;
+; Modifies:
+;	AX, BX, CX, SI
+;
+; Called by:
+;	strArg
 ;
 DEFPROC	argToken
 	mov	al,' '			; AL = terminator (whitespace)
@@ -228,6 +260,9 @@ ENDPROC	argToken
 ;
 ; strAsc (ASC)
 ;
+; Returns the code of the string's first character; an empty string is an
+; "Illegal function call".
+;
 ; Inputs:
 ;	32-bit return value
 ;	string value (popped)
@@ -237,6 +272,9 @@ ENDPROC	argToken
 ;
 ; Modifies:
 ;	AX, DI, ES
+;
+; Called by:
+;	PREDEF_VARS (ASC)
 ;
 DEFPROC	strAsc,FAR
 	RETVAR	retAsc,dword
@@ -259,6 +297,8 @@ ENDPROC	strAsc
 ;
 ; strChr (CHR$)
 ;
+; Returns a 1-character string with the character code.
+;
 ; Inputs:
 ;	32-bit return value
 ;	32-bit character code (popped)
@@ -268,6 +308,9 @@ ENDPROC	strAsc
 ;
 ; Modifies:
 ;	AX, CX, DX, DI, ES
+;
+; Called by:
+;	PREDEF_VARS (CHR$)
 ;
 DEFPROC	strChr,FAR
 	RETVAR	retChr,dword
@@ -290,6 +333,8 @@ ENDPROC	strChr
 ;
 ; strLeft (LEFT$)
 ;
+; Returns the string's leftmost characters (up to the length).
+;
 ; Inputs:
 ;	32-bit return value
 ;	string value (popped)
@@ -300,6 +345,9 @@ ENDPROC	strChr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	pv4 (LEFT$)
 ;
 DEFPROC	strLeft,FAR
 	RETVAR	retLeft,dword
@@ -326,6 +374,8 @@ ENDPROC	strLeft
 ;
 ; strRight (RIGHT$)
 ;
+; Returns the string's rightmost characters (up to the length).
+;
 ; Inputs:
 ;	32-bit return value
 ;	string value (popped)
@@ -336,6 +386,9 @@ ENDPROC	strLeft
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FALSE_DATA (RIGHT$)
 ;
 DEFPROC	strRight,FAR
 	RETVAR	retRight,dword
@@ -376,6 +429,9 @@ ENDPROC	strRight
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	MID_DATA (MID$)
 ;
 DEFPROC	strMid,FAR
 	RETVAR	retMid,dword
@@ -435,6 +491,9 @@ ENDPROC	strMid
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	FALSE_DATA (INSTR)
 ;
 DEFPROC	strInstr,FAR
 	RETVAR	retInstr,dword
@@ -514,6 +573,9 @@ ENDPROC	strInstr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	STR_DATA (STR$)
 ;
 DEFPROC	strStr,FAR
 	RETVAR	retStr,dword
@@ -625,6 +687,9 @@ ENDPROC	strStr
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genRead, VAL_DATA (VAL)
+;
 DEFPROC	strVal,FAR
 	RETVAR	pValNum,dword
 	ARGVAR	pValStr,dword
@@ -712,6 +777,8 @@ ENDPROC	strVal
 ;
 ; strSpace (SPACE$)
 ;
+; Returns a string of spaces with the length.
+;
 ; Inputs:
 ;	32-bit return value
 ;	32-bit length (popped)
@@ -721,6 +788,9 @@ ENDPROC	strVal
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	FALSE_DATA (SPACE$), STR_DATA (SPC)
 ;
 DEFPROC	strSpace,FAR
 	RETVAR	retSpace,dword
@@ -740,6 +810,8 @@ ENDPROC	strSpace
 ;
 ; strString (STRING$)
 ;
+; Returns a string of the character with the length.
+;
 ; Inputs:
 ;	32-bit return value
 ;	32-bit length (popped)
@@ -750,6 +822,9 @@ ENDPROC	strSpace
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	pv6 (STRING$)
 ;
 DEFPROC	strString,FAR
 	RETVAR	retString,dword
@@ -773,6 +848,8 @@ ENDPROC	strString
 ;
 ; fillStr
 ;
+; Allocates a string of the length, filled with the character.
+;
 ; Inputs:
 ;	DX:AX = length
 ;	BL = character
@@ -782,6 +859,9 @@ ENDPROC	strString
 ;
 ; Modifies:
 ;	AX, CX, DX, DI, ES
+;
+; Called by:
+;	strSpace, strString
 ;
 DEFPROC	fillStr
 	call	getByteArg

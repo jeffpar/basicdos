@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The filter utilities (FIND, MORE, SED, SORT, TEE, UNIQ, and WC) include this
 ; file at the top, and utilproc.inc (the shared procedures) after their own

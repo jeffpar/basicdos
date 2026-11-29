@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Run ASSERT (in TESTS\MISC) to fake an assertion failure.  This program is
 ; always assembled as a DEBUG binary (even in FINAL builds), so its ASSERT
@@ -28,6 +28,25 @@ CODE	segment
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; ASSERT's entry point: fakes an assertion failure (an ASSERT whose condition
+; always fails), and exits with code 0 if it resumes.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
 DEFPROC	main
 	DPRINTF	<"Faking an assertion failure",13,10>
 ;

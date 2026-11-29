@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The DOSUTIL functions (INT 2Bh) that the machine's programs ask for.  Most
 ; are passed on to BASIC-DOS (see call_dos), but some need more: the PRINTF
@@ -36,7 +36,21 @@ CODE    SEGMENT word public 'CODE'
 ; int2b
 ;
 ; Does the DOSUTIL function that the machine's program asked for, and then
-; runs the machine again.
+; runs the machine again: the ones in I2B_FUNCS have handlers here (see
+; I2B_PROCS), and its pass2b entry passes any other on to BASIC-DOS (see
+; call_dos).
+;
+; Inputs:
+;	The machine's registers (AH = function)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main, uterm (via pass2b)
 ;
 DEFPROC	int2b
 	push	ds
@@ -80,6 +94,18 @@ I2B_FUNCS_LEN	equ	$ - I2B_FUNCS
 ; the machine's selectors, and do the INT there, with those parameters on our
 ; stack.  For TPRINTF, whose parameters are typed (VAR_LONG, VAR_STR, or
 ; VAR_DOUBLE, and a value), the strings and doubles are pointers, too.
+;
+; Inputs:
+;	AH = function (eg, DOS_UTL_PRINTF), and the machine's registers
+;
+; Outputs:
+;	The machine's AX and result flags (and IP, past an inline format)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
 ;
 DEFPROC	uprintf
 	mov	word ptr [VARS+V_STUB],(INT_DOSUTIL SHL 8) OR OP_INT
@@ -239,9 +265,24 @@ pf_back:mov	word ptr [VARS+VR_EAX],ax
 upb:	jmp	i21f
 ENDPROC	uprintf
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pf_jmp stores a JMP back to us (through pf_ret) at DI, which the INT returns
-; to: after the format (which DOS skips), or for TPRINTF, right after the INT.
+; pf_jmp
+;
+; Stores a JMP back to us (through pf_ret) at DI, which the INT returns to:
+; after the format (which DOS skips), or for TPRINTF, right after the INT.
+;
+; Inputs:
+;	DI -> where the JMP goes
+;
+; Outputs:
+;	DI -> after the JMP
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	uprintf
 ;
 DEFPROC	pf_jmp
 	mov	ax,26FFh		; JMP [pf_ret]
@@ -251,10 +292,23 @@ DEFPROC	pf_jmp
 	ret
 ENDPROC	pf_jmp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; pf_word copies a parameter word to [BX] (and BX advances), pf_getw gets one
-; (in AX), and pf_far stores the far pointer CX:AX (a segment and offset in
-; the machine) as one through the machine's selectors.
+; pf_word
+;
+; Copies the next parameter word (see pf_getw) to [BX], and BX advances.
+;
+; Inputs:
+;	BX -> where the word goes
+;
+; Outputs:
+;	BX -> after the word
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	uprintf
 ;
 DEFPROC	pf_word
 	call	pf_getw
@@ -264,6 +318,25 @@ DEFPROC	pf_word
 	ret
 ENDPROC	pf_word
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pf_getw
+;
+; Gets the next parameter word, at pf_parm on the machine's stack, and
+; pf_parm advances.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = the word
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	pf_word, uprintf
+;
 DEFPROC	pf_getw
 	push	di
 	push	es
@@ -276,6 +349,26 @@ DEFPROC	pf_getw
 	ret
 ENDPROC	pf_getw
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pf_far
+;
+; Stores the far pointer CX:AX (a segment and offset in the machine) at [BX]
+; as one through the machine's selectors (a null pointer stays one), and BX
+; advances.
+;
+; Inputs:
+;	CX:AX = the far pointer, BX -> where it goes
+;
+; Outputs:
+;	CX:AX = the far pointer stored, BX -> after it
+;
+; Modifies:
+;	AX, BX, CX
+;
+; Called by:
+;	uprintf
+;
 DEFPROC	pf_far
 	push	di
 	push	es
@@ -307,6 +400,18 @@ ENDPROC	pf_far
 ; STRSTR's source string is at the caller's CS:SI, so we copy it to V_BUF,
 ; which is at the same offset in our CS.
 ;
+; Inputs:
+;	The machine's registers (CS:SI -> the source string)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
+;
 DEFPROC	ustrstr
 	mov	ax,word ptr [VARS+VR_CS]
 	mov	si,word ptr [VARS+VR_ESI]
@@ -330,6 +435,18 @@ ENDPROC	ustrstr
 ; we search it here, as utl_tokid does: the token (CX chars at DS:SI) is
 ; upper-cased, and on a match, AX = its ID and SI -> its TOKDEF (carry
 ; clear); otherwise, AX = 0 (carry set).
+;
+; Inputs:
+;	The machine's CL = length, DS:SI -> token, CS:DX -> TOKTBL
+;
+; Outputs:
+;	The machine's AX, SI, and carry (as above)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
 ;
 DEFPROC	utokid
 	mov	cx,word ptr [VARS+VR_ECX]
@@ -422,6 +539,18 @@ ENDPROC	utokid
 ; PARSESW records the switches in our PSP (PSP_DIGITS and PSP_LETTERS), so
 ; they're copied to the current PSP.
 ;
+; Inputs:
+;	The machine's registers (for PARSESW)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
+;
 DEFPROC	uparsesw
 	mov	al,INT_DOSUTIL
 	call	call_dos
@@ -443,6 +572,18 @@ ENDPROC	uparsesw
 ; which runs as an ordinary BASIC-DOS program, not in the machine; its SPB
 ; (at ES:BX) is copied to V_EPB, with its command-line pointer changed to
 ; one through the machine's selectors (and no environment).
+;
+; Inputs:
+;	The machine's registers (ES:BX -> SPB)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
 ;
 DEFPROC	uload
 	mov	ax,word ptr [VARS+VR_ES]
@@ -474,6 +615,18 @@ ENDPROC	uload
 ; QRYSCB is BASIC-DOS's, except that the memory and CPU in the system's
 ; SYSINFO (CL = -1) are the machine's (as CPU_GETINFO's are; see dd_cpu).
 ;
+; Inputs:
+;	The machine's registers (CL = -1 and ES:DI -> SYSINFO, for SYSINFO)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
+;
 DEFPROC	uqryscb
 	mov	al,INT_DOSUTIL
 	call	call_dos		; AX = result flags
@@ -500,6 +653,20 @@ ENDPROC	uqryscb
 ; QRYMEM finds the machine's blocks (see mem_query).  As in BASIC-DOS, ES:DI
 ; changes only for a block that a program owns (eg, MEM keeps a total in DI
 ; while it adds up the free blocks).
+;
+; Inputs:
+;	The machine's CX = block #, DL = which blocks (see mem_query)
+;
+; Outputs:
+;	The machine's carry set if there's no such block; otherwise, BX =
+;	segment, AX = owner, SI:DX = length in bytes, and ES:DI -> name (for
+;	a program's block)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS
 ;
 DEFPROC	uqrymem
 	mov	cx,word ptr [VARS+VR_ECX]
@@ -528,12 +695,26 @@ ENDPROC	uqrymem
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; uterm, ualias, and umapseg
+; uterm
 ;
-; TERM ends the program, with exit code DL and type DH; ALIAS's code alias of
-; a block is the block, as in real mode, and so is MAPSEG's selector for a
-; segment, and MAPSEG with AL = 1 gets the word at BX:SI (in the machine,
-; below V86_PARAS); a V86 machine can't make one of its own.
+; TERM ends the program, with exit code DL and type DH; its ualias entry
+; does ALIAS, whose code alias of a block is the block, as in real mode, and
+; its umapseg entry does MAPSEG, whose selector for a segment is the segment,
+; too, and with AL = 1, gets the word at BX:SI (in the machine, below
+; V86_PARAS); a V86 machine can't make one of its own.
+;
+; Inputs:
+;	The machine's registers (AL = MAPSEG function)
+;
+; Outputs:
+;	None for TERM (it doesn't return); otherwise, the machine's AX and
+;	carry
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I2B_PROCS (also via ualias, via umapseg)
 ;
 DEFPROC	uterm
 	mov	ax,word ptr [VARS+VR_EDX]

@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
 	GENDEFS equ 1
@@ -61,6 +61,9 @@ GOSUB_MIN	equ	512		; min stack space left after GOSUB
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
+; Called by:
+;	genFor
+;
 DEFPROC	forInit,FAR
 	ARGVAR	forLimit,dword
 	ARGVAR	forStep,dword
@@ -108,6 +111,9 @@ ENDPROC	forInit
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genNext
 ;
 DEFPROC	forNext,FAR
 	ARGVAR	pNextSlot,dword
@@ -162,6 +168,9 @@ ENDPROC	forNext
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	forInit, forNext
 ;
 DEFPROC	forTest
 	push	ds
@@ -221,6 +230,9 @@ ENDPROC	forTest
 ;
 ; getFPUFunc
 ;
+; Returns the address of an FPU$ function, from the FPUTBL that PSP_FPUTBL
+; points to.
+;
 ; Inputs:
 ;	BX = FPUTBL offset
 ;
@@ -229,6 +241,9 @@ ENDPROC	forTest
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	forNext, forTest, fpuOp2, loadTokens
 ;
 DEFPROC	getFPUFunc
 	push	ds
@@ -271,6 +286,9 @@ ENDPROC	getFPUFunc
 ; Modifies:
 ;	BX, CX, DX
 ;
+; Called by:
+;	genGosub, genOn
+;
 DEFPROC	doGosub,FAR
 	pop	cx			; CX = our return offset
 	pop	dx			; DX = our return segment
@@ -305,6 +323,9 @@ ENDPROC	doGosub
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	genReturn
+;
 DEFPROC	doReturn,FAR
 	pop	cx			; discard our return address
 	pop	cx
@@ -337,6 +358,16 @@ ENDPROC	doReturn
 ;
 ; Outputs:
 ;	None (does not return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	arrRange, chkOut, closeSlot, ctrlc, defSeg, doChain, doGosub, doReturn,
+;	evalDivLong, evalExpLong, fieldVar, fileCvd, fileItem, fileRecord,
+;	genMore, getDos, getFile, getSlot, gfxPaint, ioctlErr, openFile,
+;	ovError, raiseError, readData, restoreData, strDir, strIllegal,
+;	strInput
 ;
 DEFPROC	rtError
 	push	ax
@@ -390,6 +421,9 @@ ENDPROC	rtError
 ; Modifies:
 ;	AX, SI
 ;
+; Called by:
+;	compError, rtError
+;
 DEFPROC	printErr
 	call	findMsg			; CS:SI -> message
 	pushf
@@ -414,6 +448,9 @@ ENDPROC	printErr
 ;
 ; Modifies:
 ;	AL, SI
+;
+; Called by:
+;	printErr
 ;
 DEFPROC	findMsg
 	mov	si,offset ERR_MSGS
@@ -486,6 +523,9 @@ ERR_MSGS label byte
 ; Modifies:
 ;	AX, BX, DX
 ;
+; Called by:
+;	genOn
+;
 DEFPROC	onError,FAR
 	pop	ax
 	pop	dx			; DX:AX -> JMP
@@ -513,6 +553,9 @@ ENDPROC	onError
 ; Modifies:
 ;	BX
 ;
+; Called by:
+;	genOn
+;
 DEFPROC	offError,FAR
 	mov	bx,ss:[PSP_HEAP]
 	mov	ss:[bx].ERR_ADDR._SEG,0
@@ -536,6 +579,9 @@ ENDPROC	offError
 ;
 ; Modifies:
 ;	AL, BX, CX, DX, SI
+;
+; Called by:
+;	genResume
 ;
 DEFPROC	resumeErr,FAR
 	mov	bx,ss:[PSP_HEAP]
@@ -569,6 +615,9 @@ ENDPROC	resumeErr
 ; Modifies:
 ;	SI
 ;
+; Called by:
+;	resumeErr, rtError
+;
 DEFPROC	findStmtSP
 	mov	si,ss:[bx].ERR_SP
 fss1:	cmp	word ptr ss:[si-2],GOSUB_SIG
@@ -590,6 +639,12 @@ ENDPROC	findStmtSP
 ; Outputs:
 ;	None (does not return)
 ;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genError, resumeErr (via rse8)
+;
 DEFPROC	raiseError,FAR
 	mov	bx,sp			; (our return address stays on the
 	mov	ax,ss:[bx+4]		; stack for findErl)
@@ -608,6 +663,8 @@ ENDPROC	raiseError
 ;
 ; getErr (ERR)
 ;
+; Returns the number of the last error (for ERR).
+;
 ; Inputs:
 ;	32-bit return value
 ;
@@ -616,6 +673,9 @@ ENDPROC	raiseError
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	PREDEF_VARS (ERR)
 ;
 DEFPROC	getErr,FAR
 	RETVAR	retErr,dword
@@ -649,6 +709,9 @@ ENDPROC	getErr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	rtError
 ;
 DEFPROC	findErl
 	mov	si,sp
@@ -722,6 +785,9 @@ ENDPROC	findErl
 ; Modifies:
 ;	BX, DX, ES
 ;
+; Called by:
+;	findErl
+;
 DEFPROC	findCode
 	mov	bx,ss:[PSP_HEAP]
 	mov	dx,ss:[bx].CBLKDEF.BDEF_NEXT
@@ -754,6 +820,9 @@ ENDPROC	findCode
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	PREDEF_VARS (ERL)
 ;
 DEFPROC	getErl,FAR
 	RETVAR	retErl,dword

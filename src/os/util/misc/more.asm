@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: MORE [file]
 ;
@@ -19,6 +19,26 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; MORE's entry point: parses the arguments, opens the file (if any), gets the
+; console dimensions, and displays the lines of input, waiting for a key
+; before each line that won't fit on the current page.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	bp,ds:[PSP_HEAP]	; BP -> UTILVARS
@@ -76,6 +96,9 @@ ENDPROC	main
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	main
+;
 DEFPROC	countRows
 	push	cx
 	mov	si,dx
@@ -106,8 +129,17 @@ ENDPROC	countRows
 ;
 ; Displays the prompt, waits for a key, and then erases the prompt.
 ;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	main
 ;
 DEFPROC	waitKey
 	mov	dx,offset MORE_MSG

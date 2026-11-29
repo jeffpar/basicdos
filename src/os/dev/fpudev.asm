@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver has no read/write interface; its only purpose is to provide
 ; the 64-bit floating-point ("double") functions that BASIC-DOS needs, by way
@@ -63,18 +63,23 @@ FPU	DDH	<offset DEV:ddfpu_end+16,,DDATTR_CHAR+DDATTR_IOCTL,offset DEV:ddfpu_init
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Driver request
+; ddfpu_req
 ;
-; The only requests we support are OPEN and CLOSE (which always succeed)
-; and IOCTL_GETFPU.
+; Driver request.  The only requests we support are OPEN and CLOSE (which
+; always succeed) and IOCTL_GETFPU.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
 ;
 ; Outputs:
+;	DDP updated (for IOCTL_GETFPU, the far pointer at DDPRW_ADDR -> FPUTBL,
+;	and DDP_CONTEXT = fpuInfo)
 ;
 ; Modifies:
 ;	AX, DX, SI, DS
+;
+; Called by:
+;	ddfpu_init (sets DDH_REQUEST)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfpu_req,far
@@ -120,6 +125,10 @@ ENDPROC	ddfpu_req
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	ddfpu_init (stores it in hwComAtoD), callers of FPU_ATOD (whose
+;	hwAtoD and swAtoD jump to it through hwComAtoD and swComAtoD)
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	comAtoD,FAR
@@ -228,6 +237,13 @@ ca9:	LEAVE
 	ret
 ENDPROC	comAtoD
 
+;
+; comDtoA's formats (fmtMode)
+;
+FMT_FIX		equ	0		; fixed-point notation
+FMT_EXP		equ	1		; exponential notation
+FMT_STR		equ	2		; string (eg, "INF")
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; comDtoA (FPU_DTOA)
@@ -262,10 +278,10 @@ ENDPROC	comAtoD
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
-FMT_FIX		equ	0		; fixed-point notation
-FMT_EXP		equ	1		; exponential notation
-FMT_STR		equ	2		; string (eg, "INF")
-
+; Called by:
+;	ddfpu_init (stores it in hwComDtoA), callers of FPU_DTOA (whose
+;	hwDtoA and swDtoA jump to it through hwComDtoA and swComDtoA)
+;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	comDtoA,FAR
 	LOCVAR	fmtLimit,word		; buffer limit
@@ -422,6 +438,9 @@ ENDPROC	comDtoA
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	comDtoA
+;
 DEFPROC	fmtBody
 	mov	al,[fmtSign]
 	test	al,al
@@ -515,11 +534,11 @@ ENDPROC	fmtBody
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; fmtDigit, fmtFill, fmtPut (comDtoA helpers)
+; fmtDigit (comDtoA helper)
 ;
-; fmtDigit generates the digit at index SI ('0' if there's no such digit),
-; fmtFill generates CX copies of AL, and fmtPut generates AL.  Chars are
-; stored only if fmtEmit is set, and only if there's room in the buffer.
+; Generates the digit at index SI ('0' if there's no such digit); its fmtFill
+; entry generates CX copies of AL, and its fmtPut entry generates AL.  Chars
+; are stored only if fmtEmit is set, and only if there's room in the buffer.
 ;
 ; Inputs:
 ;	SI = digit index (fmtDigit)
@@ -533,6 +552,9 @@ ENDPROC	fmtBody
 ;
 ; Modifies:
 ;	AL (fmtDigit), CX (fmtFill)
+;
+; Called by:
+;	comDtoA (via fmtFill), fmtBody (also via fmtFill, via fmtPut)
 ;
 DEFPROC	fmtDigit
 	mov	al,'0'
@@ -621,10 +643,11 @@ HWCODE	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwNeg, hwAbs
+; hwNeg (FPU_NEG)
 ;
-; No FPU is required to flip or clear the sign bit, so we simply copy the
-; double to ES:DI and modify the copy.
+; Negates the double, and its hwAbs entry (FPU_ABS) returns its absolute
+; value.  No FPU is required to flip or clear the sign bit, so we simply copy
+; the double to ES:DI and modify the copy.
 ;
 ; Inputs:
 ;	1 double on stack
@@ -635,6 +658,9 @@ HWCODE	segment para public 'CODE'
 ;
 ; Modifies:
 ;	BX, CX, SI
+;
+; Called by:
+;	hwTable (also via hwAbs)
 ;
 DEFPROC	hwNeg,FAR
 	call	hwCopyT
@@ -662,6 +688,9 @@ ENDPROC	hwNeg
 ; Modifies:
 ;	BX, CX, SI
 ;
+; Called by:
+;	hwNeg
+;
 DEFPROC	hwCopyT
 	mov	bx,sp
 	push	ds
@@ -677,7 +706,11 @@ ENDPROC	hwCopyT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwMul, hwDiv, hwAdd, hwSub
+; hwMul
+;
+; Multiplies the two doubles, and its hwDiv, hwAdd, and hwSub entries divide,
+; add, and subtract them.  Its hwStore2 entry (which hwExp also uses) stores
+; ST(0) at ES:DI, replaces A with ES:DI, and pops B.
 ;
 ; Inputs:
 ;	2 doubles on stack (A, then B on top)
@@ -688,6 +721,9 @@ ENDPROC	hwCopyT
 ;
 ; Modifies:
 ;	AX, BX, SI
+;
+; Called by:
+;	hwExp (via hwStore2), hwTable (also via hwAdd, via hwDiv, via hwSub)
 ;
 DEFPROC	hwMul,FAR
 	call	hwLoad2			; ST(0) = A, ST(1) = B
@@ -730,6 +766,9 @@ ENDPROC	hwMul
 ; Modifies:
 ;	AX, BX, CX, SI
 ;
+; Called by:
+;	hwTable
+;
 DEFPROC	hwExp,FAR
 	call	hwLoad2			; ST(0) = A, ST(1) = B
 	fxch				; ST(0) = B, ST(1) = A
@@ -765,10 +804,12 @@ ENDPROC	hwExp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwEQ, hwNE, hwLT, hwGT, hwLE, hwGE
+; hwEQ
 ;
-; Each entry point loads CL with a mask of the comparison outcomes that make
-; the relation true: 4 (A < B), 2 (A = B), and 1 (A > B).
+; Compares the two doubles for equality, and its hwNE, hwLT, hwGT, hwLE, and
+; hwGE entries test the other relations.  Each entry point loads CL with a
+; mask of the comparison outcomes that make the relation true: 4 (A < B),
+; 2 (A = B), and 1 (A > B).
 ;
 ; Inputs:
 ;	2 doubles on stack (A, then B on top)
@@ -778,6 +819,9 @@ ENDPROC	hwExp
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
+;
+; Called by:
+;	hwTable (also via hwGE, via hwGT, via hwLE, via hwLT, via hwNE)
 ;
 DEFPROC	hwEQ,FAR
 	mov	cl,2
@@ -830,6 +874,9 @@ ENDPROC	hwEQ
 ; Modifies:
 ;	AX, BX, SI
 ;
+; Called by:
+;	hwCvt2DL (via hwCvtDone), hwTable (also via hwCvtD2L)
+;
 DEFPROC	hwCvtDL,FAR
 	call	hwLoadT			; ST(0) = top double
 	call	hwRound
@@ -858,6 +905,9 @@ ENDPROC	hwCvtDL
 ;
 ; Modifies:
 ;	AX, BX, SI
+;
+; Called by:
+;	hwTable
 ;
 DEFPROC	hwCvt2DL,FAR
 	call	hwLoad2			; ST(0) = A, ST(1) = B
@@ -888,6 +938,9 @@ ENDPROC	hwCvt2DL
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	hwCvt2DL, hwCvtDL
 ;
 DEFPROC	hwRound
 	fld	st(0)			; ST(0) = x, ST(1) = x
@@ -930,6 +983,9 @@ ENDPROC	hwRound
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	hwTable (also via hwCvtL2D)
+;
 DEFPROC	hwCvtLD,FAR
 	mov	bx,4
 	jmp	short hwCvtL
@@ -948,6 +1004,9 @@ ENDPROC	hwCvtLD
 ;
 ; hwCvt2LD (FPU_CVT2LD)
 ;
+; Converts both longs to doubles (A at ES:DI and B at ES:DI+8), and replaces
+; the longs with their addresses.
+;
 ; Inputs:
 ;	2 32-bit longs on stack (A, then B on top)
 ;	ES:DI -> results (A at ES:DI and B at ES:DI+8)
@@ -957,6 +1016,9 @@ ENDPROC	hwCvtLD
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	hwTable
 ;
 DEFPROC	hwCvt2LD,FAR
 	mov	bx,sp
@@ -975,7 +1037,12 @@ ENDPROC	hwCvt2LD
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwInt, hwFix, hwSqr
+; hwInt
+;
+; Rounds the double down to an integer (INT), and its hwFix entry rounds it
+; toward zero (FIX) and its hwSqr entry calculates its square root (SQR).
+; Its hwStoreT entry (which hwSin, hwAtn, and hwLog also use) stores ST(0) at
+; ES:DI and replaces the top double with ES:DI.
 ;
 ; Inputs:
 ;	1 double on stack
@@ -986,6 +1053,10 @@ ENDPROC	hwCvt2LD
 ;
 ; Modifies:
 ;	AX, BX, SI
+;
+; Called by:
+;	hwAtn (via hwStoreT), hwLog (via hwStoreT), hwSin (via hwStoreT),
+;	hwTable (also via hwFix, via hwSqr)
 ;
 DEFPROC	hwInt,FAR
 	mov	ax,offset hwCWDown	; INT rounds down
@@ -1011,7 +1082,10 @@ ENDPROC	hwInt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwSin, hwCos, hwTan
+; hwSin
+;
+; Calculates the sine of the double, and its hwCos and hwTan entries
+; calculate the cosine and tangent.
 ;
 ; The argument is reduced modulo pi/4 with FPREM, which also provides the
 ; octant (q, the low 3 bits of the quotient), and since the 8087's FPTAN
@@ -1032,6 +1106,9 @@ ENDPROC	hwInt
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	hwTable (also via hwCos, via hwTan)
 ;
 DEFPROC	hwSin,FAR
 	mov	cl,0
@@ -1148,6 +1225,9 @@ ENDPROC	hwSin
 ; Modifies:
 ;	AX, BX, CH, SI
 ;
+; Called by:
+;	hwTable
+;
 DEFPROC	hwAtn,FAR
 	call	hwLoadT			; ST(0) = x
 	sub	ch,ch
@@ -1189,9 +1269,10 @@ ENDPROC	hwAtn
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwLog, hwEtoX
+; hwLog
 ;
-; LOG(x) is ln(2) * log2(x), and EXP(x) is 2^(x * log2(e)).
+; Calculates LOG(x) as ln(2) * log2(x), and its hwEtoX entry calculates
+; EXP(x) as 2^(x * log2(e)).
 ;
 ; Inputs:
 ;	1 double on stack
@@ -1202,6 +1283,9 @@ ENDPROC	hwAtn
 ;
 ; Modifies:
 ;	AX, BX, SI
+;
+; Called by:
+;	hwTable (also via hwEtoX)
 ;
 DEFPROC	hwLog,FAR
 	call	hwLoadT			; ST(0) = x
@@ -1219,9 +1303,22 @@ ENDPROC	hwLog
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwAtoD, hwDtoA
+; hwAtoD (FPU_ATOD)
 ;
-; These simply jump to the shared code (see comAtoD and comDtoA).
+; Simply jumps to the shared code (see comAtoD), and its hwDtoA entry
+; (FPU_DTOA) jumps to comDtoA.
+;
+; Inputs:
+;	Same as comAtoD (or comDtoA for hwDtoA)
+;
+; Outputs:
+;	Same as comAtoD (or comDtoA for hwDtoA)
+;
+; Modifies:
+;	AX, BX, CX, DX (and SI for hwDtoA)
+;
+; Called by:
+;	hwTable (also via hwDtoA)
 ;
 DEFPROC	hwAtoD,FAR
 	jmp	cs:[hwComAtoD]
@@ -1249,6 +1346,9 @@ ENDPROC	hwAtoD
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	hwTable
 ;
 DEFPROC	hwToDec,FAR
 	sub	sp,12			; room for BCD and a temp word
@@ -1346,6 +1446,8 @@ ENDPROC	hwToDec
 ;
 ; hwFromDec (FPU_FROMDEC)
 ;
+; Converts a series of decimal digits and a decimal exponent to a double.
+;
 ; Inputs:
 ;	DS:SI -> digits (up to 19, which the 8087 can represent exactly)
 ;	CX = # of digits
@@ -1358,6 +1460,9 @@ ENDPROC	hwToDec
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	hwTable
 ;
 DEFPROC	hwFromDec,FAR
 	xchg	dx,ax			; DX = exponent
@@ -1391,11 +1496,11 @@ ENDPROC	hwFromDec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; hwLoad2, hwLoadA, hwLoadT
+; hwLoad2
 ;
 ; Loads doubles (by way of the far pointers on the stack): hwLoad2 loads both
-; doubles (B, and then A), hwLoadA loads only the 2nd (deeper) entry (A), and
-; hwLoadT loads only the top entry.
+; doubles (B, and then A), its hwLoadA entry loads only the 2nd (deeper) entry
+; (A), and its hwLoadT entry loads only the top entry.
 ;
 ; Inputs:
 ;	2 stack entries (or 1 for hwLoadT), followed by FAR and NEAR return
@@ -1407,6 +1512,11 @@ ENDPROC	hwFromDec
 ;
 ; Modifies:
 ;	BX, SI
+;
+; Called by:
+;	hwAtn (via hwLoadT), hwCvt2DL, hwCvtDL (via hwLoadA, via hwLoadT),
+;	hwEQ, hwExp, hwInt (via hwLoadT), hwLog (via hwLoadT), hwMul,
+;	hwSin (via hwLoadT)
 ;
 DEFPROC	hwLoad2
 	mov	bx,sp
@@ -1434,6 +1544,8 @@ ENDPROC	hwLoad2
 ;
 ; hwStat
 ;
+; Gets the FPU status word, and copies its condition codes to the flags.
+;
 ; Inputs:
 ;	None
 ;
@@ -1443,6 +1555,9 @@ ENDPROC	hwLoad2
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	hwAtn, hwDone, hwExp, hwFromDec, hwRound, hwSin, hwToDec
 ;
 DEFPROC	hwStat
 	push	ax			; room for the status word
@@ -1471,6 +1586,9 @@ ENDPROC	hwStat
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	hwCvt2LD, hwCvtDL, hwCvtLD, hwEQ, hwInt, hwMul
 ;
 DEFPROC	hwDone
 	call	hwStat
@@ -1505,6 +1623,9 @@ ENDPROC	hwDone
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	hwFromDec, hwToDec
 ;
 DEFPROC	hwScale10
 	push	bx
@@ -1551,6 +1672,9 @@ ENDPROC	hwScale10
 ; Modifies:
 ;	CX
 ;
+; Called by:
+;	hwExp, hwScale10, hwToDec
+;
 DEFPROC	hwPowInt
 	fld1				; ST(0) = result, ST(1) = b
 	jcxz	hpi9
@@ -1582,6 +1706,9 @@ ENDPROC	hwPowInt
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	hwExp, hwLog
 ;
 DEFPROC	hwPow2
 	fld	st(0)			; ST(0) = t, ST(1) = t
@@ -1729,10 +1856,10 @@ SWCODE	segment para public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; swNeg, swAbs
+; swNeg (FPU_NEG)
 ;
-; Same as hwNeg and hwAbs (which are inaccessible after ddfpu_init moves
-; SWCODE on top of HWCODE).
+; Same as hwNeg, and its swAbs entry (FPU_ABS) is the same as hwAbs (both of
+; which are inaccessible after ddfpu_init moves SWCODE on top of HWCODE).
 ;
 ; Inputs:
 ;	1 double on stack
@@ -1743,6 +1870,9 @@ SWCODE	segment para public 'CODE'
 ;
 ; Modifies:
 ;	BX, CX, SI
+;
+; Called by:
+;	swTable (also via swAbs)
 ;
 DEFPROC	swNeg,FAR
 	call	swCopyT
@@ -1758,7 +1888,21 @@ ENDPROC	swNeg
 ;
 ; swCopyT
 ;
-; Same as hwCopyT.
+; Same as hwCopyT: copies the top double on the stack to ES:DI, and replaces
+; it with ES:DI.
+;
+; Inputs:
+;	1 double on stack, followed by FAR and NEAR return addresses
+;	ES:DI -> result
+;
+; Outputs:
+;	ES:DI -> result
+;
+; Modifies:
+;	BX, CX, SI
+;
+; Called by:
+;	swNeg
 ;
 DEFPROC	swCopyT
 	mov	bx,sp
@@ -1775,10 +1919,30 @@ ENDPROC	swCopyT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Stack functions
+; swFuncs
 ;
-; See the corresponding HWCODE functions for inputs and outputs.  All of them
-; may modify AX, BX, CX, DX, SI, DI, and ES.
+; The stack functions: every swTable function except swNeg, swAbs, swAtoD,
+; swDtoA, swToDec, and swFromDec is an entry (DEFLBL) in swFuncs, starting
+; with swMul at swFuncs itself.  Each entry allocates a frame (with SWENTER),
+; loads its operands as UX values, calls the internal functions, and stores
+; the result; its swExit4 and swExit0 entries signal any exceptions (see
+; swRaise) and return, popping one operand or none.
+;
+; Inputs:
+;	See the corresponding HWCODE functions (eg, hwMul for swMul)
+;
+; Outputs:
+;	See the corresponding HWCODE functions
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	swTable (via swAdd, via swAtn, via swCos, via swCvt1DL, via swCvt1LD,
+;	via swCvt2DL, via swCvt2LD, via swCvtD1L, via swCvtD2L, via swCvtL1D,
+;	via swCvtL2D, via swDiv, via swEQ, via swEtoX, via swExp, via swFix,
+;	via swGE, via swGT, via swInt, via swLE, via swLT, via swLog,
+;	via swMul, via swNE, via swSin, via swSqr, via swSub, via swTan)
 ;
 DEFPROC	swFuncs,FAR
 ;
@@ -2067,16 +2231,23 @@ ENDPROC	swFuncs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; swLoad2, swLoadT
+; swLoad2
 ;
-; swLoad2 loads both doubles on the stack (A into SX_A and B into SX_B), and
-; swLoadT loads the top double into SX_A.
+; Loads both doubles on the stack (A into SX_A and B into SX_B), and its
+; swLoadT entry loads the top double into SX_A.
+;
+; Inputs:
+;	BP -> frame, with the far pointers to B (or the top double) at [BP+6]
+;	and to A at [BP+10]
 ;
 ; Outputs:
 ;	SI = SX_A, DI = SX_B
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	swFuncs (also via swLoadT)
 ;
 DEFPROC	swLoad2
 	les	bx,[bp+6]
@@ -2099,8 +2270,18 @@ ENDPROC	swLoad2
 ; Converts the double at [BP+SX_N] (on the stack) to a long, rounding to the
 ; nearest integer (with ties rounded away from zero, like hwRound).
 ;
+; Inputs:
+;	BP -> frame
+;	[BP+SX_N] = offset (from BP) of the double's far pointer
+;
+; Outputs:
+;	The long replaces the far pointer (XF_IE recorded if it doesn't fit)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, ES
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	swDL
 	mov	si,[bp+SX_N]
@@ -2122,8 +2303,19 @@ ENDPROC	swDL
 ; Converts the long at [BP+SX_N] (on the stack) to a double at ES:DI+SX_E,
 ; and replaces the long with that address.
 ;
+; Inputs:
+;	BP -> frame
+;	[BP+SX_N] = offset (from BP) of the long
+;	[BP+SX_E] = offset of the double from the caller's ES:DI (SX_DST)
+;
+; Outputs:
+;	ES:DI -> double
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	swLD
 	mov	si,[bp+SX_N]
@@ -2147,8 +2339,17 @@ ENDPROC	swLD
 ; Signals any exceptions recorded in the frame's flags, the same way hwDone
 ; does: a divide error for XF_ZE, and an overflow error for XF_OE or XF_IE.
 ;
+; Inputs:
+;	BP -> frame (with XF_* flags in SX_FL)
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	swRaise
 	mov	al,[bp+SX_FL]
@@ -2186,6 +2387,9 @@ ENDPROC	swRaise
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	swTable
 ;
 DEFPROC	swToDec,FAR
 	push	bp
@@ -2349,6 +2553,9 @@ ENDPROC	swToDec
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	swTable
+;
 DEFPROC	swFromDec,FAR
 	push	bp
 	mov	bp,sp
@@ -2405,9 +2612,22 @@ ENDPROC	swFromDec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; swAtoD, swDtoA
+; swAtoD (FPU_ATOD)
 ;
-; These simply jump to the shared code (see comAtoD and comDtoA).
+; Simply jumps to the shared code (see comAtoD), and its swDtoA entry
+; (FPU_DTOA) jumps to comDtoA.
+;
+; Inputs:
+;	Same as comAtoD (or comDtoA for swDtoA)
+;
+; Outputs:
+;	Same as comAtoD (or comDtoA for swDtoA)
+;
+; Modifies:
+;	AX, BX, CX, DX (and SI for swDtoA)
+;
+; Called by:
+;	swTable (also via swDtoA)
 ;
 DEFPROC	swAtoD,FAR
 	jmp	cs:[swComAtoD]
@@ -2419,12 +2639,20 @@ ENDPROC	swAtoD
 ;
 ; xLoad
 ;
+; Loads the UX at SI with the double at ES:BX (normalizing denormals).
+;
 ; Inputs:
 ;	ES:BX -> double
 ;	SI = UX
 ;
+; Outputs:
+;	UX at SI = the double
+;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX
+;
+; Called by:
+;	swDL, swLoad2, swToDec, xLoadCS
 ;
 DEFPROC	xLoad
 	mov	ax,es:[bx+6]
@@ -2492,8 +2720,14 @@ ENDPROC	xLoad
 ;	SI = UX (which is modified)
 ;	ES:DI -> double
 ;
+; Outputs:
+;	Double at ES:DI
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	swFromDec, swFuncs, swLD
 ;
 DEFPROC	xStore
 	mov	al,[bp+si].UX_CLS
@@ -2579,30 +2813,22 @@ ENDPROC	xStore
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; xShl1
+; xMantPut
 ;
-; Shifts the mantissa of the UX at SI left 1 bit.
+; Copies the mantissa of the UX at SI to the 8 bytes at SS:BX.
+;
+; Inputs:
+;	SI = UX
+;	SS:BX -> 8 bytes
 ;
 ; Outputs:
-;	Carry = bit shifted out
-;
-DEFPROC	xShl1
-	shl	[bp+si].UX_M0,1
-	rcl	[bp+si].UX_M1,1
-	rcl	[bp+si].UX_M2,1
-	rcl	[bp+si].UX_M3,1
-	ret
-ENDPROC	xShl1
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; xMantPut, xMantGet
-;
-; xMantPut copies the mantissa of the UX at SI to the 8 bytes at SS:BX, and
-; xMantGet copies the 8 bytes at SS:BX to the mantissa of the UX at SI.
+;	None
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	xDiv
 ;
 DEFPROC	xMantPut
 	IRP	w,<UX_M0,UX_M1,UX_M2,UX_M3>
@@ -2612,6 +2838,25 @@ DEFPROC	xMantPut
 	ret
 ENDPROC	xMantPut
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; xMantGet
+;
+; Copies the 8 bytes at SS:BX to the mantissa of the UX at SI.
+;
+; Inputs:
+;	SS:BX -> 8 bytes
+;	SI = UX
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	xDiv
+;
 DEFPROC	xMantGet
 	IRP	w,<UX_M0,UX_M1,UX_M2,UX_M3>
 	mov	ax,ss:[bx+w-UX_M0]
@@ -2627,12 +2872,19 @@ ENDPROC	xMantGet
 ; Shifts the mantissa of the UX at SI right CX bits (any count over 66 is
 ; treated as 66, which has the same effect), 16 bits at a time when possible.
 ;
+; Inputs:
+;	SI = UX
+;	CX = # bits
+;
 ; Outputs:
 ;	DL = last bit shifted out ("half"), DH = 1 if any other bits shifted
 ;	out were set ("rest")
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	swToDec, xRndInt, xStore, xTrig
 ;
 DEFPROC	xShrN
 	sub	dx,dx
@@ -2689,16 +2941,23 @@ xsr9:	ret
 ENDPROC	xShrN
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; xNorm
 ;
 ; Normalizes the UX at SI (so that bit 63 of the mantissa is set), or sets
 ; its exponent to zero if the mantissa is zero.
 ;
+; Inputs:
+;	SI = UX
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	swFromDec, xAdd, xFromLong, xLoad, xRndInt
 ;
 DEFPROC	xNorm
 	test	byte ptr [bp+si].UX_M3+1,80h
@@ -2760,8 +3019,18 @@ ENDPROC	xNorm
 ;
 ; Copies the UX at DI to the UX at SI.
 ;
+; Inputs:
+;	SI = destination UX
+;	DI = source UX
+;
+; Outputs:
+;	None
+;
 ; Modifies:
-;	AX, CX
+;	AX
+;
+; Called by:
+;	xAdd, xOpTbl, xPoly
 ;
 DEFPROC	xCopy
 	IRP	w,<0,2,4,6,8,10>
@@ -2776,8 +3045,19 @@ ENDPROC	xCopy
 ;
 ; xIsZero
 ;
+; Checks whether the UX at SI is zero (which an infinity or NaN isn't).
+;
+; Inputs:
+;	SI = UX
+;
 ; Outputs:
 ;	ZF set if the UX at SI is zero
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	swFuncs, xAtn, xExp, xLn, xMul, xRndInt, xSqrt, xTrig
 ;
 DEFPROC	xIsZero
 	cmp	[bp+si].UX_CLS,UXC_FIN
@@ -2788,13 +3068,21 @@ ENDPROC	xIsZero
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; xInvalid, xSetZero
+; xInvalid
 ;
-; xInvalid sets the UX at SI to NaN and records XF_IE, and xSetZero sets it
-; to zero (preserving its sign).
+; Sets the UX at SI to NaN and records XF_IE.
+;
+; Inputs:
+;	SI = UX
+;
+; Outputs:
+;	None
 ;
 ; Modifies:
-;	AX
+;	None
+;
+; Called by:
+;	swFuncs, xAdd, xDiv, xLn, xMul, xSqrt, xTrig
 ;
 DEFPROC	xInvalid
 	mov	[bp+si].UX_CLS,UXC_NAN
@@ -2802,6 +3090,24 @@ DEFPROC	xInvalid
 	ret
 ENDPROC	xInvalid
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; xSetZero
+;
+; Sets the UX at SI to zero (preserving its sign).
+;
+; Inputs:
+;	SI = UX
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	xDiv, xExp, xMul
+;
 DEFPROC	xSetZero
 	sub	ax,ax
 	mov	[bp+si].UX_CLS,al
@@ -2819,8 +3125,18 @@ ENDPROC	xSetZero
 ;
 ; Adds the UX at DI (which may be modified) to the UX at SI.
 ;
+; Inputs:
+;	SI = UX A
+;	DI = UX B
+;
+; Outputs:
+;	UX at SI = A + B
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	swFuncs, xOpTbl, xPoly, xScript
 ;
 DEFPROC	xAdd
 	mov	al,[bp+si].UX_CLS
@@ -2954,24 +3270,8 @@ xad11:	pop	di
 	ret
 ENDPROC	xAdd
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; xMul
-;
-; Multiplies the UX at SI by the UX at DI (which may be the same UX); the
-; 128-bit product of the mantissas is formed one 16-bit column at a time (the
-; sum of the partial products whose word indexes add up to that column), in
-; a 48-bit accumulator (CX:BX plus SX_MA), with the lower 64 bits stored in
-; the SX_P buffer.
-;
-; xMulT is the same, except that it skips the 6 lowest partial products
-; (columns 0-2, which occupy bits 0-65 of the product), so they can only
-; affect the lowest bit or two of the 64-bit result (well beyond a double's
-; 53 bits), making it suitable only for intermediate results (eg, in xPoly
-; and the transcendental functions).
-;
-; Modifies:
-;	AX, BX, CX, DX
+; Partial product and column macros for xMul
 ;
 XMULP	macro	i,j			;; add a(i)*b(j) to the accumulator
 	mov	ax,[bp+si+UX_M0+(i)*2]
@@ -2988,6 +3288,35 @@ XMULC	macro	k			;; store column k and shift it out
 	mov	word ptr [bp+SX_MA],0
 	endm
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; xMul
+;
+; Multiplies the UX at SI by the UX at DI (which may be the same UX); the
+; 128-bit product of the mantissas is formed one 16-bit column at a time (the
+; sum of the partial products whose word indexes add up to that column), in
+; a 48-bit accumulator (CX:BX plus SX_MA), with the lower 64 bits stored in
+; the SX_P buffer.
+;
+; Its xMulT entry is the same, except that it skips the 6 lowest partial
+; products (columns 0-2, which occupy bits 0-65 of the product), so they can
+; only affect the lowest bit or two of the 64-bit result (well beyond a
+; double's 53 bits), making it suitable only for intermediate results (eg, in
+; xPoly and the transcendental functions).
+;
+; Inputs:
+;	SI = UX A
+;	DI = UX B
+;
+; Outputs:
+;	UX at SI = A * B
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	swFuncs, xOpTbl (also via xMulT), xPoly (via xMulT), xPowInt, xScale10
+;
 DEFPROC	xMul
 	mov	dl,0			; DL = 0 for an exact product
 	jmp	short xmu
@@ -3086,8 +3415,18 @@ ENDPROC	xMul
 ; Divides the UX at SI by the UX at DI, producing a 64-bit quotient (in SX_MA)
 ; from the dividend (in SX_P) and the divisor (in SX_MB).
 ;
+; Inputs:
+;	SI = UX A
+;	DI = UX B
+;
+; Outputs:
+;	UX at SI = A / B (XF_ZE recorded if B is zero and A isn't)
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	swFuncs, xOpTbl, xScale10
 ;
 DEFPROC	xDiv
 	mov	al,[bp+di].UX_SGN
@@ -3229,11 +3568,18 @@ ENDPROC	xDiv
 ;
 ; Compares the magnitudes of the UX values at SI and DI (neither can be NaN).
 ;
+; Inputs:
+;	SI = UX A
+;	DI = UX B
+;
 ; Outputs:
 ;	AL = 1 if |SI| > |DI|, 0 if equal, -1 if less
 ;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	swFuncs, swToDec
 ;
 DEFPROC	xCmpMag
 	mov	al,[bp+si].UX_CLS
@@ -3284,8 +3630,18 @@ ENDPROC	xCmpMag
 ; nearest (ties to even), 1 for nearest (ties away from zero), 2 for down
 ; (toward -infinity), or 3 for toward zero.
 ;
+; Inputs:
+;	SI = UX
+;	AL = mode
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	swFuncs, swToDec, xExp, xToLong, xTrig
 ;
 DEFPROC	xRndInt
 	call	xIsZero
@@ -3331,11 +3687,18 @@ ENDPROC	xRndInt
 ; Rounds the UX at SI (see xRndInt for the modes in AL) and converts it to a
 ; long, recording XF_IE (and returning 80000000h) if it doesn't fit.
 ;
+; Inputs:
+;	SI = UX
+;	AL = rounding mode
+;
 ; Outputs:
 ;	DX:AX = long
 ;
 ; Modifies:
 ;	AX, CX, DX
+;
+; Called by:
+;	swDL, swFuncs, xExp
 ;
 DEFPROC	xToLong
 	call	xRndInt
@@ -3378,8 +3741,18 @@ ENDPROC	xToLong
 ;
 ; Sets the UX at SI to the long in DX:AX.
 ;
+; Inputs:
+;	SI = UX
+;	DX:AX = long
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, DX
+;
+; Called by:
+;	swLD, xExp, xLn, xPowInt, xScale10, xScript
 ;
 DEFPROC	xFromLong
 	mov	[bp+si].UX_CLS,UXC_FIN
@@ -3406,8 +3779,19 @@ ENDPROC	xFromLong
 ; Sets the UX at SI to the UX at DI (which is modified) raised to the BX power
 ; (unsigned), by repeated squaring.
 ;
+; Inputs:
+;	SI = UX (result)
+;	DI = UX (base)
+;	BX = power
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	swFuncs, swToDec, xScale10
 ;
 DEFPROC	xPowInt
 	mov	ax,1
@@ -3437,8 +3821,18 @@ ENDPROC	xPowInt
 ; Multiplies (or for negative exponents, divides) the UX at SI (which must
 ; not be SX_B or SX_C) by 10^AX.
 ;
+; Inputs:
+;	SI = UX
+;	AX = power of ten
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, SX_B, SX_C
+;
+; Called by:
+;	swFromDec, swToDec
 ;
 DEFPROC	xScale10
 	test	ax,ax
@@ -3476,8 +3870,17 @@ ENDPROC	xScale10
 ; the top 48 bits, and then y = (y + x/y) / 2 makes it as precise as 64 bits
 ; allow (since each step doubles the number of correct bits).
 ;
+; Inputs:
+;	SX_A = x
+;
+; Outputs:
+;	SX_A = sqrt(x) (NaN, with XF_IE recorded, if x is negative)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_G, SX_H
+;
+; Called by:
+;	swFuncs, xOpTbl
 ;
 DEFPROC	xSqrt
 	mov	si,SX_A
@@ -3573,10 +3976,19 @@ ENDPROC	xSqrt
 ; This saves a lot of space, since each step would otherwise require 9 bytes
 ; of "MOV SI,offset; MOV DI,offset; CALL function".
 ;
+; Inputs:
+;	Script (after the CALL)
+;
+; Outputs:
+;	SI and DI = the UX values of the last step
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI (and anything the operations modify)
 ;
-
+; Called by:
+;	swFuncs, swToDec, xAtn, xExp, xLn, xSqrt, xTrig,
+;	xOpTbl (via xConstK, via xIntK, via xNeg, via xSub)
+;
 DEFPROC	xScript
 	pop	bx			; BX -> script
 xrn1:	mov	dx,cs:[bx]		; DL = operation, DH = UX indexes
@@ -3631,8 +4043,18 @@ xOpTbl	dw	xCopy,xMul,xDiv,xAdd,xSub,xNeg,xIntK,xConstK,xSqrt
 ;
 ; Loads the UX at SI with the UX constant at CS:BX (eg, kPiBy2).
 ;
+; Inputs:
+;	SI = UX
+;	CS:BX -> UX constant
+;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX
+;
+; Called by:
+;	xAtn, xScript
 ;
 DEFPROC	xLoadK
 	push	si
@@ -3668,6 +4090,9 @@ ENDPROC	xLoadK
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_B
 ;
+; Called by:
+;	xAtn, xExp, xLn, xTrig
+;
 DEFPROC	xPoly
 	mov	si,SX_C
 	call	xLoadCS			; C = c[0]
@@ -3699,8 +4124,18 @@ ENDPROC	xPoly
 ;
 ; Loads the UX at SI with the double at CS:BX, and advances BX to the next.
 ;
+; Inputs:
+;	SI = UX
+;	CS:BX -> double
+;
+; Outputs:
+;	BX -> next double
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	xAtn, xPoly
 ;
 DEFPROC	xLoadCS
 	push	cx
@@ -3729,8 +4164,18 @@ ENDPROC	xLoadCS
 ; and cos(x) is the same as sin(x) one quadrant later.  The tangent is
 ; sin(r)/cos(r) in even quadrants and -cos(r)/sin(r) in odd quadrants.
 ;
+; Inputs:
+;	SX_A = x
+;	AL = function (0 = sine, 1 = cosine, 2 = tangent)
+;
+; Outputs:
+;	SX_A = result (NaN, with XF_IE recorded, if x is infinite)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_B, SX_C, SX_D, SX_F, SX_G, SX_H
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	xTrig
 	push	ax			; save the function (AL)
@@ -3863,8 +4308,17 @@ ENDPROC	xTrig
 ; where atan(c) is from kAtnHL (unless abs(x) < 7/16, which needs no
 ; reduction), and atan(t) is t - t*z*P(z), where z = t^2 (see kAtn).
 ;
+; Inputs:
+;	SX_A = x
+;
+; Outputs:
+;	SX_A = atan(x)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_B, SX_C, SX_D, SX_F, SX_G
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	xAtn
 	mov	si,SX_A
@@ -3982,8 +4436,17 @@ ENDPROC	xAtn
 ; -infinity (and a divide error, like the 8087), and negative values are
 ; invalid.
 ;
+; Inputs:
+;	SX_A = x
+;
+; Outputs:
+;	SX_A = ln(x)
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_B, SX_C, SX_D, SX_F, SX_H
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	xLn
 	mov	si,SX_A
@@ -4052,8 +4515,17 @@ ENDPROC	xLn
 ; e^r * 2^k, where e^r = 1 + r + r*c/(2 - c), and c = r - z*P(z), with z = r^2
 ; and fdlibm's minimax polynomial P (see kExp).
 ;
+; Inputs:
+;	SX_A = x
+;
+; Outputs:
+;	SX_A = e^x
+;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, SX_B, SX_C, SX_D, SX_F, SX_G
+;
+; Called by:
+;	swFuncs
 ;
 DEFPROC	xExp
 	mov	si,SX_A

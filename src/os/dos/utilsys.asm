@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	include	macros.inc
 	include	8086.inc
@@ -42,6 +42,9 @@ DOS	segment word public 'CODE'
 ; Modifies:
 ;	CX, DX, DI, ES (ie, whatever chk_devname modifies)
 ;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_getdev,DOS
 	sti
 	mov	ds,[bp].REG_DS
@@ -62,6 +65,8 @@ ENDPROC	utl_getdev
 ;
 ; utl_getcsn (AH = 11h)
 ;
+; Returns the current session #.
+;
 ; Inputs:
 ;	None
 ;
@@ -70,6 +75,9 @@ ENDPROC	utl_getdev
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_getcsn,DOS
 	sti
@@ -84,6 +92,8 @@ ENDPROC	utl_getcsn
 ;
 ; utl_load (AH = 13h)
 ;
+; Loads a program into a session (see scb_load).
+;
 ; Inputs:
 ;	REG_ES:REG_BX -> SPB (Session Parameter Block)
 ;
@@ -93,6 +103,9 @@ ENDPROC	utl_getcsn
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, DS, ES
+;
+; Called by:
+;	r3_uload, UTILTBL
 ;
 DEFPROC	utl_load,DOS
 	sti
@@ -114,6 +127,12 @@ ENDPROC	utl_load
 ;	Carry clear if successful, BX -> SCB
 ;	Carry set if error (eg, invalid SCB #)
 ;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_start,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -132,6 +151,12 @@ ENDPROC	utl_start
 ; Outputs:
 ;	Carry clear if successful
 ;	Carry set if error (eg, invalid SCB #)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_stop,DOS
 	sti
@@ -153,6 +178,12 @@ ENDPROC	utl_stop
 ;	Carry clear if successful
 ;	Carry set if error (eg, invalid SCB #)
 ;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_end,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -172,6 +203,12 @@ ENDPROC	utl_end
 ;	Carry clear if successful
 ;	Carry set if error (eg, invalid SCB #)
 ;
+; Modifies:
+;	AX, BX, DX, DI
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_waitend,DOS
 	and	[bp].REG_FL,NOT FL_CARRY
 	jmp	scb_waitend
@@ -186,8 +223,14 @@ ENDPROC	utl_waitend
 ; Inputs:
 ;	None
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_yield,DOS
 	sti
@@ -199,11 +242,20 @@ ENDPROC	utl_yield
 ;
 ; utl_sleep (AH = 19h)
 ;
+; Waits for the specified number of milliseconds (with the CLOCK$ driver's
+; IOCTL_WAIT).
+;
 ; Inputs:
 ;	REG_CX:REG_DX = # of milliseconds to sleep
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_sleep,DOS
 	sti				; CX:DX = # ms
@@ -225,8 +277,14 @@ ENDPROC	utl_sleep
 ;	REG_CX = # of ticks
 ;	REG_DX = PIT divisor for the frequency (0 to turn the sound off)
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_sound,DOS
 	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_SOUND
@@ -249,6 +307,12 @@ ENDPROC	utl_sound
 ;	Carry clear UNLESS the wait was interrupted (eg, by ABORT or CTRLC);
 ;	if interrupted, the caller must clean up whatever it was waiting on
 ;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	r3_ulock, UTILTBL
+;
 DEFPROC	utl_wait,DOS
 	and	[bp].REG_FL,NOT FL_CARRY
 	jmp	scb_wait
@@ -266,6 +330,12 @@ ENDPROC	utl_wait
 ; Outputs:
 ;	Carry clear if found, set if not
 ;
+; Modifies:
+;	BX
+;
+; Called by:
+;	r3_ulock, UTILTBL
+;
 DEFPROC	utl_endwait,DOS
 	and	[bp].REG_FL,NOT FL_CARRY
 	jmp	scb_endwait
@@ -274,6 +344,9 @@ ENDPROC	utl_endwait
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; utl_hotkey (AH = 1Ch)
+;
+; Delivers a hotkey (CTRLC, CTRLP, or CTRLD) to every started session whose
+; CONSOLE context matches (for its scb_hotkey entry, see Notes).
 ;
 ; Inputs:
 ;	REG_CX = CONSOLE context
@@ -288,6 +361,9 @@ ENDPROC	utl_endwait
 ; Notes:
 ;	scb_hotkey is a REG_FRAME-free entry point (see int_util), which
 ;	takes its inputs in CX and DX instead of REG_CX and REG_DX.
+;
+; Called by:
+;	int_util (via scb_hotkey), r3_ulock, UTILTBL
 ;
 DEFPROC	utl_hotkey,DOS
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -345,6 +421,9 @@ ENDPROC	utl_hotkey
 ; Modifies:
 ;	AX, BX
 ;
+; Called by:
+;	r3_ulock, UTILTBL
+;
 DEFPROC	utl_lock,DOS
 	LOCK_SCB
 	mov	bx,[scb_active]
@@ -362,8 +441,14 @@ ENDPROC	utl_lock
 ; Inputs:
 ;	None
 ;
+; Outputs:
+;	None
+;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	r3_ulock, UTILTBL
 ;
 DEFPROC	utl_unlock,DOS
 	UNLOCK_SCB_RET
@@ -390,6 +475,9 @@ ENDPROC	utl_unlock
 ;
 ; Modifies:
 ;	AX, BX, CX, DS, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_qrymem,DOS
 	sti
@@ -420,6 +508,12 @@ ENDPROC	utl_qrymem
 ;		its PSP_FCB1 while PSP_BASIC is set
 ;	On failure, carry set (ie, invalid session #)
 ;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	UTILTBL
+;
 DEFPROC	utl_qryscb,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
@@ -430,12 +524,20 @@ ENDPROC	utl_qryscb
 ;
 ; utl_term (AH = 20h)
 ;
+; Ends the current program with the exit code and type (see psp_termcode).
+;
 ; Inputs:
 ;	REG_DL = exit code
 ;	REG_DH = exit type
 ;
 ; Outputs:
 ;	None
+;
+; Modifies:
+;	Any (it doesn't return)
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_term,DOS
 	xchg	ax,dx			; AL = exit code, AH = exit type
@@ -461,6 +563,9 @@ ENDPROC	utl_term
 ;
 ; Modifies:
 ;	AX, ES
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_restart,DOS
 	mov	al,-1
@@ -495,7 +600,10 @@ ENDPROC	utl_restart
 ;	REG_AL = 0 for the date, or 1 for its source
 ;
 ; Outputs:
-; 	REG_AX = date in "packed" format:
+;	REG_AX = date in "packed" format:
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES
 ;
 ;	 Y  Y  Y  Y  Y  Y  Y  M  M  M  M  D  D  D  D  D
 ;	15 14 13 12 11 10 09 08 07 06 05 04 03 02 01 00
@@ -509,6 +617,9 @@ ENDPROC	utl_restart
 ;
 ;	or with REG_AL = 1, REG_AX = 1 if the date came from a real-time clock,
 ;	or 0 if not (eg, on a PC or XT)
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_getdate,DOS
 	sti
@@ -539,6 +650,9 @@ ENDPROC	utl_getdate
 ; Outputs:
 ;	REG_AX = time in "packed" format:
 ;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
 ;	 H  H  H  H  H  M  M  M  M  M  M  S  S  S  S  S
 ;	15 14 13 12 11 10 09 08 07 06 05 04 03 02 01 00
 ;
@@ -550,6 +664,9 @@ ENDPROC	utl_getdate
 ;	REG_DL = hundredths
 ;
 ;	or with REG_AL = 1, REG_DX:REG_AX = BIOS tick count
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_gettime,DOS
 	sti
@@ -566,6 +683,8 @@ ENDPROC	utl_gettime
 ;
 ; utl_incdate (AH = 24h)
 ;
+; Advances a date by one day (see add_date).
+;
 ; Inputs:
 ;	REG_CX = year (1980-2099)
 ;	REG_DH = month
@@ -573,6 +692,12 @@ ENDPROC	utl_gettime
 ;
 ; Outputs:
 ;	Date value(s) advanced by 1 day.
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_incdate,DOS
 	sti
@@ -603,6 +728,12 @@ ENDPROC	utl_incdate
 ;	INP_CNT is set to the number of characters (excluding the CHR_RETURN);
 ;	for an editing notification, the line has been erased, and INP_CNT is
 ;	the number of characters it had (with no CHR_RETURN)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	UTILTBL
 ;
 DEFPROC	utl_editln,DOS
 	sti

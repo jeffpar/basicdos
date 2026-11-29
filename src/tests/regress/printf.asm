@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -19,6 +19,25 @@ DOS	segment word public 'CODE'
 	DEFQUAD	PI,3.14159
 	DEFQUAD	ONE,1.0
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; PRINTF.COM's entry point: displays some simple PRINTF tests, followed by
+; the powers of two (as %lu values) up to 2^31.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	BASIC-DOS (runs the program)
+;
         ASSUME  CS:DOS, DS:DOS, ES:DOS, SS:DOS
 
 DEFPROC	main

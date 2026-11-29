@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Usage: V86 V86TESTS
 ;
@@ -29,6 +29,27 @@ CODE    SEGMENT
 
 	org	100h
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; main
+;
+; V86TESTS' entry point: runs each test in turn, incrementing testnum, and
+; exits with code 0 after printing "V86TESTS passed", or with code 1 after
+; printing "V86TESTS failed (n)".  Its div_op label marks the DIV that test
+; 5 faults on, which div_err checks.
+;
+; Inputs:
+;	DS = ES = SS = CS = PSP
+;
+; Outputs:
+;	None (it exits)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	div_err (checks its div_op label), DOS (runs the program)
+;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
 	mov	dx,offset STARTING
@@ -179,13 +200,46 @@ t4:
 f7:	jmp	fail
 ENDPROC	main
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; print
+;
+; Prints a string with DOS_TTY_PRINT.
+;
+; Inputs:
+;	DX -> "$"-terminated string
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	main
+;
 DEFPROC	print
 	mov	ah,DOS_TTY_PRINT
 	int	21h
 	ret
 ENDPROC	print
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; count_int
 ;
 ; Counts an interrupt, and records whether IF was on.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	count incremented, FL_INTS (shifted) ORed into ints
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	main (installs it for INT_TEST and INT_BP)
 ;
 DEFPROC	count_int
 	push	ax
@@ -197,8 +251,24 @@ DEFPROC	count_int
 	pop	ax
 	iret
 ENDPROC	count_int
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Counts the divide error, and returns past the DIV (2 bytes).
+; div_err
+;
+; Counts the divide error, and returns past the DIV (2 bytes); if the error
+; isn't at div_op, it just returns (so test 5 fails).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	count incremented (if the error is at div_op)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	main (installs it for INT_DV)
 ;
 DEFPROC	div_err
 	push	bp
@@ -210,8 +280,23 @@ DEFPROC	div_err
 de9:	pop	bp
 	iret
 ENDPROC	div_err
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Counts a DOS call, and passes it on.
+; hook21
+;
+; Counts a DOS call, and passes it on to prev21.
+;
+; Inputs:
+;	Any DOS call's registers
+;
+; Outputs:
+;	The DOS call's results
+;
+; Modifies:
+;	What the DOS call modifies
+;
+; Called by:
+;	main (installs it for INT_DOSFUNC)
 ;
 DEFPROC	hook21
 	inc	cs:[count]

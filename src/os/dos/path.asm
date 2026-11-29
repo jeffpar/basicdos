@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFFB equ 1
 	include	macros.inc
@@ -28,6 +28,8 @@ DOS	segment word public 'CODE'
 ;
 ; dsk_delete (REG_AH = 41h)
 ;
+; Deletes a file: its DIRENT is marked deleted and its clusters are freed.
+;
 ; Inputs:
 ;	REG_DS:REG_DX -> name of file
 ;
@@ -41,6 +43,9 @@ DOS	segment word public 'CODE'
 ; Notes:
 ;	Unlike PC DOS, we refuse to delete a file that is open (ERR_SHARE),
 ;	since freeing its clusters would corrupt any SFB using them.
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_delete,DOS
 	LOCK_SCB
@@ -65,6 +70,12 @@ dd8:	mov	[bp].REG_AX,ax
 dd9:	UNLOCK_SCB_RET
 ENDPROC	dsk_delete
 
+;
+; The attributes that dsk_attr can set.
+;
+ATTR_RHS	equ	DIRATTR_RDONLY OR DIRATTR_HIDDEN OR DIRATTR_SYSTEM
+ATTR_SET	equ	ATTR_RHS OR DIRATTR_ARCHIVE
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dsk_attr (REG_AH = 43h)
@@ -86,9 +97,9 @@ ENDPROC	dsk_delete
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
-ATTR_RHS	equ	DIRATTR_RDONLY OR DIRATTR_HIDDEN OR DIRATTR_SYSTEM
-ATTR_SET	equ	ATTR_RHS OR DIRATTR_ARCHIVE
-
+; Called by:
+;	FUNCTBL
+;
 DEFPROC	dsk_attr,DOS
 	LOCK_SCB
 	mov	si,dx
@@ -124,6 +135,11 @@ da8:	mov	[bp].REG_AX,ax
 da9:	UNLOCK_SCB_RET
 ENDPROC	dsk_attr
 
+;
+; A DIRENT with any of these attributes can't be changed (see chk_dirent).
+;
+ATTR_NOCHG	equ	DIRATTR_RDONLY OR DIRATTR_SUBDIR OR DIRATTR_VOLUME
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_dirent
@@ -145,8 +161,9 @@ ENDPROC	dsk_attr
 ; Modifies:
 ;	AX
 ;
-ATTR_NOCHG	equ	DIRATTR_RDONLY OR DIRATTR_SUBDIR OR DIRATTR_VOLUME
-
+; Called by:
+;	dsk_delete, fcb_delete, sfb_create
+;
 DEFPROC	chk_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	test	[si].DIR_ATTR,ATTR_NOCHG
@@ -179,6 +196,9 @@ ENDPROC	chk_dirent
 ; Modifies:
 ;	AX, DX, DI
 ;
+; Called by:
+;	dsk_delete, fcb_delete
+;
 DEFPROC	del_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	byte ptr [si].DIR_NAME,DIRENT_DELETED
@@ -209,6 +229,9 @@ ENDPROC	del_dirent
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_rename,DOS
 	LOCK_SCB
@@ -299,6 +322,15 @@ dr5a:	pop	dx			; discard the saved filename
 dr5b:	UNLOCK_SCB_RET
 ENDPROC	dsk_rename
 
+;
+; mv_file's work area (on the stack).
+;
+MV_DIR	equ	size DIRENT
+MV_NUM	equ	MV_DIR+2
+MV_DRV	equ	MV_NUM+2
+MV_DST	equ	MV_DRV+2
+MV_WORK	equ	MV_DST+2
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; mv_file
@@ -322,12 +354,9 @@ ENDPROC	dsk_rename
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
-MV_DIR	equ	size DIRENT
-MV_NUM	equ	MV_DIR+2
-MV_DRV	equ	MV_NUM+2
-MV_DST	equ	MV_DRV+2
-MV_WORK	equ	MV_DST+2
-
+; Called by:
+;	dsk_rename
+;
 DEFPROC	mv_file,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	sub	sp,MV_WORK
@@ -460,6 +489,9 @@ ENDPROC	mv_file
 ; Modifies:
 ;	AX, CX, DX, SI, DS
 ;
+; Called by:
+;	mv_file
+;
 DEFPROC	mv_par,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	cmp	ax,2
@@ -512,6 +544,9 @@ ENDPROC	mv_par
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	chk_filename, get_dirpath
 ;
 DEFPROC	get_path,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -594,6 +629,9 @@ ENDPROC	get_path
 ; Modifies:
 ;	AX, BX, CX, DX, SI
 ;
+; Called by:
+;	get_path
+;
 DEFPROC	parse_comp,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	si
@@ -636,6 +674,9 @@ ENDPROC	parse_comp
 ;
 ; Modifies:
 ;	AX, CX
+;
+; Called by:
+;	dsk_chdir, get_path
 ;
 DEFPROC	get_dir,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -685,6 +726,9 @@ ENDPROC	get_dir
 ;
 ; Modifies:
 ;	AX, CX, SCB_DIRCLN
+;
+; Called by:
+;	dsk_getcwd
 ;
 DEFPROC	get_parent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -761,6 +805,9 @@ ENDPROC	get_parent
 ; Modifies:
 ;	AX, CX, SI, DI
 ;
+; Called by:
+;	dsk_ffirst, get_parent
+;
 DEFPROC	fmt_name,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	cx,8
@@ -783,6 +830,8 @@ ENDPROC	fmt_name
 ;
 ; dsk_chdir (REG_AH = 3Bh)
 ;
+; Changes the current directory of the path's drive.
+;
 ; Inputs:
 ;	REG_DS:REG_DX -> path of new current directory
 ;
@@ -792,6 +841,9 @@ ENDPROC	fmt_name
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_chdir,DOS
 	LOCK_SCB
@@ -823,6 +875,9 @@ ENDPROC	dsk_chdir
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
+; Called by:
+;	chk_dirname, dsk_chdir
+;
 DEFPROC	get_dirpath,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	es,cs:[dos_data]
@@ -838,6 +893,9 @@ ENDPROC	get_dirpath
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dsk_getcwd (REG_AH = 47h)
+;
+; Returns the path of a drive's current directory (or of the directory that the
+; DTA's last search used).
 ;
 ; Inputs:
 ;	REG_DL = drive # (0 for default, 1 for A:, and so on), or 0FFh for
@@ -859,6 +917,9 @@ ENDPROC	get_dirpath
 ;	so we rebuild the path (from the end of the buffer back) by walking
 ;	".." entries up to the root, finding each subdirectory's name in its
 ;	parent along the way.
+;
+; Called by:
+;	FUNCTBL
 ;
 DEFPROC	dsk_getcwd,DOS
 	LOCK_SCB

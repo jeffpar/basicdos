@@ -5,7 +5,7 @@
 ; @copyright (c) 2020-2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for PLAY and SOUND, their generators (which live here
 ; rather than in gensys.asm, because this module isn't part of COMMAND's core;
@@ -43,6 +43,9 @@ CODE    SEGMENT
 ; Modifies:
 ;	Any
 ;
+; Called by:
+;	KEYWORD_TOKENS (PLAY)
+;
 DEFPROC	genPlay
 	call	genStr
 	jc	gpl9
@@ -65,6 +68,9 @@ ENDPROC	genPlay
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (SOUND)
 ;
 DEFPROC	genSound
 	mov	si,offset doSound
@@ -110,6 +116,9 @@ SND_BUSY	equ	PLAY_STATE+6	; non-zero if SND_END is valid (byte)
 ;
 ; Modifies:
 ;	Any
+;
+; Called by:
+;	genPlay
 ;
 DEFPROC	doPlay,FAR
 	ARGVAR	pPlayStr,dword
@@ -284,6 +293,9 @@ DIV_TBL		dw	18243,17219,16252,15340,14479,13667
 ;
 ; getLen
 ;
+; Returns the current PLAY length (L), which PLAY_STATE stores XORed with 4 (so
+; that zero is the default of 4).
+;
 ; Inputs:
 ;	BX -> heap
 ;
@@ -292,6 +304,9 @@ DIV_TBL		dw	18243,17219,16252,15340,14479,13667
 ;
 ; Modifies:
 ;	AX
+;
+; Called by:
+;	doPlay
 ;
 DEFPROC	getLen
 	mov	al,byte ptr ss:[bx].PLAY_STATE+1
@@ -304,6 +319,8 @@ ENDPROC	getLen
 ;
 ; chkLen
 ;
+; Checks that a PLAY length (eg, L4) is 1-64.
+;
 ; Inputs:
 ;	AX = length
 ;
@@ -312,6 +329,9 @@ ENDPROC	getLen
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	doPlay, needNum (via cl9), playNote (also via cl9)
 ;
 DEFPROC	chkLen
 	dec	ax
@@ -326,6 +346,8 @@ ENDPROC	chkLen
 ;
 ; playChar
 ;
+; Returns the next non-space character of a PLAY or DRAW string, upper-cased.
+;
 ; Inputs:
 ;	DS:SI -> PLAY characters (CX remaining)
 ;
@@ -334,6 +356,9 @@ ENDPROC	chkLen
 ;
 ; Modifies:
 ;	AL, CX, SI
+;
+; Called by:
+;	doPlay, gfxDraw
 ;
 DEFPROC	playChar
 	stc
@@ -353,6 +378,9 @@ ENDPROC	playChar
 ;
 ; playNum
 ;
+; Returns the decimal number at DS:SI in a PLAY or DRAW string, or for
+; "=variable;", the variable's value (see getStrVar).
+;
 ; Inputs:
 ;	DS:SI -> PLAY characters (CX remaining)
 ;
@@ -361,6 +389,9 @@ ENDPROC	playChar
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	doPlay, drNum, drSigned, gfxDraw, needNum
 ;
 DEFPROC	playNum
 	jcxz	pn0
@@ -409,6 +440,9 @@ ENDPROC	playNum
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
+; Called by:
+;	doPlay
+;
 DEFPROC	needNum
 	call	playNum
 	jc	cl9
@@ -434,6 +468,9 @@ ENDPROC	needNum
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	doPlay
 ;
 DEFPROC	playNote
 	call	chkLen
@@ -512,6 +549,9 @@ ENDPROC	playNote
 ; Modifies:
 ;	AX, BX, CX, DX
 ;
+; Called by:
+;	genSound
+;
 DEFPROC	doSound,FAR
 	ARGVAR	sndFreq,dword
 	ARGVAR	sndTicks,dword
@@ -561,6 +601,9 @@ ENDPROC	doSound
 ; Modifies:
 ;	None
 ;
+; Called by:
+;	doPlay, doSound
+;
 DEFPROC	sndWait
 	push	ax
 	push	bx
@@ -597,6 +640,9 @@ ENDPROC	sndWait
 ; Modifies:
 ;	AX
 ;
+; Called by:
+;	playNote
+;
 DEFPROC	speakerOn
 	push	cx
 	push	dx
@@ -609,6 +655,10 @@ ENDPROC	speakerOn
 ;
 ; speakerOff
 ;
+; Turns the speaker off.  Its spk1 entry point, which speakerOn jumps to
+; after pushing CX and DX, requests the sound (see DOS_UTL_SOUND) with the PIT
+; divisor in DX and the number of ticks in CX.
+;
 ; Inputs:
 ;	None
 ;
@@ -617,6 +667,9 @@ ENDPROC	speakerOn
 ;
 ; Modifies:
 ;	None
+;
+; Called by:
+;	playNote, speakerOn (via spk1)
 ;
 DEFPROC	speakerOff
 	push	ax
@@ -639,6 +692,8 @@ ENDPROC	speakerOff
 ;
 ; sleepMs
 ;
+; Waits for the specified number of milliseconds (see DOS_UTL_SLEEP).
+;
 ; Inputs:
 ;	AX = # milliseconds
 ;
@@ -647,6 +702,9 @@ ENDPROC	speakerOff
 ;
 ; Modifies:
 ;	DX
+;
+; Called by:
+;	playNote
 ;
 DEFPROC	sleepMs
 	test	ax,ax

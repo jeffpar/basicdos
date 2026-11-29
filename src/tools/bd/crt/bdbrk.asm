@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This replaces the brkctl module in Microsoft's C libraries (see BDCRT0.ASM),
 ; which the heap (malloc and _fmalloc) uses to get more memory.  Microsoft's
@@ -51,6 +51,27 @@ DGROUP	group	_DATA
 _TEXT	segment
 	assume	cs:_TEXT,ds:DGROUP
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; _brkctl
+;
+; void far *_brkctl(unsigned cmd, long incr, void far *seg)
+;
+; Adds incr bytes to a segment, or allocates a segment of incr bytes, as cmd
+; says (see above).
+;
+; Inputs:
+;	cmd, incr, and seg on the stack (at BP+BK_CMD, BK_INCR, and BK_SEG)
+;
+; Outputs:
+;	DX:AX = the new bytes' address, or -1 (FFFF:FFFFh) if it can't
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	C library (malloc and _fmalloc's heap code)
+;
 	public	_brkctl
 IF	sizeC
 _brkctl	proc	far
@@ -112,6 +133,7 @@ bk9:	pop	es
 	ret
 _brkctl	endp
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; grow
 ;
@@ -119,7 +141,20 @@ _brkctl	endp
 ; first) can't grow, so there must be room for them in the heap (__asizds is
 ; the offset of its last byte); any other segment is resized.
 ;
-; Returns carry set if it can't, or DX:AX = the bytes' address.
+; Inputs:
+;	CX = segment
+;	DX = number of bytes
+;	DI -> __abrktb
+;
+; Outputs:
+;	Carry clear if success, DX:AX = the bytes' address
+;	Carry set if it can't
+;
+; Modifies:
+;	AX, BX, DX, SI, ES
+;
+; Called by:
+;	_brkctl
 ;
 grow	proc	near
 	mov	si,di

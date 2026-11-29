@@ -5,7 +5,7 @@
 ; @copyright (c) 2026 Jeff Parsons
 ; @license MIT <https://basicdos.com/LICENSE.txt>
 ;
-; This file is part of PCjs, a computer emulation software project at pcjs.org
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; get_line, which reads a command line, and the functions that parse its
 ; registers, values, addresses, and ranges.  It's resident, and it's separate
@@ -34,11 +34,17 @@ CODE	segment word public 'CODE'
 ; cancels the line, and on an empty line, CTRL-A echoes the last command (see
 ; mon4a) and returns it.
 ;
+; Inputs:
+;	None
+;
 ; Outputs:
 ;	command contains a null-terminated line
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
+;
+; Called by:
+;	cmd_a, cmd_e, cmd_r, monitor
 ;
 DEFPROC	get_line
 	sub	bx,bx
@@ -109,6 +115,25 @@ gl7:	pop	si
 	jmp	newline
 ENDPROC	get_line
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; quote
+;
+; Toggles the quote state in CL if AL is a quote (" or ').
+;
+; Inputs:
+;	AL = character
+;	CL = 1 inside quotes, 0 otherwise
+;
+; Outputs:
+;	CL updated
+;
+; Modifies:
+;	CL
+;
+; Called by:
+;	get_line
+;
 DEFPROC	quote				; toggle CL if AL is a quote
 	cmp	al,'"'
 	je	qt1
@@ -122,11 +147,20 @@ ENDPROC	quote
 ;
 ; skip_space
 ;
+; Skips any spaces in the command text.
+;
 ; Inputs:
 ;	SI -> command text (which never contains tabs; see get_line)
 ;
 ; Outputs:
 ;	SI -> first non-space
+;
+; Modifies:
+;	SI
+;
+; Called by:
+;	asm_line, cmd_b, cmd_r, cmd_v, com_l, end_command, get_num, h32_term,
+;	hex_term, monitor, parse_addr, parse_opnd, parse_range, store_list
 ;
 DEFPROC	skip_space
 ss1:	cmp	byte ptr [si],' '
@@ -140,11 +174,20 @@ ENDPROC	skip_space
 ;
 ; end_command
 ;
+; Checks for the end of the command (nothing but spaces left).
+;
 ; Inputs:
 ;	SI -> command text
 ;
 ; Outputs:
 ;	Carry clear if only spaces remain, set otherwise (SI -> non-space)
+;
+; Modifies:
+;	SI
+;
+; Called by:
+;	asm_line, cmd_a, cmd_b, cmd_e, cmd_g, cmd_l, cmd_p, cmd_r, cmd_v,
+;	com_quit, com_rd, dump_blocks, dump_tbl, parse_range, set_bp
 ;
 DEFPROC	end_command
 	call	skip_space
@@ -157,12 +200,20 @@ ENDPROC	end_command
 ;
 ; find_reg
 ;
+; Finds a register's name in REG_TABLE.
+;
 ; Inputs:
 ;	AX = register name (2 characters)
 ;
 ; Outputs:
 ;	If carry clear, BX = offset of the register in regs (negative for FS
 ;	and GS; see X_REGS)
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	cmd_r, find_ereg, h32_term, hex_term, reg_val
 ;
 DEFPROC	find_reg
 	mov	bx,offset REG_TABLE
@@ -181,9 +232,12 @@ fr2:	push	ax
 	ret
 ENDPROC	find_reg
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; find_ereg finds a 32-bit register's name (EAX through EDI, or EIP), which
-; only an 80386 has.
+; find_ereg
+;
+; Finds a 32-bit register's name (EAX through EDI, or EIP), which only an
+; 80386 has.
 ;
 ; Inputs:
 ;	SI -> text
@@ -194,6 +248,9 @@ ENDPROC	find_reg
 ;
 ; Modifies:
 ;	AX, BX, DI
+;
+; Called by:
+;	cmd_r, h32_term
 ;
 DEFPROC	find_ereg
 	cmp	byte ptr [si],'E'
@@ -220,6 +277,8 @@ ENDPROC	find_ereg
 ;
 ; reg_val
 ;
+; Returns a 16-bit register's saved value.
+;
 ; Inputs:
 ;	AL = 16-bit register (as in REGNAMES)
 ;
@@ -228,6 +287,9 @@ ENDPROC	find_ereg
 ;
 ; Modifies:
 ;	AX, BX
+;
+; Called by:
+;	chk_fmt, dis_line, reg_val32
 ;
 DEFPROC	reg_val
 	cbw
@@ -239,12 +301,23 @@ DEFPROC	reg_val
 	ret
 ENDPROC	reg_val
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; reg_val32 returns the 32-bit general register that includes 16-bit
-; register AL, in DX:AX.
+; reg_val32
+;
+; Returns the 32-bit general register that includes 16-bit register AL.
+;
+; Inputs:
+;	AL = 16-bit register (as in REGNAMES)
+;
+; Outputs:
+;	DX:AX = its saved 32-bit value
 ;
 ; Modifies:
 ;	AX, BX, DX
+;
+; Called by:
+;	put_opnd
 ;
 DEFPROC	reg_val32
 	call	reg_val
@@ -274,6 +347,9 @@ ENDPROC	reg_val32
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
+;
+; Called by:
+;	cmd_r, parse_addr
 ;
 DEFPROC	parse_h32
 	call	h32_term
@@ -306,6 +382,27 @@ ph38:	pop	cx
 ph39:	ret
 ENDPROC	parse_h32
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; h32_term
+;
+; Parses one term of a 32-bit value (see parse_h32): a 32-bit register's
+; name (on an 80386), a 16-bit register's name, or a hex value of up to 8
+; digits.
+;
+; Inputs:
+;	SI -> command text
+;
+; Outputs:
+;	If carry clear, DX:AX = value, and SI -> next character
+;	If carry set, no digits or too many
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	parse_h32
+;
 DEFPROC	h32_term
 	call	skip_space
 	push	bx
@@ -370,6 +467,9 @@ ENDPROC	h32_term
 ; Modifies:
 ;	AX, CX, DI
 ;
+; Called by:
+;	dis_line, parse_addr
+;
 DEFPROC	sel_lin
 	push	bx
 	push	dx
@@ -407,6 +507,10 @@ ENDPROC	sel_lin
 ; Modifies:
 ;	AX, CX, DX, SI
 ;
+; Called by:
+;	cmd_p, cmd_r, com_rd, dump_tbl, parse_addr, parse_num, parse_range,
+;	store_list
+;
 DEFPROC	parse_hex
 	call	hex_term
 	jc	px9
@@ -431,6 +535,26 @@ px3:	add	ax,dx
 px9:	ret
 ENDPROC	parse_hex
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hex_term
+;
+; Parses one term of a 16-bit value (see parse_hex): a 16-bit register's
+; name or a hex value of up to 4 digits.
+;
+; Inputs:
+;	SI -> command text
+;
+; Outputs:
+;	If carry clear, AX = value, and SI -> next character
+;	If carry set, no digits or too many
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	parse_hex
+;
 DEFPROC	hex_term
 	call	skip_space
 	push	bx
@@ -492,6 +616,9 @@ ENDPROC	hex_term
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, BP
+;
+; Called by:
+;	cmd_a, cmd_e, cmd_l, com_rd, parse_range, set_bp
 ;
 DEFPROC	parse_addr
 	call	skip_space
@@ -591,6 +718,9 @@ ENDPROC	parse_addr
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	cmd_u, dump_memory
 ;
 DEFPROC	parse_range
 	call	end_command
