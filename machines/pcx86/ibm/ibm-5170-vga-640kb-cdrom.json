@@ -197,7 +197,7 @@
       "type": "ATAPI",
       "drives": [
         {
-          "name": "CD-ROM",
+          "name": "CD",
           "type": 0,
           "path": "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom"
         }
