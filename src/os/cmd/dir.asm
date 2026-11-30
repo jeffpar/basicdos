@@ -862,7 +862,7 @@ ENDPROC	freeEnv
 ;	AX, CX, DX, DI
 ;
 ; Called by:
-;	cmdFile, cmdLoad, cmdMerge, cmdStartSes, doChain, runFile
+;	cmdFile, cmdLoad, cmdMerge, cmdStartSes, doChain, isProgram, runFile
 ;
 DEFPROC	findProgram
 	push	bp

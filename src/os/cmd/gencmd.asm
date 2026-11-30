@@ -62,7 +62,7 @@ CODE    SEGMENT
 	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong>
 	EXTNEAR	<getNextLine,getNextSymbol,getNextToken,peekNextToken>
 	EXTNEAR	<getLineNum,genMidSet,codeSeg,strPrompt,genSetPrompt>
-	EXTNEAR	<printCRLF>
+	EXTNEAR	<printCRLF,isProgram>
 	EXTBYTE	<MID_DATA,TRUE_DATA,FALSE_DATA>
 	EXTABS	<TOK_REM,TOK_ELSE>
 
@@ -485,56 +485,16 @@ DEFPROC	genCommands
 ; Of the keywords with no generator, REM and ELSE end the commands, and we
 ; leave ELSE for the caller (genIf), returning AX = CLS_KEYWORD and its ID.
 ; Any other (eg, RANDOM, from OPEN, or a function like ABS) is the name of a
-; program to run if it's alone, as below, and a syntax error if not.
+; program to run if it's alone, and a syntax error if not, unless isProgram
+; finds a program by that name (see gcs3n).
 ;
 gcs7:	cmp	al,TOK_REM		; REM?
 	je	gcs8			; yes
 	cmp	al,TOK_ELSE		; ELSE?
 	je	gcs8			; yes
-	mov	al,CLS_ANY
-	call	peekNextToken		; any tokens after the keyword?
-	stc				; (STC leaves ZF alone)
-	jnz	gcr9			; yes, so it's a syntax error
-	jmp	gcs1d			; no, so treat the keyword as a command
+	jmp	gcs3n			; (CX = 0)
 gcs8:	sub	bx,size TOKLET		; (this clears carry, too)
 gcr9:	ret
-
-gcInit:	mov	dx,bx			; DX -> TOKLETs (for implicit LET)
-	mov	al,CLS_KEYWORD
-	call	getNextToken
-	jb	gcs0
-	je	gcr9			; out of tokens
-	mov	cx,cs:[si].CTD_FUNC	;
-	cmp	al,KEYWORD_BASIC	; BASIC keyword?
-	jb	gcs2			; no
-	jcxz	gcs7			; no command address
-;
-; If the keyword is alone (eg, "CIRCLE") and its generator fails, then it's
-; presumably the name of a program to run (eg, CIRCLE.BAS), so we discard any
-; code the generator produced and treat it as a DOS command instead, unless
-; the generator reported an error of its own (eg, "NEXT without FOR").
-;
-	push	cx
-	mov	al,CLS_ANY
-	call	peekNextToken		; any tokens after the keyword?
-	pop	cx
-	jnz	gcs3			; yes
-	push	bx
-	push	di
-	cmp	cx,ds:[PSP_CODESIZE]	; generator loaded (see genUpper)?
-	cmc				; no, so treat it as a failure
-	jc	gcs3c
-	call	cx			; call the generator function
-gcs3c:	pop	si
-	pop	dx
-	jnc	gcs4
-	mov	di,si			; it failed, so discard its code
-	mov	bx,dx
-	mov	si,ds:[PSP_HEAP]
-	cmp	[si].ERR_CODE,0		; did it report an error?
-	stc
-	jne	gcs4			; yes
-	jmp	short gcs1d		; no, so treat the keyword as a command
 ;
 ; If the next token is a colon that a previous command didn't consume (eg,
 ; "CLS:PRINT"), skip it; otherwise, it must be a DOS command.
@@ -548,7 +508,7 @@ gcs0:	cmp	ah,CLS_SYM
 	jmp	genCommands
 
 gcs1:	test	ah,CLS_VAR		; variable (ie, implicit LET)?
-	jz	gcs1b			; no
+	jz	gcs1c			; no
 	push	bx
 	mov	bx,dx
 	mov	al,CLS_VAR
@@ -565,6 +525,64 @@ gcs1L:	pop	ax			; discard saved BX
 	mov	cx,offset genLet
 	jmp	short gcs3
 gcs1a:	pop	bx
+gcs1c:	jmp	short gcs1b
+
+gcInit:	mov	dx,bx			; DX -> the command's TOKLETs
+	mov	al,CLS_KEYWORD
+	call	getNextToken
+	jb	gcs0
+	je	gcr9			; out of tokens
+	mov	cx,cs:[si].CTD_FUNC	;
+	cmp	al,KEYWORD_BASIC	; BASIC keyword?
+	jb	gcs2			; no
+	jcxz	gcs7			; no command address
+;
+; If the keyword's command fails (eg, "CIRCLE" or "VIEW FILE.TXT") without
+; an error of its own (eg, "NEXT without FOR"), then the keyword may be the
+; name of a program to run (eg, CIRCLE.BAS), so we discard any code the
+; generator produced and treat the command as a DOS command instead: always
+; if the keyword is alone, and otherwise only if isProgram finds a program
+; by that name (for a command typed at the prompt or in a BAT file).  If the
+; generator isn't loaded, a keyword that isn't alone is "Not enough memory"
+; (see gcs3).
+;
+	cmp	cx,ds:[PSP_CODESIZE]	; generator loaded (see genUpper)?
+	jae	gcs3n			; no
+	push	dx			; save the command's TOKLETs
+	push	bx			; the TOKLET after the keyword
+	push	di			; and the code
+	call	cx			; call the generator function
+	jc	gcs3c
+	call	gcs10			; does the command end properly?
+gcs3c:	pop	si
+	pop	ax
+	pop	dx
+	jnc	gcs5			; yes
+	mov	di,si			; no, so discard its code
+	xchg	bx,ax
+	mov	si,ds:[PSP_HEAP]
+	cmp	[si].ERR_CODE,0		; did it report an error?
+	stc
+	jne	gcs5			; yes
+	sub	cx,cx			; CX = 0 (the generator was loaded)
+;
+; CX is zero here unless the keyword's generator isn't loaded (and zero for
+; a keyword with no generator; see gcs7).
+;
+gcs3n:	push	cx
+	mov	al,CLS_ANY
+	call	peekNextToken		; any tokens after the keyword?
+	pop	cx
+	jz	gcs1d			; no, so treat the keyword as a command
+	test	cx,cx			; was the generator loaded?
+	jnz	gcs3			; no, so report "Not enough memory"
+	mov	ax,offset isProgram
+	cmp	ax,ds:[PSP_CODESIZE]	; is isProgram loaded (see genUpper)?
+	cmc				; no, so it's a syntax error
+	jc	gcs3q
+	call	ax			; is the keyword a program to run?
+gcs3q:	jnc	gcs1d			; yes
+	ret
 ;
 ; A failed keyword lookup may leave BX on the first token (eg, a leading
 ; path character or a quote).  genDOS expects BX past that token, so rewind
@@ -588,32 +606,35 @@ gcs3:	cmp	cx,ds:[PSP_CODESIZE]	; generator loaded (see genUpper)?
 	call	memError		; no, so report "Not enough memory"
 	jmp	short gcs4		; (with carry set)
 gcs3a:	call	cx			; call dedicated generator function
-gcs4:	mov	es:[BLK_FREE],di
-	jnc	gcs10
-	ret
+gcs4:	jc	gcs5
+	call	gcs10			; does the command end properly?
+gcs5:	mov	es:[BLK_FREE],di	; (MOV leaves carry alone)
+	jc	gcs9
+	jmp	genCommands
+gcs9:	ret
 ;
 ; A command must be followed by a colon or the end of the line (or by a
 ; keyword with no generator, like ELSE, which ends the commands for the
 ; caller); anything else (eg, the END in "PRINT 2 END") is a syntax error,
 ; rather than the start of another command.  Since getNextToken consumes the
 ; colon that ends a scan, the command may have consumed the colon already.
+; This returns carry set for a syntax error (and clear otherwise).
 ;
 gcs10:	cmp	[bx - size TOKLET].TOKLET_CLS,CLS_SYM
 	jne	gcs10a
 	mov	si,[bx - size TOKLET].TOKLET_OFF
 	cmp	byte ptr [si],':'	; did the command end with a colon?
-	je	gcs11			; yes
+	je	gcs11			; yes (carry clear)
 gcs10a:	mov	al,CLS_ANY
 	call	peekNextToken		; ZF set if a colon or no more tokens
-	je	gcs11
+	je	gcs11			; (and carry clear)
 	jb	gcs12
 	cmp	ah,CLS_KEYWORD		; keyword?
 	jne	gcs12			; no
 	cmp	cs:[si].CTD_FUNC,0	; yes, but does it have a generator?
-	je	gcs11			; no (eg, ELSE)
+	je	gcs11			; no (eg, ELSE; carry clear)
 gcs12:	stc				; syntax error
-	ret
-gcs11:	jmp	genCommands
+gcs11:	ret
 ENDPROC	genCommands
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

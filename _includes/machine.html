@@ -11,8 +11,14 @@ is how the pcjs.org library's copies of locally available diskettes are omitted;
 Remove the PC-SIG library from this list to omit its 4000+ diskettes.  The BASIC-DOS diskettes, with their
 friendly titles, are added to every FDC's "listDisks" options from basicdos-diskettes.json, which "gulp demos" writes
 (Jekyll's data_dir is "machines"), so auto-mounting one by title never waits for these libraries.
+
+Similarly, every ATAPI (CD-ROM) drive's "listDisks" options get the discs in cdroms.json, which tools/misc/cdlist.js
+writes; a path that starts with "ia:" is an Internet Archive file (identifier/file), which is read through the CORS
+proxy in tools/cdproxy, so cdrom_ia is the proxy's archive.org download prefix.  They're preceded by "URL...",
+whose value ("url:" plus cdrom_ia) tells the HDC to ask for a disc's URL (see HDC.loadSelectedDisk()).
 {%- endcomment -%}
 {%- assign fdc_diskettes = "/machines/pcx86/diskettes.json,/disks/pcsigdisks/pcx86/diskettes.json" -%}
+{%- assign cdrom_ia = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/" -%}
 {%- assign machine_debugger = nil -%}
 {%- assign machine_page_name = nil -%}
 {%- assign machine_does_not_exist = true -%}
@@ -257,6 +263,11 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
               {%- if component.class == "fdc" and control.id == "listDisks" -%}
                 {%- for option in site.data.pcx86.basicdos-diskettes %}
               <option value="{{ option[0] }}">{{ option[1] }}</option>
+                {%- endfor -%}
+              {%- elsif component.class == "hdc" and component.type == "ATAPI" and control.id == "listDisks" %}
+              <option value="url:{{ cdrom_ia }}">URL...</option>
+                {%- for option in site.data.pcx86.cdroms %}
+              <option value="{{ option[0] | replace_first: "ia:", cdrom_ia }}">{{ option[1] | escape }}</option>
                 {%- endfor -%}
               {%- endif %}
             </select>

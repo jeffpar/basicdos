@@ -136,6 +136,8 @@ When a BAS program that you ran from the prompt ends, it remains loaded, along w
 
 If a name matches a BASIC keyword that can't be used by itself (eg, `CIRCLE`, or `RANDOM`, which belongs to OPEN), BASIC-DOS runs the program with that name instead (eg, CIRCLE.BAS or RANDOM.BAT).
 
+At the prompt or in a BAT file, a command that begins with a BASIC keyword but isn't a valid statement (eg, `VIEW README.TXT`) runs the program with that name, if there is one (eg, VIEW.EXE), passing it the rest of the command; otherwise, it's a syntax error.  So older BAT files work as they are (eg, a CD-ROM's GO.BAT that runs `view readme.txt`).  A keyword that is a valid statement by itself (eg, `VIEW`) is always the statement; to run a program with that name, include its extension (eg, `VIEW.EXE`).  In a BAS file, such a command is always a syntax error.
+
 To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's in a loop that doesn't do any input or output), press **Ctrl-Break** or **Ctrl-Alt-Del**.
 
 ### CD-ROM Drives

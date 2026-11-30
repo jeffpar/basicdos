@@ -68,7 +68,7 @@ const DEMOS = {
     'parallel':     () => ({ screen: [HELLO] }),
     'hd':           () => ({ screen: [HELLO], claude: true }),
     'vt100':        () => ({ screen: [HELLO], com: [1] }),
-    'cdrom':        () => ({ screen: [HELLO], claude: true }),
+    'cdrom':        (hw) => ({ screen: [HELLO], claude: true, pm: hw != 'at' }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
     'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),

@@ -10,6 +10,8 @@ machines:
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5170-vga-640kb-cdrom.json
     debugger: true
+    autoMount:
+      A: "BASIC-DOS HD Real Mode"
 ---
 
 {% include machine.html id="ibm5170" %}

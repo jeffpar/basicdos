@@ -11,7 +11,9 @@
 ; when AUTO or EDIT has set a line to edit (see EDIT_STATE).  The program's
 ; text blocks and the other editing functions (eg, LIST) are in edit.asm.
 ; cmdPipe and runLine, which pipe the output of BASIC statements typed at the
-; prompt, are here, too, as are showUsage, which displays a command's usage
+; prompt, are here, too, as are isProgram, which lets a command (at the
+; prompt or in a BAT file) that isn't valid BASIC run a program named like
+; its keyword (see genCommands), showUsage, which displays a command's usage
 ; after a usage error (see cmdUsage), setName (see cmdLoad), and listVars,
 ; for LIST VARS (which cmdList reaches through genUpper).
 ;
@@ -29,7 +31,8 @@ CODE    SEGMENT
 	EXTNEAR	<chkProgram,getRange,usageError,freeCache,walkLines,delLine>
 	EXTNEAR	<findLine,putNum,parseLine,storeLine,printCRLF,listLine>
 	EXTNEAR	<chkOut,chkColon,genCode,parseDOS,callDOS,syntaxMsg>
-	EXTNEAR	<getVarLen,writeStr>
+	EXTNEAR	<getVarLen,writeStr,findProgram>
+	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
@@ -406,6 +409,74 @@ DEFPROC	runLine
 	mov	[si].INP_CNT,cl		; restore the line's length
 	ret
 ENDPROC	runLine
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; isProgram
+;
+; Decides whether a command that begins with a BASIC keyword but isn't valid
+; BASIC (eg, "VIEW FILE.TXT") runs a program instead: only if it's the first
+; command of a line typed at the prompt or in a BAT file (but not in a BAS
+; file), and findProgram finds a program by that name (eg, VIEW.EXE).
+; findProgram uses LINEBUF, so we copy the line (which TOKLETs refer to)
+; back to LINEBUF afterward, as getNextLine did; LINE_LEN may end the line
+; at a ":>" (see genRedir), but nothing reads LINEBUF beyond that.
+;
+; Inputs:
+;	DS:BX -> TOKLET after the keyword
+;	DS:DX -> command's first TOKLET
+;
+; Outputs:
+;	Carry clear if the command runs a program, set if it's a syntax error
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	genCommands
+;
+DEFPROC	isProgram
+	mov	si,ds:[PSP_HEAP]
+	test	[si].GEN_FLAGS,GEN_IMM OR GEN_BATCH
+	jz	ip8			; neither the prompt nor a BAT file
+	lea	ax,[si].TOKENBUF.TOK_DATA
+	cmp	dx,ax			; the line's first command?
+	jne	ip8			; no
+	push	bx
+	push	di
+	push	es
+	push	ds
+	pop	es
+	mov	cl,[bx - size TOKLET].TOKLET_LEN
+	mov	ch,0			; CX = length of the keyword
+	mov	bx,[bx - size TOKLET].TOKLET_OFF
+	xchg	bx,si			; BX -> heap, SI -> keyword
+	lea	di,[bx].LINEBUF
+	push	di
+	push	cx
+	rep	movsb			; copy the keyword to LINEBUF
+	mov	[di],cl			; and null-terminate it
+	pop	cx
+	pop	si			; DS:SI -> keyword, CX = length
+	DOSUTIL	STRUPR
+	mov	dx,offset COM_EXT
+	call	findProgram		; is there a program by that name?
+	pushf
+	push	ds
+	mov	cx,[bx].LINE_LEN
+	lea	di,[bx].LINEBUF
+	lds	si,[bx].LINE_PTR	; DS:SI -> line (after any '@')
+	rep	movsb			; copy the line back to LINEBUF
+	pop	ds
+	mov	[di],cl			; and null-terminate it
+	popf
+	pop	es
+	pop	di
+	pop	bx
+	ret
+ip8:	stc
+	ret
+ENDPROC	isProgram
 
 SU_NAMELEN	equ	12		; longest name we give HELP
 SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad

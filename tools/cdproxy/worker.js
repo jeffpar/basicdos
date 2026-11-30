@@ -22,6 +22,7 @@
 
 const HOSTS = /^([a-z0-9-]+\.)*archive\.org$/i;
 const MAXLEN = 1024 * 1024;
+const TIMEOUT = 20000;
 const CORS = {
     'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
@@ -54,14 +55,25 @@ async function proxy(request)
      * fetch() drops the Range header when it follows them, and every host along the way must be allowed, too.
      * And since we never want to send an entire file, any response other than 206 (Partial Content) fails.
      */
+    /**
+     * A request that fails or takes longer than TIMEOUT milliseconds gets an error response (502 or 504) that still
+     * has the CORS headers, since an uncaught exception would get Cloudflare's own error page, which a browser can
+     * report only as a network error; the client (see HDC.fetchChunk()) retries either way.
+     */
     let response;
-    for (let hops = 0; ; hops++) {
-        response = await fetch(target, {headers: {'Range': match[0]}, redirect: "manual"});
-        let location = response.headers.get("Location");
-        if (response.status < 300 || response.status > 399 || !location) break;
-        if (hops >= 4) return reply(508, "too many redirects");
-        target = new URL(location, target);
-        if (target.protocol != "https:" || !HOSTS.test(target.hostname)) return reply(403, "host not allowed");
+    try {
+        for (let hops = 0; ; hops++) {
+            response = await fetch(target, {
+                headers: {'Range': match[0]}, redirect: "manual", signal: AbortSignal.timeout(TIMEOUT)
+            });
+            let location = response.headers.get("Location");
+            if (response.status < 300 || response.status > 399 || !location) break;
+            if (hops >= 4) return reply(508, "too many redirects");
+            target = new URL(location, target);
+            if (target.protocol != "https:" || !HOSTS.test(target.hostname)) return reply(403, "host not allowed");
+        }
+    } catch (err) {
+        return reply(err.name == "TimeoutError"? 504 : 502, "request failed: " + err.message);
     }
     if (response.status != 206) {
         if (response.body) response.body.cancel();

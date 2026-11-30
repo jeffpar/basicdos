@@ -210,15 +210,7 @@
             "display": "none"
           },
           "options": {
-            "": "None",
-            "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom": "Microsoft Programmer's Library 1.0 (1988)",
-            "https://cds005.pcjs.org/microsoft/reference/Bookshelf-Windows-1991/cdrom": "Microsoft Bookshelf for Windows (1991)",
-            "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/Simtel_20_MSDOS_Archive_Walnut_Creek_December_1992/Simtel20_MSDOS_Archive_December_1992_Walnut_Creek.iso": "Simtel20 MS-DOS Archive (December 1992)",
-            "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/CDRM-1117050/MSDN5.iso": "Microsoft Developer Network (Fall 1993)",
-            "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/cdrom-pslmonthly199309/pslmonthlysharewarecd-romseptember1993.iso": "PsL Monthly Shareware (September 1993)",
-            "https://cds002.pcjs.org/others/misc/DKMMTWTW/cdrom": "The Way Things Work (1994)",
-            "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/ms-technet-tncd1-9612/TNCD1-9612.iso": "Microsoft TechNet (December 1996)",
-            "https://cds001.pcjs.org/microsoft/games/Pandoras-Box/cdrom": "Microsoft Pandora's Box (1999)"
+            "": "None"
           }
         }
       ]
