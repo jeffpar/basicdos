@@ -540,7 +540,7 @@ ENDPROC	saveLine
 ;	None
 ;
 ; Called by:
-;	chkSwitches, cmdDelete, cmdKill, cmdList, cmdRen, getRange
+;	chkSwitches, cmdDelete, cmdKill, cmdList, cmdRen, dirOpts, getRange
 ;
 DEFPROC	usageError
 	push	bx

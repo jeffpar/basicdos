@@ -651,15 +651,19 @@ dr6:	mov	bx,[bp].DDPRW_LENGTH	; BX = # bytes remaining
 ;
 ; A failed open's error code is a DOS error code already (eg, ERR_NOMEMORY
 ; from a driver with no memory for another context), which the caller gets
-; as is; a driver with no opens (DDERR_UNKCMD) is a device that can't be
-; found.
+; as is.  A character driver with no opens (DDERR_UNKCMD; eg, MOUSE) still
+; opens, without a context, and the requests it doesn't support fail (eg,
+; COPY X MOUSE: is "Unable to write file").  A block driver can't be opened
+; (ERR_ACCDENIED), since its reads and writes are sector requests.
 ;
 dr8:	cmp	[bp].DDP_CMD,DDC_OPEN
 	jne	dr8g
 	mov	ah,0			; AX = DOS error code
-	cmp	al,DDERR_UNKCMD
-	jne	dr8f
-	mov	al,ERR_NOFILE
+	cmp	al,DDERR_UNKCMD		; a driver with no opens?
+	jne	dr8f			; no
+	mov	al,ERR_ACCDENIED
+	test	byte ptr es:[di].DDH_ATTR+1,DDATTR_CHAR SHR 8
+	jnz	dr6			; it's a character driver, so it's open
 	jmp	short dr8f
 ;
 ; Convert the driver's error code (DDERR_*) to a DOS error code: like DOS 3.x,

@@ -88,9 +88,27 @@ OPEN "T.TMP" FOR INPUT AS #1
 FOR I = 1 TO 4 : LINE INPUT #1, L$ : NEXT : CLOSE #1
 IF LEFT$(L$, 19) <> ".\              ..\" THEN PRINT "DIR /W dir failed" : FAILS = FAILS + 1
 D$ = "\T*.*"
-LS /r D$ > T.TMP
+LS /R D$ > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF L$ <> "\TOOLS\" THEN PRINT "LS failed" : FAILS = FAILS + 1
+REM DIR /T sorts newest first, /Z largest first, and /R reverses either
+COPY \EXT\CMD\TR.COM Z2.TMP > E.TMP
+PRINT 1 :> Z1.TMP
+R$ = ""
+DIR /T Z?.TMP > T.TMP
+GOSUB 800
+DIR /T /R Z?.TMP > T.TMP
+GOSUB 800
+DIR /Z Z?.TMP > T.TMP
+GOSUB 800
+DIR /Z /R Z?.TMP > T.TMP
+GOSUB 800
+IF R$ <> "Z1Z2Z2Z1" THEN PRINT "DIR /T /Z /R failed: "; R$ : FAILS = FAILS + 1
+DEL Z?.TMP
+DIR /R > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "DIR /R failed" : FAILS = FAILS + 1
+DIR /T /Z > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "DIR /T /Z failed" : FAILS = FAILS + 1
 REM A BAS file writing more than a pipe holds must not wait for the reader
 LS \EXT\CMD | SORT /R > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
@@ -244,6 +262,10 @@ DEL T.TMP
 DEL E.TMP
 IF FAILS THEN PRINT "CMDS failed" ELSE PRINT "CMDS passed"
 END
+REM Add the first two characters of T.TMP's 4th line (DIR's first file) to R$
+800	OPEN "T.TMP" FOR INPUT AS #1
+FOR I = 1 TO 4 : LINE INPUT #1, L$ : NEXT : CLOSE #1
+R$ = R$ + LEFT$(L$, 2) : RETURN
 REM Check E.TMP for M$ (eg, an error message), and report C$ if it isn't there
 900	F = 0 : OPEN "E.TMP" FOR INPUT AS #1
 910	IF EOF(1) THEN GOTO 920

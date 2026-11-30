@@ -26,8 +26,8 @@ CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_COLON+DDATTR_CLOCK+DDATTR_CHAR+DDATTR
 
 	DEFLBL	CMDTBL,word
 	dw	ddclk_none,   ddclk_none,  ddclk_none,  ddclk_ctlin	; 0-3
-	dw	ddclk_read,   ddclk_none,  ddclk_none,  ddclk_none	; 4-7
-	dw	ddclk_write,  ddclk_none,  ddclk_none,  ddclk_none	; 8-11
+	dw	ddclk_none,   ddclk_none,  ddclk_none,  ddclk_none	; 4-7
+	dw	ddclk_none,   ddclk_none,  ddclk_none,  ddclk_none	; 8-11
 	dw	ddclk_ctlout, ddclk_none,  ddclk_none			; 12-14
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 
@@ -476,52 +476,6 @@ rp9:	pop	ds
 	pop	bx
 	ret
 ENDPROC	remove_packet
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddclk_read
-;
-; Does nothing (so a READ returns no data).
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	CMDTBL
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddclk_read
-	ret
-ENDPROC	ddclk_read
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddclk_write
-;
-; Does nothing.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	CMDTBL
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddclk_write
-	ret
-ENDPROC	ddclk_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

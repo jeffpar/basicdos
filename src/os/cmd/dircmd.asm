@@ -8,27 +8,23 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
-; that DIR shares with them (eg, chkDir and fileError), are in dir.asm.
+; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and
+; the options that aren't part of the core (/R, /S, /T, and /Z) are in
+; diropt.asm.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
 	include	cmd.inc
+	include	dircmd.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkString,chkDir,fileError,printCRLF>
+	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
+	EXTNEAR	<dirOpts,dirSort,dirPull,dirSubs>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
-
-;
-; dirFlags values (DIRF_*), and the stack space for a saved FFB (see dirTree).
-;
-DIRF_SUBS	equ	01h		; /S (list subdirectories, too)
-DIRF_LISTED	equ	02h		; a directory has been listed
-DIRF_EMPTY	equ	04h		; an empty root is being listed
-FFB_SAVE	equ	(size FFB + 1) AND NOT 1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -40,7 +36,11 @@ FFB_SAVE	equ	(size FFB + 1) AND NOT 1
 ; matching files in every subdirectory are listed as well, each directory with
 ; its own header and totals (see dirTree).  /W lists only the names (with a
 ; path char after each directory), in as many 16-character columns as the
-; console has room for (eg, 5 in 80).
+; console has room for (eg, 5 in 80).  /T and /Z sort each directory's
+; listing by date and time or by size, and /R reverses the sort (see
+; dirSort).  /R, /S, /T, and /Z aren't part of the core, so dirOpts checks
+; them through genUpper, which reports "Not enough memory" if it isn't
+; loaded.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -64,7 +64,19 @@ DEFPROC	cmdDir
 	LOCVAR	dirWide,byte		; /W columns per row (0 without /W)
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 	LOCVAR	dirPat,byte,14		; last component of the filespec
-	ENTER
+;
+; Any of /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_* flags;
+; see dircmd.inc) goes to dirOpts, which checks them and returns the flags.
+;
+	mov	ax,word ptr ds:[PSP_LETTERS+2]
+	and	ax,DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR (DIRF_SIZE SHL 9)
+	jz	di0			; no (AX = 0)
+	mov	dx,offset dirOpts
+	call	genUpper		; AL = their DIRF_* flags
+	jnc	di0
+	ret				; (the error was reported)
+di0:	ENTER
+	mov	[dirFlags],al
 	mov	di,si
 	add	di,cx			; DI -> end of filespec
 	call	chkDir			; is the filespec a directory?
@@ -99,11 +111,7 @@ di1c:	test	al,al
 	jz	di2			; no
 	or	al,02h			; yes (add DIRATTR_HIDDEN)
 di2:	mov	[dirAttr],al
-	sub	ax,ax
-	TESTSW	<'S'>			; /S?
-	jz	di3			; no
-	inc	ax			; AL = DIRF_SUBS
-di3:	mov	[dirFlags],al
+	cbw				; AH = 0 (AL is 14h or 16h)
 	TESTSW	<'W'>			; /W?
 	jz	di4			; no (AH = 0)
 	mov	ah,[bx].CON_COLS
@@ -156,9 +164,8 @@ ENDPROC	cmdDir
 ; dirTree
 ;
 ; List the files in a directory that match dirPat, and then for /S, do the
-; same for each of its subdirectories (recursively).  Since every search uses
-; the DTA, a directory's FFB is saved on the stack while its subdirectories
-; are searched, and then restored to continue its own search.
+; same for each of its subdirectories (recursively; see dirSubs, which is
+; reached only after dirOpts has checked that it's loaded).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -172,7 +179,7 @@ ENDPROC	cmdDir
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmdDir
+;	cmdDir, dirSubs
 ;
 DEFPROC	dirTree
 	call	dirSpec			; append dirPat to the directory part
@@ -186,45 +193,7 @@ dt1:	call	dirList			; list the matches
 	jc	dt9
 dt2:	test	[dirFlags],DIRF_SUBS	; /S?
 	jz	dt9			; no (carry clear)
-	push	di
-	mov	ax,'*' OR ('.' SHL 8)
-	stosw
-	mov	ax,'*'
-	stosw				; search "*.*" (all the entries)
-	pop	di
-	call	dirFirst
-dt3:	jc	dt8			; no (more) entries
-	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
-	jz	dt7			; no
-	cmp	ds:[PSP_DTA].FFB_NAME,'.'
-	je	dt7			; it's "." or ".."
-	push	di
-	sub	sp,FFB_SAVE
-	mov	si,PSP_DTA
-	mov	di,sp
-	mov	cx,FFB_SAVE SHR 1
-	rep	movsw			; save the FFB
-	mov	di,[di]			; DI -> end of the directory part
-	lea	si,ds:[PSP_DTA].FFB_NAME
-dt4:	lodsb
-	stosb
-	test	al,al
-	jnz	dt4
-	dec	di
-	mov	al,[bx].PATH_CHAR
-	stosb				; append the subdirectory and path char
-	call	dirTree
-	mov	si,sp
-	mov	di,PSP_DTA
-	mov	cx,FFB_SAVE SHR 1
-	rep	movsw			; restore the FFB (carry unchanged)
-	mov	sp,si
-	pop	di
-	jc	dt9
-dt7:	mov	ah,DOS_DSK_FNEXT
-	int	21h
-	jmp	dt3
-dt8:	clc
+	jmp	dirSubs			; yes
 dt9:	ret
 ENDPROC	dirTree
 
@@ -246,7 +215,8 @@ ENDPROC	dirTree
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmdDir, dirHeader (via dirFirst), dirTree (also via dirFirst)
+;	cmdDir, dirHeader (via dirFirst), dirSort (via dirFirst), dirSubs (via
+;	dirFirst), dirTree (also via dirFirst)
 ;
 DEFPROC	dirSpec
 	push	di
@@ -272,7 +242,9 @@ ENDPROC	dirSpec
 ;
 ; List the matches of a search (the first of which is in the DTA), after the
 ; directory's header (see dirHeader), followed by their totals.  For an
-; empty root directory (DIRF_EMPTY), there are no matches, only totals.
+; empty root directory (DIRF_EMPTY), there are no matches, only totals.  For
+; /T or /Z, dirHeader has sorted the matches (see dirSort), and dirPull gets
+; each one in turn.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -357,9 +329,13 @@ dl6c:	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
 	add	dx,ax			; update our cluster total
 	inc	cx			; and increment our file total
 
-	mov	ah,DOS_DSK_FNEXT
+	test	[dirFlags],DIRF_SIZE OR DIRF_TIME
+	jz	dl6d			; not sorted (/T or /Z)
+	call	dirPull			; sorted, so get the next entry
+	jmp	short dl6e
+dl6d:	mov	ah,DOS_DSK_FNEXT
 	int	21h
-	jc	dl7
+dl6e:	jc	dl7
 	jmp	dl4
 
 dl7:	mov	al,[dirCol]
@@ -384,6 +360,7 @@ ENDPROC	dirList
 ; label is printed, too, and the drive's cluster size and available clusters
 ; are saved for the totals; searching for the volume label replaces the FFB,
 ; so the first match is found again (unless there's none; see DIRF_EMPTY).
+; For /T or /Z, dirSort then sorts the matches.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -391,8 +368,8 @@ ENDPROC	dirList
 ;	DTA -> FFB of the first match
 ;
 ; Outputs:
-;	If carry clear, the DTA contains the first match; otherwise,
-;	AX = error code
+;	If carry clear, the DTA contains the first match (in sorted order,
+;	for /T or /Z); otherwise, AX = error code
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -467,7 +444,10 @@ dh4:	lea	si,[bx].LINEBUF+192	; DS:SI -> 64-byte path buffer
 	jc	dh9
 	mov	dl,[bx].PATH_CHAR
 	PRINTF	<"Directory of %c:%c%s",13,10,13,10>,[dirDrive],dx,si
-	clc
+	mov	al,[dirFlags]
+	test	al,DIRF_SIZE OR DIRF_TIME; sorted (/T or /Z)? (carry clear)
+	jz	dh9			; no
+	jmp	dirSort			; yes
 dh9:	ret
 ENDPROC	dirHeader
 

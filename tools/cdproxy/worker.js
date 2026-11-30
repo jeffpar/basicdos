@@ -10,9 +10,10 @@
  *
  *      https://<proxy>/?url=https://archive.org/download/ms-technet-tncd1-9612/TNCD1-9612.iso
  *
- * Only GET requests with a single Range of at most MAXLEN bytes are forwarded (plus CORS preflight requests), and
- * only to HTTPS URLs on the hosts that HOSTS matches, so the proxy can't be used to download whole files or to
- * reach other sites.  Responses are cacheable, since an ISO file's bytes don't change.
+ * Only GET requests with a single Range of at most MAXLEN bytes are forwarded (plus CORS preflight requests), only
+ * to HTTPS URLs on the hosts that HOSTS matches, and only from pages whose origins ORIGINS matches, so the proxy
+ * can't be used to download whole files, to reach other sites, or by other sites.  Responses are cacheable, since
+ * an ISO file's bytes don't change.
  *
  * The BASIC-DOS demos use it at https://cdproxy.basicdos.workers.dev/.  To deploy it, create a Cloudflare Worker
  * from this file (eg, "npx wrangler deploy tools/cdproxy/worker.js
@@ -21,13 +22,20 @@
  */
 
 const HOSTS = /^([a-z0-9-]+\.)*archive\.org$/i;
+/**
+ * ORIGINS matches the origins of the pages that may use the proxy (the BASIC-DOS and PCjs sites, plus local
+ * servers); a browser request from any other page is refused, so other sites can't use up the proxy's daily
+ * request limit.  A request without an Origin (eg, from pc.js) is allowed, since only browsers enforce CORS.
+ */
+const ORIGINS = new RegExp("^https?://((www\\.)?(basicdos\\.com|pcjs\\.org)" +
+    "|localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|[a-z0-9-]+\\.local)(:\\d+)?$", "i");
 const MAXLEN = 1024 * 1024;
 const TIMEOUT = 20000;
 const CORS = {
-    'Access-Control-Allow-Origin': '*',
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Range',
-    'Access-Control-Expose-Headers': 'Content-Length, Content-Range'
+    'Access-Control-Expose-Headers': 'Content-Length, Content-Range',
+    'Vary': 'Origin'
 };
 
 /**
@@ -38,8 +46,11 @@ const CORS = {
  */
 async function proxy(request)
 {
-    let reply = (status, text) => new Response(text, {status, headers: CORS});
-    if (request.method == "OPTIONS") return new Response(null, {status: 204, headers: CORS});
+    let origin = request.headers.get("Origin");
+    if (origin && !ORIGINS.test(origin)) return new Response("origin not allowed", {status: 403});
+    let cors = Object.assign({'Access-Control-Allow-Origin': origin || '*'}, CORS);
+    let reply = (status, text) => new Response(text, {status, headers: cors});
+    if (request.method == "OPTIONS") return new Response(null, {status: 204, headers: cors});
     if (request.method != "GET") return reply(405, "method not allowed");
     let target;
     try {
@@ -79,7 +90,7 @@ async function proxy(request)
         if (response.body) response.body.cancel();
         return reply(502, "range not returned (status " + response.status + ")");
     }
-    let headers = new Headers(CORS);
+    let headers = new Headers(cors);
     for (let name of ["Content-Type", "Content-Length", "Content-Range", "ETag", "Last-Modified"]) {
         let value = response.headers.get(name);
         if (value) headers.set(name, value);

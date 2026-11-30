@@ -389,7 +389,7 @@ ctb1:
 	int	21h
 ctc:	call	cleanUp
 	mov	bp,bx
-	call	freeEnv			; free any block copyData was using
+	call	freeEnv			; free copyData's or dirSort's block
 	call	restoreMode		; restore the video mode, if necessary
 ;
 ; If any BAT or BAS files were running other BAT or BAS files, free all the
@@ -1193,9 +1193,9 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
 	db	TOK_START		; START /B
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
-	db	21			; DIR /A /S /W
+	db	21			; DIR /A /R /S /T /W /Z
 	dw	NOT (1 SHL ('A'-'A'))
-	dw	NOT ((1 SHL ('S'-'Q')) OR (1 SHL ('W'-'Q')))
+	dw	NOT 024Eh		; (R, S, T, W, and Z: bits 1-3, 6, 9)
 	db	0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

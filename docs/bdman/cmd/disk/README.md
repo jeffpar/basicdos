@@ -34,6 +34,8 @@ REN renames or moves a file or directory on the same drive.
 
 A device name ends with a colon (eg, `CON:`, `PRN:`, `AUX:`, `COM1:`, `LPT1:`, or `NUL:`), and can be used in place of a file name (eg, `COPY CON: TEST.TXT`, `COPY TEST.TXT NUL:`, or `DIR > NUL:`).  Without the colon, it's an ordinary file name (eg, `DIR > NUL` creates a file named NUL), so a file can never be mistaken for a device, or a device for a file.  Only CONFIG.SYS settings (eg, `AUX=COM1`) and a session's console (eg, `> @2`) need no colon.
 
+A device that doesn't read or write data is an error when it's used that way: eg, `COPY TEST.TXT CLOCK:` displays "Unable to write file", and `TYPE CLOCK:` displays "Unable to read file".  A disk drive's device (FDD:, HDD:, or CDD:) can't be opened at all (eg, `COPY TEST.TXT FDD:` displays "Unable to open FDD:"), since its drives are used by their letters (eg, `A:`).  NUL: accepts all output and returns no input, and `PIPE:` is the device that each `|` in a command line uses: every open of `PIPE:` makes a new pipe, which no other program can open, so a write to one that nothing reads waits once its 128-byte buffer is full, until CTRL-C ends it (to share a pipe, use a named pipe, `PIPE:`*name*; see [OPEN](../basic/#open)).
+
 Programs that weren't written for BASIC-DOS can still use the device names that DOS has always had without a colon (eg, LINK's `NUL` for no map file), but not BASIC-DOS's own device names (eg, `PIPE:`).
 
 ### CD
@@ -68,7 +70,7 @@ Deletes the specified file.  With the wildcards `?` and `*` (as in [DIR](#dir)),
 
 ### DIR
 
-> DIR [*filespec*] [/A] [/S] [/W]
+> DIR [*filespec*] [/A] [/S] [/T\|/Z [/R]] [/W]
 
 Displays a directory listing of all files matching the given *filespec* (or all files if none is specified).  The listing begins with the drive's volume label (eg, `Volume in drive A is BD-S80`, or `Volume in drive A has no label`), the full path of the directory (eg, `Directory of A:\DEMOS`), and a blank line (unlike DOS 2.x, there's no blank line before the volume label, and neither line is indented), and it ends with the number of files listed, the bytes they occupy, and the bytes free; an empty root directory is listed the same way, with `0 files`.  The *filespec* can contain the wildcards `?` (any character) and `*` (any characters to the end of the name or extension).  Subdirectories are listed with `<DIR>` in place of a size, and if *filespec* is a directory (eg, `DIR SUBDIR` or `DIR /`), the files in that directory are listed.  Use `DIR | MORE` to pause after each screenful of output.
 
@@ -76,8 +78,13 @@ Files with the hidden attribute (eg, BASDEV.COM and BASDOS.COM) are listed only 
 
 `/W` lists only the names, each in a 16-character column, with as many columns as the console has room for (5 on an 80-column screen, or 2 on a 40-column screen).  Unlike PC DOS, each name is shown with its period (eg, `HELP.TXT`), and a subdirectory's name is followed by the path character (eg, `EXT\`) instead of `<DIR>`, even if the subdirectory is hidden; a hidden file's name is followed by an asterisk (eg, `BASDOS.COM*`).  For a Unix-style listing, see [LS](../external/ls/).
 
+`/T` sorts each directory's files by date and time, newest first, and `/Z` sorts them by size, largest first (subdirectories have a size of 0); files with the same date and time (or size) stay in the order the directory has them.  `/R` reverses the whole listing (eg, `DIR /T /R` lists the oldest first); `/T` and `/Z` can't be used together, and `/R` can't be used without one of them.  LS uses the same letters for the same options.  Sorting needs memory for every matching file in a directory (22 bytes each), so a directory with too many displays "Not enough memory".
+
+On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/R`, `/S`, `/T`, and `/Z` aren't available, and DIR displays "Not enough memory" instead (see [Low Memory](../../lang/#low-memory)).
+
 	DIR *.BAS
 	DIR /S *.BAS
+	DIR /T /R *.BAS
 	DIR /W \EXT\CMD
 
 ### LOAD

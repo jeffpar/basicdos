@@ -16,4 +16,4 @@ ERRORLEVEL is set to 0, or 2 if *file* couldn't be opened (eg, `Unable to find X
 
 Source: [more.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/more.asm)
 
-{% include footer.html prev="MODE:../mode/" next="SED:../sed/" %}
+{% include footer.html prev="MODE:../mode/" next="MSDOS:../msdos/" %}

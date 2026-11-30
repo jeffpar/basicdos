@@ -77,7 +77,7 @@ Compares each file matching *file1* with *file2* (or the file with the same name
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, and support for tokenized BAS files may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -139,12 +139,15 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 [b]DIM *array*(*bounds*)[,*array*(*bounds*)]...
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
-[c]DIR [*filespec*] [~A] [~S] [~W]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.
+[c]DIR [*filespec*] [~A] [~S] [~T|~Z [~R]] [~W]
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  ~R, ~S, ~T, and ~Z aren't available on low memory systems (see HELP CORE).
 Options:\
 	~A  List hidden files\
+	~R  Reverse the order\
 	~S  Search subdirectories also\
-	~W  List only names, in columns
+	~T  Sort by time, newest first\
+	~W  List only names, in columns\
+	~Z  Sort by size, largest first
 
 [f]DIR$[(*filespec*[,*attributes*])]
 Returns the first file or directory matching *filespec* (or with no *filespec*, the next match), or an empty string if there are no more.  For a match F$, ASC(F$) is its attributes, CVI(MID$(F$,2)) its time, CVI(MID$(F$,4)) its date, CVL(MID$(F$,6)) its size, and MID$(F$,10) its name.
@@ -351,16 +354,16 @@ Returns the printer's current column, starting at 1 (*n* is ignored).
 [b+]LPRINT [*expression*][*separator*][*expression*]...
 Prints like PRINT, but to the printer (PRN, normally LPT1).
 
-[e]LS [~1alRrSt] [*filespec*]...
+[e]LS [~1ALRSTZ] [*filespec*]...
 Lists the files matching each *filespec*, and then the files in each directory (or the current directory), sorted by name, in columns.
 Options:\
 	~1  List one name per line\
-	~a  List hidden files\
-	~l  List mode, size, and date\
-	~R  List subdirectories also\
-	~r  Reverse the order\
-	~S  Sort by size, largest first\
-	~t  Sort by time, newest first
+	~A  List hidden files\
+	~L  List mode, size, and date\
+	~R  Reverse the order\
+	~S  List subdirectories also\
+	~T  Sort by time, newest first\
+	~Z  Sort by size, largest first
 
 [b+]LSET *variable$*=*string*
 Sets the variable to *string*, left-justified and padded with spaces (or truncated) to the variable's FIELD width (or current length).  RSET is the same, but right-justified.
@@ -410,6 +413,9 @@ Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), wa
 Resets the mouse and shows (ON) or hides (OFF) the mouse pointer.  If there's no mouse, nothing happens.
 MOUSE(*n*)
 Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), the x (1) or y (2) of that event, or the current x (3), y (4), or buttons (5: 1 = left, 2 = right).
+
+[e]MSDOS [*program* [*arguments*]]
+Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, which Borland C programs use to run another program in their place).  Real mode only; in protected mode, it just runs the command.
 
 [b]NEW
 Erases the loaded program, functions, and variables (not allowed in a program).

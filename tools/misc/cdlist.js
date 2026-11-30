@@ -3,7 +3,7 @@
  * Builds the list of Internet Archive CD-ROM images that the CD-ROM machines offer (machines/pcx86/cdroms.json,
  * which _includes/machine.html adds to every ATAPI drive's disc list, after the discs that PCjs hosts).
  *
- * Usage: node tools/misc/cdlist.js [--cache=folder] [--max=n] [--list]
+ * Usage: node tools/misc/cdlist.js [--cache=folder] [--max=n] [--list] [--xml=file]
  *
  * Candidates come from archive.org's Shareware CD-ROMs collection (cdbbsarchive) and the CD-ROM Images collection
  * (cdromimages) items whose titles look like shareware, developer, or magazine discs (see KEEP), published from 1985
@@ -29,6 +29,11 @@
  * Search results, item metadata, and volume descriptors are cached in the --cache folder (default
  * tools/pc/disks/tmp-cdlist), so a rerun only fetches what's missing; delete the folder to start over.
  * --list prints the selected discs with their download counts and date sources instead of writing the file.
+ *
+ * --xml=file copies the Internet Archive discs in cdroms.json (without fetching anything) into an XML machine's
+ * ATAPI library file (eg, ../pcjs/machines/pcx86/ibm/hdc/cdrom/library-atapi.xml), as "URL..." and one <disk>
+ * per disc, with "ia:" replaced by IA_PROXY (which must match machine.html's cdrom_ia); they replace everything
+ * after the file's XML_MARK comment line in its listDisks control, so the discs listed before it are kept.
  */
 
 import fs from "fs";
@@ -43,6 +48,8 @@ const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
 }));
 const CACHE = path.resolve(args.cache || path.join(ROOT, "tools/pc/disks/tmp-cdlist"));
 const MAX = +(args.max || 990);
+const IA_PROXY = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/";
+const XML_MARK = "<!-- Internet Archive discs (from basicdos tools/misc/cdlist.js) -->";
 
 /**
  * Discs that PCjs hosts (in 32K chunk folders), which are listed first, with a "[PCjs] " prefix.
@@ -310,6 +317,7 @@ function cleanTitle(title)
 
 async function main()
 {
+    if (args.xml) return writeXML(args.xml);
     let bbs = await search("collection:cdbbsarchive", "cdbbsarchive");
     let images = await search("collection:cdromimages", "cdromimages");
     let included = await search("identifier:(" + Object.keys(INCLUDE).join(" OR ") + ")", "include");
@@ -404,6 +412,28 @@ async function main()
     }
     fs.writeFileSync(OUTPUT, JSON.stringify(Object.fromEntries(entries.map(([p, name]) => [p, name])), null, 2) + "\n");
     console.error("wrote " + entries.length + " discs to " + path.relative(ROOT, OUTPUT));
+}
+
+/**
+ * writeXML(file)
+ *
+ * Replaces the lines after XML_MARK in file's listDisks control with "URL..." and cdroms.json's "ia:" discs.
+ */
+function writeXML(file)
+{
+    let esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
+    let xml = fs.readFileSync(file, "utf8");
+    let start = xml.indexOf(XML_MARK), end = xml.indexOf("</control>", start);
+    if (start < 0 || end < 0) throw new Error(file + " has no " + XML_MARK + " line before </control>");
+    let indent = xml.slice(xml.lastIndexOf("\n", start) + 1, start);
+    let lines = ['<disk path="url:' + esc(IA_PROXY) + '">URL...</disk>'];
+    for (let [p, name] of Object.entries(JSON.parse(fs.readFileSync(OUTPUT, "utf8")))) {
+        if (p.startsWith("ia:")) lines.push('<disk path="' + esc(IA_PROXY + p.slice(3)) + '">' + esc(name) + "</disk>");
+    }
+    xml = xml.slice(0, start) + XML_MARK + lines.map((line) => "\n" + indent + line).join("") + "\n" +
+        xml.slice(xml.lastIndexOf("\n", end) + 1);
+    fs.writeFileSync(file, xml);
+    console.error("wrote " + (lines.length - 1) + " discs to " + file);
 }
 
 await main();

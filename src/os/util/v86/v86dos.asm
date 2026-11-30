@@ -22,7 +22,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<run,do_exit,do_ctrlc,seg_ptr,v86_get,v86_put>
 	EXTNEAR	<get_word,put_word,push_word,pop_word,mem_need>
 	EXTNEAR	<mem_alloc,mem_free,mem_realloc,mem_freeall,mcb_ptr,load_prog>
-	EXTNEAR	<start_prog,set_dta,fpu_copy>
+	EXTNEAR	<start_prog,set_dta,fpu_copy,load_ovl>
 	EXTWORD	<ld_cs,ld_ip,ld_ss,ld_sp>
 
 	.286c
@@ -784,7 +784,9 @@ REGS_LEN	equ	($ - REG_LIST) * 2
 ;
 ; Loads a program (DS:DX) with the EPB at ES:BX into the machine, for AL = 0,
 ; 1, or 6 (see load_prog), and for AL = 0, starts it; or for AL = 2, starts
-; the program that the current PSP loaded (with the EPB from AL = 1).  As in
+; the program that the current PSP loaded (with the EPB from AL = 1); or for
+; AL = 3, loads it as an overlay, with the parameter block at ES:BX (see
+; load_ovl).  As in
 ; BASIC-DOS, the caller's registers are saved on its stack (see save_regs),
 ; and are restored when the program ends (see term_prog).
 ;
@@ -804,8 +806,8 @@ DEFPROC	i21exec
 	cmp	al,2			; start?
 	jne	ie1			; no
 	jmp	ie5
-ie1:	cmp	al,1
-	jbe	ie2
+ie1:	cmp	al,3			; load (or load an overlay)?
+	jbe	ie2			; yes (AL is 0, 1, or 3)
 	cmp	al,6
 	je	ie2
 	mov	ax,ERR_INVALID
@@ -817,7 +819,10 @@ ie2:	mov	[ie_func],al
 	mov	cx,NAME_LEN - 1
 	call	v86_get			; V_PATH = its name
 	mov	byte ptr [VARS + V_PATH + NAME_LEN - 1],0
-	mov	ax,word ptr [VARS+VR_ES]
+	cmp	[ie_func],3		; load an overlay?
+	jne	ie2a			; no
+	jmp	ie6
+ie2a:	mov	ax,word ptr [VARS+VR_ES]
 	mov	si,word ptr [VARS+VR_EBX]
 	mov	di,offset VARS + V_EPB
 	mov	cx,size EPB
@@ -848,7 +853,7 @@ ie3:	mov	bh,0
 	mov	ax,word ptr [VARS + V_EPB + EPB_ENVSEG]
 	mov	cx,[cur_psp]
 	call	load_prog		; AX = its PSP
-	jc	ie1e
+	jc	ie3e
 	push	ax
 	mov	ax,[cur_psp]
 	call	save_regs		; save the caller's registers
@@ -858,6 +863,7 @@ ie3:	mov	bh,0
 	jne	ie4			; no
 	call	start_prog
 	jmp	run
+ie3e:	jmp	i21err
 ;
 ; For AL = 1 (or 6), return the program's registers in the caller's EPB, with
 ; an initial AX (0) on its stack, as DOS does, and the caller continues.
@@ -927,6 +933,24 @@ ie5:	mov	ax,word ptr [VARS+VR_ES]
 	mov	word ptr [VARS+VR_DS],ax
 	mov	word ptr [VARS+VR_ES],ax
 	jmp	run
+;
+; For AL = 3, get the caller's parameter block (the load segment and the
+; relocation factor), and load the program as an overlay.
+;
+ie6:	mov	ax,word ptr [VARS+VR_ES]
+	mov	si,word ptr [VARS+VR_EBX]
+	mov	di,offset VARS + V_EPB
+	mov	cx,4
+	call	v86_get			; V_EPB = its parameter block
+	mov	dx,offset VARS + V_PATH
+	mov	ax,DOS_HDL_OPEN SHL 8	; AL = 0 (read)
+	int	21h			; AX = its handle
+	jc	ie6e
+	xchg	bx,ax
+	call	load_ovl
+	jc	ie6e
+	jmp	i21ok
+ie6e:	jmp	i21err
 ENDPROC	i21exec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

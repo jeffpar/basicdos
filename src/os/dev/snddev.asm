@@ -63,7 +63,8 @@ DMAR_CLEARFF	equ	0Ch	; clear flip-flop register
 ;
 ; Each open gets a context of its own (never zero), so that only the close
 ; of the one that borrowed the card gives it back, and only it can program
-; the card's DMA channel.
+; the card's DMA channel.  Any request other than OPEN, CLOSE, and the
+; IOCTLs fails, so a read or write (eg, COPY X SND:) is an error.
 ;
 ; Inputs:
 ;	ES:BX -> DDP
@@ -99,7 +100,8 @@ dr1:	cmp	cl,DDC_CLOSE
 	call	snd_return		; yes, so it comes back
 	jmp	short dr9a
 dr2:	cmp	cl,DDC_IOCTLIN
-	jne	dr9			; no other request does anything
+	stc
+	jne	dr5			; any other request (eg, WRITE) fails
 	mov	cx,es:[di].DDPRW_LENGTH	; CX = IOCTL input value
 	mov	dx,es:[di].DDPRW_LBA	; DX = IOCTL input value
 	mov	bl,es:[di].DDP_CODE
@@ -119,7 +121,7 @@ dr3:	cmp	bl,IOCTL_SNDDMA
 	clc
 dr4:	pop	di
 	pop	es
-	mov	ax,DDSTAT_ERROR + DDERR_GENFAIL
+dr5:	mov	ax,DDSTAT_ERROR + DDERR_GENFAIL
 	jc	dr9
 	mov	ax,DDSTAT_DONE
 dr8:	mov	es:[di].DDP_CONTEXT,dx	; return the context (or DX)

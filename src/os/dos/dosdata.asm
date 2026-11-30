@@ -9,7 +9,6 @@
 ;
 	include	macros.inc
 	include	devapi.inc
-	include	disk.inc
 	include	dos.inc
 
 	EXTNEAR	<sysinit>
@@ -72,7 +71,6 @@ DOS	segment word public 'CODE'
 	DEFWORD	sfb_hook,<offset sfb_nohook>	; (see r3_sfbfree)
 
 	DEFBYTE	bpb_total,0		; total number of BPBs
-	DEFBYTE	fsd_dirent,0,DIRENT_SIZE ; for DDC_FINDENT (see find_dirent)
 ;
 ; The path that dsk_getcwd built last, so that it needn't be rebuilt until
 ; something changes: cwd_cln is the path's directory (1st cluster, or 0 if
@@ -90,9 +88,10 @@ DOS	segment word public 'CODE'
 	DEFBYTE	def_swchar,'/'
 	DEFBYTE	def_pathchar,'\'
 ;
-; Vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, and 1Ch, each followed by its
-; value at the end of sysinit, so that psp_restvec can restore any that a
-; terminated program left hooked (a -1 ends the list).
+; Vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, and 21h, each followed by
+; its value at the end of sysinit, so that psp_restvec can restore any that a
+; terminated program left hooked (eg, MSDOS.COM's INT 21h hook, however it
+; ends); a -1 ends the list.
 ;
 	DEFLBL	ivt_save,word
 	db	00h
@@ -110,6 +109,8 @@ DOS	segment word public 'CODE'
 	db	1Bh
 	dd	0
 	db	1Ch
+	dd	0
+	db	21h
 	dd	0
 	db	-1
 ;

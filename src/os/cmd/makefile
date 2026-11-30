@@ -26,8 +26,8 @@ LST=NUL
 # The exception is VERSION.INC: only the modules that include it depend on
 # it, so that a new version rebuilds only those.
 #
-OBJ\INCS: ARR.INC CMD.INC FILEIO.INC GEN.INC ..\INC\8086.INC ..\INC\BIOS.INC \
-	..\INC\CPU.INC ..\INC\DEV.INC ..\INC\DEVAPI.INC ..\INC\DISK.INC \
+OBJ\INCS: ARR.INC CMD.INC DIRCMD.INC FILEIO.INC GEN.INC ..\INC\8086.INC \
+	..\INC\BIOS.INC ..\INC\CPU.INC ..\INC\DEV.INC ..\INC\DEVAPI.INC ..\INC\DISK.INC \
 	..\INC\DOS.INC ..\INC\DOSAPI.INC ..\INC\FPU.INC ..\INC\MACROS.INC \
 	..\INC\PARSER.INC ..\INC\UART.INC ..\INC\UTIL.INC \
 	STR.INC
@@ -59,6 +59,9 @@ OBJ\DIRCMD.OBJ: DIRCMD.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\DIRCOPY.OBJ: DIRCOPY.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
+OBJ\DIROPT.OBJ: DIROPT.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\GENCMD.OBJ: GENCMD.ASM OBJ\INCS
@@ -213,9 +216,9 @@ OBJ\HEAP.OBJ: HEAP.ASM OBJ\INCS
 # core (and INIT.OBJ, its startup portion, is discarded after startup when
 # only the core is loaded), the modules after it (less common statements and
 # functions, graphics and MOUSE, sound, the tokenized file loader, PRINTF,
-# AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, and command history) are
-# loaded only when memory allows (see HEAPDEF in CMD.INC), and HEAP.OBJ must
-# be last.
+# AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, command history, and DIR's
+# /R, /S, /T, and /Z) are loaded only when memory allows (see HEAPDEF in
+# CMD.INC), and HEAP.OBJ must be last.
 #
 OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	OBJ\DIR.OBJ \
@@ -227,7 +230,7 @@ OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	OBJ\GFXDRAW.OBJ \
 	OBJ\GFXIMG.OBJ OBJ\GFXC.OBJ OBJ\GFXPT.OBJ OBJ\DETOK.OBJ \
 	OBJ\EDIT.OBJ OBJ\EDITCMD.OBJ OBJ\CHAIN.OBJ OBJ\START.OBJ \
-	OBJ\GENPRTF.OBJ OBJ\HIST.OBJ OBJ\GENDBL.OBJ \
+	OBJ\GENPRTF.OBJ OBJ\HIST.OBJ OBJ\GENDBL.OBJ OBJ\DIROPT.OBJ \
 	OBJ\LIBC.OBJ OBJ\LONG.OBJ OBJ\MEM.OBJ OBJ\SESSION.OBJ \
 	OBJ\STR.OBJ OBJ\STRHELP.OBJ OBJ\STRMISC.OBJ OBJ\GENMISC.OBJ \
 	OBJ\GENRGN.OBJ OBJ\UPMISC.OBJ OBJ\SYS.OBJ OBJ\GENLBL.OBJ \

@@ -22,7 +22,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<dev_request,scb_release>
 	EXTNEAR	<chk_devname,chk_filename>
 	EXTNEAR	<get_bpb,get_psp,find_cln,new_bpb>
-	EXTNEAR	<clns_request,advance_cln,file_request,dev_xfer>
+	EXTNEAR	<clns_request,advance_cln,file_request,fsd_read>
 	EXTNEAR	<flush_buffers>
 	EXTNEAR	<sfb_create,sfb_commit,write_file>
 	EXTNEAR	<msc_sigctrlc,msc_readctrlc,con_read>
@@ -952,7 +952,8 @@ ENDPROC	chk_devopen
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	aux_read, dos_error, hdl_read, read_char, read_fcb, scb_endio
+;	aux_read, dos_error, fsd_read (via sfb_rdret), hdl_read, read_char,
+;	read_fcb, scb_endio
 ;
 DEFPROC	sfb_read,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
@@ -981,25 +982,12 @@ sr0a:	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jmp	sr6
 sr0b:	call	lim_count		; limit CX to the current file size
 ;
-; The driver of a volume without a FAT reads the file at the file's position
-; on the volume (see sfb_open) plus CURPOS, a 32-bit byte position that the
-; driver gets in place of an LBA and offset (see DDC_FINDENT).
+; The driver of a volume without a FAT reads the file itself (see fsd_read).
 ;
 	cmp	[di].BPB_FATS,0		; does the volume have a FAT?
 	jne	sr1			; yes
-	mov	dx,[bx].SFB_CURPOS.LW
-	mov	ax,[bx].SFB_CURPOS.HW
-	add	dx,[bx+SFB_HINTCLN]
-	adc	ax,[bx+SFB_HINTIDX]
-	push	bx
-	xchg	bx,ax			; BX:DX = position
-	mov	ah,DDC_READ
-	call	dev_xfer		; AX = bytes read
-	pop	bx
-	jc	sr6
-	add	[bx].SFB_CURPOS.LW,ax
-	adc	[bx].SFB_CURPOS.HW,0
-	jmp	short sr6		; (carry is clear)
+	jmp	fsd_read		; no (see fsd.asm)
+	DEFLBL	sfb_rdfat,near		; (see set_fault)
 ;
 ; Next, convert CURPOS into cluster # and cluster offset.  That's simplified
 ; if there's a valid CURCLN (which must be in sync with CURPOS if present);
@@ -1041,6 +1029,7 @@ sr1a:	push	cx			; save byte count
 sr5:	ASSERT	NC
 	mov	ax,[bp].TMP_AX
 
+	DEFLBL	sfb_rdret,near		; (see fsd_read)
 sr6:	UNLOCK_SCB_RET
 sr7:	jmp	msc_sigctrlc
 

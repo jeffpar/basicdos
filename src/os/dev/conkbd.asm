@@ -8,7 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's keyboard functions (the keyboard interrupt handler, hotkeys,
-; and the key buffers), which are linked after conscr.asm.
+; and the key buffers), which are linked after conscr.asm.  The updates of a
+; program's own BIOS keyboard data (kbd_scan and kbd_now) are in convid.asm,
+; after con_opt, since the only console never has any (see ddcon_setkeys).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -27,7 +29,7 @@ CODE	segment byte public 'CODE'
 	EXTBYTE	<one_con>
 	EXTWORD	<ct_focus>
 	EXTLONG	<kbd_int,wait_ptr>
-	EXTNEAR	<chk_opt,set_bios,switch_focus>
+	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -507,104 +509,6 @@ DEFPROC	kbd_update
 	ret
 ku1:	jmp	kbd_now
 ENDPROC	kbd_update
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; kbd_scan
-;
-; If the context with focus has a program with BIOS data of its own (see
-; ddcon_setkeys), adds a scan code to the queue there (see KQ_TAIL in
-; bios.inc), unless the queue is full.  The data is the program's to change,
-; so the selector covers the queue wherever a byte's index puts it.
-;
-; Inputs:
-;	AL = scan code (and interrupts are off)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ddcon_int09
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	kbd_scan
-	push	bx
-	push	ds
-	mov	bx,[ct_focus]
-	test	bx,bx
-	jz	ks9
-	mov	ds,bx
-	mov	bx,ds:[CT_BIOS]
-	test	bx,bx			; any BIOS data to update?
-	jz	ks9			; no
-	mov	ds,bx
-	mov	bl,ds:[KQ_TAIL - BIOS_DATA]
-	mov	bh,0
-	mov	ds:[bx + KQ_CODES - BIOS_DATA],al
-	inc	bx
-	cmp	bl,KQ_MAX
-	jb	ks1
-	mov	bl,0
-ks1:	cmp	bl,ds:[KQ_HEAD - BIOS_DATA]	; would that fill the queue?
-	je	ks9			; yes
-	mov	ds:[KQ_TAIL - BIOS_DATA],bl
-ks9:	pop	ds
-	pop	bx
-	ret
-ENDPROC	kbd_scan
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; kbd_now
-;
-; The rest of kbd_update, which jumps here with the flags on the stack.
-;
-; Inputs:
-;	DS = CONSOLE context (with BIOS data to update)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None (the flags on the stack are restored)
-;
-; Called by:
-;	kbd_update
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	kbd_now
-	push	ax
-	push	cx
-	push	si
-	push	di
-	push	ds
-	push	es
-	mov	ax,ds
-	mov	es,ds:[CT_BIOS]
-	mov	si,BIOS
-	mov	ds,si
-	mov	si,offset KB_FLAG
-	mov	di,si
-	mov	cx,offset KB_BUFFER + size KB_BUFFER - offset KB_FLAG
-	cli
-	cld
-	rep	movsb
-	cmp	ax,[ct_focus]		; does the context have focus?
-	je	ku8			; yes
-	mov	ax,es:[di - size KB_BUFFER - 4]
-	mov	es:[di - size KB_BUFFER - 2],ax	; BUFFER_TAIL = BUFFER_HEAD
-ku8:	pop	es
-	pop	ds
-	pop	di
-	pop	si
-	pop	cx
-	pop	ax
-ku9:	popf
-	ret
-ENDPROC	kbd_now
 
 CODE	ends
 

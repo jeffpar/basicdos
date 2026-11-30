@@ -1,37 +1,40 @@
 	' LS.BAS: lists files and directories, like the UNIX ls command
 	'
-	'   LS [/1alRrSt] [filespec]...
+	'   LS [/1ALRSTZ] [filespec]...
 	'
 	' Lists each directory (default ".") and the matches of each other
 	' filespec, sorted, in columns (or one per line, with /1 or when output
 	' is to a file or pipe), with the path char after each directory name.
-	' /l is a long listing, /a includes hidden files and names beginning
-	' with ".", /t and /S sort by time and size, /r reverses the order, and
-	' /R lists subdirectories, too.  Options start with the switch char
-	' (S$), which is "/" unless CONFIG.SYS changes it (eg, to "-").
+	' /L is a long listing, /A includes hidden files and names beginning
+	' with ".", /T and /Z sort by time and size, /R reverses the order, and
+	' /S lists subdirectories, too, as DIR's options do.  Options start with
+	' the switch char (S$), which is "/" unless CONFIG.SYS changes it (eg,
+	' to "-"), and like DIR's, they can be upper or lower case.
 	'
 	' A listing's entries (DIR$ strings, with names as displayed) are in
 	' E$, their sort keys in K$, and their order in P; the directories still
 	' to be listed are in D$.
 	'
 	DEFINT A-Z
-	DIM E$(512), K$(512), P(512), D$(255), Z(5)
-	' Options set Z (/1, /a, /l, /R, and /r, in order), or for /S or
-	' /t, K (the position after the bytes to sort on); NA counts filespecs
+	DIM E$(512), K$(512), P(512), D$(255), Z(7)
+	' Options set Z (/1, /A, /L, /S, /R, /Z, and /T, in order), and /Z or
+	' /T sets K (the position after the bytes to sort on); NA counts
+	' filespecs
 	DOS &H3700 : S$ = CHR$(DOS(3) AND 255)
 	I = 1 : A$ = ARG$(1)
 	WHILE A$ <> ""
 	IF LEFT$(A$, 1) <> S$ THEN NA = NA + 1 : GOTO 10
 	FOR J = 2 TO LEN(A$)
-	C = INSTR("1alRrSt", MID$(A$, J, 1))
+	C = INSTR("1ALSRZT", UCASE$(MID$(A$, J, 1)))
 	IF C = 0 THEN GOTO 990
-	IF C < 6 THEN Z(C) = -1
-	IF C = 6 THEN K = 10
-	IF C = 7 THEN K = 6
+	Z(C) = -1
 	NEXT
 10	I = I + 1 : A$ = ARG$(I)
 	WEND
+	' /Z and /T can't be used together
+	IF Z(6) AND Z(7) THEN GOTO 990
 	O = Z(1) : A = Z(2) : L = Z(3) : R = Z(4) : V = Z(5)
+	K = -10 * Z(6) - 6 * Z(7)
 	' Columns fit the console's width (W); output that isn't to a console
 	' (eg, a file or pipe, which don't support IOCTL &HD1) gets one name
 	' per line
@@ -66,7 +69,7 @@
 	FOR J = 1 TO ND \ 2 : SWAP D$(J), D$(ND + 1 - J) : NEXT
 	IF N THEN GOSUB 100 : GOSUB 110 : G = 1
 	' Then list each directory, after its name (if there's more than one
-	' filespec, or /R), followed for /R by its subdirectories
+	' filespec, or /S), followed for /S by its subdirectories
 40	IF ND = 0 THEN END
 	A$ = D$(ND) : ND = ND - 1 : N = 0 : Q$ = "" : Y$ = A$
 	IF INSTR(":" + PC$, RIGHT$(A$, 1)) = 0 THEN Y$ = A$ + PC$
@@ -86,7 +89,7 @@
 	NEXT
 	GOTO 40
 100	' Sort P by the keys (a Shell sort, with gaps of ..., 13, 4, and 1),
-	' reverse it for /r, and find the longest name (NW) and the total size
+	' reverse it for /R, and find the longest name (NW) and the total size
 	' in K (T)
 	H = 1 : WHILE H < N : H = H * 3 + 1 : WEND
 	WHILE H > 1
@@ -143,8 +146,8 @@
 	IF DR THEN N$ = N$ + PC$
 	RETURN
 200	' Add entry F$, with Q$ before its name, unless it's hidden or its
-	' name begins with a period (without /a), and its sort key: the name,
-	' after the 4 bytes before K (inverted, so /S and /t sort descending)
+	' name begins with a period (without /A), and its sort key: the name,
+	' after the 4 bytes before K (inverted, so /Z and /T sort descending)
 	IF NOT A AND ((ASC(F$) AND 2) <> 0 OR MID$(F$, 10, 1) = ".") THEN RETURN
 	N = N + 1 : E$(N) = LEFT$(F$, 9) + Q$ + MID$(F$, 10) : K$ = ""
 	IF K THEN FOR J = 1 TO 4 : K$ = K$ + CHR$(255 - ASC(MID$(F$, K - J))) : NEXT

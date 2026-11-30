@@ -53,4 +53,4 @@ A switch that isn't valid, or a missing *script*, is a [usage error](../../#usag
 
 Source: [sed.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/sed.asm)
 
-{% include footer.html prev="MORE:../more/" next="SLEEP:../sleep/" %}
+{% include footer.html prev="MSDOS:../msdos/" next="SLEEP:../sleep/" %}

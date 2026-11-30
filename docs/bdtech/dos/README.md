@@ -122,6 +122,7 @@ An FCB opens a file read-only, so any number of FCBs (and handles opened for rea
 | 4B00h | DOS_PSP_EXEC | DS:DX -> program name, ES:BX -> [EPB](../data/#epb) | Loads and runs the program |
 | 4B01h | DOS_PSP_EXEC1 | DS:DX -> program name, ES:BX -> EPB | Loads the program without starting it; EPB_INIT_SP and EPB_INIT_IP are filled in |
 | 4B02h | DOS_PSP_EXEC2 | ES:BX -> EPB from DOS_PSP_EXEC1, DX = 0 (or FL_TRAP) | Starts the program loaded by DOS_PSP_EXEC1 (BASIC-DOS only) |
+| 4B03h | DOS_PSP_EXEC3 | DS:DX -> program name, ES:BX -> load segment and relocation factor | Loads the program as an overlay; not provided by BASIC-DOS itself (see [Program Loading](#program-loading)) |
 | 4B06h | DOS_PSP_EXEC6 | DS:DX -> program name, ES:BX -> EPB, CH = programs the caller will load next | Same as DOS_PSP_EXEC1, but sets aside memory for the programs the caller will load next (BASIC-DOS only) |
 | 4Ch | DOS_PSP_RETURN | AL = exit code | Terminates the program |
 | 4Dh | DOS_PSP_RETCODE | | AL = exit code, AH = exit type (see [Exit Types](#exit-types)) |
@@ -170,6 +171,8 @@ Programs aren't given all available memory when they're loaded (see [Memory Layo
 #### Program Loading
 
 DOS_PSP_EXEC1 (4B01h) is the undocumented PC DOS function that debuggers use to load a program without starting it.  BASIC-DOS adds DOS_PSP_EXEC2 (4B02h), which starts a program loaded by DOS_PSP_EXEC1 and, like DOS_PSP_EXEC, returns when the program ends; the current PSP must still be the new program's PSP, and DX must be 0, or FL_TRAP (0100h) to start the program with its trap flag set (eg, for a debugger's T command).  BASIC-DOS also adds DOS_PSP_EXEC6 (4B06h), which is DOS_PSP_EXEC1 for a caller that will load more programs next, with CH = the number of those programs (COMMAND.COM passes the number of commands that follow in a pipeline).  Only DOS_PSP_EXEC6 reads CH, so older programs, which never use subfunction 6, never request a reservation by accident.
+
+DOS_PSP_EXEC3 (4B03h, Load Overlay) loads a program's image (an EXE file's without its header) at the load segment, with each of an EXE file's relocations adjusted by the relocation factor, and without a PSP or any memory allocation.  The kernel doesn't provide it (it returns ERR_INVALID), since it's rarely used and runs DOS calls on the caller's stack, which can be very small for this function: Borland C's `exec` functions copy a stub to the top of the program's memory, which calls it with about 140 bytes of stack, to load another program over the program itself.  [MSDOS.COM](../../bdman/cmd/external/msdos/) provides it in real mode, by hooking INT 21h and loading the program on a stack of its own, and [V86.COM](../../bdman/cmd/external/v86/) provides it in a V86 machine.
 
 An EXE file's maximum allocation (usually FFFFh, "all the memory") is honored, as in PC DOS, but only up to a fair share of the free memory: 1/N, where N is one plus the number of other sessions that have loaded a program, plus the number of programs the caller said it will load next.  A program never gets less than its minimum allocation, if that much is available.  So a program that needs nearly all of memory (eg, WOLF3D.EXE) gets it when the other sessions are idle, two sessions each running a program split the memory, and the stages of a pipeline each get a share.
 
@@ -251,7 +254,7 @@ FPU reports a floating-point division by zero with INT 00h and an overflow (or i
 
 When a session's last program ends, its session closes, and when no session is left, DOS displays "System halted" and stops.  An ABORT (CTRL-ALT-DEL), a critical error ABORT, or a divide, overflow, or CPU fault doesn't end a session's last program, though: it becomes a CTRL-C signal to the program instead, which a shell answers by returning to its prompt.  DOS sets PSP_SHELL in the PSP of each session's SHELL (the first program of a session that CONFIG.SYS defines), so that the program can tell that its exit would close the session; COMMAND.COM ignores EXIT (and `/C`'s exit) when it's set.
 
-However a program terminates, any of vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, and 1Ch that still points into its memory is restored to the value it had when BASIC-DOS started, since some programs (eg, DEBUG, MSBASIC, and programs built with C or Pascal runtimes) hook those vectors directly and restore them only when they exit normally.
+However a program terminates, any of vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, and 21h that still points into its memory is restored to the value it had when BASIC-DOS started, since some programs (eg, DEBUG, MSBASIC, and programs built with C or Pascal runtimes) hook those vectors directly and restore them only when they exit normally (and MSDOS.COM relies on it to remove its INT 21h hook).
 
 ### Error Codes
 

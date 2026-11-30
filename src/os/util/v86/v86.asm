@@ -1170,8 +1170,8 @@ ENDPROC	pop_off
 ;	AX, DI, ES
 ;
 ; Called by:
-;	i21exec, i21ioctl, i21retcode, load_prog, main, pf_getw, pft_load,
-;	psp_build, term_prog, uterm, utokid
+;	i21exec, i21ioctl, i21retcode, ld_image, load_prog, main, pf_getw,
+;	pft_load, psp_build, term_prog, uterm, utokid
 ;
 DEFPROC	get_word
 	call	seg_ptr
@@ -1195,8 +1195,8 @@ ENDPROC	get_word
 ;	DI, ES
 ;
 ; Called by:
-;	fpu_copy, i21exec, i21ioctl, i21retcode, ld_alloc, load_prog, main,
-;	psp_build, save_regs, term_prog
+;	fpu_copy, i21exec, i21ioctl, i21retcode, ld_alloc, ld_image, load_prog,
+;	main, psp_build, save_regs, term_prog
 ;
 DEFPROC	put_word
 	call	seg_ptr

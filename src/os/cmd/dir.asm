@@ -825,7 +825,7 @@ ENV_VARS	db	"COMSPEC=",0,"PATH=",0
 ;	None
 ;
 ; Called by:
-;	cmdExec, cmdFile, copyData, ctrlc
+;	cmdExec, cmdFile, copyData, ctrlc, dirPull
 ;
 DEFPROC	freeEnv
 	push	ax

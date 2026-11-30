@@ -1250,8 +1250,9 @@ ENDPROC	show_page			; fall into show_now (after con_opt)
 ; Everything from here to ddcon_init is for more than one console: switching
 ; the focus, the virtual pages that consoles beyond an adapter's own pages
 ; use, the text modes that pages can have, unblocking contexts after a mode
-; change (see release_mode), and placing, opening, and closing contexts
-; beside others.  A machine with 64K or less has room for none of it, so
+; change (see release_mode), placing, opening, and closing contexts beside
+; others, and updating the BIOS keyboard data of a program with its own (see
+; set_bios).  A machine with 64K or less has room for none of it, so
 ; ddcon_init ends the resident code here instead, sets one_con, and
 ; ddcon_open then refuses a second console; nothing before this calls any of
 ; it for the only console (see chk_opt), which always has the focus and a page
@@ -3232,6 +3233,104 @@ sbi8:	pop	di
 sbi9:	clc
 	ret
 ENDPROC	set_bios
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; kbd_scan
+;
+; If the context with focus has a program with BIOS data of its own (see
+; ddcon_setkeys), adds a scan code to the queue there (see KQ_TAIL in
+; bios.inc), unless the queue is full.  The data is the program's to change,
+; so the selector covers the queue wherever a byte's index puts it.
+;
+; Inputs:
+;	AL = scan code (and interrupts are off)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcon_int09
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	kbd_scan
+	push	bx
+	push	ds
+	mov	bx,[ct_focus]
+	test	bx,bx
+	jz	ks9
+	mov	ds,bx
+	mov	bx,ds:[CT_BIOS]
+	test	bx,bx			; any BIOS data to update?
+	jz	ks9			; no
+	mov	ds,bx
+	mov	bl,ds:[KQ_TAIL - BIOS_DATA]
+	mov	bh,0
+	mov	ds:[bx + KQ_CODES - BIOS_DATA],al
+	inc	bx
+	cmp	bl,KQ_MAX
+	jb	ks1
+	mov	bl,0
+ks1:	cmp	bl,ds:[KQ_HEAD - BIOS_DATA]	; would that fill the queue?
+	je	ks9			; yes
+	mov	ds:[KQ_TAIL - BIOS_DATA],bl
+ks9:	pop	ds
+	pop	bx
+	ret
+ENDPROC	kbd_scan
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; kbd_now
+;
+; The rest of kbd_update, which jumps here with the flags on the stack.
+;
+; Inputs:
+;	DS = CONSOLE context (with BIOS data to update)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None (the flags on the stack are restored)
+;
+; Called by:
+;	kbd_update
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	kbd_now
+	push	ax
+	push	cx
+	push	si
+	push	di
+	push	ds
+	push	es
+	mov	ax,ds
+	mov	es,ds:[CT_BIOS]
+	mov	si,BIOS
+	mov	ds,si
+	mov	si,offset KB_FLAG
+	mov	di,si
+	mov	cx,offset KB_BUFFER + size KB_BUFFER - offset KB_FLAG
+	cli
+	cld
+	rep	movsb
+	cmp	ax,[ct_focus]		; does the context have focus?
+	je	ku8			; yes
+	mov	ax,es:[di - size KB_BUFFER - 4]
+	mov	es:[di - size KB_BUFFER - 2],ax	; BUFFER_TAIL = BUFFER_HEAD
+ku8:	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	cx
+	pop	ax
+ku9:	popf
+	ret
+ENDPROC	kbd_now
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
