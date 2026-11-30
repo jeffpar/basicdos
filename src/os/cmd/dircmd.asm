@@ -36,11 +36,11 @@ CODE    SEGMENT
 ; matching files in every subdirectory are listed as well, each directory with
 ; its own header and totals (see dirTree).  /W lists only the names (with a
 ; path char after each directory), in as many 16-character columns as the
-; console has room for (eg, 5 in 80).  /T and /Z sort each directory's
-; listing by date and time or by size, and /R reverses the sort (see
-; dirSort).  /R, /S, /T, and /Z aren't part of the core, so dirOpts checks
-; them through genUpper, which reports "Not enough memory" if it isn't
-; loaded.
+; console has room for (eg, 5 in 80).  /N, /T, and /Z sort each directory's
+; listing by name, by date and time, or by size, and /R reverses the sort
+; (see dirSort).  /N, /R, /S, /T, and /Z aren't part of the core, so dirOpts
+; checks them through genUpper, which reports "Not enough memory" if it
+; isn't loaded.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -65,11 +65,14 @@ DEFPROC	cmdDir
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 	LOCVAR	dirPat,byte,14		; last component of the filespec
 ;
-; Any of /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_* flags;
+; Any of /N, /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_* flags;
 ; see dircmd.inc) goes to dirOpts, which checks them and returns the flags.
+; /N is the only letter from I to P that DIR accepts (see CMD_SWITCHES), so
+; its byte of PSP_LETTERS can be merged with /Z's.
 ;
 	mov	ax,word ptr ds:[PSP_LETTERS+2]
-	and	ax,DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR (DIRF_SIZE SHL 9)
+	or	ah,byte ptr ds:[PSP_LETTERS+1]; AH = /N and /Z bits
+	and	ax,DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR DIRF_AH
 	jz	di0			; no (AX = 0)
 	mov	dx,offset dirOpts
 	call	genUpper		; AL = their DIRF_* flags
@@ -243,8 +246,8 @@ ENDPROC	dirSpec
 ; List the matches of a search (the first of which is in the DTA), after the
 ; directory's header (see dirHeader), followed by their totals.  For an
 ; empty root directory (DIRF_EMPTY), there are no matches, only totals.  For
-; /T or /Z, dirHeader has sorted the matches (see dirSort), and dirPull gets
-; each one in turn.
+; /N, /T, or /Z, dirHeader has sorted the matches (see dirSort), and dirPull
+; gets each one in turn.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -310,9 +313,9 @@ dl6:	PRINTF	<"%-8.*s %-3s%c">,ax,si,di,dx
 	mov	dx,ds:[PSP_DTA].FFB_DATE ; the flags)
 	mov	cx,ds:[PSP_DTA].FFB_TIME
 	jnz	dl6a
-	PRINTF	<"%7ld">,ds:[PSP_DTA].FFB_SIZE,:2
+	PRINTF	<"%9ld">,ds:[PSP_DTA].FFB_SIZE,:2
 	jmp	short dl6b
-dl6a:	PRINTF	<"  ",3Ch,"DIR",3Eh>
+dl6a:	PRINTF	<"    ",3Ch,"DIR",3Eh>
 dl6b:	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
 ;
 ; Update our totals
@@ -329,8 +332,8 @@ dl6c:	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
 	add	dx,ax			; update our cluster total
 	inc	cx			; and increment our file total
 
-	test	[dirFlags],DIRF_SIZE OR DIRF_TIME
-	jz	dl6d			; not sorted (/T or /Z)
+	test	[dirFlags],DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
+	jz	dl6d			; not sorted (/N, /T, or /Z)
 	call	dirPull			; sorted, so get the next entry
 	jmp	short dl6e
 dl6d:	mov	ah,DOS_DSK_FNEXT
@@ -360,7 +363,7 @@ ENDPROC	dirList
 ; label is printed, too, and the drive's cluster size and available clusters
 ; are saved for the totals; searching for the volume label replaces the FFB,
 ; so the first match is found again (unless there's none; see DIRF_EMPTY).
-; For /T or /Z, dirSort then sorts the matches.
+; For /N, /T, or /Z, dirSort then sorts the matches.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -369,7 +372,7 @@ ENDPROC	dirList
 ;
 ; Outputs:
 ;	If carry clear, the DTA contains the first match (in sorted order,
-;	for /T or /Z); otherwise, AX = error code
+;	for /N, /T, or /Z); otherwise, AX = error code
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -445,7 +448,7 @@ dh4:	lea	si,[bx].LINEBUF+192	; DS:SI -> 64-byte path buffer
 	mov	dl,[bx].PATH_CHAR
 	PRINTF	<"Directory of %c:%c%s",13,10,13,10>,[dirDrive],dx,si
 	mov	al,[dirFlags]
-	test	al,DIRF_SIZE OR DIRF_TIME; sorted (/T or /Z)? (carry clear)
+	test	al,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; sorted? (carry clear)
 	jz	dh9			; no
 	jmp	dirSort			; yes
 dh9:	ret

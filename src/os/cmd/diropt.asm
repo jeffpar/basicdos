@@ -8,11 +8,11 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The DIR options that aren't part of COMMAND's core: /S (subdirectories),
-; /T and /Z (sorting by date and time or by size), and /R (reversing the
-; sort).  This module is linked after INIT.OBJ (see CMD.LRF), so cmdDir
-; reaches dirOpts through genUpper, which reports "Not enough memory" if only
-; the core was loaded; the other procedures here are reached only when
-; dirOpts has returned the flags that select them.
+; /N, /T, and /Z (sorting by name, by date and time, or by size), and /R
+; (reversing the sort).  This module is linked after INIT.OBJ (see CMD.LRF),
+; so cmdDir reaches dirOpts through genUpper, which reports "Not enough
+; memory" if only the core was loaded; the other procedures here are reached
+; only when dirOpts has returned the flags that select them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -42,34 +42,33 @@ SORT_SIZE	equ	size FFB - FFB_ATTR
 ;
 ; dirOpts
 ;
-; Check DIR's /R, /S, /T, and /Z switches, and convert them to DIRF_* flags.
-; /T and /Z can't be used together, and /R reverses one of them, so it can't
-; be used without one.
+; Check DIR's /N, /R, /S, /T, and /Z switches, and convert them to DIRF_*
+; flags.  Only one of /N, /T, and /Z can be used; /R without any of them has
+; no effect.
 ;
 ; Inputs:
 ;	AL = PSP_LETTERS bits of /R, /S, and /T (DIRF_REV, DIRF_SUBS, and
-;	DIRF_TIME), AH = 02h for /Z
+;	DIRF_TIME), AH = 02h for /Z, 20h for /N
 ;
 ; Outputs:
 ;	If carry clear, AL = DIRF_* flags; otherwise, it's a usage error
 ;
 ; Modifies:
-;	AX
+;	AX, DX
 ;
 ; Called by:
 ;	cmdDir (through genUpper)
 ;
 DEFPROC	dirOpts
-	shr	ah,1			; AH = DIRF_SIZE for /Z
+	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
 	or	al,ah			; AL = DIRF_* flags
 	mov	ah,al
-	and	ah,DIRF_SIZE OR DIRF_TIME; AH = the sort flags
-	jpo	do9			; just one (carry clear)
-	cmp	ah,DIRF_SIZE OR DIRF_TIME; are both /T and /Z specified?
-	je	do8			; yes
-	test	al,DIRF_REV		; is /R specified without either?
+	and	ah,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; AH = the sort flags
+	mov	dl,ah
+	dec	dx
+	and	dl,ah			; is more than one sort flag set?
 	jz	do9			; no (carry clear)
-do8:	jmp	usageError
+	jmp	usageError
 do9:	ret
 ENDPROC	dirOpts
 
@@ -143,12 +142,14 @@ ENDPROC	dirSubs
 ;
 ; dirSort
 ;
-; For /T or /Z, sort the matches of a search into a block, and get the first
-; one (see dirPull).  The matches are counted, for the size of the block, and
-; then found again, each one inserted after any entry whose key (its date and
-; time, or its size) is the same or larger, so the largest come first, and
-; matches with the same key stay in directory order; /R doesn't change the
-; order, but makes dirPull get the entries from the last to the first.  The
+; For /N, /T, or /Z, sort the matches of a search into a block, and get the
+; first one (see dirPull).  The matches are counted, for the size of the
+; block, and then found again, each one inserted after any entry whose key
+; (its date and time, or its size) is the same or larger, so the largest come
+; first, and matches with the same key stay in directory order; for /N, each
+; one is inserted after any entry whose name is smaller, so names are in
+; ascending order.  /R doesn't change the order, but makes dirPull get the
+; entries from the last to the first.  The
 ; block's segment goes in EPB_ENVSEG (no program is running), so that freeEnv
 ; frees it, even if a CTRLC ends the listing (see ctrlc).
 ;
@@ -213,33 +214,57 @@ so5:	pop	bx
 	call	dirFree			; free the block (carry set)
 	jmp	so3
 so6:	mov	bp,sp
-	mov	bx,FFB_DATE - FFB_ATTR	; BX = offset of the key's high word
-	test	byte ptr [bp+2],DIRF_SIZE
+	mov	al,[bp+2]		; AL = DIRF_* flags
+	xor	bx,bx			; BX = 0 for /N (names are compared)
+	test	al,DIRF_NAME
+	jnz	so6a
+	mov	bl,FFB_DATE - FFB_ATTR	; BX = offset of the key's high word
+	test	al,DIRF_SIZE
 	jz	so6a
 	mov	bl,FFB_SIZE + 2 - FFB_ATTR
 so6a:	push	es
 	pop	ds			; DS -> the block
 	mov	bp,SORT_ENTRY		; BP = end of the entries
 ;
-; Insert each match: move every entry with a smaller key up a slot, starting
-; with the last, and copy the match into the slot below the first entry that
-; isn't smaller.
+; Insert each match: move every entry with a smaller key (or for /N, a larger
+; name) up a slot, starting with the last, and copy the match into the slot
+; below the first entry that isn't.
 ;
 so7:	mov	ax,word ptr ss:[bx+PSP_DTA+FFB_ATTR-2]
 	mov	dx,word ptr ss:[bx+PSP_DTA+FFB_ATTR]; DX:AX = the match's key
 	mov	di,bp			; DI -> the slot after the last entry
 so8:	cmp	di,SORT_ENTRY		; is there an entry before this slot?
-	je	so8b			; no
+	je	so8d			; no
 	lea	si,[di-SORT_SIZE]	; SI -> the entry before it
+	test	bx,bx			; /N?
+	jz	so8c			; yes
 	cmp	[bx+si],dx
 	jne	so8a
 	cmp	[bx+si-2],ax
-so8a:	jae	so8b			; its key isn't smaller
-	mov	cx,SORT_SIZE SHR 1
+so8a:	jae	so8d			; its key isn't smaller
+so8b:	mov	cx,SORT_SIZE SHR 1
 	rep	movsw			; move it up a slot
 	lea	di,[si-SORT_SIZE]	; DI -> the slot it was in
 	jmp	so8
-so8b:	push	ds
+;
+; Compare the entry's name with the match's (names in a directory are never
+; the same, so they differ by the first null, at the latest).
+;
+so8c:	push	si
+	push	di
+	push	es
+	push	ss
+	pop	es
+	add	si,FFB_NAME - FFB_ATTR	; DS:SI -> the entry's name
+	mov	di,PSP_DTA + FFB_NAME	; ES:DI -> the match's name
+	mov	cx,size FFB - FFB_NAME
+	repe	cmpsb
+	pop	es
+	pop	di
+	pop	si
+	jbe	so8d			; its name isn't larger
+	jmp	so8b
+so8d:	push	ds
 	push	ss
 	pop	ds
 	mov	si,PSP_DTA + FFB_ATTR

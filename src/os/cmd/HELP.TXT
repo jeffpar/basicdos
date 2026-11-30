@@ -77,7 +77,7 @@ Compares each file matching *file1* with *file2* (or the file with the same name
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~N, ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -139,11 +139,12 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 [b]DIM *array*(*bounds*)[,*array*(*bounds*)]...
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
-[c]DIR [*filespec*] [~A] [~S] [~T|~Z [~R]] [~W]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  ~R, ~S, ~T, and ~Z aren't available on low memory systems (see HELP CORE).
+[c]DIR [*filespec*] [~A] [~N] [~R] [~S] [~T] [~W] [~Z]
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  Only one of ~N, ~T, and ~Z can be used.  ~N, ~R, ~S, ~T, and ~Z aren't available on low memory systems (see HELP CORE).
 Options:\
 	~A  List hidden files\
-	~R  Reverse the order\
+	~N  Sort by name\
+	~R  Reverse the sort order\
 	~S  Search subdirectories also\
 	~T  Sort by time, newest first\
 	~W  List only names, in columns\

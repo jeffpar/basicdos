@@ -91,7 +91,8 @@ D$ = "\T*.*"
 LS /R D$ > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF L$ <> "\TOOLS\" THEN PRINT "LS failed" : FAILS = FAILS + 1
-REM DIR /T sorts newest first, /Z largest first, and /R reverses either
+REM DIR /T sorts newest first, /Z largest first, /N by name, and /R
+REM reverses any of them (and does nothing alone: Z2 is first in the directory)
 COPY \EXT\CMD\TR.COM Z2.TMP > E.TMP
 PRINT 1 :> Z1.TMP
 R$ = ""
@@ -103,12 +104,18 @@ DIR /Z Z?.TMP > T.TMP
 GOSUB 800
 DIR /Z /R Z?.TMP > T.TMP
 GOSUB 800
-IF R$ <> "Z1Z2Z2Z1" THEN PRINT "DIR /T /Z /R failed: "; R$ : FAILS = FAILS + 1
+DIR /N Z?.TMP > T.TMP
+GOSUB 800
+DIR /N /R Z?.TMP > T.TMP
+GOSUB 800
+DIR /R Z?.TMP > T.TMP
+GOSUB 800
+IF R$ <> "Z1Z2Z2Z1Z1Z2Z2" THEN PRINT "DIR /N /T /Z /R failed: "; R$ : FAILS = FAILS + 1
 DEL Z?.TMP
-DIR /R > E.TMP
-IF ERRORLEVEL <> 1 THEN PRINT "DIR /R failed" : FAILS = FAILS + 1
 DIR /T /Z > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "DIR /T /Z failed" : FAILS = FAILS + 1
+DIR /N /T > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "DIR /N /T failed" : FAILS = FAILS + 1
 REM A BAS file writing more than a pipe holds must not wait for the reader
 LS \EXT\CMD | SORT /R > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1

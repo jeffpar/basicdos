@@ -136,8 +136,9 @@
 	NEXT
 	PRINT NL; "lost clusters found in"; NX; "chains" : ER = ER + 1
 65	IF ER THEN PRINT "Errors found (CHKDSK reports them, but can't fix them)"
-	' Report the label (with its date and time) and the space on the volume
-	PRINT
+	' Report the label (with its date and time) and the space on the volume,
+	' after a blank line if anything (files or problems) was listed above
+	IF ER OR QX OR V THEN PRINT
 	IF VL$ = "" THEN GOTO 70
 	T = CVI(MID$(VL$, 23, 2)) AND &HFFFF : Y = CVI(MID$(VL$, 25, 2)) AND &HFFFF
 	H = T \ 2048 : A$ = "a" : IF H >= 12 THEN A$ = "p"

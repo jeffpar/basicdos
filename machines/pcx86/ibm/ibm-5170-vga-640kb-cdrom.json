@@ -1,11 +1,11 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, VGA, Sound Blaster, CD-ROM",
+  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, VGA, Sound Blaster, CD-ROM, Serial Mouse",
   "defaults": {
     "ram": "640K",
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2",
+    "serial": "COM1 (serial mouse), COM2",
     "hdc": "20Mb hard disk",
     "sound": "Sound Blaster 2.0"
   },
@@ -51,6 +51,8 @@
       "screenHeight": 960,
       "screenColor": "black",
       "overlay": true,
+      "autoLock": true,
+      "touchScreen": "mouse",
       "controls": [
         {
           "type": "group",
@@ -303,6 +305,12 @@
       "class": "parallel",
       "adapter": 2,
       "binding": "print"
+    },
+    {
+      "id": "mouse",
+      "class": "mouse",
+      "serial": "com1",
+      "scaleMouse": 0.5
     }
   ]
 }

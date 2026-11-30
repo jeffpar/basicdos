@@ -46,6 +46,7 @@ const DONKEY = /Press space bar to continue/;
  *      keys        false if the keyboard's console isn't at a prompt (or there's no keyboard console)
  *      cycle       true to press SHIFT-TAB while waiting (for consoles that share one video page)
  *      graphics    true if the demo switches to a graphics mode (eg, from its CONFIG.SYS SHELL line)
+ *      mouse       true if the machine's serial mouse must be found (a driver raises its port's DTR and RTS)
  *      pm          true if the demo runs in protected mode (and with paging, on the 386), or false if it
  *                  runs in real mode (default: true on an AT or 386, which run protected mode unless a
  *                  demo's CONFIG.SYS has CPU=8088, and unchecked elsewhere)
@@ -62,13 +63,13 @@ const DEMOS = {
     'p80':          (hw) => ({ screen: [HELLO, FIBO, PRIMES], cycle: hw == 'pc' }),
     'dual':         () => ({ screen: [PRIMES, DONKEY], keys: false }),
     'dual/multi':   () => ({ screen: [HELLO, FIBO, PRIMES, PIPES] }),
-    'mouse':        () => ({ screen: [], keys: false, graphics: true }),
+    'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
     'parallel':     () => ({ screen: [HELLO] }),
     'hd':           () => ({ screen: [HELLO], claude: true }),
     'vt100':        () => ({ screen: [HELLO], com: [1] }),
-    'cdrom':        (hw) => ({ screen: [HELLO], claude: true, pm: hw != 'at' }),
+    'cdrom':        (hw) => ({ screen: [HELLO], claude: true, pm: hw != 'at', mouse: true }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
     'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
@@ -118,6 +119,7 @@ const HOOKS = `(() => {
         return {
             cycles: cpu.getCycles(), running: cpu.isRunning(), cr0: cpu.regCR0 >>> 0,
             graphics: all('Video').some((v) => !isText(v.nMode)),
+            mouse: all('Mouse').some((m) => m.fActive),
             typing: kbd? (kbd.sInjectBuffer || '').length : 0,
             screen: text(cpu.bus, 0xB0000, 4000) + text(cpu.bus, 0xB8000, 0x8000),
             com: dx.com
@@ -291,6 +293,9 @@ async function runDemo(demo)
         }
         if (spec.graphics) {
             checks.push({ name: 'graphics mode', test: (s) => s.graphics });
+        }
+        if (spec.mouse) {
+            checks.push({ name: 'serial mouse', test: (s) => s.mouse });
         }
         const pm = spec.pm ?? ((demo.hw == 'at' || demo.hw == '386') || undefined);
         if (pm !== undefined) {

@@ -13,7 +13,6 @@ Checks the FAT and directories of *drive* (or the current drive): every file's a
 `/V` lists the name of every file and directory as it's checked.
 
 	CHKDSK A:
-
 	Volume BD-D40      created 10-23-2026 12:08a
 
 	      362496 bytes total disk space
