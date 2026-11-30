@@ -177,7 +177,7 @@ gsv2:	test	bx,bx			; any name?
 	mov	ah,ss:[di].DEFVARS	; AH = default type for that letter
 	test	ah,ah			; set?
 	jnz	gsv4			; yes
-	mov	ah,VAR_LONG		; no, so it's VAR_LONG without an FPU$
+	mov	ah,VAR_LONG		; no, so it's VAR_LONG without an FPU
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
 	je	gsv4			; driver, and VAR_DOUBLE otherwise
 	mov	ah,VAR_DOUBLE

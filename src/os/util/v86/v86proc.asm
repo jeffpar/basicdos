@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS V86 Utility: Memory Blocks, Programs, and FPU$
+; BASIC-DOS V86 Utility: Memory Blocks, Programs, and FPU
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The machine's memory blocks (MCBs, as DOS has them), loading its programs
-; (COM and EXE files) and their PSPs, and copying FPU$'s functions into it.
+; (COM and EXE files) and their PSPs, and copying FPU's functions into it.
 ;
 	include	v86host.inc
 	include	fpu.inc
@@ -481,6 +481,15 @@ DEFPROC	load_prog
 	mov	[ld_hdl],bx
 	mov	[ld_env],ax
 	mov	[ld_par],cx
+;
+; Only a COM file with COMDATA has a code size, heap size, and heap (see lc1);
+; a zero PSP_HEAP is also how DOS tells that a program isn't a BASIC-DOS
+; program (see pft_load).
+;
+	sub	dx,dx
+	mov	[ld_code],dx
+	mov	[ld_hsize],dx
+	mov	[ld_heap],dx
 	mov	dx,offset VARS + V_HDR
 	mov	cx,1Ch
 	mov	ah,DOS_HDL_READ
@@ -705,10 +714,6 @@ lc3:	mov	[ld_heap],ax
 	sub	dx,dx			; and it needs no more
 	jmp	short lc6
 lc4:	mov	dx,[ld_paras]		; any other COM file keeps it all
-	sub	bx,bx
-	mov	[ld_heap],bx
-	mov	[ld_hsize],bx
-	mov	[ld_code],bx
 	jmp	short lc7
 lc5:	mov	[ld_sp],0
 lc6:	mov	bx,si
@@ -1146,7 +1151,7 @@ ENDPROC	start_prog
 ;
 ; fpu_copy
 ;
-; Copies FPU$'s functions into a block of the machine's (see fpu.inc): its
+; Copies FPU's functions into a block of the machine's (see fpu.inc): its
 ; shared code, followed by the FPUTBL and its functions, with the four far
 ; pointers between them changed to the copies' segments.
 ;

@@ -14,7 +14,7 @@
 ; otherwise, a DEBUG BASIC-DOS prints "Assertion failure at ssss:oooo" and
 ; ends the program (exit code 255), and a FINAL BASIC-DOS ignores it.  If it
 ; resumes, it exits with code 0.  Its DPRINTF message goes to the DEBUG.COM
-; driver's port (DEBUG$), if installed.
+; driver's port (DEBUG), if installed.
 ;
 	IFNDEF	DEBUG
 DEBUG	equ	1

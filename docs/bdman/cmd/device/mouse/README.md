@@ -12,7 +12,7 @@ Mouse commands include:
 
 along with the [MOUSE](#mouse-function) function, which returns mouse events, the mouse position, and the mouse buttons.
 
-BASIC-DOS supports a Microsoft-compatible serial mouse on any COM port.  At boot, the MOUSE$ driver looks for a mouse on each COM port, and if none responds, the driver isn't loaded (and uses no memory).  The mouse pointer is drawn in MDA and CGA modes only: in text modes, it inverts the colors of a character cell, and in graphics modes (SCREEN 1 and 2), it's a small arrow.
+BASIC-DOS supports a Microsoft-compatible serial mouse on any COM port.  At boot, the MOUSE driver looks for a mouse on each COM port, and if none responds, the driver isn't loaded (and uses no memory).  The mouse pointer is drawn in MDA and CGA modes only: in text modes, it inverts the colors of a character cell, and in graphics modes (SCREEN 1 and 2), it's a small arrow.
 
 ### MOUSE
 

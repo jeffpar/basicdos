@@ -30,7 +30,7 @@ CODE    SEGMENT
 ;
 ; Copy the specified input file to the specified output file, creating the
 ; output file if it doesn't exist (or truncating it if it does).  Like DOS,
-; if the input is a device (eg, "COPY CON TEST.TXT"), CTRLZ ends the copy.
+; if the input is a device (eg, "COPY CON: TEST.TXT"), CTRLZ ends the copy.
 ;
 ; If the output is omitted, it's the input filename (without any drive or
 ; path) in the current directory; if it's a drive or directory, the input

@@ -79,7 +79,7 @@ CODE    SEGMENT
 	DEFSTR	PERIOD,<".",0>
 	DEFSTR	VER_DEBUG,<" DEBUG">
 	DEFSTR	VER_FINAL,<0>		; (also ends VER_DEBUG)
-	DEFSTR	PIPE_NAME,<"PIPE$",0>
+	DEFSTR	PIPE_NAME,<"PIPE:",0>
 	DEFSTR	STR_ON,<"ON",0>
 	DEFSTR	STR_OFF,<"OFF",0>
 
@@ -175,7 +175,7 @@ CODE    SEGMENT
 
 ;
 ; There's no EVAL_DOUBLE table; the evaluators for doubles come from the
-; FPU$ driver's FPUTBL (see PSP_FPUTBL and genCallFPU).
+; FPU driver's FPUTBL (see PSP_FPUTBL and genCallFPU).
 ;
 	DEFLBL	EVAL_STR,word
 	dw	0,0,0,0,evalAddStr,0
@@ -197,7 +197,7 @@ CODE	ENDS
 
 ;
 ; Keywords with IDs from 101 (TOK_ABS) to 110 (TOK_TAN) are numeric functions
-; that genExpr handles (by calling the corresponding FPU$ functions), so their
+; that genExpr handles (by calling the corresponding FPU functions), so their
 ; IDs must remain consecutive and in the same order as genExpr's FN_FPUTBL.
 ;
 ; DATE, LIST, LLIST, and DELETE (10 through 13) must also remain consecutive

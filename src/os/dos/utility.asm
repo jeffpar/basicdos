@@ -304,7 +304,7 @@ ENDPROC	utl_printf
 ; utl_dprintf (AH = 05h)
 ;
 ; This is used by DEBUG code (specifically, the DPRINTF macro) to print
-; to the DEBUG$ device (ie, the port of the DEBUG.COM driver), if sysinit
+; to the DEBUG device (ie, the port of the DEBUG.COM driver), if sysinit
 ; was able to open it.  However, this code is always left in place, in case
 ; we end up with a mix of DEBUG and FINAL binaries.  Without this function,
 ; those calls would crash, due to how the format strings are stored after the
@@ -330,7 +330,7 @@ ENDPROC	utl_printf
 DEFPROC	utl_dprintf,DOS
 	IFDEF	DEBUG
 	mov	bl,[sfh_debug]
-	cmp	bl,-1			; is the DEBUG$ device open?
+	cmp	bl,-1			; is the DEBUG device open?
 	je	dp8			; no
 	mov	al,0
 	jmp	hprintf

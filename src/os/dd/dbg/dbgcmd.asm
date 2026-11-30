@@ -600,7 +600,7 @@ ENDPROC	hex_term
 ;
 ; Parse [&|#][segment:]offset, where either may be a register name (see
 ; parse_hex); & means real mode (in protected mode, the active session's V86
-; machine, if any; see ADDR_V86), and # protected mode (if CPU$ is the 80286
+; machine, if any; see ADDR_V86), and # protected mode (if CPU is the 80286
 ; driver), and otherwise the address has the current mode; or parse %address,
 ; a linear address (see ADDR_LIN), or %%address, a physical one (ADDR_PHYS),
 ; of up to 8 hex digits, whose "segment" is bits 16-31 (see parse_h32, for

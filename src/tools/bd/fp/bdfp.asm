@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This replaces the arithmetic of Microsoft's alternate math libraries (eg,
-; SLIBFA.LIB) with calls to the FPU$ driver (see fpu.inc), so that C programs
+; SLIBFA.LIB) with calls to the FPU driver (see fpu.inc), so that C programs
 ; compiled with /FPa use the same IEEE doubles as BASIC-DOS, and an
 ; 8087 when there is one.  It provides:
 ;
@@ -17,7 +17,7 @@
 ;     operands in memory (at DS:BX for names beginning with __f, SS:BX for
 ;     __s, and ES:BX for __e), and arithmetic for the top two values.
 ;   - The conversions that the C library calls (__fltin and __fltout).
-;   - The math functions that FPU$ provides (see bdmath.c for the others).
+;   - The math functions that FPU provides (see bdmath.c for the others).
 ;
 ; Assemble it with /MX, and /DMEM_S, /DMEM_M, /DMEM_C, or /DMEM_L for the
 ; small, medium, compact, or large memory model (see README.md in the BASIC-DOS
@@ -75,7 +75,7 @@ DGROUP	group	_DATA,CDATA
 _DATA	segment
 	extrn	__fac:qword		; where functions return doubles
 ;
-; fpvec has a far pointer to each FPU$ function, at twice the function's
+; fpvec has a far pointer to each FPU function, at twice the function's
 ; FPUTBL offset.  fpsp points to the top value of the stack (fpstk), which
 ; grows upward.
 ;
@@ -84,7 +84,7 @@ fpsp	dw	offset DGROUP:fpstk - 8
 fpstk	dq	FPDEPTH dup (?)
 fpend	label	byte
 fptmp	dq	?			; an operand converted from a single
-fpname	db	"FPU$",0
+fpname	db	"FPU:",0
 ;
 ; What __fltout returns a pointer to: the sign ('-' if negative), the
 ; position of the decimal point in the digits, a flag, and a pointer to the
@@ -108,7 +108,7 @@ ELSE
 ENDIF
 
 ;
-; FPU calls an FPU$ function, FPRET returns from a function that compiled
+; FPU calls an FPU function, FPRET returns from a function that compiled
 ; code calls, and ARG1 is the offset from BP of a C function's first argument.
 ;
 FPU	macro	fn
@@ -155,7 +155,7 @@ ENTRY	macro	name,value,routine
 	endm
 
 ;
-; A C function of one double, which an FPU$ function computes.
+; A C function of one double, which an FPU function computes.
 ;
 MATH1	macro	name,fn
 	FPLABEL	_&name
@@ -174,7 +174,7 @@ _TEXT	segment
 ; initialize floating-point (before main), and with other values that don't
 ; matter here.  DS may be anything, but SS is DGROUP.
 ;
-; We get the FPUTBL from the FPU$ driver, and make a far pointer for each of
+; We get the FPUTBL from the FPU driver, and make a far pointer for each of
 ; its functions.  Without the driver, the program ends with the library's
 ; "Floating point not loaded" message.  Its fm8 label ends the program that
 ; way (by jumping to __fptrap).
@@ -570,7 +570,7 @@ fpstd	endp
 
 ;
 ; Arithmetic with an operand in memory: the top value becomes the result of
-; the FPU$ function whose FPUTBL offset is AL, with the top value as its first
+; the FPU function whose FPUTBL offset is AL, with the top value as its first
 ; operand and the double or single at ES:BX as its second, or the reverse if
 ; AH is 1.
 ;
@@ -591,7 +591,7 @@ fpstd	endp
 ;
 ; fpops
 ;
-; Replaces the top value with the result of FPU$ function AL, whose
+; Replaces the top value with the result of FPU function AL, whose
 ; operands are the top value and the single at ES:BX (or the reverse if AH
 ; is 1); its fpopd entry does the same with a double at ES:BX.
 ;
@@ -651,7 +651,7 @@ fpops	endp
 
 ;
 ; Arithmetic with the top two values, which the result replaces: the value
-; under the top is the first operand of FPU$ function AL, and the top value is
+; under the top is the first operand of FPU function AL, and the top value is
 ; the second, or the reverse if AH is 1.
 ;
 STACKOP	macro	name,value
@@ -671,7 +671,7 @@ STACKOP	macro	name,value
 ;
 ; fpop2
 ;
-; Replaces the top two values with the result of FPU$ function AL, whose
+; Replaces the top two values with the result of FPU function AL, whose
 ; first operand is the value under the top and second is the top value (or
 ; the reverse if AH is 1).
 ;
@@ -746,7 +746,7 @@ fc1:	sub	[fpsp],16
 ;
 ; fpcmp
 ;
-; Compares the value under the top with the top value, using FPU$
+; Compares the value under the top with the top value, using FPU
 ; function BX (eg, FPU_LT*2), without popping them.
 ;
 ; Inputs:
@@ -793,7 +793,7 @@ fpcmp	endp
 ; __ftol
 ;
 ; Pops the top value, and returns it in DX:AX as a long, truncated (as C
-; requires, whereas FPU$'s conversion rounds).
+; requires, whereas FPU's conversion rounds).
 ;
 	FPLABEL	__ftol
 	push	bx
@@ -817,7 +817,7 @@ fpcmp	endp
 	FPRET
 
 ;
-; The math functions that FPU$ provides.  Each takes a double (pow takes
+; The math functions that FPU provides.  Each takes a double (pow takes
 ; two) on the stack, and returns a pointer to the result, in __fac.
 ;
 	MATH1	sqrt,FPU_SQR
@@ -868,7 +868,7 @@ ENDIF
 ; __fltout(double)
 ;
 ; Returns a pointer to the value's sign, decimal point position, and digits
-; (see outflt), for the C library's formatting.  FPU$ produces up to
+; (see outflt), for the C library's formatting.  FPU produces up to
 ; FPU_DIGITS significant digits; zero is the digit "0".
 ;
 	FPLABEL	__fltout
@@ -882,7 +882,7 @@ ENDIF
 	mov	al,'-'
 fo1:	mov	[outflt],ax
 ;
-; An infinity or NaN, which FPU$ can't convert, is a 1 followed by zeros.
+; An infinity or NaN, which FPU can't convert, is a 1 followed by zeros.
 ;
 	mov	ax,[bp+ARG1+6]
 	and	ax,7FF0h

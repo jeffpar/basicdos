@@ -537,17 +537,21 @@ gcInit:	mov	dx,bx			; DX -> the command's TOKLETs
 	jb	gcs2			; no
 	jcxz	gcs7			; no command address
 ;
-; If the keyword's command fails (eg, "CIRCLE" or "VIEW FILE.TXT") without
-; an error of its own (eg, "NEXT without FOR"), then the keyword may be the
-; name of a program to run (eg, CIRCLE.BAS), so we discard any code the
+; A keyword alone (eg, "VIEW") may be the name of a program to run instead
+; (eg, VIEW.EXE), if isProgram finds it in the current directory (for the
+; first command of a line typed at the prompt or in a BAT file).  Otherwise,
+; if the keyword's command fails (eg, "CIRCLE" or "VIEW FILE.TXT") without
+; an error of its own (eg, "NEXT without FOR"), then the keyword may still be
+; the name of a program to run (eg, CIRCLE.BAS), so we discard any code the
 ; generator produced and treat the command as a DOS command instead: always
 ; if the keyword is alone, and otherwise only if isProgram finds a program
-; by that name (for a command typed at the prompt or in a BAT file).  If the
-; generator isn't loaded, a keyword that isn't alone is "Not enough memory"
-; (see gcs3).
+; by that name (as above, but in PATH$, too).  If the generator isn't
+; loaded, a keyword that isn't alone is "Not enough memory" (see gcs3).
 ;
 	cmp	cx,ds:[PSP_CODESIZE]	; generator loaded (see genUpper)?
 	jae	gcs3n			; no
+	call	gcs3p			; is it a program (CX = generator)?
+	jnc	gcs1d			; yes
 	push	dx			; save the command's TOKLETs
 	push	bx			; the TOKLET after the keyword
 	push	di			; and the code
@@ -576,13 +580,14 @@ gcs3n:	push	cx
 	jz	gcs1d			; no, so treat the keyword as a command
 	test	cx,cx			; was the generator loaded?
 	jnz	gcs3			; no, so report "Not enough memory"
-	mov	ax,offset isProgram
+	call	gcs3p			; is it a program (CX = 0)?
+	jnc	gcs1d			; yes
+gcs3q:	ret				; no, so it's a syntax error
+gcs3p:	mov	ax,offset isProgram
 	cmp	ax,ds:[PSP_CODESIZE]	; is isProgram loaded (see genUpper)?
-	cmc				; no, so it's a syntax error
-	jc	gcs3q
-	call	ax			; is the keyword a program to run?
-gcs3q:	jnc	gcs1d			; yes
-	ret
+	cmc				; (carry set if not)
+	jc	gcs3q			; no
+	jmp	ax
 ;
 ; A failed keyword lookup may leave BX on the first token (eg, a leading
 ; path character or a quote).  genDOS expects BX past that token, so rewind

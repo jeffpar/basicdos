@@ -9,7 +9,7 @@
 ;
 
 ;
-; The FPU$ driver provides an FPUTBL (FPU function table) containing the
+; The FPU driver provides an FPUTBL (FPU function table) containing the
 ; offsets of all its 64-bit floating-point ("double") functions; all offsets
 ; are relative to the segment of the FPUTBL far pointer that IOCTL_GETFPU
 ; returns, so every function must be called with a FAR call using that segment.
@@ -90,7 +90,7 @@ FPU_ETOX	dw	?	; 42h: +EXP(A), e raised to A (D -> D)
 FPUTBL		ends
 
 ;
-; FPU$'s functions are in two parts: those that the FPUTBL lists, and code
+; FPU's functions are in two parts: those that the FPUTBL lists, and code
 ; that they share (eg, for FPU_ATOD and FPU_DTOA), at offset 0 of its own
 ; segment, the driver's.  Only four far pointers connect them: two after the
 ; FPUTBL, to the shared code (FPU_COMATOD and FPU_COMDTOA), and two in the

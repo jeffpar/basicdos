@@ -36,7 +36,7 @@ For a command such as:
 
     TYPE PRIMES.BAS | TR a-z A-Z
 
-the interpreter opens a `PIPE$` handle to create a FIFO queue and passes the handle as STDIN for a new background session running TR.COM, a BASIC-DOS I/O filter program that translates characters (here, from lower-case to upper-case).  Pipelines can have any number of filters (eg, `DIR | SORT | MORE`), the filters run *simultaneously*, and the amount of piped data is unlimited.  BASIC-DOS includes FIND, MORE, SORT, TEE, TR, and WC filters, and output can be redirected with `>` and `>>` at the end of any command or pipeline.
+the interpreter opens a `PIPE` handle to create a FIFO queue and passes the handle as STDIN for a new background session running TR.COM, a BASIC-DOS I/O filter program that translates characters (here, from lower-case to upper-case).  Pipelines can have any number of filters (eg, `DIR | SORT | MORE`), the filters run *simultaneously*, and the amount of piped data is unlimited.  BASIC-DOS includes FIND, MORE, SORT, TEE, TR, and WC filters, and output can be redirected with `>` and `>>` at the end of any command or pipeline.
 
 ### What is a Session?
 

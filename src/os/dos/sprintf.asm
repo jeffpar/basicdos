@@ -20,8 +20,8 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<strlen,day_of_week,div_32_16>
 
 ;
-; fpu_table is a far pointer to the FPU$ driver's FPUTBL, which sysinit
-; obtains with IOCTL_GETFPU; it remains zero if there's no FPU$ driver.
+; fpu_table is a far pointer to the FPU driver's FPUTBL, which sysinit
+; obtains with IOCTL_GETFPU; it remains zero if there's no FPU driver.
 ;
 	DEFPTR	fpu_table
 
@@ -198,9 +198,9 @@ SPF_FPOS	equ	TMP_ES		; current formatter position
 ;	%d:	signed 16-bit decimal integer (%bd for 8-bit, %ld for 32-bit)
 ;	%u:	unsigned 16-bit decimal integer (%bu for 8-bit, %lu for 32-bit)
 ;	%s:	string (near DS-relative pointer); use %ls for far pointer
-;	%f:	64-bit double, formatted by the FPU$ driver (see FPU_DTOA);
+;	%f:	64-bit double, formatted by the FPU driver (see FPU_DTOA);
 ;		BASIC-style unless a precision is given, and nothing is output
-;		if the FPU$ driver isn't loaded; the parameter is a FAR POINTER
+;		if the FPU driver isn't loaded; the parameter is a FAR POINTER
 ;		to the double, since doubles are always passed by reference
 ;
 ; NOTE: Although both 32-bit floats and 64-bit doubles are legitimate FPU
@@ -611,7 +611,7 @@ pfd9:	ret
 ;
 ; Process %f formatter, by passing the 64-bit double (whose far pointer is the
 ; parameter, since doubles are always passed by reference), along with the
-; width, precision, flags, and remaining buffer length, to the FPU$ driver's
+; width, precision, flags, and remaining buffer length, to the FPU driver's
 ; FPU_DTOA function (see fpu_table).
 ;
 pff:	mov	al,VAR_DOUBLE
@@ -622,7 +622,7 @@ pff:	mov	al,VAR_DOUBLE
 	push	ds
 	lds	bx,cs:[fpu_table]	; DS:BX -> FPUTBL
 	mov	ax,ds
-	test	ax,ax			; is there an FPU$ driver?
+	test	ax,ax			; is there an FPU driver?
 	jz	pff9			; no
 	push	ax
 	push	[bx].FPU_DTOA		; push far pointer to FPU_DTOA

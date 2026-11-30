@@ -104,7 +104,7 @@ BDC's tests are in [tools/bdc](../../tools/bdc/), since they don't run on BASIC-
 
 ### Floating Point
 
-`/FPa` makes every floating-point operation a call to the alternate math library; the default (`/FPi`) produces the 8087 emulator's INT 34h through 3Dh instructions, which don't work at ring 3.  `bd/lib` has BASIC-DOS versions of the four alternate math libraries (SLIBFA.LIB, MLIBFA.LIB, CLIBFA.LIB, and LLIBFA.LIB), in which those calls, the C library's conversions (for printf, scanf, atof, etc), and the math functions use the FPU$ driver (see [bdfp.asm](bd/fp/bdfp.asm) and [bdmath.c](bd/fp/bdmath.c)).  So a C program's doubles are the same IEEE values as BASIC-DOS's, an 8087 is used if there is one, and a program without FPU$ ends with "Floating point not loaded".
+`/FPa` makes every floating-point operation a call to the alternate math library; the default (`/FPi`) produces the 8087 emulator's INT 34h through 3Dh instructions, which don't work at ring 3.  `bd/lib` has BASIC-DOS versions of the four alternate math libraries (SLIBFA.LIB, MLIBFA.LIB, CLIBFA.LIB, and LLIBFA.LIB), in which those calls, the C library's conversions (for printf, scanf, atof, etc), and the math functions use the FPU driver (see [bdfp.asm](bd/fp/bdfp.asm) and [bdmath.c](bd/fp/bdmath.c)).  So a C program's doubles are the same IEEE values as BASIC-DOS's, an 8087 is used if there is one, and a program without FPU ends with "Floating point not loaded".
 
 Microsoft's alternate math libraries work in protected mode, too (they're all software, and need nothing from the system), but their arithmetic isn't IEEE arithmetic.  [fptest.c](bd/fp/fptest.c) prints the same results with either (`MAKE MAKEFILE` in its folder builds it).
 

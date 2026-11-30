@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS CD-ROM Controller (CDC$) Definitions
+; BASIC-DOS CD-ROM Controller (CDC) Definitions
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -9,8 +9,8 @@
 ;
 
 ;
-; A CD-ROM controller driver (CDC$) exports these far entries immediately
-; after its DDH, for the CD-ROM drive driver (CDD$, which finds CDC$ in
+; A CD-ROM controller driver (CDC) exports these far entries immediately
+; after its DDH, for the CD-ROM drive driver (CDD, which finds CDC in
 ; DD_LIST), which reads the disc a sector at a time as a stream of bytes, so
 ; neither driver needs a sector buffer.  Each is the offset of a far entry;
 ; on an error, carry is set and AL is a DDERR_* code, and the sector, if any,

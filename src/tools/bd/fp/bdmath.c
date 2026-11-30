@@ -7,7 +7,7 @@
  *
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
- * These are the math functions that the FPU$ driver doesn't provide, written
+ * These are the math functions that the FPU driver doesn't provide, written
  * with those that it does (see bdfp.asm).  Compile it with /FPa, for each
  * memory model (eg, /AS):
  *

@@ -356,7 +356,7 @@ run1f:	jmp	fault			; no, not one of ours
 run1a:	jmp	ctrlc_ret
 ;
 ; DDINT's entry points (see bios.inc) are HLTs, too (see init_mem): a far
-; call to one of the three that a program can use (eg, DEBUG's calls to CPU$)
+; call to one of the three that a program can use (eg, DEBUG's calls to CPU)
 ; left only a return address on the stack.
 ;
 run1d:	call	pop_ret
@@ -1170,8 +1170,8 @@ ENDPROC	pop_off
 ;	AX, DI, ES
 ;
 ; Called by:
-;	i21exec, i21ioctl, i21retcode, load_prog, main, pf_getw, psp_build,
-;	term_prog, uterm, utokid
+;	i21exec, i21ioctl, i21retcode, load_prog, main, pf_getw, pft_load,
+;	psp_build, term_prog, uterm, utokid
 ;
 DEFPROC	get_word
 	call	seg_ptr

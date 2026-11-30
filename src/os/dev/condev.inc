@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Video and Keyboard (VKD$) Device Driver Definitions
+; BASIC-DOS Video and Keyboard (VKD) Device Driver Definitions
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -7,8 +7,8 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The context and adapter definitions that the VKD$ driver's modules
-; (condev.asm and convid.asm) share.
+; The context and adapter definitions that the VKD driver's modules
+; (condev.asm, conscr.asm, conkbd.asm, and convid.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are

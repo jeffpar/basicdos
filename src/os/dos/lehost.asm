@@ -116,7 +116,7 @@ DEFPROC	le_mapseg,DOS
 	mov	di,[bp].REG_DI
 	push	ax
 	call	far ptr DDINT_CPU
-	pop	si			; SI = the CPU$ function
+	pop	si			; SI = the CPU function
 	jc	lm7
 	mov	[bp].REG_CX,cx
 	test	si,1			; did it add memory (8)?

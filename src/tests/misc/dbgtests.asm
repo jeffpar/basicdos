@@ -141,7 +141,7 @@ ENDPROC	check_port
 
 	DEFWORD	original_sp,0
 	DEFWORD	saved_flags,0
-PORT_NAME	db	"COM2",0
+PORT_NAME	db	"COM2:",0
 PORT_PARMS	db	"COM2:9600,N,8,1",0
 
 	COMHEAP	0		; COMHEAP (heap size) must be the last item

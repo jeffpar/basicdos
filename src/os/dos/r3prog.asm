@@ -208,7 +208,7 @@ ENDPROC	r3_load
 ; own selector is in the GDT, for the kernel alone.  Every copy, including the
 ; first, runs the block's code with a code alias in its own LDT (see
 ; MEMF_SHARE), which can read the code but not write it, and keeps only its
-; data.  CPU$ frees the alias with the copy's PSP block, and the code block
+; data.  CPU frees the alias with the copy's PSP block, and the code block
 ; with the last copy that shares it.
 ;
 ; A program loaded with DOS_PSP_EXEC1 doesn't share code (eg, a debugger's

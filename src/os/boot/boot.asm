@@ -268,7 +268,7 @@ DEFPROC	main,far			; now at BOOT_SECTOR_LO
 ;
 ; Wait for a key; ESC boots from the hard disk (if there is one, and we didn't
 ; boot from it), and any other key continues booting from this disk, and is
-; saved in BOOT_KEY for later use (eg, by CPU$).  The byte after the string we
+; saved in BOOT_KEY for later use (eg, by CPU).  The byte after the string we
 ; just printed is the number of ticks to wait (see product), and a timeout also
 ; continues booting from this disk.  In PCjs machines running faster than
 ; normal, the ticks run faster too (so the ROM POST tests don't fail), so the
@@ -487,7 +487,7 @@ errmsg2		db	"System file(s) missing, halted",0
 ;   (3) Locate DEV_FILE's "init" code, which resides just beyond all the
 ;	device drivers, and jump to it, with BX = offset of read_file, which
 ;	it uses to load CFG_FILE and DOS_FILE; it never returns (it has the
-;	CPU$ driver move DOS_FILE after the drivers and jumps to it).
+;	CPU driver move DOS_FILE after the drivers and jumps to it).
 ;
 ; Inputs:
 ;	AX = bytes of DEV_FILE already read (one sector)

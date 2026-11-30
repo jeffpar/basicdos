@@ -31,7 +31,7 @@ OBJ\INCS: VI.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
 	..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC \
 	..\..\INC\MACROS.INC ..\..\INC\PARSER.INC ..\..\INC\UART.INC \
 	..\..\INC\UTIL.INC
-	TYPE NUL > OBJ\INCS
+	TYPE NUL: > OBJ\INCS
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files

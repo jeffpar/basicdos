@@ -22,7 +22,7 @@ Insert a BASIC-DOS diskette in drive A: of an IBM PC and turn the machine on.  B
 
 	<A:\>
 
-Use `MEM` to see memory usage.  If the FPU$ driver isn't loaded, numeric variables default to integers (see [SKIP=](../cfg/#skip)).
+Use `MEM` to see memory usage.  If the FPU driver isn't loaded, numeric variables default to integers (see [SKIP=](../cfg/#skip)).
 
 The `<A:\>` is the BASIC-DOS prompt.  The prompt displays the default drive and its current directory (`\` is the root directory; see [CD](../cmd/disk/#cd)), and indicates that BASIC-DOS is ready to accept [commands](../cmd/) from the keyboard.  Its brackets show the processor's mode: `<` and `>` in real mode, `[` and `]` in protected mode (see [CPU=](../cfg/#cpu)), and `(` and `)` in a [V86](../cmd/external/v86/) machine.  [PROMPT$](../cmd/basic/func/#prompt) can change the prompt (eg, `PROMPT$ = "%H:%02N %l%s%g"` adds the time).
 
@@ -64,7 +64,7 @@ A command line can contain more than one command, separated by colons (eg, `CLS:
 
 	FOR I = 1 TO 3:PRINT I;:NEXT
 
-A DOS command (eg, DIR, TYPE, or the name of a program) ends at any colon outside quotes (eg, `DIR *.BAS:PRINT "done"`), except a colon that follows a drive letter (eg, `DIR A:`) or a switch's letters (eg, `FORMAT A: /F:720`), or separates two digits (eg, `TIME 12:30`).
+A DOS command (eg, DIR, TYPE, or the name of a program) ends at any colon outside quotes (eg, `DIR *.BAS:PRINT "done"`), except a colon that ends a word of letters and digits, such as a drive letter (eg, `DIR A:`) or a [device name](../cmd/disk/#device-names) (eg, `COPY CON: TEST.TXT` or `DIR > NUL:`), or that follows a switch's letters (eg, `FORMAT A: /F:720`), or separates two digits (eg, `TIME 12:30`).  So a colon that separates commands needs a space before it when the word before it has only letters and digits (eg, `DIR X : PRINT 1`, but `DIR *.BAS:PRINT 1`).
 
 As in IBM PC BASIC, [LET](../cmd/basic/let/) is optional for assignments, even at the prompt (eg, `A = 1`).
 
@@ -136,7 +136,7 @@ When a BAS program that you ran from the prompt ends, it remains loaded, along w
 
 If a name matches a BASIC keyword that can't be used by itself (eg, `CIRCLE`, or `RANDOM`, which belongs to OPEN), BASIC-DOS runs the program with that name instead (eg, CIRCLE.BAS or RANDOM.BAT).
 
-At the prompt or in a BAT file, a command that begins with a BASIC keyword but isn't a valid statement (eg, `VIEW README.TXT`) runs the program with that name, if there is one (eg, VIEW.EXE), passing it the rest of the command; otherwise, it's a syntax error.  So older BAT files work as they are (eg, a CD-ROM's GO.BAT that runs `view readme.txt`).  A keyword that is a valid statement by itself (eg, `VIEW`) is always the statement; to run a program with that name, include its extension (eg, `VIEW.EXE`).  In a BAS file, such a command is always a syntax error.
+At the prompt or in a BAT file, a command that begins with a BASIC keyword but isn't a valid statement (eg, `VIEW README.TXT`) runs the program with that name, if there is one (eg, VIEW.EXE), passing it the rest of the command; otherwise, it's a syntax error.  A keyword typed alone that is a valid statement (eg, `VIEW`) runs a program with that name only if the program is in the current directory; otherwise, it's the statement (to run a program elsewhere, include its extension, eg, `VIEW.EXE`).  So older BAT files work as they are (eg, the Simtel CD-ROM's GO.BAT, which runs `view readme.txt` and then `view`).  In a BAS file, a keyword is always BASIC (and a command like `VIEW README.TXT` is a syntax error).
 
 To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's in a loop that doesn't do any input or output), press **Ctrl-Break** or **Ctrl-Alt-Del**.
 
@@ -144,7 +144,7 @@ To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's i
 
 On a PC AT or later with an ATAPI CD-ROM drive (see the [CD-ROM Drive](/machines/demos/bd/cdrom/at/) demo), BASIC-DOS makes the drive the next drive after any hard disks (eg, D: on a machine with one hard disk).  It reads discs with ISO 9660 or High Sierra (its predecessor) file systems, and their directories and files have DOS names: the version at the end of an ISO 9660 name (eg, `;1`) is dropped, and so is any part of a name that's too long (eg, after the 8th character, or the 3rd of an extension).
 
-A CD-ROM is read-only: you can list, change to, read, and copy its directories and files, and run its programs, but every file is read-only, DIR shows no free space, and commands that would change the disc (eg, DEL, REN, MD, RD, ATTRIB, or COPY to it) fail.  If the drive has no disc, BASIC-DOS reports that the drive isn't ready.  DIR's totals count every file as a multiple of 32K, the disc's "cluster" size.  To leave the drive out, use `SKIP=CDC$` (which leaves out CDD$, too) (see [SKIP=](../cfg/#skip)).
+A CD-ROM is read-only: you can list, change to, read, and copy its directories and files, and run its programs, but every file is read-only, DIR shows no free space, and commands that would change the disc (eg, DEL, REN, MD, RD, ATTRIB, or COPY to it) fail.  If the drive has no disc, BASIC-DOS reports that the drive isn't ready.  DIR's totals count every file as a multiple of 32K, the disc's "cluster" size.  To leave the drive out, use `SKIP=CDC` (which leaves out CDD, too) (see [SKIP=](../cfg/#skip)).
 
 ### Redirection and Pipes
 

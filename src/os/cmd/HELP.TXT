@@ -74,7 +74,7 @@ Options:\
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and displays the offset and bytes of each difference, up to 10.
 
 [c]COPY *input* [*output*]
-Copies *input* (a file or device) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
 
 CORE
 On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, and support for tokenized BAS files may be unavailable.  This affects the following features:
@@ -425,7 +425,7 @@ Transfers program control to (or calls) the Nth label, where N is the value of t
 ON ERROR GOTO *label* transfers program control to the label when a runtime error occurs (see ERR and RESUME), and ON ERROR GOTO 0 disables it.
 
 [b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
-Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device (eg, "CON", "COM1:9600,N,8,1", or "PIPE$:*name*", a pipe shared by every program that opens *name*).
+Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", or "PIPE:*name*", a pipe shared by every program that opens *name*).
 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
@@ -688,7 +688,7 @@ Ends a WHILE loop.
 Executes the lines up to the matching WEND repeatedly, as long as the *expression* is TRUE (non-zero).
 
 [b+]WIDTH 40|80|132[,*rows*] or WIDTH *device*,*width*
-Sets the number of text columns (which clears the screen) and *rows* (25, 43, or 50).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  A *device* other than "CON" or "SCRN:" is accepted, but ignored.
+Sets the number of text columns (which clears the screen) and *rows* (25, 43, or 50).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  A *device* other than "CON:" or "SCRN:" is accepted, but ignored.
 
 [b+]WINDOW [[SCREEN] (*x1*,*y1*)-(*x2*,*y2*)]
 Defines the world coordinates of the viewport (or screen) for graphics statements, where y increases upward (or with SCREEN, downward).  WINDOW alone ends world coordinates.

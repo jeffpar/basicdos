@@ -108,7 +108,7 @@ ENDPROC	msc_setvec
 ;
 ; msc_getdate (REG_AH = 2Ah)
 ;
-; Gets the date from the CLOCK$ driver (IOCTL_GETDATE).
+; Gets the date from the CLOCK driver (IOCTL_GETDATE).
 ;
 ; Inputs:
 ;	None
@@ -161,7 +161,7 @@ ENDPROC	msc_getdate
 ;
 ; msc_setdate (REG_AH = 2Bh)
 ;
-; Sets the date with the CLOCK$ driver (IOCTL_SETDATE), if it's valid.
+; Sets the date with the CLOCK driver (IOCTL_SETDATE), if it's valid.
 ;
 ; Inputs:
 ;	REG_CX = year (1980-2099)
@@ -219,7 +219,7 @@ ENDPROC	msc_setdate
 ;
 ; msc_gettime (REG_AH = 2Ch)
 ;
-; Gets the time from the CLOCK$ driver (IOCTL_GETTIME).
+; Gets the time from the CLOCK driver (IOCTL_GETTIME).
 ;
 ; Inputs:
 ;	None
@@ -312,7 +312,7 @@ ENDPROC	get_ticks
 ;
 ; msc_settime (REG_AH = 2Dh)
 ;
-; Sets the time with the CLOCK$ driver (IOCTL_SETTIME), if it's valid.
+; Sets the time with the CLOCK driver (IOCTL_SETTIME), if it's valid.
 ;
 ; Inputs:
 ;	REG_CH = hours (0-23)

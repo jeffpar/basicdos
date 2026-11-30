@@ -27,7 +27,7 @@ MAPSYM=MAPSYM
 #
 OBJ\INCS: BINTRP.INC GIO86U.INC IBMRES.INC MSDOSU.INC OEM.INC MATH1.ASM \
 	MATH2.ASM
-	TYPE NUL > OBJ\INCS
+	TYPE NUL: > OBJ\INCS
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files

@@ -7,9 +7,9 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; CPU$ manages all memory (see cpu.inc), so these functions just call it,
+; CPU manages all memory (see cpu.inc), so these functions just call it,
 ; passing it the segment (or selector) of each block, and keeping each
-; block's owner, type, and name with CPU$ (see CPU_SETBLK).
+; block's owner, type, and name with CPU (see CPU_SETBLK).
 ;
 	DOSPSP equ 1
 	include	macros.inc
@@ -144,7 +144,7 @@ ENDPROC	mem_free
 ;
 ; mem_realloc (REG_AH = 4Ah)
 ;
-; Resizes a memory block.  Its mem_fail entry (DX:CX = the length that CPU$
+; Resizes a memory block.  Its mem_fail entry (DX:CX = the length that CPU
 ; says is available) sets REG_BX to that many paragraphs (at most FFFFh) and
 ; returns carry set.
 ;
@@ -178,7 +178,7 @@ DEFPROC	mem_realloc,DOS
 	mov	[bp].REG_AX,ax		; update REG_AX
 ;
 ; mem_fail sets REG_BX to the paragraphs in DX:CX (at most FFFFh), the
-; length that CPU$ says is available, and returns carry set.
+; length that CPU says is available, and returns carry set.
 ;
 	DEFLBL	mem_fail,near
 	mov	bx,-1
@@ -199,8 +199,8 @@ ENDPROC	mem_realloc
 ;
 ; para_len
 ;
-; Converts AX paragraphs to a length for CPU$; DOS allows a block with no
-; paragraphs, but CPU$ doesn't, so it gets one.
+; Converts AX paragraphs to a length for CPU; DOS allows a block with no
+; paragraphs, but CPU doesn't, so it gets one.
 ;
 ; Inputs:
 ;	AX = paragraphs
@@ -232,7 +232,7 @@ ENDPROC	para_len
 ;
 ; This utility function simplifies implementation of the MEM command.  It
 ; describes the memory blocks (all of memory, conventional and extended),
-; using CPU_QUERY.  A ring 3 program can't call CPU$, so DL = 4 is how it gets
+; using CPU_QUERY.  A ring 3 program can't call CPU, so DL = 4 is how it gets
 ; a block's whole PMB (eg, its address, for DEBUG's DM command).
 ;
 ; Inputs:
@@ -324,7 +324,7 @@ ENDPROC	mem_query
 ;
 ; mem_pmb
 ;
-; Gets a PMB from CPU$ (CPU_QUERY).
+; Gets a PMB from CPU (CPU_QUERY).
 ;
 ; Inputs:
 ;	BX = PMB #, or -1 for the block whose segment is CX
@@ -576,7 +576,7 @@ ENDPROC	read_psp
 ; psp_owner
 ;
 ; Returns the owner ID of the PSP in AX, which is the owner of its own block
-; (as CPU$ stores it; see CPU_SETBLK), for comparing with other blocks' owners
+; (as CPU stores it; see CPU_SETBLK), for comparing with other blocks' owners
 ; (eg, from CPU_QUERY), since in protected mode a ring 3 program's PSP is an
 ; LDT selector, which isn't its ID.
 ;
@@ -669,7 +669,7 @@ ENDPROC	mcb_setname
 ; mem_alias
 ;
 ; Returns the code alias of a memory block: in protected mode, a code
-; selector for the same memory as the block's selector, which CPU$ creates
+; selector for the same memory as the block's selector, which CPU creates
 ; only once and frees with the block (see CPU_ALIAS); in real mode, the
 ; block's own segment.  load_program uses it for a COM program's CS, and
 ; programs get it with DOS_UTL_ALIAS (see utl_alias).  When programs run at

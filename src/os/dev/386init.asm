@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS 80286/80386 Processor (CPU$) Driver Initialization
+; BASIC-DOS 80286/80386 Processor (CPU) Driver Initialization
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The CPU$ driver's initialization is linked last, after 386dev.asm (the code
+; The CPU driver's initialization is linked last, after 386dev.asm (the code
 ; that every 80286 or later keeps) and 386v86.asm (the code that only an
 ; 80386 keeps; see DDPI_END), whose segment it shares.
 ;
@@ -61,7 +61,7 @@ CODE	segment para public 'CODE'
 ;
 ; Called by:
 ;	CPU (DDH_REQUEST, for DDC_INIT), cpu_len (its offset is the length of
-;	CPU$)
+;	CPU)
 ;
 DEFPROC	ddcpu_init,far
 	mov	ds,cs:[0].DDH_DATA
@@ -251,7 +251,7 @@ di3:	mov	ax,[MEMORY_SIZE]
 	mov	cx,LDT_SESSIONS + 1
 	rep	stosw			; every LDT is empty
 	pop	di
-	call	cpu_len			; AX = length of CPU$
+	call	cpu_len			; AX = length of CPU
 	call	init_arena
 
 	push	cs
@@ -379,13 +379,13 @@ ENDPROC	ddcpu_init
 ; cpu_len
 ;
 ; Without the 80386's features (see SV_TYPE), there are no V86 machines, so
-; CPU$ keeps none of 386v86.asm's code.
+; CPU keeps none of 386v86.asm's code.
 ;
 ; Inputs:
 ;	ES:SYS_VARS -> SYSVARS
 ;
 ; Outputs:
-;	AX = length of CPU$ (what DDPI_END keeps)
+;	AX = length of CPU (what DDPI_END keeps)
 ;
 ; Modifies:
 ;	AX
@@ -406,7 +406,7 @@ ENDPROC	cpu_len
 ; init_arena
 ;
 ; Builds the arena (the PMB table): everything below BIOS_END (the vectors,
-; the BIOS data, and BASIC-DOS's low memory) and CPU$ are used (by the
+; the BIOS data, and BASIC-DOS's low memory) and CPU are used (by the
 ; system), the rest of conventional memory is free, except for the system
 ; area (and on an 80386, the page tables below it; see LIN_HI), the rest of
 ; the first 1Mb is reserved, and any extended memory is free.
@@ -424,7 +424,7 @@ ENDPROC	cpu_len
 ; nothing that reads it (eg, CEMM) runs here; the BIOS rebuilds it on a reset.
 ;
 ; Inputs:
-;	AX = length of CPU$ (rounded up to a multiple of 16 here)
+;	AX = length of CPU (rounded up to a multiple of 16 here)
 ;	SI = Kb of extended memory (zero if none)
 ;	DS = BIOS
 ;	ES:SYS_VARS -> SYSVARS
@@ -442,14 +442,14 @@ DEFPROC	init_arena
 	push	ax
 	add	ax,15
 	and	al,0F0h
-	mov	bp,ax			; BP = length of CPU$
+	mov	bp,ax			; BP = length of CPU
 	mov	di,SYS_PMBS
 	sub	dx,dx
 	mov	ax,offset BIOS_END + BIOS_DATA
 	mov	bl,PMBTYPE_USED
 	call	pmb_add			; 0 to BIOS_END
 	add	ax,bp
-	call	pmb_add			; CPU$
+	call	pmb_add			; CPU
 	sub	cx,cx			; CX = built-in paragraphs (none yet)
 	cmp	[CPU_HWTYPE],CPUTYPE_80386
 	jb	ia0a			; not an 80386, so there are none
@@ -551,7 +551,7 @@ ENDPROC	init_arena
 ; the first SV_NPT * 4Mb of physical memory at C0000000h (see LIN_HI), and
 ; at linear address 0, too, for the switch (see pm_pmode).  Then adds LIN_HI
 ; to the bases of every descriptor in the GDT except the gates (none of the
-; LDTs are in use yet), and to the GDTR's and IDTR's, after which CPU$ adds
+; LDTs are in use yet), and to the GDTR's and IDTR's, after which CPU adds
 ; it to every base it creates (SV_LINHI).
 ;
 ; Inputs:
@@ -977,7 +977,7 @@ ENDPROC	pm_test
 ; Returns the default gate for an entry in the protected-mode IDT: exceptions
 ; (00h-02h and 05h-0Fh) go to exc_stubs, hardware interrupts (70h-7Fh) to
 ; irq_stubs, and everything else (software interrupts) to sw_int.  Only INT 0
-; (eg, FPU$ signals a divide error with it, since its frame is the same as a
+; (eg, FPU signals a divide error with it, since its frame is the same as a
 ; divide error's) and the software interrupts meant for programs (see idd2)
 ; have DPL 3 gates, so ring 3 code may not issue any BIOS interrupt.  INT 03h
 ; and 04h come only from INT3 and INTO, but 05h is both a BOUND fault and the

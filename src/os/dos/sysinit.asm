@@ -58,7 +58,7 @@ DOS	segment word public 'CODE'
 ; Inputs:
 ;	Stack (from the top): offset of CFG_FILE data (if any), our data
 ;	segment, size of CFG_FILE data (if any), offset of initial BPB (in
-;	segment 0), and our address; devinit pushes them before having CPU$
+;	segment 0), and our address; devinit pushes them before having CPU
 ;	move us after the drivers, which then "returns" here (see devinit's i9)
 ;
 ; Outputs:
@@ -108,7 +108,7 @@ si0:	lods	byte ptr es:[si]
 ; (see move_init), along with 512 bytes below it for our stack.
 ;
 ; MEMORY_SIZE is in Kb (2^10 units), and mcb_limit is in paragraphs (2^4
-; units), so shift left 6 bits.  CPU$ has already applied any "MEMSIZE="
+; units), so shift left 6 bits.  CPU has already applied any "MEMSIZE="
 ; line to MEMORY_SIZE (see ddcpu_init in 386dev.asm).  mem_total adds any
 ; extended memory to it, for the total memory (see DV_MEM_SIZE).
 ;
@@ -152,7 +152,7 @@ si1:	mov	ax,BIOS
 	mov	sp,offset sysinit_start
 	sti
 ;
-; Initialize all the DOS vectors with DDINT_SETVEC (which CPU$ provides).
+; Initialize all the DOS vectors with DDINT_SETVEC (which CPU provides).
 ;
 	mov	si,offset INT_TABLES
 si2:	lodsw
@@ -171,7 +171,7 @@ si2a:	lodsw				; AX = offset of the next handler
 ;
 si2b:	call	set_call5
 ;
-; Unless a driver (eg, VKD$) has installed an INT 29h handler (ie, one in RAM),
+; Unless a driver (eg, VKD) has installed an INT 29h handler (ie, one in RAM),
 ; point INT 29h at dos_fastcon, so that write_handle's fallback never calls a
 ; null vector (or a BIOS stub) when there's no valid handle (eg, here).
 ;
@@ -199,7 +199,7 @@ si2c:	mov	al,INT_MOUSE
 ;
 ; "Revector" DDINT_UTIL to int_util as soon as INT_DOSUTIL is available,
 ; since drivers use it in place of some DOSUTIL functions (eg, LOCK, which
-; VKD$'s INT 10h handler uses).
+; VKD's INT 10h handler uses).
 ;
 si2d:	cli
 	mov	ax,BIOS
@@ -376,7 +376,7 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	push	ax			; save # BPBs on stack
 ;
 ; Initialize the buffer chain while DS still points to the BIOS segment, with
-; segments (or selectors) from CPU$ for the two buffers in low memory.
+; segments (or selectors) from CPU for the two buffers in low memory.
 ;
 	mov	cx,offset DIR_BUFHDR + BIOS_DATA
 	call	map_buf
@@ -545,7 +545,7 @@ si7a:	mov	[cfg_counts+2],ax	; AX = new value (for SYSINFO)
 ;
 ; Any disk buffers beyond the two in low memory (see "BUFFERS=") come next,
 ; each a BUFHDR followed by a 512-byte sector, added to the end of the chain,
-; with a segment (or selector) from CPU$.
+; with a segment (or selector) from CPU.
 ;
 	mov	si,offset CFG_BUFFERS
 	call	find_cfg		; look for "BUFFERS="
@@ -700,7 +700,7 @@ si9e:
 ; HOTKEY=^x (a caret and a character, eg, HOTKEY=^\) makes that control
 ; character the key that gives the focus to the next console, for every
 ; console driver (see HOT_KEY); otherwise, each uses its own (SHIFT-TAB for
-; VKD$, and CTRL-\ for a COM port).  Any other setting is ignored.
+; VKD, and CTRL-\ for a COM port).  Any other setting is ignored.
 ;
 	mov	si,offset CFG_HOTKEY
 	call	find_cfg		; look for "HOTKEY="
@@ -726,7 +726,7 @@ si9g:
 	call	load_devices
 ;
 ; Next, open AUX and PRN, after the DEVICE= drivers, so that they don't take
-; a port that a driver needs for itself (eg, DEBUG$).  Every session shares
+; a port that a driver needs for itself (eg, DEBUG).  Every session shares
 ; the same AUX and PRN devices.  Closing NUL first frees SFH 0 for AUX.
 ;
 	cmp	es:[bx].SCB_SFHOUT,0	; is the console SFH 0 (ie, no NUL)?
@@ -789,9 +789,9 @@ si11a:	mov	es:[bx].SCB_SFHIN,al
 	jmp	si10
 
 ;
-; Get the address of the FPU$ driver's function table (FPUTBL), if any, for
-; sprintf's %f formatter, and if FPU$ uses an FPU, a place for every
-; session's FPU state (see init_fpu).  Without FPU$ (eg, SKIP=FPU$), the
+; Get the address of the FPU driver's function table (FPUTBL), if any, for
+; sprintf's %f formatter, and if FPU uses an FPU, a place for every
+; session's FPU state (see init_fpu).  Without FPU (eg, SKIP=FPU), the
 ; sessions still need what init_sess allocates for programs at ring 3.
 ;
 si12:	mov	dx,offset FPU_DEVICE
@@ -814,14 +814,14 @@ si12a:	mov	ax,es:[cfg_counts+4]	; AX = # of sessions
 	call	init_sess
 
 ;
-; If the DEBUG.COM driver is installed, open its DEBUG$ device for DPRINTF
+; If the DEBUG.COM driver is installed, open its DEBUG device for DPRINTF
 ; (see utl_dprintf).
 ;
 	mov	dx,offset DBG_DEVICE
 	mov	ax,DOS_HDL_OPENRW
 	int	21h
 	jc	si14
-	mov	es:[sfh_debug],al	; save SFH for DEBUG$ device
+	mov	es:[sfh_debug],al	; save SFH for DEBUG device
 ;
 ; Good time to print a "System ready" message, or something to that effect.
 ;
@@ -989,7 +989,7 @@ ENDPROC	next_con
 	dw	-1			; end of tables
 	DEFLBL	INT_TABLES_END
 
-CON_DEVICE	db	"VKD$:80,25",0	; default CON configuration
+CON_DEVICE	db	"VKD:80,25",0	; default CON configuration
 CFG_AUX		db	4,"AUX="
 CFG_PRN		db	4,"PRN="
 ;
@@ -1020,8 +1020,8 @@ CFG_LIBPATH	db	8,"LIBPATH="
 NUL_DEVICE	db	"NUL",0
 AUX_DEVICE	db	"COM1",0	; default AUX device
 PRN_DEVICE	db	"LPT1",0	; default PRN device
-FPU_DEVICE	db	"FPU$",0
-DBG_DEVICE	db	"DEBUG$",0
+FPU_DEVICE	db	"FPU:",0
+DBG_DEVICE	db	"DEBUG:",0
 
 SYS_MSG		db	"BASIC-DOS "
 		VERSION_STR

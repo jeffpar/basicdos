@@ -26,11 +26,15 @@ A file name can also be preceded by a path of directory names, each followed by 
 
 DOS commands and external programs can use paths at the prompt and in BAT or BAS files (eg, `DIR \EXT` or `\EXT\CMD\SLEEP 1`), including after a colon that separates commands.  In BASIC file statements such as OPEN, supply a path as a quoted string or string variable.
 
-Device names (eg, CON, PRN, AUX, COM1, LPT1, and NUL) can be used in place of file names (eg, `COPY TEST.TXT NUL` or `DIR > NUL`).
-
-A file name (or path, or filespec) can also be quoted or a string variable, whose value is used (eg, `F$ = "PRIMES.BAS"` and then `TYPE F$`, or `COPY CON NAME$`), but not an expression.  An empty string variable is the same as no file name (eg, `DIR E$` lists all files when `E$` is empty), and a file name that looks like a string variable must be quoted (eg, `TYPE "TEST$"`).  See [Command Arguments](../../lang/#command-arguments) for the details, and for how BASIC file statements (eg, OPEN) and external commands differ.
+A file name (or path, or filespec) can also be quoted or a string variable, whose value is used (eg, `F$ = "PRIMES.BAS"` and then `TYPE F$`, or `COPY CON: NAME$`), but not an expression.  An empty string variable is the same as no file name (eg, `DIR E$` lists all files when `E$` is empty), and a file name that looks like a string variable must be quoted (eg, `TYPE "TEST$"`).  See [Command Arguments](../../lang/#command-arguments) for the details, and for how BASIC file statements (eg, OPEN) and external commands differ.
 
 REN renames or moves a file or directory on the same drive.
+
+### Device Names {#device-names}
+
+A device name ends with a colon (eg, `CON:`, `PRN:`, `AUX:`, `COM1:`, `LPT1:`, or `NUL:`), and can be used in place of a file name (eg, `COPY CON: TEST.TXT`, `COPY TEST.TXT NUL:`, or `DIR > NUL:`).  Without the colon, it's an ordinary file name (eg, `DIR > NUL` creates a file named NUL), so a file can never be mistaken for a device, or a device for a file.  Only CONFIG.SYS settings (eg, `AUX=COM1`) and a session's console (eg, `> @2`) need no colon.
+
+Programs that weren't written for BASIC-DOS can still use the device names that DOS has always had without a colon (eg, LINK's `NUL` for no map file), but not BASIC-DOS's own device names (eg, `PIPE:`).
 
 ### CD
 

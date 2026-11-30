@@ -21,8 +21,8 @@
  *
  * The most-downloaded candidates are listed (one disc per item, and one per name and date or image size, plus
  * every entry in INCLUDE; an item with several images gets its first, as "Disc 1"), up to --max
- * (default 990, so the whole list, with the PCjs discs, stays under 1000), each named "[IA] name (Month Year)",
- * and the list (including the PCjs discs in PCJS) is sorted by name.  Each Internet Archive path is written as
+ * (default 990, so the whole list, with the PCjs discs, stays under 1000), each named "name (Month Year)", and
+ * sorted by name, after the PCjs discs in PCJS.  Each Internet Archive path is written as
  * "ia:identifier/file.iso"; machine.html replaces "ia:" with the CORS proxy's archive.org download prefix
  * (see tools/cdproxy).
  *
@@ -45,13 +45,10 @@ const CACHE = path.resolve(args.cache || path.join(ROOT, "tools/pc/disks/tmp-cdl
 const MAX = +(args.max || 990);
 
 /**
- * Discs that PCjs hosts (in 32K chunk folders), which are listed without the "[IA] " prefix.
+ * Discs that PCjs hosts (in 32K chunk folders), which are listed first, with a "[PCjs] " prefix.
  */
 const PCJS = {
-    "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom": "Microsoft Programmer's Library 1.0 (1988)",
-    "https://cds005.pcjs.org/microsoft/reference/Bookshelf-Windows-1991/cdrom": "Microsoft Bookshelf for Windows (1991)",
-    "https://cds002.pcjs.org/others/misc/DKMMTWTW/cdrom": "The Way Things Work (1994)",
-    "https://cds001.pcjs.org/microsoft/games/Pandoras-Box/cdrom": "Microsoft Pandora's Box (1999)"
+    "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom": "Microsoft Programmer's Library 1.0 (1988)"
 };
 
 /**
@@ -386,19 +383,18 @@ async function main()
         if (list.length < MAX) list.push(disc);
     }
     /**
-     * Each entry is [path, name, disc], where disc is undefined for the PCjs discs, and the names are sorted with
-     * uppercase ASCII comparisons (so the PCjs discs come first, before every "[IA] " name).
+     * Each entry is [path, name, disc], where disc is undefined for the PCjs discs, which come first (in PCJS
+     * order); the other names are sorted with uppercase ASCII comparisons.
      */
+    let upper = (s) => s.toUpperCase();
     let entries = [
-        ...Object.entries(PCJS),
+        ...Object.entries(PCJS).map(([p, name]) => [p, "[PCjs] " + name]),
         ...list.map((disc) => {
             let [y, m] = disc.date.split("-");
             return ["ia:" + disc.id + "/" + disc.file.split("/").map(encodeURIComponent).join("/"),
-                "[IA] " + disc.name + " (" + MONTHS[+m - 1] + " " + y + ")", disc];
-        })
+                disc.name + " (" + MONTHS[+m - 1] + " " + y + ")", disc];
+        }).sort((a, b) => upper(a[1]) < upper(b[1]) ? -1 : upper(a[1]) > upper(b[1]) ? 1 : 0)
     ];
-    let upper = (s) => s.toUpperCase();
-    entries.sort((a, b) => upper(a[1]) < upper(b[1]) ? -1 : upper(a[1]) > upper(b[1]) ? 1 : 0);
     if (args.list) {
         for (let [, name, disc] of entries) {
             let info = disc ? String(disc.downloads).padStart(7) + " " + disc.source.padEnd(6) + " " + disc.id : "";

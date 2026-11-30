@@ -34,7 +34,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	FDD
-FDD 	DDH	<offset DEV:ddfdd_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdd_init,-1,2020202024444446h>
+FDD 	DDH	<offset DEV:ddfdd_end+16,,DDATTR_COLON+DDATTR_BLOCK+DDATTR_IOCTL,offset ddfdd_init,-1,2020202020444446h>
 	dw	offset DEV:fdd_rw, offset DEV:fdd_rdbuf	; FDDX (see dev.inc)
 	dw	offset DEV:fdd_mbr
 
@@ -1387,7 +1387,7 @@ DEFPROC	ddfdd_init,far
 ; We're not keeping any of this code, but we are reserving 512 bytes
 ; for an internal sector buffer (ddbuf), which begins at pm_rw (and
 ; overlays the code that only protected mode needs) unless we're in
-; protected mode (AH is unchanged, ie, zero, if there's no CPU$).
+; protected mode (AH is unchanged, ie, zero, if there's no CPU).
 ;
 ; In protected mode, ddbuf begins here instead, and it holds a track of the
 ; drive with the most sectors per track, since most buffers go through it (see

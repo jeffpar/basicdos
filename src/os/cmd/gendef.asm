@@ -715,7 +715,7 @@ ENDPROC	genData
 ; Process "READ var[,var]...", which assigns the next DATA item to each
 ; variable (or array element), much like LET: readData pushes the item as a
 ; string, and for a numeric variable, we convert it with strVal (VAL), or with
-; strToLong if there's no FPU$ driver (and therefore no doubles).
+; strToLong if there's no FPU driver (and therefore no doubles).
 ;
 ; genReadVars does the same for INPUT and LINE INPUT (see genInput), whose
 ; item function (fileItem) also takes the variable's type, since numeric
@@ -770,7 +770,7 @@ grd2:	push	ax			; save the var type (AH)
 	jmp	short grd6
 
 grd3:	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	grd4			; no FPU$ driver
+	je	grd4			; no FPU driver
 	call	genPushSlot		; (room for the value)
 	call	genPushLong		; (room for the item)
 	call	grdItem

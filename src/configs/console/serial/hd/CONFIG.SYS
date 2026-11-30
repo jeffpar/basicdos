@@ -1,5 +1,5 @@
 REM Demonstration of a single-console hard disk configuration
-SKIP=VKD$
+SKIP=VKD
 BUFFERS=8
 SESSIONS=3
 CON=COM1:9600,N,8,1

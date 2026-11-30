@@ -119,7 +119,7 @@ ENDPROC	ddcom_req
 ;
 ; The key that gives the focus to a port's next console (see push_input),
 ; unless CONFIG.SYS has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
-; a terminal can't tell SHIFT-TAB (the VKD$ driver's key) from TAB.
+; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
 ;
 SWITCH_KEY	equ	1Ch
 
@@ -353,7 +353,7 @@ ENDPROC	ddcom_write
 ;
 ; When a serial context is serving as a console (eg, "CON=COM1:9600,N,8,1"
 ; in CONFIG.SYS), the DOS line editor (see read_line in conio.asm) relies on
-; the same IOCTLs that the VKD$ driver provides, in order to redisplay and
+; the same IOCTLs that the VKD driver provides, in order to redisplay and
 ; reposition the cursor as characters are inserted, deleted, etc.  We support
 ; them by tracking the terminal's current column (CT_COL) as data is written,
 ; so that the editor sees consistent cursor positions and display lengths.
@@ -515,7 +515,7 @@ dio1:	mov	dl,ds:[CT_COL]
 	jmp	short dio7
 ;
 ; IOCTL_GETLEN: return the display length of CL bytes at DDPRW_ADDR, starting
-; at column DL, using the same display rules as VKD$ (and update_col).
+; at column DL, using the same display rules as VKD (and update_col).
 ;
 dio2:	call	get_len
 	jmp	short dio7
@@ -614,7 +614,7 @@ dio11a:	jmp	dio4
 ; IOCTL_GETMODE: a VT100 is in "video mode" 3 (80 columns), 1 (40 columns),
 ; or MODE_WIDE (132 columns; see set_mode).  That's all we report (CL = 0),
 ; and only for a VT100.  Any terminal reports its number of consoles (CL = 2),
-; as VKD$ does.
+; as VKD does.
 ;
 dio13:	cmp	cl,2			; the number of consoles?
 	je	dio13c			; yes
@@ -636,7 +636,7 @@ dio13b:	jmp	dio7
 dio13a:	jmp	dio8a
 ;
 ; DL = the number of consoles on the port (the contexts in its ring), and if
-; this one has focus, DH = SWITCH_KEY (VKD$ returns 1, for SHIFT-TAB), which
+; this one has focus, DH = SWITCH_KEY (VKD returns 1, for SHIFT-TAB), which
 ; COMMAND.COM names unless there's a HOTKEY setting; otherwise, DH = 0.
 ;
 dio13c:	push	ds
@@ -1023,7 +1023,7 @@ ENDPROC	ioctl_out
 ;
 ; Updates the context's current column (CT_COL) and copy of the current line
 ; (CT_LINE) for a byte just written, using the same display rules as get_len
-; (and VKD$).  CR resets the column, BACKSPACE (which is destructive;
+; (and VKD).  CR resets the column, BACKSPACE (which is destructive;
 ; see write_context) erases the previous column, LINEFEED starts a new (empty)
 ; line without changing the column, and BELL changes nothing.  The row
 ; (CT_ROW) is advanced by a LINEFEED, and by a character written beyond the
@@ -1339,7 +1339,7 @@ ENDPROC	put_line
 ; a descriptor (eg, START's "CON:80,25,0,0,1"; see chk_devname).  That makes a
 ; new console on the port, with a context and shadow of its own, as long as the
 ; console with focus has a shadow too (see SHADOW_MIN); its settings are that
-; console's, and all we use of the descriptor (which is the VKD$ driver's) is
+; console's, and all we use of the descriptor (which is the VKD driver's) is
 ; its 5th value: 1 if the new console takes the focus.
 ;
 ; Otherwise, a port that already has a context is simply shared (the context
@@ -1477,7 +1477,7 @@ dco2a:	push	bx			; save parity and terminal type
 	sub	ax,ax
 	stosw				; set CT_LLEN and CT_ESC
 	mov	ax,0707h
-	stosw				; set CT_COLOR (same default as VKD$)
+	stosw				; set CT_COLOR (same default as VKD)
 	mov	word ptr es:[CT_ROW],0	; set CT_ROW and CT_TOP
 	ASSERT	<CT_TOP>,EQ,<CT_ROW + 1>
 	mov	word ptr es:[CT_BOT],(VT100_SI SHL 8) OR (TERM_ROWS-1)
@@ -1896,7 +1896,7 @@ ddi1a:	call	read_iir
 	call	push_input		; (DS = context with focus)
 	jmp	ddi1a
 ;
-; Unlike the CONSOLE and CLOCK$ drivers' hardware interrupt handlers,
+; Unlike the CONSOLE and CLOCK drivers' hardware interrupt handlers,
 ; which simply piggy-back on existing BIOS hardware interrupt handlers,
 ; we're on our own here.  So we must make sure our handler always EOIs
 ; the interrupt, even if the system isn't ready to process interrupts yet.
@@ -1917,7 +1917,7 @@ ddi3b:	call	read_lsr		; line status (reading LSR clears it)
 	test	al,LSR_BI		; BREAK received?
 	jz	ddi1a			; no
 ;
-; A BREAK (eg, from a VT100's BREAK key) is treated like the VKD$ driver's
+; A BREAK (eg, from a VT100's BREAK key) is treated like the VKD driver's
 ; CTRL-BREAK and CTRL-ALT-DEL: it's reported to DOS as an ABORT, which (unlike
 ; CTRLC) also stops a program that never calls DOS (eg, a BASIC loop).
 ;
@@ -2405,7 +2405,7 @@ ENDPROC	pull_input
 ; the new console's.
 ;
 ; This is also where we check for hotkeys, similar to check_hotkey in the
-; VKD$ driver, since a serial context may be serving as a console (eg, when
+; VKD driver, since a serial context may be serving as a console (eg, when
 ; CONFIG.SYS contains "CON=COM1:9600,N,8,1").
 ;
 ; CTRLS toggles the context's PAUSED state (unless the context is waiting for
@@ -2420,7 +2420,7 @@ ENDPROC	pull_input
 ; data.
 ;
 ; CTRLC is buffered like any other byte, and is also reported to DOS as a
-; HOTKEY, which is all the VKD$ driver does as well; it's up to DOS to discard
+; HOTKEY, which is all the VKD driver does as well; it's up to DOS to discard
 ; any type-ahead or end any pause (see DDC_INFLUSH and DDC_OUTFLUSH).
 ;
 ; Inputs:
@@ -2556,8 +2556,8 @@ ENDPROC	end_esc
 ;
 ; esc_timer
 ;
-; Starts (or cancels) the context's timer for a held ESC, using the CLOCK$
-; driver's timer function (see CLKX); without CLOCK$, an ESC is held until
+; Starts (or cancels) the context's timer for a held ESC, using the CLOCK
+; driver's timer function (see CLKX); without CLOCK, an ESC is held until
 ; the next byte arrives.
 ;
 ; Inputs:
@@ -2583,10 +2583,10 @@ DEFPROC	esc_timer
 	mov	ax,BIOS
 	mov	es,ax
 	ASSUME	ES:BIOS
-	les	bx,[CLOCK_DEVICE]		; ES:BX -> CLOCK$ driver header
+	les	bx,[CLOCK_DEVICE]		; ES:BX -> CLOCK driver header
 	ASSUME	ES:NOTHING
 	mov	ax,es
-	test	ax,ax			; is there a CLOCK$ driver?
+	test	ax,ax			; is there a CLOCK driver?
 	jz	et9			; no
 	push	es
 	push	es:[bx + size DDH].CLKX_TIMER
@@ -2610,7 +2610,7 @@ ENDPROC	esc_timer
 ;
 ; esc_timeout
 ;
-; Called by the CLOCK$ driver when a held ESC's timer expires: no other byte
+; Called by the CLOCK driver when a held ESC's timer expires: no other byte
 ; arrived, so it was just an ESC; buffer it, and end any read waiting for it.
 ;
 ; Inputs:
@@ -2623,7 +2623,7 @@ ENDPROC	esc_timer
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	esc_timer (sets CT_TIMER's TMR_FUNC, which CLOCK$ calls)
+;	esc_timer (sets CT_TIMER's TMR_FUNC, which CLOCK calls)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	esc_timeout,far
@@ -3170,7 +3170,7 @@ wct1:	pop	ds
 	pop	bx
 	ret
 ;
-; Like the VKD$ driver, we treat a BACKSPACE written as data as "destructive"
+; Like the VKD driver, we treat a BACKSPACE written as data as "destructive"
 ; (the DOS line editor relies on that to erase characters; see con_erase), so
 ; it's sent as BACKSPACE, SPACE, BACKSPACE.  To avoid sending a partial sequence
 ; (which would be repeated when the write is retried), we don't start unless

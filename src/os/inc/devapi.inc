@@ -36,6 +36,7 @@ DDATTR_STDIN	equ	0001h
 DDATTR_STDOUT	equ	0002h
 DDATTR_NUL	equ	0004h
 DDATTR_CLOCK	equ	0008h
+DDATTR_COLON	equ	0100h	; name needs ':' (see chk_devname)
 DDATTR_OPEN	equ	0800h	; understands open/close
 DDATTR_IOCTL	equ	4000h	; set if device supports IOCTLs
 DDATTR_CHAR	equ	8000h	; set if character device, clear if block
@@ -59,13 +60,13 @@ IOCTL_OUTSTATUS	equ	007h	; check output status (AL)
 ; BASIC-DOS specific IOCTL sub-functions start here (IOCTL_COMDEBUG is in
 ; dev.inc, since only drivers and the kernel use it).
 ;
-IOCTL_CLOCK	equ	0C0h	; CLOCK$: DX = 1 if date from a real-time clock
-IOCTL_WAIT	equ	0C1h	; CLOCK$: wait # ms in packet's LENGTH:OFFSET
-IOCTL_SETDATE	equ	0C2h	; CLOCK$: set yr,mon,day from CL,DH,DL
-IOCTL_SETTIME	equ	0C3h	; CLOCK$: set hr,min,sec,1/100 from CH,CL,DH,DL
-IOCTL_GETDATE	equ	0C4h	; CLOCK$: get formatted date
-IOCTL_GETTIME	equ	0C5h	; CLOCK$: get formatted time
-IOCTL_SOUND	equ	0C6h	; CLOCK$: sound (DX = PIT divisor) for CX ticks
+IOCTL_CLOCK	equ	0C0h	; CLOCK: DX = 1 if date from a real-time clock
+IOCTL_WAIT	equ	0C1h	; CLOCK: wait # ms in packet's LENGTH:OFFSET
+IOCTL_SETDATE	equ	0C2h	; CLOCK: set yr,mon,day from CL,DH,DL
+IOCTL_SETTIME	equ	0C3h	; CLOCK: set hr,min,sec,1/100 from CH,CL,DH,DL
+IOCTL_GETDATE	equ	0C4h	; CLOCK: get formatted date
+IOCTL_GETTIME	equ	0C5h	; CLOCK: get formatted time
+IOCTL_SOUND	equ	0C6h	; CLOCK: sound (DX = PIT divisor) for CX ticks
 
 IOCTL_CON	equ	0D0h
 IOCTL_GETDIM	equ	0D1h	; CON: get context dimensions
@@ -85,9 +86,9 @@ IOCTL_SETKEYS	equ	0DDh	; CON: set raw keys ON (CL=1) or OFF (CL=0)
 IOCTL_SETFONT	equ	0DEh	; CON: set font: chars DL+ (DH lines) at DS:SI
 
 IOCTL_FPU	equ	0E0h
-IOCTL_GETFPU	equ	0E1h	; FPU$: store FPUTBL far ptr at DS:SI (see fpu.inc)
+IOCTL_GETFPU	equ	0E1h	; FPU: store FPUTBL far ptr at DS:SI (see fpu.inc)
 ;
-; SND$'s IOCTLs (IOCTL_SND, E8h) are in snd.inc, which only SND$ and V86.COM
+; SND's IOCTLs (IOCTL_SND, E8h) are in snd.inc, which only SND and V86.COM
 ; include.
 ;
 
@@ -118,7 +119,7 @@ PARTINFO	ends
 	ENDIF	; DISKIOCTL
 
 ;
-; MOUSE$ services (installed by the MOUSE$ driver; see moudev.asm)
+; MOUSE services (installed by the MOUSE driver; see moudev.asm)
 ;
 INT_MOUSE	equ	33h	; mouse services
 MOUSE_EVENT	equ	0BDh	; BASIC-DOS: get the next button event

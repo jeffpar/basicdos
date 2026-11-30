@@ -187,10 +187,10 @@ FDDX		ends
 FDD_BUFSECS	equ	18
 
 ;
-; The CLOCK$ driver's exports, which immediately follow its DDH, so that other
-; drivers (which find the CLOCK$ driver with CLOCK_DEVICE) can use its timers
+; The CLOCK driver's exports, which immediately follow its DDH, so that other
+; drivers (which find the CLOCK driver with CLOCK_DEVICE) can use its timers
 ; (see ddclk_timer in clkdev.asm), instead of hooking the timer interrupt.
-; Only the COM driver uses them, so without COM ports, CLOCK$ doesn't keep
+; Only the COM driver uses them, so without COM ports, CLOCK doesn't keep
 ; them.  Only modules that define CLKTIMER get these definitions.
 ;
 	IFDEF	CLKTIMER
@@ -199,8 +199,8 @@ CLKX_TIMER	dw	?	; start (or cancel) the timer at ES:DI for CX ms
 CLKX		ends
 
 TMR		struc
-TMR_NEXT	dd	?	; next timer (used by CLOCK$)
-TMR_TICKS	dw	?	; ticks remaining (used by CLOCK$)
+TMR_NEXT	dd	?	; next timer (used by CLOCK)
+TMR_TICKS	dw	?	; ticks remaining (used by CLOCK)
 TMR_FUNC	dd	?	; far function to call when the timer expires
 TMR		ends
 	ENDIF	; CLKTIMER

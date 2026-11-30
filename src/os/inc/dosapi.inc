@@ -27,7 +27,7 @@ INT_DISKREAD	equ	25h	; absolute disk read (not supported)
 INT_DISKWRITE	equ	26h	; absolute disk write (not supported)
 INT_DOSTSR	equ	27h	; terminate-and-stay-resident (not supported)
 INT_DOSIDLE	equ	28h	; idle notification (not supported)
-INT_FASTCON	equ	29h	; fast console I/O (VKD$, else dos_fastcon)
+INT_FASTCON	equ	29h	; fast console I/O (VKD, else dos_fastcon)
 INT_DOSNET	equ	2Ah	; network check (not supported)
 INT_DOSUTIL	equ	2Bh	; DOS utility interface
 INT_DOSRES1	equ	2Ch	; reserved
@@ -178,7 +178,7 @@ DOS_UTL_HDLCTL	equ	(DOS_HDL_IOCTL + 80h)
 ;
 ; DOS_UTL_QRYSCB with CL = -1 fills this structure (at ES:DI) with facts
 ; about the system, so that a program needn't find them in DOS's tables, the
-; BIOS data area, or CPU$ (which a ring 3 program can't call).
+; BIOS data area, or CPU (which a ring 3 program can't call).
 ;
 SYSINFO		struc
 SI_MEMSIZE	dw	?	; 00h: total memory (in Kb)

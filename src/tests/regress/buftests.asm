@@ -12,7 +12,7 @@
 ; offset in the block), and then rewrites its middle and reads it all again,
 ; comparing the data each time.  The blocks come from the top of memory, which
 ; in protected mode is above 1Mb, where the diskette BIOS can't reach them (so
-; FDD$ goes through its own buffer, and the fixed disk BIOS, a selector of the
+; FDD goes through its own buffer, and the fixed disk BIOS, a selector of the
 ; buffer's own), and at ring 0, we make sure of that.
 ;
 ; It also makes small reads, which go through the disk buffers: before and
@@ -187,7 +187,7 @@ DEFPROC	alloc
 	mov	dx,ds
 	cmp	cx,dx			; real mode (where CS = DS)?
 	je	al9			; yes
-	test	cl,3			; ring 3 (where CPU$ is out of reach)?
+	test	cl,3			; ring 3 (where CPU is out of reach)?
 	jnz	al9			; yes
 	xchg	bx,ax			; BX = selector
 	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL

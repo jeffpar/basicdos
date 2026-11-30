@@ -3,13 +3,13 @@
 # Usage: tools/tests/pmboot.sh [ibm5170 or compaq386] [pc.js arguments...]
 #
 # Boots BASIC-DOS on a 2Mb machine (an IBM PC AT by default) from a floppy whose CONFIG.SYS has no "CPU=8088" line,
-# so that devinit switches to protected mode after CPU$ initializes (see CPU_PMODE in src/os/dev/386dev.asm,
+# so that devinit switches to protected mode after CPU initializes (see CPU_PMODE in src/os/dev/386dev.asm,
 # and docs/bdtech/mmu), initializes the rest of the drivers in protected mode, and jumps to sysinit in protected mode,
-# with BASIC-DOS's console on COM1 (ie, this terminal).  An exception that CPU$ can't handle prints "CPU fault" and
+# with BASIC-DOS's console on COM1 (ie, this terminal).  An exception that CPU can't handle prints "CPU fault" and
 # stops the machine.
 #
-# Before booting, this lists the linear addresses of some protected-mode entry points (CPU$ is the first driver, at
-# 0:0970h, and devinit follows the drivers, plus the room it makes for FDD$), for breakpoints in the PCjs debugger: eg, add --halt, type "bp %XXXX"
+# Before booting, this lists the linear addresses of some protected-mode entry points (CPU is the first driver, at
+# 0:0970h, and devinit follows the drivers, plus the room it makes for FDD), for breakpoints in the PCjs debugger: eg, add --halt, type "bp %XXXX"
 # for each address you want, and then "g".  dv_init precedes each driver's initialization (trace into it with "t"),
 # and dv_jump precedes sysinit.  Any other arguments are passed to pc.js (eg, --halt, or a list of commands, such as
 # "VER;QUIT").  The boot floppy's folder, tools/pc/disks/pmboot, is recreated every time.

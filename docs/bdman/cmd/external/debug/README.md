@@ -59,7 +59,7 @@ When CTRL-C (or BREAK) interrupts a [V86](../v86/) machine, the driver stops in 
 
 A stop in a 32-bit (LE) program is similar: when CTRL-C (or BREAK) interrupts one, or it issues an INT 3 (which stops the driver as any other does: one that follows a NOP always, as a failed assertion, and any other only with `/H`), or it causes a fault that VT traps (eg, `VT E` for page faults), the driver stops in the program's 32-bit code.  The registers are the program's, the prompt is the protected-mode one (eg, `[1]`), and since the program's addresses are linear addresses, the instruction at EIP is displayed with one (eg, `%0001009D`), and an *address* with no prefix is a linear address, as if it began with `%`: up to 8 hex digits or a register (including EAX through EDI and EIP), with any terms added or subtracted (eg, `U 10012`, `D ESP+8`, or `BP 100B3`), or *selector*`:`*offset*, which is the selector's base plus the offset (eg, `D ES:80`, or `U CS:EIP`).  U and the instruction that R, T, and P display decode that memory as 32-bit code (operands and addresses are 32-bit unless a 66h or 67h prefix makes them 16-bit, and a jump's target is a linear address), and the effective address of a memory operand is a linear address, too (eg, `; EA = %0001108A`).  T and P step the program (stepping over an INT, so a DOS call is one step), BP and G *address* accept its linear addresses, which BL lists as they were set while the program is the one stopped (and otherwise at their physical addresses), and a breakpoint can be set there only while the driver is stopped in the program.  At a trapped fault, G runs the instruction again (eg, after R changes a register), and GT passes the fault on, which ends the program, as a fault that VT doesn't trap does; without the driver, a failed assertion ends the program, too, as a fault with vector 03h.  A assembles 32-bit code at the program's addresses: operands are 32-bit unless one is a 16-bit register or has WORD PTR (eg, `MOV AX,1234` gets a 66h prefix, and `PUSH 5`, `RET`, and `CALL 102F1` are 32-bit), memory always has 32-bit addressing (eg, `[EBX+ECX*4+10]`, or `[11000]` for a direct address; `[BX]` is an error), a jump's or call's target is a linear address, or *selector*`:`*offset* for a far one (eg, `JMP 67:102F1`), and the mnemonics that U displays for 16 bits there are assembled that way (CBW, CWD, PUSHA, POPA, PUSHF, POPF, IRET, JCXZ, and string instructions ending in W; CWDE, CDQ, PUSHAD, POPAD, PUSHFD, POPFD, IRETD, JECXZ, and those ending in D are 32-bit).
 
-The driver's device name is DEBUG$, and data written to it is sent to the terminal; DEBUG builds of BASIC-DOS send their diagnostic (DPRINTF) messages there.
+The driver's device name is DEBUG, and data written to it is sent to the terminal; DEBUG builds of BASIC-DOS send their diagnostic (DPRINTF) messages there.
 
 See the [DEBUG demo](/machines/demos/bd/debug/at/) for a machine with the driver loaded, and a VT100 terminal.
 
@@ -192,13 +192,13 @@ Displays the entries of the IDT that are in use, or just the one for *vector*, a
 
 > DL [*session* [*selector*]]
 
-Without arguments, lists each session with a program: its number, its program, and its console in brackets (eg, `*01 COMMAND  [VKD$]`), with `*` beside each session whose LDT is the active one, if it has any entries.  These are the same session numbers that [START](../../system/#start) displays (and [KILL](../../system/#kill) uses), starting at 1, but in hex, as all of DEBUG's numbers are (eg, 0A for KILL's session 10).  A session that CONFIG.SYS started (eg, a SHELL) has an LDT of its own, whose number is 1 less than the session's, and is the number in a [DM](#dm) owner (eg, 8000 for the first session's COMMAND.COM), and a session that a program started (eg, the next program in a pipeline) shares that program's LDT.
+Without arguments, lists each session with a program: its number, its program, and its console in brackets (eg, `*01 COMMAND  [VKD]`), with `*` beside each session whose LDT is the active one, if it has any entries.  These are the same session numbers that [START](../../system/#start) displays (and [KILL](../../system/#kill) uses), starting at 1, but in hex, as all of DEBUG's numbers are (eg, 0A for KILL's session 10).  A session that CONFIG.SYS started (eg, a SHELL) has an LDT of its own, whose number is 1 less than the session's, and is the number in a [DM](#dm) owner (eg, 8000 for the first session's COMMAND.COM), and a session that a program started (eg, the next program in a pipeline) shares that program's LDT.
 
 Otherwise, displays the entries of a session's LDT that are in use, or just the one for *selector*, as [DG](#dg) does (*session* is in hex).  An LDT holds the selectors of the ring 3 programs in the sessions that share it, and of their consoles' video memory, so with `RING=0`, where every program runs at ring 0, only the first LDT has entries, if any.  A number from 1 to 20 (hex) that isn't in the list displays nothing, and any other number displays `?`.
 
 	-DL
-	 01 COMMAND  [VKD$]
-	*02 COMMAND  [VKD$]
+	 01 COMMAND  [VKD]
+	*02 COMMAND  [VKD]
 	-DL 1
 	0004: base=00100000 limit=B22F type=13 (data,writable,accessed) ext=0000 dpl=03
 	000C: base=00100000 limit=B22F type=1B (code,readable,accessed) ext=0000 dpl=03
@@ -208,21 +208,21 @@ Otherwise, displays the entries of a session's LDT that are in use, or just the 
 
 > DM
 
-Displays memory in address order, as the CPU$ driver describes it: each block's address, length (in bytes), and owner (a PSP, or in protected mode, a ring 3 program's session number plus 80h, then its program number; eg, 8000 for session 0's COMMAND.COM), and its name (eg, COMMAND, DEBUG, or DEBUG$) or type (eg, FREE, SYS, RSVD for video memory and ROMs, CPU$ for the CPU$ system area at the top of conventional memory, one of COMMAND's VAR, STR, TEXT, or CODE blocks (CODE also being the copy of itself that DEBUG runs at ring 3), ENV for the environment COMMAND builds for programs, or DATA for any other memory a program allocated).  The system's memory is shown as a row for each driver in it (eg, CPU$, VKD$, or FDD$, from the driver chain), DOS for the memory DOS is in, and SYS for the rest, including, on an 8088 (or with [CPU](../../../cfg/#cpu)=8088), the memory below the blocks (the interrupt vectors, the BIOS data, and BASIC-DOS's low memory).  A driver loaded by a DEVICE line owns its block, which is named after its device (eg, DEBUG$) once the driver has been initialized; until then (eg, at a `/H` stop), the block is still SYS.
+Displays memory in address order, as the CPU driver describes it: each block's address, length (in bytes), and owner (a PSP, or in protected mode, a ring 3 program's session number plus 80h, then its program number; eg, 8000 for session 0's COMMAND.COM), and its name (eg, COMMAND, or DEBUG for either the program or its driver) or type (eg, FREE, SYS, RSVD for video memory and ROMs, CPU for the CPU driver's system area at the top of conventional memory, one of COMMAND's VAR, STR, TEXT, or CODE blocks (CODE also being the copy of itself that DEBUG runs at ring 3), ENV for the environment COMMAND builds for programs, or DATA for any other memory a program allocated).  The system's memory is shown as a row for each driver in it (eg, CPU, VKD, or FDD, from the driver chain), DOS for the memory DOS is in, and SYS for the rest, including, on an 8088 (or with [CPU](../../../cfg/#cpu)=8088), the memory below the blocks (the interrupt vectors, the BIOS data, and BASIC-DOS's low memory).  A driver loaded by a DEVICE line owns its block, which is named after its device (eg, DEBUG) once the driver has been initialized; until then (eg, at a `/H` stop), the block is still SYS.
 
 As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the driver chain by address, so it displays the same rows.  In a [V86](../v86/) machine, DM displays the machine's own memory: the memory below its first block (the vectors, the BIOS data, and V86.COM's default handlers) and V86.COM's own blocks, as V86, and then the machine's programs and their memory, as MEM sees them there.  When the driver has stopped a V86 machine, DM still displays the system's memory.
 
 	-DM
 	Addr   Length Own  Name
 	000000 000970 0008 <SYS>
-	000970 000510 0008 CPU$
+	000970 000510 0008 CPU
 	000E90 000020 0008 NUL
 	000EB0 000CA0 0008 COM1
 	001B50 000050 0008 COM2
-	001BA0 0003F0 0008 CLOCK$
-	001F90 0008A0 0008 FDD$
-	002830 0001F0 0008 PIPE$
-	002A20 0017A0 0008 FPU$
+	001BA0 0003F0 0008 CLOCK
+	001F90 0008A0 0008 FDD
+	002830 0001F0 0008 PIPE
+	002A20 0017A0 0008 FPU
 	0041D0 005B70 0008 <DOS>
 	009D50 0001B0 0008 <SYS>
 	009F10 001090 09F1 COMMAND
@@ -434,7 +434,7 @@ Interrupts are disabled while a report is sent, so a slow terminal can make the 
 
 ### Ring 3 {#ring-3}
 
-In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.SYS has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU$ driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, LN, VC, VL, or VT, and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
+In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.SYS has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, LN, VC, VL, or VT, and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
 
 Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), and [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm)
 

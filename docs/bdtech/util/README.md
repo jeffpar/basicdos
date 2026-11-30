@@ -30,7 +30,7 @@ Device drivers can also call DOS_UTL_WAIT, DOS_UTL_ENDWAIT, DOS_UTL_HOTKEY, DOS_
 | 02h | [DOS_UTL_STRUPR](#strings) | Converts a string to upper case |
 | 03h | [DOS_UTL_PRINTF](#formatted-output) | printf to the console (STDOUT) |
 | 04h | [DOS_UTL_HPRINTF](#formatted-output) | printf to a system file handle |
-| 05h | [DOS_UTL_DPRINTF](#formatted-output) | printf to the DEBUG$ device, if any |
+| 05h | [DOS_UTL_DPRINTF](#formatted-output) | printf to the DEBUG device, if any |
 | 06h | [DOS_UTL_SPRINTF](#formatted-output) | sprintf to a buffer |
 | 07h | [DOS_UTL_TPRINTF](#formatted-output) | printf to the console with typed parameters (used by PRINTF USING) |
 | 08h | [DOS_UTL_ITOA](#numbers) | Converts a 32-bit number to a string |
@@ -83,7 +83,7 @@ Device drivers can also call DOS_UTL_WAIT, DOS_UTL_ENDWAIT, DOS_UTL_HOTKEY, DOS_
 
 **DOS_UTL_HPRINTF (04h)** is the same, but prints to the system file handle (SFH) in BL.
 
-**DOS_UTL_DPRINTF (05h)** is the same, but prints to the DEBUG$ device (the port of the [DEBUG.COM](../dev/) driver), if it's installed, and only in a DEBUG build of BASDOS.COM (otherwise, the format string is skipped).  The DPRINTF macro generates these calls, in DEBUG builds only.
+**DOS_UTL_DPRINTF (05h)** is the same, but prints to the DEBUG device (the port of the [DEBUG.COM](../dev/) driver), if it's installed, and only in a DEBUG build of BASDOS.COM (otherwise, the format string is skipped).  The DPRINTF macro generates these calls, in DEBUG builds only.
 
 **DOS_UTL_SPRINTF (06h)**: like DOS_UTL_PRINTF, its format string follows the INT 2Bh instruction (DOS returns after it), but DS:BX must point to it, too; ES:DI -> output buffer, CX = buffer length, and parameters pushed as above.  Returns AX = # of characters generated.
 
@@ -98,7 +98,7 @@ Supported format specifiers include:
 | `%u`, `%bu`, `%lu` | Unsigned 16-bit, 8-bit, or 32-bit decimal integer |
 | `%x`, `%bx`, `%lx` | Unsigned 16-bit, 8-bit, or 32-bit hexadecimal integer |
 | `%s`, `%ls` | String (near DS-relative pointer, or far pointer) |
-| `%f` | Double, formatted by the FPU$ driver; the parameter is a far pointer to the double |
+| `%f` | Double, formatted by the FPU driver; the parameter is a far pointer to the double |
 | `%W`, `%F`, `%M`, `%D`, `%X`, `%Y` | Day of week, month name, month, day, 2-digit year, and 4-digit year of a packed date |
 | `%G`, `%H`, `%N`, `%S`, `%A` | 12-hour hour, 24-hour hour, minute, second, and `a` or `p` of a packed time |
 | `%n` | A new line: a carriage return and line feed (no parameter) |
@@ -126,7 +126,7 @@ Specifiers also support the `#` and `-` flags, a width, and a precision (eg, `%-
 
 ### Devices
 
-**DOS_UTL_GETDEV (10h)**: DS:DX -> device name.  Returns ES:DI -> device driver header, or carry set if not found.  For CON, AUX, or PRN (or `@`*n*, session *n*'s CON), it's the driver of the session's device (carry set if the session has no such device).
+**DOS_UTL_GETDEV (10h)**: DS:DX -> device name (which ends with a colon, as in a [handle](../dos/#handles) open).  Returns ES:DI -> device driver header, or carry set if not found.  For CON, AUX, or PRN (or `@`*n*, session *n*'s CON), it's the driver of the session's device (carry set if the session has no such device).
 
 ### Sessions
 
@@ -156,7 +156,7 @@ With CL = -1, DOS_UTL_QRYSCB fills a [SYSINFO](../data/#sysinfo) structure at ES
 
 **DOS_UTL_ENDWAIT (1Bh)**: DX:DI = wait ID.  Makes any session waiting on the ID runnable again; carry is set if no session was waiting.
 
-**DOS_UTL_HOTKEY (1Ch)**: CX = console context, DL = character code, DH = scan code.  Used by the console drivers (VKD$ and COM) to notify DOS of CTRL-C, CTRL-P, and CTRL-ALT-DEL; a CTRL-C is also left in the driver's input, for DOS to discard (see [Device Drivers](../dev/)).
+**DOS_UTL_HOTKEY (1Ch)**: CX = console context, DL = character code, DH = scan code.  Used by the console drivers (VKD and COM) to notify DOS of CTRL-C, CTRL-P, and CTRL-ALT-DEL; a CTRL-C is also left in the driver's input, for DOS to discard (see [Device Drivers](../dev/)).
 
 **DOS_UTL_LOCK (1Dh)**: Locks the current session, so that no session switch occurs until DOS_UTL_UNLOCK is called.  Returns AX = the console context of the current session (0 if none).
 
@@ -164,7 +164,7 @@ With CL = -1, DOS_UTL_QRYSCB fills a [SYSINFO](../data/#sysinfo) structure at ES
 
 ### Memory
 
-**DOS_UTL_QRYMEM (1Fh)**: Returns information about a memory block (anywhere in memory, conventional or extended), as the CPU$ driver describes it (see CPU_QUERY).
+**DOS_UTL_QRYMEM (1Fh)**: Returns information about a memory block (anywhere in memory, conventional or extended), as the CPU driver describes it (see CPU_QUERY).
 
 Inputs:
 
@@ -182,7 +182,7 @@ The MEM command uses this function to total the free memory blocks.
 
 Free memory is also useful for data that can be recreated if it's overwritten.  For example, while a program runs, COMMAND.COM keeps a copy of its transient portion in a block that it allocates at the top of free memory (DOS_MEM_ALLOC with MCBTYPE_HIGH) and then frees.  When the program ends, it allocates the same size there again, which is the same memory unless something else has allocated it in the meantime, and checks the copy's checksum.  It can't simply keep the freed block's segment, since in protected mode a freed block's selector isn't valid.  Since the block is free while the program runs, another session can allocate it at any time, so a caller should use DOS_UTL_LOCK and DOS_UTL_UNLOCK around any code that writes to the block or relies on its contents (eg, from the first allocation through the copy, and from the second allocation through copying it back).
 
-**DOS_UTL_ALIAS (27h)**: AL = 0, BX = segment (or selector) of a memory block.  Returns AX = a code segment (or selector) for the same memory, so that a program can run code that it writes into the block (eg, COMMAND.COM's compiled BASIC code).  In real mode, it's the block's own segment; in protected mode, it's the block's code alias (see CPU_ALIAS), which CPU$ creates the first time it's requested and frees with the block, so it's no longer valid once the block is freed.  Carry is set if there's no selector for it (AX = error code).  With AL = 1, BX = a block's code alias (eg, a program's CS), and it returns the block's own segment (or selector, with the alias's RPL) in AX, so that a program can change code that it runs through the alias (eg, DEBUG.COM storing a breakpoint at ring 3, where code selectors aren't writable); in real mode, it's BX itself.  Carry is set if BX isn't the start of a block (AX = error code).
+**DOS_UTL_ALIAS (27h)**: AL = 0, BX = segment (or selector) of a memory block.  Returns AX = a code segment (or selector) for the same memory, so that a program can run code that it writes into the block (eg, COMMAND.COM's compiled BASIC code).  In real mode, it's the block's own segment; in protected mode, it's the block's code alias (see CPU_ALIAS), which CPU creates the first time it's requested and frees with the block, so it's no longer valid once the block is freed.  Carry is set if there's no selector for it (AX = error code).  With AL = 1, BX = a block's code alias (eg, a program's CS), and it returns the block's own segment (or selector, with the alias's RPL) in AX, so that a program can change code that it runs through the alias (eg, DEBUG.COM storing a breakpoint at ring 3, where code selectors aren't writable); in real mode, it's BX itself.  Carry is set if BX isn't the start of a block (AX = error code).
 
 **DOS_UTL_MAPSEG (28h)**: AL = 0, BX = real-mode segment.  Returns AX = a segment (or selector) for that segment's 64K, for programs that read and write memory by segment (eg, BASIC's DEF SEG, PEEK, and POKE).  In real mode, it's the segment itself.  In protected mode, it's a selector that the session keeps until its next DOS_UTL_MAPSEG call (which frees it, and like DOS_MEM_FREE, returns 0 in ES or DS if either held it): writable for video memory (segments A000h through BFFFh), and read-only everywhere else, so that a program can read low memory (eg, the BIOS data area) and the ROMs, but not change them.  Carry is set if there's no selector for it (AX = error code).  With AL = 1 (in protected mode only), BX:SI = a physical address below 1Mb, and it returns the word there in AX, without using or replacing the session's selector, which may belong to another program in the session (eg, for its parent's DEF SEG); a debugger uses this to read memory that its own selectors can't reach.  Carry is set if the address isn't below 1Mb (AX = error code).  With AL = 2 and 3 (on an 80386), it creates and runs a [V86 machine](../mmu/#v86), and with AL = 4 and 5, it's for the host of a [flat machine](../mmu/#flat) (BX): AL = 4 points the machine's first or second host selector (SI = 0 or 1) at linear address DX:CX, and returns the selector in AX and its limit in CX, and AL = 5 adds SI:DI bytes of zeroed memory to the machine, and returns its linear address in DX:CX, or if there isn't that much, ERR_NOMEMORY and DX:CX = the most bytes it could add.
 
@@ -206,6 +206,6 @@ Free memory is also useful for data that can be recreated if it's overwritten.  
 
 ### Sound
 
-**DOS_UTL_SOUND (26h)**: CX = # of clock ticks, DX = PIT divisor for the frequency (1193182 / frequency), or 0 to turn the sound off.  Starts the sound and returns immediately; the CLOCK$ driver turns the sound off after the specified number of ticks.
+**DOS_UTL_SOUND (26h)**: CX = # of clock ticks, DX = PIT divisor for the frequency (1193182 / frequency), or 0 to turn the sound off.  Starts the sound and returns immediately; the CLOCK driver turns the sound off after the specified number of ticks.
 
 {% include footer.html prev="DOS Functions:../dos/" next="Device Drivers:../dev/" %}

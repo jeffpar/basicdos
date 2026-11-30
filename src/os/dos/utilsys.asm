@@ -242,7 +242,7 @@ ENDPROC	utl_yield
 ;
 ; utl_sleep (AH = 19h)
 ;
-; Waits for the specified number of milliseconds (with the CLOCK$ driver's
+; Waits for the specified number of milliseconds (with the CLOCK driver's
 ; IOCTL_WAIT).
 ;
 ; Inputs:
@@ -270,7 +270,7 @@ ENDPROC	utl_sleep
 ;
 ; utl_sound (AH = 26h)
 ;
-; Starts a sound that the CLOCK$ driver turns off after the specified number
+; Starts a sound that the CLOCK driver turns off after the specified number
 ; of ticks (see IOCTL_SOUND); unlike utl_sleep, this returns immediately.
 ;
 ; Inputs:
@@ -552,8 +552,8 @@ ENDPROC	utl_term
 ; set so that the ROM performs a warm boot, as it does for CTRL-ALT-DEL (which
 ; BASIC-DOS otherwise keeps for itself).  In protected mode, we can't jump to
 ; the ROM's reset vector (FFFFh isn't a selector), so we have
-; the 8042 pulse the reset line instead, as CPU$ does to leave protected mode.
-; CPU$ clears the CMOS shutdown code afterward, so the ROM restarts normally.
+; the 8042 pulse the reset line instead, as CPU does to leave protected mode.
+; CPU clears the CMOS shutdown code afterward, so the ROM restarts normally.
 ;
 ; Inputs:
 ;	None

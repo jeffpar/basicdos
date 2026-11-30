@@ -42,7 +42,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	HDD
-HDD 	DDH	<offset DEV:ddhdd_end+16,,DDATTR_BLOCK+DDATTR_IOCTL,offset ddhdd_init,-1,2020202024444448h>
+HDD 	DDH	<offset DEV:ddhdd_end+16,,DDATTR_COLON+DDATTR_BLOCK+DDATTR_IOCTL,offset ddhdd_init,-1,2020202020444448h>
 
 	DEFLBL	CMDTBL,word
 	dw	ddhdd_none,  ddhdd_mediachk, ddhdd_buildbpb, ddhdd_ioctl

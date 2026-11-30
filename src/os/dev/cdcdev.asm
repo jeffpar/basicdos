@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS CD-ROM Controller (CDC$) Device Driver
+; BASIC-DOS CD-ROM Controller (CDC) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver supports an ATAPI CD-ROM drive on the PC AT's secondary ATA
-; interface (ports 170h-177h), for the CD-ROM drive driver (CDD$), which
+; interface (ports 170h-177h), for the CD-ROM drive driver (CDD), which
 ; reads the disc through the far entries that follow our DDH (see CDCX in
 ; cdc.inc); a driver for another kind of CD-ROM controller can take its place
 ; by providing the same entries.  It's a character device only so that it
@@ -32,7 +32,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	CDC
-CDC 	DDH	<offset DEV:ddcdc_end+16,,DDATTR_CHAR,offset ddcdc_init,-1,2020202024434443h>
+CDC 	DDH	<offset DEV:ddcdc_end+16,,DDATTR_COLON+DDATTR_CHAR,offset ddcdc_init,-1,2020202020434443h>
 	dw	offset DEV:cdc_start		; CDCX (see cdc.inc)
 	dw	offset DEV:cdc_xfer
 	dw	offset DEV:cdc_end

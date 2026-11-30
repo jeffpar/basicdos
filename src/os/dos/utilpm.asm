@@ -70,7 +70,7 @@ DEFPROC	utl_alias,DOS
 	je	ua1			; yes
 ;
 ; A ring 3 caller's selector is in a register, so the processor hasn't checked
-; it, and the only alias that CPU$ keeps track of (and frees) is one for a
+; it, and the only alias that CPU keeps track of (and frees) is one for a
 ; block's own selector; so it has to be that, for a block that the caller owns.
 ; Otherwise, a program could use up the descriptors that the kernel needs.
 ;

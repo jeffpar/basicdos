@@ -13,7 +13,7 @@
 ; The algorithm is the same as MSBASIC's (see CIRCLE in msb/ADVGRP.ASM), so
 ; that the same pixels are drawn, and like MSBASIC, it uses only integer math:
 ; the angles and aspect, which are doubles, are converted to fixed-point values
-; without FPU$ (see dblFix).
+; without FPU (see dblFix).
 ;
 	include	cmd.inc
 
@@ -451,7 +451,7 @@ ENDPROC	ciScale
 ;
 ; Converts the absolute value of a double to a 16.16 fixed-point value,
 ; directly from its IEEE 754 bits (1 sign bit, 11 exponent bits biased by 1023,
-; and 52 fraction bits with an implied leading 1), so FPU$ isn't required.
+; and 52 fraction bits with an implied leading 1), so FPU isn't required.
 ;
 ; Inputs:
 ;	DS:SI -> double

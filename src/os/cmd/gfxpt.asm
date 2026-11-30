@@ -13,10 +13,10 @@
 ; the runtime functions for WINDOW, PMAP, and POINT; the drawing functions
 ; (and VIEW) are in gfx.asm.
 ;
-; World coordinates are doubles, so WINDOW requires the FPU$ driver; each
+; World coordinates are doubles, so WINDOW requires the FPU driver; each
 ; axis has its own GFXAXIS (see GFX_WORLD), so that most of the functions
 ; below handle one axis at a time, with BP pointing to its GFXAXIS (since
-; FPU$ functions preserve only BP and DS).
+; FPU functions preserve only BP and DS).
 ;
 ; The TIMER function is here, too, since it also uses fpuOp.
 ;
@@ -497,7 +497,7 @@ ENDPROC	unmapCoord
 ;
 ; fpuOp2
 ;
-; Call an FPU$ function that operates on the stack (see FPUTBL); fpuOp2
+; Call an FPU function that operates on the stack (see FPUTBL); fpuOp2
 ; pushes a pointer to the GFXAXIS field at AX (as the top operand) and sets
 ; ES:DI to the GFXAXIS field at DI (for the result); its fpuOpDst entry
 ; does only the latter, and its fpuOp entry does neither.
@@ -1101,12 +1101,12 @@ ENDPROC	gfxPoint
 ; getTimer (TIMER)
 ;
 ; Returns the number of seconds since midnight, with hundredths (from the
-; DOS time, like TIME$), as a double; without the FPU$ driver, there are no
+; DOS time, like TIME$), as a double; without the FPU driver, there are no
 ; doubles, so it returns whole seconds instead (see genFuncExpr).
 ;
 ; Inputs:
 ;	pointer to double result (in a slot), or 32-bit return value if there's
-;	no FPU$ driver
+;	no FPU driver
 ;
 ; Outputs:
 ;	double (or 32-bit) result updated
@@ -1129,7 +1129,7 @@ DEFPROC	getTimer,FAR
 	mov	ch,0
 	add	ax,cx			; AX = minutes since midnight
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	jne	gt1			; FPU$ driver present
+	jne	gt1			; FPU driver present
 	mov	cx,60
 	mul	cx
 	add	al,bh

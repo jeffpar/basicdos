@@ -677,13 +677,13 @@ ENDPROC	show_choice
 ; get_hw
 ;
 ; Records the hardware that blocks' conditions can name (see HW_KEYS), and
-; the conventional and extended memory sizes.  Adapters are found as VKD$
+; the conventional and extended memory sizes.  Adapters are found as VKD
 ; finds them (see ddcon_init): an MDA or CGA by writing its cursor position
 ; (low) register and reading it back, and an EGA or VGA (and the ports that it
 ; uses, so they don't also count as an MDA or CGA) with the EGA BIOS function
-; that returns its information.  Processors are told apart as CPU$ does (see
+; that returns its information.  Processors are told apart as CPU does (see
 ; 386init.asm), by which FLAGS bits 12-15 can be changed, and hard disks as
-; HDD$ finds them.
+; HDD finds them.
 ;
 ; Inputs:
 ;	None
@@ -755,7 +755,7 @@ gh3:	mov	ah,CAS_GETEXTMEM
 	mov	[mc_ext],ax		; Mb of extended memory
 gh4:	popf
 ;
-; A hard disk is one that the ROM BIOS reports, as HDD$ finds them.
+; A hard disk is one that the ROM BIOS reports, as HDD finds them.
 ;
 	push	es
 	mov	ah,HDC_GETPARMS

@@ -178,7 +178,7 @@ ld8a:	EPRINTF	<"Warning: unable to %ls device %s">,<13,10>,ax,dx,cs,di
 ; Initialize the driver, with a DDPI on the stack.  DDPI_END defaults to the
 ; end of the file, in case the driver doesn't set it.  The driver's block is
 ; its data segment (or selector), and we call it (and link it) through a code
-; alias from CPU$ (see CPU_ALIAS), which in real mode is the same segment.
+; alias from CPU (see CPU_ALIAS), which in real mode is the same segment.
 ;
 ld10:	sub	sp,size DDPI
 	mov	bp,sp			; SS:BP -> DDPI
@@ -268,7 +268,7 @@ ENDPROC	load_devices
 ;
 ; Moves sysinit's code and data (everything from SI, rounded down to a
 ; paragraph, through DI, which includes the stack below sysinit_start) to a
-; block that CPU$ allocates at the top of conventional memory, and returns
+; block that CPU allocates at the top of conventional memory, and returns
 ; selectors for it, with the same offsets.
 ;
 ; Inputs:
@@ -336,7 +336,7 @@ ENDPROC	move_init
 ; mem_total
 ;
 ; Records the total memory in mem_size (see DV_MEM_SIZE): the conventional
-; memory in AX, plus all the memory that CPU$ describes above 1Mb, other
+; memory in AX, plus all the memory that CPU describes above 1Mb, other
 ; than addresses with no memory (eg, below a COMPAQ's built-in memory).
 ;
 ; Inputs:
@@ -444,7 +444,7 @@ ENDPROC	dos_size
 ; map_dos
 ;
 ; Returns a segment (or selector) for a disk buffer (a BUFHDR followed by a
-; sector) at offset AX in the kernel's block from CPU$ (see CPU_MAP), so that
+; sector) at offset AX in the kernel's block from CPU (see CPU_MAP), so that
 ; the BUFHDR is at offset 0.  Its map_buf entry takes the buffer's address
 ; (in the first 64K) in CX instead.
 ;
@@ -486,7 +486,7 @@ ENDPROC	map_dos
 ;
 ; INT_DOSCALL5 * 4 holds a far jump to dos_call5 rather than a vector (a
 ; PSP's CALL 5 reaches it by wrapping around at 1Mb), so we store it through
-; a segment (or selector) for the first 64K from CPU$ (see CPU_MAP), which we
+; a segment (or selector) for the first 64K from CPU (see CPU_MAP), which we
 ; then give back (CPU_UNMAP).
 ;
 ; Inputs:
@@ -541,7 +541,7 @@ ENDPROC	set_call5
 ;
 ; init_fpu
 ;
-; If FPU$ uses an FPU, we allocate a block for every session's FPU state
+; If FPU uses an FPU, we allocate a block for every session's FPU state
 ; (FPU_STATE bytes each, in SCB_NUM order), store FNINIT's state in each, and
 ; record the block's segment (or selector) in fpu_seg, so that scb_switch
 ; switches FPU states with the sessions.  If the block can't be allocated,
@@ -563,7 +563,7 @@ ENDPROC	set_call5
 ;
 	ASSUME	ES:DOS
 DEFPROC	init_fpu
-	cmp	dh,FPUTYPE_8087		; does FPU$ use an FPU?
+	cmp	dh,FPUTYPE_8087		; does FPU use an FPU?
 	jne	if9			; no
 	mov	ah,FPU_STATE
 	mul	ah

@@ -320,7 +320,7 @@ ENDPROC	cleanUp
 ; jump to our start address.
 ;
 ; It also receives the exception signals that main asked for (see
-; DOS_MSC_CTRLC): a division by zero or an overflow (eg, from FPU$) becomes a
+; DOS_MSC_CTRLC): a division by zero or an overflow (eg, from FPU) becomes a
 ; runtime error, which ON ERROR can trap.
 ;
 ; Inputs:

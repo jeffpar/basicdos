@@ -26,10 +26,10 @@ The BASIC-DOS Technical Reference describes BASIC-DOS's internal architecture an
 	- [IOCTL Functions](dev/#ioctl-functions)
 	- [Serial Consoles](dev/#serial-consoles)
 	- [Built-in Drivers](dev/#built-in-drivers)
-5. [Floating-Point Interface](fpu/) (FPU$)
+5. [Floating-Point Interface](fpu/) (FPU)
 6. [Data Structures](data/)
-7. [Protected Mode and Memory Management](mmu/) (CPU$)
-	- [The CPU$ Drivers](mmu/#cpu)
+7. [Protected Mode and Memory Management](mmu/) (CPU)
+	- [The CPU Drivers](mmu/#cpu)
 	- [Physical Memory Arena](mmu/#arena)
 	- [Protected-Mode Initialization](mmu/#pminit)
 	- [Protected-Mode Interrupts](mmu/#interrupts)
@@ -49,8 +49,8 @@ The definitions referred to throughout are found in the BASIC-DOS source code, p
 - **devapi.inc**: device driver headers, attributes, and IOCTL codes
 - **dev.inc**: device driver commands, packets, and error codes
 - **dos.inc**: internal structures (SCB, MCB, SFB, and the register frame)
-- **fpu.inc**: the FPU$ function table
-- **cpu.inc**: the CPU$ types, functions, and physical memory blocks (PMBs)
+- **fpu.inc**: the FPU function table
+- **cpu.inc**: the CPU types, functions, and physical memory blocks (PMBs)
 
 **NOTE**: BASIC-DOS is a work-in-progress, and these interfaces may change.
 

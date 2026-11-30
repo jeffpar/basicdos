@@ -17,13 +17,13 @@
 ;					COLOR require)
 ;	Double conditions		(genTestDouble: eg, "IF A THEN" when A
 ;					is a double, which is true if A <> 0)
-;	Calls to FPU$ functions		(genCallFPUDst2, genCallFPUDst, and
+;	Calls to FPU functions		(genCallFPUDst2, genCallFPUDst, and
 ;					genCallFPU, which genExpr uses for
 ;					operators and type conversions)
 ;
 ; Doubles are always passed by reference, so any generated code that produces
 ; a double needs a place for it; genSlot reserves an 8-byte slot inline in the
-; code block for that purpose.  callFPU calls an FPU$ function immediately
+; code block for that purpose.  callFPU calls an FPU function immediately
 ; (eg, FPU_ATOD to convert a constant while generating code).
 ;
 ; Only genCvtType and genTestDouble are here, in COMMAND's core, since the

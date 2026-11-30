@@ -186,7 +186,7 @@ DEFPROC	hdl_read,DOS
 ;
 ; sfb_get preserves the caller's CX (byte count) and DX (buffer offset).
 ;
-; Like DOS, a read from the session's console (eg, "COPY CON TEST.TXT") is a
+; Like DOS, a read from the session's console (eg, "COPY CON: TEST.TXT") is a
 ; line read: characters are echoed and can be edited until ENTER is pressed,
 ; and then the line is returned with CR/LF (see con_read).  Since we don't
 ; buffer partial lines, reads of fewer than 4 bytes go to the device as-is.

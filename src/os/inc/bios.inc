@@ -396,10 +396,10 @@ LOGICAL_DRIVE	db	?		; 504h: (00h for A: or 01h for B:)
 FDD_UNITS	db	?		; 505h: # floppy drives
 FDD_DEVICE	dd	?		; 506h: FDD driver header
 DD_LIST		dd	?		; 50Ah: head of device driver list
-CLOCK_DEVICE	dd	?		; 50Eh: CLOCK$ driver header
+CLOCK_DEVICE	dd	?		; 50Eh: CLOCK driver header
 CPU_TYPE	db	?		; 512h: CPUTYPE_* (see cpu.inc)
 CPU_HWTYPE	db	?		; 513h: the processor's own CPUTYPE_*
-CPU_ARENA	dd	?		; 514h: CPU$ arena (see cpu.inc)
+CPU_ARENA	dd	?		; 514h: CPU arena (see cpu.inc)
 HOT_KEY		db	?		; 518h: HOTKEY= character (0 if none)
 CDD_UNITS	db	?		; 519h: # CD-ROM drives
 CDD_SEG		dw	?		; 51Ah: CDD driver header segment

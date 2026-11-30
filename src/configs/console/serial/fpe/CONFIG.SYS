@@ -1,5 +1,5 @@
 REM Demonstration of a single-console configuration
-SKIP=VKD$
+SKIP=VKD
 BUFFERS=4
 SESSIONS=3
 CON=COM1:9600,N,8,1

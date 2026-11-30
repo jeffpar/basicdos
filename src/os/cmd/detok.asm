@@ -16,7 +16,7 @@
 ; Tokens are mostly keywords (80h-FFh, or FDh-FFh followed by a second byte),
 ; but some are numeric constants (0Bh-1Fh), including MBF ("Microsoft Binary
 ; Format") floating-point constants, which we convert to IEEE doubles and then
-; format with the FPU$ driver.  Tokens in strings, remarks, and DATA statements
+; format with the FPU driver.  Tokens in strings, remarks, and DATA statements
 ; are not tokens (except for FFh), so we track those states, too.
 ;
 	DOSFUNC equ 1
@@ -294,7 +294,7 @@ lf3:	shr	word ptr [bx+6],1	; shift the mantissa right 3 bits
 	or	[bx+6],ax
 	pop	ax			; AH = precision again
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	lf8			; no FPU$ driver
+	je	lf8			; no FPU driver
 	push	bp
 	push	cx
 	push	si

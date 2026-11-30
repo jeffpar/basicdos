@@ -520,7 +520,7 @@ ENDPROC	genView
 ; genWindow
 ;
 ; Generate code for "WINDOW [[SCREEN] (x1,y1)-(x2,y2)]", whose coordinates
-; are doubles (so the FPU$ driver is required).
+; are doubles (so the FPU driver is required).
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs

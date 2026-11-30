@@ -1,4 +1,4 @@
 REM 64K demonstration with one console (and one session for a pipe)
-REM FPU$ (at 64K) and drivers for missing hardware skip themselves
+REM FPU (at 64K) and drivers for missing hardware skip themselves
 BUFFERS=2
 SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS"

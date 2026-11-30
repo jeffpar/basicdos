@@ -22,7 +22,7 @@
 ; one command and exits (eg, DEBUG /DB 40:0 or DEBUG /DM).  Any value may also
 ; be a 16-bit register name (eg, DB DS:DX).  In protected mode, where programs
 ; run at ring 3 (unless CONFIG.SYS has RING=0), the program and DEBUG both do,
-; and DEBUG can't call CPU$, so it reaches memory only through selectors that
+; and DEBUG can't call CPU, so it reaches memory only through selectors that
 ; ring 3 can use (and reads other memory below 1Mb; see r3_base in dbginit.asm)
 ; and it has no LN, & or # addresses, system registers, or fault traps (see
 ; r3_cpu).  The driver also has DG, DI, and DL.
@@ -35,7 +35,7 @@
 ; clears them); otherwise, it's passed on (eg, to DOS, which ends the
 ; program), as GT passes on a trapped one.  A fault that DOS declines (which
 ; would stop the machine; see CPU_SETFAULT) stops it here first, as if it
-; were trapped, and GT then has CPU$ report it and offer us the halt, which
+; were trapped, and GT then has CPU report it and offer us the halt, which
 ; we keep: we display the same "System halted" message and wait for CTRL-C
 ; (or BREAK).  G, P, and T then resume at CS:IP (eg, after a fix), and GT
 ; keeps it halted (displaying the same message and waiting again), so that we
@@ -49,10 +49,10 @@
 ; dbg_int21).  What VT can trap, the V commands, and the DG, DI, and DL table
 ; dumps are in dbgvec.asm.
 ;
-; Memory is read and written through CPU$ (see CPU_RWMEM, and cpu_call, which
-; every CPU$ call goes through), which checks every address, and can store
-; breakpoints in code segments (but not in the parts of CPU$ that we call,
-; such as DDINT_CPU itself).  When CPU$ is the
+; Memory is read and written through CPU (see CPU_RWMEM, and cpu_call, which
+; every CPU call goes through), which checks every address, and can store
+; breakpoints in code segments (but not in the parts of CPU that we call,
+; such as DDINT_CPU itself).  When CPU is the
 ; 80386 driver (see CPU_SYSREGS), we work in either mode: the prompt is ]
 ; in protected mode (> in real mode; see put_prompt), an address may start
 ; with & (real mode) or # (protected mode), and otherwise has the current
@@ -103,7 +103,7 @@ CODE	segment para public 'CODE'
 ;
 COM_JMP		equ	((size DDH - 2) SHL 8) OR 0EBh
 
-DBGDEV	DDH	<COM_JMP,-1,DDATTR_CHAR,dbgdev_req,0,2020244755424544h>
+DBGDEV	DDH	<COM_JMP,-1,DDATTR_COLON+DDATTR_CHAR,dbgdev_req,0,2020204755424544h>
 ;
 ; in_buf must follow the DDH: its initial contents (which don't matter to the
 ; driver) are a JMP to com_main, which (like everything that runs only as a
@@ -149,7 +149,7 @@ BP_GO		equ	10h	; temporary breakpoint resumes (see r3_go)
 BP_HLT		equ	40h	; breakpoint is a HLT in ring 3 code (see arm)
 BP_FLAT		equ	80h	; a flat machine's (with ADDR_V86; see put_bp)
 	public	BP_SET,BP_GO	; (see com_main)
-CPU_DUAL	equ	80h	; cpu_mode: CPU$ is the 80386 driver
+CPU_DUAL	equ	80h	; cpu_mode: CPU is the 80386 driver
 	public	CPU_DUAL	; (see dbgcmd.asm)
 BP_SIZE		equ	10
 NUM_BPS		equ	10
@@ -168,7 +168,7 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFWORD	vec_save,<dbg_int0,0,dbg_int4,0,dbg_int1,0,dbg_int3,0>
 	dw	dbg_int13,0,dbg_int21,0
 	DEFPTR	old_fault		; previous fault handler (DOS's)
-	DEFPTR	fault_ret		; CPU$'s return address for a fault
+	DEFPTR	fault_ret		; CPU's return address for a fault
 	DEFPTR	old_com			; original COM interrupt handler
 	DEFWORD	com_port,0		; UART base port
 	DEFWORD	dos_vars,0		; DOS_MSC_GETVARS's BX (see set_dos)
@@ -469,7 +469,7 @@ ENDPROC	dbgdev_com
 ; Its entry points are dbg_int0 and dbg_int4 (INT 00h and INT 04h), dbg_int1
 ; and dbg_int3 (INT 01h and INT 03h), dbg_brk (a Ctrl-C or BREAK; see
 ; dbgdev_com), dbg_int21 and dbg_int13 (whose trapped functions are reported
-; and passed on), dbg_fault (CPU$'s fault handler; see CPU_SETFAULT), and
+; and passed on), dbg_fault (CPU's fault handler; see CPU_SETFAULT), and
 ; dbg_fatal (where a fault that the previous handler declines returns);
 ; mon_sp is the MOV that switches to the monitor's stack (which program mode
 ; changes, and which GT jumps to for a halt).
@@ -498,7 +498,7 @@ ENDPROC	dbgdev_com
 ;	dbgdev_init (installs dbg_fault; see CPU_SETFAULT),
 ;	vec_save (dbg_int0, dbg_int4, dbg_int1, dbg_int3, dbg_int13, and
 ;	dbg_int21, which swap_vecs and dbgdev_init install),
-;	CPU$ (dbg_fault, for a fault, and dbg_fatal, when the previous
+;	CPU (dbg_fault, for a fault, and dbg_fatal, when the previous
 ;	handler declines it)
 ;
 DEFPROC	dbgdev_enter,far
@@ -568,7 +568,7 @@ di21:	push	ax
 	mov	ax,[bp+6]		; AX = vector
 	call	chk_fault		; a HLT breakpoint, or trapped?
 	jc	df1			; yes (AL = 3 or -1)
-	test	ah,FAULT_HALTED		; is CPU$ offering us its halt?
+	test	ah,FAULT_HALTED		; is CPU offering us its halt?
 	mov	al,-3			; (a halt)
 	jnz	df1			; yes, so we keep control
 	pop	ds
@@ -639,7 +639,7 @@ de1:	push	bx
 ; restore them from there, not regs.  DOS gets the caller's own frame, so we
 ; just jump to it.  The ROM can return with a RETF 2, which wouldn't restore
 ; the caller's flags (eg, TF) and would leave a caller at another ring with
-; the wrong SP, so we call it and do what CPU$ does for a default gate (see
+; the wrong SP, so we call it and do what CPU does for a default gate (see
 ; si_ret): copy its result, CF, to the caller's flags, and IRET.
 ;
 de2:	mov	al,byte ptr regs[R_AX+1]; AX = function's number (eg, 1302h)
@@ -688,7 +688,7 @@ ENDPROC	dbgdev_enter
 ;
 ; On an 80386, save the rest of the registers in xregs (nothing so far has
 ; changed them), and then get the processor's mode (and system registers, if
-; CPU$ is the 80386 driver), remove breakpoints, finish any G past a
+; CPU is the 80386 driver), remove breakpoints, finish any G past a
 ; breakpoint (or T or P with a count), and process commands.  cmd_p goes to
 ; mon1 when a step that it simulated is done, and cmd_stop goes back to the
 ; prompt at mon4; program mode changes mon3b, mon4, and mon4a (see com_main).
@@ -801,7 +801,7 @@ mon1a:	test	dl,dl			; is a T or P step done?
 mon2:	call	mon_reset
 ;
 ; A vector's message starts by naming it (see put_vec), and a fault (see
-; dbg_fault) then gets the same message that CPU$ displays, including "System
+; dbg_fault) then gets the same message that CPU displays, including "System
 ; halted" for a halt.
 ;
 	mov	al,[why]
@@ -979,10 +979,10 @@ ENDPROC	mon_reset
 ;
 ; A stop whose interrupt frame returns to where the handler of a hardware
 ; interrupt from a V86 machine returns (see CPU_SYSREGS) interrupted that
-; handler (eg, ours, for a CTRL-C, or a single-step trap or INT 3 that CPU$
+; handler (eg, ours, for a CTRL-C, or a single-step trap or INT 3 that CPU
 ; sends us from the machine; see rs3), so we stop the machine instead: its
 ; registers (see CPU_V86) replace regs (and xregs), and CS:IP's mode
-; (ip_mode) is ADDR_V86, until resume gives them back.  A breakpoint in CPU$
+; (ip_mode) is ADDR_V86, until resume gives them back.  A breakpoint in CPU
 ; at that address doesn't (its frame returns past the INT 3).
 ;
 ; The machine may be a flat machine instead (see v86.inc), which runs 32-bit
@@ -990,7 +990,7 @@ ENDPROC	mon_reset
 ; so ip_mode is ADDR_SEL and ADDR_LIN, which means that EIP is a linear
 ; address (see ip_mem), that an address with no prefix is one, too (see
 ; parse_addr), and that the code at one has 32-bit operands and addresses
-; (see decode).  CPU$ sends us its INT 3s (and its single-step traps, when
+; (see decode).  CPU sends us its INT 3s (and its single-step traps, when
 ; rs3 asks for them) the same way.  It falls into map_v86 (with DL zero) to
 ; copy the machine's registers to regs.
 ;
@@ -1080,7 +1080,7 @@ ENDPROC	map_v86
 ; 80386, xregs are restored first (with a POPAD, whose low words the rest
 ; replace).  A V86 machine's registers go back to it instead (see get_v86),
 ; and the handler that we interrupted gets its own (still on its stack),
-; since its caller (CPU$) resumes the machine with the machine's.  Its
+; since its caller (CPU) resumes the machine with the machine's.  Its
 ; rs_pass entry resumes that handler without giving the machine its
 ; registers back (see flat_fault).  A loaded program that hasn't started yet
 ; is started instead (see start_hook).
@@ -1158,7 +1158,7 @@ rs2:	mov	ax,es
 rs3:	mov	dl,1
 	call	map_v86			; (regs to xregs)
 ;
-; CPU$ sends us the machine's single-step traps and INT 3s (see VR_VEC in
+; CPU sends us the machine's single-step traps and INT 3s (see VR_VEC in
 ; v86.inc) while we're stepping it (TF) or it has an armed breakpoint.
 ;
 	mov	al,byte ptr regs[R_FL+1]
@@ -1190,7 +1190,7 @@ ENDPROC	resume
 ; A fault in a flat machine comes to us as an INT 3 from the machine, with
 ; its vector in VR_VEC (which is 03h for an INT 3) and its error code in
 ; VR_ERR (see CPU_V86 in v86.inc): if VT traps the vector, we stop, as for
-; any trapped fault, and otherwise we return to CPU$ without giving the
+; any trapped fault, and otherwise we return to CPU without giving the
 ; machine's registers back (at rs_pass), which passes the fault on, as GT
 ; does (the machine exits, and DOS ends its program).
 ;
@@ -1653,7 +1653,7 @@ ENDPROC	store_list
 ; hadn't been trapped, since resuming would only run the instruction again
 ; (eg, an 80286 or later reports a DIV's address, not the next one); for a
 ; fault, the handler returns to dbg_fatal if it declines it.  GT after a
-; declined fault returns it to CPU$, which reports it and offers us the halt,
+; declined fault returns it to CPU, which reports it and offers us the halt,
 ; after which GT just keeps it halted (see mon2h), so that we never give up
 ; control.  Its step entry (AL = 1 for T or P, or 2 for G past a
 ; breakpoint) sets TF and resumes.
@@ -1708,7 +1708,7 @@ gt0:	test	[ip_mode],ADDR_LIN	; a flat machine's fault?
 	cmp	[why],-1		; a trapped fault?
 	je	gt0a			; yes
 	mov	cx,[fault_ret]._OFF
-	mov	dx,[fault_ret]._SEG	; DX:CX = CPU$
+	mov	dx,[fault_ret]._SEG	; DX:CX = CPU
 	sub	si,si			; (which needs no return address)
 gt0a:	call	sim_int			; ES:BX -> the frame it pushed
 	sub	bx,4
@@ -2113,11 +2113,11 @@ ENDPROC	cmd_l
 ;
 ; dump_blocks
 ;
-; DM displays memory in address order, as CPU$ describes it (see CPU_QUERY):
+; DM displays memory in address order, as CPU describes it (see CPU_QUERY):
 ; each block's address, length, owner, and name (or type), after any memory
 ; below the first block (see ma_low), with each of the system's blocks shown
-; as the drivers in it (see ma_drvs).  If CPU$ describes no blocks, DM is
-; invalid.  At ring 3, where we can't call CPU$, r3_cpu gets the blocks from
+; as the drivers in it (see ma_drvs).  If CPU describes no blocks, DM is
+; invalid.  At ring 3, where we can't call CPU, r3_cpu gets the blocks from
 ; DOS and reads the driver chain itself (see r3_base).  Its ma_walk entry
 ; walks the blocks without checking the command (see put_name).
 ;
@@ -2187,7 +2187,7 @@ ENDPROC	dump_blocks
 ;
 ; ma_low
 ;
-; The 8086 CPU$'s blocks start after its own code (and the first block's MCB),
+; The 8086 CPU's blocks start after its own code (and the first block's MCB),
 ; so if the first block doesn't start at zero, ma_low displays the memory below
 ; it (up to that MCB) as the system's (see ma_drvs).
 ;
@@ -2260,7 +2260,7 @@ ENDPROC	ma_sys
 ; driver chain (which devinit keeps in memory order), with any other memory
 ; as SYS (or DOS, for the memory DOS is in).  A driver ends where the next
 ; one begins (or at the end of the memory); the chain's links are segments in
-; real mode and selectors in protected mode, so we read them through CPU$
+; real mode and selectors in protected mode, so we read them through CPU
 ; (see mem_io and lin_addr).
 ;
 ; Inputs:
@@ -2749,7 +2749,7 @@ MA_DOS	equ	MCBTYPE_NONE-2
 
 	DEFLBL	MA_TYPES,byte
 	db	MCBOWNER_NONE,"FREE",MCBOWNER_SYSTEM,"SYS",0
-	db	PMBTYPE_SYS,"CPU$",PMBTYPE_RSVD,"RSVD"
+	db	PMBTYPE_SYS,"CPU",0,PMBTYPE_RSVD,"RSVD"
 	db	MCBTYPE_ABLK,"ARR",0,MCBTYPE_CBLK,"CODE"
 	db	MCBTYPE_EBLK,"ENV",0,MA_DATA,"DATA",MA_DOS,"DOS",0
 	db	MCBTYPE_FBLK,"FUNC",MCBTYPE_SBLK,"STR",0
@@ -3029,7 +3029,7 @@ ENDPROC	at_ip
 ;
 ; lin_addr
 ;
-; Returns the physical address of an address in any mode, through CPU$
+; Returns the physical address of an address in any mode, through CPU
 ; (see CPU_SEGINFO).
 ;
 ; Inputs:
@@ -3494,7 +3494,7 @@ ENDPROC	newline
 ;
 ; hex_addr
 ;
-; Displays mem_seg:DI, and a space: with its mode's prefix (& or #) if CPU$
+; Displays mem_seg:DI, and a space: with its mode's prefix (& or #) if CPU
 ; is the 80386 driver, or for a linear or physical address, % (or %%) and
 ; bits 16-31 (or 16-23 before an 80386) and then the offset.
 ;
@@ -3704,7 +3704,7 @@ ENDPROC	show_step			; fall into show_regs
 ;
 ; Display the saved registers and flags, followed by the instruction at CS:IP.
 ; In real mode before an 80386, they're in the same format as DEBUG, with a
-; line for the MSW, GDTR, and IDTR if CPU$ is the 80386 driver; otherwise,
+; line for the MSW, GDTR, and IDTR if CPU is the 80386 driver; otherwise,
 ; they're in the PCjs Debugger's format, with the flags as 0 or 1 (and no CS
 ; or IP in real mode, which the instruction shows), and on an 80386, the
 ; 32-bit registers, FS, and GS; in protected mode, each segment register has
@@ -3736,7 +3736,7 @@ sr2:	call	put_regval
 	jb	sr1
 	call	show_flags
 	call	newline
-	test	[cpu_mode],CPU_DUAL	; is CPU$ the 80386 driver?
+	test	[cpu_mode],CPU_DUAL	; is CPU the 80386 driver?
 	jz	sr9			; no
 	mov	si,offset SYS_MS+1
 	call	put_string		; "MS="
@@ -4319,7 +4319,7 @@ ENDPROC	fetch_word
 ;
 ; peek_w
 ;
-; Read the word at mem_seg:DI through CPU$ (see mem_io).
+; Read the word at mem_seg:DI through CPU (see mem_io).
 ;
 ; Inputs:
 ;	mem_seg:DI (in mem_mode)
@@ -4343,7 +4343,7 @@ ENDPROC	peek_w
 ;
 ; peek_b
 ;
-; Read the byte at mem_seg:DI through CPU$ (see mem_io).
+; Read the byte at mem_seg:DI through CPU (see mem_io).
 ;
 ; Inputs:
 ;	mem_seg:DI (in mem_mode)
@@ -4368,7 +4368,7 @@ ENDPROC	peek_b
 ;
 ; poke_b
 ;
-; Write AL at mem_seg:DI through CPU$ (see mem_io), and advance DI.  Its
+; Write AL at mem_seg:DI through CPU (see mem_io), and advance DI.  Its
 ; inc_di entry just advances DI, and when DI wraps, mem_carry carries into
 ; mem_seg, if that's bits 16-31 of a linear or physical address (preserving
 ; the flags).
@@ -4406,7 +4406,7 @@ ENDPROC	poke_b
 ;
 ; mem_io
 ;
-; Reads (or writes) AH bytes (1 or 2) of mem_val at mem_seg:DI, through CPU$
+; Reads (or writes) AH bytes (1 or 2) of mem_val at mem_seg:DI, through CPU
 ; (see CPU_RWMEM), which checks the address.
 ;
 ; Inputs:
@@ -4455,13 +4455,13 @@ ENDPROC	mem_io
 ;
 ; cpu_call
 ;
-; Every CPU$ call goes through here, so that program mode at ring 3, where
-; CPU$ can't be called, can make this a JMP to r3_cpu instead (see com_main).
+; Every CPU call goes through here, so that program mode at ring 3, where
+; CPU can't be called, can make this a JMP to r3_cpu instead (see com_main).
 ; Since a near CALL is relative, com_sels and com_free can use it, too, from
 ; CS before (or after) it's rebased.
 ;
 ; Inputs:
-;	AH = CPU$ function (and its other inputs; see cpu.inc)
+;	AH = CPU function (and its other inputs; see cpu.inc)
 ;
 ; Outputs:
 ;	As the function returns them

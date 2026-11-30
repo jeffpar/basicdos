@@ -536,7 +536,7 @@ ENDPROC	playNote
 ; duration is in clock ticks (18.2 per second).
 ;
 ; Like MSBASIC, SOUND starts the sound and returns immediately, so the program
-; keeps running while the sound plays (the CLOCK$ driver turns it off; see
+; keeps running while the sound plays (the CLOCK driver turns it off; see
 ; IOCTL_SOUND); however, the next SOUND waits for the current one to finish,
 ; unless its duration is zero, which turns off the current sound.
 ;
@@ -628,7 +628,7 @@ ENDPROC	sndWait
 ; speakerOn
 ;
 ; Programs don't use the timer and speaker ports themselves (with IOPL 0,
-; ring 3 code can't), so the CLOCK$ driver turns the speaker on, for 65535
+; ring 3 code can't), so the CLOCK driver turns the speaker on, for 65535
 ; ticks (about an hour), which is effectively until speakerOff.
 ;
 ; Inputs:

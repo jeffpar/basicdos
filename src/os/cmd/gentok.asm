@@ -351,7 +351,7 @@ gnt2c:	pop	dx			; neither KEYOP nor KEYWORD
 	jnz	gnt4			; yes
 	mov	al,VAR_LONG		; no, default to VAR_LONG
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	gnt4			; if there's no FPU$ driver
+	je	gnt4			; if there's no FPU driver
 	mov	al,VAR_DOUBLE		; otherwise, VAR_DOUBLE
 gnt4:	mov	ah,al
 	or	ah,CLS_VAR
@@ -429,7 +429,7 @@ ENDPROC	peekNextSymbol
 ; Called by:
 ;	genChain, genClose, genCommands, genDef, genInput, genKey, genLine,
 ;	genOn, genOpen, genPoint, genRestore, genResume, genView, genVW,
-;	genWidth, peekNextSymbol (via peekReturn), validateOp
+;	genWidth, isProgram, peekNextSymbol (via peekReturn), validateOp
 ;
 DEFPROC	peekNextToken
 	push	bx
@@ -519,10 +519,13 @@ ENDPROC	validateOp
 ; chkColon
 ;
 ; A colon (outside quotes) ends a DOS command, so that other commands can
-; follow it (eg, "DIR *.COM:PRINT 1"), unless it follows a letter at the start
-; of a word (eg, "DIR A:") or letters right after the switch character (eg, the
-; value of a switch, as in "FORMAT A: /F:720" or "LINK4 PRIMES.EXE/ALIGN:16"),
-; or separates two digits (eg, "TIME 12:30").
+; follow it (eg, "DIR *.COM:PRINT 1"), unless it separates two digits (eg,
+; "TIME 12:30"), or it follows a word of letters and digits that starts after
+; whitespace (eg, the drive in "DIR A:" or the device in "COPY CON: TEST.TXT",
+; "DIR > NUL:", or "PIPE:name"), or that follows the switch character (eg,
+; the value of a switch, as in "FORMAT A: /F:720" or "LINK4 X.EXE/ALIGN:16"),
+; or that is the command itself and only one letter (eg, "A:").  A word that
+; follows a redirection symbol (eg, "DIR >X:PRINT 1") ends at the colon.
 ;
 ; Inputs:
 ;	DS:BX -> colon
@@ -544,40 +547,39 @@ DEFPROC	chkColon
 	jae	cc1			; no
 	mov	al,[bx+1]
 	sub	al,'0'
-	cmp	al,10			; and follow it (carry set if so)?
-	ret
-cc1:	mov	al,[bx-1]
-	or	al,20h
-	sub	al,'a'
-	cmp	al,26			; does a letter precede the colon?
-	jae	cc9			; no (carry clear)
-	lea	ax,[bx-1]
-	cmp	ax,dx			; at the start of the command?
-	stc
-	je	cc9			; yes
-	mov	al,[bx-2]
-	cmp	al,' '+1		; at the start of a word?
+	cmp	al,10			; and follow it?
 	jb	cc9			; yes (carry set)
 ;
-; Look for the switch character before the letters preceding the colon.  Any
-; other non-letter (eg, "." or ">") means the colon isn't part of a switch.
+; Look for the start of the letters and digits (if any) preceding the colon.
 ;
-	push	si
-	lea	si,[bx-1]		; SI -> letter preceding the colon
+cc1:	push	si
+	mov	si,bx			; SI -> colon
 cc2:	cmp	si,dx			; at the start of the command?
-	je	cc8			; yes (carry clear)
+	je	cc5			; yes
 	dec	si
 	mov	al,[si]
 	mov	ah,al
-	or	ah,20h
-	sub	ah,'a'
-	cmp	ah,26			; another letter?
+	sub	ah,'0'
+	cmp	ah,10			; a digit?
 	jb	cc2			; yes
+	or	al,20h
+	sub	al,'a'
+	cmp	al,26			; a letter?
+	jb	cc2			; yes
+	lea	ax,[si+1]
+	cmp	ax,bx			; any letters or digits?
+	je	cc8			; no (carry clear)
+	mov	al,[si]
+	cmp	al,' '+1		; is whitespace before them?
+	jb	cc8			; yes (carry set)
 	mov	si,ds:[PSP_HEAP]
-	cmp	al,[si].SWITCH_CHAR	; is it the switch character?
+	cmp	al,[si].SWITCH_CHAR	; or the switch character?
+	jmp	short cc6
+cc5:	inc	si
+	cmp	si,bx			; is the command one letter (eg, "A:")?
+cc6:	clc
+	jne	cc8			; no
 	stc
-	je	cc8			; yes
-	clc
 cc8:	pop	si
 cc9:	ret
 ENDPROC	chkColon

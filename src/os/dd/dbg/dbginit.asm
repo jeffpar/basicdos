@@ -142,7 +142,7 @@ din0e:	mov	ds,cs:[0].DDH_DATA
 ; Nothing else can fail, so install the hooks: INT 00h, INT 04h, INT 01h,
 ; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (chosen by port,
 ; as the COM driver does: IRQ4 for 3xxh, IRQ3 for 2xxh), and then have the UART
-; interrupt us when data (or a BREAK) arrives, and have CPU$ give us any
+; interrupt us when data (or a BREAK) arrives, and have CPU give us any
 ; fatal exception, too (see CPU_SETFAULT), keeping the previous handler
 ; (DOS's), which gets the exceptions that VT doesn't trap (see dbg_fault).
 ;
@@ -404,11 +404,11 @@ ENDPROC	set_dos				; fall into set_cpu
 ; Before an 80386, opcodes 64h-67h aren't prefixes, MOV with a segment
 ; register has only ES, CS, SS, and DS, and only 0Fh 00h-07h are two-byte
 ; opcodes; on an 8086 or 8088, opcodes 60h-6Fh are copies of 70h-7Fh, C0h-C1h
-; of C2h-C3h, and C8h-C9h of CAh-CBh, and 0Fh is POP CS.  So if CPU$ says
+; of C2h-C3h, and C8h-C9h of CAh-CBh, and 0Fh is POP CS.  So if CPU says
 ; that's the processor (with CPUF_HWTYPE, which real mode doesn't change), we
 ; change the disassembler's OPTAB entries and tests to match, and keep the
 ; flags in cpu_flags, since an 80386's registers are displayed in another
-; format (see show_regs).  A program at ring 3, which can't call CPU$, uses
+; format (see show_regs).  A program at ring 3, which can't call CPU, uses
 ; set_cpux, with flags from SYSINFO (see com_main).
 ;
 ; Inputs:
@@ -624,7 +624,7 @@ ENDPROC	swap_vecs
 ; The L command loads one that way after we've started (see com_l), which
 ; re-enters at cm1t to parse the new command tail, and ? lists our commands
 ; with the monitor's (see com_help).  At ring 3 (see com_sels), we change
-; some JMPs (see COM_JMPS): CPU$ calls go to r3_cpu, T steps over an INT n
+; some JMPs (see COM_JMPS): CPU calls go to r3_cpu, T steps over an INT n
 ; (see ct1v), and we don't disable interrupts (which ring 3 can't); and GT,
 ; LN, VC, VL, and VT are invalid, as ? shows.  DG, DI, and DL are invalid in
 ; program mode in any ring (see dump_tbl).
@@ -674,10 +674,10 @@ cm1:	mov	ds,dx
 	mov	cx,COM_NJMPS
 	cmp	[com_r3],0		; at ring 3?
 	jne	cm1a			; yes
-	call	set_dos			; (which calls CPU$)
+	call	set_dos			; (which calls CPU)
 	jmp	short cm1r
 ;
-; At ring 3, DOS gives us CPU$'s flags (see SYSINFO).
+; At ring 3, DOS gives us CPU's flags (see SYSINFO).
 ;
 cm1a:	push	es
 	push	ds
@@ -997,7 +997,7 @@ ENDPROC	com_exec2
 ; (since com_main hooks them again), com_main parses it on its original
 ; stack; if the program can't be loaded, com_main comes back to com_lf, which
 ; stops again, as it does with no program.  LN is still cmd_l's, except at
-; ring 3, where it needs CPU$.  With a drive in place of a file, L reads
+; ring 3, where it needs CPU.  With a drive in place of a file, L reads
 ; sectors instead (see com_rd), whether or not a program is loaded.
 ;
 ; Inputs:
@@ -1290,12 +1290,12 @@ ENDPROC	com_help
 ;
 ; Returns a code segment (or selector) and a data segment (or selector) for
 ; PSP:0100h, where our file starts: in real mode, CS+10h for both, and in
-; protected mode, selectors from CPU$ (CPU_MAP), which com_main frees when we
+; protected mode, selectors from CPU (CPU_MAP), which com_main frees when we
 ; exit.  This runs before com_main switches to them (so it can't use any
-; absolute addresses), and exits if CPU$ has no selectors.
+; absolute addresses), and exits if CPU has no selectors.
 ;
 ; At ring 3 (only in protected mode, where CS is a code alias, not DS), we
-; can't call CPU$, so we copy ourselves (from PSP:0100h up to our stack) to
+; can't call CPU, so we copy ourselves (from PSP:0100h up to our stack) to
 ; offset 0 of a block of our own instead, which DOS frees when we exit, and
 ; return its selector and code alias, with com_r3 set in the copy.
 ;
@@ -1419,19 +1419,19 @@ ENDIF
 ;
 ; r3_cpu
 ;
-; At ring 3, CPU$ calls come here (see cpu_call), since ring 3 code can't call
-; CPU$: CPU_RWMEM accesses the memory itself (see r3_rwmem), CPU_QUERY asks DOS
+; At ring 3, CPU calls come here (see cpu_call), since ring 3 code can't call
+; CPU: CPU_RWMEM accesses the memory itself (see r3_rwmem), CPU_QUERY asks DOS
 ; for the block (see DOS_UTL_QRYMEM), and CPU_SEGINFO returns a GDT selector's
 ; base (see r3_base), or an LDT selector (with RPL 3) in place of its base, so
 ; that at_ip can still compare addresses; anything else fails (eg, CPU_SYSREGS,
-; so that the monitor works as it does with the 8086 CPU$).  DM's first
+; so that the monitor works as it does with the 8086 CPU).  DM's first
 ; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.
 ;
 ; Inputs:
-;	The same as CPU$'s
+;	The same as CPU's
 ;
 ; Outputs:
-;	The same as CPU$'s (but a failure leaves AX unchanged)
+;	The same as CPU's (but a failure leaves AX unchanged)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -1856,7 +1856,7 @@ ENDPROC	com_ctrlc
 ;
 ; Program mode's own commands, in order, for com_help (0FFh comes after any
 ; other line), and the commands that it skips (each as two characters): the
-; driver's, and at ring 3, those that need CPU$.
+; driver's, and at ring 3, those that need CPU.
 ;
 	DEFLBL	com_lines,byte
 	db	"L file [args]",9,"load program",13,10

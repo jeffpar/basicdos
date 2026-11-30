@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS 80386 Processor (CPU$) Driver Definitions
+; BASIC-DOS 80386 Processor (CPU) Driver Definitions
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -16,7 +16,7 @@
 ; selector SEL_SYS (whose base is sys_seg * 16), so the same offsets work in
 ; both modes.
 ;
-; The GDT starts after that, with GDT_MAX entries that CPU$ allocates from,
+; The GDT starts after that, with GDT_MAX entries that CPU allocates from,
 ; but its limit extends to the "identity" selectors (A000h to F800h, every
 ; 800h), whose bases are their values times 16, so the ROM BIOS can use its
 ; own segments (eg, F000h and B800h) in protected mode; everything else in
@@ -121,7 +121,7 @@ SV_SRC		dd	?	; CPU_MOVE: source
 SV_DST		dd	?	; CPU_MOVE: destination
 SV_RMSP		dw	?	; real-mode SP (while in protected mode)
 SV_RMSS		dw	?	; real-mode SS (while in protected mode)
-SV_RMCS		dw	?	; real-mode CS (ie, the CPU$ segment)
+SV_RMCS		dw	?	; real-mode CS (ie, the CPU segment)
 SV_GDTR		dw	3 dup (?) ; GDT limit and base (for LGDT)
 SV_PIDTR	dw	3 dup (?) ; protected mode's IDT limit and base
 SV_RMIDTR	dw	3 dup (?) ; real-mode IDT limit and base
@@ -214,7 +214,7 @@ IRQ_MASTER	equ	78h	; IRQs 0-7
 ;
 SEL_SYS		equ	08h	; data: system area
 SEL_LDTD	equ	10h	; LDT
-SEL_CPUCODE	equ	18h	; code: CPU$ driver
+SEL_CPUCODE	equ	18h	; code: CPU driver
 SEL_LOW		equ	20h	; data: first 64K of memory
 SEL_STACK	equ	28h	; data: caller's stack (see pm_call)
 SEL_TMP		equ	30h	; data: scratch

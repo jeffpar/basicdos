@@ -24,7 +24,7 @@ CODE    SEGMENT
 ; Prints memory usage: the total memory (all of it, including any extended
 ; memory; see SYSINFO) and the available memory (which includes COMMAND's
 ; transient portion, if it can be discarded; see transParas).  Then it prints
-; a line for anything that's unavailable: floating-point, if the FPU$ driver
+; a line for anything that's unavailable: floating-point, if the FPU driver
 ; isn't loaded (see PSP_FPUTBL), and the functions outside COMMAND's core, if
 ; only the core was loaded (see CORE_END and genUpper).
 ;
@@ -72,7 +72,7 @@ mem2:	pop	si			; SI:DI = free bytes
 	add	ax,di
 	adc	dx,si			; DX:AX = free memory for EXEC
 	PRINTF	<"%8ld bytes available",13,10>,ax,dx
-	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0; is the FPU$ driver loaded?
+	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
 	jne	mem3			; yes
 	PRINTF	<"Floating-point disabled",13,10>
 mem3:	mov	ax,ss:[PSP_CODESIZE]	; was only COMMAND's core loaded?

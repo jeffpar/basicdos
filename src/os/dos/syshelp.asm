@@ -187,7 +187,7 @@ ENDPROC	open_warning
 ;
 ; set_fault
 ;
-; In protected mode, has CPU$ give us any exception that it can't handle (see
+; In protected mode, has CPU give us any exception that it can't handle (see
 ; dos_fault), before any DEVICE= driver (eg, DEBUG.COM) can take them, so that
 ; a debugger can pass them on to us.  Otherwise, exceptions go through the
 ; vectors, so the kernel doesn't need dos_fault or the NE loader that follows
@@ -292,7 +292,7 @@ sf7c:	lods	word ptr cs:[si]
 	mov	[r3_code],ax		; (see r3_stub)
 ;
 ; So that a fault in the kernel reaches dos_fault (see r3_end), dos_fault gets
-; a code selector of its own, since CPU$ won't call a fault handler for a
+; a code selector of its own, since CPU won't call a fault handler for a
 ; fault in the handler's own code segment; a fault in dos_fault itself is
 ; still fatal.
 ;

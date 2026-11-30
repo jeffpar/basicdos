@@ -1,0 +1,694 @@
+;
+; BASIC-DOS Video and Keyboard (VKD) Device Driver: Screen Functions
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2020-2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+; The driver's screen functions (drawing borders, characters, and the cursor,
+; and writing to a context), which are linked after condev.asm.
+;
+	BIOSAPI equ 1
+	include	macros.inc
+	include	bios.inc
+	include	dev.inc
+	include	devapi.inc
+	include	dosapi.inc
+	include	condev.inc
+
+DEV	group	CODE
+
+CODE	segment byte public 'CODE'
+
+	EXTWORD	<ct_focus>
+	EXTNEAR	<chk_blocked,chk_output,chk_snow,scroll,video_ctx>
+
+	DEFLBL	DBL_BORDER,word
+	dw	0C9BBh,0BABAh,0C8BCh,0CDCDh
+
+	DEFLBL	SGL_BORDER,word
+	dw	0DABFh,0B3B3h,0C0D9h,0C4C4h
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_border
+;
+; Draws the context's border, if it has one: a double one if it has focus,
+; otherwise a single one.
+;
+; Inputs:
+;	DS = CONSOLE context
+;	If DS matches ct_focus, then a double-wide border will be drawn
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcon_open, ddcon_scroll, ddcon_setclr, ddcon_setmode, release_now,
+;	switch_focus, update_mode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	draw_border
+	test	ds:[CT_STATUS],CTSTAT_BORDER
+	jz	db9
+	mov	ax,ds
+	call	chk_output		; must our output wait?
+	jc	db9			; yes, so leave the screen alone
+	mov	si,offset DBL_BORDER
+	cmp	ax,[ct_focus]
+	je	db1
+	mov	si,offset SGL_BORDER
+db1:	sub	dx,dx			; get top left X,Y (DL,DH)
+	mov	bx,ds:[CT_CONDIM]	; get bottom right X,Y (BL,BH)
+	lods	word ptr cs:[si]
+	xchg	cx,ax
+	call	draw_vertpair
+	ASSUME	ES:NOTHING
+	lods	word ptr cs:[si]
+	xchg	cx,ax
+db2:	inc	dh			; advance Y, holding X constant
+	cmp	dh,bh
+	jae	db3
+	call	draw_vertpair
+	jmp	db2
+db3:	lods	word ptr cs:[si]
+	xchg	cx,ax
+	call	draw_vertpair
+	lods	word ptr cs:[si]
+	xchg	cx,ax
+db4:	mov	dh,0
+	inc	dx			; advance X, holding Y constant
+	cmp	dl,bl
+	jae	db9
+	call	draw_horzpair
+	jmp	db4
+db9:	ret
+ENDPROC	draw_border
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_char
+;
+; Draws a character at a cursor position, and advances it (wrapping or
+; scrolling as needed); a BACKSPACE erases the character before it.
+;
+; Inputs:
+;	CL = character
+;	DX = CURPOS (DL,DH)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Updates cursor position in (DL,DH)
+;
+; Modifies:
+;	AX, DX, DI, ES
+;
+; Called by:
+;	write_context (also via draw_linefeed)
+;
+DEFPROC	draw_char
+	push	cx
+	mov	ch,1			; CH = amount to advance DL
+	cmp	cl,CHR_BACKSPACE
+	jne	dc1
+;
+; This code treats CHR_BACKSPACE as a "destructive" backspace (ie, erasing
+; the character underneath the cursor first), which means changing CL to
+; CHR_SPACE and not advancing DL afterward.  That is done primarily as an
+; optimization for the DOS CONIO functions, which would otherwise have to
+; output 3 characters (backspace, space, backspace again) to do the same thing.
+;
+	mov	cl,CHR_SPACE		; make this "destructive"
+	dec	ch			; no advance for backspace
+	dec	dl
+	cmp	dl,ds:[CT_CURMIN].LB
+	jge	dc1
+	mov	dl,ds:[CT_CURMAX].LB
+	dec	dh
+	cmp	dh,ds:[CT_CURMIN].HB
+	jge	dc1
+	mov	dx,ds:[CT_CURMIN]
+
+dc1:	mov	ah,ds:[CT_COLOR].LB	; AH = attributes
+	call	write_curpos		; write CL at (DL,DH)
+;
+; Advance DL, advance DH as needed, and scroll the context as needed.
+;
+	add	dl,ch			; advance DL
+	pop	cx
+
+	cmp	dl,ds:[CT_CURMAX].LB
+	jle	dc9
+	mov	dl,ds:[CT_CURMIN].LB
+
+;
+; On the last scrolling row, the scrolling rows scroll; on any other row, the
+; cursor moves down (unless it's on the last row of the context, below the
+; scrolling rows).
+;
+	DEFLBL	draw_linefeed,near
+	cmp	dh,ds:[CT_SCRMAX].HB
+	je	dc2
+	cmp	dh,ds:[CT_CURMAX].HB
+	jge	dc9
+	inc	dh
+	ret
+dc2:	push	cx
+	mov	cl,1
+	call	scroll			; scroll the rows up 1 line
+	pop	cx
+dc9:	ret
+ENDPROC	draw_char
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_cursor
+;
+; Moves the hardware cursor to the context's cursor position, unless another
+; context is blocking it.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	ddcon_getchar, hide_cursor (via set_cursor), move_cursor, open_nofocus,
+;	show_cursor
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	draw_cursor
+;
+; A context that another context is blocking isn't on the screen, so the
+; cursor there isn't ours to move (see chk_blocked).
+;
+	mov	ax,ds
+	call	chk_blocked
+	jc	dcu9
+	mov	dx,ds:[CT_CURPOS]
+	test	ds:[CT_STATUS],CTSTAT_INT10
+	jnz	dcs8
+	call	get_curpos		; BX = screen offset for CURPOS
+	add	bx,ds:[CT_SCREEN]._OFF	; add the context's buffer offset
+
+	DEFLBL	set_cursor,near
+	shr	bx,1			; screen offset to cell offset
+	mov	ah,CRTC_CURHI		; AH = 6845 CURSOR ADDR (HI) register
+	call	write_crtc16		; update cursor position using BX
+dcu9:	ret
+;
+; The context is using INT 10h passthrough, so position the cursor using
+; INT 10h as well; otherwise, an emulator like pc.js wouldn't see the cursor
+; move back after a destructive backspace (see draw_char).
+;
+dcs8:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
+	mov	bh,ds:[CT_PAGE]		; BH = display page
+	mov	ah,VIDEO_SETCPOS
+	jmp	video_ctx
+ENDPROC	draw_cursor
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_horzpair
+;
+; Draws a pair of border characters at the top and bottom of a column.
+;
+; Inputs:
+;	CH = top char
+;	CL = bottom char
+;	DL,DH = top X,Y
+;	BL,BH = bottom X,Y
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	draw_border
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	draw_horzpair
+	mov	ah,ds:[CT_COLOR].HB
+	xchg	cl,ch
+	call	write_curpos
+	xchg	cl,ch
+	xchg	dh,bh
+	call	write_curpos
+	xchg	dh,bh
+	ret
+ENDPROC	draw_horzpair
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_vertpair
+;
+; Draws a pair of border characters at the left and right of a row.
+;
+; Inputs:
+;	CH = left char
+;	CL = right char
+;	DL,DH = left X,Y
+;	BL,BH = right X,Y
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	draw_border
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	draw_vertpair
+	mov	ah,ds:[CT_COLOR].HB
+	xchg	cl,ch
+	call	write_curpos
+	xchg	dl,bl
+	xchg	cl,ch
+	call	write_curpos
+	xchg	dl,bl
+	ret
+ENDPROC	draw_vertpair
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_curpos
+;
+; Returns the offset of a cursor position in the context's video memory.
+;
+; Inputs:
+;	DX = CURPOS (DL,DH)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	BX -> screen buffer offset
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_curpos
+	push	ax
+	mov	al,dh
+	mul	ds:[CT_COLS].LB		; (the columns of the context's mode)
+	add	ax,ax			; AX = offset to row
+	sub	bx,bx
+	mov	bl,dl
+	add	bx,bx
+	add	bx,ax			; BX = offset to row and col
+	pop	ax
+	ret
+ENDPROC	get_curpos
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hide_cursor
+;
+; Hides the hardware cursor (by moving it past the visible screen), unless
+; another context is blocking the one with focus.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	open_nofocus, switch_focus
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	hide_cursor
+;
+; If the context with focus is blocked, then the cursor on the screen belongs
+; to the context that's blocking it, and stays there.
+;
+	mov	ax,[ct_focus]
+	call	chk_blocked
+	jc	hc9
+	mov	bx,4000			; (an offset past the visible screen)
+	jmp	set_cursor
+hc9:	ret
+ENDPROC	hide_cursor
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; move_cursor
+;
+; Moves the cursor forward or backward by a number of positions, wrapping at
+; the edges of the context.
+;
+; Inputs:
+;	DS = CONSOLE context
+;	CX = +/- position delta
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	ddcon_movcur, ddcon_scroll (via update_cursor),
+;	ddcon_setmode (via update_cursor), ddcon_setpos (via update_cursor),
+;	write_context (via update_cursor)
+;
+DEFPROC	move_cursor
+	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
+	xchg	ax,cx
+	idiv	ds:[CT_CURDIM].LB	; AL = # lines, AH = # columns (signed)
+
+mc1:	add	dh,al
+	cmp	dh,ds:[CT_CURMIN].HB
+	jge	mc1a
+	mov	dh,ds:[CT_CURMIN].HB
+mc1a:	cmp	dh,ds:[CT_CURMAX].HB
+	jle	mc2
+	mov	dh,ds:[CT_CURMAX].HB
+
+mc2:	add	dl,ah
+	cmp	dl,ds:[CT_CURMIN].LB
+	jge	mc2a
+	add	dl,ds:[CT_CURMAX].LB
+	inc	dl
+	sub	dl,ds:[CT_CURMIN].LB
+	cmp	dh,ds:[CT_CURMIN].HB
+	jle	mc2a
+	dec	dh
+
+mc2a:	cmp	dl,ds:[CT_CURMAX].LB
+	jle	mc8
+	sub	dl,ds:[CT_CURMAX].LB
+	dec	dl
+	add	dl,ds:[CT_CURMIN].LB
+	cmp	dh,ds:[CT_CURMAX].HB
+	jge	mc8
+	inc	dh
+
+	DEFLBL	update_cursor,near
+mc8:	mov	ds:[CT_CURPOS],dx
+	mov	ax,ds
+;
+; Interrupts stay off from the focus check until the cursor is drawn (see
+; write_crtc16); otherwise, a focus switch at interrupt time could come
+; between them, and we'd then move the new focus context's cursor to our
+; position.
+;
+	cli
+	cmp	ax,[ct_focus]		; does this context have focus?
+	jne	mc9			; no, leave cursor alone
+	call	draw_cursor
+mc9:	sti
+	clc
+	ret
+ENDPROC	move_cursor
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; write_char
+;
+; Writes a character with INT 10h (VIDEO_TTYOUT, on page 0).
+;
+; Inputs:
+;	AL = character to display
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcon_int29, ddcon_write
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	write_char
+	push	ax
+	push	bx
+	mov	bh,0
+	mov	ah,VIDEO_TTYOUT
+	int	INT_VIDEO
+	pop	bx
+	pop	ax
+	ret
+ENDPROC	write_char
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; write_context
+;
+; Writes a character to a context, at its cursor position (which it then
+; advances), with RETURN, LINEFEED, TAB, and BELL done as the BIOS does them.
+;
+; Inputs:
+;	AL = character
+;	ES = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcon_int29, ddcon_write
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	write_context
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	di
+	push	ds
+	push	es
+	push	es
+	pop	ds			; DS is now the context
+;
+; Check for special characters first.
+;
+	mov	cx,ax			; CL = character
+	mov	dx,ds:[CT_CURPOS]
+
+	cmp	al,CHR_RETURN		; RETURN?
+	jne	wc1			; no
+	mov	dl,ds:[CT_CURMIN].LB	; yes
+	jmp	short wc8
+
+wc1:	cmp	al,CHR_LINEFEED		; LINEFEED?
+	je	wc6			; yes
+
+	cmp	al,CHR_TAB		; TAB?
+	je	wc4			; yes
+;
+; Like the PC BIOS, we draw any other CONTROL character (eg, CHR$(14)) as a
+; glyph, except BELL, which the BIOS beeps instead (and BACKSPACE, which
+; draw_char handles).  CONTROL characters typed at a DOS buffered input
+; prompt are still displayed as "^" + char, since DOS does that (see con_out).
+;
+	cmp	al,CHR_CTRLG		; BELL?
+	jne	wc7			; no
+	mov	ah,VIDEO_TTYOUT		; yes, so let the BIOS beep
+	call	video_ctx
+	jmp	short wc9
+
+wc4:	mov	bl,dl			; emulate a (horizontal) TAB
+	sub	bl,ds:[CT_CURMIN].LB
+	and	bl,07h
+	neg	bl
+	add	bl,8
+	mov	cl,CHR_SPACE
+wc5:	call	draw_char
+	cmp	dl,ds:[CT_CURMIN].LB	; did the column wrap back around?
+	jle	wc8			; yes, stop
+	dec	bl
+	jnz	wc5
+	jmp	short wc8
+
+wc6:	call	draw_linefeed		; emulate a LINEFEED
+	jmp	short wc8
+
+wc7:	call	draw_char		; draw character (CL) at CURPOS (DL,DH)
+
+wc8:	call	update_cursor		; set CURPOS to (DL,DH)
+
+wc9:	pop	es
+	pop	ds
+	pop	di
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	ret
+ENDPROC	write_context
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; write_curpos
+;
+; Writes a character and its attributes at a cursor position, in the
+; context's video memory (between a CGA's horizontal retraces), or with INT
+; 10h if the context uses passthrough (CTSTAT_INT10).
+;
+; Inputs:
+;	AH = attributes
+;	CL = character
+;	DX = CURPOS (DL,DH)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL, DI
+;
+; Called by:
+;	ddcon_setpos, draw_char, draw_horzpair, draw_vertpair
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	write_curpos
+	test	ds:[CT_STATUS],CTSTAT_INT10
+	jnz	wcp8
+	push	bx
+	push	dx
+	call	get_curpos		; BX = screen offset for CURPOS
+	call	chk_snow		; is the page in CGA memory?
+	jnc	wcp3			; no, don't worry about horz retrace
+	mov	dx,ds:[CT_PORT]
+	ASSERT	Z,<cmp dh,03h>
+	add	dl,6			; DX = status port
+wcp1:	in	al,dx
+	test	al,01h
+	jnz	wcp1			; loop until we're OUTSIDE horz retrace
+	cli
+wcp2:	in	al,dx
+	test	al,01h
+	jz	wcp2			; loop until we're INSIDE horz retrace
+;
+; A focus switch at interrupt time can move the context to another page (see
+; swap_page), so CT_SCREEN is loaded with interrupts off, and ES is restored
+; before they're on again, since a buffer that it holds can be freed while
+; this session waits for another (see restore_screen).
+;
+wcp3:	cli
+	push	es
+	les	di,ds:[CT_SCREEN]	; ES:DI -> screen location
+	mov	al,cl
+	mov	es:[di+bx],ax		; "write" the character and attributes
+	pop	es
+	sti
+	pop	dx
+	pop	bx
+	ret
+;
+; The context is using INT 10h passthrough (it's in a mode other than its
+; original mode that isn't a text mode; see update_mode), so position the BIOS
+; cursor and write the character and attributes using INT 10h instead of
+; writing to the screen directly.
+;
+wcp8:	push	ax
+	push	bx
+	push	cx
+	push	dx
+	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
+	mov	bl,ah			; BL = attributes
+	mov	bh,ds:[CT_PAGE]		; BH = display page
+	mov	ah,VIDEO_SETCPOS
+	call	video_ctx
+	mov	al,cl			; AL = character
+	mov	cx,1			; CX = count
+	mov	ah,VIDEO_WRITECA
+	call	video_ctx
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	ret
+ENDPROC	write_curpos
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; write_crtc16
+;
+; Writes a 16-bit value to a pair of 6845 registers (the high byte to the
+; first), with interrupts off.
+;
+; Inputs:
+;	AH = 6845 register #
+;	BX = 16-bit value to write
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	draw_cursor, show_now
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	write_crtc16
+	cli
+	mov	al,bh
+	call	write_crtc8
+	inc	ah
+	mov	al,bl
+	call	write_crtc8
+	sti
+	ret
+ENDPROC	write_crtc16
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; write_crtc8
+;
+; Writes an 8-bit value to a 6845 register.
+;
+; Inputs:
+;	AH = 6845 register #
+;	AL = 8-bit value to write
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	set_hwmode, write_crtc16
+;
+DEFPROC	write_crtc8
+	mov	dx,ds:[CT_PORT]
+	ASSERT	Z,<cmp dh,03h>
+	xchg	al,ah
+	out	dx,al			; select 6845 register
+	inc	dx
+	xchg	al,ah
+	out	dx,al			; output AL
+	ret
+ENDPROC	write_crtc8
+
+CODE	ends
+
+	end

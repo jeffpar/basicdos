@@ -28,8 +28,8 @@ DOS	segment word public 'CODE'
 ;
 ; dos_fault (see CPU_SETFAULT)
 ;
-; In protected mode, CPU$ gives us any exception that it can't handle (unless
-; it occurred in CPU$), and a debugger passes on the ones it doesn't trap (eg,
+; In protected mode, CPU gives us any exception that it can't handle (unless
+; it occurred in CPU), and a debugger passes on the ones it doesn't trap (eg,
 ; DEBUG.COM, unless its VT command traps the vector).  If it occurred in the
 ; current program's own code (including any block of code that it owns), we
 ; report it and end the program, as dos_dverr does (or for a session's last
@@ -42,7 +42,7 @@ DOS	segment word public 'CODE'
 ; for the program, and a fault while already ending the program.
 ;
 ; Otherwise, we decline it by returning, so that the debugger (if any) can stop
-; for it, or CPU$ reports it and stops the machine (and CPU$'s offer of the
+; for it, or CPU reports it and stops the machine (and CPU's offer of the
 ; halt, with FAULT_HALTED, is declined, too, since we found it fatal).
 ;
 ; Only protected mode needs this and the NE loader that follows it (see
@@ -99,7 +99,7 @@ df0c:	cmp	es:[PSP_START]._SEG,ax	; is it the program's code?
 	je	df1			; yes
 ;
 ; It's also the program's own code if it's in a block that the program owns
-; (eg, one of COMMAND's code blocks), which CPU$ finds from the selector (a
+; (eg, one of COMMAND's code blocks), which CPU finds from the selector (a
 ; program that shares another copy's code has it in PSP_START, although the
 ; other copy owns it; see load_program); the block's owner is compared with
 ; the program's owner ID (see psp_owner), which at ring 3 isn't its PSP.

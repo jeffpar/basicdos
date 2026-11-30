@@ -24,7 +24,7 @@ The Program Segment Prefix is compatible with PC DOS, but BASIC-DOS uses several
 | 04h | PSP_SCB | * Session number |
 | 05h | PSP_CALL5 | Far call (9Ah) for CALL 5 |
 | 06h | PSP_SIZE | Size of the PSP segment |
-| 08h | PSP_FCSEG | Far call segment (in protected mode, the SEL_CALL5 call gate; see [CPU$](../mmu/#sysarea)) |
+| 08h | PSP_FCSEG | Far call segment (in protected mode, the SEL_CALL5 call gate; see [CPU](../mmu/#sysarea)) |
 | 0Ah | PSP_EXIT | Original INT 22h vector |
 | 0Eh | PSP_CTRLC | Original INT 23h vector |
 | 12h | PSP_ERROR | Original INT 24h vector |
@@ -187,7 +187,7 @@ File Control Blocks are compatible with PC DOS; see FCB, FCBF, and FCBEX in dosa
 
 ### MCB
 
-The CPU$ driver manages memory (see [Protected Mode](../mmu/)), and only its 8086 driver uses Memory Control Blocks, as PC DOS does: each MCB occupies the paragraph before the memory block it describes.  DOS keeps each block's owner, type, and name with CPU$ (see CPU_SETBLK), which stores them in the block's MCB (or with the 80386 driver, in its PMB).
+The CPU driver manages memory (see [Protected Mode](../mmu/)), and only its 8086 driver uses Memory Control Blocks, as PC DOS does: each MCB occupies the paragraph before the memory block it describes.  DOS keeps each block's owner, type, and name with CPU (see CPU_SETBLK), which stores them in the block's MCB (or with the 80386 driver, in its PMB).
 
 | Offset | Field | Description |
 |--------|-------|-------------|
@@ -200,7 +200,7 @@ The CPU$ driver manages memory (see [Protected Mode](../mmu/)), and only its 808
 
 ### DOSVARS
 
-DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is for the first memory segment, but it's always zero, since there's no MCB chain for programs to walk (CPU$ manages memory); the rest of the structure is BASIC-DOS-specific.  A program at ring 3 can't read the kernel's memory, so a program gets facts about the system from [SYSINFO](#sysinfo) instead.  ES:DX points to the word that holds the active SCB's offset (zero before the first session starts), so that a debugger loaded as a driver can find the current session (SCB_NUM) whenever it stops the machine, without calling DOS.
+DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is for the first memory segment, but it's always zero, since there's no MCB chain for programs to walk (CPU manages memory); the rest of the structure is BASIC-DOS-specific.  A program at ring 3 can't read the kernel's memory, so a program gets facts about the system from [SYSINFO](#sysinfo) instead.  ES:DX points to the word that holds the active SCB's offset (zero before the first session starts), so that a debugger loaded as a driver can find the current session (SCB_NUM) whenever it stops the machine, without calling DOS.
 
 | Offset | Field | Description |
 |--------|-------|-------------|
@@ -213,7 +213,7 @@ DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is f
 
 ### SYSINFO
 
-[DOS_UTL_QRYSCB](../util/#sessions) with CL = -1 fills a SYSINFO structure at ES:DI, so that a program (including one at ring 3, which can't read the kernel's memory or call CPU$) needn't find these facts in DOS's tables, the BIOS data area, or CPU$.  In a [V86 machine](../mmu/#v86), the memory and CPU are the machine's.
+[DOS_UTL_QRYSCB](../util/#sessions) with CL = -1 fills a SYSINFO structure at ES:DI, so that a program (including one at ring 3, which can't read the kernel's memory or call CPU) needn't find these facts in DOS's tables, the BIOS data area, or CPU.  In a [V86 machine](../mmu/#v86), the memory and CPU are the machine's.
 
 | Offset | Field | Description |
 |--------|-------|-------------|

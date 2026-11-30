@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS FPU$ Driver Tests
+; BASIC-DOS FPU Driver Tests
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -9,7 +9,7 @@
 ;
 ; Every FPUTBL function is tested, using FPU_ATOD to create the inputs and
 ; FPU_DTOA to check the outputs, along with the kernel's %f formatter (which
-; also relies on FPU_DTOA), whether the FPU$ driver detected an 8087 or is
+; also relies on FPU_DTOA), whether the FPU driver detected an 8087 or is
 ; using its software (emulation) functions.  The return code is the number of
 ; failures.
 ;
@@ -166,7 +166,7 @@ f	db	fmt,0
 ;
 ; main
 ;
-; FPUTESTS' entry point: opens the FPU$ driver to get its FPUTBL (and its
+; FPUTESTS' entry point: opens the FPU driver to get its FPUTBL (and its
 ; type and function count), runs the software tests (swTests) if there's no
 ; 8087, and then runs fpuTests.  The exit code is the number of failures.
 ;
@@ -904,8 +904,8 @@ DEFPROC	printChar
 	ret
 ENDPROC	printChar
 
-fpuName		db	"FPU$",0
-noDriver	db	"FPU$ driver not found",13,10,'$'
+fpuName		db	"FPU:",0
+noDriver	db	"FPU driver not found",13,10,'$'
 hwType		db	"8087$"
 swType		db	"Emulation$"
 fpuMsg		db	" functions",13,10,'$'

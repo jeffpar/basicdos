@@ -564,13 +564,13 @@ tzl:	mov	bx,BIOS_DATA SHR 4
 	jmp	failif
 ;
 ; A console's video memory (IOCTL_GETMODE with CL = 1) is an LDT selector that
-; ring 3 can write (see tzd); a console that isn't VKD$ (eg, COM1) has none.
+; ring 3 can write (see tzd); a console that isn't VKD (eg, COM1) has none.
 ;
 tzm:	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
 	mov	bx,STDOUT
 	mov	cl,1
 	int	21h			; DX = its video memory
-	jc	tzm1			; (not VKD$)
+	jc	tzm1			; (not VKD)
 	test	dl,4			; an LDT selector?
 	jz	tzm8			; no
 	verw	dx			; that we can write?
@@ -587,7 +587,7 @@ tzm8:	jmp	bad
 ; three blocks leaves the first one a free descriptor for that selector, and
 ; 16 free bytes before the third block, as long as the first two blocks have
 ; consecutive selectors; something else can have the selector between them
-; (eg, the console's video memory, which tzm's VKD$ console keeps), so we
+; (eg, the console's video memory, which tzm's VKD console keeps), so we
 ; allocate blocks until two in a row do.
 ;
 tzn:	mov	bx,1

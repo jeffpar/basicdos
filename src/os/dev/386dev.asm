@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS 80286/80386 Processor (CPU$) Device Driver
+; BASIC-DOS 80286/80386 Processor (CPU) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This is the first built-in driver, and the first of two CPU$ drivers (see
+; This is the first built-in driver, and the first of two CPU drivers (see
 ; cpu.inc); it stores the processor type in CPU_HWTYPE and CPU_TYPE, and on
 ; an 80286 or later, unless real mode is requested (by an R at the boot
 ; message, or a "CPU=8088" line in CONFIG.SYS without a P at the boot message),
@@ -21,7 +21,7 @@
 ; on an 80286; CPU_TYPE (and SV_TYPE) say which.  Otherwise, it makes CPU_TYPE
 ; CPUTYPE_8086, leaves A20 off, and unloads itself, and the 8086 driver
 ; (x86dev.asm) stays instead.  CPU_PMODE switches to protected mode for good,
-; after which CPU$ reflects interrupts to the ROM BIOS, keeps the vectors
+; after which CPU reflects interrupts to the ROM BIOS, keeps the vectors
 ; that drivers install in its IDT (see pm_setvec), and stops the machine on
 ; any other exception (see cpu_fatal).  See docs/bdtech/mmu.
 ;
@@ -57,7 +57,7 @@ CODE	segment para public 'CODE'
 	.286p
 
 	public	CPU
-CPU	DDH	<offset DEV:ddcpu_end+16,,DDATTR_CHAR,offset DEV:ddcpu_init,-1,2020202024555043h>
+CPU	DDH	<offset DEV:ddcpu_end+16,,DDATTR_COLON+DDATTR_CHAR,offset DEV:ddcpu_init,-1,2020202020555043h>
 	even
 	DEFLBL	CPU_FUNCS,word
 	dw	ddcpu_getinfo, ddcpu_alloc, ddcpu_free, ddcpu_map
@@ -109,7 +109,7 @@ sys_seg	dw	0			; system area segment (see ddcpu_init)
 ;
 ; cpu_entry (DDINT_CPU)
 ;
-; Calls the CPU$ function in AH (see cpu.inc) with interrupts disabled and
+; Calls the CPU function in AH (see cpu.inc) with interrupts disabled and
 ; DS addressing SYSVARS (sys_seg in real mode, or SEL_SYS in protected mode).
 ;
 ; The functions that walk or change the PMB table and LDTs can take a while, so
@@ -120,7 +120,7 @@ sys_seg	dw	0			; system area segment (see ddcpu_init)
 ; pieces of them disable interrupts (see pmb_dup and ldt_grow).
 ;
 ; Inputs:
-;	AH = CPU$ function; other registers as required by the function
+;	AH = CPU function; other registers as required by the function
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = error code)
@@ -1029,7 +1029,7 @@ ENDPROC	seg_lin
 ;
 ; Returns the page that a page directory or table entry maps, or carry set if
 ; it's not present, reading it through SEL_TMP2 (which it restores, as
-; ddcpu_rwmem does, in case CPU$ itself was interrupted).
+; ddcpu_rwmem does, in case CPU itself was interrupted).
 ;
 ; Inputs:
 ;	DX:AX = page directory or table (physical), CX = entry #
@@ -1242,7 +1242,7 @@ ENDPROC	ddcpu_pmode
 ; ddcpu_query (CPU_QUERY)
 ;
 ; Copies a PMB to ES:DI.  Its cpu_inval entry returns carry set with AX =
-; ERR_INVALID (for any CPU$ function that rejects its inputs).
+; ERR_INVALID (for any CPU function that rejects its inputs).
 ;
 ; Inputs:
 ;	BX = PMB # (0 for the first), or -1 for the block at DX:CX
@@ -3894,7 +3894,7 @@ ENDPROC	idt_gate
 ; to_fault
 ;
 ; Gives a fatal exception to the fault handler (see CPU_SETFAULT), if there
-; is one, unless the exception occurred in CPU$ or in the handler's own code
+; is one, unless the exception occurred in CPU or in the handler's own code
 ; segment.  The stack below the faulting instruction's frame is rebuilt as the
 ; PUSHA frame, the handler's address, our return address (tf_ret, where a
 ; handler that declines the exception returns, or for cpu_fatal's offer of

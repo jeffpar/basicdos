@@ -1328,7 +1328,7 @@ rl1:	call	tty_read
 rlx:	jmp	rl9
 ;
 ; A non-ASCII key (eg, a cursor key) is a null followed by its scan code (see
-; pull_kbd in the VKD$ driver), which we map to the control character that
+; pull_kbd in the VKD driver), which we map to the control character that
 ; edits the line the same way (see SCAN_MAP), ignoring any other such key.
 ;
 rl2:	test	al,al			; non-ASCII key?
@@ -1604,7 +1604,7 @@ ENDPROC	write_handle
 ;
 ; dos_fastcon (INT 29h)
 ;
-; sysinit installs this default handler unless a driver (eg, VKD$) has
+; sysinit installs this default handler unless a driver (eg, VKD) has
 ; installed one, so that write_handle's fallback never calls a null vector.
 ; It writes with the BIOS, so its output appears only on a video display.
 ;

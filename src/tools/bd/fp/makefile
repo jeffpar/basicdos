@@ -6,7 +6,7 @@
 # TOOLS\BIN in PATH$; see ..\demos\hello\makefile for what the steps do.
 # /FPa makes every floating-point operation a call to the alternate math
 # library in ..\LIB, whose arithmetic, conversions, and math functions are
-# BDFP.ASM and BDMATH.C, which use the FPU$ driver.
+# BDFP.ASM and BDMATH.C, which use the FPU driver.
 #
 fptest.obj: fptest.c
 	cl /c /FPa /I..\include fptest.c

@@ -28,7 +28,7 @@ CODE    SEGMENT
 ;
 ; callFPUFunc
 ;
-; Calls the FPU$ driver's function at the specified FPUTBL offset, passing
+; Calls the FPU driver's function at the specified FPUTBL offset, passing
 ; all other registers through (unlike callFPU, which uses CX).
 ;
 ; Inputs:
@@ -561,12 +561,12 @@ ENDPROC	strInstr
 ;
 ; strStr (STR$)
 ;
-; Without the FPU$ driver, there are no doubles, so STR$ takes a long instead
+; Without the FPU driver, there are no doubles, so STR$ takes a long instead
 ; (see genFuncExpr).
 ;
 ; Inputs:
 ;	32-bit return value
-;	pointer to double (popped), or a long if there's no FPU$ driver
+;	pointer to double (popped), or a long if there's no FPU driver
 ;
 ; Outputs:
 ;	32-bit return value updated
@@ -586,9 +586,9 @@ DEFPROC	strStr,FAR
 	push	ss
 	pop	es
 	mov	ax,[pStrNum].LW
-	mov	bx,[pStrNum].HW		; BX:AX = long (if no FPU$ driver)
+	mov	bx,[pStrNum].HW		; BX:AX = long (if no FPU driver)
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	sst4			; no FPU$ driver
+	je	sst4			; no FPU driver
 ;
 ; If the double is an integer that fits in 32 bits (eg, STR$(I)), we format
 ; it with ITOA, which is much faster than FPU_DTOA.  Such a double is zero or
@@ -673,12 +673,12 @@ ENDPROC	strStr
 ; &O (octal) prefixes are supported too (as is & alone, for octal, and 0x,
 ; for hex); such a value is converted to decimal digits for FPU_ATOD.
 ;
-; Without the FPU$ driver, there are no doubles, so VAL returns a long instead
+; Without the FPU driver, there are no doubles, so VAL returns a long instead
 ; (see genFuncExpr), converting only an integer (eg, "3.9" is 3).
 ;
 ; Inputs:
 ;	pointer to double result (in a slot), or 32-bit return value if there's
-;	no FPU$ driver
+;	no FPU driver
 ;	string value (popped)
 ;
 ; Outputs:
@@ -743,7 +743,7 @@ sv3a:	inc	si
 sv4:	mov	cx,-1			; CX = length (buffer is null-terminated)
 	DOSUTIL	ATOI32			; DX:AX = value
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	sv8			; no FPU$ driver, so it's the result
+	je	sv8			; no FPU driver, so it's the result
 	xchg	si,ax			; DX:SI = value
 	push	ss
 	pop	es
@@ -756,7 +756,7 @@ sv4:	mov	cx,-1			; CX = length (buffer is null-terminated)
 	mov	byte ptr es:[di],0	; null-terminate the decimal digits
 	lea	si,[valBuf]		; DS:SI -> buffer
 sv5:	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
-	je	sv4			; no FPU$ driver, so convert a long
+	je	sv4			; no FPU driver, so convert a long
 	les	di,[pValNum]		; ES:DI -> result
 	mov	bx,FPU_ATOD
 	call	callFPUFunc

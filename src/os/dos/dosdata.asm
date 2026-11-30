@@ -22,13 +22,13 @@ DOS	segment word public 'CODE'
 	DEFLBL	buf_head,word		; 00h: head of buffer chain
 	int	20h			; fake DOS terminate call @CS:0000h
 
-	DEFLBL	clk_ptr,dword		; 02h: pointer to CLOCK$ DDH
+	DEFLBL	clk_ptr,dword		; 02h: pointer to CLOCK DDH
 	jmp	sysinit			; boot.asm assumes our entry @CS:0002h
 	nop
 ;
 ; INT 21h function 52h (msc_getvars) returns ES:BX -> mcb_head + 2 (mem_size).
 ; mcb_head is always zero, since there's no MCB chain for programs to walk
-; (CPU$ manages memory; see cpu.inc).
+; (CPU manages memory; see cpu.inc).
 ;
 	DEFWORD	mcb_head,0		; 06h: 1st memory paragraph (none)
 	DEFWORD	mem_size,0		; 08h: total memory (in Kb)

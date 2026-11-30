@@ -12,9 +12,9 @@
 ; sound card's, which it gets when it exits after one of the system's
 ; interrupts (see tick), and the I/O ports in IO_TABLE, each of which has a
 ; handler for the machine's INs and OUTs (see do_io), including the DMA
-; controller's, which SND$ does.  The only ports that the machine uses itself
+; controller's, which SND does.  The only ports that the machine uses itself
 ; are an EGA or VGA's, while its console is in a graphics mode, and a sound
-; card's, if SND$ lent it one (see snd_lend and CPU_V86).
+; card's, if SND lent it one (see snd_lend and CPU_V86).
 ;
 	BIOSKEY equ 1
 	include	v86host.inc
@@ -141,7 +141,7 @@ ENDPROC	tick
 ; would (each one with its FLAGS, CS, and IP pushed, and IF and TF cleared),
 ; in this order: an INT 09h for the next scan code in the console's queue
 ; (see KQ_HEAD), which port 60h then reads (see io_kbd); the interrupts from
-; its sound card that SND$ counted (at SND_IRQS), up to VQ_SNDS; and an INT
+; its sound card that SND counted (at SND_IRQS), up to VQ_SNDS; and an INT
 ; 08h for each tick that it's owed, up to VQ_TICKS (the rest wait for the
 ; next exit).  Interrupts whose vectors are still the defaults are discarded
 ; instead (the system's handlers are all they need), except for the timer's
@@ -379,11 +379,11 @@ ENDPROC	io_byte
 ;
 ; snd_lend
 ;
-; Borrows a sound card for the machine, if SND$ has one (see snd.inc): our
-; handle for SND$ becomes our last handle, which the machine's programs don't
+; Borrows a sound card for the machine, if SND has one (see snd.inc): our
+; handle for SND becomes our last handle, which the machine's programs don't
 ; get (see pft_load and psp_build), so that DOS closes it when we end (even
 ; if we're killed), which gives the card back.  The card's interrupts are
-; the machine's (see virq), and its DMA controller's ports go to SND$ (see
+; the machine's (see virq), and its DMA controller's ports go to SND (see
 ; io_dma).
 ;
 ; Inputs:
@@ -402,7 +402,7 @@ DEFPROC	snd_lend
 	mov	dx,offset SND_NAME
 	mov	ax,DOS_HDL_OPENRW
 	int	21h
-	jc	sl9			; no SND$
+	jc	sl9			; no SND
 	xchg	bx,ax			; BX = handle
 	mov	dx,[machine]
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SNDLEND
@@ -426,7 +426,7 @@ ENDPROC	snd_lend
 ; io_dma
 ;
 ; The DMA controller's ports (00h-0Fh, and its page registers, 80h-8Fh) go
-; to SND$ (see IOCTL_SNDDMA), if the machine has a sound card; otherwise,
+; to SND (see IOCTL_SNDDMA), if the machine has a sound card; otherwise,
 ; they're ports with nothing behind them (eg, a program that writes port 80h
 ; as a delay).
 ;
@@ -454,7 +454,7 @@ DEFPROC	io_dma
 	mov	dl,al
 	push	ax			; (an IN changes only AL)
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SNDDMA
-	mov	bx,MACH_PFT		; (our handle for SND$)
+	mov	bx,MACH_PFT		; (our handle for SND)
 	int	21h			; DL = byte (IN)
 	pop	ax
 	mov	al,dl
@@ -598,7 +598,7 @@ ENDPROC	io_kbd
 	DEFBYTE	kbd_done,0		; nonzero after a tick's scan code
 	DEFBYTE	port_61,0		; what port 61h reads
 	DEFBYTE	snd_vec,0		; the sound card's vector (or zero)
-	DEFSTR	SND_NAME,<"SND$",0>
+	DEFSTR	SND_NAME,<"SND:",0>
 
 CODE	ENDS
 

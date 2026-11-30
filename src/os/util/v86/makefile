@@ -30,7 +30,7 @@ OBJ\INCS: V86HOST.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
 	..\..\INC\CPU.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
 	..\..\INC\FPU.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC \
 	..\..\INC\SND.INC ..\..\INC\V86.INC
-	TYPE NUL > OBJ\INCS
+	TYPE NUL: > OBJ\INCS
 
 #
 # V86UTIL.OBJ must be linked last, since the heap (VARS) follows it.

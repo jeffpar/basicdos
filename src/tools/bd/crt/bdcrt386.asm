@@ -311,7 +311,7 @@ DOS32SETFILEPTR:
 ;
 ; APIRET DOS32QUERYHTYPE(HFILE h, PULONG pType, PULONG pAttr)
 ;
-; The type is 1 for a device (which includes a pipe, since PIPE$ is one) and
+; The type is 1 for a device (which includes a pipe, since PIPE is one) and
 ; 0 for a file, and there are no attributes.
 ;
 	public	DOS32QUERYHTYPE

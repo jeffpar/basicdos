@@ -1014,8 +1014,8 @@ fname	db	'FCBTST1.DAT',0
 renfile	db	'FCBTST2.DAT',0
 pattern	db	'FCBTST?.DAT',0
 newfile	db	'FCBTST2 DAT'
-nulname	db	'NUL',0
-conname	db	'CON',0
+nulname	db	'NUL:',0
+conname	db	'CON:',0
 childname db	'FCBOWN.COM',0
 childfile db	'FCBOWN.DAT',0
 devhandle dw	0

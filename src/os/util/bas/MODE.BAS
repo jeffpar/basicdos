@@ -75,7 +75,7 @@
 	DOS &H3700 : IF LEFT$(F$, 1) = CHR$(DOS(3) AND 255) THEN GOTO 990
 	IF ARG$(3) <> "" THEN GOTO 990
 	ON ERROR GOTO 900
-	OPEN "CON" FOR OUTPUT AS #1
+	OPEN "CON:" FOR OUTPUT AS #1
 	IF F$ = "" THEN IOCTL #1, &HDE, 0, 0 : END
 	DOS &H3704 : A = DOS(3) : P$ = CHR$(A AND 255)
 	IF INSTR(F$, ":") = 0 AND INSTR(F$, P$) = 0 THEN F$ = CHR$(A \ 256) + ":" + P$ + "EXT" + P$ + "FONTS" + P$ + F$

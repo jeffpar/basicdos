@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/vi/
 
 > VI [/WS] [*file*]
 
-A full-screen text editor with a subset of the commands of the UNIX *vi* editor.  It works on VKD$ consoles and on serial consoles with ANSI or VT100 terminals (but not GENERIC terminals), and it can edit files of up to 64K (65,280 bytes), using only as much memory as the file needs.  Files are saved with CR/LF at the end of every line.
+A full-screen text editor with a subset of the commands of the UNIX *vi* editor.  It works on VKD consoles and on serial consoles with ANSI or VT100 terminals (but not GENERIC terminals), and it can edit files of up to 64K (65,280 bytes), using only as much memory as the file needs.  Files are saved with CR/LF at the end of every line.
 
 `/WS` adds [WordStar keys](#wordstar-keys); any other switch is a [usage error](../../#usage-errors).  Without a *file*, VI starts with an empty file, which needs a name when you write it (eg, `:w NEW.TXT`).
 
@@ -47,7 +47,7 @@ VI starts in command mode, where keys are commands; most commands can be precede
 
 ### Insert Mode
 
-In insert mode, typed characters are inserted, ENTER starts a new line, BACKSPACE erases the character before the cursor (up to the start of the line), and ESC (or CTRL-C or Insert) returns to command mode.  On a VKD$ console, insert mode displays a block cursor.
+In insert mode, typed characters are inserted, ENTER starts a new line, BACKSPACE erases the character before the cursor (up to the start of the line), and ESC (or CTRL-C or Insert) returns to command mode.  On a VKD console, insert mode displays a block cursor.
 
 ### Colon Commands
 

@@ -7,8 +7,8 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Every open of "PIPE$" makes a new pipe, which COMMAND shares between the
-; programs in a pipeline.  An open of "PIPE$:name" (the name's first 8
+; Every open of "PIPE" makes a new pipe, which COMMAND shares between the
+; programs in a pipeline.  An open of "PIPE:name" (the name's first 8
 ; characters, in any case) instead joins the named pipe that every other
 ; open of that name has joined, so that programs in different sessions can
 ; talk to each other: each open has its own buffer, a write goes to every
@@ -33,7 +33,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	PIPE
-PIPE	DDH	<offset DEV:ddpipe_end+16,,DDATTR_CHAR,offset ddpipe_init,-1,2020202445504950h>
+PIPE	DDH	<offset DEV:ddpipe_end+16,,DDATTR_COLON+DDATTR_CHAR,offset ddpipe_init,-1,2020202045504950h>
 
 	DEFLBL	CMDTBL,word
 	dw	ddpipe_none,  ddpipe_none,  ddpipe_none,  ddpipe_ioctl	; 0-3
@@ -141,11 +141,11 @@ ENDPROC	ddpipe_read
 ; ddpipe_open
 ;
 ; Opens a pipe: allocates its context (with an empty buffer), which a name
-; after "PIPE$:" makes a named pipe (see pipe_name).
+; after "PIPE:" makes a named pipe (see pipe_name).
 ;
 ; Inputs:
 ;	ES:DI -> DDP
-;	[DDP].DDP_PTR -> context descriptor (eg, "PIPE$" or "PIPE$:name")
+;	[DDP].DDP_PTR -> context descriptor (eg, "PIPE" or "PIPE:name")
 ;
 ; Outputs:
 ;	None
@@ -182,9 +182,9 @@ ddo1:	push	es
 	mov	es:[CT_HEAD],ax
 	mov	es:[CT_TAIL],ax
 ;
-; If a name follows "PIPE$:", pipe_name makes it a named pipe.
+; If a name follows "PIPE:", pipe_name makes it a named pipe.
 ;
-	cmp	byte ptr [si+5],':'	; a colon after "PIPE$"?
+	cmp	byte ptr [si+4],':'	; a colon after "PIPE"?
 	DEFLBL	pipe_colon,near		; (a JMP at 64K; see ddpipe_init)
 	jne	ddo7			; no
 	call	pipe_name
@@ -202,7 +202,7 @@ ENDPROC	ddpipe_open
 ; ddpipe_close
 ;
 ; A named pipe's context is removed from the list first (see pipe_unlink).
-; CPU$ reloads DS and ES, so neither can hold the context when it's freed.
+; CPU reloads DS and ES, so neither can hold the context when it's freed.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
@@ -643,7 +643,7 @@ ENDPROC	pipe_count
 ; list of named pipes.
 ;
 ; Inputs:
-;	DS:SI -> context descriptor (eg, "PIPE$:name")
+;	DS:SI -> context descriptor (eg, "PIPE:name")
 ;	ES = new context
 ;	AX = 0
 ;
@@ -658,9 +658,9 @@ ENDPROC	pipe_count
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pipe_name
-	cmp	[si+6],al		; is there a name after the colon?
+	cmp	[si+5],al		; is there a name after the colon?
 	je	pn9			; no
-	add	si,6
+	add	si,5
 	or	es:[CT_STATUS],CTSTAT_NAMED
 	mov	di,offset CT_NAME
 	mov	cx,size CT_NAME

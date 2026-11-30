@@ -237,7 +237,7 @@ ge3f:	call	genConstDouble		; DS:SI -> numeric string
 	jmp	ge1
 ;
 ; Process numeric function keywords (TOK_ABS through TOK_TAN), which take
-; one parenthesized argument and call the corresponding FPU$ function, so the
+; one parenthesized argument and call the corresponding FPU function, so the
 ; argument is converted to a double if necessary, and so is the result.  Any
 ; other keyword ends the expression (eg, THEN), except MOUSE, SCREEN, IOCTL,
 ; and DOS, which are also predefined functions (eg, MOUSE(0), SCREEN(1,1),
@@ -499,7 +499,7 @@ go2:	cmp	dh,VAR_LONG
 	jne	go2a
 ;
 ; Like MSBASIC, "/" and "^" always produce floating-point results, so both
-; integers must be promoted ("\" is integer division), unless there's no FPU$
+; integers must be promoted ("\" is integer division), unless there's no FPU
 ; driver, in which case they're integer operations.
 ;
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
@@ -590,7 +590,7 @@ go8d:	cmp	cx,FPU_EQ		; does the operator produce a double?
 	call	genCallFPUDst
 	jmp	short go8c
 go8e:	call	genCallFPU
-go8c:	jc	go8x			; no FPU$ driver
+go8c:	jc	go8x			; no FPU driver
 	pop	si
 	ret
 goTM:	mov	al,BERR_TYPE		; "Type mismatch"

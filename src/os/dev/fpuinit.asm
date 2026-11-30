@@ -7,9 +7,9 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The FPU$ driver's initialization is linked after FPUDEV.ASM, whose segments
+; The FPU driver's initialization is linked after FPUDEV.ASM, whose segments
 ; it shares, and is in a module of its own because FPUDEV.ASM doesn't have
-; room (MASM symbol space) for the definitions that calling CPU$ requires.
+; room (MASM symbol space) for the definitions that calling CPU requires.
 ;
 	include	macros.inc
 	include	bios.inc
@@ -67,7 +67,7 @@ INIT	segment para public 'CODE'
 DEFPROC	ddfpu_init,far
 ;
 ; With 64K of memory or less, we'd take too much of what's left for BASIC
-; programs, so we keep nothing, as if CONFIG.SYS had SKIP=FPU$.
+; programs, so we keep nothing, as if CONFIG.SYS had SKIP=FPU.
 ;
 	mov	ax,BIOS
 	mov	ds,ax

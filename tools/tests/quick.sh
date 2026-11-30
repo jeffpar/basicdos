@@ -1,5 +1,5 @@
 #!/bin/bash
-# echo This command boots a BASIC-DOS test floppy (like ./boot.sh), runs FPUTESTS, DOSTESTS, BUFTESTS, CPUTESTS (CPU$ functions),
+# echo This command boots a BASIC-DOS test floppy (like ./boot.sh), runs FPUTESTS, DOSTESTS, BUFTESTS, CPUTESTS (CPU functions),
 # R3TESTS (which, outside protected mode at ring 3, only says it was skipped), DLLTESTS (NE libraries, skipped in real mode), STRFUN, STRPOOL,
 # ARRAYS, FLOW, EXPRERR (expression errors), CMDS (commands, pipes, redirection, and HELP), VARS (variable listings), FILEIO (sequential and random files),
 # RUNFILE (RUN file), PRTUSING (PRINTF USING), MOVES (file and directory moves), ATTRS (file attributes), FCBTESTS (FCB

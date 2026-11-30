@@ -105,7 +105,7 @@ ENDPROC	dblPushSlot
 ; dblFnCall (genFnCall)
 ;
 ; Generate code for a numeric function keyword (eg, "SIN(x)"), which calls
-; the corresponding FPU$ function (see FN_FPUTBL); the argument is converted
+; the corresponding FPU function (see FN_FPUTBL); the argument is converted
 ; to a double if necessary, and so is the result.
 ;
 ; Inputs:
@@ -158,7 +158,7 @@ ENDPROC	dblFnCall
 ;
 ; dblCallFPUDst2 (genCallFPUDst2)
 ;
-; Generates a far call to the FPU$ driver's function at the specified
+; Generates a far call to the FPU driver's function at the specified
 ; FPUTBL offset.  dblCallFPUDst2 reserves a 16-byte result slot (for
 ; FPU_CVT2LD), its dblCallFPUDst entry (for genCallFPUDst) an 8-byte slot,
 ; and its dblCallFPU entry (for genCallFPU) none.
@@ -260,7 +260,7 @@ ENDPROC	genSlot
 ;
 ; callFPU
 ;
-; Calls the FPU$ driver's function at the specified FPUTBL offset now (eg,
+; Calls the FPU driver's function at the specified FPUTBL offset now (eg,
 ; FPU_ATOD to convert a constant while generating code).
 ;
 ; Inputs:

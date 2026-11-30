@@ -101,7 +101,7 @@ of0b:	push	ss
 	jne	of0			; no
 	push	cs
 	pop	ds
-	mov	si,offset CON_NAME	; DS:SI -> "CON" instead
+	mov	si,offset CON_NAME	; DS:SI -> "CON:" instead
 of0:	lodsb
 	mov	cl,al
 	cmp	cl,5			; long enough for a device name?
@@ -684,7 +684,7 @@ ENDPROC	keyDef
 ; widthDev
 ;
 ; Used by "WIDTH device,width", where device is a string (eg, "COM1:"): for
-; the screen ("CON" or "SCRN:"), it's the same as WIDTH width (see setWidth);
+; the screen ("CON:" or "SCRN:"), it's the same as WIDTH width (see setWidth);
 ; BASIC-DOS doesn't insert line breaks in any other device's output, so for
 ; any other device, we only check that the width is 1-255 (where 255, as in
 ; MSBASIC, means that lines are never broken).
@@ -722,7 +722,7 @@ wd1:	les	di,[pDev]
 	push	[lDevWidth].LW
 	push	cx			; (1 argument; see getArgs)
 	push	cs
-	call	near ptr setWidth	; WIDTH "CON",n is WIDTH n
+	call	near ptr setWidth	; WIDTH "CON:",n is WIDTH n
 	jmp	short wd9
 wd2:	mov	ax,[lDevWidth].LW
 	mov	dx,[lDevWidth].HW
@@ -743,7 +743,7 @@ ENDPROC	widthDev
 ;	DS:SI -> string (at its length byte)
 ;
 ; Outputs:
-;	ZF set if the string is "SCRN:", "CON", or "CON:" (in any case)
+;	ZF set if the string is "SCRN:" or "CON:" (in any case)
 ;
 ; Modifies:
 ;	AX
@@ -777,12 +777,13 @@ ENDPROC	chkScrn
 ;
 ; SCRN_NAMES are the screen's names (each with its length), with each byte
 ; ANDed with 0DFh, as chkScrn does to every byte of the name (which upper-
-; cases the letters): "SCRN:", "CON", and "CON:".
+; cases the letters): "SCRN:" and "CON:".  CON_NAME is the name that openFile
+; opens for either one.
 ;
 SCRN_NAMES	db	5,"SCRN",':' AND 0DFh
-CON_NAME	db	3,"CON"
 		db	4,"CON",':' AND 0DFh
 		db	80h		; (end of SCRN_NAMES)
+CON_NAME	db	4,"CON:"
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

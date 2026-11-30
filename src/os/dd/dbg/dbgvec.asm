@@ -517,7 +517,7 @@ ENDPROC	chk_trap
 ; Displays the report of a call to a software interrupt function, if VT traps
 ; that function, as a message for that function (see put_vec): its description
 ; and arguments, or for a VEC_RPT entry, only its report (see VEC_TAB).  The
-; report starts at column 0, even if DEBUG$ output has left col elsewhere,
+; report starts at column 0, even if DEBUG output has left col elsewhere,
 ; since strings stop at STR_COL, so that a report fits on one line.
 ;
 ; Inputs:
@@ -732,7 +732,7 @@ ENDPROC	fcb_mem
 ;
 ; Displays each session with a program, for DL with no arguments: "*" if its
 ; LDT is the active one, its number (from 1, as in KILL), its program, and
-; its console, in brackets (eg, "*01 COMMAND  [VKD$]").
+; its console, in brackets (eg, "*01 COMMAND  [VKD]").
 ; We could be stopped anywhere, even in DOS, so we read DOS's tables rather
 ; than call it (see scb_query).  A program's PSP may be a selector in its own
 ; session's LDT, which isn't necessarily the active one, so we read that LDT to
@@ -1091,7 +1091,7 @@ ENDPROC	dsl_show
 ; dsl_show displays; DG finds an LDT selector in the active LDT.  A table ends
 ; with the number of entries in use, the number of entries, and its size in
 ; bytes.  An entry is in use if it's present; and since the GDT's limit also
-; covers the IDT (see CPU$'s system area), not if it's an interrupt or trap
+; covers the IDT (see CPU's system area), not if it's an interrupt or trap
 ; gate, which is valid only in an IDT.
 ;
 ; These are driver commands, in protected mode only, so program mode (where

@@ -253,7 +253,7 @@ ENDPROC	chkOut
 ; Used by "CLS".
 ;
 ; A program that asks for a console's own width (eg, WIDTH 40 in a 40-column
-; console) gets the console without its border (the VKD$ driver's "virtual
+; console) gets the console without its border (the VKD driver's "virtual
 ; mode"), until it asks for the original width again.  If it never does (eg,
 ; it was aborted), a CLS outside a BAS program restores the console as well,
 ; with a mode of -1, which clears the console itself (and fails if there's

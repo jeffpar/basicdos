@@ -45,7 +45,7 @@ The maps changed when the Daleks were taken out, so a seed from an earlier versi
 
 ## Multiplayer
 
-`BROGUE /M` (with the current switch character) plays with every other `BROGUE /M` running in another session, for example in consoles that START opens. They talk through a named pipe, `PIPE$:BROGUE`, which each one opens without FOR (as #2): every message goes whole to every other BROGUE that has the pipe open.
+`BROGUE /M` (with the current switch character) plays with every other `BROGUE /M` running in another session, for example in consoles that START opens. They talk through a named pipe, `PIPE:BROGUE`, which each one opens without FOR (as #2): every message goes whole to every other BROGUE that has the pipe open.
 
 - Each message is 9 bytes, sent as one string and read with `INPUT$(9, #2)` when `LOC(2)` says one is waiting: the sender's session number plus 64 times the message's type, its seed (`MKL$`), its level, and 3 bytes that depend on the type:
 

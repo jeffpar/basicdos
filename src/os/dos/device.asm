@@ -20,7 +20,7 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
 	EXTNEAR	<sfb_from_sfh,sfb_read,sfb_write,strlen,upper>
-	EXTNEAR	<scb_release,r3_error,ses_con>
+	EXTNEAR	<scb_release,r3_error,ses_con,get_psp>
 	EXTWORD	<scb_active>
 	EXTLONG	<err_stack>
 	EXTBYTE	<err_active,scb_locked,prog_user>
@@ -36,12 +36,19 @@ DOS	segment word public 'CODE'
 ; space (if any), so that a padded FCB name (eg, "CON        ") becomes an
 ; ASCIIZ name that can also be passed to the device's driver (see sfb_open).
 ;
+; A device name ends with a colon (eg, "NUL:" or "PIPE:name"), so that it's
+; never the name of a file.  The exceptions are an FCB name (which can't
+; contain a colon) and the name from a program that isn't a BASIC-DOS program
+; (ie, without COMDATA, and so without a PSP_HEAP) or from no program at all
+; (eg, sysinit, for CONFIG.SYS devices): as in DOS, those names can omit the
+; colon (eg, "NUL"), except for the BASIC-DOS devices (see DDATTR_COLON).
+;
 ; CON, AUX, and PRN aren't drivers, but names for the active session's
 ; devices (see "CON=", "AUX=", and "PRN=" in sysinit), so for those names,
 ; CX returns the session's SFB for the device, unless a descriptor follows
 ; the name (eg, START's "CON:80,25,0,0,1"): then it's an ordinary open of
 ; that device, whose driver gets the name as is (and decides what "CON" with
-; a descriptor means: for VKD$ and COM, a new console).
+; a descriptor means: for VKD and COM, a new console).
 ;
 ; "@" and a session number (from 1, as START lists them) is the name of that
 ; session's CON (eg, PRINT "Hello" > @2 displays it on session 2's console),
@@ -73,13 +80,24 @@ DOS	segment word public 'CODE'
 DEFPROC	chk_devname,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
 	push	ax
+	push	dx
 	push	si
 	push	ds
+;
+; DX is zero if the name can omit its colon (see above), and otherwise the
+; program's PSP_HEAP (which is never zero).
+;
+	sub	dx,dx			; DX = 0 (the colon is optional)
 	cmp	ah,10h			; FCB?
-	jne	cd0a			; no
+	jne	cd1			; no
 	inc	si			; yes, so skip FCB_DRIVE
+	jmp	short cd2
+cd1:	call	get_psp			; AX = current PSP (ZF set if none)
+	jz	cd2			; none
+	mov	es,ax
+	mov	dx,es:[PSP_HEAP]	; DX = nonzero for a BASIC-DOS program
 
-cd0a:	mov	di,[scb_active]
+cd2:	mov	di,[scb_active]
 	mov	es,cs:[dos_data]
 	ASSUME	ES:DOS
 	ASSERT	STRUCT,es:[di],SCB
@@ -93,72 +111,77 @@ cd0a:	mov	di,[scb_active]
 	mov	al,' '
 	mov	cx,size SCB_FILENAME - 1
 	repne	scasb			; does the copy contain a space?
-	jne	cd0			; no
+	jne	cd3			; no
 	mov	byte ptr [di-1],0	; yes, so end the copy there
 ;
 ; Check for CON, AUX, or PRN, which can be followed by a colon (eg, "PRN:")
-; and a descriptor (eg, "CON:80,25"; see cd7).
+; and a descriptor (eg, "CON:80,25"; see cd12).
 ;
-cd0:	mov	al,[si+3]		; AL = 4th character
+cd3:	mov	al,[si+3]		; AL = 4th character
 	cmp	al,':'			; is it a colon?
-	je	cd0b			; yes
-	test	al,al			; does the name end here?
-	jnz	cd0e			; no
-cd0b:	mov	di,offset DEV_ALIASES	; ES:DI -> DEV_ALIASES
+	je	cd4			; yes
+	cbw				; (AH = 0 if AL is)
+	or	ax,dx			; the end, and the colon is optional?
+	jnz	cd7			; no
+cd4:	mov	di,offset DEV_ALIASES	; ES:DI -> DEV_ALIASES
 	mov	ax,[si]			; AX = 1st 2 characters
 	mov	cl,[si+2]		; CL = 3rd character
 	mov	ch,3			; CH = # of names
-cd0c:	scasw				; do the 1st 2 characters match?
-	jne	cd0d			; no
+cd5:	scasw				; do the 1st 2 characters match?
+	jne	cd6			; no
 	cmp	cl,[di]			; does the 3rd?
-	je	cd7			; yes
-cd0d:	inc	di			; skip the 3rd character
+	je	cd12			; yes
+cd6:	inc	di			; skip the 3rd character
 	inc	di			; and the SCB offset
 	dec	ch
-	jnz	cd0c
+	jnz	cd5
 
 ;
 ; Check for a session's CON (eg, "@2"; see ses_con, which a machine with 64K
 ; or less, and so one console, doesn't keep: set_fault makes the jump fall
 ; through), and then the device list.
 ;
-cd0e:	cmp	byte ptr [si],'@'	; a session's CON?
-	jne	cd0f			; no
+cd7:	cmp	byte ptr [si],'@'	; a session's CON?
+	jne	cd8			; no
 	jmp	ses_con			; possibly
 	DEFLBL	chk_devlist,near
-cd0f:	mov	di,BIOS
+cd8:	mov	di,BIOS
 	mov	es,di
 	ASSUME	ES:BIOS
 	les	di,[DD_LIST]
 	ASSUME	ES:NOTHING
-cd1:	cmp	di,-1			; end of device list?
+cd9:	cmp	di,-1			; end of device list?
 	stc
-	je	cd9			; yes, search failed
+	je	cd15			; yes, search failed
+	mov	ax,es:[di].DDH_ATTR
+	and	ax,DDATTR_COLON
+	or	ax,dx			; AX = 0 if the colon is optional
 	mov	cx,8
 	push	si
 	push	di
 	add	di,DDH_NAME
 	repe	cmpsb			; compare DS:SI to ES:DI
-	je	cd3			; match
+	je	cd11			; match
 ;
-; This could still be a match if DS:[SI-1] is a colon or a null, and
-; ES:[DI-1] is a space.
+; This could still be a match if DS:[SI-1] is a colon, or a null where the
+; colon is optional, and ES:[DI-1] is a space.
 ;
 	mov	cl,[si-1]
-	jcxz	cd2
-	cmp	cl,':'
-	jne	cd3
-cd2:	cmp	byte ptr es:[di-1],' '
-cd3:	pop	di
+	cmp	cl,':'			; a colon?
+	je	cd10			; yes
+	or	cx,ax			; (CH = 0) a null where it's optional?
+	jnz	cd11			; no
+cd10:	cmp	byte ptr es:[di-1],' '
+cd11:	pop	di
 	pop	si
-	je	cd8			; jump if all our compares succeeded
+	je	cd14			; jump if all our compares succeeded
 	les	di,es:[di]		; otherwise, on to the next device
-	jmp	cd1
+	jmp	cd9
 ;
 ; The name is one of the session's devices (DI -> its 3rd character in
 ; DEV_ALIASES, followed by the SCB offset of the device's SFH).
 ;
-cd7:	push	bx
+cd12:	push	bx
 	mov	bx,[scb_active]
 	mov	al,[di+1]		; AL = SCB offset of the SFH
 	DEFLBL	chk_devsfh,near		; (see ses_con)
@@ -167,7 +190,7 @@ cd7:	push	bx
 	mov	bl,[bx]			; BL = session's SFH for the device
 	call	sfb_from_sfh		; BX -> SFB
 	mov	cx,-1
-	jc	cd7b			; the session has no such device
+	jc	cd13			; the session has no such device
 	mov	cx,bx			; CX -> SFB
 	les	di,[bx].SFB_DEVICE	; ES:DI -> its driver
 ;
@@ -177,20 +200,21 @@ cd7:	push	bx
 ;
 	mov	ax,[si+3]		; AL = 4th character, AH = 5th
 	test	al,al
-	jz	cd7b
+	jz	cd13
 	test	ah,ah
-	jz	cd7b
+	jz	cd13
 	cmp	[bx].SFB_DRIVE,0	; a file (eg, redirected output)?
-	jge	cd7b			; yes
+	jge	cd13			; yes
 	sub	cx,cx			; CX = 0 (see sfb_open)
 	DEFLBL	chk_devret,near		; (see ses_con)
-cd7b:	pop	bx
+cd13:	pop	bx
 	clc
-	jmp	short cd9
+	jmp	short cd15
 
-cd8:	sub	cx,cx			; CX = 0 (not one of the session's)
-cd9:	pop	ds
+cd14:	sub	cx,cx			; CX = 0 (not one of the session's)
+cd15:	pop	ds
 	pop	si
+	pop	dx
 	pop	ax
 	ret
 ENDPROC	chk_devname

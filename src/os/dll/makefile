@@ -31,7 +31,7 @@ LST=NUL
 #
 OBJ\INCS: ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC ..\INC\MACROS.INC \
 	..\INC\OS2.INC
-	TYPE NUL > OBJ\INCS
+	TYPE NUL: > OBJ\INCS
 
 #
 # Each library has a module definitions file that names it (LIBRARY) and

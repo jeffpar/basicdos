@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS CPU$ Driver Tests
+; BASIC-DOS CPU Driver Tests
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Prints the CPU type (and the processor's own, CPUF_HWTYPE) and the CPU$
+; Prints the CPU type (and the processor's own, CPUF_HWTYPE) and the CPU
 ; driver's memory arena, and then tests its functions: an allocation from
 ; the top of conventional memory, resized with CPU_REALLOC, copies with
 ; CPU_MOVE (including an overlapping one), and in protected mode, allocations
@@ -21,7 +21,7 @@
 ; in protected mode, runs code at ring 3 (see ring3).  Exits with code 0
 ; if every check passes, or 1 if any fails.
 ;
-; CPU$ is for the kernel and drivers (DDINT_CPU is DPL 0), so at ring 3 (the
+; CPU is for the kernel and drivers (DDINT_CPU is DPL 0), so at ring 3 (the
 ; default in protected mode; see RING= in CONFIG.SYS), we print "CPUTESTS
 ; skipped" and exit with code 0, rather than fault.
 ;
@@ -77,7 +77,7 @@ DEFPROC	main
 m0:	mov	ah,CPU_GETINFO
 	call	far ptr DDINT_CPU	; AL = CPU type, AH = CPUF_* flags
 	jnc	m1
-	PRINTF	<"CPU$ not loaded",13,10>
+	PRINTF	<"CPU not loaded",13,10>
 	jmp	m9
 m1:	mov	[pmflag],ah
 	mov	[cputype],al
@@ -426,10 +426,10 @@ ENDPROC	move
 ;
 ; cpu_ok
 ;
-; Calls CPU$ function AH, and fails the test if it returns an error.
+; Calls CPU function AH, and fails the test if it returns an error.
 ;
 ; Inputs:
-;	AH = CPU$ function, plus its other inputs
+;	AH = CPU function, plus its other inputs
 ;
 ; Outputs:
 ;	The function's results (it returns only if the function succeeds)
@@ -451,11 +451,11 @@ ENDPROC	cpu_ok
 ;
 ; cpu_err
 ;
-; Calls CPU$ function AH, and fails the test unless it returns error experr.
+; Calls CPU function AH, and fails the test unless it returns error experr.
 ; Its ce8 label is the failure exit (to m8) for cpu_ok, too.
 ;
 ; Inputs:
-;	AH = CPU$ function, plus its other inputs
+;	AH = CPU function, plus its other inputs
 ;	experr = expected error
 ;
 ; Outputs:
@@ -552,14 +552,14 @@ ENDPROC	aliases
 ;
 ; ring3
 ;
-; Gives CPU$ a ring 0 stack of our own (CPU_SETSTACK), and runs r3code at ring
-; 3, through DPL 3 aliases (MEMF_USER) of our PSP block: it calls FPU$'s
-; FPU_DTOA (if FPU$ is loaded), whose conforming code must run at ring 3, and
+; Gives CPU a ring 0 stack of our own (CPU_SETSTACK), and runs r3code at ring
+; 3, through DPL 3 aliases (MEMF_USER) of our PSP block: it calls FPU's
+; FPU_DTOA (if FPU is loaded), whose conforming code must run at ring 3, and
 ; then issues INT 21h (a DPL 3 gate), which must reach DOS on the ring 0 stack
 ; and return to ring 3, INT 0 (also DPL 3), which we hook (see r3int0), and
 ; INT 0Dh (a DPL 0 gate), which must fault, and which our fault handler
 ; (CPU_SETFAULT) takes as the way back to ring 0; the handler runs through a
-; ring 0 code alias, since CPU$ won't call a handler for a fault in its own
+; ring 0 code alias, since CPU won't call a handler for a fault in its own
 ; code segment, and returns to our usual CS.  Then we restore the fault
 ; handler, vector 0, and the ring 0 stack (which must return ours), check
 ; the results, and free everything.  First, though, the fault handler lets us
@@ -670,7 +670,7 @@ DEFPROC	ring3
 	cmp	byte ptr [r3flag],1	; and did INT 0 reach r3int0?
 	jne	r3x
 	inc	bp
-	cmp	[fpu_fn]._SEG,0		; is FPU$ loaded?
+	cmp	[fpu_fn]._SEG,0		; is FPU loaded?
 	je	r3a			; no
 	cmp	[r3di],offset pmb_buf+3	; did FPU_DTOA store 3 chars
 	jne	r3x
@@ -792,7 +792,7 @@ ENDPROC	r3limit
 ;	AX, BX, CX, DX, SI, DI, DS, ES (DS = ES = the data alias)
 ;
 ; Called by:
-;	CPU$ (calls r3fault for a fault, per CPU_SETFAULT), INT 0 (from r3code,
+;	CPU (calls r3fault for a fault, per CPU_SETFAULT), INT 0 (from r3code,
 ;	to r3int0), r3limit (via r3enter, and checks r3iret), ring3 (calls it,
 ;	and installs r3fault and r3int0)
 ;
@@ -815,7 +815,7 @@ DEFPROC	r3go
 	DEFLBL	r3iret,near
 	iret
 r3code:	mov	cx,[fpu_fn]._SEG
-	jcxz	r3c1			; no FPU$
+	jcxz	r3c1			; no FPU
 	mov	si,offset dbl_2_5	; DS:SI -> 2.5
 	mov	di,offset pmb_buf	; ES:DI -> buffer
 	mov	cx,16			; CX = buffer length
@@ -828,7 +828,7 @@ r3c1:	mov	ah,DOS_MSC_GETVER
 	mov	ax,cs			; AX = our CS
 	int	0Dh			; (a DPL 0 gate, so this must fault)
 ;
-; CPU$ calls r3fault (see CPU_SETFAULT) at ring 0 with interrupts disabled,
+; CPU calls r3fault (see CPU_SETFAULT) at ring 0 with interrupts disabled,
 ; the registers as they were (eg, AX, BX, and DI from r3code, and DS = our
 ; data alias), and SS:SP -> its return address, the vector, the error code,
 ; and the faulting instruction's frame, which we record before switching
@@ -860,8 +860,8 @@ ENDPROC	r3go
 ;
 ; r3fpu
 ;
-; Sets fpu_fn to FPU$'s FPU_DTOA (from the FPUTBL that IOCTL_GETFPU returns),
-; or leaves it 0:0 if FPU$ isn't loaded.
+; Sets fpu_fn to FPU's FPU_DTOA (from the FPUTBL that IOCTL_GETFPU returns),
+; or leaves it 0:0 if FPU isn't loaded.
 ;
 ; Inputs:
 ;	DS = ES = PSP
@@ -1088,7 +1088,7 @@ ENDPROC	debugfns
 ; bigseg
 ;
 ; Sets the limit of the first selector (AX) of the 100000-byte block to the
-; whole block, which CPU$ allows only when it's using the 80386's features
+; whole block, which CPU allows only when it's using the 80386's features
 ; (otherwise, it must return ERR_INVALID).  Then CPU_SEGINFO must report a
 ; limit of FFFFh and limit bits 19-16 of 1 (byte granularity), a byte written
 ; 64K into the block through that selector, with a 32-bit offset, must be the
@@ -1187,7 +1187,7 @@ DEFPROC	info
 	mov	bl,ah
 	mov	ah,0
 	mov	bh,ah
-	PRINTF	<"CPU$ %d, flags %#x, free %#lx",13,10>,ax,bx,cx,dx
+	PRINTF	<"CPU %d, flags %#x, free %#lx",13,10>,ax,bx,cx,dx
 	ret
 ENDPROC	info
 
@@ -1275,7 +1275,7 @@ ENDPROC	arena
 	DEFLONG	addr2,0
 	DEFLONG	addr6,0
 	DEFLONG	r0stk,0			; our SS:SP while at ring 3
-	DEFLONG	fpu_fn,0		; FPU$'s FPU_DTOA (see r3fpu)
+	DEFLONG	fpu_fn,0		; FPU's FPU_DTOA (see r3fpu)
 ;
 ; What r3code saw at ring 3 (see r3fault and r3int0)
 ;
@@ -1297,7 +1297,7 @@ mvpkt	MOVEPKT	<>
 	DEFLBL	name1,byte
 	db	"CPUTESTS"
 	DEFLBL	fpu_name,byte
-	db	"FPU$",0
+	db	"FPU:",0
 	DEFLBL	str1,byte
 	db	"CPU_MOVE",0
 	DEFLBL	str2,byte

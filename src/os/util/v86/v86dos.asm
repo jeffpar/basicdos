@@ -167,6 +167,10 @@ ENDPROC	call_dos
 ; only the others (MACH_PFT) are copied, and the machine's programs can't
 ; use (or close) it.
 ;
+; It also copies the PSP's PSP_HEAP to ours, since DOS checks ours to tell
+; whether the program is a BASIC-DOS program (whose device names must end
+; with a colon; see chk_devname).  We don't use our own PSP_HEAP.
+;
 ; Inputs:
 ;	None (cur_psp = the current PSP)
 ;
@@ -181,6 +185,10 @@ ENDPROC	call_dos
 ;	uprintf
 ;
 DEFPROC	pft_load
+	mov	ax,[cur_psp]
+	mov	di,PSP_HEAP
+	call	get_word		; AX = the PSP's PSP_HEAP
+	mov	ds:[PSP_HEAP],ax
 	mov	ax,[cur_psp]
 	mov	si,PSP_PFT
 	mov	di,si
@@ -308,7 +316,7 @@ ENDPROC	vec_ptr
 ;
 ; dd_cpu (DDINT_CPU)
 ;
-; A program's far call to CPU$ (see cpu.inc): we do what a debugger needs, as
+; A program's far call to CPU (see cpu.inc): we do what a debugger needs, as
 ; the 8086 driver does (CPU_GETINFO, with no free memory, since the machine's
 ; is DOS's; CPU_MAP and CPU_UNMAP; CPU_SEGINFO; CPU_RWMEM; and CPU_QUERY, of
 ; the machine's blocks), and anything else is invalid.  Its dc9 entry stores
@@ -423,7 +431,7 @@ ENDPROC	dd_cpu
 ; dd_vec (DDINT_GETVEC and DDINT_SETVEC)
 ;
 ; A program's far call to get vector AL in DX:CX, or to set it to DX:CX (and
-; get the previous one), as the 8086 CPU$ driver does (see run1d).
+; get the previous one), as the 8086 CPU driver does (see run1d).
 ;
 ; Inputs:
 ;	AX = offset DDINT_GETVEC or offset DDINT_SETVEC
@@ -651,7 +659,7 @@ ENDPROC	sfh_close
 ;
 ; i21ioctl
 ;
-; IOCTL_GETFPU (from FPU$) gets a far pointer to a copy of FPU$'s functions in
+; IOCTL_GETFPU (from FPU) gets a far pointer to a copy of FPU's functions in
 ; the machine (see fpu_copy), which its programs call directly, and
 ; IOCTL_GETMODE with CL = 1 gets the segment of our console's video memory in
 ; the machine (see m4), instead of the console's selector for it (or an error,
@@ -689,7 +697,7 @@ ii2:	mov	al,INT_DOSFUNC
 	mov	ax,ERR_INVALID
 	jmp	i21err
 ii3:	mov	al,INT_DOSFUNC
-	call	call_dos		; the program's DS:SI = FPU$'s pointer
+	call	call_dos		; the program's DS:SI = FPU's pointer
 	test	al,FL_CARRY
 	jnz	ii9
 	mov	ax,[fpu_seg]
@@ -1182,7 +1190,7 @@ rc1:	mov	dl,al
 	jmp	do_ctrlc
 ENDPROC	i21retcode
 
-	DEFWORD	fpu_seg,0		; the machine's copy of FPU$, if any
+	DEFWORD	fpu_seg,0		; the machine's copy of FPU, if any
 	DEFWORD	tp_code,0		; the ending program's exit code
 	DEFWORD	tp_parent,0		; and its parent
 	DEFBYTE	ie_func,0		; the EXEC subfunction

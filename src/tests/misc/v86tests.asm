@@ -154,7 +154,7 @@ t4:
 	cmp	bx,1234h
 	jne	fail
 ;
-; 7: An instruction that CPU$ does for the machine (eg, PUSHF) works with the
+; 7: An instruction that CPU does for the machine (eg, PUSHF) works with the
 ; direction flag set (which would otherwise loop here, or worse).
 ;
 	inc	[testnum]

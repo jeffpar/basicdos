@@ -29,8 +29,8 @@ DOS	segment word public 'CODE'
 ;
 ; dos_dverr (INT 00h)
 ;
-; A divide error (eg, a DIV by zero, or FPU$'s division by zero) or an
-; overflow (INTO, or FPU$'s overflow or invalid result; see dos_oferr) is a
+; A divide error (eg, a DIV by zero, or FPU's division by zero) or an
+; overflow (INTO, or FPU's overflow or invalid result; see dos_oferr) is a
 ; signal to the program's CTRLC handler, if it asked for exception signals
 ; (see psp_setsigs), with AH = CTRLC_SIGNAL, AL = EXTYPE_DVERR or
 ; EXTYPE_OVERR, and its other registers as they were; on its stack (as the
@@ -858,7 +858,7 @@ ENDPROC	int_leave
 ; ENDWAIT, HOTKEY, LOCK, and UNLOCK), which avoids the overhead (and stack
 ; usage) of a complete REG_FRAME; those calls are typically made from within
 ; other DOS calls (eg, a READ request), from hardware interrupt handlers, or
-; from BIOS hooks (eg, VKD$'s INT 10h handler), when the caller's stack may not
+; from BIOS hooks (eg, VKD's INT 10h handler), when the caller's stack may not
 ; have much to spare.
 ;
 ; Only these functions are supported, because they take their inputs in

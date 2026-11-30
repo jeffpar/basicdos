@@ -679,7 +679,7 @@ sq1:	push	ax
 	clc
 	ret
 ;
-; Fill the caller's SYSINFO, calling CPU$ first, since it may change ES.
+; Fill the caller's SYSINFO, calling CPU first, since it may change ES.
 ;
 sq2:	mov	ah,CPU_GETINFO
 	call	far ptr DDINT_CPU	; AL = CPU type, AH = CPUF_* flags
@@ -840,7 +840,7 @@ DEFPROC	scb_switch,DOS
 	je	scb_test		; yes
 ;
 ; With an FPU, save the previous session's FPU state and restore this one's
-; (see init_fpu), since FPU$'s functions don't disable interrupts.
+; (see init_fpu), since FPU's functions don't disable interrupts.
 ;
 	mov	cx,[fpu_seg]
 	jcxz	sw1			; no FPU

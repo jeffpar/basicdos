@@ -40,7 +40,7 @@ DEV	segment para public 'CODE'
 ;
 ; Device driver initialization: initializes each driver (with SKIP= and the
 ; chosen configuration's CFG_FILE lines applied), links the ones that remain,
-; and then has CPU$ move DOS_FILE after them and "return" to it.
+; and then has CPU move DOS_FILE after them and "return" to it.
 ;
 ; Inputs:
 ;	DS = ES = 0
@@ -49,7 +49,7 @@ DEV	segment para public 'CODE'
 ;	BX = offset of the boot code's read_file (in segment 0)
 ;
 ; Outputs:
-;	None (we have CPU$ move DOS_FILE after the drivers and "return" to
+;	None (we have CPU move DOS_FILE after the drivers and "return" to
 ;	it, in either mode; see i9)
 ;
 ; Modifies:
@@ -74,7 +74,7 @@ DEFPROC	devinit,far
 ; Perform some preliminary BIOS data initialization; in particular, stubs for
 ; the DDINT_ENTER and DDINT_LEAVE entry points for hardware interrupt
 ; handlers, the DDINT_UTIL entry point for driver WAIT and ENDWAIT requests,
-; and the DDINT_CPU, DDINT_GETVEC, and DDINT_SETVEC entry points, which CPU$
+; and the DDINT_CPU, DDINT_GETVEC, and DDINT_SETVEC entry points, which CPU
 ; sets when it initializes (or switches to protected mode), before any other
 ; driver initializes and reads or writes an interrupt vector.
 ;
@@ -91,7 +91,7 @@ DEFPROC	devinit,far
 	mov	word ptr ds:[DDINT_SETVEC],ax
 	sub	ax,ax
 	mov	[FDD_DEVICE]._SEG,ax	; no FDD driver yet
-	mov	[CLOCK_DEVICE]._SEG,ax	; and no CLOCK$ driver yet
+	mov	[CLOCK_DEVICE]._SEG,ax	; and no CLOCK driver yet
 	mov	[FDD_UNITS],al
 	mov	[HDD_UNITS],al		; and no HDD volumes yet
 	mov	[CDD_UNITS],al		; and no CD-ROM drives yet
@@ -100,7 +100,7 @@ DEFPROC	devinit,far
 	ASSUME	DS:NOTHING
 ;
 ; To honor any "SKIP=" line, we need CFG_FILE now, so we load it just beyond
-; this code, using the boot code's read_file function; once CPU$ is loaded,
+; this code, using the boot code's read_file function; once CPU is loaded,
 ; we copy it to the end of DOS_FILE (see chk_cpu), for sysinit.  Drivers also
 ; get the CFG_FILE data (see DDP_PTR below), which is empty if there's no
 ; CFG_FILE.
@@ -165,7 +165,7 @@ d2:	mov	es:[buf_off],di		; scratch buffer follows CFG_FILE data
 i1:	cmp	si,di		; reached the end of drivers?
 	jb	i2		; no
 	jmp	i9		; yes
-i2:	call	chk_cpu		; claim our memory once CPU$ is loaded
+i2:	call	chk_cpu		; claim our memory once CPU is loaded
 	mov	[bp].DDPI_END._OFF,0
 ;
 ; Memory beyond the end of this code (and our copy of CFG_FILE) is free until
@@ -223,7 +223,7 @@ i2a:	mov	bx,[bp].DDPI_END._OFF
 ;
 ; Whereas SI was the original (paragraph-aligned) address of the driver,
 ; and SI+DX was the end of the driver, SI+BX is the new end of driver. So,
-; if DX == BX, there's nothing to move; otherwise, we have CPU$ move
+; if DX == BX, there's nothing to move; otherwise, we have CPU move
 ; everything from SI+DX through DI to SI+BX (CPU_MOVE handles overlap, in
 ; case the driver *increased* its footprint), and update DX and DI (new end
 ; of drivers).
@@ -246,9 +246,9 @@ i2a:	mov	bx,[bp].DDPI_END._OFF
 	ASSUME	ES:NOTHING
 	jnc	i3
 ;
-; If CPU$ isn't loaded yet, the first driver (the 80386 CPU$) just unloaded
-; itself, and the 8086 CPU$ is next, so we move the drivers down ourselves;
-; this is the only memory we move without CPU$.
+; If CPU isn't loaded yet, the first driver (the 80386 CPU) just unloaded
+; itself, and the 8086 CPU is next, so we move the drivers down ourselves;
+; this is the only memory we move without CPU.
 ;
 	push	si
 	push	di
@@ -312,7 +312,7 @@ i6:	pop	ax
 ;
 i7:	test	[si].DDH_ATTR,DDATTR_CLOCK
 	jz	i7c
-	mov	[CLOCK_DEVICE]._OFF,cx	; record the CLOCK$ driver (see CLKX)
+	mov	[CLOCK_DEVICE]._OFF,cx	; record the CLOCK driver (see CLKX)
 	mov	[CLOCK_DEVICE]._SEG,ax
 i7c:	push	di
 	lea	di,[DD_LIST]
@@ -339,7 +339,7 @@ i9:	add	sp,DDP_MAXSIZE
 ; we loaded DOS_FILE into, and allocate DOS_FILE's new home, which is the
 ; first free block, right after the drivers.
 ;
-; That home overlaps our block, and the 8086 CPU$ puts a free MCB at the end of
+; That home overlaps our block, and the 8086 CPU puts a free MCB at the end of
 ; it, so the block must reach devinit_end at least, or that MCB could land on
 ; code or data we still need.  We allocate that much first, to learn the
 ; block's address, and then lengthen it to hold DOS_FILE (see i9b).
@@ -404,7 +404,7 @@ i9c:	mov	es,cs:[dv_data]
 ;
 ; Then we push sysinit's inputs (see sysinit, which also gets DOS_FILE's
 ; address, pushed above) and its entry point, and jump to CPU_MOVE, so that
-; CPU$ moves DOS_FILE (over this code) and "returns" to it.
+; CPU moves DOS_FILE (over this code) and "returns" to it.
 ;
 	mov	bx,cs:[cfg_info]
 	sub	bx,BOOT_CFGFILE
@@ -425,7 +425,7 @@ ENDPROC	devinit
 ;
 ; chk_cpu
 ;
-; Once CPU$ has initialized, it manages all memory, so we claim what we're
+; Once CPU has initialized, it manages all memory, so we claim what we're
 ; using: a block for the drivers that remain (SI through DI), and a block for
 ; our code, CFG_FILE data, and scratch buffer.  Then, if protected mode is
 ; available, we load DOS_FILE while we're still in real mode and can use the
@@ -435,13 +435,13 @@ ENDPROC	devinit
 ; If protected mode is available, the FDD driver will grow by up to a track
 ; (see ddfdd_init), moving the drivers after it up, so we move up first, and
 ; include the room in the drivers' block (which i9 shrinks to fit).  If not,
-; the 80386 CPU$ unloaded itself and the drivers after it moved down, so we
+; the 80386 CPU unloaded itself and the drivers after it moved down, so we
 ; move down to the end of the drivers (plus a paragraph for our MCB), rather
 ; than leave a gap below us.
 ;
 ; Finally, if protected mode is available, we switch to it for good (see
 ; CPU_PMODE): our CS, DS, ES, and SS become selectors, and we give the link to
-; each driver initialized so far (ie, CPU$) one, too; the rest get selectors
+; each driver initialized so far (ie, CPU) one, too; the rest get selectors
 ; as they're initialized (see get_sels).  In real mode, they're relinked the
 ; same way, with their own segments.
 ;
@@ -464,7 +464,7 @@ DEFPROC	chk_cpu
 	jne	cu0			; yes
 	mov	ah,CPU_GETINFO
 	call	far ptr DDINT_CPU	; AH = CPUF_* flags
-	jnc	cu1			; CPU$ is loaded
+	jnc	cu1			; CPU is loaded
 cu0:	ret
 cu1:	push	si
 	push	di
@@ -499,7 +499,7 @@ cu1b:	call	dv_move			; (and continue with the copy)
 	mov	ah,CPU_PMODE
 	call	far ptr DDINT_CPU	; AX = data selector for our CS
 ;
-; The 80386 CPU$ stays only if it can switch to protected mode, and it fills
+; The 80386 CPU stays only if it can switch to protected mode, and it fills
 ; DDINT_GETVEC and DDINT_SETVEC only when it does, so a failure is fatal.
 ;
 	jc	$			; halt
@@ -508,14 +508,14 @@ cu1b:	call	dv_move			; (and continue with the copy)
 	mov	es:[dv_data],ax
 	mov	[bp].DDP_PTR._SEG,ax	; DDP_PTR -> CFG_FILE data
 ;
-; The only driver initialized so far is CPU$ (see get_sels), so we relink it.
+; The only driver initialized so far is CPU (see get_sels), so we relink it.
 ;
 cu5:	mov	si,offset BIOS_END + BIOS_DATA
 	call	get_sels		; AX = code selector, DX = data
 	mov	[si].DDH_DATA,dx
 	mov	bx,dx
 	mov	dx,cs:[drv_addr]
-	sub	dx,si			; DX = length of CPU$ (ie, up to us)
+	sub	dx,si			; DX = length of CPU (ie, up to us)
 	call	fit_sels
 	mov	dx,BIOS
 	mov	es,dx
@@ -530,7 +530,7 @@ ENDPROC	chk_cpu
 ;
 ; dv_move
 ;
-; Moves our code and CFG_FILE data to DI + 16 (the 8086 CPU$ puts our MCB
+; Moves our code and CFG_FILE data to DI + 16 (the 8086 CPU puts our MCB
 ; at DI) and continues with the copy, which has our new address.
 ;
 ; Inputs:
@@ -687,9 +687,9 @@ ENDPROC	load_dos
 ; get_sels
 ;
 ; Returns a code selector and a data selector (with 64K limits) for a driver
-; (or DOS_FILE) at the given address, from CPU$ (see CPU_MAP and CPU_ALIAS);
-; in real mode, they're its segment.  Until CPU$ is loaded, the only driver
-; is CPU$ itself, at BIOS_END, so we return its segment.
+; (or DOS_FILE) at the given address, from CPU (see CPU_MAP and CPU_ALIAS);
+; in real mode, they're its segment.  Until CPU is loaded, the only driver
+; is CPU itself, at BIOS_END, so we return its segment.
 ;
 ; Inputs:
 ;	SI = address (a multiple of 16, in the first 64K)
@@ -706,7 +706,7 @@ ENDPROC	load_dos
 DEFPROC	get_sels
 	mov	ax,(BIOS_END - RS232_BASE + BIOS_DATA) SHR 4
 	mov	dx,ax
-	cmp	cs:[drv_addr],0		; is CPU$ loaded yet?
+	cmp	cs:[drv_addr],0		; is CPU loaded yet?
 	jne	gs1			; yes
 	ASSERT	Z,<cmp si,offset BIOS_END + BIOS_DATA>
 	ret
@@ -736,8 +736,8 @@ ENDPROC	get_sels
 ;
 ; Fits the selectors that get_sels returned for a driver to the length that
 ; it keeps (CPU_SETLIM), or frees them if it keeps nothing (CPU_UNMAP); in
-; real mode, CPU$ has nothing to do.  Until CPU$ is loaded, the only driver
-; is CPU$ itself, whose selectors chk_cpu fits.
+; real mode, CPU has nothing to do.  Until CPU is loaded, the only driver
+; is CPU itself, whose selectors chk_cpu fits.
 ;
 ; Inputs:
 ;	AX = code selector (zero if none), BX = data selector, DX = length
@@ -754,7 +754,7 @@ ENDPROC	get_sels
 DEFPROC	fit_sels
 	test	ax,ax			; any selectors?
 	jz	fs9			; no
-	cmp	cs:[drv_addr],0		; is CPU$ loaded yet?
+	cmp	cs:[drv_addr],0		; is CPU loaded yet?
 	je	fs9			; no
 	push	ax
 	push	dx
@@ -786,22 +786,22 @@ ENDPROC	fit_sels
 ;
 ; claim
 ;
-; Allocates the block at CX (in the first 64K) of length DI from CPU$, for
-; the system; its cpu_blk entry calls CPU$ function AH with that block, and
-; its cpu_chk entry calls CPU$ function AH with any inputs.  Failures
+; Allocates the block at CX (in the first 64K) of length DI from CPU, for
+; the system; its cpu_blk entry calls CPU function AH with that block, and
+; its cpu_chk entry calls CPU function AH with any inputs.  Failures
 ; shouldn't happen, but an INT 3 stops the machine in protected mode (see
 ; cpu_fatal).
 ;
 ; Inputs:
 ;	CX = address (claim and cpu_blk)
 ;	DI = length (claim and cpu_blk)
-;	AH = CPU$ function (cpu_blk and cpu_chk), and its other inputs
+;	AH = CPU function (cpu_blk and cpu_chk), and its other inputs
 ;
 ; Outputs:
-;	As for the CPU$ function (see cpu.inc)
+;	As for the CPU function (see cpu.inc)
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI (except cpu_chk), DI (as for the CPU$ function)
+;	AX, BX, CX, DX, SI (except cpu_chk), DI (as for the CPU function)
 ;
 ; Called by:
 ;	chk_cpu, devinit (via cpu_blk, via cpu_chk),
@@ -894,7 +894,7 @@ ENDPROC	find_skip
 ;
 ; chk_skip
 ;
-; Checks the driver's name against the "SKIP=" lists (eg, "SKIP=VKD$,FPU$"),
+; Checks the driver's name against the "SKIP=" lists (eg, "SKIP=VKD,FPU"),
 ; each of which is a list of driver names separated by commas.
 ;
 ; With 64K or less, the COM and LPT drivers are also skipped unless CONFIG.SYS
@@ -953,11 +953,11 @@ ck0d:	mov	di,cs:[skip_list]	; CS:DI -> list of names (zero if none)
 	test	di,di
 	jz	ck9			; no list (and carry is clear)
 ;
-; CPU$ (either of them) manages memory, so it can't be skipped.
+; CPU (either of them) manages memory, so it can't be skipped.
 ;
 	cmp	word ptr [si].DDH_NAME,'PC'
 	jne	ck1
-	cmp	word ptr [si].DDH_NAME+2,'$U'
+	cmp	word ptr [si].DDH_NAME+2,' U'
 	je	ck9			; (and carry is clear)
 ck1:	push	si
 	add	si,DDH_NAME		; DS:SI -> driver name

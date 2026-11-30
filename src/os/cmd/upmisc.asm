@@ -506,7 +506,7 @@ ENDPROC	strTab
 ;
 ; Returns a pseudo-random double from 0 up to (but not including) 1; the
 ; arg is processed like getRndLong's.  The double is the next 31-bit value
-; from nextRnd divided by 2^31, which we build directly (no FPU$ required).
+; from nextRnd divided by 2^31, which we build directly (no FPU required).
 ;
 ; Inputs:
 ;	pointer to double result (in a slot)

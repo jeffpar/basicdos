@@ -290,10 +290,11 @@ UTIL_PCH equ byte ptr ss:[bx].PATH_CHAR
 ;
 ; chkDir
 ;
-; Determine whether a filespec refers to a directory: it either ends with ":"
-; or the path char, or "filespec/*.*" either succeeds or fails with ERR_NOFILE
-; (any other error, like ERR_NOPATH or a drive that isn't ready, means it's not
-; a directory).  For DIR and COPY.
+; Determine whether a filespec refers to a directory: it's either a drive
+; (eg, "B:"; any other name that ends with ":" is a device, eg, "NUL:"), or it
+; ends with the path char, or "filespec/*.*" either succeeds or fails with
+; ERR_NOFILE (any other error, like ERR_NOPATH or a drive that isn't ready,
+; means it's not a directory).  For DIR and COPY.
 ;
 ; Inputs:
 ;	SS:BX -> CMDHEAP
@@ -313,9 +314,14 @@ UTIL_PCH equ byte ptr ss:[bx].PATH_CHAR
 ;
 DEFPROC	chkDir
 	mov	al,[di-1]
-	cmp	al,':'			; does filespec end with ":"
-	je	cd9			; or the path char?
-	mov	ah,ss:[bx].PATH_CHAR
+	cmp	al,':'			; does filespec end with ":"?
+	jne	cd1			; no
+	lea	ax,[si+2]
+	cmp	ax,di			; is it a drive (eg, "B:")?
+	je	cd9			; yes (and carry is clear)
+	stc				; no (it's a device)
+	ret
+cd1:	mov	ah,ss:[bx].PATH_CHAR
 	cmp	al,ah
 	je	cd9			; yes (and carry is clear)
 	push	di
@@ -968,7 +974,7 @@ ENDPROC	findProgram
 ;	AX, DX, DI
 ;
 ; Called by:
-;	findProgram
+;	findProgram, isProgram
 ;
 DEFPROC	tryProgram
 	call	chkExt			; any extension?

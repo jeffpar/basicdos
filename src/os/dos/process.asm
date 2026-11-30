@@ -66,7 +66,7 @@ DEFPROC	psp_term,DOS
 	ASSUME	ES:NOTHING
 	mov	bx,[scb_active]		; BX -> SCB
 ;
-; FPU$'s functions don't disable interrupts, so an ABORT could have ended the
+; FPU's functions don't disable interrupts, so an ABORT could have ended the
 ; program in the middle of one, leaving values on the FPU stack; reset it
 ; (which is harmless without an FPU).
 ;
@@ -2096,11 +2096,11 @@ ENDPROC	psp_setmem
 ;	AX
 ;
 ; Called by:
-;	dos_fault, fcb_open, hdl_ioctl, load_args, load_program, mem_alloc,
-;	mem_query, msc_setvec, pfh_alloc, psp_close, psp_copy, psp_exec,
-;	psp_get, psp_init, psp_retcode, psp_setsigs, psp_term, r3_chkblk,
-;	r3_exec, r3_open, r3_pfhok, r3_pspcopy, r3_who, sfb_close, sfb_get,
-;	utl_mapseg
+;	chk_devname, dos_fault, fcb_open, hdl_ioctl, load_args, load_program,
+;	mem_alloc, mem_query, msc_setvec, pfh_alloc, psp_close, psp_copy,
+;	psp_exec, psp_get, psp_init, psp_retcode, psp_setsigs, psp_term,
+;	r3_chkblk, r3_exec, r3_open, r3_pfhok, r3_pspcopy, r3_who, sfb_close,
+;	sfb_get, utl_mapseg
 ;
 DEFPROC	get_psp,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

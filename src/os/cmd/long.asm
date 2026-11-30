@@ -17,7 +17,7 @@ CODE    SEGMENT
 ;
 ; Every long operation that overflows (eg, &H7FFFFFFF + 1) is a runtime error
 ; ("Overflow"), which ON ERROR can trap; we don't use INTO, since detecting
-; it directly is simpler than an exception signal (which FPU$'s errors need;
+; it directly is simpler than an exception signal (which FPU's errors need;
 ; see ctrlc).
 ;
 

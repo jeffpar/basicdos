@@ -230,7 +230,7 @@ ENDPROC	forTest
 ;
 ; getFPUFunc
 ;
-; Returns the address of an FPU$ function, from the FPUTBL that PSP_FPUTBL
+; Returns the address of an FPU function, from the FPUTBL that PSP_FPUTBL
 ; points to.
 ;
 ; Inputs:
@@ -252,7 +252,7 @@ DEFPROC	getFPUFunc
 	mov	ax,[si+bx]
 	mov	dx,ds
 ;
-; FPU$'s functions are conforming code (any ring can call them; see FPUTBL),
+; FPU's functions are conforming code (any ring can call them; see FPUTBL),
 ; but fpuOp reaches them with a RETF, which faults unless the selector's RPL
 ; is at least our CPL, so in protected mode (when CS, a code alias, isn't the
 ; same as CODE_DS), we set its RPL to our CPL (from CS).  A real-mode

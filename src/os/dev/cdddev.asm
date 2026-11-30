@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS CD-ROM Drive (CDD$) Device Driver
+; BASIC-DOS CD-ROM Drive (CDD) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -8,13 +8,13 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This driver supports a CD-ROM drive, which becomes the drive after any
-; hard disk volumes, using a CD-ROM controller driver (CDC$, which must be
+; hard disk volumes, using a CD-ROM controller driver (CDC, which must be
 ; loaded first) to read the disc (see CDCX in cdc.inc).  Its volume has no
 ; FAT (BPB_FATS is zero), so the driver supplies the volume's DIRENTs itself
 ; (see DDC_FINDENT in dev.inc), from the disc's ISO 9660 or High Sierra file
 ; system, and the volume is read-only.
 ;
-; Neither driver has a sector buffer: CDC$ reads each 2K sector as a stream
+; Neither driver has a sector buffer: CDC reads each 2K sector as a stream
 ; of bytes (see rd_start), and we keep only the bytes we want (eg, a file's
 ; bytes go straight to the caller's buffer).
 ;
@@ -36,7 +36,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	CDD
-CDD 	DDH	<offset DEV:ddcdd_end+16,,DDATTR_BLOCK,offset ddcdd_init,-1,2020202024444443h>
+CDD 	DDH	<offset DEV:ddcdd_end+16,,DDATTR_COLON+DDATTR_BLOCK,offset ddcdd_init,-1,2020202020444443h>
 
 CD_CLUSLOG2	equ	4		; log2 of sectors per "cluster"
 SIG_LEN		equ	6		; length of a descriptor's signature
@@ -1086,7 +1086,7 @@ ci1:	cmp	es:[di].DDH_NEXT_OFF,-1	; end of the list?
 	mov	es,es:[di].DDH_DATA	; ES:DI -> next driver (data)
 	cmp	word ptr es:[di].DDH_NAME,'DC'
 	jne	ci1
-	cmp	word ptr es:[di].DDH_NAME+2,'$C'
+	cmp	word ptr es:[di].DDH_NAME+2,' C'
 	jne	ci1
 	mov	si,offset cdc_start	; DS:SI -> our CDCX pointers
 	mov	cx,(size CDCX) SHR 1

@@ -46,7 +46,7 @@ DEV	group	CODE,HWCODE,SWCODE,INIT,DATA
 CODE	segment para public 'CODE'
 
 	public	FPU
-FPU	DDH	<offset DEV:ddfpu_end+16,,DDATTR_CHAR+DDATTR_IOCTL,offset DEV:ddfpu_init,-1,2020202024555046h>
+FPU	DDH	<offset DEV:ddfpu_end+16,,DDATTR_COLON+DDATTR_CHAR+DDATTR_IOCTL,offset DEV:ddfpu_init,-1,2020202020555046h>
 
 	DEFWORD	fpuSeg,0		; segment of the FPUTBL (at offset 0)
 	DEFWORD	fpuInfo,0		; FPUTBL entries (low), FPUTYPE (high)
@@ -4679,7 +4679,7 @@ SWCODE	ends
 
 ;
 ; The driver's initialization (ddfpu_init) is in FPUINIT.ASM, which has room
-; for the definitions it needs to call CPU$.
+; for the definitions it needs to call CPU.
 ;
 INIT	segment para public 'CODE'
 	EXTERNS	<ddfpu_init>,far

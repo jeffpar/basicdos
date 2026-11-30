@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; MOUSE$ supports a Microsoft-compatible serial mouse on any COM port, with
+; MOUSE supports a Microsoft-compatible serial mouse on any COM port, with
 ; a minimal INT 33h interface (functions 00h-04h, 07h, 08h, and 10h), plus one
 ; BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
 ; pointer is drawn only in MDA and CGA modes (an inverted character cell in
@@ -34,7 +34,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	MOUSE
-MOUSE	DDH	<offset DEV:ddmou_end+16,,DDATTR_CHAR,offset ddmou_init,-1,2020244553554F4Dh>
+MOUSE	DDH	<offset DEV:ddmou_end+16,,DDATTR_COLON+DDATTR_CHAR,offset ddmou_init,-1,2020204553554F4Dh>
 
 MOUSE_MAXFN	equ	10h	; highest standard function supported
 
@@ -1733,7 +1733,7 @@ ENDPROC	get_pos
 ;
 ; get_mode
 ;
-; Determines the video mode (using INT 10h function 0Fh, which the VKD$
+; Determines the video mode (using INT 10h function 0Fh, which the VKD
 ; driver answers for the caller's session), and the corresponding pointer
 ; type, video memory segment, and text column width.
 ;

@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Sound (SND$) Device Driver
+; BASIC-DOS Sound (SND) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,10 +7,10 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; SND$ owns a Sound Blaster, which it finds at boot (at 220h or 240h, with
+; SND owns a Sound Blaster, which it finds at boot (at 220h or 240h, with
 ; the card's usual IRQ, 7, and DMA channel, 1), and lends it to one V86
-; machine at a time (see snd.inc): CPU$ gives the machine the card's ports
-; and the FM synthesizer's (at 388h), SND$ counts the card's interrupts for
+; machine at a time (see snd.inc): CPU gives the machine the card's ports
+; and the FM synthesizer's (at 388h), SND counts the card's interrupts for
 ; the machine's host to give the machine, and it keeps a virtual DMA
 ; controller for the machine, programming the real one for the card's
 ; channel only, with the machine's addresses translated to physical ones.
@@ -31,7 +31,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	SND
-SND	DDH	<offset DEV:ddsnd_end+16,,DDATTR_OPEN+DDATTR_CHAR,offset ddsnd_init,-1,2020202024444E53h>
+SND	DDH	<offset DEV:ddsnd_end+16,,DDATTR_COLON+DDATTR_OPEN+DDATTR_CHAR,offset ddsnd_init,-1,2020202020444E53h>
 
 SB_IRQ		equ	7	; the card's usual IRQ
 SB_DMA		equ	1	; and DMA channel
@@ -133,7 +133,7 @@ ENDPROC	ddsnd_req
 ;
 ; snd_lend (IOCTL_SNDLEND)
 ;
-; Lends the card to a machine (unless another has it): CPU$ gives the machine
+; Lends the card to a machine (unless another has it): CPU gives the machine
 ; the card's ports and the FM synthesizer's, and a selector for its 500h-5FFh
 ; lets ddsnd_irq count the card's interrupts there (at SND_IRQS), which the
 ; card's IRQ (unmasked now) delivers.
@@ -295,8 +295,8 @@ ENDPROC	fm_zero
 ; snd_ports
 ;
 ; Lends the card's ports and the FM synthesizer's to the machine (AL = 4),
-; or takes them back (AL = 5), and CPU$ calls snd_note when the machine is
-; suspended or resumes.  CPU$ doesn't preserve ES, so ES:DI is set for each
+; or takes them back (AL = 5), and CPU calls snd_note when the machine is
+; suspended or resumes.  CPU doesn't preserve ES, so ES:DI is set for each
 ; call (see sp1).
 ;
 ; Inputs:
@@ -304,7 +304,7 @@ ENDPROC	fm_zero
 ;	DS = CODE
 ;
 ; Outputs:
-;	Carry set if CPU$ fails
+;	Carry set if CPU fails
 ;
 ; Modifies:
 ;	BX, CX, DX, SI, DI
@@ -338,7 +338,7 @@ ENDPROC	snd_ports
 ;
 ; snd_note
 ;
-; CPU$ calls this (with interrupts off) when the machine that has the card is
+; CPU calls this (with interrupts off) when the machine that has the card is
 ; suspended (AL = 0), eg, while its console is hidden, or resumes (AL = 1):
 ; a DMA transfer in progress is paused (DSP command D0h) and continued (D4h),
 ; and the FM synthesizer's voices are turned off, since its registers can't
@@ -354,7 +354,7 @@ ENDPROC	snd_ports
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	snd_ports (gives it to CPU$)
+;	snd_ports (gives it to CPU)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	snd_note,far
@@ -683,7 +683,7 @@ ENDPROC	dma_io
 ;
 ; Driver initialization.
 ;
-; The driver is installed only on an 80386 (where CPU$ can have V86 machines)
+; The driver is installed only on an 80386 (where CPU can have V86 machines)
 ; with a Sound Blaster at 220h or 240h, whose IRQ handler it installs (the
 ; IRQ stays masked until a machine borrows the card); otherwise, DDPI_END
 ; remains zero.

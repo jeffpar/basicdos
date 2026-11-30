@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS 80386 Processor (CPU$) Driver: V86 and Flat Machines
+; BASIC-DOS 80386 Processor (CPU) Driver: V86 and Flat Machines
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The code for V86 machines (CPU_V86; see v86.inc), which is linked after
-; 386dev.asm and before 386init.asm, so that CPU$ keeps it only when it uses
+; 386dev.asm and before 386init.asm, so that CPU keeps it only when it uses
 ; the 80386's features (see cpu_len), the only time CPU_V86 can call it (see
 ; ddcpu_v86).
 ;
@@ -2009,7 +2009,7 @@ ENDPROC	v86_pdes
 ; v86_vsel
 ;
 ; Checks a new machine's video memory selector, if any: a console's (eg, from
-; VKD$'s IOCTL_GETMODE), so an LDT selector, for whole pages from A0000h to
+; VKD's IOCTL_GETMODE), so an LDT selector, for whole pages from A0000h to
 ; C0000h, which the machine gets at the start of their frame (see v86_vid).
 ;
 ; Inputs:
@@ -2129,7 +2129,7 @@ vv1a:	mov	si,bx
 ;
 ; While the selector isn't present, a machine that had the video ports keeps
 ; them (VC_VIO), which means that it's suspended (see v86_susp), since its
-; console's state is saved somewhere else (eg, see VKD$'s hide_vga).
+; console's state is saved somewhere else (eg, see VKD's hide_vga).
 ;
 	mov	bp,word ptr es:[V86_CTX].VC_VOK
 	and	bp,0FF00h		; (not there, but the same ports)
@@ -2484,7 +2484,7 @@ ENDPROC	pg_mine
 ; allocated as the system's and then given to the machine's owner (as fl_grow
 ; does), since the owner's LDT may not be the active one (see enc_owner), and
 ; SV_LEN, SV_OWNER, and SV_ARG are saved, since a page fault can interrupt the
-; CPU$ function that's using them.
+; CPU function that's using them.
 ;
 ; Inputs:
 ;	DL = nonzero if it can use the reserve, DH = nonzero for a whole
@@ -2972,7 +2972,7 @@ ENDPROC	io_close
 ; v86_ports
 ;
 ; Lends ports to a machine (AL = 4), or takes them back (AL = 5), for a
-; driver that owns a device (eg, SND$): the ports' bits in the machine's I/O
+; driver that owns a device (eg, SND): the ports' bits in the machine's I/O
 ; permission bitmap (VC_IOMAP), which v86_resume copies into the TSS's while
 ; the machine runs, are cleared (or set again).  The bitmap ends below the
 ; video ports, which only the machine's video memory gives it (see v86_vid),
@@ -3042,7 +3042,7 @@ ENDPROC	v86_ports
 ; for a CTRLC or KILL), exits as after an interrupt (VR_VEC = 0Eh), so that
 ; DOS can act on it.  The first time, the driver that lent it ports (if it
 ; asked; see v86_ports) is told (see v86_note), and told again when it
-; resumes, so that the device can stop and start, too (eg, SND$ pauses a sound
+; resumes, so that the device can stop and start, too (eg, SND pauses a sound
 ; card's DMA).
 ;
 ; Inputs:

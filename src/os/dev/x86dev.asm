@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS 8086 Processor (CPU$) Device Driver
+; BASIC-DOS 8086 Processor (CPU) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This is the second of two CPU$ drivers (see cpu.inc), and it stays only if
+; This is the second of two CPU drivers (see cpu.inc), and it stays only if
 ; the first (386dev.asm) didn't, ie, on an 8086 or 8088 (or an 80286 that
 ; can't, or wasn't asked to, use protected mode).  It manages all of
 ; memory with a chain of MCBs (see MCB in dosapi.inc), as DOS always has: the
@@ -33,7 +33,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	CPU86
-CPU86	DDH	<offset DEV:ddcpu_end+16,,DDATTR_CHAR,offset DEV:ddcpu_init,-1,2020202024555043h>
+CPU86	DDH	<offset DEV:ddcpu_end+16,,DDATTR_COLON+DDATTR_CHAR,offset DEV:ddcpu_init,-1,2020202020555043h>
 
 	even
 	DEFWORD	mcb_first,0		; paragraph of the first MCB
@@ -84,11 +84,11 @@ ENDPROC	ddcpu_req
 ;
 ; cpu_entry (DDINT_CPU)
 ;
-; Calls the CPU$ function in AH (see cpu.inc) with interrupts disabled and
+; Calls the CPU function in AH (see cpu.inc) with interrupts disabled and
 ; DS addressing our data.
 ;
 ; Inputs:
-;	AH = CPU$ function; other registers as required by the function
+;	AH = CPU function; other registers as required by the function
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = error code)
@@ -1293,7 +1293,7 @@ ENDPROC	len_paras
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcpu_init,far
 	mov	ah,CPU_GETINFO
-	call	far ptr DDINT_CPU	; is CPU$ loaded already?
+	call	far ptr DDINT_CPU	; is CPU loaded already?
 	jnc	di9			; yes, so we're not staying
 	mov	ax,offset DEV:cpu_mcb + 15
 	mov	cl,4

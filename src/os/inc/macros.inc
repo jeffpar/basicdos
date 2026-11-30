@@ -584,7 +584,7 @@ ECCALL	macro	func,msg,tail,err,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10
 ;
 ; Use the DPRINTF macro to simplify calls to the DOS_UTL_DPRINTF function
 ; (and to ensure they are generated only in DEBUG builds), which prints to the
-; DEBUG$ device (ie, the DEBUG.COM driver's port), if it's installed.
+; DEBUG device (ie, the DEBUG.COM driver's port), if it's installed.
 ;
 DPRINTF	macro	format,a1,a2,a3,a4,a5,a6,a7,a8,a9,a10,a11,a12
 	IFDEF DEBUG		;; (see ASSERT)

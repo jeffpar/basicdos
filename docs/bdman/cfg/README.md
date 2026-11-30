@@ -67,14 +67,14 @@ Sets the number of disk buffers, each of which holds one 512-byte sector of a FA
 
 ### CON
 
-> CON=VKD$:*cols*,*rows*[,*border*[,*adapter*[,*focus*]]]  
+> CON=VKD:*cols*,*rows*[,*border*[,*adapter*[,*focus*]]]  
 > CON=COM*n*:*baud*,*parity*,*databits*,*stopbits*[,*options*]
 
-Defines a console for a session: either a VKD$ console, which uses the video adapter and keyboard, or a COM console, which uses a serial port.  CON isn't a driver, but a name for the session's console, so a program that opens CON (or CON:) uses its session's console, whatever device it is.
+Defines a console for a session: either a VKD console, which uses the video adapter and keyboard, or a COM console, which uses a serial port.  CON isn't a driver, but a name for the session's console, so a program that opens CON (or CON:) uses its session's console, whatever device it is.
 
-A CON line defines the console of the session that the next [SHELL](#shell) line starts.  A SHELL line without a CON line before it (since the previous SHELL line) gets a full-screen console, as if `CON=VKD$:80,25` had been specified, so CON lines are needed only for other consoles.  If several CON lines come before a SHELL line, the last one is used, and CON lines after the last SHELL line are ignored (unless there are no SHELL lines, in which case the last CON line is the console of the default SHELL).  If a console can't be opened (eg, its adapter or serial port doesn't exist), a warning is displayed; for the first SHELL line, `VKD$:80,25` is used instead, and otherwise, that SHELL line is skipped.
+A CON line defines the console of the session that the next [SHELL](#shell) line starts.  A SHELL line without a CON line before it (since the previous SHELL line) gets a full-screen console, as if `CON=VKD:80,25` had been specified, so CON lines are needed only for other consoles.  If several CON lines come before a SHELL line, the last one is used, and CON lines after the last SHELL line are ignored (unless there are no SHELL lines, in which case the last CON line is the console of the default SHELL).  If a console can't be opened (eg, its adapter or serial port doesn't exist), a warning is displayed; for the first SHELL line, `VKD:80,25` is used instead, and otherwise, that SHELL line is skipped.
 
-For a VKD$ console:
+For a VKD console:
 
 - *cols* and *rows* are the size of the console (16 to 80 columns and 4 to 25 rows)
 - *border* is 1 to draw a border around the console, or 0 for none; a border uses the outermost rows and columns of the console
@@ -107,14 +107,14 @@ An ANSI or VT100 terminal can have more than one console, although it shows only
 
 That requires a copy of each console's screen (about 2K of memory, and another 2K once the console uses [COLOR](../cmd/device/screen/#color)), so it's available only on a machine with more than 64K of memory, if at least 64K is free when the terminal's first console is opened, and its output buffer holds at least 96 characters (the default is 128); otherwise, START on that terminal fails (`Unable to load` *program*).  A screen is redrawn from what was written to it, so if a program sends the terminal its own escape sequences, the result may differ.
 
-On any COM console, a BREAK (eg, from a VT100's BREAK key) works like **Ctrl-Break** and **Ctrl-Alt-Del** on a VKD$ console: it stops the current program, even one that never uses DOS (eg, an endless loop that CTRL-C can't stop).
+On any COM console, a BREAK (eg, from a VT100's BREAK key) works like **Ctrl-Break** and **Ctrl-Alt-Del** on a VKD console: it stops the current program, even one that never uses DOS (eg, an endless loop that CTRL-C can't stop).
 
 Two consoles side by side, each 40 columns wide with a border:
 
 	SESSIONS=4
-	CON=VKD$:40,25,1
+	CON=VKD:40,25,1
 	SHELL=COMMAND.COM
-	CON=VKD$:40,25,1
+	CON=VKD:40,25,1
 	SHELL=COMMAND.COM
 
 Two full-screen consoles on a CGA, each on its own page:
@@ -124,7 +124,7 @@ Two full-screen consoles on a CGA, each on its own page:
 
 The same lines on an MDA put the second console on a virtual page.
 
-A machine with 64K of memory or less has only one VKD$ console (a second CON line's console can't be opened), since the driver doesn't keep its code for switching the focus or for virtual pages there.
+A machine with 64K of memory or less has only one VKD console (a second CON line's console can't be opened), since the driver doesn't keep its code for switching the focus or for virtual pages there.
 
 ### CPU
 
@@ -158,7 +158,7 @@ Each session's console counts as an open device, and a program that needs more f
 
 Sets the key that switches the focus to the next console, for every console: a caret followed by a character, which together name a control character (eg, `HOTKEY=^T` for **Ctrl-T**, or `HOTKEY=^\` for **Ctrl-\\**).  Any other setting is ignored.  That key then never reaches a program, so choose one that nothing else needs (eg, not `^C`, `^S`, or `^M`, which is ENTER).
 
-Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on the keyboard (VKD$ consoles), and **Ctrl-\\** on a terminal (COM consoles), since a terminal's TAB key sends the same character with or without SHIFT.  With one, **Shift-Tab** is an ordinary key again.
+Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on the keyboard (VKD consoles), and **Ctrl-\\** on a terminal (COM consoles), since a terminal's TAB key sends the same character with or without SHIFT.  With one, **Shift-Tab** is an ordinary key again.
 
 ### LIBPATH
 
@@ -170,7 +170,7 @@ Names the directory that holds libraries (DLL files), which protected-mode EXE p
 
 > MEMSIZE=*n*
 
-Limits the memory that BASIC-DOS uses to *n* kilobytes (16-640), assuming the machine has at least that much memory; the CPU$ driver lowers the BIOS's memory size (which INT 12h reports) to *n*, and leaves the rest unused.  This is mainly used for testing BASIC-DOS with different amounts of memory; it doesn't reserve memory for individual sessions, since all sessions share the same memory.
+Limits the memory that BASIC-DOS uses to *n* kilobytes (16-640), assuming the machine has at least that much memory; the CPU driver lowers the BIOS's memory size (which INT 12h reports) to *n*, and leaves the rest unused.  This is mainly used for testing BASIC-DOS with different amounts of memory; it doesn't reserve memory for individual sessions, since all sessions share the same memory.
 
 ### PRN
 
@@ -186,13 +186,13 @@ PRN is opened after any [DEVICE](#device) drivers are loaded, so it can't be a p
 
 In protected mode (see [CPU](#cpu)), BASIC-DOS runs COMMAND.COM, every BASIC program, and every program they run (COM and EXE files alike) at ring 3, the processor's least privileged level, rather than at ring 0 with BASIC-DOS itself, so that a program can't write to memory that isn't its own (including another session's), or use privileged instructions (eg, IN, OUT, CLI, and STI) or BIOS interrupts; a program that tries is ended with a `CPU fault` message, as an error such as a divide by zero ends it.  RING=0 runs them all at ring 0 instead.  In real mode, everything runs at ring 0, and the line has no effect.
 
-A program's interrupt handlers (eg, an INT 21h hook that passes the calls it doesn't handle on to DOS) run at ring 3, too, for the interrupts that programs in its own session issue, but not for those that BASIC-DOS, its drivers, or the ROM BIOS issue, so some programs don't work at ring 3 yet, and need RING=0: programs that hook such an interrupt (eg, the BIOS disk interrupt, or the timer tick), and programs that call CPU$ or the ROM BIOS disk functions directly.  DEBUG.COM run as a program works at ring 3, with fewer commands than at ring 0 (see [DEBUG](../cmd/external/debug/#ring-3)), and its driver can debug ring 3 programs.  Programs with their own CTRL-C or critical error handlers work, since those handlers run at ring 3, too.
+A program's interrupt handlers (eg, an INT 21h hook that passes the calls it doesn't handle on to DOS) run at ring 3, too, for the interrupts that programs in its own session issue, but not for those that BASIC-DOS, its drivers, or the ROM BIOS issue, so some programs don't work at ring 3 yet, and need RING=0: programs that hook such an interrupt (eg, the BIOS disk interrupt, or the timer tick), and programs that call CPU or the ROM BIOS disk functions directly.  DEBUG.COM run as a program works at ring 3, with fewer commands than at ring 0 (see [DEBUG](../cmd/external/debug/#ring-3)), and its driver can debug ring 3 programs.  Programs with their own CTRL-C or critical error handlers work, since those handlers run at ring 3, too.
 
 ### SESSIONS
 
 > SESSIONS=*n*
 
-Sets the maximum number of sessions that can be active at once; *n* can range from 1 to 32.  The default is the number of consoles (the number of [SHELL](#shell) lines, or 1 if there aren't any), plus 4 so that pipelines can have up to 4 filters at once (or 1 with 64K of memory), unless the PIPE$ driver isn't loaded (see [SKIP](#skip)), plus 4 more with more than 256K of memory (eg, for [START](../cmd/system/#start)).  Each session costs only about 80 bytes of the kernel's memory (plus 1K at ring 3).
+Sets the maximum number of sessions that can be active at once; *n* can range from 1 to 32.  The default is the number of consoles (the number of [SHELL](#shell) lines, or 1 if there aren't any), plus 4 so that pipelines can have up to 4 filters at once (or 1 with 64K of memory), unless the PIPE driver isn't loaded (see [SKIP](#skip)), plus 4 more with more than 256K of memory (eg, for [START](../cmd/system/#start)).  Each session costs only about 80 bytes of the kernel's memory (plus 1K at ring 3).
 
 Sessions are used not only by consoles, but also by [pipes](../intro/#redirection-and-pipes): every command after the first in a pipeline runs in its own session.  So if you set SESSIONS yourself, it should exceed the number of consoles by at least the number of filters you want to run at once.  With 64K of memory or less, the default is also the limit (eg, `SESSIONS=3` with one console gets 2), since unused sessions would only take memory that BASIC programs could use.
 
@@ -214,9 +214,9 @@ Everything after the *program* name becomes the program's command tail, which ca
 
 > SKIP=*device*[,*device*]...
 
-Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD$,FPU$`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  The CPU$ driver, which manages memory, can't be skipped.
+Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD,FPU`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  The CPU driver, which manages memory, can't be skipped.
 
-For example, a configuration that uses only serial consoles doesn't need the VKD$ driver, and skipping the FPU$ driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU$ driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless CONFIG.SYS names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE$ driver avoids the time it takes to look for a serial mouse at boot.
+For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless CONFIG.SYS names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a serial mouse at boot.
 
 ### PATHCHAR
 
@@ -298,9 +298,9 @@ For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configu
 	INCLUDE=SHELL
 
 	[D40]
-	CON=VKD$:40,25,1
+	CON=VKD:40,25,1
 	INCLUDE=SHELL
-	CON=VKD$:40,25,1
+	CON=VKD:40,25,1
 	INCLUDE=SHELL
 
 	[SHELL]
@@ -310,10 +310,10 @@ Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machi
 
 ### Sample Configuration
 
-This CONFIG.SYS runs a single console on a terminal connected to COM1, without loading the VKD$ driver:
+This CONFIG.SYS runs a single console on a terminal connected to COM1, without loading the VKD driver:
 
 	REM Demonstration of a single-console configuration
-	SKIP=VKD$
+	SKIP=VKD
 	SESSIONS=3
 	CON=COM1:9600,N,8,1
 	SHELL=COMMAND.COM AUTOEXEC.BAT

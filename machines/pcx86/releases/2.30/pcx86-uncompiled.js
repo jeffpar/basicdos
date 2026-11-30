@@ -48067,7 +48067,7 @@ class ChipSet extends Component {
      *
      * If an INT 0x13 read into 0:7C00h succeeded and loaded a BASIC-DOS boot sector (its system file names
      * follow its BPB at offset 0x2B), save the current date and time in vectors 0x58-0x5B, in the format that
-     * BASIC-DOS's CLOCK$ driver uses (see INT_CLKDATA in its bios.inc), so that it needn't prompt for them:
+     * BASIC-DOS's CLOCK driver uses (see INT_CLKDATA in its bios.inc), so that it needn't prompt for them:
      *
      *      0x160: "PCJS"
      *      0x164: day (1-31) and month (1-12) bytes
@@ -48075,7 +48075,7 @@ class ChipSet extends Component {
      *      0x168: ticks since midnight (dword; 0x1800B0 ticks per day)
      *      0x16C: BIOS tick count (TIMER_LOW and TIMER_HIGH)
      *
-     * CLOCK$ adds the difference between the BIOS tick count then and when it initializes to the saved time.
+     * CLOCK adds the difference between the BIOS tick count then and when it initializes to the saved time.
      *
      * @this {ChipSet}
      * @param {number} nLevel
@@ -80507,7 +80507,7 @@ class Debuggerx86 extends DbgLib {
      * is in it).
      *
      * BASIC-DOS stores the real-mode address of its arena in CPU_ARENA (0:0514h): either its first MCB (when the
-     * 8086 CPU$ driver manages memory, whose offset is always zero) or its first PMB (when the 80386 CPU$ driver
+     * 8086 CPU driver manages memory, whose offset is always zero) or its first PMB (when the 80386 CPU driver
      * does, with a table of PMBs at a nonzero offset in its system area).  All of those addresses are physical,
      * so we read physical memory, and with paging, BASIC-DOS maps physical memory at linear address LIN_BASE, so
      * we convert the linear addresses of its selectors to physical addresses, too.  The driver chain starts at DD_LIST (0:050Ah), and its links are segments in real
@@ -80544,12 +80544,12 @@ class Debuggerx86 extends DbgLib {
             return s;
         };
         /**
-         * Gather the blocks, describing each MCB the way the 8086 CPU$ driver's CPU_QUERY function does.
+         * Gather the blocks, describing each MCB the way the 8086 CPU driver's CPU_QUERY function does.
          */
         let aBlocks = [];
         let addr = (getShort(Debuggerx86.BASICDOS.CPU_ARENA + 2) << 4) + getShort(Debuggerx86.BASICDOS.CPU_ARENA);
         let fPMB = (getShort(Debuggerx86.BASICDOS.CPU_ARENA) != 0);
-        while (addr && aBlocks.length < 1024) {     // (CPU_ARENA is zero until CPU$ sets it, if RAM was zeroed)
+        while (addr && aBlocks.length < 1024) {     // (CPU_ARENA is zero until CPU sets it, if RAM was zeroed)
             let sig = getByte(addr), block;
             if (sig != 0x4D && sig != 0x5A) break;
             if (fPMB) {
@@ -86182,7 +86182,7 @@ if (DEBUGGER) {
         PMB_USED:   0x01,
         OWNER_SYS:  0x08,
         TYPES: {
-            0x00: "FREE", 0x02: "CPU$", 0x03: "RSVD", 0x08: "SYS", 0x41: "ARR", 0x43: "CODE", 0x45: "ENV",
+            0x00: "FREE", 0x02: "CPU", 0x03: "RSVD", 0x08: "SYS", 0x41: "ARR", 0x43: "CODE", 0x45: "ENV",
             0x46: "FUNC", 0x53: "STR", 0x54: "TEXT", 0x56: "VAR", 0xFF: "DATA"
         }
     };

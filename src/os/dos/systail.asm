@@ -201,7 +201,7 @@ si19:	ECCALL	DOS_UTL_HPRINTF,<"Unable to load %s">,<13,10>,ax,si
 	jmp	si17
 ;
 ; Although it may appear every SCB was started immediately after loading,
-; nothing can ACTUALLY run until we obtain access to the CLOCK$ device and
+; nothing can ACTUALLY run until we obtain access to the CLOCK device and
 ; re-vector all the hardware interrupt handlers that drive our scheduler.
 ;
 si20:	add	sp,size SPB		; free SPB on the stack
@@ -247,7 +247,7 @@ si20a:
 	ASSUME	ES:NOTHING
 ;
 ; Now that every SHELL has been loaded, free the memory containing our code
-; and stack (which CPU$ merges with the free block before it, if any).
+; and stack (which CPU merges with the free block before it, if any).
 ; Interrupts are off, and nothing will allocate memory until we're gone.
 ;
 	sub	ax,ax
@@ -287,7 +287,7 @@ iv2:
 ; With a ring 3 first program, make its session's LDT active and set its ring
 ; 0 stack now (as scb_switch would), since this first start doesn't go through
 ; scb_switch, and the processor needs the stack the moment the program's first
-; interrupt arrives.  We use CPU$ directly, rather than near calls to r3_setldt
+; interrupt arrives.  We use CPU directly, rather than near calls to r3_setldt
 ; and r3_sp0, which aren't in this block (see sysinit_high).
 ;
 	cmp	[prog_user],0		; ring 3 programs?
@@ -377,7 +377,7 @@ ENDPROC	set_ddint
 	DEFBYTE	boot_drive		; default drive for each SHELL
 
 CFG_SHELL	db	6,"SHELL="
-CLK_DEVICE	db	"CLOCK$",0
+CLK_DEVICE	db	"CLOCK:",0
 SHELL_FILE	db	"COMMAND.COM",0	; default SHELL file
 HALTED		db	13,10,"System halted",13,10,'$'
 
@@ -476,8 +476,8 @@ ENDPROC	next_line
 ;
 ; Without a "SESSIONS=" line, there's a session for each console (one for
 ; each "SHELL=" line in CFG_FILE, or just one without any; see next_con), plus
-; 4 for the filters of pipelines, unless the PIPE$ driver isn't loaded (eg,
-; SKIP=PIPE$), or only 1 with 64K of memory or less (enough for a pipeline
+; 4 for the filters of pipelines, unless the PIPE driver isn't loaded (eg,
+; SKIP=PIPE), or only 1 with 64K of memory or less (enough for a pipeline
 ; like "DIR | MORE"), plus 4 more with more than 256K of memory (eg, for START
 ; and MEMTESTS), since each one costs only about 80 bytes of the kernel's block
 ; (plus a ring 0 stack at ring 3).
@@ -512,7 +512,7 @@ ds3:	mov	ax,BIOS
 	les	di,[DD_LIST]
 	ASSUME	ES:NOTHING
 ds4:	cmp	di,-1			; end of device list?
-	je	ds8			; yes, so PIPE$ isn't loaded
+	je	ds8			; yes, so PIPE isn't loaded
 	cmp	word ptr es:[di].DDH_NAME,4950h
 	jne	ds5			; it doesn't start with "PI"
 	cmp	word ptr es:[di].DDH_NAME+2,4550h

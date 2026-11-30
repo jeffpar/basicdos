@@ -67,7 +67,7 @@ ENDPROC	alloc_sys
 ;
 ; free_ctx
 ;
-; Frees a context and its shadows.  CPU$ reloads DS and ES, so neither can
+; Frees a context and its shadows.  CPU reloads DS and ES, so neither can
 ; hold a block that's being freed.
 ;
 ; Inputs:
@@ -446,7 +446,7 @@ ENDPROC	scroll_lines
 ;
 ; raw_input
 ;
-; Translates a byte from an ANSI or VT100 terminal into what the VKD$ driver
+; Translates a byte from an ANSI or VT100 terminal into what the VKD driver
 ; returns (see pull_kbd): non-ASCII keys are a zero followed by the PC scan
 ; code, which the DOS line editor maps to its editing keys (see read_line).
 ; The cursor keys send ESC [ A-D (or ESC O A-D), Home and End send ESC [ H
@@ -1285,7 +1285,7 @@ ENDPROC	paint_cell
 ; only a row at a time; see wide_row), and MODE_WIDE selects its 132 columns,
 ; which have only WIDE_ROWS rows without the Advanced Video Option (CT_WROWS).
 ; A change clears the screen and makes every row a scrolling row again, like
-; VKD$.  The graphics modes (4-6) change nothing, and there are no others.
+; VKD.  The graphics modes (4-6) change nothing, and there are no others.
 ;
 ; Inputs:
 ;	CL = video mode
@@ -1306,7 +1306,7 @@ ENDPROC	paint_cell
 DEFPROC	set_mode
 	cmp	ds:[CT_TERM],TERM_VT100
 	jne	smd8
-	cmp	ch,25			; more than 25 rows (see VKD$)?
+	cmp	ch,25			; more than 25 rows (see VKD)?
 	ja	smd8			; yes, which a terminal doesn't have
 	mov	al,WIDE_COLS
 	mov	ah,ds:[CT_WROWS]

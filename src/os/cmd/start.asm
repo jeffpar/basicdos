@@ -84,7 +84,7 @@ ENDPROC	addPath
 ; sessions; see below), which runs the program (a COM or EXE
 ; file, found the way an external command is; see findProgram) in a new
 ; session, whose console is a new one on our own console's device (we open
-; CON with a descriptor; see chk_devname): for VKD$, a full-screen console,
+; CON with a descriptor; see chk_devname): for VKD, a full-screen console,
 ; and for a COM port, another console on the same terminal.  It takes the
 ; focus, unless /B (background) comes before the program (any switches after
 ; the program are its own; see cmdDOS).  Like a session from CONFIG.SYS, it
@@ -415,7 +415,7 @@ DEFPROC	chkV86
 ENDPROC	chkV86
 
 ;
-; For VKD$, an adapter of 2 is the adapter of our own console (see ddcon_open).
+; For VKD, an adapter of 2 is the adapter of our own console (see ddcon_open).
 ;
 	DEFSTR	CON_NAME,<"CON:80,25,0,2,1",0>	; (1 takes the focus)
 	DEFSTR	CON_BACK,<"CON:80,25,0,2",0>	; (by default, it doesn't)

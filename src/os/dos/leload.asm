@@ -692,7 +692,7 @@ ENDPROC	le_fix
 ; le_zero
 ;
 ; Zeroes memory in a flat machine, a piece at a time (see fl_lin), with
-; interrupts as they were, since CPU$ would have to do it with them off.
+; interrupts as they were, since CPU would have to do it with them off.
 ;
 ; Inputs:
 ;	BX = machine, DX:CX = linear address

@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Video and Keyboard (VKD$) Device Driver
+; BASIC-DOS Video and Keyboard (VKD) Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -27,17 +27,24 @@ CODE	segment para public 'CODE'
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot>
-	EXTNEAR	<slot_addr,save_screen,switch_focus,switch_to,unlock_bios>
+	EXTNEAR	<slot_addr,save_screen,unlock_bios>
 	EXTNEAR	<chk_opt,chk_output,chk_mode,set_pmode,save_ctx>
-	EXTNEAR	<ddcon_setkeys,kbd_update,kbd_scan>
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
-	EXTNEAR	<video_ctx,wait_focus,write_char,write_context,write_crtc16>
+	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
 	EXTNEAR	<open_nofocus,close_focus,set_font>
+;
+; The driver's screen functions (see conscr.asm), linked after this module.
+;
+	EXTNEAR	<draw_border,draw_cursor,get_curpos,move_cursor,update_cursor>
+;
+; The driver's keyboard functions (see conkbd.asm), linked after those.
+;
+	EXTNEAR	<ddcon_setkeys,kbd_update,pull_kbd>
 	extrn	ddcon_init:far
 
 	public	VKD
-VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_CHAR,offset ddcon_init,-1,2020202024444B56h>
+VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_CHAR,offset ddcon_init,-1,2020202020444B56h>
 
 	DEFLBL	CMDTBL,word
 	dw	ddcon_none,   ddcon_none,   ddcon_none,   ddcon_ioctl	; 00-03
@@ -58,12 +65,6 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_
 	DEFLBL	CON_PARMS,word
 	dw	80,16,80, 25,4,25
 	dw	0,0,1, 0,0,2, 0,0,1
-
-	DEFLBL	DBL_BORDER,word
-	dw	0C9BBh,0BABAh,0C8BCh,0CDCDh
-
-	DEFLBL	SGL_BORDER,word
-	dw	0DABFh,0B3B3h,0C0D9h,0C4C4h
 
 	DEFWORD	ct_head,0	; head of context chain
 	DEFWORD	ct_focus,0	; segment of context with focus
@@ -1165,7 +1166,7 @@ ENDPROC	ddcon_write
 ; Gets the next value of a context descriptor (see ddcon_open).  ATOI16
 ; advances SI past whatever follows a value, so if that was the null that
 ; ends the descriptor, SI goes back to it first; otherwise, the values that
-; a short descriptor omits (eg, "VKD$:80,25") would come from whatever
+; a short descriptor omits (eg, "VKD:80,25") would come from whatever
 ; follows it in memory.
 ;
 ; Inputs:
@@ -1201,17 +1202,17 @@ ENDPROC	con_atoi
 ;
 ;	[device]:[cols],[rows],[border],[adapter],[focus]
 ;
-; where [device] is "VKD$" (otherwise you wouldn't be here), [cols] is number
+; where [device] is "VKD" (otherwise you wouldn't be here), [cols] is number
 ; of columns (up to 80), [rows] is number of rows (up to 25), [border] is 1 for
 ; a border or 0 for none, [adapter] is the adapter #, in case there is more
 ; than one video adapter (adapter 0 is the default, and 2 is the adapter of
 ; the session's own context, which START uses), and [focus] is 1 to take
 ; the focus (eg, for START), which goes back to the context that had it when
 ; this one closes (see ddcon_close).  The first context always gets the focus.
-; Values can be omitted (eg, "VKD$:,,1"), including all those at the end (eg,
-; "VKD$:80,25"), and their defaults (see CON_PARMS) are 80, 25, 0, 0, and 0.
+; Values can be omitted (eg, "VKD:,,1"), including all those at the end (eg,
+; "VKD:80,25"), and their defaults (see CON_PARMS) are 80, 25, 0, 0, and 0.
 ;
-; Without a descriptor (ie, "VKD$" or "VKD$:"), no context is created: the
+; Without a descriptor (ie, "VKD" or "VKD:"), no context is created: the
 ; open adds a reference to the session's current context instead.
 ;
 ; Each adapter's contexts are placed automatically, starting at the top left
@@ -1225,7 +1226,7 @@ ENDPROC	con_atoi
 ;
 ; Inputs:
 ;	ES:DI -> DDP
-;	[DDP].DDP_PTR -> context descriptor (eg, "VKD$:80,25")
+;	[DDP].DDP_PTR -> context descriptor (eg, "VKD:80,25")
 ;
 ; Outputs:
 ;	[DDP].DDP_CONTEXT set with
@@ -1249,7 +1250,7 @@ DEFPROC	ddcon_open
 	lds	si,es:[di].DDP_PTR
 	ASSUME	DS:NOTHING
 ;
-; DDP_PTR points to the device name: "VKD$", or "CON" when a session whose
+; DDP_PTR points to the device name: "VKD", or "CON" when a session whose
 ; console is ours opens CON with a descriptor (eg, START's "CON:80,25,0,0,1";
 ; see chk_devname), which is no different.  Any descriptor follows the colon.
 ;
@@ -1275,7 +1276,7 @@ dco0a:	push	ax
 	cmp	ax,1			; set carry if no context (AX is zero)
 	jmp	dco7
 ;
-; The device name consists of "VKD$:...."  We're not sure what "...." is yet,
+; The device name consists of "VKD:...."  We're not sure what "...." is yet,
 ; but hopefully it conforms to the context descriptor format described above.
 ;
 dco1:	push	cs
@@ -1616,7 +1617,7 @@ dcc0a:
 ; If this context has focus, it goes back to the parent, if any (or else the
 ; next context; see close_focus).  If it's our last context, no context has
 ; focus now, as when we started (eg, with CON=COM1, after a program's own
-; VKD$ context closes, or a CON=VKD$ console's last session ends), and the
+; VKD context closes, or a CON=VKD console's last session ends), and the
 ; next one we open gets it.
 ;
 dcc1:	call	chk_opt			; one console only?
@@ -1745,7 +1746,7 @@ ENDPROC	alloc_sys
 ;
 ; Inputs:
 ;	CX = context or virtual page buffer (from alloc_sys), which DS and ES
-;	must not hold (since CPU$ reloads them)
+;	must not hold (since CPU reloads them)
 ;
 ; Outputs:
 ;	None
@@ -1834,7 +1835,7 @@ ENDPROC	ddcon_inflush
 ;
 ; ddcon_outflush
 ;
-; Ends the context's pause (see check_hotkey), if any; VKD$ output isn't
+; Ends the context's pause (see check_hotkey), if any; VKD output isn't
 ; buffered, so there's nothing to discard.
 ;
 ; Inputs:
@@ -1863,167 +1864,6 @@ DEFPROC	ddcon_outflush
 dof9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
 ENDPROC	ddcon_outflush
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddcon_int09 (keyboard hardware interrupt handler)
-;
-; When keys appear in the BIOS keyboard buffer, deliver them to whichever
-; context 1) has focus, and 2) has a pending read request.  Otherwise, let
-; them stay in the BIOS buffer.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ddcon_init
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_int09,far
-	call	far ptr DDINT_ENTER
-	jc	i09c
-
-	push	ax
-	in	al,60h			; peek at the scan code
-	call	chk_opt			; one console only?
-	jc	i08			; yes
-	call	kbd_scan		; no (see con_opt)
-i08:	cmp	al,SCAN_DEL		; DEL key pressed?
-	jne	i09b			; no
-	push	ds
-	mov	ax,BIOS
-	mov	ds,ax
-	mov	al,ds:[KB_FLAG]		; CTRL and ALT pressed as well?
-	and	al,CTL_SHIFT OR ALT_SHIFT
-	cmp	al,CTL_SHIFT OR ALT_SHIFT
-	jne	i09a			; no
-;
-; After notifying DOS of the "CTRL-ALT-DEL" hotkey, we're going to
-; clear the CTL_SHIFT flag in order to let the BIOS process the interrupt
-; without rebooting the machine.
-;
-	push	cx
-	mov	cx,[ct_focus]		; CX = context
-	jcxz	i09
-	push	dx
-	mov	dx,CHR_CTRLD		; DL = char code, DH = scan code
-	mov	ah,DOS_UTL_HOTKEY
-	call	far ptr DDINT_UTIL	; notify DOS
-	and	ds:[KB_FLAG],NOT CTL_SHIFT
-	mov	ds,cx
-	ASSERT	STRUCT,ds:[0],CT
-	or	ds:[CT_STATUS],CTSTAT_ABORT
-	pop	dx
-i09:	pop	cx
-i09a:	pop	ds
-i09b:	pop	ax
-	clc
-
-i09c:	pushf
-	call	[kbd_int]
-	jnc	i09d			; carry set if DOS isn't ready
-	jmp	i09z
-
-i09d:	push	ax
-	push	bx
-	push	cx
-	push	dx
-	push	di
-	push	ds
-	push	es
-
-	sti
-	mov	cx,[ct_focus]		; CX = context
-	call	check_hotkey
-	jc	i09e
-	xchg	dx,ax			; DL = char code, DH = scan code
-	mov	ah,DOS_UTL_HOTKEY
-	call	far ptr DDINT_UTIL	; notify DOS
-
-i09e:	mov	ds,cx			; DS = context
-	mov	cx,cs:[0].DDH_DATA
-	mov	es,cx
-	mov	bx,offset wait_ptr	; CX:BX -> ptr
-	les	di,es:[bx]		; ES:DI -> packet, if any
-	ASSUME	ES:NOTHING
-
-i09f:	cmp	di,-1			; end of chain?
-	je	i09w			; yes
-
-	ASSERT	STRUCT,es:[di],DDP
-
-	mov	dx,ds
-	cmp	es:[di].DDP_CONTEXT,dx	; packet from console with focus?
-	jne	i09i			; no
-
-	cmp	es:[di].DDP_CMD,DDC_READ; READ packet?
-	je	i09g			; yes, look for keyboard data
-;
-; For WRITE packets (which we'll assume this is for now), we need to end the
-; wait if the context is no longer paused (ie, if check_hotkey cleared PAUSED).
-;
-	ASSERT	STRUCT,ds:[0],CT
-	test	ds:[CT_STATUS],CTSTAT_PAUSED
-	jz	i09h			; yes, we're no longer paused
-	jmp	short i09i		; still paused, check next packet
-
-i09g:	call	pull_kbd		; pull keyboard data
-	jnc	i09h
-	test	ds:[CT_STATUS],CTSTAT_ABORT
-	jz	i09i			; not enough data, and no ABORT pending
-;
-; Notify DOS that this packet is done waiting.
-;
-i09h:	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
-	mov	dx,es			; DX:DI -> packet (aka "wait ID")
-	mov	ah,DOS_UTL_ENDWAIT
-	call	far ptr DDINT_UTIL	; end the wait on DX:DI (see int_util)
-;
-; If carry is set, ENDWAIT failed.  There are two cases: 1) the WAIT request
-; hasn't been set yet (eg, a race condition), and 2) the WAIT request was
-; aborted (nothing we can do about that).
-;
-; TODO: To avoid the potential race condition, the entire pull_kbd + add_packet
-; path disables interrupts.  Consider lighter-weight solutions.
-;
-; In any case, proceed with packet removal now.
-;
-	cli
-	mov	ax,es:[di].DDP_PTR._OFF
-	mov	dx,es:[di].DDP_PTR._SEG
-	mov	es,cx
-	mov	es:[bx]._OFF,ax
-	mov	es:[bx]._SEG,dx
-	or	ds:[CT_STATUS],CTSTAT_ABORT
-	jmp	short i09w
-
-i09i:	lea	bx,[di].DDP_PTR		; update prev addr ptr in CX:BX
-	mov	cx,es
-
-	les	di,es:[di].DDP_PTR
-	jmp	i09f
-
-i09w:	ASSERT	STRUCT,ds:[0],CT
-	call	kbd_update		; (the keys may have changed)
-	test	ds:[CT_STATUS],CTSTAT_ABORT
-	jz	i09x
-	and	ds:[CT_STATUS],NOT CTSTAT_ABORT
-	stc
-i09x:	pop	es
-	pop	ds
-	pop	di
-	pop	dx
-	pop	cx
-	pop	bx
-	pop	ax
-i09z:	jmp	far ptr DDINT_LEAVE
-ENDPROC	ddcon_int09
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2324,629 +2164,6 @@ rp9:	pop	ds
 	pop	bx
 	ret
 ENDPROC	remove_packet
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; check_hotkey
-;
-; Check for key combinations considered "hotkeys" by BASIC-DOS; if a hotkey
-; is detected, carry is cleared, indicating that a DOSUTIL HOTKEY notification
-; should be issued.
-;
-; For example, CTRLC (and CTRL_BREAK, which we convert to CTRLC) are considered
-; hotkeys, so that DOS functions need not "poll" the console to determine if a
-; CTRLC has been typed.  Ditto for CTRLP, which DOS likes to use for turning
-; "printer echo" on and off.
-;
-; Another advantage to using HOTKEY notifications is the hotkeys don't get
-; buried in the input stream; as soon as they're typed, notification occurs.
-;
-; This function also includes some internal hotkey checks; eg, CTRLS for
-; toggling the console's PAUSE state, and SHIFT-TAB (or CONFIG.SYS's HOTKEY
-; setting, if any; see HOT_KEY) for toggling focus between consoles; internal
-; hotkeys do not generate system HOTKEY notifications.
-;
-; TODO: CTRLC can still get "buried" in a sense: if you fill up the ROM's
-; keyboard buffer, the ROM will never add CTRLC, so it's CTRL_BREAK to the
-; rescue again.  One alternative is to maintain our own (per console) buffer
-; and always suck the ROM's buffer dry; that's better for session focus, but
-; there are ripple effects: for example, we would be forced to simulate at
-; least some of the ROM BIOS keyboard services then.  An intermediate hack
-; would be to always toss the last key whenever the buffer has reached
-; capacity, so that there's always room for one more key....
-;
-; Inputs:
-;	CX = focus context, if any
-;
-; Outputs:
-;	If carry clear, AL = hotkey char code, AH = hotkey scan code
-;
-; Modifies:
-;	AX, BX, CX
-;
-; Called by:
-;	ddcon_int09
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	check_hotkey
-	push	ds
-	mov	bx,BIOS
-	mov	ds,bx
-	ASSUME	DS:BIOS
-
-	mov	bx,[BUFFER_TAIL]
-	cmp	bx,[BUFFER_HEAD]
-	je	ch0a			; BIOS buffer empty
-	sub	bx,2			; rewind the tail
-	cmp	bx,offset KB_BUFFER
-	jae	ch0
-	add	bx,size KB_BUFFER
-ch0:	mov	ax,[bx]			; AL = char code, AH = scan code
-;
-; Let's take care of internal hotkeys first (in part because it seems
-; unlikely we would want them to affect things like a console's PAUSE state).
-;
-	cmp	al,[HOT_KEY]		; the HOTKEY setting (zero if none)?
-	jne	ch1			; no
-	test	al,al			; without one, the key is SHIFT-TAB
-	jnz	ch0b			; (which has no character either)
-	cmp	ah,SCAN_TAB
-	jne	ch1
-ch0b:	mov	[BUFFER_TAIL],bx	; update tail, consuming the character
-	cmp	[one_con],0		; is there anything to switch to?
-	jne	ch0a			; no (see con_opt)
-	call	switch_focus
-ch0a:	stc				; (no system hotkey)
-	pop	ds
-	ret
-;
-; CTRL-BREAK (which the BIOS stores as zero) is removed from the buffer and,
-; as an interim measure, treated like CTRL-ALT-DEL (see ddcon_int09): DOS only
-; notices CTRLC when a program calls DOS, whereas an ABORT also stops a program
-; that doesn't (eg, a BASIC loop with no I/O).
-;
-ch1:	test	ax,ax			; CTRL-BREAK?
-	jnz	ch1a			; no
-	mov	[BUFFER_TAIL],bx	; yes, remove it from the buffer
-	mov	al,CHR_CTRLD		; and report an ABORT (carry clear)
-	jcxz	ch9
-	push	ds
-	mov	ds,cx
-	ASSUME	DS:NOTHING
-	or	ds:[CT_STATUS],CTSTAT_ABORT
-	pop	ds
-	ASSUME	DS:BIOS
-	jmp	short ch9
-;
-; In raw keys mode, CTRLC, CTRLS, and CTRLP are just keys (eg, for VI's
-; WordStar keys).
-;
-ch1a:	jcxz	ch1b
-	push	ds
-	mov	ds,cx
-	ASSUME	DS:NOTHING
-	test	ds:[CT_STATUS],CTSTAT_RAWKEYS
-	pop	ds
-	ASSUME	DS:BIOS
-	jnz	ch0a			; raw keys mode
-;
-; CTRLC is reported to DOS and left in the buffer, and that's all; the driver
-; doesn't discard any type-ahead or end any pause, since DOS does that
-; consistently for every console device (see DDC_INFLUSH and DDC_OUTFLUSH).
-;
-ch1b:	cmp	al,CHR_CTRLC		; CTRLC?
-	je	ch9			; yes, return carry clear
-;
-; Do PAUSE checks next, because only CTRLS toggles PAUSE, and everything else
-; disables it.
-;
-	jcxz	ch6
-	push	ds
-	mov	ds,cx
-	ASSUME	DS:NOTHING
-	ASSERT	STRUCT,ds:[0],CT
-;
-; This is currently the sole use of CTSTAT_INPUT: to avoid treating CTRLS as
-; a pause key if the context is waiting for input.  This makes it possible for
-; the CONIO buffered input code to use CTRLS for input control as well.
-;
-	test	ds:[CT_STATUS],CTSTAT_INPUT
-	stc
-	jnz	ch3
-	cmp	al,CHR_CTRLS		; CTRLS?
-	jne	ch2			; no (anything else unpauses)
-	xor	ds:[CT_STATUS],CTSTAT_PAUSED
-	jmp	short ch3
-ch2:	test	ds:[CT_STATUS],CTSTAT_PAUSED
-	stc
-	jz	ch3
-	and	ds:[CT_STATUS],NOT CTSTAT_PAUSED
-ch3:	pop	ds
-	ASSUME	DS:BIOS
-	jc	ch6
-	mov	[BUFFER_TAIL],bx	; update tail, consuming the character
-	jmp	short ch8
-
-ch6:	cmp	al,CHR_CTRLP		; CTRLP?
-	je	ch9			; yes, return carry clear
-
-ch8:	stc
-ch9:	pop	ds
-	ret
-ENDPROC	check_hotkey
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; draw_border
-;
-; Draws the context's border, if it has one: a double one if it has focus,
-; otherwise a single one.
-;
-; Inputs:
-;	DS = CONSOLE context
-;	If DS matches ct_focus, then a double-wide border will be drawn
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	ddcon_open, ddcon_scroll, ddcon_setclr, ddcon_setmode, release_now,
-;	switch_focus, update_mode
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	draw_border
-	test	ds:[CT_STATUS],CTSTAT_BORDER
-	jz	db9
-	mov	ax,ds
-	call	chk_output		; must our output wait?
-	jc	db9			; yes, so leave the screen alone
-	mov	si,offset DBL_BORDER
-	cmp	ax,[ct_focus]
-	je	db1
-	mov	si,offset SGL_BORDER
-db1:	sub	dx,dx			; get top left X,Y (DL,DH)
-	mov	bx,ds:[CT_CONDIM]	; get bottom right X,Y (BL,BH)
-	lods	word ptr cs:[si]
-	xchg	cx,ax
-	call	draw_vertpair
-	ASSUME	ES:NOTHING
-	lods	word ptr cs:[si]
-	xchg	cx,ax
-db2:	inc	dh			; advance Y, holding X constant
-	cmp	dh,bh
-	jae	db3
-	call	draw_vertpair
-	jmp	db2
-db3:	lods	word ptr cs:[si]
-	xchg	cx,ax
-	call	draw_vertpair
-	lods	word ptr cs:[si]
-	xchg	cx,ax
-db4:	mov	dh,0
-	inc	dx			; advance X, holding Y constant
-	cmp	dl,bl
-	jae	db9
-	call	draw_horzpair
-	jmp	db4
-db9:	ret
-ENDPROC	draw_border
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; draw_char
-;
-; Draws a character at a cursor position, and advances it (wrapping or
-; scrolling as needed); a BACKSPACE erases the character before it.
-;
-; Inputs:
-;	CL = character
-;	DX = CURPOS (DL,DH)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Updates cursor position in (DL,DH)
-;
-; Modifies:
-;	AX, DX, DI, ES
-;
-; Called by:
-;	write_context (also via draw_linefeed)
-;
-DEFPROC	draw_char
-	push	cx
-	mov	ch,1			; CH = amount to advance DL
-	cmp	cl,CHR_BACKSPACE
-	jne	dc1
-;
-; This code treats CHR_BACKSPACE as a "destructive" backspace (ie, erasing
-; the character underneath the cursor first), which means changing CL to
-; CHR_SPACE and not advancing DL afterward.  That is done primarily as an
-; optimization for the DOS CONIO functions, which would otherwise have to
-; output 3 characters (backspace, space, backspace again) to do the same thing.
-;
-	mov	cl,CHR_SPACE		; make this "destructive"
-	dec	ch			; no advance for backspace
-	dec	dl
-	cmp	dl,ds:[CT_CURMIN].LB
-	jge	dc1
-	mov	dl,ds:[CT_CURMAX].LB
-	dec	dh
-	cmp	dh,ds:[CT_CURMIN].HB
-	jge	dc1
-	mov	dx,ds:[CT_CURMIN]
-
-dc1:	mov	ah,ds:[CT_COLOR].LB	; AH = attributes
-	call	write_curpos		; write CL at (DL,DH)
-;
-; Advance DL, advance DH as needed, and scroll the context as needed.
-;
-	add	dl,ch			; advance DL
-	pop	cx
-
-	cmp	dl,ds:[CT_CURMAX].LB
-	jle	dc9
-	mov	dl,ds:[CT_CURMIN].LB
-
-;
-; On the last scrolling row, the scrolling rows scroll; on any other row, the
-; cursor moves down (unless it's on the last row of the context, below the
-; scrolling rows).
-;
-	DEFLBL	draw_linefeed,near
-	cmp	dh,ds:[CT_SCRMAX].HB
-	je	dc2
-	cmp	dh,ds:[CT_CURMAX].HB
-	jge	dc9
-	inc	dh
-	ret
-dc2:	push	cx
-	mov	cl,1
-	call	scroll			; scroll the rows up 1 line
-	pop	cx
-dc9:	ret
-ENDPROC	draw_char
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; draw_cursor
-;
-; Moves the hardware cursor to the context's cursor position, unless another
-; context is blocking it.
-;
-; Inputs:
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	ddcon_getchar, hide_cursor (via set_cursor), move_cursor, open_nofocus,
-;	show_cursor
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	draw_cursor
-;
-; A context that another context is blocking isn't on the screen, so the
-; cursor there isn't ours to move (see chk_blocked).
-;
-	mov	ax,ds
-	call	chk_blocked
-	jc	dcu9
-	mov	dx,ds:[CT_CURPOS]
-	test	ds:[CT_STATUS],CTSTAT_INT10
-	jnz	dcs8
-	call	get_curpos		; BX = screen offset for CURPOS
-	add	bx,ds:[CT_SCREEN]._OFF	; add the context's buffer offset
-
-	DEFLBL	set_cursor,near
-	shr	bx,1			; screen offset to cell offset
-	mov	ah,CRTC_CURHI		; AH = 6845 CURSOR ADDR (HI) register
-	call	write_crtc16		; update cursor position using BX
-dcu9:	ret
-;
-; The context is using INT 10h passthrough, so position the cursor using
-; INT 10h as well; otherwise, an emulator like pc.js wouldn't see the cursor
-; move back after a destructive backspace (see draw_char).
-;
-dcs8:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
-	mov	bh,ds:[CT_PAGE]		; BH = display page
-	mov	ah,VIDEO_SETCPOS
-	jmp	video_ctx
-ENDPROC	draw_cursor
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; draw_horzpair
-;
-; Draws a pair of border characters at the top and bottom of a column.
-;
-; Inputs:
-;	CH = top char
-;	CL = bottom char
-;	DL,DH = top X,Y
-;	BL,BH = bottom X,Y
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, DI
-;
-; Called by:
-;	draw_border
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	draw_horzpair
-	mov	ah,ds:[CT_COLOR].HB
-	xchg	cl,ch
-	call	write_curpos
-	xchg	cl,ch
-	xchg	dh,bh
-	call	write_curpos
-	xchg	dh,bh
-	ret
-ENDPROC	draw_horzpair
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; draw_vertpair
-;
-; Draws a pair of border characters at the left and right of a row.
-;
-; Inputs:
-;	CH = left char
-;	CL = right char
-;	DL,DH = left X,Y
-;	BL,BH = right X,Y
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, DI
-;
-; Called by:
-;	draw_border
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	draw_vertpair
-	mov	ah,ds:[CT_COLOR].HB
-	xchg	cl,ch
-	call	write_curpos
-	xchg	dl,bl
-	xchg	cl,ch
-	call	write_curpos
-	xchg	dl,bl
-	ret
-ENDPROC	draw_vertpair
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; get_curpos
-;
-; Returns the offset of a cursor position in the context's video memory.
-;
-; Inputs:
-;	DX = CURPOS (DL,DH)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	BX -> screen buffer offset
-;
-; Modifies:
-;	BX
-;
-; Called by:
-;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	get_curpos
-	push	ax
-	mov	al,dh
-	mul	ds:[CT_COLS].LB		; (the columns of the context's mode)
-	add	ax,ax			; AX = offset to row
-	sub	bx,bx
-	mov	bl,dl
-	add	bx,bx
-	add	bx,ax			; BX = offset to row and col
-	pop	ax
-	ret
-ENDPROC	get_curpos
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; hide_cursor
-;
-; Hides the hardware cursor (by moving it past the visible screen), unless
-; another context is blocking the one with focus.
-;
-; Inputs:
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	open_nofocus, switch_focus
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	hide_cursor
-;
-; If the context with focus is blocked, then the cursor on the screen belongs
-; to the context that's blocking it, and stays there.
-;
-	mov	ax,[ct_focus]
-	call	chk_blocked
-	jc	hc9
-	mov	bx,4000			; (an offset past the visible screen)
-	jmp	set_cursor
-hc9:	ret
-ENDPROC	hide_cursor
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; move_cursor
-;
-; Moves the cursor forward or backward by a number of positions, wrapping at
-; the edges of the context.
-;
-; Inputs:
-;	DS = CONSOLE context
-;	CX = +/- position delta
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	ddcon_movcur, ddcon_scroll (via update_cursor),
-;	ddcon_setmode (via update_cursor), ddcon_setpos (via update_cursor),
-;	write_context (via update_cursor)
-;
-DEFPROC	move_cursor
-	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
-	xchg	ax,cx
-	idiv	ds:[CT_CURDIM].LB	; AL = # lines, AH = # columns (signed)
-
-mc1:	add	dh,al
-	cmp	dh,ds:[CT_CURMIN].HB
-	jge	mc1a
-	mov	dh,ds:[CT_CURMIN].HB
-mc1a:	cmp	dh,ds:[CT_CURMAX].HB
-	jle	mc2
-	mov	dh,ds:[CT_CURMAX].HB
-
-mc2:	add	dl,ah
-	cmp	dl,ds:[CT_CURMIN].LB
-	jge	mc2a
-	add	dl,ds:[CT_CURMAX].LB
-	inc	dl
-	sub	dl,ds:[CT_CURMIN].LB
-	cmp	dh,ds:[CT_CURMIN].HB
-	jle	mc2a
-	dec	dh
-
-mc2a:	cmp	dl,ds:[CT_CURMAX].LB
-	jle	mc8
-	sub	dl,ds:[CT_CURMAX].LB
-	dec	dl
-	add	dl,ds:[CT_CURMIN].LB
-	cmp	dh,ds:[CT_CURMAX].HB
-	jge	mc8
-	inc	dh
-
-	DEFLBL	update_cursor,near
-mc8:	mov	ds:[CT_CURPOS],dx
-	mov	ax,ds
-;
-; Interrupts stay off from the focus check until the cursor is drawn (see
-; write_crtc16); otherwise, a focus switch at interrupt time could come
-; between them, and we'd then move the new focus context's cursor to our
-; position.
-;
-	cli
-	cmp	ax,[ct_focus]		; does this context have focus?
-	jne	mc9			; no, leave cursor alone
-	call	draw_cursor
-mc9:	sti
-	clc
-	ret
-ENDPROC	move_cursor
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pull_kbd
-;
-; Moves keys from the BIOS keyboard buffer to a READ request's buffer (a
-; non-ASCII key as a zero followed by its scan code), until it's satisfied or
-; there are no more keys.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;
-; Outputs:
-;	Carry clear if request satisfied, set if not
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	ddcon_int09, ddcon_read
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	pull_kbd
-	push	bx
-	push	ds
-;
-; A non-ASCII key (eg, a cursor key) is returned as a zero followed by its
-; scan code, as on PC DOS, so the scan code is held in CT_SCAN until then;
-; the DOS line editor maps those keys to its editing keys (see read_line).
-;
-pl1:	mov	ds,es:[di].DDP_CONTEXT
-	sub	ax,ax
-	xchg	al,ds:[CT_SCAN]
-	test	al,al			; pending scan code?
-	jnz	pl7			; yes
-
-	mov	bx,BIOS
-	mov	ds,bx
-	ASSUME	DS:BIOS
-	cli
-	mov	bx,[BUFFER_HEAD]
-	cmp	bx,[BUFFER_TAIL]
-	stc
-	je	pl3			; BIOS buffer empty
-	mov	ax,[bx]			; AL = char code, AH = scan code
-	add	bx,2
-	cmp	bx,offset KB_BUFFER + size KB_BUFFER
-	jne	pl2
-	sub	bx,size KB_BUFFER
-pl2:	mov	[BUFFER_HEAD],bx
-	clc
-pl3:	sti
-	jc	pl9
-
-	test	al,al			; ASCII zero?
-	jz	pl4			; yes, must be a special-function key
-	cmp	al,0E0h			; ditto for E0h, which future keyboards
-	jne	pl7			; may generate....
-pl4:	mov	ds,es:[di].DDP_CONTEXT
-	mov	ds:[CT_SCAN],ah		; return the scan code next
-	mov	al,0
-
-pl7:	lds	bx,es:[di].DDPRW_ADDR	; DS:BX -> next read/write address
-	ASSUME	DS:NOTHING
-	mov	[bx],al
-	IFDEF MAXDEBUG
-	test	al,al
-	jnz	pl8
-	xchg	al,ah
-	DPRINTF	<"null character, scan code %#04x\r\n">,ax
-	ENDIF
-pl8:	inc	bx
-	mov	es:[di].DDPRW_ADDR._OFF,bx
-	dec	es:[di].DDPRW_LENGTH	; have we satisfied the request yet?
-	jnz	pl1			; no
-	clc
-
-pl9:	pop	ds
-	ASSUME	DS:NOTHING
-	pop	bx
-	ret
-ENDPROC	pull_kbd
 
 CODE	ends
 

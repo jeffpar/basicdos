@@ -56,13 +56,13 @@
 ;	CPU_V86 with AL = 4 lends ports CX through CX + DX - 1 to machine
 ;	BX, so that its code uses them itself, and AL = 5 takes them back
 ;	(CX and DX must be multiples of 8, and the ports below the video
-;	ports); only a driver that owns the device should (eg, SND$).  With
+;	ports); only a driver that owns the device should (eg, SND).  With
 ;	AL = 4, ES:DI -> a far function of the driver's (or 0:0), which is
 ;	called (with interrupts off, AL = 0) when the machine is suspended,
 ;	and again (AL = 1) when it resumes.
 ;
 ;	A machine that has the video ports is suspended while its video
-;	memory selector isn't present (eg, while VKD$ has its console's
+;	memory selector isn't present (eg, while VKD has its console's
 ;	state saved elsewhere): it doesn't run at all until the selector is
 ;	present again (or the wait ends early, eg, for a CTRLC, and it exits
 ;	with V86X_TICK and VR_VEC = 0Eh).
@@ -93,7 +93,7 @@
 ;	CPU_V86 with AL = 6 creates a flat machine with SI:DI bytes of memory
 ;	(rounded up to a multiple of 4K), owned by BX, and returns the machine
 ;	in AX and its memory's linear address in DX:CX.  The machine is the
-;	first of five consecutive LDT selectors: one that only CPU$ uses, two
+;	first of five consecutive LDT selectors: one that only CPU uses, two
 ;	for its host (as in VR_DSSEL and VR_ESSEL), and its code and data
 ;	selectors (32-bit, with base 0), which are the only CS and SS that
 ;	it ever runs with.  Its owner ending frees it.
@@ -129,7 +129,7 @@
 ; The machine's code can do anything an 8086 program can, except HLT, and
 ; I/O, which exits (V86X_IO), so that the host can do something like it (the
 ; only ports that the machine ever uses itself are the video ports, as
-; above, and any that a driver lent it, and CPU$ does the interrupt
+; above, and any that a driver lent it, and CPU does the interrupt
 ; controller's, 20h and 21h, which read zero, and the game port's, 201h,
 ; which reads FFh, without an exit): VR_EIP is past the IN or OUT, the low
 ; word of VR_ERR is the port, and the high word is the opcode (bit 0 is set

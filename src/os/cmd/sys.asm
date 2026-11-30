@@ -306,7 +306,7 @@ ENDPROC	restoreData
 ;
 ; strToLong
 ;
-; Converts a string value to a long, for READ when there's no FPU$ driver
+; Converts a string value to a long, for READ when there's no FPU driver
 ; (and therefore no doubles, which VAL requires).
 ;
 ; Inputs:

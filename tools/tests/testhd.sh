@@ -1,7 +1,7 @@
 #!/bin/bash
 #
 # Builds a BASIC-DOS boot diskette and boots it on a PC XT (ibm5160) whose 10Mb hard disk (C:) is built
-# from a directory, so that the HDD$ driver can be tested.  Usage:
+# from a directory, so that the HDD driver can be tested.  Usage:
 #
 #   tools/tests/testhd.sh [hard disk directory] [config folder]
 #

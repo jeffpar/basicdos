@@ -21,7 +21,7 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 	public	CLOCK
-CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_CLOCK+DDATTR_CHAR+DDATTR_IOCTL,offset ddclk_init,-1,2020244B434F4C43h>
+CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_COLON+DDATTR_CLOCK+DDATTR_CHAR+DDATTR_IOCTL,offset ddclk_init,-1,2020204B434F4C43h>
 	dw	offset DEV:ddclk_timer	; CLKX (see dev.inc)
 
 	DEFLBL	CMDTBL,word

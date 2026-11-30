@@ -137,7 +137,7 @@ ci4:	mov	bx,ds:[PSP_HEAP]
 	mov	ax,(DOS_MSC_SETVEC SHL 8) + INT_DOSCTRLC
 	int	21h
 ;
-; Ask for exception signals, so that FPU$'s errors (a division by zero, an
+; Ask for exception signals, so that FPU's errors (a division by zero, an
 ; overflow, or an invalid result, which it reports with INT 00h and INT 04h)
 ; become runtime errors (see ctrlc).
 ;
@@ -145,10 +145,10 @@ ci4:	mov	bx,ds:[PSP_HEAP]
 	mov	dl,1
 	int	21h
 ;
-; Get the address of the FPU$ driver's function table (FPUTBL), which the
+; Get the address of the FPU driver's function table (FPUTBL), which the
 ; code generator uses for all floating-point operations; each copy keeps its
 ; own pointer, in its PSP (PSP_FPUTBL), since shared code can't be written.
-; If there's no FPU$ driver, PSP_FPUTBL remains zero, which also disables
+; If there's no FPU driver, PSP_FPUTBL remains zero, which also disables
 ; doubles (see getNextToken and genExpr), and so does loading only the core,
 ; which leaves out the generators that doubles need (see gendbl.asm).
 ;
@@ -177,9 +177,9 @@ ci5a:	PRINTF	<"BASIC-DOS Command Shell",13,10>
 ;
 ; If this is one of several consoles, and the one with focus, mention how to
 ; switch between them (IOCTL_GETMODE with CL = 2 returns the number of
-; consoles in DL, and DH = 0 if this one doesn't have focus, 1 if it's a VKD$
+; consoles in DL, and DH = 0 if this one doesn't have focus, 1 if it's a VKD
 ; console, or a serial terminal's key, CTRL-\): the HOTKEY= setting, if any
-; (see SYSINFO), or else the driver's key (SHIFT-TAB for VKD$).
+; (see SYSINFO), or else the driver's key (SHIFT-TAB for VKD).
 ;
 	push	bx
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
@@ -331,7 +331,7 @@ ie8a:	mov	al,[si]
 ie9:	ret
 ENDPROC	initEnv
 
-	DEFSTR	FPU_NAME,<"FPU$",0>
+	DEFSTR	FPU_NAME,<"FPU:",0>
 ;
 ; This is the end of COMMAND's core.  The modules linked after this one (see
 ; CMD.LRF) are omitted when there isn't enough memory for the entire image,

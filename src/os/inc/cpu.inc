@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS CPU$ Driver Definitions
+; BASIC-DOS CPU Driver Definitions
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; CPU$ manages all of memory, and there are two built-in CPU$ drivers, of
+; CPU manages all of memory, and there are two built-in CPU drivers, of
 ; which only one stays loaded: the first (386dev.asm) stores the processor
 ; type in CPU_HWTYPE and CPU_TYPE (see bios.inc), and stays on an 80286 or
 ; later that can use protected mode, where it manages memory with a table of
@@ -15,7 +15,7 @@
 ; an 80386 or later (unless there's a "CPU=80286" line); otherwise, the second
 ; (x86dev.asm) stays, and manages memory with a chain of MCBs, as DOS always
 ; has.  Their functions are the same, and are called through DDINT_CPU (see
-; bios.inc) with a function number in AH; until CPU$ is loaded, DDINT_CPU
+; bios.inc) with a function number in AH; until CPU is loaded, DDINT_CPU
 ; returns with carry set.  See docs/bdtech/mmu for details.
 ;
 
@@ -32,7 +32,7 @@ CPUTYPE_80286	equ	2	; 80286
 CPUTYPE_80386	equ	3	; 80386 or later
 
 ;
-; CPU$ functions (AH)
+; CPU functions (AH)
 ;
 ; Physical addresses and lengths are 32-bit byte values: addresses are in
 ; DX:CX and lengths in SI:DI (high:low).  Errors return carry set and an error
@@ -107,7 +107,7 @@ CPU_MAXFUNC	equ	13h
 ; again.
 ; A segment register that already holds the selector keeps what it had until
 ; it's loaded again, so a driver changes it only for a session that isn't
-; running (eg, VKD$ takes away a console's video memory while another console
+; running (eg, VKD takes away a console's video memory while another console
 ; on the same adapter is in another mode; see IOCTL_GETMODE).
 ;
 SELID_WAIT	equ	0FFFFh	; segment of a selector ID's wait ID
@@ -115,7 +115,7 @@ SELID_WAIT	equ	0FFFFh	; segment of a selector ID's wait ID
 
 ;
 ; CPU_SEGINFO, CPU_RWMEM, and CPU_SYSREGS are for debuggers, so they never
-; change CPU$'s state, and work even when CPU$ itself was interrupted (eg, at
+; change CPU's state, and work even when CPU itself was interrupted (eg, at
 ; a breakpoint).  An address (segment:offset) is in real-mode form unless
 ; ADDR_SEL is set, in which case its segment is a protected-mode selector
 ; (which only the 80386 driver accepts), in either mode, or ADDR_PHYS is set,
@@ -159,17 +159,17 @@ SELID_WAIT	equ	0FFFFh	; segment of a selector ID's wait ID
 ;
 ; CPU_SETFAULT sets the handler that a fatal protected-mode exception goes to
 ; (eg, a debugger's), before the 80386 driver reports it and stops the
-; machine, unless it occurred in CPU$ or in the handler's own code, and
+; machine, unless it occurred in CPU or in the handler's own code, and
 ; returns the previous handler in DX:CX.  The handler is entered with the
 ; registers as they were, interrupts disabled, and SS:SP -> a far return
 ; address, the vector, the error code, and an interrupt frame for the
 ; faulting instruction: for a software interrupt with no handler, its vector
 ; (0FFh if unknown), the caller's AX, and the INT itself.  A handler that
 ; can't handle the exception declines it by returning (RETF) with the
-; registers and stack as they were, and then CPU$ reports it ("CPU fault vv
+; registers and stack as they were, and then CPU reports it ("CPU fault vv
 ; (EC=xxxx) at cccc:iiii" and "System halted").  A handler that passes the
 ; exception on to the previous one can replace the return address with its
-; own, to see whether it was declined.  Before stopping the machine, CPU$
+; own, to see whether it was declined.  Before stopping the machine, CPU
 ; offers the halt to the handler, as the same exception with FAULT_HALTED in
 ; the vector's high byte: a debugger can accept it by never returning (eg,
 ; by keeping control with interrupts disabled), and any other handler must
@@ -183,7 +183,7 @@ FAULT_HALTED	equ	80h	; CPU_SETFAULT: vector's high byte for a halt
 ; when an interrupt takes ring 3 code to ring 0, and returns the previous one
 ; in DX:CX.  The 80386 driver keeps it in its TSS, which CPU_PMODE loads;
 ; until a caller sets one, there's none (0:0), so nothing can run at ring 3.
-; Only INT 0 (eg, FPU$ signals a divide error with it), INT 03h and 04h, DOS's
+; Only INT 0 (eg, FPU signals a divide error with it), INT 03h and 04h, DOS's
 ; vectors (20h-2Fh, eg, INT 21h), the mouse (33h), and the user vectors
 ; (60h-67h) have DPL 3 gates, so ring 3 code can issue them; BIOS interrupts,
 ; other exceptions, and IRQs have DPL 0 gates (see pm_setvec).  The 8086
@@ -252,7 +252,7 @@ CPUF_HWTYPE	equ	0C0h	; CPU_HWTYPE (in bits 6-7)
 ; descriptor that maps it gets its new address, so only its address changes.
 ;
 ; MEMF_CONFORM (with MEMF_CODE) makes conforming code, which code at any ring
-; can call, and which runs at the caller's ring (eg, FPU$'s functions, which
+; can call, and which runs at the caller's ring (eg, FPU's functions, which
 ; the kernel calls at ring 0 and programs at ring 3).
 ;
 MEMF_LDT	equ	01h	; LDT selector(s) (otherwise GDT)
@@ -285,7 +285,7 @@ R3_USERMAX	equ	67h	; and the last
 ; either driver (the 8086 driver's describe its MCBs, and PMB_SEL is each
 ; block's segment).
 ;
-; For debuggers that can't call CPU$ (eg, the PCjs Debugger's "d dos"
+; For debuggers that can't call CPU (eg, the PCjs Debugger's "d dos"
 ; command), the driver that stays stores the real-mode address of its arena
 ; in CPU_ARENA (see bios.inc): the 8086 driver's first MCB, or the 80286
 ; driver's PMB table, which is in the system area (a nonzero offset tells
@@ -312,5 +312,5 @@ PMBSIG_LAST	equ	'Z'
 
 PMBTYPE_FREE	equ	0	; free memory
 PMBTYPE_USED	equ	1	; allocated with CPU_ALLOC
-PMBTYPE_SYS	equ	2	; CPU$ system area (descriptor tables and PMBs)
+PMBTYPE_SYS	equ	2	; CPU system area (descriptor tables and PMBs)
 PMBTYPE_RSVD	equ	3	; not RAM (eg, video memory and ROMs)

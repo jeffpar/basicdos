@@ -31,7 +31,7 @@ CODE    SEGMENT
 	EXTNEAR	<chkProgram,getRange,usageError,freeCache,walkLines,delLine>
 	EXTNEAR	<findLine,putNum,parseLine,storeLine,printCRLF,listLine>
 	EXTNEAR	<chkOut,chkColon,genCode,parseDOS,callDOS,syntaxMsg>
-	EXTNEAR	<getVarLen,writeStr,findProgram>
+	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -414,23 +414,26 @@ ENDPROC	runLine
 ;
 ; isProgram
 ;
-; Decides whether a command that begins with a BASIC keyword but isn't valid
-; BASIC (eg, "VIEW FILE.TXT") runs a program instead: only if it's the first
-; command of a line typed at the prompt or in a BAT file (but not in a BAS
-; file), and findProgram finds a program by that name (eg, VIEW.EXE).
-; findProgram uses LINEBUF, so we copy the line (which TOKLETs refer to)
-; back to LINEBUF afterward, as getNextLine did; LINE_LEN may end the line
-; at a ":>" (see genRedir), but nothing reads LINEBUF beyond that.
+; Decides whether a command that begins with a BASIC keyword runs a program
+; instead, but only for the first command of a line typed at the prompt or
+; in a BAT file (not in a BAS file).  Before the keyword's generator runs
+; (CX nonzero), a keyword alone (eg, "VIEW") is a program only if it's in
+; the current directory (eg, VIEW.EXE); after a command fails (CX zero; eg,
+; "VIEW FILE.TXT"), it's a program if findProgram finds it (eg, in PATH$).
+; tryProgram and findProgram use LINEBUF, so we copy the line (which TOKLETs
+; refer to) back to LINEBUF afterward, as getNextLine did; LINE_LEN may end
+; the line at a ":>" (see genRedir), but nothing reads LINEBUF beyond that.
 ;
 ; Inputs:
+;	CX = keyword's generator (before it runs), or 0 (after a failure)
 ;	DS:BX -> TOKLET after the keyword
 ;	DS:DX -> command's first TOKLET
 ;
 ; Outputs:
-;	Carry clear if the command runs a program, set if it's a syntax error
+;	Carry clear if the command runs a program, set if not
 ;
 ; Modifies:
-;	AX, CX, DX, SI
+;	AX, SI
 ;
 ; Called by:
 ;	genCommands
@@ -442,15 +445,23 @@ DEFPROC	isProgram
 	lea	ax,[si].TOKENBUF.TOK_DATA
 	cmp	dx,ax			; the line's first command?
 	jne	ip8			; no
-	push	bx
+	push	cx
+	push	dx
+	mov	dx,offset findProgram	; after a failure, search PATH$, too
+	jcxz	ip1
+	mov	al,CLS_ANY
+	call	peekNextToken		; is the keyword alone?
+	jnz	ip7			; no, so its generator decides
+	mov	dx,offset tryProgram	; yes: the current directory only
+ip1:	push	bx
 	push	di
 	push	es
 	push	ds
 	pop	es
 	mov	cl,[bx - size TOKLET].TOKLET_LEN
 	mov	ch,0			; CX = length of the keyword
-	mov	bx,[bx - size TOKLET].TOKLET_OFF
-	xchg	bx,si			; BX -> heap, SI -> keyword
+	mov	si,[bx - size TOKLET].TOKLET_OFF
+	mov	bx,ds:[PSP_HEAP]
 	lea	di,[bx].LINEBUF
 	push	di
 	push	cx
@@ -459,8 +470,9 @@ DEFPROC	isProgram
 	pop	cx
 	pop	si			; DS:SI -> keyword, CX = length
 	DOSUTIL	STRUPR
+	xchg	ax,dx			; AX = tryProgram or findProgram
 	mov	dx,offset COM_EXT
-	call	findProgram		; is there a program by that name?
+	call	ax			; is there a program by that name?
 	pushf
 	push	ds
 	mov	cx,[bx].LINE_LEN
@@ -473,6 +485,10 @@ DEFPROC	isProgram
 	pop	es
 	pop	di
 	pop	bx
+	jmp	short ip9
+ip7:	stc
+ip9:	pop	dx
+	pop	cx
 	ret
 ip8:	stc
 	ret

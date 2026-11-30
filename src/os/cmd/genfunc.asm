@@ -60,14 +60,14 @@ DEFPROC	genFuncExpr
 	mov	[pFuncData]._OFF,si
 	mov	[pFuncData]._SEG,dx
 ;
-; Without the FPU$ driver, there are no doubles, but VAL and STR$ can still
+; Without the FPU driver, there are no doubles, but VAL and STR$ can still
 ; convert between strings and longs (see strVal and strStr), and TIMER can
 ; return whole seconds (see getTimer), so for them, a VAR_DOUBLE return value
 ; or parameter is a VAR_LONG instead (see gfeLong).
 ;
 	mov	[fLongs],cx
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,cx
-	jne	gfeA			; FPU$ driver present
+	jne	gfeA			; FPU driver present
 	mov	ax,cs
 	cmp	dx,ax			; predefined function?
 	jne	gfeA			; no

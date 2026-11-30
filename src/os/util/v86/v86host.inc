@@ -10,7 +10,7 @@
 ; V86.COM's modules: V86.ASM (startup, the machine's memory, and running it),
 ; V86BIOS.ASM (BIOS video, keyboard, and printer functions), V86DOS.ASM (DOS
 ; functions), V86HW.ASM (interrupts and I/O ports), V86PROC.ASM (memory
-; blocks, loading programs, and FPU$), and V86UTIL.ASM (DOSUTIL functions,
+; blocks, loading programs, and FPU), and V86UTIL.ASM (DOSUTIL functions,
 ; which ends with the heap).
 ;
 	DOSPSP equ 1
