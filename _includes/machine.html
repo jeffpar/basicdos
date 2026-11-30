@@ -5,19 +5,22 @@
 {%- capture machine_name -%}{{ include.name | default: "PCjs Machine" }}{%- endcapture -%}
 {%- assign machine_errors = "" -%}
 {%- comment -%}
-Diskette libraries listed by every FDC whose "diskettes" setting is empty, in addition to its own "listDisks"
-options; the FDC lists only the diskettes its drives can read, and skips any whose path is already listed (which
-is how the pcjs.org library's copies of locally available diskettes are omitted; see "@link" in diskettes.json).
-Remove the PC-SIG library from this list to omit its 4000+ diskettes.  The BASIC-DOS diskettes, with their
-friendly titles, are added to every FDC's "listDisks" options from basicdos-diskettes.json, which "gulp demos" writes
-(Jekyll's data_dir is "machines"), so auto-mounting one by title never waits for these libraries.
+The diskette list of every FDC whose "diskettes" setting is empty: diskettes.json lists menus (eg, "DOS"), each a
+list in machines/pcx86/diskettes (and "PC-SIG Library" lists menus of the PC-SIG library's diskettes), which the FDC
+loads as they're opened, or searched for a diskette to auto-mount (see DiskMenu in machines/pcx86/modules/v2), and it
+lists only the diskettes its drives can read.  The BASIC-DOS diskette list (diskettes/basic-dos.json, which "gulp
+demos" writes) is also an <optgroup> in every FDC's "listDisks" options (Jekyll's data_dir is "machines", and the
+diskettes folder replaces diskettes.json in site.data), so auto-mounting one by title loads no lists.
 
-Similarly, every ATAPI (CD-ROM) drive's "listDisks" options get the discs in cdroms.json, which tools/misc/cdlist.js
-writes; a path that starts with "ia:" is an Internet Archive file (identifier/file), which is read through the CORS
-proxy in tools/cdproxy, so cdrom_ia is the proxy's archive.org download prefix.  They're preceded by "URL...",
-whose value ("url:" plus cdrom_ia) tells the HDC to ask for a disc's URL (see HDC.loadSelectedDisk()).
+Similarly, every ATAPI (CD-ROM) drive's "discs" setting is discs.json, whose menus ("PCjs" and "Internet Archive")
+list the discs in machines/pcx86/discs, which tools/misc/cdlist.js writes; a path that starts with "ia:" is an
+Internet Archive file (identifier/file), which is read through the CORS proxy in tools/cdproxy, so cdrom_ia is the
+proxy's archive.org download prefix.  The drive's list has "Remote Disc" (after "None"), whose value ("??" plus
+cdrom_ia) tells the HDC to ask for a disc's URL (see HDC.loadSelectedDisk()), and gives the HDC the prefix that
+replaces "ia:".
 {%- endcomment -%}
-{%- assign fdc_diskettes = "/machines/pcx86/diskettes.json,/disks/pcsigdisks/pcx86/diskettes.json" -%}
+{%- assign fdc_diskettes = "/machines/pcx86/diskettes.json" -%}
+{%- assign hdc_discs = "/machines/pcx86/discs.json" -%}
 {%- assign cdrom_ia = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/" -%}
 {%- assign machine_debugger = nil -%}
 {%- assign machine_page_name = nil -%}
@@ -162,7 +165,9 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
       {%- capture component_config -%}{ {{ default_config }},model:{{ component.model | default: "8087" }},stepping:'{{ component.stepping }}' }{%- endcapture -%}
     {%- elsif component.class == "hdc" -%}
       {%- capture component_drives -%}{%- for drive in component.drives -%}{ name:&quot;{{ drive.name }}&quot;,type:{{ drive.type | default: "3" }},path:&quot;{{ drive.path }}&quot; },{%- endfor -%}@{%- endcapture -%}
-      {%- capture component_config -%}{ {{ default_config }},drives:'[{{ component_drives | replace: ",@", "" }}]',type:'{{ component.type | default: "XT" }}',server:'{{ component.server }}' }{%- endcapture -%}
+      {%- assign component_discs = "" -%}
+      {%- if component.type == "ATAPI" -%}{%- assign component_discs = component.discs | default: hdc_discs -%}{%- endif -%}
+      {%- capture component_config -%}{ {{ default_config }},drives:'[{{ component_drives | replace: ",@", "" }}]',type:'{{ component.type | default: "XT" }}',discs:'{{ component_discs }}',server:'{{ component.server }}' }{%- endcapture -%}
     {%- elsif component.class == "keyboard" -%}
       {%- capture component_config -%}{ {{ default_config }},model:'{{ component.model }}' }{%- endcapture -%}
     {%- elsif component.class == "mouse" -%}
@@ -260,15 +265,16 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
               <option value="{{ option[0] }}">{{ option[1] }}</option>
                 {%- endfor -%}
               {%- endif %}
-              {%- if component.class == "fdc" and control.id == "listDisks" -%}
-                {%- for option in site.data.pcx86.basicdos-diskettes %}
-              <option value="{{ option[0] }}">{{ option[1] }}</option>
-                {%- endfor -%}
+              {%- if component.class == "fdc" and control.id == "listDisks" %}
+              <optgroup label="BASIC-DOS">
+                {%- for option in site.data.pcx86.diskettes.basic-dos -%}
+                  {%- assign option_start = option[0] | slice: 0 -%}
+                  {%- if option_start == "@" -%}{%- continue -%}{%- endif %}
+                <option value="{{ option[0] }}">{{ option[1] }}</option>
+                {%- endfor %}
+              </optgroup>
               {%- elsif component.class == "hdc" and component.type == "ATAPI" and control.id == "listDisks" %}
-              <option value="url:{{ cdrom_ia }}">URL...</option>
-                {%- for option in site.data.pcx86.cdroms %}
-              <option value="{{ option[0] | replace_first: "ia:", cdrom_ia }}">{{ option[1] | escape }}</option>
-                {%- endfor -%}
+              <option value="??{{ cdrom_ia }}">Remote Disc</option>
               {%- endif %}
             </select>
             {%- elsif control.type == "register" %}

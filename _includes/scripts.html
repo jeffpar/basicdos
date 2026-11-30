@@ -49,7 +49,8 @@ template doesn't add them to the Computer component anymore, since we started su
 {%- comment -%}
 
 On a developer server, "?debug=true" in a page's URL (as in .vscode/launch.json) switches the page's BASIC-DOS disks to
-their DEBUG copies in /disks/debug, which basicdos-diskettes-debug.json lists ("gulp demos" writes it): bdDisks()
+their DEBUG copies in /disks/debug, which the "@debug" property of diskettes/basic-dos.json lists ("gulp demos" writes
+it): bdDisks()
 replaces every /disks/current path that has a DEBUG copy (the FINAL-only disks, eg, the 64K demo diskettes, keep
 theirs) in the machines' configurations above (eg, the FDCs' diskette lists, which auto-mounts by name use, and the
 HDCs' drives) and in their machine parameters (eg, a page's "drives"), before any machine starts, and the page's links
@@ -58,7 +59,7 @@ to it, in uncompiled code), and the published site gets none of this.
 
 {%- endcomment -%}
 {%- assign bd_debug_disks = nil -%}
-{%- if site.developer -%}{%- assign bd_debug_disks = site.data.pcx86.basicdos-diskettes-debug -%}{%- endif -%}
+{%- if site.developer -%}{%- assign bd_debug_disks = site.data.pcx86.diskettes.basic-dos["@debug"] -%}{%- endif -%}
 {%- if bd_debug_disks %}
     <script>
       var bdDebug = /[?&]debug=true(&|#|$)/.test(location.search);

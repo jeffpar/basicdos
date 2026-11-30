@@ -54,6 +54,7 @@ VIDEO_SETPAL	equ	0Bh	; BH=0: BL=background, BH=1: BL=palette
 VIDEO_TTYOUT	equ	0Eh	; AL=char, BH=display page
 VIDEO_FONT	equ	1100h	; ES:BP=font, CX=chars, DX=1st, BH=height, BL=0
 VIDEO_FONT8X8	equ	1112h	; BL=0: load 8x8 font, set rows (EGA and VGA)
+VIDEO_GETFONT	equ	1130h	; returns CX=char height, DL=rows-1 (EGA, VGA)
 VIDEO_ALTSEL	equ	12h	; BL=function (EGA and VGA only; see VALT_*)
 VALT_EGAINFO	equ	10h	; returns BH=0 if color, BL=memory, CX=switches
 VALT_SCANLINES	equ	30h	; AL=1 for 350 lines, 2 for 400; AL=12h if VGA

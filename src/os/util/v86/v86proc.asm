@@ -490,15 +490,41 @@ DEFPROC	load_prog
 	mov	[ld_code],dx
 	mov	[ld_hsize],dx
 	mov	[ld_heap],dx
-	call	ld_hdr			; an EXE?
+	mov	dx,offset VARS + V_HDR
+	mov	cx,1Ch
+	mov	ah,DOS_HDL_READ
+	int	21h			; read what an EXE header would be
 	jc	lpe1
+	cmp	ax,1Ch
+	jb	lp1			; too short for one
+	mov	ax,word ptr [VARS + V_HDR]
+	cmp	ax,'ZM'			; an EXE?
 	je	lp2			; yes
+	cmp	ax,'MZ'
+	je	lp2
 lp1:	jmp	lp_com
 lpe1:	jmp	lp_err
 ;
-; Load an EXE file (DX:AX = its image's length).
+; Load an EXE file.
 ;
-lp2:	add	ax,15
+lp2:	mov	ax,word ptr [VARS + V_HDR + 4]
+	sub	dx,dx
+	mov	cx,9
+lp2a:	shl	ax,1
+	rcl	dx,1
+	loop	lp2a			; DX:AX = the pages, in bytes
+	mov	cx,word ptr [VARS + V_HDR + 2]
+	jcxz	lp2b			; the last page is full
+	sub	cx,512
+	add	ax,cx
+	adc	dx,-1			; less what the last page doesn't use
+lp2b:	mov	cx,word ptr [VARS + V_HDR + 8]
+	shl	cx,4			; (a header has less than 4K paras)
+	sub	ax,cx
+	sbb	dx,0			; DX:AX = the image's length
+	mov	[ld_size].LW,ax
+	mov	[ld_size].HW,dx
+	add	ax,15
 	adc	dx,0
 	mov	cx,4
 lp2c:	shr	dx,1
@@ -529,10 +555,69 @@ lp2d:	cmp	ax,bx			; less than it got?
 lp3:	mov	ax,[ld_psp]
 	add	ax,10h
 	mov	[ld_base],ax
-	mov	[ld_fix],ax
-	call	ld_image
-	jnc	lp5
-	jmp	lp_errf
+	mov	dx,word ptr [VARS + V_HDR + 8]
+	mov	cx,dx
+	shl	dx,4
+	shr	cx,12			; CX:DX = the image's offset
+	mov	ax,DOS_HDL_SEEKBEG
+	mov	bx,[ld_hdl]
+	int	21h
+	jc	lpe2
+	mov	ax,[ld_base]
+lp3a:	mov	cx,8000h
+	cmp	[ld_size].HW,0
+	jne	lp3b
+	cmp	[ld_size].LW,cx
+	jae	lp3b
+	mov	cx,[ld_size].LW
+	jcxz	lp4			; all of it
+lp3b:	sub	di,di
+	call	ld_read
+	jc	lpe2
+	sub	[ld_size].LW,cx
+	sbb	[ld_size].HW,0
+	add	ax,800h			; (the next 32K)
+	jmp	lp3a
+lpe2:	jmp	lp_errf
+lp4:	mov	dx,word ptr [VARS + V_HDR + 18h]
+	sub	cx,cx			; CX:DX = the relocations' offset
+	mov	ax,DOS_HDL_SEEKBEG
+	mov	bx,[ld_hdl]
+	int	21h
+	jc	lpe2
+	mov	si,word ptr [VARS + V_HDR + 6]	; SI = # of relocations
+lp4a:	test	si,si
+	jz	lp5
+	mov	cx,si
+	cmp	cx,BUF_LEN / 4
+	jbe	lp4b
+	mov	cx,BUF_LEN / 4
+lp4b:	sub	si,cx
+	push	si
+	push	cx
+	shl	cx,2
+	mov	dx,offset VARS + V_BUF
+	mov	ah,DOS_HDL_READ
+	int	21h
+	pop	cx
+	pop	si
+	jc	lpe2
+	mov	bx,offset VARS + V_BUF
+lp4c:	mov	di,[bx]			; (the offset)
+	mov	ax,[bx+2]
+	add	ax,[ld_base]		; (and the segment)
+	push	ax
+	push	di
+	call	get_word
+	add	ax,[ld_base]
+	xchg	dx,ax
+	pop	di
+	pop	ax
+	call	put_word		; add the base to the word there
+	add	bx,4
+	loop	lp4c
+	mov	bx,[ld_hdl]
+	jmp	lp4a
 lp5:	mov	ax,[ld_base]
 	mov	dx,ax
 	add	ax,word ptr [VARS + V_HDR + 16h]
@@ -725,201 +810,6 @@ ENDPROC	load_prog
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; load_ovl
-;
-; Loads a program (a COM or EXE file) as an overlay, as DOS_PSP_EXEC3 does:
-; its image (an EXE's without its header) at the load segment, with an EXE's
-; relocations adjusted by the relocation factor; there's no PSP, and no
-; memory is allocated (eg, Borland C's exec loads a program over its own).
-;
-; Inputs:
-;	BX = handle (closed on return)
-;	V_EPB = the caller's parameter block (load segment, relocation factor)
-;
-; Outputs:
-;	Carry set if error (AX = error code)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	i21exec
-;
-DEFPROC	load_ovl
-	mov	[ld_hdl],bx
-	call	ld_hdr			; an EXE?
-	jc	lo8
-	je	lo2			; yes (ld_size = its image's length)
-	mov	ax,DOS_HDL_SEEKEND
-	sub	cx,cx
-	sub	dx,dx
-	int	21h			; DX:AX = the file's length
-	jc	lo8
-	mov	[ld_size].LW,ax
-	mov	[ld_size].HW,dx
-	sub	ax,ax
-	mov	word ptr [VARS + V_HDR + 6],ax		; no relocations
-	mov	word ptr [VARS + V_HDR + 8],ax		; and no header
-	mov	word ptr [VARS + V_HDR + 18h],ax	; (to seek to)
-lo2:	mov	ax,word ptr [VARS + V_EPB]
-	mov	[ld_base],ax		; the load segment
-	mov	ax,word ptr [VARS + V_EPB + 2]
-	mov	[ld_fix],ax		; and the relocation factor
-	call	ld_image
-lo8:	pushf
-	push	ax
-	mov	bx,[ld_hdl]
-	mov	ah,DOS_HDL_CLOSE
-	int	21h			; close the file
-	pop	ax
-	popf
-	ret
-ENDPROC	load_ovl
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ld_hdr
-;
-; Reads what an EXE header would be (into V_HDR), and if it is one, returns
-; the length of the EXE's image.
-;
-; Inputs:
-;	BX = handle
-;
-; Outputs:
-;	Carry set if error (AX = error code); otherwise, ZF set if an EXE,
-;	with DX:AX = ld_size = its image's length
-;
-; Modifies:
-;	AX, CX, DX
-;
-; Called by:
-;	load_ovl, load_prog
-;
-DEFPROC	ld_hdr
-	mov	dx,offset VARS + V_HDR
-	mov	cx,1Ch
-	mov	ah,DOS_HDL_READ
-	int	21h			; read what an EXE header would be
-	jc	lh9
-	cmp	ax,cx
-	jb	lh8			; too short for one
-	mov	ax,word ptr [VARS + V_HDR]
-	cmp	ax,'ZM'			; an EXE?
-	je	lh1			; yes
-	cmp	ax,'MZ'
-	je	lh1
-lh8:	or	cx,cx			; not an EXE (carry and ZF clear)
-	ret
-lh1:	mov	ax,word ptr [VARS + V_HDR + 4]
-	sub	dx,dx
-	mov	cx,9
-lh2:	shl	ax,1
-	rcl	dx,1
-	loop	lh2			; DX:AX = the pages, in bytes
-	mov	cx,word ptr [VARS + V_HDR + 2]
-	jcxz	lh3			; the last page is full
-	sub	cx,512
-	add	ax,cx
-	adc	dx,-1			; less what the last page doesn't use
-lh3:	mov	cx,word ptr [VARS + V_HDR + 8]
-	shl	cx,4			; (a header has less than 4K paras)
-	sub	ax,cx
-	sbb	dx,0			; DX:AX = the image's length
-	mov	[ld_size].LW,ax
-	mov	[ld_size].HW,dx
-	cmp	ax,ax			; an EXE (carry clear, ZF set)
-lh9:	ret
-ENDPROC	ld_hdr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ld_image
-;
-; Reads an image (ld_size bytes, after the header in V_HDR) into the machine
-; at ld_base, and adds ld_fix to each of the words that its relocations name.
-;
-; Inputs:
-;	ld_hdl, ld_base, ld_fix, ld_size, V_HDR
-;
-; Outputs:
-;	Carry set if error (AX = error code)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	load_ovl, load_prog
-;
-DEFPROC	ld_image
-	mov	dx,word ptr [VARS + V_HDR + 8]
-	mov	cx,dx
-	shl	dx,4
-	shr	cx,12			; CX:DX = the image's offset
-	mov	ax,DOS_HDL_SEEKBEG
-	mov	bx,[ld_hdl]
-	int	21h
-	jc	li2e
-	mov	ax,[ld_base]
-li1:	mov	cx,8000h
-	cmp	[ld_size].HW,0
-	jne	li2
-	cmp	[ld_size].LW,cx
-	jae	li2
-	mov	cx,[ld_size].LW
-	jcxz	li3			; all of it
-li2:	sub	di,di
-	call	ld_read
-	jc	li2e
-	sub	[ld_size].LW,cx
-	sbb	[ld_size].HW,0
-	add	ax,800h			; (the next 32K)
-	jmp	li1
-li2e:	ret				; (carry set: AX = error code)
-li3:	mov	dx,word ptr [VARS + V_HDR + 18h]
-	sub	cx,cx			; CX:DX = the relocations' offset
-	mov	ax,DOS_HDL_SEEKBEG
-	mov	bx,[ld_hdl]
-	int	21h
-	jc	li9
-	mov	si,word ptr [VARS + V_HDR + 6]	; SI = # of relocations
-li4:	test	si,si
-	jz	li9			; (carry clear)
-	mov	cx,si
-	cmp	cx,BUF_LEN / 4
-	jbe	li5
-	mov	cx,BUF_LEN / 4
-li5:	sub	si,cx
-	push	si
-	push	cx
-	shl	cx,2
-	mov	dx,offset VARS + V_BUF
-	mov	ah,DOS_HDL_READ
-	int	21h
-	pop	cx
-	pop	si
-	jc	li9
-	mov	bx,offset VARS + V_BUF
-li6:	mov	di,[bx]			; (the offset)
-	mov	ax,[bx+2]
-	add	ax,[ld_base]		; (and the segment)
-	push	ax
-	push	di
-	call	get_word
-	add	ax,[ld_fix]
-	xchg	dx,ax
-	pop	di
-	pop	ax
-	call	put_word		; add the factor to the word there
-	add	bx,4
-	loop	li6
-	mov	bx,[ld_hdl]
-	jmp	li4
-li9:	ret
-ENDPROC	ld_image
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; ld_alloc
 ;
 ; Allocates the largest block (as DOS does for a program), if it has at least
@@ -979,7 +869,7 @@ ENDPROC	ld_alloc
 ;	BX, DX (and AX, on error)
 ;
 ; Called by:
-;	ld_image, load_prog
+;	load_prog
 ;
 DEFPROC	ld_read
 	call	mem_need
@@ -1342,7 +1232,6 @@ ENDPROC	fpu_copy
 	DEFWORD	ld_psp,0		; its PSP
 	DEFWORD	ld_paras,0		; and the paragraphs it has
 	DEFWORD	ld_base,0		; (for an EXE) its image's segment
-	DEFWORD	ld_fix,0		; and its relocation factor
 	DEFLONG	ld_size,0		; its image's length
 	DEFWORD	ld_code,0		; (for a COM) PSP_CODESIZE
 	DEFWORD	ld_hsize,0		; PSP_HEAPSIZE

@@ -415,8 +415,8 @@ Resets the mouse and shows (ON) or hides (OFF) the mouse pointer.  If there's no
 MOUSE(*n*)
 Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), the x (1) or y (2) of that event, or the current x (3), y (4), or buttons (5: 1 = left, 2 = right).
 
-[e]MSDOS [*program* [*arguments*]]
-Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, which Borland C programs use to run another program in their place).  Real mode only; in protected mode, it just runs the command.
+[e]MSDOS [*version*] [*program* [*arguments*]]
+Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, which Borland C programs use to run another program in their place).  A *version* (eg, 3.30) is the DOS version that programs get, as with MS-DOS's SETVER.  In protected mode, it runs in a V86 machine on a console of its own, which needs an 80386.
 
 [b]NEW
 Erases the loaded program, functions, and variables (not allowed in a program).
@@ -658,7 +658,7 @@ Options:\
 	~U  Display only unique lines
 
 [e]V86 [~M:*size*] [*program* [*arguments*]]
-Runs a real-mode *program* (COMMAND.COM if none) in a V86 machine, which needs an 80386 in protected mode, with 640K of memory unless ~M is given.  On such a machine, a real-mode EXE file (eg, WOLF3D) runs as if with START V86, unless its input or output is redirected.
+Runs a real-mode *program* (COMMAND.COM if none) in a V86 machine, which needs an 80386 in protected mode, with 640K of memory unless ~M is given.  On such a machine, a real-mode EXE file (eg, WOLF3D) runs as if with START V86 MSDOS, unless its input or output is redirected.
 Options:\
 	~M:*size*  K of memory (4-640)
 

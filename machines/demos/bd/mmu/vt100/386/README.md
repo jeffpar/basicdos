@@ -42,5 +42,5 @@ Additional hardware options:
 ### **CONFIG.SYS** from the BASIC-DOS Extended Memory VT100 Diskette
 
 ```
-{{ site.data.pcx86.basicdos-configs["BASICDOS-360K-MMU"] }}
+{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-MMU"] }}
 ```

@@ -920,13 +920,19 @@ DEFPROC	dos_error,DOSFAR
 	ASSUME	DS:DOS
 	mov	dx,ax			; DH = flags, DL = drive #
 	mov	cx,di			; CX = error code
-	mov	si,offset ERR_CRLF
-	call	err_print
 	mov	si,offset ERR_MSGS
 	jcxz	ee1
 ee0:	call	err_skip		; skip CX messages
 	loop	ee0
-ee1:	call	err_print		; eg, "Not ready"
+;
+; The message is found before the CR/LF is printed, since err_print modifies
+; CX and DI (and advances SI, so SI is saved).
+;
+ee1:	push	si
+	mov	si,offset ERR_CRLF
+	call	err_print
+	pop	si
+	call	err_print		; eg, "Not ready"
 	mov	si,offset ERR_ERROR
 	call	err_print		; " error "
 	test	dh,CRERR_WRITE		; was the request a write?

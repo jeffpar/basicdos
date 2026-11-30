@@ -32,5 +32,5 @@ Additional hardware options:
 ### **CONFIG.SYS** from the BASIC-DOS Extended Memory Diskette
 
 ```
-{{ site.data.pcx86.basicdos-configs["BASICDOS-360K-P80PM"] }}
+{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-P80PM"] }}
 ```

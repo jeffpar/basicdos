@@ -45,5 +45,5 @@ Additional IBM PC AT configurations:
 ### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Diskette
 
 ```
-{{ site.data.pcx86.basicdos-configs["BASICDOS-360K-DEBUG"] }}
+{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}
 ```

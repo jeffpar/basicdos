@@ -45,15 +45,16 @@ SIG_LEN		equ	6		; length of a descriptor's signature
 ;
 PVD_LBA		equ	16		; the primary volume descriptor's LBA
 PVD_LABEL	equ	40		; volume identifier
-PVD_VOLSECS	equ	80		; volume space size (sectors)
+PVD_VOLSECS	equ	80		; volume space size (logical blocks)
+PVD_BLKSIZE	equ	128		; logical block size (bytes)
 PVD_PTSIZE	equ	132		; path table size (bytes)
-PVD_PTLBA	equ	140		; (type L) path table LBA
+PVD_PTLBA	equ	140		; (type L) path table's block
 ;
 ; Directory record fields (the flags are at cd_flags).
 ;
 DR_LEN		equ	0		; record length
 DR_XATTR	equ	1		; extended attribute record length
-DR_EXTENT	equ	2		; 1st LBA
+DR_EXTENT	equ	2		; 1st logical block
 DR_SIZE		equ	10		; data length
 DR_DATE		equ	18		; year-1900, month, day, hour, min, sec
 DR_NAMELEN	equ	32		; name length
@@ -71,8 +72,8 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFPTR	cdc_end			; CDC driver's CDCX_END entry
 	DEFPTR	cdc_status		; CDC driver's CDCX_STATUS entry
 	DEFLONG	cd_lba,0		; LBA of the sector being read
-	DEFLONG	dc_lba,0		; current directory's 1st LBA
-	DEFLONG	pt_lba,0		; path table's 1st LBA
+	DEFLONG	dc_lba,0		; current directory's 1st block
+	DEFLONG	pt_lba,0		; path table's 1st block
 	DEFWORD	pt_len,0		; path table's length (bytes)
 	DEFWORD	cd_left,0		; bytes of the sector not read yet
 	DEFWORD	dc_id,-1		; current directory (-1 if none)
@@ -87,6 +88,7 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFBYTE	cd_byte,0		; byte read (see rd_byte)
 	DEFBYTE	cd_hs,0			; 8 for High Sierra, 0 for ISO 9660
 	DEFBYTE	cd_flags,25		; offset of a directory record's flags
+	DEFBYTE	cd_shift,0		; log2(CD_SECBYTES / block size)
 	DEFBYTE	cd_label,' ',11		; volume label
 	DEFBYTE	cd_pat,0,12		; name and attributes to match
 	DEFBYTE	cd_rec,0,DR_NAME	; record (or other data) being read
@@ -100,9 +102,10 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFLBL	pvd_fields,word
 	dw	PVD_LABEL,offset cd_label,size cd_label
 	dw	PVD_VOLSECS,offset cd_rec,4
+	dw	PVD_BLKSIZE,offset cd_rec+8,2
 	dw	PVD_PTSIZE,offset cd_rec+4,4
 	dw	PVD_PTLBA,offset pt_lba,4
-PVD_NFIELDS	equ	4
+PVD_NFIELDS	equ	5
 
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -198,9 +201,10 @@ ENDPROC	ddcdd_mediachk
 ; ddcdd_buildbpb
 ;
 ; Reads the disc's volume descriptor (ISO 9660 or High Sierra), and builds a
-; BPB for a volume without a FAT: 2K sectors, a "cluster" of 16 sectors (so
-; that a cluster count fits in 16 bits for any CD-ROM file, directory, or
-; disc; eg, see DIR's totals), and no free space.
+; BPB for a volume without a FAT: 2K sectors (whatever the volume's logical
+; block size: 512, 1024, or 2048 bytes; see cd_shift), a "cluster" of 16
+; sectors (so that a cluster count fits in 16 bits for any CD-ROM file,
+; directory, or disc; eg, see DIR's totals), and no free space.
 ;
 ; Inputs:
 ;	cd_ddp -> DDPRW (in particular, DDPRW_BPB -> BPB)
@@ -252,9 +256,10 @@ bb0:	mov	al,DDERR_UNKMEDIA
 	stc
 bb9:	ret
 ;
-; Read the label, the volume's # sectors, and the path table's length and LBA
-; (see pvd_fields).  Note that an error from any of the rd_* functions means
-; that the sector has already been read (or the read failed).
+; Read the label, the volume's # blocks, the block size, and the path table's
+; length and 1st block (see pvd_fields).  Note that an error from any of the
+; rd_* functions means that the sector has already been read (or the read
+; failed).
 ;
 bb1:	mov	word ptr [cd_hs],bx	; set cd_hs and cd_flags
 	mov	bh,0			; BX = PVD bias
@@ -274,10 +279,25 @@ bb2:	lodsw
 	jne	bb0			; no, so we don't support it
 	mov	ax,word ptr [cd_rec+4]
 	mov	[pt_len],ax
+;
+; Convert the logical block size to cd_shift, the # of times a block # must
+; be shifted right to make it a sector #.
+;
+	mov	ax,word ptr [cd_rec+8]	; AX = logical block size
+	sub	cx,cx
+bb2a:	cmp	ax,CD_SECBYTES		; is it a sector now?
+	je	bb2b			; yes
+	shl	ax,1
+	inc	cx
+	cmp	cl,2			; is it 512 bytes or more?
+	jbe	bb2a			; so far
+	jmp	bb0			; no, so we don't support it
+bb2b:	mov	[cd_shift],cl
 	les	di,[cd_ddp]
 	les	di,es:[di].DDPRW_BPB	; ES:DI -> BPB again
 	mov	ax,word ptr [cd_rec]
-	mov	dx,word ptr [cd_rec+2]	; DX:AX = volume's # sectors
+	mov	dx,word ptr [cd_rec+2]	; DX:AX = volume's # blocks
+	call	cd_scale		; DX:AX = volume's # sectors
 	mov	es:[di].BPB_LARGESECS.LW,ax
 	mov	es:[di].BPB_LARGESECS.HW,dx
 	mov	cx,CD_CLUSLOG2
@@ -472,12 +492,14 @@ ENDPROC	ddcdd_find
 ;
 DEFPROC	next_rec
 	jnc	nr2			; continue reading the sector
-nr1:	mov	ax,[rh_sec]
-	cmp	ax,[dc_secs]		; past the end of the directory?
+nr1:	mov	ax,[dc_lba].LW
+	mov	dx,[dc_lba].HW
+	call	cd_scale		; DX:AX = directory's 1st sector
+	mov	cx,[rh_sec]
+	cmp	cx,[dc_secs]		; past the end of the directory?
 	jae	nr8			; yes
-	sub	dx,dx
-	add	ax,[dc_lba].LW
-	adc	dx,[dc_lba].HW
+	add	ax,cx
+	adc	dx,0
 	mov	[cd_lba].LW,ax
 	mov	[cd_lba].HW,dx
 	call	rd_start
@@ -541,9 +563,10 @@ sd0:	call	rh_init
 	mov	[dc_secs],ax		; and no records (yet)
 	mov	[dc_kid],ax
 	mov	ax,[pt_lba].LW
+	mov	dx,[pt_lba].HW
+	call	cd_scale		; DX:AX = path table's 1st sector
 	mov	[cd_lba].LW,ax
-	mov	ax,[pt_lba].HW
-	mov	[cd_lba].HW,ax
+	mov	[cd_lba].HW,dx
 	call	rd_start
 	jc	sd8a
 	push	ds
@@ -758,17 +781,17 @@ ge5:	or	ah,DIRATTR_RDONLY
 	mov	cx,word ptr [cd_rec+DR_EXTENT+2]
 	add	al,[cd_rec+DR_XATTR]	; the data follows any extended
 	adc	ah,0			; attribute record
-	adc	cx,0			; CX:AX = 1st LBA of the data
+	adc	cx,0			; CX:AX = 1st block of the data
 	mov	ch,cl
 	mov	cl,ah
 	mov	ah,al
-	mov	al,0			; CX:AX = 1st LBA * 256
-	shl	ax,1
+	mov	al,0			; CX:AX = 1st block * 256
+	mov	bl,3
+	sub	bl,[cd_shift]		; BL = log2(block size) - 8
+ge5a:	shl	ax,1
 	rcl	cx,1
-	shl	ax,1
-	rcl	cx,1
-	shl	ax,1
-	rcl	cx,1			; CX:AX = 1st LBA * CD_SECBYTES
+	dec	bl
+	jnz	ge5a			; CX:AX = 1st block * block size
 	mov	word ptr es:[di].DIR_PAD,ax
 	mov	word ptr es:[di].DIR_PAD+2,cx
 ;
@@ -870,6 +893,34 @@ ce4:	inc	bx
 ce8:	or	sp,sp			; no match (ZF clear)
 ce9:	ret
 ENDPROC	chk_ent
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cd_scale
+;
+; Converts a number of logical blocks (eg, a logical block #) to sectors.
+;
+; Inputs:
+;	DX:AX = # blocks
+;
+; Outputs:
+;	DX:AX = # sectors
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	ddcdd_buildbpb, next_rec, set_dir
+;
+DEFPROC	cd_scale
+	mov	cl,[cd_shift]
+	mov	ch,0
+	jcxz	cs9
+cs1:	shr	dx,1
+	rcr	ax,1
+	loop	cs1
+cs9:	ret
+ENDPROC	cd_scale
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

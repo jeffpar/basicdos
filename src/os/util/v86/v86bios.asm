@@ -44,9 +44,9 @@ I10_MAX	equ	($ - I10_PROCS) / 2 - 1
 ;
 ; int10
 ;
-; Does the video function that the machine's program asked for (00h-0Fh; the
-; ones with no console equivalent do nothing, as do any others), and then
-; runs the machine again.
+; Does the video function that the machine's program asked for (00h-0Fh, and
+; 1130h and 1A00h; the ones with no console equivalent do nothing, as do any
+; others), and then runs the machine again.
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
@@ -72,11 +72,31 @@ DEFPROC	int10
 	shl	di,1
 	jmp	I10_PROCS[di]
 ;
+; Get the font information (AX = 1130h), which only an EGA's or VGA's BIOS
+; has (and is how many programs know there's one, and count its rows): CX =
+; the character height, from the machine's BIOS data (the word at 485h,
+; which is zero without one), and DL = the console's rows less 1 (the font
+; pointer, ES:BP, isn't returned).
+;
+dc1:	cmp	ax,VIDEO_GETFONT
+	jne	dc2
+	sub	ax,ax
+	mov	di,BIOS_DATA + offset EGA_MISC_INFO - 2
+	call	seg_ptr			; ES:DI -> the character height
+	mov	cx,es:[di]
+	jcxz	dc9			; no EGA or VGA
+	mov	word ptr [VARS+VR_ECX],cx
+	mov	al,IOCTL_GETDIM
+	call	con_ioctl		; DH = rows
+	dec	dh
+	mov	byte ptr [VARS+VR_EDX],dh
+	jmp	short dc9
+;
 ; Get the display combination (AX = 1A00h), which only a VGA's BIOS has (and
 ; is how programs know there's one): AL = 1Ah, and BL = 8 (a VGA with a
 ; color display), if the machine's BIOS data says so.
 ;
-dc1:	cmp	ax,VIDEO_GETDCC
+dc2:	cmp	ax,VIDEO_GETDCC
 	jne	dc9
 	sub	ax,ax
 	mov	di,BIOS_DATA + offset VGA_FLAGS
@@ -343,7 +363,7 @@ ENDPROC	set_color			; fall into con_ioctl
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	con_save, con_write (via con_dos), int10, main, pop_on,
+;	con_save, con_write (via con_dos), int10, io_crtc, main, pop_on,
 ;	set_color (falls into it), set_rows
 ;
 DEFPROC	con_ioctl

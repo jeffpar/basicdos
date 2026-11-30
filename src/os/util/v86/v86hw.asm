@@ -23,7 +23,7 @@ CODE    SEGMENT word public 'CODE'
 
 	EXTBYTE	<VARS>
 	EXTNEAR	<run,fault,seg_ptr,push_word,pop_word,pop_ret,set_keys>
-	EXTNEAR	<pft_load>
+	EXTNEAR	<pft_load,con_ioctl>
 	EXTWORD	<machine>
 
 	.286c
@@ -49,8 +49,10 @@ IOENT		ends
 	IOENT	<210h,60h,io_none>	; sound cards (eg, a Sound Blaster)
 	IOENT	<278h,3,io_none>	; parallel ports
 	IOENT	<378h,3,io_none>
+	IOENT	<3B4h,7,io_crtc>	; CRT controller (in a text mode)
 	IOENT	<388h,2,io_none>	; sound card (FM synthesizer)
 	IOENT	<3BCh,3,io_none>	; (and the third parallel port)
+	IOENT	<3D4h,7,io_crtc>
 	DEFLBL	IO_END,word
 
 PIT_MIN		equ	400h	; smallest timer divisor (about 1165 Hz)
@@ -587,6 +589,93 @@ ik9:	clc
 	ret
 ENDPROC	io_kbd
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; io_crtc
+;
+; The CRT controller's ports in a text mode (3B4h-3BAh and 3D4h-3DAh; in an
+; EGA or VGA graphics mode, the machine has the video ports themselves; see
+; CPU_V86): its index (3x4h) is kept, and of its registers (3x5h), only the
+; cursor's location (0Eh and 0Fh), which also moves the console's cursor
+; (if it's on the screen); the others read as FFh, and writes to them do
+; nothing.  The status port (3xAh) alternates between the retrace and display
+; bits, for programs that wait for one (eg, to avoid snow on a CGA).  The
+; rest read as FFh, and OUTs to them do nothing.
+;
+; Inputs:
+;	CX = which port, BL = opcode, AL = byte (OUT); see IO_TABLE
+;
+; Outputs:
+;	Carry clear (IN: AL = byte)
+;
+; Modifies:
+;	AL, CX, SI
+;
+; Called by:
+;	IO_TABLE
+;
+DEFPROC	io_crtc
+	test	bl,2			; OUT?
+	jnz	ic2			; yes
+	cmp	cl,6			; the status port?
+	jne	ic1			; no
+	xor	[crt_stat],09h		; (vertical retrace and display enable)
+	mov	al,[crt_stat]
+	jmp	short ic9
+ic1:	mov	al,0FFh
+	call	ic_reg			; the cursor's location?
+	ja	ic9			; no
+	mov	al,byte ptr [crt_curs+si]
+	jmp	short ic9
+ic2:	jcxz	ic3			; the index port
+	call	ic_reg			; the cursor's location?
+	ja	ic9			; no
+	mov	byte ptr [crt_curs+si],al
+	push	ax
+	push	bx
+	push	dx
+	push	es
+	call	pft_load
+	mov	al,IOCTL_GETDIM
+	call	con_ioctl		; DL = columns, DH = rows
+	jc	ic8
+	mov	al,dl
+	mul	dh			; AX = the screen's size
+	mov	cx,[crt_curs]		; CX = the cursor's location
+	cmp	cx,ax			; is it on the screen?
+	jae	ic8			; no
+	xchg	ax,cx
+	div	dl			; AL = row, AH = column
+	xchg	al,ah
+	xchg	cx,ax			; CL = column, CH = row
+	mov	dx,00FFh		; (it stays as visible as it is)
+	mov	al,IOCTL_SETPOS
+	call	con_ioctl
+ic8:	pop	es
+	pop	dx
+	pop	bx
+	pop	ax
+	jmp	short ic9
+ic3:	mov	[crt_idx],al
+ic9:	clc
+	ret
+;
+; For the data port (CX = 1), SI = which byte of crt_curs the index selects
+; (0 for register 0Fh, its low byte, or 1 for 0Eh), and BE (CF or ZF set)
+; if it selects one of them.
+;
+ic_reg:	cmp	cx,1			; the data port?
+	jne	ir9			; no
+	mov	cl,[crt_idx]
+	sub	cl,0Eh
+	xor	cl,1			; CX = 1 for 0Eh, 0 for 0Fh
+	mov	si,cx
+	cmp	cx,1			; one of them?
+	ret
+ir9:	or	sp,sp			; (NBE)
+	ret
+ENDPROC	io_crtc
+
 	DEFWORD	pit_div,0		; counter 0's divisor (zero = 65536)
 	DEFWORD	pit_acc,0		; what's left of 65536 after each tick
 	DEFBYTE	pit_owed,0		; ticks that the machine is owed
@@ -597,6 +686,9 @@ ENDPROC	io_kbd
 	DEFBYTE	kbd_sent,0		; nonzero if a handler got one
 	DEFBYTE	kbd_done,0		; nonzero after a tick's scan code
 	DEFBYTE	port_61,0		; what port 61h reads
+	DEFWORD	crt_curs,0		; the CRT controller's cursor location
+	DEFBYTE	crt_idx,0		; and its index
+	DEFBYTE	crt_stat,0		; what its status port reads
 	DEFBYTE	snd_vec,0		; the sound card's vector (or zero)
 	DEFSTR	SND_NAME,<"SND:",0>
 

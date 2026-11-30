@@ -278,10 +278,12 @@ ENDPROC	cmdStartSes
 ; startV86
 ;
 ; When cmdFile can't load a real-mode program in protected mode (ERR_BADMODE),
-; and the processor has V86 mode, we run it as "START V86 program [arguments]"
-; would: in a new session and console, whose V86 machine (and so the session)
-; ends when the program does.  If its STDIN or STDOUT is redirected (eg, to a
-; pipe), which a new console would replace, we report the error instead.
+; and the processor has V86 mode, we run it as "START V86 MSDOS program
+; [arguments]" would: in a new session and console, whose V86 machine runs
+; MSDOS (for the DOS services that BASIC-DOS doesn't provide), which runs the
+; program, and the machine (and so the session) ends when the program does.
+; If its STDIN or STDOUT is redirected (eg, to a pipe), which a new console
+; would replace, we report the error instead.
 ;
 ; Inputs:
 ;	BP -> CMDHEAP
@@ -312,8 +314,8 @@ DEFPROC	startV86
 ;
 	and	byte ptr ds:[PSP_LETTERS],0FDh
 ;
-; V86's arguments are the program's name and arguments, which we copy to the
-; stack, since finding V86 reuses LINEBUF.
+; V86's arguments are "MSDOS", the program's name, and its arguments, which we
+; copy to the stack, since finding V86 reuses LINEBUF.
 ;
 	mov	di,[bx].CMD_ARGPTR
 	add	di,[bx].CMD_ARGLEN	; DI -> the arguments
@@ -325,13 +327,21 @@ sv1:	mov	al,[di]
 	sub	di,dx			; DI = their length (with the end)
 	DOSUTIL	STRLEN			; AX = the name's length
 	xchg	cx,ax			; CX = the name's length
-	lea	ax,[di+1]
+	lea	ax,[di+1+6]		; (+1 to round up, +6 for "MSDOS ")
 	add	ax,cx
-	and	al,0FEh			; AX = length of both (even)
+	and	al,0FEh			; AX = length of all three (even)
 	mov	bp,sp			; BP = SP to restore
 	sub	sp,ax
 	xchg	ax,di			; AX = the arguments' length
 	mov	di,sp			; ES:DI -> the copy
+	push	ax
+	mov	ax,('S' SHL 8) OR 'M'
+	stosw
+	mov	ax,('O' SHL 8) OR 'D'
+	stosw
+	mov	ax,(' ' SHL 8) OR 'S'
+	stosw				; "MSDOS "
+	pop	ax
 	rep	movsb			; copy the name
 	xchg	cx,ax			; CX = the arguments' length
 	mov	si,dx
@@ -371,7 +381,7 @@ DEFPROC	v86Hint
 	push	ax
 	call	chkV86			; V86 mode?
 	jc	vh9			; no
-	PRINTF	<"Run START V86 first",13,10>
+	PRINTF	<"Run MSDOS first",13,10>
 vh9:	pop	ax
 	ret
 ENDPROC	v86Hint

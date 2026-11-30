@@ -48,5 +48,5 @@ Additional IBM PC XT configurations:
 ### **CONFIG.SYS** from the BASIC-DOS Single Diskette
 
 ```
-{{ site.data.pcx86.basicdos-configs["BASICDOS-360K-S80"] }}
+{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-S80"] }}
 ```

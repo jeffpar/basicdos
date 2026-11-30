@@ -507,16 +507,32 @@ function buildDisk(diskName, mode, diskImage)
 }
 
 /**
+ * The PC DOS diskettes in disks/historical/dos that the BASIC-DOS diskette list includes (eg, for the demo pages that
+ * auto-mount "PC DOS 2.00 (Disk 1)").
+ */
+const HISTORICAL = {
+    "/disks/historical/dos/PCDOS100.json": "PC DOS 1.00",
+    "/disks/historical/dos/PCDOS110.json": "PC DOS 1.10",
+    "/disks/historical/dos/PCDOS200-DISK1.json": "PC DOS 2.00 (Disk 1)",
+    "/disks/historical/dos/PCDOS200-DISK2.json": "PC DOS 2.00 (Disk 2)"
+};
+
+/**
  * writeDiskettes(done)
  *
- * Writes the titled diskettes (see "disks" above) to machines/pcx86/basicdos-diskettes.json, which maps each diskette
- * path to its title; since Jekyll's data_dir is "machines", _includes/machine.html adds them to every FDC's list.  It
- * also writes machines/pcx86/basicdos-configs.json, which maps each disk's name to its CONFIG.SYS, for the pages whose
- * machines boot a disk whose CONFIG.SYS is in another folder (eg, {{ site.data.pcx86.basicdos-configs.BASICDOS-20MB }}
- * on the Wolfenstein 3D pages), since include_relative can't reach another folder.  And it writes
- * machines/pcx86/basicdos-diskettes-debug.json, which maps the path of every disk in disks/debug (ie, every disk that
- * isn't marked "final") to its title (or its name, if it has none), which a page on a developer server uses when its URL
- * has "?debug=true" (see _includes/scripts.html).
+ * Writes the BASIC-DOS diskette list, machines/pcx86/diskettes/basic-dos.json, which maps the path of each titled
+ * diskette (see "disks" above), followed by the HISTORICAL diskettes, to its title; it's the first menu that
+ * machines/pcx86/diskettes.json lists, and since Jekyll's data_dir is "machines", _includes/machine.html also lists
+ * its diskettes in every FDC's list (so auto-mounting one by title needs no lists to load).  The list's properties
+ * that start with "@", which disk lists ignore, are:
+ *
+ *      "@debug": maps the path of every disk in disks/debug (ie, every disk that isn't marked "final") to its title
+ *      (or its name, if it has none), which a page on a developer server uses when its URL has "?debug=true" (see
+ *      _includes/scripts.html), as does tools/tests/demos.js
+ *
+ *      "@configs": maps each disk's name to its CONFIG.SYS, for the pages whose machines boot a disk whose CONFIG.SYS
+ *      is in another folder (eg, {{ site.data.pcx86.diskettes.basic-dos["@configs"].BASICDOS-20MB }}), since
+ *      include_relative can't reach another folder
  *
  * @param {function(Error=)} done
  */
@@ -533,9 +549,8 @@ function writeDiskettes(done)
         let text = JSON.stringify(data, null, 2) + "\n";
         if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") != text) fs.writeFileSync(file, text);
     };
-    writeData("./machines/pcx86/basicdos-diskettes.json", diskettes);
-    writeData("./machines/pcx86/basicdos-diskettes-debug.json", debugDisks);
-    writeData("./machines/pcx86/basicdos-configs.json", configs);
+    Object.assign(diskettes, HISTORICAL, {"@debug": debugDisks, "@configs": configs});
+    writeData("./machines/pcx86/diskettes/basic-dos.json", diskettes);
     done();
 }
 gulp.task("diskettes", writeDiskettes);

@@ -46,6 +46,27 @@ FDD 	DDH	<offset DEV:ddfdd_end+16,,DDATTR_COLON+DDATTR_BLOCK+DDATTR_IOCTL,offset
 	dw	ddfdd_none,  ddfdd_none,     ddfdd_none,     ddfdd_none
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 
+;
+; BPB fields (BPB_SECBYTES through BPB_DRIVEHEADS) for diskettes whose boot
+; sector has no BPB (see ddfdd_buildbpb): FEh is 160K and FFh is 320K, and
+; the last byte of BPB_160K is the first byte of BPB_320K.
+;
+BPB_160K	dw	512
+		db	1
+		dw	1
+		db	2
+		dw	64,320
+		db	0FEh
+		dw	1,8
+		db	1
+BPB_320K	dw	512
+		db	2
+		dw	1
+		db	2
+		dw	112,640
+		db	0FFh
+		dw	1,8,2
+
 	DEFBYTE	rw_drive,0		; BIOS drive # for readwrite_sectors
 	DEFBYTE	rw_pio,0		; 80h if hard disks don't use DMA
 	DEFBYTE	rw_pm,0			; # sectors in ddbuf if pm_rw is used
@@ -145,7 +166,9 @@ ENDPROC	ddfdd_mediachk
 ;
 ; ddfdd_buildbpb
 ;
-; Builds the BPB of the diskette in a drive from its boot sector.
+; Builds the BPB of the diskette in a drive from its boot sector, or if the
+; boot sector has no BPB (eg, a DOS 1.x diskette), from the media byte in its
+; FAT's first sector.
 ;
 ; Inputs:
 ;	ES:DI -> DDP (in particular, DDPRW_BPB -> BPB)
@@ -166,6 +189,7 @@ DEFPROC	ddfdd_buildbpb
 	lds	si,es:[di].DDPRW_BPB
 	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	[si].BPB_SECBYTES,0	; the BPB isn't valid (yet)
+	sub	dx,dx		; DX = LBA (0)
 ;
 ; If this is an uninitialized BPB, then it won't have the geometry that
 ; readwrite_sectors requires; that's what happens when we use a single
@@ -173,20 +197,17 @@ DEFPROC	ddfdd_buildbpb
 ; geometry to drive geometry.  Oh well.
 ;
 ; For now, we resolve this by providing some hard-coded drive geometry,
-; which should be good enough for reading the first sector.
+; which should be good enough for reading the first two sectors.
 ;
-	mov	[si].BPB_CYLSECS,8
-	mov	[si].BPB_TRACKSECS,8
-
-	sub	dx,dx		; DX = LBA (0)
-	mov	al,[si].BPB_DRIVE
+bb1:	mov	[si].BPB_CYLSECS,8
+	mov	byte ptr [si].BPB_TRACKSECS,8	; (only its low byte is used)
 	mov	bx,(FDC_READ SHL 8) OR 1
 	les	bp,[ddbuf_ptr]	; ES:BP -> our own buffer
 	call	readwrite_sectors
 	jc	bb8
 ;
-; Initialize the BPB provided from the boot sector in our buffer, which now
-; holds LBA 0 of the drive.
+; Our buffer now holds LBA DX of the drive (the boot sector, or if it had no
+; BPB, the first FAT sector).
 ;
 	mov	al,[si].BPB_DRIVE
 	push	ds
@@ -194,9 +215,32 @@ DEFPROC	ddfdd_buildbpb
 	mov	di,si		; ES:DI -> BPB
 	lds	si,cs:[ddbuf_ptr]
 	mov	ds:[ddbuf_drv],al	; (DS = CS)
-	mov	ds:[ddbuf_lba],dx	; (DX is still LBA 0)
+	mov	ds:[ddbuf_lba],dx
+	test	dx,dx		; LBA 0?
+	jnz	bb2		; no
 	add	si,BOOT_BPB	; DS:SI -> BPB in the boot sector
 	call	init_bpb
+	jnc	bb8
+	push	es
+	pop	ds
+	mov	si,di		; DS:SI -> BPB again
+	inc	dx		; DX = LBA 1 (the first FAT sector)
+	jmp	bb1
+;
+; Use the BPB fields that match the FAT's media byte.  init_bpb copies the
+; bytes around them, too, but the only ones it uses are BPB_DRIVE (which it
+; preserves) and the ones it calculates.  For any other media byte, SI is
+; one byte past BPB_320K's fields, whose BPB_SECBYTES (202h) init_bpb rejects.
+;
+bb2:	lodsb			; AL = media byte
+	mov	si,offset BPB_160K - BPB_SECBYTES
+	cmp	al,0FEh		; 160K?
+	je	bb3		; yes
+	add	si,BPB_320K - BPB_160K
+	cmp	al,0FFh		; 320K?
+	je	bb3		; yes
+	inc	si		; neither, so the media is unknown
+bb3:	call	init_bpb
 
 bb8:	pop	es
 	pop	di

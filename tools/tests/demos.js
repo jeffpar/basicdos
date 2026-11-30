@@ -134,7 +134,7 @@ const opts = { url: 'http://localhost:4040', jobs: 4, timeout: 180 }, filters = 
 //
 // The disk images that have DEBUG copies (see writeDiskettes() in gulpfile.js), for --debug.
 //
-const DEBUG_DISKS = JSON.parse(readFileSync(join(root, 'machines', 'pcx86', 'basicdos-diskettes-debug.json'), 'utf8'));
+const DEBUG_DISKS = JSON.parse(readFileSync(join(root, 'machines', 'pcx86', 'diskettes', 'basic-dos.json'), 'utf8'))['@debug'];
 for (const arg of process.argv.slice(2)) {
     const m = arg.match(/^--(\w+)(?:=(.*))?$/);
     if (!m) filters.push(arg);

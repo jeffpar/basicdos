@@ -1,17 +1,19 @@
 #!/usr/bin/env node
 /**
- * Builds the list of Internet Archive CD-ROM images that the CD-ROM machines offer (machines/pcx86/cdroms.json,
- * which _includes/machine.html adds to every ATAPI drive's disc list, after the discs that PCjs hosts).
+ * Builds the lists of CD-ROM images that the CD-ROM machines offer: machines/pcx86/discs.json, whose menus (see
+ * DiskMenu in machines/pcx86/modules/v2/diskmenu.js) are "PCjs" (discs/pcjs.json, the discs that PCjs hosts) and
+ * "Internet Archive" (discs/internet-archive.json, whose menus are the lists in discs/internet-archive, one per
+ * category in CATEGORIES); _includes/machine.html gives every ATAPI drive discs.json as its "discs" setting.
  *
- * Usage: node tools/misc/cdlist.js [--cache=folder] [--max=n] [--list] [--xml=file]
+ * Usage: node tools/misc/cdlist.js [--cache=folder] [--max=n] [--list] [--regroup]
  *
  * Candidates come from archive.org's Shareware CD-ROMs collection (cdbbsarchive) and the CD-ROM Images collection
  * (cdromimages) items whose titles look like shareware, developer, or magazine discs (see KEEP), published from 1985
  * through 1999.  A candidate is listed only if:
  *
  *   - it has an ISO image (a .iso, .cdr, or .img file, the names the drive reads by Range requests) of at most
- *     900Mb, whose sector 16 is an ISO 9660 or High Sierra primary volume descriptor with 2K logical blocks (which
- *     rules out raw 2352-byte images, diskette images, and HFS-only Mac discs);
+ *     900Mb, whose sector 16 is an ISO 9660 or High Sierra primary volume descriptor with 512-byte, 1K, or 2K logical
+ *     blocks (which rules out raw 2352-byte images, diskette images, and HFS-only Mac discs);
  *   - its title isn't in a category we skip (see SKIP: other platforms, operating systems, commercial games, other
  *     languages, and adult discs), it isn't a commercial title named like "Title_1995_Publisher" (see COMMERCIAL)
  *     unless its title says it's shareware, a developer disc, etc (see STRONG), and it isn't in EXCLUDE;
@@ -22,18 +24,17 @@
  * The most-downloaded candidates are listed (one disc per item, and one per name and date or image size, plus
  * every entry in INCLUDE; an item with several images gets its first, as "Disc 1"), up to --max
  * (default 990, so the whole list, with the PCjs discs, stays under 1000), each named "name (Month Year)", and
- * sorted by name, after the PCjs discs in PCJS.  Each Internet Archive path is written as
- * "ia:identifier/file.iso"; machine.html replaces "ia:" with the CORS proxy's archive.org download prefix
- * (see tools/cdproxy).
+ * sorted by name, in the list of the first category in CATEGORIES whose pattern matches the name, or else in
+ * one of the SHAREWARE lists, by year.  Each Internet Archive path is written as "ia:identifier/file.iso"; the HDC
+ * replaces "ia:" with the CORS proxy's archive.org download prefix (see tools/cdproxy), which it gets from the
+ * disc list's "Remote Disc" option.
  *
  * Search results, item metadata, and volume descriptors are cached in the --cache folder (default
  * tools/pc/disks/tmp-cdlist), so a rerun only fetches what's missing; delete the folder to start over.
- * --list prints the selected discs with their download counts and date sources instead of writing the file.
+ * --list prints the selected discs with their download counts and date sources instead of writing the lists.
  *
- * --xml=file copies the Internet Archive discs in cdroms.json (without fetching anything) into an XML machine's
- * ATAPI library file (eg, ../pcjs/machines/pcx86/ibm/hdc/cdrom/library-atapi.xml), as "URL..." and one <disk>
- * per disc, with "ia:" replaced by IA_PROXY (which must match machine.html's cdrom_ia); they replace everything
- * after the file's XML_MARK comment line in its listDisks control, so the discs listed before it are kept.
+ * --regroup rewrites the lists with the discs they already have (without fetching anything), after a change to
+ * CATEGORIES or SHAREWARE.
  */
 
 import fs from "fs";
@@ -41,22 +42,56 @@ import path from "path";
 import { fileURLToPath } from "url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..");
-const OUTPUT = path.join(ROOT, "machines/pcx86/cdroms.json");
+const DISCS = path.join(ROOT, "machines/pcx86/discs.json");
+const DISCS_DIR = path.join(ROOT, "machines/pcx86/discs");
+const IA_DIR = path.join(DISCS_DIR, "internet-archive");
 const args = Object.fromEntries(process.argv.slice(2).map((arg) => {
     let m = arg.match(/^--([^=]+)(?:=(.*))?$/);
     return m ? [m[1], m[2] ?? true] : [arg, true];
 }));
 const CACHE = path.resolve(args.cache || path.join(ROOT, "tools/pc/disks/tmp-cdlist"));
 const MAX = +(args.max || 990);
-const IA_PROXY = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/";
-const XML_MARK = "<!-- Internet Archive discs (from basicdos tools/misc/cdlist.js) -->";
 
 /**
- * Discs that PCjs hosts (in 32K chunk folders), which are listed first, with a "[PCjs] " prefix.
+ * Discs that PCjs hosts (in 32K chunk folders), which are listed in discs/pcjs.json.
  */
 const PCJS = {
-    "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom": "Microsoft Programmer's Library 1.0 (1988)"
+    "https://cds005.pcjs.org/microsoft/reference/Bookshelf-Windows-1991/cdrom": "Microsoft Bookshelf for Windows (1991)",
+    "https://cds002.pcjs.org/microsoft/tools/MSPL10/cdrom": "Microsoft Programmer's Library 1.0 (1988)",
+    "https://cds001.pcjs.org/microsoft/games/Pandoras-Box/cdrom": "Pandora's Box (1999)",
+    "https://cds002.pcjs.org/others/misc/DKMMTWTW/cdrom": "The Way Things Work (1994)"
 };
+
+/**
+ * The Internet Archive disc lists, each [title, file, rank, pattern], in the order they're listed; a disc goes in
+ * the list of the lowest-ranked category whose pattern matches its name, or else in the SHAREWARE list for its
+ * year (most of those discs are general shareware collections), and the null entry is where those are listed.
+ */
+const CATEGORIES = [
+    ["Archives and BBS Collections", "archives.json", 1, /simtel|garbo|\bcica\b|hobbes|night owl|pc-?sig|\bpsl\b|\bbbs\b|archive|ftp|mirror|walnut creek|wildcat|usenet/i],
+    ["Business and Home", "business.json", 11, /business|office|presentation|financ|\btax|home|database|word ?process|publish|needle|recipe|cook|genealog|filemaker|accounting|legal|real estate|personal|desktop library/i],
+    ["Doom, Quake and Duke Nukem", "doom.json", 6, /doom|quake|duke|nukem|heretic|hexen|d!zone|\bwads?\b|deathmatch|\bblood\b|levels|nuke it|wolfenstein/i],
+    ["Education and Reference", "education.json", 10, /educat|edutain|learn|kids?\b|child|junior|school|math|french|spanish|dictionar|languag|reference|encyclop|\btexts?\b|book|literat|gutenberg|bible|christian|libris|science|space|nasa|astronom|planets|medic|health|weather|histor|legend|geograph|travel|world of|tutor|typing|aeronaut|noaa|government|law\b|court|birds|ufo|safari/i],
+    ["Games", "games.json", 7, /game|descent|arcade|blake stone|\bplay|puzzle|casino|chess|diablo|jackrabbit|worms|warcraft|horde|tetri|brain ?teas|battle|dominator|\bfun\b|entertain|gunship|adventure|strategy|simulat|sports|pinball|trek|\bwar\b|flight|jongg|detective|tactical|tekwar|distraction/i],
+    ["Graphics, Clip Art and Fonts", "graphics.json", 8, /\bgifs?\b|clip|klips|graphic|image|photo|picture|font|\bart\b|artworks|artisan|anim|\b3d\b|texture|fractal|ray ?trac|morph|backdrop|cartoon|animals|themes|screen ?saver|screenware|wallpaper|stock|visual|bitmap|icons?\b|\bjpe?g|vga series|hyperbrush|movies|video/i],
+    ["Internet and Communications", "internet.json", 12, /internet|\bweb\b|www|html|\bnet\b|network|modem|\bcomm?\b|ham\b|radio|antenna|telecom|\bfax|e-?mail|cyber|online|mailbox|pcbfiles/i],
+    ["Magazines and Cover Discs", "magazines.json", 3, /magazine|cover|gamer|\bpc (plus|format|world|answers|zone|review|home|pro|power|mag)|byte|dobb|monthly|quarterly|cd-?rom today|issue|dispatch|netnews|newsletter|journal|episode/i],
+    ["OS/2", "os2.json", 2, /\bos\/?2\b/i],
+    ["Programming", "programming.json", 4, /program|develop|source|\bmsdn\b|technet|\bada\b|djgpp|c\+\+|c users|pascal|assembl|visual basic|clipper|toolkit|\bsdk\b|\bactor\b|engineer|\bcode\b|compiler|delphi|\bjava\b|hacker/i],
+    ["Shareware Collections", null],
+    ["Sound and Music", "sound.json", 9, /sound|music|midi|\bwav|\bmods?\b|audio|\bvoc\b|melod|sample|gravis/i],
+    ["Utilities", "utilities.json", 13, /util|virus|vaccine|security|backup|disk|tools?\b|system|ups\b|emulat|technician|power dos/i],
+    ["Windows", "windows.json", 5, /windows|\bwin ?(3|95|nt)|windoware|winbox|\bwin\b/i]
+];
+
+/**
+ * The lists of the discs that no CATEGORIES pattern matches, each [title, file, last year].
+ */
+const SHAREWARE = [
+    ["Shareware Collections (1985-1993)", "shareware-1993.json", 1993],
+    ["Shareware Collections (1994-1995)", "shareware-1995.json", 1995],
+    ["Shareware Collections (1996-1999)", "shareware-1999.json", 9999]
+];
 
 /**
  * Items that are always listed (with names of our choosing, or null to use the cleaned-up title), whatever
@@ -219,7 +254,8 @@ async function readPVD(id, file)
         } else if (b[8] == 1 && b.toString("latin1", 9, 14) == "CDROM") {
             kind = "hs"; hs = 8;                // High Sierra: an extra 8-byte block number first
         }
-        if (!kind || b.readUInt16LE(128 + hs) != 2048) return {kind: ""};
+        let blkSize = kind? b.readUInt16LE(128 + hs) : 0;
+        if (blkSize != 512 && blkSize != 1024 && blkSize != 2048) return {kind: ""};
         let date = "";
         let step = hs ? 16 : 17;            // creation and modification dates (High Sierra's have no time zone)
         for (let off = hs ? 790 : 813; !date && off <= (hs ? 806 : 830); off += step) {
@@ -228,11 +264,11 @@ async function readPVD(id, file)
         }
         if (!date) {
             /**
-             * The root directory record is at offset 156 (180 on High Sierra), with its extent's block number at
-             * offset 2 and each record's date (year - 1900, then month) at offset 18.
+             * The root directory record is at offset 156 (180 on High Sierra), with its extent's (logical) block
+             * number at offset 2 and each record's date (year - 1900, then month) at offset 18.
              */
-            let root = b.readUInt32LE(156 + hs * 3 + 2), newest = "";
-            let d = root > 16 && root < 400000 ? await readRange(url, root * 2048, 2048) : null;
+            let root = b.readUInt32LE(156 + hs * 3 + 2) * blkSize, newest = "";
+            let d = root > 32768 && root < 819200000 ? await readRange(url, root, 2048) : null;
             for (let off = 0; d && off + 34 <= d.length && d[off]; off += d[off]) {
                 let y = 1900 + d[off + 18], m = d[off + 19];
                 if (y >= 1985 && y <= 2001 && m >= 1 && m <= 12) {
@@ -317,7 +353,7 @@ function cleanTitle(title)
 
 async function main()
 {
-    if (args.xml) return writeXML(args.xml);
+    if (args.regroup) return writeDiscs(readDiscs());
     let bbs = await search("collection:cdbbsarchive", "cdbbsarchive");
     let images = await search("collection:cdromimages", "cdromimages");
     let included = await search("identifier:(" + Object.keys(INCLUDE).join(" OR ") + ")", "include");
@@ -391,49 +427,95 @@ async function main()
         if (list.length < MAX) list.push(disc);
     }
     /**
-     * Each entry is [path, name, disc], where disc is undefined for the PCjs discs, which come first (in PCJS
-     * order); the other names are sorted with uppercase ASCII comparisons.
+     * Each entry is [path, name, disc].
      */
-    let upper = (s) => s.toUpperCase();
-    let entries = [
-        ...Object.entries(PCJS).map(([p, name]) => [p, "[PCjs] " + name]),
-        ...list.map((disc) => {
-            let [y, m] = disc.date.split("-");
-            return ["ia:" + disc.id + "/" + disc.file.split("/").map(encodeURIComponent).join("/"),
-                disc.name + " (" + MONTHS[+m - 1] + " " + y + ")", disc];
-        }).sort((a, b) => upper(a[1]) < upper(b[1]) ? -1 : upper(a[1]) > upper(b[1]) ? 1 : 0)
-    ];
+    let entries = list.map((disc) => {
+        let [y, m] = disc.date.split("-");
+        return ["ia:" + disc.id + "/" + disc.file.split("/").map(encodeURIComponent).join("/"),
+            disc.name + " (" + MONTHS[+m - 1] + " " + y + ")", disc];
+    });
     if (args.list) {
-        for (let [, name, disc] of entries) {
-            let info = disc ? String(disc.downloads).padStart(7) + " " + disc.source.padEnd(6) + " " + disc.id : "";
-            console.log((info ? info + " | " : "") + name);
+        for (let [, name, disc] of entries.sort((a, b) => compare(a[1], b[1]))) {
+            let info = String(disc.downloads).padStart(7) + " " + disc.source.padEnd(6) + " " + disc.id;
+            console.log(info + " | " + name);
         }
         return;
     }
-    fs.writeFileSync(OUTPUT, JSON.stringify(Object.fromEntries(entries.map(([p, name]) => [p, name])), null, 2) + "\n");
-    console.error("wrote " + entries.length + " discs to " + path.relative(ROOT, OUTPUT));
+    writeDiscs(entries);
 }
 
 /**
- * writeXML(file)
+ * compare(a, b)
  *
- * Replaces the lines after XML_MARK in file's listDisks control with "URL..." and cdroms.json's "ia:" discs.
+ * Compares names with uppercase ASCII comparisons.
  */
-function writeXML(file)
+function compare(a, b)
 {
-    let esc = (s) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
-    let xml = fs.readFileSync(file, "utf8");
-    let start = xml.indexOf(XML_MARK), end = xml.indexOf("</control>", start);
-    if (start < 0 || end < 0) throw new Error(file + " has no " + XML_MARK + " line before </control>");
-    let indent = xml.slice(xml.lastIndexOf("\n", start) + 1, start);
-    let lines = ['<disk path="url:' + esc(IA_PROXY) + '">URL...</disk>'];
-    for (let [p, name] of Object.entries(JSON.parse(fs.readFileSync(OUTPUT, "utf8")))) {
-        if (p.startsWith("ia:")) lines.push('<disk path="' + esc(IA_PROXY + p.slice(3)) + '">' + esc(name) + "</disk>");
+    a = a.toUpperCase();
+    b = b.toUpperCase();
+    return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * writeData(file, data)
+ */
+function writeData(file, data)
+{
+    fs.mkdirSync(path.dirname(file), {recursive: true});
+    fs.writeFileSync(file, JSON.stringify(data, null, 2) + "\n");
+}
+
+/**
+ * writeDiscs(entries)
+ *
+ * Writes discs.json, discs/pcjs.json, discs/internet-archive.json, and its lists (one per category, each sorted
+ * by name) of the Internet Archive discs in entries (each [path, name]).
+ */
+function writeDiscs(entries)
+{
+    let lists = new Map(), menus = {};
+    for (let [title, file] of CATEGORIES) {
+        if (file) {
+            lists.set(file, {});
+            menus[title] = "internet-archive/" + file;
+        } else {
+            for (let [title, file] of SHAREWARE) {
+                lists.set(file, {});
+                menus[title] = "internet-archive/" + file;
+            }
+        }
     }
-    xml = xml.slice(0, start) + XML_MARK + lines.map((line) => "\n" + indent + line).join("") + "\n" +
-        xml.slice(xml.lastIndexOf("\n", end) + 1);
-    fs.writeFileSync(file, xml);
-    console.error("wrote " + (lines.length - 1) + " discs to " + file);
+    let matchers = CATEGORIES.filter(([, file]) => file).sort((a, b) => a[2] - b[2]);
+    for (let [p, name] of entries.sort((a, b) => compare(a[1], b[1]))) {
+        let match = matchers.find(([, , , re]) => re.test(name));
+        let file = match ? match[1] : SHAREWARE.find(([, , year]) => +name.match(/(\d{4})\)$/)[1] <= year)[1];
+        lists.get(file)[p] = name;
+    }
+    fs.rmSync(IA_DIR, {recursive: true, force: true});
+    for (let [file, list] of lists) writeData(path.join(IA_DIR, file), list);
+    writeData(path.join(DISCS_DIR, "internet-archive.json"), {"@menus": menus});
+    writeData(path.join(DISCS_DIR, "pcjs.json"), PCJS);
+    writeData(DISCS, {"@menus": {
+        "PCjs": "discs/pcjs.json",
+        "Internet Archive": {"@menu": "discs/internet-archive.json", "@prefix": "ia:"}
+    }});
+    console.error("wrote " + entries.length + " discs to " + path.relative(ROOT, IA_DIR));
+}
+
+/**
+ * readDiscs()
+ *
+ * Returns the Internet Archive discs in the lists, as [path, name] entries.
+ */
+function readDiscs()
+{
+    let entries = [];
+    let menus = JSON.parse(fs.readFileSync(path.join(DISCS_DIR, "internet-archive.json"), "utf8"))["@menus"];
+    for (let title in menus) {
+        let list = JSON.parse(fs.readFileSync(path.join(DISCS_DIR, menus[title]), "utf8"));
+        entries.push(...Object.entries(list));
+    }
+    return entries;
 }
 
 await main();
