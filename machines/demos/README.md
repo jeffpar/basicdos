@@ -54,3 +54,5 @@ The boot sector first displays `Diskette loading...`; press any key (or wait 2 s
 A *VT100 Console* is a BASIC-DOS session on a DEC VT100 terminal, which you can type commands at, while a *VT100 Debugger* is DEBUG.COM, BASIC-DOS's own debugger, running on a VT100 connected to COM2 (most demos also have a page with the PCjs debugger, which is part of the emulator).
 
 In the demos with multiple consoles, use **SHIFT-TAB** to toggle keyboard focus between consoles.
+
+Press **CTRL-ALT-/** to show or hide the messages PCjs displays while starting a machine (and any since).  A machine with a serial mouse captures the browser's pointer (when you click its screen) only while a program is using the mouse, from MOUSE ON until MOUSE OFF or the end of the program.

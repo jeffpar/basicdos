@@ -46,7 +46,9 @@ const DONKEY = /Press space bar to continue/;
  *      keys        false if the keyboard's console isn't at a prompt (or there's no keyboard console)
  *      cycle       true to press SHIFT-TAB while waiting (for consoles that share one video page)
  *      graphics    true if the demo switches to a graphics mode (eg, from its CONFIG.SYS SHELL line)
- *      mouse       true if the machine's serial mouse must be found (a driver raises its port's DTR and RTS)
+ *      mouse       true if the machine's serial mouse must be found: either it's powered on (DTR and RTS raised),
+ *                  or BASIC-DOS's MOUSE driver has found it and left it powered off until a program calls INT 33h
+ *                  (OUT2 and the receive interrupt enabled on its port)
  *      pm          true if the demo runs in protected mode (and with paging, on the 386), or false if it
  *                  runs in real mode (default: true on an AT or 386, which run protected mode unless a
  *                  demo's CONFIG.SYS has CPU=8088, and unchecked elsewhere)
@@ -119,7 +121,7 @@ const HOOKS = `(() => {
         return {
             cycles: cpu.getCycles(), running: cpu.isRunning(), cr0: cpu.regCR0 >>> 0,
             graphics: all('Video').some((v) => !isText(v.nMode)),
-            mouse: all('Mouse').some((m) => m.fActive),
+            mouse: all('Mouse').some((m) => m.fActive || !!(m.componentDevice && (m.componentDevice.bMCR & 0x08) && (m.componentDevice.bIER & 0x01))),
             typing: kbd? (kbd.sInjectBuffer || '').length : 0,
             screen: text(cpu.bus, 0xB0000, 4000) + text(cpu.bus, 0xB8000, 0x8000),
             com: dx.com

@@ -1193,7 +1193,8 @@ ENDPROC	mouseOn
 ; mouseOff
 ;
 ; Used by "MOUSE OFF", which resets the mouse (hiding the pointer and emptying
-; its event queue).  Nothing happens if there's no mouse.
+; its event queue) and disables it (powering it off until it's used again).
+; Nothing happens if there's no mouse.
 ;
 ; Inputs:
 ;	None
@@ -1209,6 +1210,8 @@ ENDPROC	mouseOn
 ;
 DEFPROC	mouseOff,FAR
 	call	mouseReset
+	mov	ax,MOUSE_DISABLE
+	int	INT_MOUSE
 	ret
 ENDPROC	mouseOff
 

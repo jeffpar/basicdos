@@ -411,7 +411,7 @@ Parallel port options:
 Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), waiting for a key after each screen.
 
 [b+]MOUSE ON|OFF
-Resets the mouse and shows (ON) or hides (OFF) the mouse pointer.  If there's no mouse, nothing happens.
+Resets the mouse and shows (ON) or hides (OFF) the mouse pointer; OFF also turns the mouse off until it's used again.  If there's no mouse, nothing happens.
 MOUSE(*n*)
 Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), the x (1) or y (2) of that event, or the current x (3), y (4), or buttons (5: 1 = left, 2 = right).
 

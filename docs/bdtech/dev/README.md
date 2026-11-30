@@ -332,7 +332,7 @@ These VT100 features aren't used by the driver, and have no BASIC statement, alt
 | FPU | Character | Floating-point functions, using an 8087 if present, or software emulation otherwise |
 | MOUSE | Character | Serial mouse, with an INT 33h interface (see [MOUSE](#mouse)); loaded only if a mouse responds on a COM port |
 | SND | Character | Sound Blaster, which it lends to one V86 machine at a time (see [SND](#snd)); loaded only on an 80386 with a card at 220h or 240h |
-| FDD | Block | Diskette drives (A: and B:) |
+| FDD | Block | Diskette drives (A: and B:): a diskette's BPB comes from its boot sector, or if the boot sector has no valid BPB (eg, a DOS 1.x diskette, such as COMPAQ MS-DOS 1.10's), from the media ID in the first sector of its FAT, FEh for 160K or FFh for 320K (any other is unknown media) |
 | HDD | Block | Hard disks: FAT12 and FAT16 primary partitions of up to two BIOS hard disks (C:, D:, etc.), and a disk with no FAT partitions (eg, a new disk) as a single unit with unknown media, so that FORMAT can partition it; reads and writes are done by FDD, so FDD must also be loaded |
 | CDC | Character | CD-ROM controller: an ATAPI CD-ROM drive on the secondary ATA interface, which CDD reads through it (see [CDD](#cdd)); loaded only if it finds a drive, and it answers no requests |
 | CDD | Block | CD-ROM drive: the disc's volume (ISO 9660 or High Sierra), the drive after the hard disk volumes (see [CDD](#cdd)); loaded only if CDC is |
@@ -363,7 +363,7 @@ The driver reads the disc's primary volume descriptor (sector 16) to tell an ISO
 
 ### MOUSE {#mouse}
 
-At boot, MOUSE looks for a Microsoft-compatible serial mouse on each COM port listed in the BIOS data area: it sets the port to 1200 baud (7 data bits, no parity, 1 stop bit), turns DTR and RTS off for 2 timer ticks, turns them back on, and waits up to 3 ticks for the mouse to send an "M".  If no port responds, the port's settings are restored, and the driver isn't installed.  Otherwise, MOUSE takes over the port's hardware interrupt (IRQ4 for ports 3xxh, IRQ3 for ports 2xxh), so that port shouldn't also be used as a COM device, and hooks INT 33h and INT 10h.  On a machine with no mouse, probing adds a fraction of a second to the boot, which `SKIP=MOUSE` avoids.
+At boot, MOUSE looks for a Microsoft-compatible serial mouse on each COM port listed in the BIOS data area: it sets the port to 1200 baud (7 data bits, no parity, 1 stop bit), turns DTR and RTS off for 2 timer ticks, turns them back on, and waits up to 3 ticks for the mouse to send an "M".  If no port responds, the port's settings are restored, and the driver isn't installed.  Otherwise, MOUSE takes over the port's hardware interrupt (IRQ4 for ports 3xxh, IRQ3 for ports 2xxh), so that port shouldn't also be used as a COM device, and hooks INT 33h and INT 10h.  It then turns DTR and RTS off again, leaving the mouse powered off until a program calls INT 33h (every call other than function 1Fh turns them on, which resets the mouse, so its "M" arrives as an incomplete packet that the driver ignores), and function 1Fh turns them off again; that way, the mouse reports nothing unless a program is using it, and in PCjs, the browser's pointer is captured only while it is.  On a machine with no mouse, probing adds a fraction of a second to the boot, which `SKIP=MOUSE` avoids.
 
 Positions are virtual coordinates (640x200 in every mode), with one mickey per horizontal pixel and two per vertical pixel.  The pointer is drawn only in MDA and CGA modes: text modes 0-3 and 7 invert the attribute of a character cell, and graphics modes 4-6 draw an 8x12 arrow.  Erasing the pointer restores only the bits that the pointer changed and that still have the pointer's values, so anything drawn on top of the pointer is preserved.  The pointer is also hidden around INT 10h calls that may change the screen (anything other than functions 01h-03h and 0Fh), except for character writes (functions 09h and 0Ah) in graphics modes that don't overlap the pointer, since erasing and redrawing the pointer is slow; and after a mode change (function 00h), the mode is determined again (with function 0Fh, which the CON driver answers for the caller's session).
 
@@ -377,9 +377,10 @@ Positions are virtual coordinates (640x200 in every mode), with one mickey per h
 | 07h | Set x limits | CX = minimum, DX = maximum |
 | 08h | Set y limits | CX = minimum, DX = maximum |
 | 10h | Conditional off | CX, DX = upper left, SI, DI = lower right; like function 02h, increments the hide count, but in graphics modes, the pointer is erased only if it overlaps the area (otherwise, it stays on the screen, and doesn't move until the next function 01h) |
+| 1Fh | Disable | Powers the mouse off (until the next call to any other function, which powers it on again) and returns AX = 1Fh; unlike Microsoft's driver, it doesn't return the previous INT 33h vector in ES:BX (this driver can't be removed), and it doesn't hide the pointer, so call function 00h or 02h first |
 | BDh | Get event (BASIC-DOS) | If BX = 0, removes the next button event from the queue (up to 8 are saved) and returns AX = event (1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), BX = buttons, and CX, DX = position at the time of the event; otherwise (or if there are no events), returns AX = 0 and the current buttons and position.  Positions are in screen units: pixels in graphics modes, or a column and row (starting at 1) in text modes |
 
-Other functions are ignored.  The [MOUSE](../../bdman/cmd/device/mouse/) statement and function use functions 00h-02h and BDh.
+Other functions are ignored.  The [MOUSE](../../bdman/cmd/device/mouse/) statement and function use functions 00h-02h, 1Fh (MOUSE OFF, and when a program that used MOUSE ON ends), and BDh.
 
 ### SND {#snd}
 

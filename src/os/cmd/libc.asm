@@ -420,7 +420,8 @@ ENDPROC	saveMode
 ; colors the session had then (so that, for example, a program's COLOR 7,0,0
 ; doesn't leave the session's border black).  Otherwise, text-mode changes
 ; (eg, WIDTH 40 or SCREEN 0,0) persist, as in MSBASIC, which is what MODE.BAS
-; relies on.  If the mouse was turned on (see mouseOn), it's turned off first.
+; relies on.  If the mouse was turned on (see mouseOn), it's reset and then
+; disabled (powered off) first.
 ;
 ; Inputs:
 ;	None
@@ -443,6 +444,8 @@ DEFPROC	restoreMode
 	cmp	byte ptr ss:[bx].GFX_DATA.MOUSE_STATE,0
 	je	rsm1
 	call	mouseReset
+	mov	ax,MOUSE_DISABLE
+	int	INT_MOUSE		; and power the mouse off
 rsm1:	call	showCursor		; (hidden while the program ran)
 	mov	cl,0
 	xchg	cl,byte ptr ss:[bx].GFX_DATA.GFX_SAVED

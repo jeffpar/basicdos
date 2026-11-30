@@ -122,6 +122,7 @@ PARTINFO	ends
 ; MOUSE services (installed by the MOUSE driver; see moudev.asm)
 ;
 INT_MOUSE	equ	33h	; mouse services
+MOUSE_DISABLE	equ	1Fh	; disable the mouse (powers it off until used)
 MOUSE_EVENT	equ	0BDh	; BASIC-DOS: get the next button event
 
 ;

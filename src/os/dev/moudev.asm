@@ -8,11 +8,13 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; MOUSE supports a Microsoft-compatible serial mouse on any COM port, with
-; a minimal INT 33h interface (functions 00h-04h, 07h, 08h, and 10h), plus one
-; BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
+; a minimal INT 33h interface (functions 00h-04h, 07h, 08h, 10h, and 1Fh), plus
+; one BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
 ; pointer is drawn only in MDA and CGA modes (an inverted character cell in
 ; text modes 0-3 and 7, and an arrow in graphics modes 4-6).  If no mouse
-; responds at boot, the driver isn't installed (and uses no memory).
+; responds at boot, the driver isn't installed (and uses no memory).  A
+; mouse that does respond stays powered off until a program calls INT 33h,
+; and function 1Fh (MOUSE_DISABLE) powers it off again (see ddmou_int33).
 ;
 ; Like Microsoft's driver, positions are "virtual" coordinates (640x200 in
 ; every mode), with one mickey per horizontal pixel and two per vertical one.
@@ -28,6 +30,7 @@
 	include	bios.inc
 	include	dev.inc
 	include	devapi.inc
+	include	uart.inc
 
 DEV	group	CODE,DATA
 
@@ -157,7 +160,13 @@ ENDPROC	ddmou_req
 ;
 ; ddmou_int33 (INT 33h mouse services)
 ;
-; Every function preserves all registers other than its outputs.
+; Every function preserves all registers other than its outputs.  Every call
+; also powers the mouse on (ddmou_init leaves it off), except MOUSE_DISABLE
+; (function 1Fh), which powers it off, so the mouse reports nothing (and in
+; PCjs, doesn't capture the browser's pointer) unless a program is using it.
+; Powering it on resets it, so it sends an "M", which ddmou_irq treats as an
+; incomplete packet.  Unlike Microsoft's, MOUSE_DISABLE returns only AX (1Fh),
+; since this driver can't be removed, and it doesn't hide the pointer.
 ;
 ; Inputs:
 ;	AX = function (see MOU_TBL and MOUSE_EVENT)
@@ -178,6 +187,17 @@ DEFPROC	ddmou_int33,far
 	push	ds
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
+	push	ax
+	push	dx
+	mov	dx,[port_base]
+	add	dx,REG_MCR
+	cmp	ax,MOUSE_DISABLE	; disabling the mouse?
+	mov	al,MCR_DTR OR MCR_RTS OR MCR_OUT2
+	jne	mi1			; no, so power it on
+	mov	al,MCR_OUT2		; yes, so power it off
+mi1:	out	dx,al
+	pop	dx
+	pop	ax
 	cmp	ax,MOUSE_EVENT
 	je	m_event
 	cmp	ax,MOUSE_MAXFN
@@ -1792,7 +1812,8 @@ ENDPROC	get_mode
 ;
 ; Driver initialization.  Looks for a serial mouse on each COM port, and if
 ; one responds, installs the hardware interrupt, INT 33h, and INT 10h
-; handlers; otherwise, DDPI_END remains zero, so the driver isn't installed.
+; handlers, and powers the mouse off until it's used (see ddmou_int33);
+; otherwise, DDPI_END remains zero, so the driver isn't installed.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -1854,6 +1875,9 @@ in4:	cli
 	out	dx,al
 	sub	dx,1
 	in	al,dx			; discard any data
+	add	dx,REG_MCR
+	mov	al,MCR_OUT2		; turn off DTR and RTS (but not OUT2)
+	out	dx,al
 	in	al,21h
 	and	al,bh			; unmask the IRQ
 	out	21h,al
