@@ -17,7 +17,7 @@
 CODE    SEGMENT word public 'CODE'
 
 	EXTBYTE	<VARS,in_call>
-	EXTWORD	<cur_psp,root_psp,vid_sel,vid_seg>
+	EXTWORD	<cur_psp,root_psp,vid_sel,vid_seg,mou_vec>
 	EXTLONG	<dta>
 	EXTNEAR	<run,do_exit,do_ctrlc,seg_ptr,v86_get,v86_put>
 	EXTNEAR	<get_word,put_word,push_word,pop_word,mem_need>
@@ -1151,6 +1151,7 @@ vt1:	mov	ax,es:[di]._SEG
 	mov	ax,STUB_TICK + 3
 	cmp	cl,INT_TICK
 	je	vt2
+	mov	ax,[mou_vec]
 	cmp	cl,INT_MOUSE
 	je	vt2
 	mov	ax,cx			; (the vector's HLT)

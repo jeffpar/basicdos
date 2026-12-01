@@ -48,10 +48,12 @@ IOENT		ends
 	IOENT	<80h,10h,io_dma>	; DMA page registers
 	IOENT	<210h,60h,io_none>	; sound cards (eg, a Sound Blaster)
 	IOENT	<278h,3,io_none>	; parallel ports
+	IOENT	<330h,2,io_none>	; MIDI interface (eg, an MPU-401)
 	IOENT	<378h,3,io_none>
 	IOENT	<3B4h,7,io_crtc>	; CRT controller (in a text mode)
 	IOENT	<388h,2,io_none>	; sound card (FM synthesizer)
 	IOENT	<3BCh,3,io_none>	; (and the third parallel port)
+	IOENT	<3C0h,10h,io_none>	; EGA or VGA (in a text mode)
 	IOENT	<3D4h,7,io_crtc>
 	DEFLBL	IO_END,word
 
@@ -471,10 +473,14 @@ ENDPROC	io_dma
 ; io_none
 ;
 ; A port with nothing behind it reads as FFh: a sound card's (388h and
-; 389h), which is how programs know that there isn't one, and the parallel
+; 389h) or a MIDI interface's (330h and 331h), which is how programs know
+; that there isn't one (eg, The Manhole's MPU-401 check), and the parallel
 ; ports' (eg, for a program that looks for a sound device there; printing is
-; INT 17h's).  OUTs do nothing.  (The interrupt controller's ports and the
-; game port, which reads FFh, too, are the 80386 driver's; see CPU_V86.)
+; INT 17h's), and an EGA or VGA's in a text mode (3C0h-3CFh), where the
+; adapter's palette and fonts are the console's (eg, for the ROM's palette
+; functions; see int10).  OUTs do nothing.  (The interrupt controller's ports
+; and the game port, which reads FFh, too, are the 80386 driver's; see
+; CPU_V86.)
 ;
 ; Inputs:
 ;	BL = opcode (see IO_TABLE)

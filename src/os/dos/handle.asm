@@ -1473,11 +1473,11 @@ ENDPROC	sfb_close
 ; Called by:
 ;	aux_read, chk_devname (via sfb_from_sfh), dos_error (via sfb_from_sfh),
 ;	end_io (via sfb_from_sfh), err_print (via sfb_from_sfh), flush_console
-;	(via sfb_from_sfh), flush_stdin, hdl_dup, hdl_ioctl, hdl_read (also via
+;	(via sfb_from_sfh), hdl_dup, hdl_ioctl, hdl_read (also via
 ;	sfb_from_sfh), hdl_seek, hdl_time, hdl_write, pfh_close, prn_write,
 ;	read_char, sfb_hook (its default is sfb_nohook), sfh_add_ref (via
 ;	sfb_from_sfh), sfh_close (via sfb_from_sfh), sfh_context (via
-;	sfb_from_sfh), utl_printf (via sfb_from_sfh), write_handle
+;	sfb_from_sfh), stdin_req, utl_printf (via sfb_from_sfh), write_handle
 ;
 DEFPROC	sfb_get,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>

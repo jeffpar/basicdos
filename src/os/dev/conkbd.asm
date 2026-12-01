@@ -450,8 +450,8 @@ DEFPROC	ddcon_instat
 	mov	dl,ds:[CT_SCAN]
 	mov	dh,0			; DX = nonzero if a scan code waits
 	mov	ax,ds
-	cmp	ax,[ct_focus]		; does the context have focus?
-	jne	di9			; no (carry clear)
+	xor	ax,[ct_focus]		; does the context have focus?
+	jnz	di9			; no (carry clear)
 	push	ds
 	mov	ax,BIOS
 	mov	ds,ax

@@ -702,10 +702,15 @@ sq2:	mov	ah,CPU_GETINFO
 	mov	ds,ax
 	ASSUME	DS:BIOS
 	mov	al,[HOT_KEY]
-	pop	ds
+	mov	ah,[CDD_UNITS]
+	test	ah,ah			; any CD-ROM drives?
+	jz	sq2a			; no (AH = 0)
+	mov	ah,[FDD_UNITS]		; (including reserved drives A: and B:)
+	add	ah,[HDD_UNITS]
+	inc	ah			; AH = 1st CD-ROM drive (1 = A:)
+sq2a:	pop	ds
 	ASSUME	DS:DOS
-	cbw				; (a control character, so AH = 0)
-	stosw				; SI_HOTKEY (and a reserved zero)
+	stosw				; SI_HOTKEY and the 1st CD-ROM drive
 	ASSERT	<SI_HOTKEY + 2>,EQ,<SI_SFBREFS>
 	sub	ax,ax
 	mov	bx,[sfb_table]._OFF

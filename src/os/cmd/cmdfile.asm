@@ -20,7 +20,7 @@ CODE    SEGMENT
 	ENDIF
 	EXTNEAR	<freeAllVars,cmdLoad,freeIdleVars,findVar,saveChains>
 	EXTNEAR	<restoreChains,compactStrs,runTransient,transParas>
-	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86>
+	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86,needTrans>
 	EXTNEAR	<chkString,cmdDone,cmdNew,cmdRunFlags,cmdStart,getToken>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT>
 
@@ -305,8 +305,9 @@ cf5x:	DOSUTIL	STRLEN			; AX = length of filename in LINEBUF
 	mov	si,[bp].CMD_ARGPTR	; recover original filename
 	add	si,[bp].CMD_ARGLEN	; DS:SI -> tail after original filename
 	cmp	[bp].CMD_ARG,0		; is this the first command?
-	jne	cf6			; no, use DOS_UTL_LOAD instead
-	call	buildEnv		; update EPB_ENVSEG's environment
+	je	cf5y			; yes
+	jmp	cf6			; no, use DOS_UTL_LOAD instead
+cf5y:	call	buildEnv		; update EPB_ENVSEG's environment
 	lea	bx,[bp].EXECDATA
 	mov	di,dx			; we used to set DI to PSP_CMDTAIL
 	add	di,ax			; but the filename is now in LINEBUF
@@ -322,8 +323,10 @@ cf5x:	DOSUTIL	STRLEN			; AX = length of filename in LINEBUF
 	mov	[di],cl			; set the cmd tail length
 	mov	[bx].EPB_FCB1._OFF,-1	; let the EXEC function build the FCBs
 ;
-; If there are no pipes, and the transient portion can be discarded, let
-; runTransient load and run the program (see res.asm).
+; If there are no pipes, and the transient portion can be discarded, and the
+; program needs that memory (see needTrans, which isn't part of the core; if
+; only the core was loaded, memory is low, so it does), let runTransient load
+; and run the program (see res.asm).
 ;
 cf5a:	mov	ax,[bp].HDL_INPIPE
 	or	ax,[bp].HDL_OUTPIPE
@@ -331,7 +334,12 @@ cf5a:	mov	ax,[bp].HDL_INPIPE
 	call	transParas
 	test	ax,ax
 	jz	cf5f
-	call	runTransient
+	mov	cx,offset needTrans
+	cmp	cx,ds:[PSP_CODESIZE]	; is needTrans loaded?
+	jae	cf5b			; no
+	call	cx			; does the program need the memory?
+	jnc	cf5f			; no
+cf5b:	call	runTransient
 	jc	cf5e
 	call	cmdDone
 	jmp	short cf5d

@@ -42,8 +42,8 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 9. VT100 Debugger | [256K, EGA, VT100](bd/debug/pc/) | [640K, EGA, VT100](bd/debug/xt/) | [640K, EGA, VT100](bd/debug/at/) | [1Mb, VGA, VT100](bd/debug/386/) |
 | 10. 20Mb Drive | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
 | 11. 20Mb (VT100 Console) | | [640K, EGA, VT100](bd/vt100/xt/) | [640K, EGA, VT100](bd/vt100/at/) | [1Mb, VGA, VT100](bd/vt100/386/) |
-| 12. CD-ROM Drive | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [1Mb, VGA, CD-ROM](bd/cdrom/386/) |
-| 13. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [1Mb, VGA, Sound](bd/wolf3d/386/) |
+| 12. CD-ROM Drive | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
+| 13. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
 | 14. Extended Memory (2Mb) | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
 | 15. Extended Memory (Debugger) | | | [2Mb, CGA, VT100](bd/mmu/vt100/) | [2Mb, VGA, VT100](bd/mmu/vt100/386/) |
 

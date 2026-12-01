@@ -6,11 +6,11 @@
  * category in CATEGORIES); _includes/machine.html gives every ATAPI drive discs.json as its "discs" setting.
  *
  * Usage: node tools/misc/cdlist.js [--cache=folder] [--max=n] [--list] [--rebuild] [--regroup]
- *        node tools/misc/cdlist.js --include=url [--name=name] [--date=YYYY-MM] [--cache=folder]
+ *        node tools/misc/cdlist.js --include=url [--name=name] [--date=YYYY-MM] [--group=title] [--cache=folder]
  *
  * Candidates come from archive.org's Shareware CD-ROMs collection (cdbbsarchive) and the CD-ROM Images collection
- * (cdromimages) items whose titles look like shareware, developer, or magazine discs (see KEEP), published from 1985
- * through 1999.  A candidate is listed only if:
+ * (cdromimages) items dated before 1992 or whose titles look like shareware, developer, or magazine discs (see
+ * KEEP), published from 1985 through 1999.  A candidate is listed only if:
  *
  *   - it has an ISO image (a .iso, .cdr, or .img file, the names the drive reads by Range requests) of at most
  *     900Mb, whose sector 16 is an ISO 9660 or High Sierra primary volume descriptor with 512-byte, 1K, or 2K logical
@@ -22,14 +22,14 @@
  *     it's January 1st, which usually means just a year), else the volume's creation date, if that's in the item's
  *     year (or the year before).
  *
- * The lists are the record of what's listed: a run keeps every disc they already have (with its name, whether
- * a run or --include chose it or it was added by hand), except those of items now in EXCLUDE, and adds the
- * most-downloaded candidates that aren't listed (one disc per item, and one per name and date or image size; an
- * item with several images gets its first, as "Disc 1") until there are --max discs (default 1000).  --rebuild
- * starts over instead, listing only the candidates, so it drops every disc they don't include (eg, after a change
- * to SKIP or the date rules); --include any you want to keep afterward.  Each disc is named "name (Month Year)",
- * and the lists are sorted by name, each disc in the list of the first category in CATEGORIES whose pattern
- * matches its name, or else in one of the SHAREWARE lists, by year.  Each Internet Archive path is written as "ia:identifier/file.iso"; the HDC
+ * The lists are the record of what's listed: a run adds the candidates that aren't listed (one disc per item, and
+ * one per name and date or image size; an item with several images gets its first, as "name (Disc n)") to the
+ * discs the lists already have (with their names, whether a run or --include chose them or they were added by
+ * hand), except those of items now in EXCLUDE, and keeps the oldest --max of them (default 1000; within a month,
+ * listed discs first, then the most-downloaded).  --rebuild starts over instead, listing only the candidates, so
+ * it drops every disc they don't include (eg, after a change to SKIP or the date rules); --include any you want
+ * to keep afterward.  Each disc is named "name (Month Year)", and the lists are sorted by name, each disc in the
+ * list that listFor chooses.  Each Internet Archive path is written as "ia:identifier/file.iso"; the HDC
  * replaces "ia:" with the CORS proxy's archive.org download prefix (see tools/cdproxy), which it gets from the
  * disc list's "Remote Disc" option.
  *
@@ -41,12 +41,13 @@
  * --regroup rewrites the lists with the discs they already have (without fetching anything), after a change to
  * CATEGORIES or SHAREWARE.
  *
- * --include adds one disc to the lists (replacing any disc already listed from the same item) and rewrites them
- * as --regroup does.  The url is an archive.org item's details page (eg, https://archive.org/details/SuperBlue),
- * which selects the item's first usable image (as "Disc 1" if it has several), or a download URL that names the
- * image, or just the item's identifier.  The image must pass the same checks as above, and the disc gets its name
- * and date the same way, unless --name or --date (eg, 1989-10) is given; it's listed in the category its name
- * matches.
+ * --include adds one disc to the lists (replacing the image's entry, if it's listed) and rewrites them as
+ * --regroup does.  The url is an archive.org item's details page (eg, https://archive.org/details/SuperBlue),
+ * which selects the item's first usable image, or a download URL that names the image, or just the item's
+ * identifier.  The image must pass the same checks as above, and the disc gets its name (see discName) and date
+ * the same way, unless --name or --date (eg, 1989-10) is given; it's listed in the category its name matches,
+ * unless --group names a list (eg, --group="Early CD-ROMs"), which is recorded in GROUPS_FILE so every run lists
+ * the item's discs there (--group="" removes the item's entry).
  */
 
 import fs from "fs";
@@ -57,6 +58,7 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../..")
 const DISCS = path.join(ROOT, "machines/pcx86/discs.json");
 const DISCS_DIR = path.join(ROOT, "machines/pcx86/discs");
 const IA_DIR = path.join(DISCS_DIR, "internet-archive");
+const GROUPS_FILE = path.join(ROOT, "tools/misc/cdgroups.json");
 /**
  * Each option is "--name=value" or "--name value" (the next argument, unless it's another option), or "--name"
  * alone (true).
@@ -69,6 +71,11 @@ for (let i = 2, argv = process.argv; i < argv.length; i++) {
 }
 const CACHE = path.resolve(args.cache || path.join(ROOT, "tools/pc/disks/tmp-cdlist"));
 const MAX = +(args.max || 1000);
+
+/**
+ * The lists chosen with --group, as {identifier: title}, which override the lists that names select.
+ */
+const GROUPS = fs.existsSync(GROUPS_FILE) ? JSON.parse(fs.readFileSync(GROUPS_FILE, "utf8")) : {};
 
 /**
  * Discs that PCjs hosts (in 32K chunk folders), which are listed in discs/pcjs.json.
@@ -110,7 +117,7 @@ const CATEGORIES = [
 const SHAREWARE = [
     ["Shareware Collections (1990-1993)", "shareware-1993.json", 1993],
     ["Shareware Collections (1994-1995)", "shareware-1995.json", 1995],
-    ["Shareware Collections (1996-1999)", "shareware-1999.json", 9999]
+    ["Shareware Collections (1996-1997)", "shareware-1997.json", 9999]
 ];
 
 /**
@@ -136,7 +143,7 @@ const SKIP = new RegExp([
     /archimedes|linux|bsd|csrg|slackware|red ?hat|debian|suse|unix|x11r|\bgnu\b|sys v|solaris|mac ?os|macintosh/,
     /apple|cd32|atari|commodore|sega|saturn|dreamcast|playstation|psx|\bps1\b|3do|\bcd-?i\b|fm towns|pc-?98/,
     /x68000|redump|nintendo|neo ?geo|jaguar|pippin|palm pilot|\bpda\b|windows (95|98|me|nt|2000|xp|3\.1 iso)/,
-    /win(95|98|nt|2k|xp) (install|setup|cd)|ms-?dos \d|pc-?dos \d|os\/2 warp \d|millennium developer|recovery/,
+    /win(95|98|nt|2k|xp) (install|setup|cd)|ms-?dos \d|pc-?dos \d|os[\/ ]?2 warp \d|millennium developer|recovery/,
     /restore|drivers?\b|soundcard|service pack|\bbeta\b|build \d|msdn subscription|internet explorer|netscape/,
     /worldnet|earthlink|prodigy|compuserve|\baol\b|\bmsn\b|netcom|oracle|phone ?book|households|businesses/,
     // commercial games (whose publishers' discs would otherwise slip through)
@@ -204,7 +211,7 @@ async function search(query, name)
             let url = "https://archive.org/services/search/v1/scrape?count=10000" +
                 "&fields=identifier,title,date,downloads,language&q=" + encodeURIComponent(query) +
                 (cursor ? "&cursor=" + encodeURIComponent(cursor) : "");
-            let data = await (await request(api)).json();
+            let data = await (await request(url)).json();
             items.push(...data.items);
             cursor = data.cursor;
         } while (cursor);
@@ -376,7 +383,9 @@ function itemYear(item)
  *
  * Returns {date, source} for the item's disc image iso (date is "YYYY-MM", or "" if it isn't known): the date in
  * the item's title or identifier, else the item's date unless it's January 1st, else the volume's date if that's
- * in the item's year (or the year before).
+ * in the item's year (or the year before).  A volume date more than two years after the title's or item's date
+ * replaces it, since that date is then the software's (eg, an ISO made from Windows 1.0 floppies, or a later
+ * release of the disc), not the disc's.
  */
 function discDate(item, iso)
 {
@@ -385,13 +394,26 @@ function discDate(item, iso)
     if (!date && /^\d{4}-\d\d/.test(meta) && !meta.endsWith("-01-01")) {
         date = meta.slice(0, 7); source = "item";
     }
-    if (!date && iso.pvd.date) {
-        let py = +iso.pvd.date.slice(0, 4);
-        if (y ? (py == y || py == y - 1) : py <= 1999) {
-            date = iso.pvd.date; source = "volume";
-        }
+    let py = +(iso.pvd.date || "0").slice(0, 4);
+    if (date ? py > +date.slice(0, 4) + 2 : py && (y ? py == y || py == y - 1 : py <= 1999)) {
+        date = iso.pvd.date; source = "volume";
     }
     return {date, source};
+}
+
+/**
+ * discName(name, all, iso)
+ *
+ * Returns name with " (Disc n)" at the end if it ends with "Disc n" (or "- Disc n"), or if the item has several
+ * images (all, sorted), n from the image iso's name (eg, "Disc 2.iso") or else its place in the item.
+ */
+function discName(name, all, iso)
+{
+    let m = name.match(/\s*-?\s+Disc (\d+)$/i);
+    if (m) return name.slice(0, m.index) + " (Disc " + m[1] + ")";
+    if (all.length < 2) return name;
+    m = iso.name.match(/\bdis[ck]\s*(\d+)/i);
+    return name + " (Disc " + (m ? +m[1] : all.indexOf(iso) + 1) + ")";
 }
 
 /**
@@ -422,8 +444,8 @@ async function includeDisc(url)
         return data.result;
     });
     item.identifier = id;
-    let isos = (await isoFiles(id)).filter((f) => !want || f.name == want)
-        .sort((a, b) => a.name.localeCompare(b.name, "en", {numeric: true}));
+    let all = (await isoFiles(id)).sort((a, b) => a.name.localeCompare(b.name, "en", {numeric: true}));
+    let isos = all.filter((f) => !want || f.name == want);
     let iso, problem = want ? "no image named " + want : "no .iso, .cdr, or .img image";
     for (let f of isos) {
         if (!f.size || f.size > 900 * 1024 * 1024) {
@@ -442,22 +464,39 @@ async function includeDisc(url)
     if (!/^(19|20)\d\d-(0[1-9]|1[0-2])$/.test(date)) {
         throw new Error(id + ": " + (date ? "invalid date " + date : "date unknown (use --date=YYYY-MM)"));
     }
-    let name = args.name || NAMES[id] || cleanTitle(str(item.title));
-    if (!want && !args.name && isos.length > 1) name += " Disc 1";
+    if (args.group !== undefined) {
+        if (args.group === "") {
+            delete GROUPS[id];
+        } else if (!lists().some(([title]) => title == args.group)) {
+            throw new Error("unknown group \"" + args.group + "\"; use one of:\n" +
+                lists().map(([title]) => "  \"" + title + "\"").join("\n"));
+        } else {
+            GROUPS[id] = args.group;
+        }
+    }
+    let name = args.name || discName(NAMES[id] || cleanTitle(str(item.title)), all, iso);
     let [y, mon] = date.split("-");
     name += " (" + MONTHS[+mon - 1] + " " + y + ")";
+    let discP = discPath(id, iso.name);
     let entries = readDiscs().filter(([p, old]) => {
-        if (!p.startsWith("ia:" + id + "/")) return true;
+        if (p != discP) return true;
         console.error("replacing " + old);
         return false;
     });
-    entries.push([discPath(id, iso.name), name]);
+    entries.push([discP, name]);
     writeDiscs(entries);
-    console.error("listed " + name + " (date from " + source + ") in " + listFor(name)[0]);
+    if (args.group !== undefined) {
+        writeData(GROUPS_FILE, Object.fromEntries(Object.entries(GROUPS).sort(([a], [b]) => compare(a, b))));
+    }
+    console.error("listed " + name + " (date from " + source + ") in " + listFor(name, id)[0]);
 }
 
 async function main()
 {
+    if (args.group !== undefined && !args.include) {
+        console.error("--group needs --include");
+        process.exit(1);
+    }
     if (args.include) {
         try {
             return await includeDisc(args.include);
@@ -492,7 +531,7 @@ async function main()
         if (SKIP.test(title) || SKIP.test(item.identifier)) continue;
         if (/[^\x20-\x7e -ÿ‘-”]/.test(title)) continue;
         if (item.language && !/^(en|eng|english)$/i.test(str(item.language).split(";")[0].trim())) continue;
-        if (!inBBS.has(item.identifier) && !KEEP.test(title)) continue;
+        if (!inBBS.has(item.identifier) && !(y && y < 1992) && !KEEP.test(title)) continue;
         if (COMMERCIAL.test(item.identifier) && !STRONG.test(title)) continue;
         candidates.push(item);
     }
@@ -514,13 +553,13 @@ async function main()
         let iso = isos[0];
         let {date, source} = discDate(item, iso);
         if (!date || +date.slice(0, 4) < 1985 || +date.slice(0, 4) > 1999) continue;
-        let name = NAMES[item.identifier] || cleanTitle(str(item.title));
-        if (isos.length > 1) name += " Disc 1";
+        let all = item.isos.sort((a, b) => a.name.localeCompare(b.name, "en", {numeric: true}));
+        let name = discName(NAMES[item.identifier] || cleanTitle(str(item.title)), all, iso);
         discs.push({
             id: item.identifier, file: iso.name, size: iso.size, name, date, source, downloads: item.downloads || 0
         });
     }
-    discs.sort((a, b) => b.downloads - a.downloads);
+    discs.sort((a, b) => a.date.localeCompare(b.date) || b.downloads - a.downloads);
     /**
      * Some discs were uploaded more than once, so we skip a disc with the same (simplified) name and date as one
      * already listed, or an image of the same size (the listed discs' sizes come from their items' metadata).
@@ -539,9 +578,23 @@ async function main()
         let k = key(disc.name, disc.date);
         if (keys.has(k) || keys.has(disc.size)) continue;
         keys.add(k).add(disc.size);
-        if (listed.length + list.length < MAX) list.push(disc);
+        list.push(disc);
     }
-    console.error(listed.length + " discs listed, " + list.length + " added");
+    /**
+     * Keep the oldest MAX of the listed and new discs (a listed disc's date comes from its name).
+     */
+    let dated = [...listed.map((disc) => {
+        let m = disc.name.match(/\((\w+) (\d{4})\)$/);
+        return {disc, date: m ? m[2] + "-" + String(MONTHS.indexOf(m[1]) + 1).padStart(2, "0") : "", listed: 1};
+    }), ...list.map((disc) => ({disc, date: disc.date, listed: 0}))];
+    dated.sort((a, b) => a.date.localeCompare(b.date) || b.listed - a.listed || b.disc.downloads - a.disc.downloads);
+    let kept = new Set(dated.slice(0, MAX).map((d) => d.disc));
+    for (let disc of listed) if (!kept.has(disc)) console.error("removing " + disc.name);
+    let removed = listed.length;
+    listed = listed.filter((disc) => kept.has(disc));
+    removed -= listed.length;
+    list = list.filter((disc) => kept.has(disc));
+    console.error(listed.length + " discs kept, " + removed + " removed, " + list.length + " added");
     /**
      * Each entry is [path, name, disc].
      */
@@ -601,7 +654,7 @@ function writeDiscs(entries)
         }
     }
     for (let [p, name] of entries.sort((a, b) => compare(a[1], b[1]))) {
-        lists.get(listFor(name)[1])[p] = name;
+        lists.get(listFor(name, p.slice(3, p.indexOf("/")))[1])[p] = name;
     }
     fs.rmSync(IA_DIR, {recursive: true, force: true});
     for (let [file, list] of lists) writeData(path.join(IA_DIR, file), list);
@@ -615,14 +668,26 @@ function writeDiscs(entries)
 }
 
 /**
- * listFor(name)
+ * lists()
  *
- * Returns the [title, file] of the list for a disc named name: the lowest-ranked category whose pattern matches
- * the name, or else the SHAREWARE list for its year.
+ * Returns the [title, file] of every Internet Archive list (the CATEGORIES with files, and the SHAREWARE lists).
  */
-function listFor(name)
+function lists()
 {
-    let match = CATEGORIES.filter(([, file]) => file).sort((a, b) => a[2] - b[2])
+    return [...CATEGORIES.filter(([, file]) => file), ...SHAREWARE];
+}
+
+/**
+ * listFor(name, id)
+ *
+ * Returns the [title, file] of the list for item id's disc named name: the list GROUPS chooses for the item, else
+ * the lowest-ranked category whose pattern matches the name, or else the SHAREWARE list for its year.
+ */
+function listFor(name, id)
+{
+    let group = GROUPS[id] && lists().find(([title]) => title == GROUPS[id]);
+    if (GROUPS[id] && !group) console.error("unknown group " + GROUPS[id] + " for " + id + " in " + GROUPS_FILE);
+    let match = group || CATEGORIES.filter(([, file]) => file).sort((a, b) => a[2] - b[2])
         .find(([, , , re]) => re.test(name));
     return match || SHAREWARE.find(([, , year]) => +name.match(/(\d{4})\)$/)[1] <= year);
 }

@@ -1,7 +1,7 @@
 {
-  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, VGA, Sound Blaster, CD-ROM, Serial Mouse",
+  "name": "COMPAQ DeskPro 386, 2Mb RAM, 20Mb Hard Disk, VGA, Sound Blaster, CD-ROM, Serial Mouse",
   "defaults": {
-    "ram": "1Mb",
+    "ram": "2Mb",
     "fpu": "None",
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
@@ -262,6 +262,13 @@
       "addr": "0xfa0000",
       "size": "0x60000",
       "comment": "COMPAQ memory at 0xFA0000"
+    },
+    {
+      "id": "ramExt",
+      "class": "ram",
+      "addr": "0x100000",
+      "size": "0x100000",
+      "comment": "Extended memory at 0x100000"
     },
     {
       "id": "cpu386",

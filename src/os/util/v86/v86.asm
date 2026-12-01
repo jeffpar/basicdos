@@ -28,8 +28,9 @@ CODE    SEGMENT word public 'CODE'
 	EXTBYTE	<VARS>
 	EXTNEAR	<int21,int2b,load_prog,start_prog,mem_init,mem_alloc>
 	EXTNEAR	<term_prog,pft_save,dd_cpu,dd_vec,int10,int16,int17,set_keys>
-	EXTNEAR	<tick,do_io,con_ioctl,con_write,int1a,virq_ret,snd_lend>
-	EXTBYTE	<kbd_sent,key_have>
+	EXTNEAR	<tick,do_io,con_ioctl,con_write,int15,int1a,virq_ret,snd_lend>
+	EXTNEAR	<int33>
+	EXTBYTE	<kbd_sent,key_have,mou_used>
 	EXTNEAR	<i21keep,pft_load>
 ;
 ; Only the CPU check (and its message) must run on an 8086; everything after
@@ -65,8 +66,9 @@ CODE    SEGMENT word public 'CODE'
 ; Called by:
 ;	dd_cpu (via run), do_io (via fault, via run), i21exec (via run), idle
 ;	(via do_int), int10 (via run), int16 (via run), int17 (via run), int1a
-;	(via run), int21 (via run), term_prog (via do_exit, via run), tick (via
-;	run), v86_ctrlc (via ctrlc_end, via run), virq_ret (via run)
+;	(via run), int21 (via run), int33 (via run), term_prog (via do_exit,
+;	via run), tick (via run), v86_ctrlc (via ctrlc_end, via run), virq_ret
+;	(via run)
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
@@ -379,10 +381,13 @@ run2:	call	pop_ret
 	pop	ax			; AL = vector
 ;
 ; An INT to a default vector: the DOS ones are ours, as are the BIOS's video,
-; keyboard, printer, and time functions (see V86BIOS.ASM), and its equipment
-; and memory size, and a few others (that only check whether something is
-; installed) do nothing; INT 27h keeps the program's memory, as 31h does;
-; any other ends the program, as a fault does.
+; keyboard, printer, system (INT 15h, which has none we support), and time
+; functions (see V86BIOS.ASM), and the mouse's (INT 33h, which the system's
+; driver does), and its equipment and memory size, and a few others (that
+; only check whether something is installed, and INT 42h, where an EGA's or
+; VGA's ROM sends the functions it doesn't have) do nothing; INT 27h keeps
+; the program's memory, as 31h does; any other ends the program, as a fault
+; does.
 ;
 do_int:	cmp	al,INT_DOSFUNC
 	jne	di1
@@ -414,8 +419,11 @@ di5:	cmp	al,INT_KBD
 	jne	di6
 	jmp	int16
 di6:	cmp	al,INT_LPT
-	jne	di7
+	jne	di6a
 	jmp	int17
+di6a:	cmp	al,INT_CASSETTE
+	jne	di7
+	jmp	int15
 di7:	cmp	al,INT_TIME
 	jne	di7a
 	jmp	int1a
@@ -427,7 +435,7 @@ di7a:	mov	di,BIOS_DATA + offset EQUIP_FLAG
 	cmp	al,INT_EQUIP
 	je	di7b
 	cmp	al,INT_MEMORY
-	jne	di8
+	jne	di7c
 	mov	di,BIOS_DATA + offset MEMORY_SIZE
 di7b:	sub	ax,ax
 	call	seg_ptr			; ES:DI -> the word
@@ -439,6 +447,9 @@ di7b:	sub	ax,ax
 ; (the system's handler has seen it), but the keys are the program's to read
 ; (see tick).
 ;
+di7c:	cmp	al,INT_MOUSE		; (whose default is a HLT only if
+	jne	di8			; there's a mouse driver; see init_mem)
+	jmp	int33
 di8:	cmp	al,INT_HW_KBD
 	jne	di8a
 	mov	[kbd_sent],0
@@ -485,7 +496,11 @@ m8a:	mov	al,1
 	push	ax
 	mov	cl,0
 	call	set_keys		; (the machine's BIOS data is going)
-	pop	ax
+	cmp	[mou_used],0		; did the machine use the mouse?
+	je	m8b			; no
+	mov	ax,MOUSE_DISABLE
+	int	INT_MOUSE		; yes, so power it off again
+m8b:	pop	ax
 ;
 ; If we're the first program of our session (eg, START V86), its console
 ; closes as we end, so wait for a key, so that the last screen can be read.
@@ -518,7 +533,8 @@ ENDPROC	main
 ; gives the program a CTRLC (simulating an INT 23h, unless its vector is the
 ; default, which ends it), and its ctrlc_ret entry is where the program's
 ; handler returns (to STUB_CTRLC).  Its sim_int entry simulates an INT to the
-; machine's handler at DX:CX, which returns to AX at STUB_SEG.
+; machine's handler at DX:CX, which returns to AX at STUB_SEG, and its
+; sim_far entry, one that returns to BX:AX.
 ;
 ; Inputs:
 ;	None
@@ -530,8 +546,8 @@ ENDPROC	main
 ;	Any
 ;
 ; Called by:
-;	i21retcode (via do_ctrlc), idle (via sim_int), main (also via
-;	ctrlc_ret), DOS (INT 23h, which main sets)
+;	i21retcode (via do_ctrlc), idle (via sim_int), int10 (via sim_far),
+;	main (also via ctrlc_ret), DOS (INT 23h, which main sets)
 ;
 DEFPROC	v86_ctrlc,far
 	mov	ds,cs:[our_ds]
@@ -565,10 +581,12 @@ dc2:	mov	ax,word ptr [VARS+VR_EIP]
 	mov	[ctrlc_sp],ax		; (its SP after sim_int's frame)
 	mov	ax,STUB_CTRLC
 	DEFLBL	sim_int,near		; AX = the return, at STUB_SEG
+	mov	bx,STUB_SEG
+	DEFLBL	sim_far,near		; BX:AX = the return
 	push	ax
 	mov	ax,word ptr [VARS+VR_EFL]
 	call	push_word
-	mov	ax,STUB_SEG
+	xchg	ax,bx
 	call	push_word
 	pop	ax
 	call	push_word
@@ -702,7 +720,11 @@ ENDPROC	idle
 ;
 ; Fills in the machine's vectors, BIOS data (a copy, with the machine's
 ; MEMORY_SIZE, CPU_TYPE zero, as in real mode, and page 0 active), and HLTs,
-; starts its memory blocks (see mem_init), and makes
+; and gets the system's INT 10h vector (rom_vid), if its handler is in a ROM
+; (eg, an EGA's or VGA's), as the CPU driver's must be (see rm_vector), and
+; any other vector into that ROM, for the ROM's own use (eg, the INT 6Dh that
+; a VGA's calls itself with, and its fonts), starts its memory blocks (see
+; mem_init), and makes
 ; the first program's environment: the PATH$ we were given (if any), as PATH,
 ; and a copy of ours, followed by a count (1) and the program's name, as DOS
 ; 3.0 and up provide.
@@ -712,7 +734,8 @@ ENDPROC	idle
 ;	V_PATH = the program's name
 ;
 ; Outputs:
-;	Carry clear if successful, AX = the environment's segment
+;	Carry clear if successful, AX = the environment's segment, and
+;	rom_vid set (if there's a ROM handler)
 ;	Carry set if error, AX = error code
 ;
 ; Modifies:
@@ -722,27 +745,59 @@ ENDPROC	idle
 ;	main
 ;
 DEFPROC	init_mem
+;
+; If the system has a mouse driver, the machine's default INT 33h handler is
+; a HLT (see int33), so that its programs see one; otherwise, it's the IRET
+; at STUB_TICK+3, so that they see none (see mou_vec).
+;
+	mov	dx,offset MOUSE_DEV
+	mov	ax,DOS_HDL_OPEN SHL 8	; AL = 0 (read)
+	int	21h
+	jc	im0			; no mouse driver
+	xchg	bx,ax
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	mov	[mou_vec],INT_MOUSE
+im0:	push	ds
+	sub	bx,bx
+	DOSUTIL	MAPSEG,0		; AX = selector for low memory
+	push	ax
 	sub	ax,ax
 	cwd				; DX:AX = 0
 	call	v86_ptr			; ES:DI -> the machine's vectors
+	pop	ds			; DS:0 -> the system's
+	sub	si,si
 	sub	cx,cx
-im1:	xchg	ax,cx
-	stosw				; offset = vector
-	xchg	ax,cx
+	mov	bx,ds:[INT_VIDEO * 4]._SEG	; BX = INT 10h segment
+	cmp	bh,0C0h			; in a ROM?
+	jae	im1			; yes
+	mov	bx,-1			; no (so no vector is the ROM's)
+im1:	lodsw
+	xchg	dx,ax			; DX = offset
+	lodsw				; AX = segment
+	cmp	ax,bx			; is the handler in the video ROM?
+	jne	im1a			; no
+	cmp	cl,INT_VIDEO		; yes, but is it INT 10h (ours)?
+	jne	im1b			; no, so it's the ROM's
+im1a:	mov	dx,cx			; offset = vector
 	mov	ax,STUB_SEG
+im1b:	xchg	ax,dx
+	stosw
+	xchg	ax,dx
 	stosw
 	inc	cx
 	cmp	ch,1
 	jb	im1
-	push	ds
-	mov	bx,BIOS
-	DOSUTIL	MAPSEG,0		; AX = selector for the BIOS data
-	mov	ds,ax
-	sub	si,si
 	mov	cx,100h / 2
 	rep	movsw			; a copy of the BIOS data
+	mov	dx,ds:[INT_VIDEO * 4]._OFF
 	pop	ds
-	mov	bx,BIOS_DATA + offset CPU_TYPE
+	inc	bx			; was the handler in a ROM?
+	jz	im1c			; no
+	dec	bx
+	mov	word ptr [rom_vid],dx
+	mov	word ptr [rom_vid+2],bx
+im1c:	mov	bx,BIOS_DATA + offset CPU_TYPE
 	mov	byte ptr es:[bx],0	; (in real mode, CPU_TYPE is 0)
 	mov	ax,[mach_paras]
 	shr	ax,6			; AX = the machine's memory, in K
@@ -781,7 +836,8 @@ im1:	xchg	ax,cx
 	mov	word ptr es:[bx+2],(OP_IRET SHL 8) OR OP_IRET
 	mov	word ptr es:[INT_HW_TMR * 4],STUB_TICK
 	mov	word ptr es:[INT_TICK * 4],STUB_TICK + 3
-	mov	word ptr es:[INT_MOUSE * 4],STUB_TICK + 3
+	mov	ax,[mou_vec]
+	mov	word ptr es:[INT_MOUSE * 4],ax
 	call	mem_init
 	mov	bx,ENV_PARAS
 	mov	al,MCBTYPE_EBLK
@@ -802,10 +858,10 @@ im1:	xchg	ax,cx
 	pop	si
 	mov	al,'='
 	stosb
-im1a:	lodsb				; and the path (and its null)
+im1d:	lodsb				; and the path (and its null)
 	stosb
 	test	al,al
-	jnz	im1a
+	jnz	im1d
 im2b:	mov	cx,ds:[PSP_ENVSEG]
 	jcxz	im2a			; we have none
 	mov	ds,cx
@@ -1437,19 +1493,23 @@ DEFPROC	stk_ptr
 ENDPROC	stk_ptr
 
 	DEFSTR	COMMAND_COM,<"COMMAND.COM",0>
+	DEFSTR	MOUSE_DEV,<"MOUSE:",0>
 	DEFSTR	PATH_STR,<"PATH$=",22h>
 ;
 ; The vectors whose INTs (to a default vector) do nothing (eg, a breakpoint
-; with no debugger).
+; with no debugger, or an EGA's or VGA's call to the INT 10h before theirs).
 ;
 	DEFLBL	NOP_INTS,byte
 	db	INT_BP,INT_HW_KBD,INT_DOSIDLE,INT_DOSNET,INT_DOSMULTI
+	db	INT_OLDVIDEO
 NOP_INTS_LEN	equ	$ - NOP_INTS
 
 	DEFWORD	our_ds,0		; our DS (for v86_ctrlc)
 	DEFWORD	machine,0		; the machine's first selector
 	DEFWORD	vid_sel,0		; our console's video memory selector
 	DEFWORD	vid_seg,0		; and its segment in the machine
+	DEFWORD	mou_vec,<STUB_TICK + 3>	; the machine's INT 33h default
+	DEFLONG	rom_vid,0		; the ROM's video handler (see int10)
 	DEFWORD	mach_paras,V86_PARAS	; its memory, in paragraphs
 	DEFWORD	mach_top,<0,V86_PARAS SHR 12>	; and in bytes (a long)
 	DEFWORD	root_psp,0		; the PSP of its first program

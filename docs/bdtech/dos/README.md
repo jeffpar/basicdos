@@ -254,7 +254,7 @@ FPU reports a floating-point division by zero with INT 00h and an overflow (or i
 
 When a session's last program ends, its session closes, and when no session is left, DOS displays "System halted" and stops.  An ABORT (CTRL-ALT-DEL), a critical error ABORT, or a divide, overflow, or CPU fault doesn't end a session's last program, though: it becomes a CTRL-C signal to the program instead, which a shell answers by returning to its prompt.  DOS sets PSP_SHELL in the PSP of each session's SHELL (the first program of a session that CONFIG.SYS defines), so that the program can tell that its exit would close the session; COMMAND.COM ignores EXIT (and `/C`'s exit) when it's set.
 
-However a program terminates, any of vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, and 21h that still points into its memory is restored to the value it had when BASIC-DOS started, since some programs (eg, DEBUG, MSBASIC, and programs built with C or Pascal runtimes) hook those vectors directly and restore them only when they exit normally (and MSDOS.COM relies on it to remove its INT 21h hook).
+However a program terminates, any of vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, 21h, and 2Fh that still points into its memory is restored to the value it had when BASIC-DOS started, since some programs (eg, DEBUG, MSBASIC, and programs built with C or Pascal runtimes) hook those vectors directly and restore them only when they exit normally (and MSDOS.COM relies on it to remove its INT 21h and 2Fh hooks).
 
 ### Error Codes
 

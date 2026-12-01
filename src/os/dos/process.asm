@@ -1957,7 +1957,8 @@ ENDPROC	psp_init
 ; them only when they exit normally; if one is terminated some other way (eg,
 ; CTRL-ALT-DEL, or G in DEBUG without a program), any vector it left pointing
 ; into its memory is restored to the value that sysinit saved in ivt_save.
-; MSDOS.COM's INT 21h hook (21h is in the list, too) is always restored here.
+; MSDOS.COM's INT 21h and 2Fh hooks (21h and 2Fh are in the list, too) are
+; always restored here.
 ;
 ; Inputs:
 ;	ES = PSP of the terminating program

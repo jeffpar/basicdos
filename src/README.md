@@ -13,7 +13,7 @@ Sources are divided into the following directories, each with a README that desc
     - [DOS](os/dos/): the kernel (`BASDOS.COM`)
     - [CMD](os/cmd/): the command shell (`COMMAND.COM`) and help text (`HELP.TXT`)
     - [DD](os/dd/): the installable device drivers (`DEBUG.COM`)
-    - [UTIL](os/util/): the external commands, in [BAS](os/util/bas/), [MISC](os/util/misc/), [VI](os/util/vi/), and [V86](os/util/v86/)
+    - [UTIL](os/util/): the external commands, in [BAS](os/util/bas/), [MISC](os/util/misc/), [MSDOS](os/util/msdos/), [VI](os/util/vi/), and [V86](os/util/v86/)
     - [DLL](os/dll/): the NE libraries (`DOSCALLS.DLL`, etc)
     - [SDK](os/sdk/): sample programs built on BASIC-DOS itself
   - [TESTS](tests/): the tests, in [REGRESS](tests/regress/), [MISC](tests/misc/), [TOOLS](tests/tools/), and [LIB](tests/lib/)

@@ -1,6 +1,6 @@
 {
   "name": "basicdos",
-  "version": "2.13.3",
+  "version": "2.13.4",
   "description": "BASIC-DOS: PC DOS Reimagined",
   "type": "module",
   "main": "gulpfile.js",

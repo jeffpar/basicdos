@@ -16,20 +16,24 @@
 ; with another, and a DOS version (eg, 3.30) for DOS_MSC_GETVER to report,
 ; for programs that insist on one (as MS-DOS's SETVER did), and environments
 ; that end with the program's full name (as DOS 3.0 and up provide, for C
-; programs' argv[0]).  In real mode,
-; or in a V86 machine, we hook INT 21h to provide them (on a stack of our own
-; for DOS_PSP_EXEC3, since a caller's stack can be small), and BASIC-DOS (or
-; V86.COM) unhooks us when we end, however we end (see psp_restvec, or
-; V86.COM's vec_rest).  Protected mode can't run real-mode
+; programs' argv[0]), and if there's a CD-ROM drive, the MSCDEX functions
+; that CD-ROM programs use to find it, check its version, and send it device
+; requests (eg, for its audio, which BASIC-DOS doesn't play).  In real mode,
+; or in a V86 machine, we hook INT 21h and 2Fh to provide them (on a stack of
+; our own for DOS_PSP_EXEC3, since a caller's stack can be small), and
+; BASIC-DOS (or V86.COM) unhooks us when we end, however we end (see
+; psp_restvec, or V86.COM's vec_rest).  Protected mode can't run real-mode
 ; programs, so on an 80386, we run "START V86 MSDOS program arguments", which
 ; runs us in a V86 machine of our own, on a console of its own (and the
 ; machine ends when we do); otherwise, real mode is required.
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
+	DISKIOCTL equ 1
 	include	macros.inc
 	include	devapi.inc
 	include	dosapi.inc
+	include	dev.inc
 	include	cpu.inc
 
 OVL_STACK	equ	512		; the INT 21h hook's stack
@@ -62,8 +66,9 @@ CODE    SEGMENT
 ; main
 ;
 ; MSDOS's entry point: builds COMMAND's command tail from ours, hooks INT 21h
-; (in real or V86 mode), runs COMMAND (from the system drive's root, where
-; it always is), and exits with its exit code.
+; (in real or V86 mode, and INT 2Fh, too, if there's a CD-ROM drive), runs
+; COMMAND (from the system drive's root, where it always is), and exits with
+; its exit code.
 ;
 ; Inputs:
 ;	DS = ES = SS = CS = PSP
@@ -147,11 +152,28 @@ m3a:	mov	byte ptr [di],CHR_RETURN
 	ja	m1e			; yes
 	mov	byte ptr [dos_tail],al
 ;
-; In real or V86 mode, hook INT 21h.
+; In real or V86 mode, hook INT 21h, and if there's a CD-ROM drive (whose
+; drive # SYSINFO has after SI_HOTKEY), INT 2Fh, too, for MSCDEX's functions.
 ;
 	cmp	bp,3			; protected mode?
 	jne	m5			; yes
-	mov	ax,(DOS_MSC_GETVEC SHL 8) OR INT_DOSFUNC
+	sub	sp,size SYSINFO
+	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
+	mov	cl,-1
+	DOSUTIL	QRYSCB			; get the system's SYSINFO
+	mov	al,[di].SI_HOTKEY+1	; AL = 1st CD-ROM drive (1 = A:), or 0
+	add	sp,size SYSINFO
+	sub	al,1			; is there one?
+	jb	m4			; no
+	mov	byte ptr [cd_drv],al	; yes (0 = A:)
+	mov	ax,(DOS_MSC_GETVEC SHL 8) OR INT_DOSMULTI
+	int	21h			; ES:BX = INT 2Fh vector
+	mov	[old2f]._OFF,bx
+	mov	[old2f]._SEG,es
+	mov	dx,offset int2f
+	mov	ax,(DOS_MSC_SETVEC SHL 8) OR INT_DOSMULTI
+	int	21h
+m4:	mov	ax,(DOS_MSC_GETVEC SHL 8) OR INT_DOSFUNC
 	int	21h			; ES:BX = INT 21h vector
 	mov	[old21]._OFF,bx
 	mov	[old21]._SEG,es
@@ -348,6 +370,153 @@ i5:	sti
 	call	exec_env
 	ret	2			; return with exec_env's carry
 ENDPROC	int21
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; int2f
+;
+; Our INT 2Fh hook, if there's a CD-ROM drive: the MSCDEX functions (AH =
+; 15h) that CD-ROM programs use to find the drive (MSCDEX_CHECK, DRVCHK, and
+; DRIVES), check MSCDEX's version (2.10), and send device requests to it
+; (MSCDEX_REQUEST; see cd_req); any other MSCDEX function is invalid, and
+; every other INT 2Fh goes to the previous handler.
+;
+; Inputs:
+;	AX = function (and any other registers it takes)
+;
+; Outputs:
+;	As the function says (eg, for MSCDEX_CHECK, BX = 1 and CX = the drive)
+;
+; Modifies:
+;	As the function says
+;
+; Called by:
+;	main (installs it)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	int2f,far
+	cmp	ah,MSCDEX_CHECK SHR 8	; an MSCDEX function?
+	je	f1			; yes
+	jmp	cs:[old2f]		; no
+f1:	cmp	al,MSCDEX_CHECK AND 0FFh
+	jne	f2
+	mov	bx,1			; BX = 1 CD-ROM drive
+	mov	cx,cs:[cd_drv]		; CX = the drive (0 = A:)
+	iret
+f2:	cmp	al,MSCDEX_DRVCHK AND 0FFh
+	jne	f3
+	mov	bx,MSCDEX_SIG
+	sub	ax,ax			; AX = 0 (not a CD-ROM drive)
+	cmp	cx,cs:[cd_drv]		; is drive CX ours?
+	jne	f2a			; no
+	dec	ax			; yes (AX = FFFFh)
+f2a:	iret
+f3:	cmp	al,MSCDEX_VERSION AND 0FFh
+	jne	f4
+	mov	bx,MSCDEX_VER
+	iret
+f4:	cmp	al,MSCDEX_DRIVES AND 0FFh
+	jne	f5
+	push	ax
+	mov	al,byte ptr cs:[cd_drv]
+	mov	es:[bx],al		; our one drive
+	pop	ax
+	iret
+f5:	cmp	al,MSCDEX_REQUEST AND 0FFh
+	jne	f8			; not a function we have
+	cmp	cx,cs:[cd_drv]		; is drive CX ours?
+	jne	f7			; no
+	call	cd_req
+	iret
+f7:	mov	ax,ERR_BADDRIVE
+	jmp	short f9
+f8:	mov	ax,ERR_INVALID
+f9:	sti
+	stc
+	ret	2			; return with carry set (AX = error)
+ENDPROC	int2f
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cd_req (REG_AX = 1510h)
+;
+; Does a device request (CDREQ) that an MSCDEX_REQUEST sent to our CD-ROM
+; drive, as a drive with a data disc and no audio would: IOCTL input fills
+; the request's control block (after its code byte) with zeros, other than
+; the sector size (CDIOC_SECSIZE: 2048), media changed (CDIOC_MEDIACHG: no),
+; and audio disk and track info (CDIOC_DISKINFO and CDIOC_TRACKINFO: one
+; track, a data track at 00:02:00), so that the audio status (eg, for The
+; Manhole, which waits for it) is stopped; a raw read (DDC_READLONG) is an
+; unknown command; and the rest (eg, play, stop, and resume audio) do
+; nothing, successfully.
+;
+; Inputs:
+;	ES:BX -> request
+;
+; Outputs:
+;	The request's DDP_STATUS (and control block, for IOCTL input)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	int2f
+;
+DEFPROC	cd_req
+	push	ax
+	push	cx
+	push	dx
+	push	di
+	push	es
+	mov	dx,DDSTAT_DONE
+	mov	al,es:[bx].DDP_CMD
+	cmp	al,DDC_IOCTLIN		; IOCTL input?
+	je	cr1			; yes
+	cmp	al,DDC_READLONG		; a raw read (which we can't do)?
+	jne	cr8			; no
+	mov	dx,DDSTAT_DONE OR DDSTAT_ERROR OR CDERR_UNKCMD
+	jmp	short cr8
+cr1:	push	es
+	mov	cx,es:[bx].CDREQ_COUNT
+	les	di,es:[bx].CDREQ_ADDR	; ES:DI -> control block
+	mov	al,es:[di]		; AL = its code
+	push	di
+	inc	di
+	dec	cx			; CX = bytes after the code
+	jle	cr7			; none
+	cmp	al,CDIOC_TRACKINFO	; (which has a track # first)?
+	jne	cr2			; no
+	inc	di			; yes, so skip it
+	dec	cx
+cr2:	push	ax
+	mov	al,0
+	rep	stosb			; zero the rest
+	pop	ax
+	pop	di
+	push	di
+	cmp	al,CDIOC_SECSIZE
+	jne	cr3
+	mov	byte ptr es:[di+3],08h	; (cooked) 2048 bytes (0800h)
+cr3:	cmp	al,CDIOC_MEDIACHG
+	jne	cr4
+	mov	byte ptr es:[di+1],1	; not changed
+cr4:	cmp	al,CDIOC_DISKINFO
+	jne	cr5
+	mov	word ptr es:[di+1],0101h; first and last tracks: 1
+cr5:	cmp	al,CDIOC_TRACKINFO
+	jne	cr7
+	mov	byte ptr es:[di+3],2	; starting at 00:02:00
+	mov	byte ptr es:[di+6],40h	; a data track
+cr7:	pop	di
+	pop	es
+cr8:	mov	es:[bx].DDP_STATUS,dx
+	pop	es
+	pop	di
+	pop	dx
+	pop	cx
+	pop	ax
+	ret
+ENDPROC	cd_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -729,6 +898,8 @@ lo11:	pushf
 ENDPROC	load_ovl
 
 	DEFLONG	old21,0			; the INT 21h vector we hooked
+	DEFLONG	old2f,0			; and the INT 2Fh vector
+	DEFWORD	cd_drv,0		; the CD-ROM drive (0 = A:), if any
 	DEFWORD	dos_ver,0		; the DOS version we were given
 	DEFWORD	ovl_ss,0		; the caller's stack, while a load
 	DEFWORD	ovl_sp,0		; uses ours (zero if none is)

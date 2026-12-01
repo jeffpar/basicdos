@@ -14,7 +14,8 @@
 ;
 ; Everything after RES_END is the "transient" portion, which runTransient
 ; discards before loading an external program (by shrinking our memory block)
-; when memory is low (see transParas), so that programs can use it, too.  It
+; when the program needs that memory (see needTrans), so that it can use it,
+; too.  It
 ; first copies the transient portion to the top of free memory (see resSave),
 ; and when the program ends, if that copy is still intact, it's copied back
 ; down; otherwise, the transient portion is reloaded from COMMAND.COM.  Since
@@ -220,9 +221,10 @@ ENDPROC	resPrompt
 ;
 ; Returns the # of paras that runTransient can free (by discarding the
 ; transient portion), which is zero unless we're the copy that owns the shared
-; code, there are no other copies using it, and memory is low (the largest
-; free block is under 128K), since a program that stays resident (eg, a TSR)
-; would be in the way of the transient portion when it ends.
+; code and there are no other copies using it; cmdFile discards it only for a
+; program that needs the memory (see needTrans), since a program that stays
+; resident (eg, a TSR) would be in the way of the transient portion when it
+; ends.
 ;
 ; Inputs:
 ;	None
@@ -244,18 +246,6 @@ DEFPROC	transParas
 	je	tp9			; we don't own the code (see main)
 	cmp	cs:[CMD_REFS],1		; and is no other copy using it?
 	jne	tp9			; no
-	push	es
-	mov	bx,0FFFFh
-	mov	ah,DOS_MEM_ALLOC
-	int	21h			; BX = largest free block (if it fails)
-	jc	tp1
-	mov	es,ax
-	mov	ah,DOS_MEM_FREE
-	int	21h			; (a block that big was free)
-tp1:	pop	es
-	sub	ax,ax
-	cmp	bx,2000h		; is memory low (under 128K of paras)?
-	jae	tp9			; no
 	call	resParas		; BX = paras with the transient portion
 	xchg	ax,bx
 	mov	bx,offset DGROUP:RES_END

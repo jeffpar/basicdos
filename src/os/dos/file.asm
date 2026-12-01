@@ -357,7 +357,7 @@ ENDPROC	clns_request
 ;	AX, DX, SI, DI, ES
 ;
 ; Called by:
-;	clns_request, sfb_read (via dev_xfer), vol_io
+;	clns_request, fsd_read (via dev_xfer), vol_io
 ;
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING

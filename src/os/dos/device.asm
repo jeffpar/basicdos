@@ -553,10 +553,10 @@ ENDPROC	reset_keys
 ;	BPB and pass it to the driver via the DDPRW_BPB field.
 ;
 ; Called by:
-;	file_request, flush_console, flush_stdin, get_bpb, get_dtime,
+;	file_request, find_dirent, flush_console, get_bpb, get_dtime,
 ;	hdl_ioctl, msc_getdate, msc_gettime, msc_setdate, msc_settime,
-;	read_buffer, sfb_close, sfb_open, sfb_read, sfb_write, utl_getdate,
-;	utl_sleep, utl_sound, write_buffer
+;	read_buffer, sfb_close, sfb_open, sfb_read, sfb_write, stdin_req,
+;	utl_getdate, utl_sleep, utl_sound, write_buffer
 ;
 DEFPROC	dev_request,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

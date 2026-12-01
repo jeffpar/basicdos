@@ -38,6 +38,7 @@ INT_TICK	equ	1Ch	; TIMER TICK
 INT_VPT		equ	1Dh	; VIDEO PARAMETER TABLE
 INT_DPT		equ	1Eh	; DISKETTE PARAMETER TABLE
 INT_VGCDATA	equ	1Fh	; VIDEO GRAPHICS CHARACTER DATA
+INT_OLDVIDEO	equ	42h	; EGA or VGA ROM: the INT 10h before theirs
 
 	IFDEF	BIOSAPI
 ;
@@ -104,6 +105,7 @@ COM_9600N81	equ	0E3h	; COM_INIT AL: 9600 baud, N, 8, 1
 ; INT_CASSETTE functions (PC AT and up)
 ;
 CAS_GETEXTMEM	equ	88h	; returns AX = Kb of extended memory
+CASERR_BADFUNC	equ	86h	; AH (with carry) for an unsupported function
 	ENDIF	; BIOSAPI
 
 	IFDEF	BIOSKEY

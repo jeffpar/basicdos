@@ -254,8 +254,8 @@ si20a:
 	call	init_free
 ;
 ; Save the vectors that programs commonly hook directly (00h, 01h, 03h, 04h,
-; 08h, 09h, 1Bh, 1Ch, and 21h), now that the drivers have hooked theirs (see
-; psp_restvec).
+; 08h, 09h, 1Bh, 1Ch, 21h, and 2Fh), now that the drivers have hooked theirs
+; (see psp_restvec).
 ;
 	mov	si,offset ivt_save	; DS:SI -> vector #s and saved vectors
 iv1:	lodsb				; AL = vector #

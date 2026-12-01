@@ -245,7 +245,7 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
             {%- elsif control.type == "file" %}
             <form class="{{ machine_type }}-binding" data-value="{type:'{{ control.type }}',binding:'{{ control.id }}'}">
               <fieldset class="pcjs-fieldset">
-                <input type="file"><input type="submit" value="{{ control.label }}" disabled="">
+                <input type="file" hidden=""><button type="button">Choose Image</button><span class="pcjs-file-name">No image chosen</span><input type="submit" value="{{ control.label }}" disabled="">
               </fieldset>
             </form>
             {%- elsif control.type == "keyboard" %}

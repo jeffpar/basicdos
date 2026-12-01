@@ -29,7 +29,8 @@
 ; at STUB_SEG:vector, so that the machine exits when a program's interrupt
 ; or exception goes to a default handler, except for INT 08h and 1Ch, whose
 ; default handlers are code at STUB_TICK, and INT 33h, whose is the IRET
-; there, which is how programs know that there's no mouse).
+; there, which is how programs know that there's no mouse, unless the system
+; has a mouse driver; see mou_vec).
 ;
 ; Then a copy of the BIOS data, the 256 bytes at 500h that DOS and its
 ; programs use (eg, BASIC keeps its data segment at 510h), where only DDINT's

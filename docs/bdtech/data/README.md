@@ -224,7 +224,7 @@ DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is f
 | 08h | SI_CPUTYPE | CPU type (CPUTYPE_*), as CPU_GETINFO returns in AL |
 | 09h | SI_CPUFLAGS | CPU flags (CPUF_*), as CPU_GETINFO returns in AH |
 | 0Ah | SI_HOTKEY | The HOTKEY= control character (zero if none) |
-| 0Bh | (none) | Reserved (zero) |
+| 0Bh | (none) | The first CD-ROM drive (1 = A:), or zero if none (eg, for MSDOS.COM's MSCDEX functions) |
 | 0Ch | SI_SFBREFS | Total references to open files (the sum of every SFB's reference count) |
 
 {% include footer.html prev="Floating-Point Interface:../fpu/" next="Protected Mode:../mmu/" %}

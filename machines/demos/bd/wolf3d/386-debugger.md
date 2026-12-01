@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb.json
+    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Wolf3D"

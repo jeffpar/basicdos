@@ -370,13 +370,16 @@ Positions are virtual coordinates (640x200 in every mode), with one mickey per h
 
 | AX | Function | Description |
 |----|----------|-------------|
-| 00h | Reset | Hides the pointer, centers it, resets the limits, empties the event queue, and determines the video mode; returns AX = FFFFh and BX = 2 (buttons) |
+| 00h | Reset | Hides the pointer, centers it, resets the limits and the counts that functions 05h, 06h, and 0Bh return, empties the event queue, and determines the video mode; returns AX = FFFFh and BX = 2 (buttons) |
 | 01h | Show pointer | Decrements the hide count; when it reaches zero, determines the video mode and draws the pointer (or moves it, if function 10h left it on the screen) |
 | 02h | Hide pointer | Increments the hide count and erases the pointer |
 | 03h | Get position | Returns BX = buttons (bit 0 = left, bit 1 = right), CX = x, DX = y |
 | 04h | Set position | CX = x, DX = y |
+| 05h | Get press info | BX = button (0 = left, 1 = right); returns AX = buttons, BX = presses of that button since the last call (which zeroes it), and CX, DX = position at the last one |
+| 06h | Get release info | Like function 05h, for releases |
 | 07h | Set x limits | CX = minimum, DX = maximum |
 | 08h | Set y limits | CX = minimum, DX = maximum |
+| 0Bh | Get motion | Returns CX, DX = horizontal and vertical mickeys moved since the last call (which zeroes them) |
 | 10h | Conditional off | CX, DX = upper left, SI, DI = lower right; like function 02h, increments the hide count, but in graphics modes, the pointer is erased only if it overlaps the area (otherwise, it stays on the screen, and doesn't move until the next function 01h) |
 | 1Fh | Disable | Powers the mouse off (until the next call to any other function, which powers it on again) and returns AX = 1Fh; unlike Microsoft's driver, it doesn't return the previous INT 33h vector in ES:BX (this driver can't be removed), and it doesn't hide the pointer, so call function 00h or 02h first |
 | BDh | Get event (BASIC-DOS) | If BX = 0, removes the next button event from the queue (up to 8 are saved) and returns AX = event (1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), BX = buttons, and CX, DX = position at the time of the event; otherwise (or if there are no events), returns AX = 0 and the current buttons and position.  Positions are in screen units: pixels in graphics modes, or a column and row (starting at 1) in text modes |

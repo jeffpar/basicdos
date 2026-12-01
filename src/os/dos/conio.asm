@@ -22,7 +22,7 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
 	EXTNEAR	<strlen,upper,sfb_get,sfb_read,sfb_write,dev_request>
-	EXTNEAR	<flush_stdin>
+	EXTNEAR	<flush_stdin,stdin_status>
 	EXTWORD	<FUNCTBL>
 
 	ASSUME	CS:DOS, DS:DOS, ES:DOS, SS:NOTHING
@@ -1113,22 +1113,24 @@ ENDPROC	con_modify
 ;
 ; tty_status (REG_AH = 0Bh)
 ;
-; Does nothing yet: it returns without checking for a character from the
-; console.
+; Returns whether a character is waiting to be read from STDIN (see
+; stdin_status).
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	None
+;	REG_AL = 0FFh if a character is waiting, 0 if not
 ;
 ; Modifies:
-;	None
+;	AX, BX, CX, DX, DI, ES
 ;
 ; Called by:
 ;	FUNCTBL
 ;
 DEFPROC	tty_status,DOS
+	call	stdin_status		; AL = 0FFh if one is waiting
+	mov	[bp].REG_AL,al
 	ret
 ENDPROC	tty_status
 

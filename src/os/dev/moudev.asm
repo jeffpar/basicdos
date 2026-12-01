@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; MOUSE supports a Microsoft-compatible serial mouse on any COM port, with
-; a minimal INT 33h interface (functions 00h-04h, 07h, 08h, 10h, and 1Fh), plus
+; a minimal INT 33h interface (functions 00h-08h, 0Bh, 10h, and 1Fh), plus
 ; one BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
 ; pointer is drawn only in MDA and CGA modes (an inverted character cell in
 ; text modes 0-3 and 7, and an arrow in graphics modes 4-6).  If no mouse
@@ -52,8 +52,8 @@ ROW_BYTES	equ	3	; video bytes saved per pointer row
 
 	DEFLBL	MOU_TBL,word
 	dw	m_reset, m_show, m_hide, m_getpos			; 00-03
-	dw	m_setpos, m_none, m_none, m_setx, m_sety		; 04-08
-	dw	m_none, m_none, m_none, m_none, m_none, m_none		; 09-0E
+	dw	m_setpos, m_btninfo, m_btninfo, m_setx, m_sety		; 04-08
+	dw	m_none, m_none, m_mickeys, m_none, m_none, m_none	; 09-0E
 	dw	m_none, m_condoff					; 0F-10
 
 ;
@@ -91,6 +91,14 @@ UPD_DRAW	equ	02h
 	DEFWORD	cur_y2,200
 	DEFWORD	min_y2,0
 	DEFWORD	max_y2,399
+;
+; Then what m_reset zeroes: the mickeys moved since the last m_mickeys, and
+; for each event code (1-4; see add_event), a count, x, and y (m_btninfo).
+;
+	DEFWORD	mick_x,0
+	DEFWORD	mick_y,0
+	DEFWORD	btn_info,0,12
+MICK_LEN	equ	14		; words that m_reset zeroes
 
 	DEFWORD	old_x,0		; position of the drawn pointer (see get_scr)
 	DEFWORD	old_y,0
@@ -261,8 +269,9 @@ ENDPROC	ddmou_int33
 ;
 ; m_reset (function 00h)
 ;
-; Hides the pointer, centers it, resets the limits, empties the event queue,
-; and determines the video mode.  Its m_none entry (for the unsupported
+; Hides the pointer, centers it, resets the limits and the counts (see
+; m_btninfo and m_mickeys), empties the event queue, and determines the
+; video mode.  Its m_none entry (for the unsupported
 ; functions in MOU_TBL) just returns.
 ;
 ; Inputs:
@@ -292,7 +301,10 @@ DEFPROC	m_reset
 	mov	si,offset DEF_POS
 	mov	di,offset cur_x
 	mov	cx,6
-	rep	movsw
+	rep	movsw			; (DI -> mick_x now)
+	mov	cl,MICK_LEN
+	sub	ax,ax
+	rep	stosw
 	mov	al,[q_tail]
 	mov	[q_head],al
 	popf
@@ -496,6 +508,48 @@ ENDPROC	m_getpos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; m_btninfo (functions 05h and 06h)
+;
+; Returns the buttons, and for button BX (0 = left, 1 = right), the number of
+; times it's been pressed (05h) or released (06h) since the last call (or
+; m_reset), and the position at the last one, and zeroes that number.
+;
+; Inputs:
+;	AX = function, BX = button
+;	DS = CS
+;
+; Outputs:
+;	AX = buttons, BX = count, CX = x, DX = y (virtual coordinates)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	MOU_TBL
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	m_btninfo
+	and	bx,1
+	shl	bx,1
+	sub	al,5			; AL = 0 (pressed) or 1 (released)
+	add	al,bl			; AL = the event code - 1
+	mov	ah,6
+	mul	ah
+	xchg	bx,ax			; BX -> the code's btn_info entry
+	sub	ax,ax
+	cli
+	xchg	ax,[btn_info+bx]	; AX = its count (and zero it)
+	mov	cx,[btn_info+bx+2]
+	mov	dx,[btn_info+bx+4]
+	sti
+	xchg	bx,ax			; BX = the count
+	mov	al,[buttons]
+	mov	ah,0
+	ret
+ENDPROC	m_btninfo
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; m_setpos (function 04h)
 ;
 ; Sets the current position, and moves the pointer (within the limits).
@@ -592,6 +646,34 @@ msr2:	mov	[si+2],dx
 	pop	cx
 	jmp	ptr_move
 ENDPROC	m_sety
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; m_mickeys (function 0Bh)
+;
+; Returns the mickeys that the mouse has moved since the last call (or
+; m_reset), and zeroes them.
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	CX = horizontal mickeys, DX = vertical mickeys
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	MOU_TBL
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	m_mickeys
+	sub	cx,cx
+	sub	dx,dx
+	xchg	cx,[mick_x]
+	xchg	dx,[mick_y]
+	ret
+ENDPROC	m_mickeys
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -809,12 +891,14 @@ irq2:	cmp	[pkt_cnt],2		; is this the 3rd byte?
 	or	al,ah
 	cbw
 	add	[cur_y2],ax		; add the y delta
+	add	[mick_y],ax
 	mov	al,bl
 	mov	cl,6
 	shl	al,cl
 	or	al,[pkt_b2]
 	cbw
 	add	[cur_x],ax		; add the x delta
+	add	[mick_x],ax
 	push	bx
 	call	do_move			; clamp the position, move the pointer
 	mov	es,cs:[0].DDH_DATA
@@ -864,8 +948,9 @@ ENDPROC	ddmou_irq
 ;
 ; add_event
 ;
-; Adds an event (with the current buttons and position) to the queue, unless
-; the queue is full.
+; Counts an event and records its position (for m_btninfo), and adds it
+; (with the current buttons and position) to the queue, unless the queue is
+; full.
 ;
 ; Inputs:
 ;	AL = event code
@@ -882,6 +967,18 @@ ENDPROC	ddmou_irq
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:NOTHING
 DEFPROC	add_event
+	push	ax
+	dec	ax
+	mov	ah,6
+	mul	ah
+	xchg	di,ax			; DI -> the event's btn_info entry
+	inc	[btn_info+di]		; count it
+	mov	ax,[cur_x]
+	mov	[btn_info+di+2],ax	; and record its position
+	mov	ax,[cur_y2]
+	shr	ax,1
+	mov	[btn_info+di+4],ax
+	pop	ax
 	mov	dl,[q_tail]
 	mov	dh,dl
 	inc	dh

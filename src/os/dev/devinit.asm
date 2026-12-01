@@ -276,9 +276,10 @@ i4:	pop	ax		; recover the driver's code selector
 ; If this is the FDD driver (ie, the first block device), then we need to
 ; extract DDPI_UNITS from the request packet and update FDD_UNITS and
 ; FDD_DEVICE in the BIOS segment.  Similarly, the HDD driver (ie, the next
-; block device) updates HDD_UNITS and HDD_SEG, and the CDD driver (the last)
-; updates CDD_UNITS and CDD_SEG; if the HDD driver isn't needed, the CDD
-; driver takes its place.
+; block device) updates HDD_UNITS and HDD_SEG, and the CDD driver (the last,
+; whose name starts with "CD") updates CDD_UNITS and CDD_SEG, even if the HDD
+; driver isn't needed (sysinit's drive numbers are the same either way, and
+; SYSINFO's CD-ROM drive comes from CDD_UNITS; see scb_query).
 ;
 	test	[si].DDH_ATTR,DDATTR_CHAR
 	jnz	i7
@@ -290,8 +291,8 @@ i4:	pop	ax		; recover the driver's code selector
 	mov	al,[bp].DDPI_UNITS
 	mov	[FDD_UNITS],al
 	jmp	short i6
-i5:	cmp	[HDD_UNITS],0		; HDD driver already found?
-	jne	i5a			; yes
+i5:	cmp	word ptr [si].DDH_NAME,'DC'	; the CDD driver ("CD...")?
+	je	i5a			; yes
 	mov	[HDD_SEG],ax
 	mov	al,[bp].DDPI_UNITS
 	mov	[HDD_UNITS],al

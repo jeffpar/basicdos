@@ -88,10 +88,10 @@ DOS	segment word public 'CODE'
 	DEFBYTE	def_swchar,'/'
 	DEFBYTE	def_pathchar,'\'
 ;
-; Vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, and 21h, each followed by
-; its value at the end of sysinit, so that psp_restvec can restore any that a
-; terminated program left hooked (eg, MSDOS.COM's INT 21h hook, however it
-; ends); a -1 ends the list.
+; Vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, 21h, and 2Fh, each followed
+; by its value at the end of sysinit, so that psp_restvec can restore any that
+; a terminated program left hooked (eg, MSDOS.COM's INT 21h and 2Fh hooks,
+; however it ends); a -1 ends the list.
 ;
 	DEFLBL	ivt_save,word
 	db	00h
@@ -111,6 +111,8 @@ DOS	segment word public 'CODE'
 	db	1Ch
 	dd	0
 	db	21h
+	dd	0
+	db	2Fh
 	dd	0
 	db	-1
 ;

@@ -424,6 +424,90 @@ DEFPROC	chkV86
 	ret
 ENDPROC	chkV86
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; needTrans
+;
+; Decides whether a program needs the memory of COMMAND's transient portion
+; (see runTransient), which cmdFile discards only then: when memory is low
+; (the largest free block is under 128K), or the program is an EXE file whose
+; image, minimum allocation, and PSP need more than the largest free block (a
+; COM file fits in 64K).  A program that stays resident (eg, a TSR) is
+; usually small, so it's rarely where the transient portion goes back.
+;
+; Inputs:
+;	DS:DX -> program's name
+;
+; Outputs:
+;	Carry set if the program needs the memory
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	cmdFile
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
+DEFPROC	needTrans
+	push	bx
+	push	dx
+	push	si
+	push	es
+	mov	bx,0FFFFh
+	mov	ah,DOS_MEM_ALLOC
+	int	21h			; BX = largest free block (if it fails)
+	jc	nt1
+	mov	es,ax
+	mov	ah,DOS_MEM_FREE
+	int	21h			; (a block that big was free)
+nt1:	cmp	bx,2000h		; is memory low (under 128K of paras)?
+	jb	nt9			; yes (carry set)
+	xchg	si,bx			; SI = largest free block
+	mov	ax,DOS_HDL_OPENRO
+	int	21h			; open the program
+	cmc
+	jnc	nt9			; (EXEC will report the error)
+	xchg	bx,ax			; BX = handle
+	push	ds
+	push	ss
+	pop	ds
+	sub	sp,size EXEHDR
+	mov	dx,sp			; DS:DX -> EXEHDR (on the stack)
+	mov	cx,size EXEHDR
+	mov	ah,DOS_HDL_READ
+	int	21h
+	pushf
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	popf
+	mov	bx,sp
+	mov	ch,0			; CH = 0 (it doesn't need the memory)
+	jc	nt8			; (we can't tell)
+	cmp	ax,size EXEHDR		; long enough for an EXE header?
+	jb	nt8			; no
+	cmp	[bx].EXE_SIG,SIG_EXE	; an EXE file?
+	jne	nt8			; no
+	mov	ax,[bx].EXE_NBLOCKS
+	mov	cl,5
+	shl	ax,cl			; (512-byte blocks to paras)
+	sub	ax,[bx].EXE_PARASHDR	; AX = paras in its image (about)
+	add	ax,[bx].EXE_PARASMIN
+	jc	nt7			; (it needs much more than 640K)
+	add	ax,size PSP SHR 4
+	jc	nt7
+	cmp	si,ax			; is that more than the largest block?
+	jae	nt8			; no
+nt7:	inc	ch			; yes
+nt8:	add	sp,size EXEHDR
+	pop	ds
+	shr	ch,1			; carry set if it needs the memory
+nt9:	pop	es
+	pop	si
+	pop	dx
+	pop	bx
+	ret
+ENDPROC	needTrans
+
 ;
 ; For VKD, an adapter of 2 is the adapter of our own console (see ddcon_open).
 ;

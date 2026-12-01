@@ -189,7 +189,7 @@ SI_SESSIONS	dw	?	; 06h: # of sessions (SESSIONS=)
 SI_CPUTYPE	db	?	; 08h: CPUTYPE_* (see CPU_GETINFO)
 SI_CPUFLAGS	db	?	; 09h: CPUF_* flags (see CPU_GETINFO)
 SI_HOTKEY	db	?	; 0Ah: HOTKEY= character (0 if none)
-		db	?	; 0Bh: reserved (zero)
+		db	?	; 0Bh: 1st CD-ROM drive (1 = A:), or 0 if none
 SI_SFBREFS	dw	?	; 0Ch: total references to open files
 SYSINFO		ends
 	ENDIF	; DOSFUNC

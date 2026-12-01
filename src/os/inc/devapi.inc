@@ -94,7 +94,8 @@ IOCTL_GETFPU	equ	0E1h	; FPU: store FPUTBL far ptr at DS:SI (see fpu.inc)
 
 ;
 ; Disk IOCTLs (see fdddev.asm), selected with DISKIOCTL, since only the FDD
-; driver uses them (and the kernel's modules are short of symbol space).
+; driver uses them (and the kernel's modules are short of symbol space), and
+; MSCDEX's CD-ROM functions (see MSDOS.COM).
 ;
 	IFDEF	DISKIOCTL
 IOCTL_DISK	equ	0F0h
@@ -116,6 +117,30 @@ PI_VALID	db	?	; 05h: 1 if the MBR has a valid signature
 PI_LETTERS	db	4 dup(?); 06h: drive letter per partition (0 if none)
 PI_TABLE	db	64 dup(?); 0Ah: partition table
 PARTINFO	ends
+;
+; MSCDEX functions (INT 2Fh, AH = 15h), which MSDOS.COM provides for its
+; real-mode programs: a device request (CDREQ, a DDP with DOS's IOCTL fields)
+; for IOCTL input fills the control block at CDREQ_ADDR, whose first byte is
+; its code (eg, CDIOC_DISKINFO), and an error is a DOS device error code.
+;
+MSCDEX_CHECK	equ	1500h	; BX = # CD-ROM drives, CX = 1st (0 = A:)
+MSCDEX_DRVCHK	equ	150Bh	; AX <> 0 if drive CX is one, BX = MSCDEX_SIG
+MSCDEX_VERSION	equ	150Ch	; BX = version (MSCDEX_VER)
+MSCDEX_DRIVES	equ	150Dh	; store each CD-ROM drive (0 = A:) at ES:BX
+MSCDEX_REQUEST	equ	1510h	; send device request ES:BX to drive CX
+MSCDEX_SIG	equ	0ADADh
+MSCDEX_VER	equ	020Ah	; 2.10
+DDC_READLONG	equ	80h	; CD-ROM: read long (raw sectors)
+CDERR_UNKCMD	equ	03h	; DOS device error: unknown command
+CDIOC_SECSIZE	equ	07h	; sector size (mode byte, then a word)
+CDIOC_MEDIACHG	equ	09h	; media changed (1 = no)
+CDIOC_DISKINFO	equ	0Ah	; audio disk info (first and last tracks)
+CDIOC_TRACKINFO	equ	0Bh	; audio track info (track, start, control)
+CDREQ		struc
+		db	0Eh dup(?)	; 00h: DDP and media descriptor
+CDREQ_ADDR	dd	?	; 0Eh: transfer address
+CDREQ_COUNT	dw	?	; 12h: transfer count
+CDREQ		ends
 	ENDIF	; DISKIOCTL
 
 ;

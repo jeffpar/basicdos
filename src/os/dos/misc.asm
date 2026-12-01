@@ -605,22 +605,81 @@ DEFPROC	flush_stdin,DOS
 	push	cx
 	push	dx
 	push	di
-	mov	bx,STDIN
-	call	sfb_get			; BX -> SFB
-	jc	fs9
-	les	di,[bx].SFB_DEVICE
-	test	es:[di].DDH_ATTR,DDATTR_CHAR
-	jz	fs9			; not a character device
-	mov	dx,[bx].SFB_CONTEXT
 	mov	ah,DDC_INFLUSH
-	sub	cx,cx			; no data
-	call	dev_request
-fs9:	pop	di
+	call	stdin_req
+	pop	di
 	pop	dx
 	pop	cx
 	pop	ax
 	ret
 ENDPROC	flush_stdin
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; stdin_status
+;
+; Returns whether a character is waiting to be read from STDIN (see
+; tty_status): from a character device, whether its driver reports one
+; (IOCTL_INSTATUS), and from a file, always (as in PC DOS).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AL = 0FFh if a character is waiting, 0 if not
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	tty_status
+;
+DEFPROC	stdin_status,DOS
+	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_INSTATUS
+	call	stdin_req		; DX = nonzero if one is waiting
+	mov	al,0
+	jc	sx9			; (or the driver can't tell)
+	neg	dx			; carry set if DX is nonzero
+	sbb	al,al			; AL = 0FFh if so
+sx9:	ret
+ENDPROC	stdin_status
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; stdin_req
+;
+; Sends a request to STDIN's driver, if it's a character device.
+;
+; Inputs:
+;	AH = device driver command (DDC), AL = IOCTL code (for DDC_IOCTLIN)
+;
+; Outputs:
+;	Carry clear if successful, DX = the driver's result (or -1 if STDIN
+;	is a file); carry set if not (eg, no STDIN, or an IOCTL error)
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	flush_stdin, stdin_status
+;
+DEFPROC	stdin_req,DOS
+	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	push	ax
+	mov	bx,STDIN
+	call	sfb_get			; BX -> SFB
+	pop	ax
+	jc	sr9			; no STDIN
+	mov	dx,-1
+	les	di,[bx].SFB_DEVICE
+	test	es:[di].DDH_ATTR,DDATTR_CHAR
+	jz	sr9			; not a character device (carry clear)
+	mov	dx,[bx].SFB_CONTEXT
+	sub	cx,cx			; no data
+	jmp	dev_request
+sr9:	ret
+ENDPROC	stdin_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

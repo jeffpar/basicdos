@@ -12,13 +12,18 @@
 ; printer (INT 17h) functions that its programs ask for are done here, with
 ; the console driver's functions (see IOCTL_CON in devapi.inc) and DOS's,
 ; for the current PSP's STDERR (the screen), STDIN (the keys), and STDPRN,
-; and so is the BIOS tick count (INT 1Ah).
+; and so is the BIOS tick count (INT 1Ah), and the error that a system
+; function (INT 15h) returns, and mouse functions (INT 33h) go to the
+; system's mouse driver.
 ; So they work on any console that those functions do (eg, a terminal), and
 ; only as well: a window is always as wide as the screen, and a character
 ; that the console acts on (eg, RETURN) can't be drawn.  A mode that the
 ; console's adapter has but its driver doesn't draw in (an EGA or VGA's
 ; graphics modes) is for programs that draw for themselves, in the video
 ; memory that the machine has then (and with the video ports; see CPU_V86).
+; The other video functions (eg, an EGA's or VGA's palette and fonts), and
+; in those graphics modes, all but setting the mode, are the adapter's ROM's,
+; whose code only uses the video ports and memory, so the machine runs it.
 ;
 	BIOSAPI equ 1
 	include	v86host.inc
@@ -27,7 +32,8 @@ CODE    SEGMENT word public 'CODE'
 
 	EXTBYTE	<VARS>
 	EXTWORD	<machine>
-	EXTNEAR	<run,pft_load,seg_ptr>
+	EXTNEAR	<run,pft_load,seg_ptr,sim_far>
+	EXTERNS	<rom_vid>,dword
 
 	.286c
 
@@ -45,8 +51,9 @@ I10_MAX	equ	($ - I10_PROCS) / 2 - 1
 ; int10
 ;
 ; Does the video function that the machine's program asked for (00h-0Fh, and
-; 1130h and 1A00h; the ones with no console equivalent do nothing, as do any
-; others), and then runs the machine again.
+; 1130h; the ones with no console equivalent do nothing), and then runs the
+; machine again; any other function, and in an EGA or VGA graphics mode,
+; any but 00h, goes to the ROM's handler (see dc8).
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
@@ -66,7 +73,10 @@ DEFPROC	int10
 	mov	cx,word ptr [VARS+VR_ECX]
 	mov	dx,word ptr [VARS+VR_EDX]
 	mov	di,ax
-	shr	di,8
+	shr	di,8			; setting the mode?
+	jz	v0			; yes (that's always ours)
+	cmp	[rom_gfx],0		; is everything else the ROM's?
+	jne	dc8			; yes
 	cmp	di,I10_MAX		; one of the functions we know?
 	ja	dc1			; no
 	shl	di,1
@@ -76,10 +86,17 @@ DEFPROC	int10
 ; has (and is how many programs know there's one, and count its rows): CX =
 ; the character height, from the machine's BIOS data (the word at 485h,
 ; which is zero without one), and DL = the console's rows less 1 (the font
-; pointer, ES:BP, isn't returned).
+; pointer, ES:BP, isn't returned).  Loading a text font (AX = 1100h-111Fh)
+; does nothing, since the font and rows are the console's (and the ROM's
+; would write the font at A0000h, which the machine doesn't have in a text
+; mode); the graphics font functions (1120h and up) are the ROM's.
 ;
-dc1:	cmp	ax,VIDEO_GETFONT
-	jne	dc2
+dc1:	cmp	ah,VIDEO_FONT SHR 8	; a font function?
+	jne	dc8			; no
+	cmp	al,20h			; a text font (the console's), 00h-1Fh?
+	jb	dc9			; yes (so it does nothing)
+	cmp	al,VIDEO_GETFONT AND 0FFh
+	jne	dc8
 	sub	ax,ax
 	mov	di,BIOS_DATA + offset EGA_MISC_INFO - 2
 	call	seg_ptr			; ES:DI -> the character height
@@ -92,28 +109,45 @@ dc1:	cmp	ax,VIDEO_GETFONT
 	mov	byte ptr [VARS+VR_EDX],dh
 	jmp	short dc9
 ;
-; Get the display combination (AX = 1A00h), which only a VGA's BIOS has (and
-; is how programs know there's one): AL = 1Ah, and BL = 8 (a VGA with a
-; color display), if the machine's BIOS data says so.
+; Any other function is the ROM's (eg, an EGA's or VGA's palette, fonts, and
+; display combination), if there's a ROM handler (rom_vid; otherwise, it does
+; nothing): the machine runs it, with the frame that the program's INT left.
+; Without a graphics mode, the machine doesn't have the video ports, which
+; it then reads as FFh and writes nothing to (see io_none and io_crtc).
 ;
-dc2:	cmp	ax,VIDEO_GETDCC
-	jne	dc9
-	sub	ax,ax
-	mov	di,BIOS_DATA + offset VGA_FLAGS
-	call	seg_ptr
-	test	byte ptr es:[di],1	; is a VGA active?
+dc8:	mov	dx,word ptr [rom_vid+2]
+	test	dx,dx			; is there a ROM handler?
 	jz	dc9			; no
-	mov	byte ptr [VARS+VR_EAX],1Ah
-	mov	word ptr [VARS+VR_EBX],0008h
+	mov	cx,word ptr [rom_vid]
+	mov	ax,word ptr [VARS+VR_EIP]
+	mov	bx,word ptr [VARS+VR_CS]
+	jmp	sim_far
 dc9:	jmp	run
 ;
-; Set the mode (AL), the cursor's type (hidden if CH bit 5 is set), or its
-; position (DH = row, DL = column).
+; Set the mode (AL), which is also the machine's (in its BIOS data), and in
+; an EGA or VGA graphics mode (0Dh and up), which the console gives the whole
+; screen (and the video ports), the ROM sets it again, for the machine (eg,
+; its BIOS data and font vectors), and everything else is the ROM's, too;
+; or set the cursor's type (hidden if CH bit 5 is set), or its position (DH
+; = row, DL = column).
 ;
 v0:	and	al,7Fh
+	push	ax
 	xchg	cx,ax			; CL = mode
 	mov	al,IOCTL_SETMODE
-	jmp	short v8
+	call	con_ioctl
+	pop	cx			; CL = mode
+	jc	v9			; (the console doesn't have it)
+	sub	ax,ax
+	mov	di,BIOS_DATA + offset CRT_MODE
+	call	seg_ptr
+	mov	es:[di],cl
+	cmp	cl,0Dh			; an EGA or VGA graphics mode?
+	jb	v0a			; no (AL = 0)
+	inc	ax			; yes (AL = 1; carry is clear)
+v0a:	mov	[rom_gfx],al
+	jnc	dc8
+	jmp	short v9
 v1:	and	ch,20h
 	cmp	ch,1			; carry set if not hidden
 	mov	dx,0
@@ -573,18 +607,58 @@ ENDPROC	int17
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; int33
+;
+; Does the mouse function that the machine's program asked for, with the
+; system's mouse driver (whose functions take and return only registers, in
+; the same virtual coordinates in every mode), which the machine has only if
+; the system does (see init_mem); do_exit powers the mouse off again.
+;
+; Inputs:
+;	The machine's registers (AX = function)
+;
+; Outputs:
+;	The machine's AX, BX, CX, and DX, as the function returns them
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	main
+;
+DEFPROC	int33
+	mov	[mou_used],1
+	mov	ax,word ptr [VARS+VR_EAX]
+	mov	bx,word ptr [VARS+VR_EBX]
+	mov	cx,word ptr [VARS+VR_ECX]
+	mov	dx,word ptr [VARS+VR_EDX]
+	mov	si,word ptr [VARS+VR_ESI]
+	mov	di,word ptr [VARS+VR_EDI]
+	int	INT_MOUSE
+	mov	word ptr [VARS+VR_EAX],ax
+	mov	word ptr [VARS+VR_EBX],bx
+	mov	word ptr [VARS+VR_ECX],cx
+	mov	word ptr [VARS+VR_EDX],dx
+	jmp	run
+ENDPROC	int33
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; int1a
 ;
 ; Does the time function that the machine's program asked for: 00h returns
 ; the BIOS tick count in CX:DX (eg, for a C program's startup code), with AL
 ; zero, since midnight is DOS's to see; any other returns with carry set, as
 ; the real-time clock functions do when there's no clock.
+; Its int15 entry does a system function (INT 15h), none of which we support
+; (eg, a program that asks for the system configuration, C0h, to see if it's
+; on a PS/2), so each returns carry set and AH = 86h, as an older BIOS does.
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
 ;
 ; Outputs:
-;	The machine's CX:DX and AL (or carry) updated
+;	The machine's CX:DX and AL (or carry, and AH for int15) updated
 ;
 ; Modifies:
 ;	Any
@@ -600,11 +674,15 @@ DEFPROC	int1a
 	mov	word ptr [VARS+VR_ECX],dx
 	mov	byte ptr [VARS+VR_EAX],0
 	jmp	short t9
+	DEFLBL	int15,near
+	mov	byte ptr [VARS+VR_EAX+1],CASERR_BADFUNC
 t8:	or	byte ptr [VARS+VR_EFL],FL_CARRY
 t9:	jmp	run
 ENDPROC	int1a
 
 	DEFWORD	key_ax,0		; the next key (see key_get)
+	DEFBYTE	mou_used,0		; nonzero if the machine used INT 33h
+	DEFBYTE	rom_gfx,0		; nonzero if the ROM does all but 00h
 	DEFBYTE	key_have,0		; nonzero if key_ax has one
 
 CODE	ENDS
