@@ -404,8 +404,9 @@ ENDPROC	con_write
 ; Does the keyboard function that the machine's program asked for, and then
 ; runs the machine again: 00h waits for a key (AL = character, or zero and
 ; AH = scan code), 01h returns the next key without removing it (or the zero
-; flag set if there's none), and 02h has no shift states to return; 10h-12h
-; are the same.
+; flag set if there's none), and 02h returns the shift states (KB_FLAG, in
+; the machine's BIOS data, which a video console keeps current, and which a
+; TSR's hot key may need); 10h-12h are the same.
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
@@ -436,9 +437,13 @@ DEFPROC	int16
 	mov	[key_have],0
 k1:	mov	word ptr [VARS+VR_EAX],ax
 k9:	jmp	run
-k2:	cmp	ah,KBD_CHECK + 1
-	jne	k9
-	mov	byte ptr [VARS+VR_EAX],0
+k2:	cmp	ah,KBD_CHECK + 1	; the shift states?
+	jne	k9			; no
+	sub	ax,ax
+	mov	di,BIOS_DATA + offset KB_FLAG
+	call	seg_ptr
+	mov	al,es:[di]		; (which the console keeps current)
+	mov	byte ptr [VARS+VR_EAX],al
 	jmp	k9
 k3:	or	byte ptr [VARS+VR_EFL],FL_ZERO
 	jmp	k9

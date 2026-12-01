@@ -222,7 +222,7 @@ For example, a configuration that uses only serial consoles doesn't need the VKD
 
 > PATHCHAR=*char*
 
-Changes the character that separates directory names in paths from `\` (the default, as in PC DOS) to `/` (eg, `PATHCHAR=/`, so that `CD /EXT` is used instead of `CD \EXT`).  Only `\` and `/` are allowed; any other character is ignored.
+Changes the character that separates directory names in paths from `\` (the default, as in PC DOS) to `/` (eg, `PATHCHAR=/`, so that `CD /EXT` is used instead of `CD \EXT`).  Only `\` and `/` are allowed; any other character is ignored.  Either way, DOS functions accept both characters in the paths that programs give them, as PC DOS does (eg, MS Library's `C:\MSLIB/BOOKVIRT.MEM`); it's commands that use the path character, since the other one may be the switch character.
 
 Since the path character can't also be the switch character (which introduces command options), `PATHCHAR=/` also changes the switch character from `/` (the default, as in PC DOS) to `-` (eg, `TIME -P` instead of `TIME /P`).  Both characters remain fixed after boot.
 

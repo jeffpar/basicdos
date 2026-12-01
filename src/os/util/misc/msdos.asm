@@ -14,7 +14,9 @@
 ; DOS services that BASIC-DOS itself doesn't provide: so far, DOS_PSP_EXEC3
 ; (Load Overlay), which Borland C's exec functions use to replace a program
 ; with another, and a DOS version (eg, 3.30) for DOS_MSC_GETVER to report,
-; for programs that insist on one (as MS-DOS's SETVER did).  In real mode,
+; for programs that insist on one (as MS-DOS's SETVER did), and environments
+; that end with the program's full name (as DOS 3.0 and up provide, for C
+; programs' argv[0]).  In real mode,
 ; or in a V86 machine, we hook INT 21h to provide them (on a stack of our own
 ; for DOS_PSP_EXEC3, since a caller's stack can be small), and BASIC-DOS (or
 ; V86.COM) unhooks us when we end, however we end (see psp_restvec, or
@@ -34,8 +36,22 @@ OVL_STACK	equ	512		; the INT 21h hook's stack
 OVL_RELOCS	equ	64		; relocations read at a time
 DOS_STACK	equ	1024		; our own stack (with EXEC's frames)
 TAIL_LEN	equ	size PSP - PSP_CMDTAIL	; a command tail's buffer
+EX_NAMELEN	equ	160		; room for a program's full name
 HEAP_LEN	equ	size EPB + TAIL_LEN + size EXEHDR + OVL_RELOCS*4 + \
 			OVL_STACK + DOS_STACK
+
+EXFRAME		struc			; exec_env's stack frame
+EX_FUNC		dw	?		; the EXEC subfunction
+EX_EPB		db	size EPB dup (?)	; our EPB
+EX_BP		dw	?
+EX_ES		dw	?
+EX_DS		dw	?
+EX_DI		dw	?
+EX_SI		dw	?
+EX_DX		dw	?
+EX_CX		dw	?
+EX_BX		dw	?
+EXFRAME		ends
 
 CODE    SEGMENT
 
@@ -261,19 +277,21 @@ ENDPROC	get_ver
 ; Our INT 21h hook: DOS_PSP_EXEC3 (see load_ovl) runs on our own stack (a
 ; caller like Borland C's exec has little more than 100 bytes, and DOS calls
 ; run on the caller's stack), unless another load is using it;
-; DOS_MSC_GETVER returns the version we were given, if any (see get_ver),
-; with BASIC-DOS's other results; and every other function goes to
-; BASIC-DOS.
+; DOS_PSP_EXEC, EXEC1, and EXEC6 give the program an environment that ends
+; with its name (see exec_env); DOS_MSC_GETVER returns the version we were
+; given, if any (see get_ver), with BASIC-DOS's other results; and every
+; other function goes to BASIC-DOS.
 ;
 ; Inputs:
 ;	AX = DOS function (and any other registers it takes)
 ;
 ; Outputs:
-;	For DOS_PSP_EXEC3, carry set if error (AX = error code); for
-;	DOS_MSC_GETVER, AL = major and AH = minor version (if one was given)
+;	For DOS_PSP_EXEC, EXEC1, EXEC3, and EXEC6, carry set if error (AX =
+;	error code); for DOS_MSC_GETVER, AL = major and AH = minor version (if
+;	one was given)
 ;
 ; Modifies:
-;	AX (for DOS_PSP_EXEC3 and DOS_MSC_GETVER)
+;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, and DOS_MSC_GETVER)
 ;
 ; Called by:
 ;	main (installs it)
@@ -282,6 +300,8 @@ ENDPROC	get_ver
 DEFPROC	int21,far
 	cmp	ax,DOS_PSP_EXEC3	; load an overlay?
 	je	i3			; yes
+	cmp	ah,DOS_PSP_EXEC SHR 8	; another EXEC subfunction?
+	je	i4			; yes
 	cmp	ah,DOS_MSC_GETVER	; get the version?
 	jne	i1			; no
 	cmp	cs:[dos_ver],0		; were we given one?
@@ -320,7 +340,245 @@ i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	mov	cs:[ovl_sp],0
 	sti
 	ret	2			; return with load_ovl's carry
+i4:	cmp	al,DOS_PSP_EXEC1 AND 0FFh	; EXEC or EXEC1?
+	jbe	i5			; yes
+	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
+	jne	i1			; no (eg, EXEC2)
+i5:	sti
+	call	exec_env
+	ret	2			; return with exec_env's carry
 ENDPROC	int21
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; exec_env (REG_AX = 4B00h, 4B01h, or 4B06h)
+;
+; Loads a program with DOS_PSP_EXEC1 (or EXEC6), and gives it a copy of its
+; environment that ends, as DOS 3.0 and up do, with a count (1) and the
+; program's full name, which a C program uses for argv[0] if the DOS version
+; is 3.0 or up (eg, Microsoft Programmer's Library's SETUP needs a drive in
+; it).  The program owns the copy, which replaces the one that EXEC made
+; (in a V86 machine, EXEC uses ours).  For DOS_PSP_EXEC, we then start the
+; program with DOS_PSP_EXEC2, which returns when it ends.
+;
+; Inputs:
+;	AL = EXEC subfunction (0, 1, or 6)
+;	DS:DX -> name of program
+;	ES:BX -> EPB
+;	CH = programs that will follow (for EXEC6)
+;
+; Outputs:
+;	Carry set if error (AX = error code)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	int21
+;
+DEFPROC	exec_env
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	ds
+	push	es
+	push	bp
+	sub	sp,size EPB
+	mov	di,sp			; SS:DI -> our EPB
+	push	ax			; EX_FUNC = the subfunction
+	mov	bp,sp			; SS:BP -> EXFRAME
+	push	ds
+	push	es
+	pop	ds
+	mov	si,bx			; DS:SI -> the caller's EPB
+	push	ss
+	pop	es
+	mov	cx,EPB_INIT_SP / 2
+	rep	movsw			; (all but its outputs)
+	pop	ds
+;
+; Find the length (DI) of the environment that EXEC would copy: the EPB's,
+; or if that's zero, the caller's (which may be zero, too).
+;
+	mov	ax,[bp].EX_EPB.EPB_ENVSEG
+	test	ax,ax			; is there one in the EPB?
+	jnz	ee1			; yes
+	mov	ah,DOS_PSP_GET
+	int	21h			; BX = the caller's PSP
+	mov	es,bx
+	mov	ax,es:[PSP_ENVSEG]
+ee1:	mov	es,ax			; ES:DI -> environment
+	sub	di,di
+	test	ax,ax			; is there one?
+	jz	ee3			; no (DI = 0)
+	mov	cx,8000h		; (an environment can be up to 32K)
+	mov	al,0
+ee2:	scasb				; the empty string (its end)?
+	je	ee3			; yes, so DI = its length
+	repne	scasb			; no, so skip the rest of the string
+	je	ee2
+	mov	ax,ERR_BADFORMAT	; there's no end within 32K
+	stc
+ee2a:	jmp	ee12
+;
+; Copy it to a block of our own, with room for the program's full name.
+;
+ee3:	push	es
+	push	di
+	lea	bx,[di + 2 + EX_NAMELEN + 15]
+	mov	cl,4
+	shr	bx,cl			; BX = paras
+	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_EBLK OR MCBTYPE_HIGH
+	int	21h			; AX = segment for the copy
+	pop	cx			; CX = length
+	pop	ds			; DS:SI -> environment
+	jc	ee2a
+	mov	[bp].EX_EPB.EPB_ENVSEG,ax
+	mov	es,ax
+	sub	si,si
+	sub	di,di			; ES:DI -> copy
+	rep	movsb
+	sub	ax,ax
+	cmp	di,1			; an empty environment (or none)?
+	ja	ee4			; no
+	stosw				; yes (its end is two nulls)
+	mov	di,2
+ee4:	inc	ax
+	stosw				; a count of 1 (the program's name)
+;
+; The name is the program's, with its drive and its path from the root, as
+; DOS_DSK_GETCWD gives it, if it has no drive or no path from the root.
+;
+	mov	ds,[bp].EX_DS
+	mov	si,[bp].EX_DX		; DS:SI -> the program's name
+	cmp	byte ptr [si+1],':'	; does it start with a drive?
+	jne	ee5			; no
+	lodsw
+	and	al,NOT 20h		; AL = its drive letter (upper-case)
+	jmp	short ee6
+ee5:	mov	ah,DOS_DSK_GETDRV
+	int	21h			; AL = current drive (0 = A:)
+	add	al,'A'
+ee6:	mov	ah,':'
+	stosw
+	mov	dl,al
+	sub	dl,'A' - 1		; DL = drive number (1 = A:)
+	mov	al,[si]
+	cmp	al,CHR_BSLASH	; does its path start at the root?
+	je	ee8			; yes
+	cmp	al,'/'
+	je	ee8			; yes
+	mov	al,CHR_BSLASH
+	stosb
+	mov	byte ptr es:[di],0	; (in case the drive is invalid)
+	push	ds
+	push	si
+	push	es
+	pop	ds
+	mov	si,di			; DS:SI -> where the path goes
+	mov	ah,DOS_DSK_GETCWD
+	int	21h
+	pop	si
+	pop	ds
+	mov	al,0
+	mov	ch,1			; (CX = 256 at most)
+	repne	scasb
+	dec	di			; ES:DI -> the path's null
+	cmp	byte ptr es:[di-1],CHR_BSLASH; the root?
+	je	ee8			; yes
+	mov	al,CHR_BSLASH
+	stosb
+ee8:	lodsb
+	cmp	al,'/'			; a path separator?
+	jne	ee8a			; no
+	mov	al,CHR_BSLASH	; yes (DOS's)
+ee8a:	cmp	al,'a'			; a lower-case letter?
+	jb	ee8b			; no
+	cmp	al,'z'
+	ja	ee8b			; no
+	sub	al,20h			; yes (DOS's names are upper-case)
+ee8b:	stosb
+	test	al,al
+	jnz	ee8
+	mov	bx,di
+	add	bx,15
+	mov	cl,4
+	shr	bx,cl			; BX = paras that the copy uses
+	mov	ah,DOS_MEM_REALLOC
+	int	21h			; (so free the rest)
+;
+; Load the program with the copy as its environment (EXEC6 for EXEC6, or
+; else EXEC1), and if successful, the program has it, and owns it.
+;
+	mov	ax,[bp].EX_FUNC
+	mov	ah,DOS_PSP_EXEC SHR 8
+	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
+	je	ee8c			; yes
+	mov	al,DOS_PSP_EXEC1 AND 0FFh
+ee8c:	mov	cx,[bp].EX_CX
+	mov	dx,[bp].EX_DX		; DS:DX -> the program's name
+	push	ss
+	pop	es
+	lea	bx,[bp].EX_EPB		; ES:BX -> our EPB
+	pushf
+	call	cs:[old21]		; load it
+	jnc	ee10
+	push	ax
+	mov	es,[bp].EX_EPB.EPB_ENVSEG
+	mov	ah,DOS_MEM_FREE
+	int	21h			; free our copy
+	pop	ax
+	stc
+	jmp	short ee12
+ee10:	mov	ah,DOS_PSP_GET
+	int	21h			; BX = the program's PSP
+	mov	es,bx
+	mov	ax,[bp].EX_EPB.EPB_ENVSEG
+	xchg	ax,es:[PSP_ENVSEG]	; AX = the environment EXEC gave it
+	cmp	ax,es:[PSP_ENVSEG]	; was it ours (in a V86 machine)?
+	je	ee10a			; yes
+	mov	es,ax
+	mov	ah,DOS_MEM_FREE
+	int	21h			; no, so free EXEC's copy
+ee10a:	mov	ax,[bp].EX_EPB.EPB_ENVSEG
+	dec	ax
+	mov	es,ax			; ES -> our copy's MCB
+	mov	es:[MCB_OWNER],bx	; which the program now owns
+;
+; For EXEC, start the program, and for EXEC1 or EXEC6, return its registers
+; in the caller's EPB.
+;
+	cmp	byte ptr [bp].EX_FUNC,0	; EXEC?
+	jne	ee11			; no
+	sub	dx,dx			; DX = 0 (not a debugger single-step)
+	push	ss
+	pop	es
+	lea	bx,[bp].EX_EPB		; ES:BX -> our EPB
+	mov	ax,DOS_PSP_EXEC2
+	pushf
+	call	cs:[old21]		; start it (it returns when it ends)
+	jmp	short ee12
+ee11:	push	ss
+	pop	ds
+	lea	si,[bp].EX_EPB.EPB_INIT_SP
+	mov	es,[bp].EX_ES
+	mov	di,[bp].EX_BX
+	add	di,EPB_INIT_SP		; ES:DI -> the caller's EPB outputs
+	mov	cx,(size EPB - EPB_INIT_SP) / 2
+	rep	movsw			; (carry clear)
+ee12:	lea	sp,[bp].EX_BP
+	pop	bp
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	ret
+ENDPROC	exec_env
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -22,7 +22,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<run,do_exit,do_ctrlc,seg_ptr,v86_get,v86_put>
 	EXTNEAR	<get_word,put_word,push_word,pop_word,mem_need>
 	EXTNEAR	<mem_alloc,mem_free,mem_realloc,mem_freeall,mcb_ptr,load_prog>
-	EXTNEAR	<start_prog,set_dta,fpu_copy>
+	EXTNEAR	<start_prog,set_dta,fpu_copy,idle>
 	EXTWORD	<ld_cs,ld_ip,ld_ss,ld_sp>
 
 	.286c
@@ -58,6 +58,9 @@ CODE    SEGMENT word public 'CODE'
 ;	uterm (via i21err, via i21ok), utokid (via i21f, via i21ok)
 ;
 DEFPROC	int21
+	mov	ah,byte ptr [VARS+VR_EAX+1]
+	mov	al,INT_DOSFUNC
+	call	idle			; (if the call waits for a key)
 	push	ds
 	pop	es
 	mov	al,byte ptr [VARS+VR_EAX+1]
@@ -181,8 +184,8 @@ ENDPROC	call_dos
 ;	AX, CX, SI, DI, ES
 ;
 ; Called by:
-;	call_dos, i21open, i21retcode, int10, int16, int17, io_crtc, term_prog,
-;	tick, uprintf
+;	call_dos, i21open, i21retcode, idle, int10, int16, int17, io_crtc,
+;	term_prog, tick, uprintf
 ;
 DEFPROC	pft_load
 	mov	ax,[cur_psp]
@@ -974,7 +977,8 @@ ENDPROC	save_regs
 ;
 ; Ends the current program (as DOS does): its handles are closed (see
 ; sfh_close), the vectors that its PSP saved are restored, its parent gets
-; its exit code and type, its memory is freed (unless it's kept), and its
+; its exit code and type, its memory is freed (unless it's kept, along with
+; its handles and vectors, for a program that stays resident), and its
 ; parent continues at the exit vector, with the registers that it had when it
 ; started the program (see save_regs).  If it's the machine's first program,
 ; we end.  Its i21term (DOS_PSP_TERM), i21exit (DOS_PSP_RETURN), and i21keep
@@ -1007,6 +1011,8 @@ DEFPROC	term_prog
 	pop	ax
 	jmp	do_exit			; and we end
 tp1:	mov	[tp_code],ax
+	cmp	ah,EXTYPE_KEEP		; is it staying resident?
+	je	tp3b			; yes, so its files stay open, too
 	call	pft_load
 	sub	bx,bx
 tp2:	cmp	byte ptr ds:[PSP_PFT][bx],SFH_NONE
@@ -1020,7 +1026,7 @@ tp3:	pop	bx
 tp3a:	inc	bx
 	cmp	bx,MACH_PFT
 	jb	tp2
-	mov	ax,[cur_psp]
+tp3b:	mov	ax,[cur_psp]
 	mov	si,PSP_EXIT
 	mov	di,offset VARS + V_BUF
 	mov	cx,12

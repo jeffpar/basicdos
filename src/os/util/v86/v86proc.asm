@@ -957,6 +957,18 @@ pb1:	mov	es:[di].PSP_PARENT,ax
 	mov	cx,12
 	call	v86_put			; into PSP_EXIT, PSP_CTRLC, PSP_ERROR
 ;
+; As in BASIC-DOS (see load_program), it starts with the default CTRLC
+; handler, which ends it (term_prog restores its parent's), rather than its
+; parent's (eg, COMMAND's), which would run with the program's registers.
+;
+	sub	ax,ax
+	mov	di,INT_DOSCTRLC * 4
+	call	seg_ptr			; ES:DI -> the CTRLC vector
+	mov	ax,INT_DOSCTRLC
+	stosw
+	mov	ax,STUB_SEG
+	stosw
+;
 ; Its handles are its parent's (or for the first program, ours, other than
 ; our last one; see snd_lend), each one another reference to its SFH (see
 ; sfh_close), and its last one is unused.

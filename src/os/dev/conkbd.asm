@@ -426,6 +426,46 @@ ENDPROC	pull_kbd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ddcon_instat (AL = 06h: Input Status)
+;
+; Returns whether a key is waiting for the context: the rest of a non-ASCII
+; key (see pull_kbd), or while the context has focus, a key in the BIOS
+; keyboard buffer (eg, so that V86 can tell when a program's wait for a key
+; would end, without reading the key).
+;
+; Inputs:
+;	DS = context
+;
+; Outputs:
+;	Carry clear, DX = nonzero if a key is waiting, zero if not
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_instat
+	mov	dl,ds:[CT_SCAN]
+	mov	dh,0			; DX = nonzero if a scan code waits
+	mov	ax,ds
+	cmp	ax,[ct_focus]		; does the context have focus?
+	jne	di9			; no (carry clear)
+	push	ds
+	mov	ax,BIOS
+	mov	ds,ax
+	ASSUME	DS:BIOS
+	mov	ax,[BUFFER_TAIL]
+	sub	ax,[BUFFER_HEAD]	; AX = nonzero if keys are waiting
+	pop	ds
+	ASSUME	DS:NOTHING
+	or	dx,ax			; (carry clear)
+di9:	ret
+ENDPROC	ddcon_instat
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; ddcon_setkeys (IOCTL_SETKEYS)
 ;
 ; In raw keys mode, CTRLC, CTRLS, and CTRLP are just keys, rather than hotkeys

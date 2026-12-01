@@ -40,7 +40,7 @@ CODE	segment para public 'CODE'
 ;
 ; The driver's keyboard functions (see conkbd.asm), linked after those.
 ;
-	EXTNEAR	<ddcon_setkeys,kbd_update,pull_kbd>
+	EXTNEAR	<ddcon_instat,ddcon_setkeys,kbd_update,pull_kbd>
 	extrn	ddcon_init:far
 
 	public	VKD
@@ -55,7 +55,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 
 	DEFLBL	IOCTBL,word
 	dw	ddcon_getdd,  ddcon_none,   ddcon_none,   ddcon_none	; 00-03
-	dw	ddcon_none,   ddcon_none,   ddcon_none,   ddcon_none	; 04-07
+	dw	ddcon_none,   ddcon_none,   ddcon_instat, ddcon_none	; 04-07
 	dw	ddcon_none,   ddcon_getdim, ddcon_getpos, ddcon_getlen	; D0-D3
 	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, ddcon_getclr	; D4-D7
 	dw	ddcon_setclr, ddcon_setpos, ddcon_getmode,ddcon_setmode	; D8-DB

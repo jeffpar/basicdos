@@ -29,7 +29,8 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<int21,int2b,load_prog,start_prog,mem_init,mem_alloc>
 	EXTNEAR	<term_prog,pft_save,dd_cpu,dd_vec,int10,int16,int17,set_keys>
 	EXTNEAR	<tick,do_io,con_ioctl,con_write,int1a,virq_ret,snd_lend>
-	EXTBYTE	<kbd_sent>
+	EXTBYTE	<kbd_sent,key_have>
+	EXTNEAR	<i21keep,pft_load>
 ;
 ; Only the CPU check (and its message) must run on an 8086; everything after
 ; it runs on an 80386.
@@ -62,10 +63,10 @@ CODE    SEGMENT word public 'CODE'
 ;	Any
 ;
 ; Called by:
-;	dd_cpu (via run), do_io (via fault, via run), i21exec (via run), int10
-;	(via run), int16 (via run), int17 (via run), int1a (via run), int21
-;	(via run), term_prog (via do_exit, via run), tick (via run), v86_ctrlc
-;	(via ctrlc_end, via run), virq_ret (via run)
+;	dd_cpu (via run), do_io (via fault, via run), i21exec (via run), idle
+;	(via do_int), int10 (via run), int16 (via run), int17 (via run), int1a
+;	(via run), int21 (via run), term_prog (via do_exit, via run), tick (via
+;	run), v86_ctrlc (via ctrlc_end, via run), virq_ret (via run)
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
@@ -350,8 +351,11 @@ run1i:	mov	ax,word ptr [VARS+VR_VEC]
 	jb	run2			; no, one of the HLTs
 	je	run1a			; yes
 	cmp	ax,STUB_VIRQ		; the return from an interrupt of ours?
-	jne	run1f			; no
+	jne	run1c			; no
 	jmp	virq_ret
+run1c:	cmp	ax,STUB_IDLE		; the return from an idle interrupt?
+	jne	run1f			; no
+	jmp	idle_ret
 run1f:	jmp	fault			; no, not one of ours
 run1a:	jmp	ctrlc_ret
 ;
@@ -377,7 +381,8 @@ run2:	call	pop_ret
 ; An INT to a default vector: the DOS ones are ours, as are the BIOS's video,
 ; keyboard, printer, and time functions (see V86BIOS.ASM), and its equipment
 ; and memory size, and a few others (that only check whether something is
-; installed) do nothing; any other ends the program, as a fault does.
+; installed) do nothing; INT 27h keeps the program's memory, as 31h does;
+; any other ends the program, as a fault does.
 ;
 do_int:	cmp	al,INT_DOSFUNC
 	jne	di1
@@ -386,9 +391,19 @@ di1:	cmp	al,INT_DOSUTIL
 	jne	di2
 	jmp	int2b
 di2:	cmp	al,INT_DOSTERM
-	jne	di3
+	jne	di2a
 	sub	ax,ax			; exit code 0
 	jmp	term_prog
+di2a:	cmp	al,INT_DOSTSR		; terminate and stay resident?
+	jne	di3			; no
+	mov	ax,word ptr [VARS+VR_EDX]
+	add	ax,15
+	rcr	ax,1			; (with the carry, for DX over FFF0h)
+	mov	cl,3
+	shr	ax,cl
+	mov	word ptr [VARS+VR_EDX],ax	; DX = paras to keep, as 31h's
+	sub	ax,ax			; exit code 0
+	jmp	i21keep
 di3:	cmp	al,INT_DOSCTRLC
 	jne	di4
 	jmp	ctrlc_end
@@ -472,16 +487,13 @@ m8a:	mov	al,1
 	call	set_keys		; (the machine's BIOS data is going)
 	pop	ax
 ;
-; If we're ending with an error (or the program did) and we're the first
-; program of our session (eg, START V86), its console closes as we end, so
-; wait for a key, so that the messages can be read.
+; If we're the first program of our session (eg, START V86), its console
+; closes as we end, so wait for a key, so that the last screen can be read.
 ;
-	test	al,al			; an error?
-	jz	m9			; no
 	cmp	word ptr ds:[PSP_PARENT],0	; are we the first program?
 	jne	m9			; no
 	push	ax
-	PRINTF	<"Press any key">
+	PRINTF	<"Press any key to return to your original prompt">
 	mov	ah,DOS_TTY_IN
 	int	21h			; wait for a key
 	pop	ax
@@ -505,7 +517,8 @@ ENDPROC	main
 ; restarted when its handler returns (as DOS would).  Its do_ctrlc entry
 ; gives the program a CTRLC (simulating an INT 23h, unless its vector is the
 ; default, which ends it), and its ctrlc_ret entry is where the program's
-; handler returns (to STUB_CTRLC).
+; handler returns (to STUB_CTRLC).  Its sim_int entry simulates an INT to the
+; machine's handler at DX:CX, which returns to AX at STUB_SEG.
 ;
 ; Inputs:
 ;	None
@@ -517,8 +530,8 @@ ENDPROC	main
 ;	Any
 ;
 ; Called by:
-;	DOS (INT 23h, which main sets), i21retcode (via do_ctrlc),
-;	main (sets INT 23h; also via ctrlc_ret)
+;	i21retcode (via do_ctrlc), idle (via sim_int), main (also via
+;	ctrlc_ret), DOS (INT 23h, which main sets)
 ;
 DEFPROC	v86_ctrlc,far
 	mov	ds,cs:[our_ds]
@@ -547,14 +560,18 @@ dc2:	mov	ax,word ptr [VARS+VR_EIP]
 	mov	[ctrlc_ip],ax
 	mov	ax,word ptr [VARS+VR_CS]
 	mov	[ctrlc_cs],ax
+	mov	ax,word ptr [VARS+VR_ESP]
+	sub	ax,6
+	mov	[ctrlc_sp],ax		; (its SP after sim_int's frame)
+	mov	ax,STUB_CTRLC
+	DEFLBL	sim_int,near		; AX = the return, at STUB_SEG
+	push	ax
 	mov	ax,word ptr [VARS+VR_EFL]
 	call	push_word
 	mov	ax,STUB_SEG
 	call	push_word
-	mov	ax,STUB_CTRLC
+	pop	ax
 	call	push_word
-	mov	ax,word ptr [VARS+VR_ESP]
-	mov	[ctrlc_sp],ax
 	mov	word ptr [VARS+VR_EIP],cx
 	mov	word ptr [VARS+VR_CS],dx
 	and	word ptr [VARS+VR_EFL],NOT (FL_INTS OR FL_TRAP)
@@ -583,11 +600,109 @@ ENDPROC	v86_ctrlc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; idle
+;
+; Gives the machine DOS idle interrupts (INT 28h) while its program's call
+; waits for a key, as DOS does, if a program has hooked INT 28h (eg, a TSR
+; that pops up then, like MS Library's MSL): if no key is waiting, we sleep a
+; little (so that waiting doesn't use all the CPU), save the machine's
+; registers, and run its INT 28h handler, which returns to STUB_IDLE, where
+; the idle_ret entry restores the registers and does the call again (see
+; do_int).  The calls that its handler makes (eg, a popup's) wait as usual.
+;
+; Inputs:
+;	AL = the call's vector (INT_DOSFUNC or INT_DOSUTIL), AH = its function
+;
+; Outputs:
+;	None (it returns if the call should go on)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	int21, int2b, main (via idle_ret)
+;
+DEFPROC	idle
+	cmp	[idle_vec],0		; in an idle interrupt already?
+	jne	id9			; yes
+	cmp	al,INT_DOSUTIL		; a DOSUTIL call?
+	jne	id1			; no
+	cmp	ah,DOS_UTL_EDITLN	; editing a line?
+	jne	id9			; no
+	jmp	short id2
+id1:	cmp	ah,DOS_TTY_FLUSH	; flush, and then AL's function?
+	jne	id1a			; no
+	mov	ah,byte ptr [VARS+VR_EAX]
+id1a:	cmp	ah,DOS_TTY_INPUT	; a console function?
+	ja	id9			; no
+	mov	cl,ah
+	mov	bx,1
+	shl	bx,cl
+	test	bx,IDLE_FUNCS		; one that waits for a key?
+	jz	id9			; no
+id2:	xchg	bp,ax			; BP = vector and function
+	sub	ax,ax
+	mov	di,INT_DOSIDLE * 4
+	call	seg_ptr
+	mov	bx,es:[di]._OFF
+	mov	dx,es:[di]._SEG		; DX:BX = the INT 28h vector
+	cmp	dx,STUB_SEG		; the default (nothing to run)?
+	je	id9			; yes
+	cmp	[key_have],0		; is INT 16h holding a key?
+	jne	id9			; yes
+	push	bx
+	push	dx
+	call	pft_load
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_INSTATUS
+	sub	bx,bx			; BX = STDIN
+	int	21h			; DX = nonzero if a key is waiting
+	jc	id8			; (or STDIN can't tell)
+	test	dx,dx
+	jnz	id8			; one is
+	sub	cx,cx
+	mov	dx,IDLE_MS
+	DOSUTIL	SLEEP
+	pop	dx
+	pop	cx			; DX:CX = the INT 28h vector
+	xchg	ax,bp
+	mov	[idle_vec],al
+	push	ds
+	pop	es
+	mov	si,offset VARS
+	mov	di,offset VARS + V_IDLE
+	push	cx
+	mov	cx,size V86REGS
+	rep	movsb			; save the machine's registers
+	pop	cx
+	inc	sp
+	inc	sp			; (we don't return to our caller)
+	mov	ax,STUB_IDLE
+	jmp	sim_int			; and run its INT 28h handler
+id8:	pop	dx
+	pop	bx
+id9:	ret
+;
+; The INT 28h handler returned (to STUB_IDLE), so do the call again.
+;
+	DEFLBL	idle_ret,near
+	push	ds
+	pop	es
+	mov	si,offset VARS + V_IDLE
+	mov	di,offset VARS
+	mov	cx,size V86REGS
+	rep	movsb			; restore the machine's registers
+	mov	al,0
+	xchg	al,[idle_vec]		; AL = the call's vector
+	jmp	do_int
+ENDPROC	idle
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; init_mem
 ;
 ; Fills in the machine's vectors, BIOS data (a copy, with the machine's
-; MEMORY_SIZE, and CPU_TYPE zero, as in real mode), and HLTs, starts its
-; memory blocks (see mem_init), and makes
+; MEMORY_SIZE, CPU_TYPE zero, as in real mode, and page 0 active), and HLTs,
+; starts its memory blocks (see mem_init), and makes
 ; the first program's environment: the PATH$ we were given (if any), as PATH,
 ; and a copy of ours, followed by a count (1) and the program's name, as DOS
 ; 3.0 and up provide.
@@ -632,6 +747,14 @@ im1:	xchg	ax,cx
 	mov	ax,[mach_paras]
 	shr	ax,6			; AX = the machine's memory, in K
 	mov	es:[bx + offset MEMORY_SIZE - offset CPU_TYPE],ax
+;
+; The console's text page is the machine's page 0 (at B8000h), whichever page
+; it is on the adapter, so programs that find it in the BIOS data (eg, MS
+; Library's popup) use that page.
+;
+	sub	ax,ax
+	mov	es:[bx + offset CRT_START - offset CPU_TYPE],ax
+	mov	es:[bx + offset ACTIVE_PAGE - offset CPU_TYPE],al
 ;
 ; The memory at 500h is zeros (as it is when DOS starts a program), other
 ; than DDINT's entry points, which are HLTs, too (see run1d).
@@ -805,10 +928,10 @@ ENDPROC	copy_name
 ;	DI, ES
 ;
 ; Called by:
-;	dd_cpu, fpu_copy, get_word, init_mem, int10, ld_read, load_prog, main,
-;	mcb_ptr, mcb_split, mem_init, pf_far, psp_build, put_word, start_prog,
-;	stk_ptr, tick, uload, uqryscb, v86_ctrlc, v86_get, v86_put, vec_ptr,
-;	vec_rest, virq_ret
+;	dd_cpu, fpu_copy, get_word, idle, init_mem, int10, int16, ld_read,
+;	load_prog, main, mcb_ptr, mcb_split, mem_init, pf_far, psp_build,
+;	put_word, start_prog, stk_ptr, tick, uload, uqryscb, v86_ctrlc,
+;	v86_get, v86_put, vec_ptr, vec_rest, virq_ret
 ;
 DEFPROC	seg_ptr
 	push	ax
@@ -1338,6 +1461,7 @@ NOP_INTS_LEN	equ	$ - NOP_INTS
 	DEFBYTE	com_added,1		; zero if copy_name added ".COM"
 	DEFWORD	run_sp,0		; our SP while the machine runs
 	DEFBYTE	in_call,0		; nonzero during a call for a program
+	DEFBYTE	idle_vec,0		; nonzero during an idle INT 28h
 	DEFWORD	ctrlc_ip,0		; where a CTRLC interrupted it
 	DEFWORD	ctrlc_cs,0
 	DEFWORD	ctrlc_sp,0		; its SP in its CTRLC handler

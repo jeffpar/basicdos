@@ -25,7 +25,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTWORD	<cur_psp,mach_paras>
 	EXTNEAR	<run,call_dos,pft_load,pft_save,i21f,i21ok,i21err>
 	EXTNEAR	<term_prog,seg_ptr,v86_ptr,v86_get,v86_put,get_word>
-	EXTNEAR	<mem_query>
+	EXTNEAR	<mem_query,idle>
 
 	.286c
 
@@ -53,6 +53,9 @@ CODE    SEGMENT word public 'CODE'
 ;	main, uterm (via pass2b)
 ;
 DEFPROC	int2b
+	mov	ah,byte ptr [VARS+VR_EAX+1]
+	mov	al,INT_DOSUTIL
+	call	idle			; (if the call waits for a key)
 	push	ds
 	pop	es
 	mov	al,byte ptr [VARS+VR_EAX+1]

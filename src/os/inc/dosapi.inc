@@ -25,8 +25,8 @@ INT_DOSCTRLC	equ	23h	; CTRL-C notification address
 INT_DOSERROR	equ	24h	; critical error notification address
 INT_DISKREAD	equ	25h	; absolute disk read (not supported)
 INT_DISKWRITE	equ	26h	; absolute disk write (not supported)
-INT_DOSTSR	equ	27h	; terminate-and-stay-resident (not supported)
-INT_DOSIDLE	equ	28h	; idle notification (not supported)
+INT_DOSTSR	equ	27h	; terminate-and-stay-resident (V86 only)
+INT_DOSIDLE	equ	28h	; idle notification (V86 only)
 INT_FASTCON	equ	29h	; fast console I/O (VKD, else dos_fastcon)
 INT_DOSNET	equ	2Ah	; network check (not supported)
 INT_DOSUTIL	equ	2Bh	; DOS utility interface
@@ -332,7 +332,7 @@ CRERR_IGNOREOK	equ	20h	; set if IGNORE is allowed
 EXTYPE_NORMAL	equ	0	; normal termination
 EXTYPE_CTRLC	equ	1	; CTRLC termination
 EXTYPE_ERROR	equ	2	; critical error termination
-EXTYPE_KEEP	equ	3	; INT 21h AH=31h (keep process; not supported)
+EXTYPE_KEEP	equ	3	; INT 21h AH=31h (keep process; V86 only)
 EXTYPE_DVERR	equ	4	; BASIC-DOS: divide error
 EXTYPE_OVERR	equ	5	; BASIC-DOS: overflow error
 EXTYPE_ABORT	equ	6	; BASIC-DOS: abort session (via CTRL-ALT-DEL)

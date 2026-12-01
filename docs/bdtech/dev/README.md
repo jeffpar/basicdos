@@ -156,6 +156,7 @@ On a machine without a real-time clock (eg, a PC or PC XT), PCjs saves the host'
 
 | AL | Name | Description |
 |----|------|-------------|
+| 06h | IOCTL_INSTATUS | Returns nonzero in DX if a key is waiting for the context (in the BIOS keyboard buffer, while the context has focus), or zero if not, without reading it (eg, so that [V86](../../bdman/cmd/external/v86/) can tell when a program's wait for a key will end) |
 | D1h | IOCTL_GETDIM | Gets the context's dimensions |
 | D2h | IOCTL_GETPOS | Gets the cursor position |
 | D3h | IOCTL_GETLEN | Gets the displayed length of data (eg, with tabs expanded, and other control characters counted as two, since the DOS line editor displays them as "^" + char) |

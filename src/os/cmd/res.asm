@@ -13,13 +13,13 @@
 ; COMMAND.COM that owns the shared code (see COMHEAP and main).
 ;
 ; Everything after RES_END is the "transient" portion, which runTransient
-; discards before loading an external program (by shrinking our memory block),
-; so that programs can use that memory, too.  It first copies the transient
-; portion to the top of free memory (see resSave), and when the program ends,
-; if that copy is still intact, it's copied back down; otherwise, the
-; transient portion is reloaded from COMMAND.COM.  Since it may be reloaded
-; from the file, it must not contain any data that changes; TRANS_SUM, for
-; example, is kept here instead.
+; discards before loading an external program (by shrinking our memory block)
+; when memory is low (see transParas), so that programs can use it, too.  It
+; first copies the transient portion to the top of free memory (see resSave),
+; and when the program ends, if that copy is still intact, it's copied back
+; down; otherwise, the transient portion is reloaded from COMMAND.COM.  Since
+; it may be reloaded from the file, it must not contain any data that changes;
+; TRANS_SUM, for example, is kept here instead.
 ;
 ;
 ; The transient portion ends at PSP_CODESIZE: BEG_HEAP (see heap.asm) when
@@ -52,7 +52,7 @@ CODE    SEGMENT
 MSG_RELOAD	db	13,10,"Insert disk with COMMAND.COM in drive "
 	DEFLBL	MSG_DRIVE,byte
 	db	"A and press any key",13,10,'$'
-MSG_NOMEM	db	13,10,"Can't reload COMMAND, press any key",13,10,'$'
+MSG_NOMEM	db	13,10,"Can't reload COMMAND",13,10,'$'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -106,13 +106,19 @@ rt1:	pushf
 	int	21h			; until the transient portion is back
 	push	ss
 	pop	es			; (our PSP, where CS is its code alias)
-rt2:	call	resParas		; BX = paras for the transient, too
+	call	resParas		; BX = paras for the transient, too
 	mov	ah,DOS_MEM_REALLOC
 	int	21h			; restore our memory block
 	jnc	rt2a
-	mov	dx,offset MSG_NOMEM	; that should only fail if something
-	call	resPrompt		; (eg, a TSR) is still using the memory
-	jmp	rt2
+;
+; That fails only if something is using the memory (eg, a program that stayed
+; resident, which transParas tries to avoid), so we can't go on.
+;
+	mov	dx,offset MSG_NOMEM
+	mov	ah,DOS_TTY_PRINT
+	int	21h
+	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
+	int	21h			; end (with exit code 1)
 ;
 ; If the copy of the transient portion that resSave made at the top of free
 ; memory is still intact (ie, its checksum matches), copy it back down;
@@ -214,7 +220,9 @@ ENDPROC	resPrompt
 ;
 ; Returns the # of paras that runTransient can free (by discarding the
 ; transient portion), which is zero unless we're the copy that owns the shared
-; code and there are no other copies using it.
+; code, there are no other copies using it, and memory is low (the largest
+; free block is under 128K), since a program that stays resident (eg, a TSR)
+; would be in the way of the transient portion when it ends.
 ;
 ; Inputs:
 ;	None
@@ -236,6 +244,18 @@ DEFPROC	transParas
 	je	tp9			; we don't own the code (see main)
 	cmp	cs:[CMD_REFS],1		; and is no other copy using it?
 	jne	tp9			; no
+	push	es
+	mov	bx,0FFFFh
+	mov	ah,DOS_MEM_ALLOC
+	int	21h			; BX = largest free block (if it fails)
+	jc	tp1
+	mov	es,ax
+	mov	ah,DOS_MEM_FREE
+	int	21h			; (a block that big was free)
+tp1:	pop	es
+	sub	ax,ax
+	cmp	bx,2000h		; is memory low (under 128K of paras)?
+	jae	tp9			; no
 	call	resParas		; BX = paras with the transient portion
 	xchg	ax,bx
 	mov	bx,offset DGROUP:RES_END

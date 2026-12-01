@@ -35,9 +35,9 @@
 ; programs use (eg, BASIC keeps its data segment at 510h), where only DDINT's
 ; entry points are set (to HLTs, too; see bios.inc) and the console's scan
 ; codes (see KQ_HEAD), the vectors' HLTs (and STUB_CTRLC, for the return from
-; a program's CTRLC handler, STUB_TICK, and STUB_VIRQ), and then MCBs, from
-; ARENA_SEG to the end of its memory (V86_PARAS, unless the /M switch gave a
-; size, from V86_MINK to V86_MAXK), for the programs' memory.
+; a program's CTRLC handler, STUB_TICK, STUB_VIRQ, and STUB_IDLE), and then
+; MCBs, from ARENA_SEG to the end of its memory (V86_PARAS, unless the /M
+; switch gave a size, from V86_MINK to V86_MAXK), for the programs' memory.
 ;
 V86_MINK	equ	4	; least memory a machine can have, in K
 V86_MAXK	equ	640	; and the most
@@ -46,6 +46,10 @@ STUB_SEG	equ	0060h	; the HLTs (one for each vector)
 STUB_CTRLC	equ	0100h	; (at STUB_SEG) a CTRLC handler's return
 STUB_TICK	equ	0101h	; (at STUB_SEG) INT 1Ch, IRET, and IRET
 STUB_VIRQ	equ	0105h	; (at STUB_SEG) an interrupt's return (virq)
+STUB_IDLE	equ	0106h	; (at STUB_SEG) an INT 28h's return (see idle)
+IDLE_MS		equ	50	; how long idle sleeps before each INT 28h
+IDLE_FUNCS	equ	(1 SHL DOS_TTY_ECHO) OR (1 SHL DOS_TTY_IN) OR \
+			(1 SHL DOS_TTY_READ) OR (1 SHL DOS_TTY_INPUT)
 ARENA_SEG	equ	0071h	; the first MCB
 ENV_PARAS	equ	40h	; size of the first program's environment
 COM_MAX		equ	0FF00h - 2	; most of a COM program that can load
@@ -74,5 +78,6 @@ PARMS_LEN	equ	256
 V_POP		equ	V_PARMS + PARMS_LEN	; a popup, or what it covers
 POP_W		equ	30		; its width (see pop_on)
 POP_LEN		equ	POP_W * 2 * 3	; (three rows of it)
-V_END		equ	V_POP + POP_LEN
+V_IDLE		equ	V_POP + POP_LEN	; the registers that idle saved
+V_END		equ	V_IDLE + size V86REGS
 STACK_LEN	equ	2048

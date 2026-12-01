@@ -523,10 +523,10 @@ ENDPROC	mv_par
 ;
 ; get_path
 ;
-; Parse the drive, directory names (separated by SCB_PATHCHAR), and filename
-; at DS:SI, walking the directories as we go.  A path that begins with
-; SCB_PATHCHAR starts at the root directory; otherwise, it starts at the
-; drive's current directory.
+; Parse the drive, directory names (separated by path separators; see
+; chk_sep), and filename at DS:SI, walking the directories as we go.  A path
+; that begins with a separator starts at the root directory; otherwise, it
+; starts at the drive's current directory.
 ;
 ; Inputs:
 ;	AH = parse flags (00h for a filename, 80h for a filespec w/wildcards)
@@ -564,14 +564,13 @@ DEFPROC	get_path,DOS
 	call	get_cdir		; BX -> drive's current directory
 	mov	ax,es:[bx]
 	pop	bx
-	mov	cl,es:[bx].SCB_PATHCHAR
-	cmp	[si],cl			; is there a directory to walk?
+	call	chk_sep			; is there a directory to walk?
 	jne	gp7			; no
 	cmp	es:[bx].SCB_FILENAME+1,' '
 	jne	gp2			; the path doesn't start at the root
 	sub	ax,ax
 gp2:	mov	es:[bx].SCB_DIRCLN,ax
-	inc	si			; skip SCB_PATHCHAR
+	inc	si			; skip the separator
 	mov	ax,ERR_NOPATH
 	test	dh,dh			; any wildcards in the directory name?
 	stc
@@ -593,8 +592,7 @@ gp2:	mov	es:[bx].SCB_DIRCLN,ax
 	pop	dx			; DL = drive # again
 	mov	dh,al			; DH = wildcards flag
 	mov	ax,es:[bx].SCB_DIRCLN
-	mov	cl,es:[bx].SCB_PATHCHAR
-	cmp	[si],cl			; another directory?
+	call	chk_sep			; another directory?
 	je	gp2			; yes
 	jmp	short gp8
 gp7:	mov	es:[bx].SCB_DIRCLN,ax
@@ -610,6 +608,34 @@ gp9:	inc	sp			; discard parse flags
 	inc	sp			; without affecting carry
 	ret
 ENDPROC	get_path
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_sep
+;
+; Checks for a path separator: '\' or '/', whatever SCB_PATHCHAR is, since
+; DOS accepts both in paths (eg, MS Library adds "/" and a filename to its
+; directory, as in "C:\MSLIB/BOOKVIRT.MEM").
+;
+; Inputs:
+;	DS:SI -> character
+;
+; Outputs:
+;	ZF set if it's a path separator
+;
+; Modifies:
+;	CL
+;
+; Called by:
+;	get_path
+;
+DEFPROC	chk_sep,DOS
+	mov	cl,[si]
+	cmp	cl,'/'			; DOS's other path separator?
+	je	cs9			; yes
+	cmp	cl,'\'			; or the usual one?
+cs9:	ret
+ENDPROC	chk_sep
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
