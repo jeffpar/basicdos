@@ -30,8 +30,8 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 Additional hardware options:
 
-- [VT100 Debugger on IBM PC XT](../xt/)
-- [VT100 Debugger on IBM PC AT](../at/)
-- [VT100 Debugger on COMPAQ DeskPro 386](../386/)
+- [Debugger (VT100) on IBM PC XT](../xt/)
+- [Debugger (VT100) on IBM PC AT](../at/)
+- [Debugger (VT100) on COMPAQ DeskPro 386](../386/)
 
 {% include_relative _overview.md hw="pc" %}

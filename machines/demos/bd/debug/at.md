@@ -30,8 +30,8 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 Additional hardware options:
 
-- [VT100 Debugger on IBM PC](../pc/)
-- [VT100 Debugger on IBM PC XT](../xt/)
-- [VT100 Debugger on COMPAQ DeskPro 386](../386/)
+- [Debugger (VT100) on IBM PC](../pc/)
+- [Debugger (VT100) on IBM PC XT](../xt/)
+- [Debugger (VT100) on COMPAQ DeskPro 386](../386/)
 
 {% include_relative _overview.md hw="at" %}
