@@ -70,7 +70,7 @@ So that programs written for a 25-row screen still run on a 24-row terminal, LOC
 
 > PRINT [#*n*,][*expression*][*separator*][*expression*]...
 
-Prints a series of values.  Each *separator* is a semicolon, which prints the next value immediately after the previous one, or a comma, which prints a tab; a space or tab between values works like a semicolon.  Numbers are printed with a leading space (or minus sign) and a trailing space.  If the list ends with a semicolon or comma, the cursor remains on the same line; otherwise, PRINT moves to the next line.
+Prints a series of values.  Each *separator* is a semicolon, which prints the next value immediately after the previous one, or a comma, which prints a tab; a space or tab between values works like a semicolon.  As in Microsoft BASIC, a separator can also begin the list or follow another separator (eg, `PRINT;"A"` or `PRINT X,,Y`).  Numbers are printed with a leading space (or minus sign) and a trailing space.  If the list ends with a semicolon or comma, the cursor remains on the same line; otherwise, PRINT moves to the next line.
 
 With #*n*, PRINT writes the same output to file *n*, which must be open for OUTPUT or APPEND, or be a device opened without FOR (see [OPEN](../../basic/#open)).  As in Microsoft BASIC, the space before the # is optional (eg, `PRINT#1,X`).  The # form isn't available on low memory systems.
 

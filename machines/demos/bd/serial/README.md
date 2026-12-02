@@ -12,6 +12,9 @@ machines:
     debugger: available
     autoMount:
       A: "BASIC-DOS HD Serial Port"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 This IBM PC XT boots the BASIC-DOS HD Serial Port diskette and runs two independent consoles: an 80x25 console on the Color Display and a serial console on COM1 at 9600 baud, with no parity, eight data bits, and one stop bit.  The serial console uses the GENERIC terminal mode for this text pane.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.

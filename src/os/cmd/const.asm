@@ -213,6 +213,7 @@ KEYWORDS	macro	PASS
 	PASS	ATN,   102
 	PASS	AUTO,   19, cmdAuto
 	PASS	BASE,  205,,PUB
+	PASS	BEEP,   45, genBeep
 	PASS	CD,     16, cmdChdir
 	PASS	CHAIN,  71, genChain
 	PASS	CIRCLE, 82, genCircle
@@ -220,6 +221,7 @@ KEYWORDS	macro	PASS
 	PASS	CLOSE,  88, genClose
 	PASS	CLS,    40, genCLS
 	PASS	COLOR,  41, genColor
+	PASS	COMMON, 94, genCommon
 	PASS	COPY,   20, cmdCopy
 	PASS	COS,   103
 	PASS	DATA,   83, genData
@@ -252,7 +254,7 @@ KEYWORDS	macro	PASS
 	PASS	INPUT,  89, genInput,PUB
 	PASS	INT,   106
 	PASS	IOCTL,  98, genIoctl,PUB
-	PASS	KEY,    67, genKey
+	PASS	KEY,    67, genKey,PUB
 	PASS	KILL,    7, cmdKill
 	PASS	LET,    50, genLet
 	PASS	LINE,   76, genLine
@@ -301,11 +303,12 @@ KEYWORDS	macro	PASS
 	PASS	SQR,   109
 	PASS	START,  25, cmdStartSes,PUB
 	PASS	STEP,  206,,PUB
-	PASS	STOP,   61, genEnd
+	PASS	STOP,   61, genEnd,PUB
 	PASS	SWAP,   97, genSwap
 	PASS	TAN,   110,,PUB
 	PASS	THEN,  204,,PUB
 	PASS	TIME,    4, cmdTime
+	PASS	TIMER,  95, genTimer,PUB
 	PASS	TO,    207,,PUB
 	PASS	TYPE,   23, cmdType
 	PASS	USING, 213,,PUB

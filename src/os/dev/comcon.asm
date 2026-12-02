@@ -600,9 +600,14 @@ rb6b:	mov	si,offset ANSI_FINALS
 rb6a:	call	map_key			; AL = scan code
 	jc	rb9a			; discard unknown sequences
 ;
-; Buffer a zero, and return the scan code in AL to be buffered next.
+; Buffer a zero, and return the scan code in AL to be buffered next, unless
+; it's a key to trap (see trap_key).
 ;
-rb7:	push	ax
+rb7:	cmp	ds:[CT_NTRAPS],0	; any keys to trap?
+	je	rb7a			; no
+	call	trap_key		; (see con_opt)
+	jc	rb9a			; trapped, so there's nothing to buffer
+rb7a:	push	ax
 	mov	al,0
 	call	push_key
 	pop	ax
@@ -1417,6 +1422,111 @@ DEFPROC	get_shadow
 	mov	ds:[CT_SHADOW],ax
 gsh9:	ret
 ENDPROC	get_shadow
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_traps
+;
+; IOCTL_TRAPKEYS: sets the keys that the context traps (see trap_key), if CX
+; is nonzero, and returns the number of one that's pending, if any, which is
+; then no longer pending.  Each key is a word, with a scan code (LO) and the
+; states it needs (HI), as for VKD; a terminal's keys have no states, so only
+; a key that needs none can be trapped.  A key that is set again stays
+; pending.
+;
+; Inputs:
+;	CX = number of keys (at most TRAP_MAX; see ioctl_cmd), or 0 to keep
+;	them
+;	DS = context
+;	ES:DI -> DDPRW (DDPRW_ADDR -> the keys)
+;
+; Outputs:
+;	DX = number of a pending key (1 for the first), or 0
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	ioctl_cmd
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_traps
+	push	di
+	push	es
+	cld
+	jcxz	st3
+	mov	ds:[CT_NTRAPS],cx
+	push	ds
+	lds	si,es:[di].DDPRW_ADDR	; DS:SI -> the keys
+	pop	es			; ES = context
+	mov	di,offset CT_TRAPS
+st2:	lodsw
+	mov	dx,es:[di]
+	and	dh,7Fh
+	cmp	ax,dx			; the same key?
+	je	st2a			; yes, so it keeps its pending bit
+	mov	es:[di],ax
+st2a:	scasw				; (DI += 2)
+	loop	st2
+	push	es
+	pop	ds			; DS = context again
+st3:	sub	dx,dx
+	mov	cx,ds:[CT_NTRAPS]
+	jcxz	st9			; no keys
+	mov	si,offset CT_TRAPS
+st4:	inc	dx
+	lodsw
+	test	ah,80h			; is the key pending?
+	jnz	st5			; yes
+	loop	st4
+	sub	dx,dx			; no key is
+	jmp	short st9
+st5:	and	byte ptr [si-1],7Fh	; it's no longer pending
+st9:	pop	es
+	pop	di
+	ret
+ENDPROC	set_traps
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; trap_key
+;
+; For raw_byte: if a key (which a terminal sends with no states) is one that
+; the context traps (see set_traps), marks it pending.
+;
+; Inputs:
+;	AL = scan code
+;	DS = context (with keys to trap)
+;
+; Outputs:
+;	Carry set if the key is trapped, clear if not
+;
+; Modifies:
+;	AH, BX, SI
+;
+; Called by:
+;	raw_byte
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	trap_key
+	push	cx
+	mov	ah,0			; AX = key, with no states
+	mov	cx,ds:[CT_NTRAPS]
+	mov	si,offset CT_TRAPS
+tk1:	mov	bx,[si]
+	and	bh,7Fh			; (ignore the pending bit)
+	cmp	bx,ax			; a key to trap?
+	je	tk2			; yes
+	inc	si
+	inc	si
+	loop	tk1
+	clc
+	jmp	short tk9
+tk2:	or	byte ptr [si+1],80h	; mark it pending (carry set below)
+	stc
+tk9:	pop	cx
+	ret
+ENDPROC	trap_key
 
 CODE	ends
 

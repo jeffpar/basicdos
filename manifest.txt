@@ -15,10 +15,9 @@
 #            for there, unless a LIBPATH= line in CONFIG.SYS names another
 #            directory (distribution)
 #   EXT/FONTS  the fonts that MODE FONT loads (distribution)
-#   DEMOS    demo programs (distribution), including DONKEY.BAS, the only PC
-#            DOS 1.00 BASIC sample on every disk (the demos in
-#            src/demos/other, eg, CLOCK.BAS and TETRIS.BAS, are only
-#            in the hard disk's DEMOS; see gulpfile.js)
+#   DEMOS    demo programs (distribution) (the demos in src/demos/other,
+#            eg, CLOCK.BAS and TETRIS.BAS, are only in the hard disk's
+#            DEMOS; see gulpfile.js)
 #   TESTS    BENCH.BAS, STRESS.BAT, and REGRESS.BAT (which runs the tests in
 #            TESTS/REGRESS)
 #   TESTS/REGRESS  the regression tests: each checks its own results (printing
@@ -32,7 +31,9 @@
 #            sessions, and CDTEST.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
 #            measure rather than check (MICRO.BAS), or just run (RANDOM.BAT,
 #            and the BAT and EXE versions of PRIMES)
-#   TESTS/SAMPLES  the rest of the PC DOS 1.00 BASIC samples (hard disk only)
+#   TESTS/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (hard disk
+#            only; diskette demos run DONKEY.BAS from the PC DOS 1.00
+#            diskette in drive B:)
 #            (ie, machines/demos/dos/basic/*.BAS except for any file that DEMOS lists)
 #   TOOLS    tools used for testing (DISKREAD, DISKWRIT, SYMDEB, and MSBASIC)
 #
@@ -96,7 +97,6 @@ src/os/fonts/OS2.F14
 
 [DEMOS]
 src/demos/*.BA?
-machines/demos/dos/basic/DONKEY.BAS
 machines/demos/bd/mouse/PAINT.BAS
 
 [DEMOS/WOLF3D]

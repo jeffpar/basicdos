@@ -12,7 +12,9 @@ machines:
     debugger: available
     autoMount:
       A: "BASIC-DOS Extended Memory"
-      B: "PC DOS 2.00 (Disk 1)"
+      B:
+        name: "PC DOS 2.00 (Disk 1)"
+        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
 ---
 
 The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory, plus 384K that ends at 16Mb: the last 128K holds the ROM BIOS's copy of the ROMs, and BASIC-DOS uses the other 256K, at FA0000h), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, and a 20Mb hard disk.

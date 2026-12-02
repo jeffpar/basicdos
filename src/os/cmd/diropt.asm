@@ -8,11 +8,12 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The DIR options that aren't part of COMMAND's core: /S (subdirectories),
-; /N, /T, and /Z (sorting by name, by date and time, or by size), and /R
-; (reversing the sort).  This module is linked after INIT.OBJ (see CMD.LRF),
-; so cmdDir reaches dirOpts through genUpper, which reports "Not enough
-; memory" if only the core was loaded; the other procedures here are reached
-; only when dirOpts has returned the flags that select them.
+; /N, /T, and /Z (sorting by name, by date and time, or by size), /R
+; (reversing the sort), and /F (full names only).  This module is linked
+; after INIT.OBJ (see CMD.LRF), so cmdDir reaches dirOpts through genUpper,
+; which reports "Not enough memory" if only the core was loaded; the other
+; procedures here are reached only when dirOpts has returned the flags that
+; select them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -31,6 +32,14 @@ CODE    SEGMENT
 ; match (FFB_ATTR through FFB_NAME of its FFB).
 ;
 FFB_SAVE	equ	(size FFB + 1) AND NOT 1
+;
+; For /N, dirSubs keeps two names on the stack, after the end of the directory
+; part of the filespec: the last subdirectory listed, and the smallest name
+; after it found so far.
+;
+SUB_NAME	equ	(size FFB - FFB_NAME + 1) AND NOT 1
+SUB_LAST	equ	2		; offset of the last name listed
+SUB_BEST	equ	SUB_LAST + SUB_NAME ; offset of the smallest name found
 SORT_NEXT	equ	0		; offset of the next entry for dirPull
 SORT_COUNT	equ	2		; number of entries left for dirPull
 SORT_STEP	equ	4		; dirPull's step (negated for /R)
@@ -42,13 +51,13 @@ SORT_SIZE	equ	size FFB - FFB_ATTR
 ;
 ; dirOpts
 ;
-; Check DIR's /N, /R, /S, /T, and /Z switches, and convert them to DIRF_*
-; flags.  Only one of /N, /T, and /Z can be used; /R without any of them has
-; no effect.
+; Check DIR's /F, /N, /R, /S, /T, and /Z switches, and convert them to DIRF_*
+; flags.  Only one of /N, /T, and /Z can be used, and /F can't be used with
+; /W; /R without a sort option has no effect.
 ;
 ; Inputs:
-;	AL = PSP_LETTERS bits of /R, /S, and /T (DIRF_REV, DIRF_SUBS, and
-;	DIRF_TIME), AH = 02h for /Z, 20h for /N
+;	AL = PSP_LETTERS bits of /F, /R, /S, and /T (DIRF_FULL, DIRF_REV,
+;	DIRF_SUBS, and DIRF_TIME), AH = 02h for /Z, 20h for /N
 ;
 ; Outputs:
 ;	If carry clear, AL = DIRF_* flags; otherwise, it's a usage error
@@ -67,10 +76,91 @@ DEFPROC	dirOpts
 	mov	dl,ah
 	dec	dx
 	and	dl,ah			; is more than one sort flag set?
-	jz	do9			; no (carry clear)
-	jmp	usageError
+	jnz	do8			; yes
+	test	al,DIRF_FULL		; /F? (carry clear)
+	jz	do9			; no
+	TESTSW	<'W'>			; /W, too? (carry clear)
+	jz	do9			; no
+do8:	jmp	usageError
 do9:	ret
 ENDPROC	dirOpts
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirFull
+;
+; For /F, list the matches of a search (the first of which is in the DTA)
+; by their full names (eg, "A:\DEMOS\DALEKS.BAS"), one per line, with no
+; header or totals, and without "." and "..".  For /N, /T, or /Z, the matches
+; are sorted first (see dirSort).  An empty root directory (DIRF_EMPTY) lists
+; nothing.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	BP -> cmdDir's frame
+;	DTA -> FFB of the first match
+;
+; Outputs:
+;	Carry set on error (AX = error code)
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	dirList
+;
+DEFPROC	dirFull
+	test	DIR_FLAGS,DIRF_EMPTY	; is there anything to list?
+	jnz	df9			; no (carry clear)
+	push	di
+;
+; Build the prefix of every full name (the drive, the directory's path, and
+; a path char after each) in LINEBUF, past the filespec: GETCWD puts the path
+; (with no leading path char, and 64 bytes at most) at the end of LINEBUF,
+; after room for "d:" and a path char.
+;
+	lea	si,[bx].LINEBUF+191	; DS:SI -> 64-byte path buffer
+	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
+	mov	ah,DOS_DSK_GETCWD
+	int	21h
+	jc	df8
+	lea	di,[si-3]		; DI -> the prefix
+	mov	al,ds:[PSP_DTA].FFB_DRIVE
+	add	al,'A'
+	mov	ah,':'
+	mov	[di],ax			; "d:"
+	mov	al,[bx].PATH_CHAR
+	cbw				; AX = path char and null
+	mov	[di+2],al		; and the path char
+	cmp	[si],ah			; is it the root?
+	je	df2			; yes
+df1:	lodsb
+	test	al,al
+	jnz	df1
+	mov	al,[bx].PATH_CHAR	; (AH is still zero)
+	mov	[si-1],ax		; append a path char and null
+df2:	mov	al,DIR_FLAGS
+	or	al,DIRF_LISTED
+	mov	DIR_FLAGS,al
+	test	al,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; sorted? (carry clear)
+	jz	df3			; no
+	call	dirSort			; yes
+	jc	df8
+df3:	cmp	ds:[PSP_DTA].FFB_NAME,'.'
+	je	df4			; it's "." or ".."
+	mov	dx,PSP_DTA + FFB_NAME
+	PRINTF	<"%s%s",13,10>,di,dx
+df4:	test	DIR_FLAGS,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
+	jz	df5			; not sorted
+	call	dirPull			; sorted, so get the next entry
+	jmp	short df6
+df5:	mov	ah,DOS_DSK_FNEXT
+	int	21h
+df6:	jnc	df3
+	clc
+df8:	pop	di
+df9:	ret
+ENDPROC	dirFull
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -79,7 +169,11 @@ ENDPROC	dirOpts
 ; For /S, list the matching files in each subdirectory of the directory that
 ; dirTree just listed (recursively, through dirTree).  Since every search uses
 ; the DTA, a directory's FFB is saved on the stack while its subdirectories
-; are searched, and then restored to continue its own search.
+; are searched, and then restored to continue its own search.  For /N, the
+; subdirectories are listed in name order instead: each one is found by
+; searching the directory again for the smallest name after the last one
+; listed (no block is needed, so nothing is left allocated if a CTRLC ends
+; the listing).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -96,14 +190,22 @@ ENDPROC	dirOpts
 ;	dirTree
 ;
 DEFPROC	dirSubs
-	push	di
+	test	DIR_FLAGS,DIRF_NAME	; /N?
+	jz	sb1			; no
+	sub	sp,SUB_NAME * 2
+	mov	si,sp
+	mov	byte ptr [si],0		; the last name listed is "" so far
+	push	di			; (see SUB_NAME)
+sb1:	push	di
 	mov	ax,'*' OR ('.' SHL 8)
 	stosw
 	mov	ax,'*'
 	stosw				; search "*.*" (all the entries)
 	pop	di
+	test	DIR_FLAGS,DIRF_NAME	; /N?
+	jnz	sb10			; yes
 	call	dirFirst
-sb1:	jc	sb8			; no (more) entries
+sb2:	jc	sb8			; no (more) entries
 	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
 	jz	sb7			; no
 	cmp	ds:[PSP_DTA].FFB_NAME,'.'
@@ -116,14 +218,7 @@ sb1:	jc	sb8			; no (more) entries
 	rep	movsw			; save the FFB
 	mov	di,[di]			; DI -> end of the directory part
 	lea	si,ds:[PSP_DTA].FFB_NAME
-sb2:	lodsb
-	stosb
-	test	al,al
-	jnz	sb2
-	dec	di
-	mov	al,[bx].PATH_CHAR
-	stosb				; append the subdirectory and path char
-	call	dirTree
+	call	sb17			; append the subdirectory and list it
 	mov	si,sp
 	mov	di,PSP_DTA
 	mov	cx,FFB_SAVE SHR 1
@@ -133,10 +228,106 @@ sb2:	lodsb
 	jc	sb9
 sb7:	mov	ah,DOS_DSK_FNEXT
 	int	21h
-	jmp	sb1
+	jmp	sb2
 sb8:	clc
 sb9:	ret
+;
+; For /N, find the subdirectory with the smallest name after SUB_LAST, and
+; save its name in SUB_BEST.
+;
+sb10:	mov	si,sp
+	mov	byte ptr [si+SUB_BEST],0; no name found yet
+	call	dirFirst
+sb11:	jc	sb14			; no (more) entries
+	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
+	jz	sb13			; no
+	cmp	ds:[PSP_DTA].FFB_NAME,'.'
+	je	sb13			; it's "." or ".."
+	mov	di,sp
+	add	di,SUB_LAST		; DI -> the last name listed
+	call	dirCmp			; does this name follow it?
+	jbe	sb13			; no
+	mov	di,sp
+	add	di,SUB_BEST		; DI -> the smallest name so far
+	cmp	byte ptr [di],0		; is there one?
+	je	sb12			; no
+	push	di
+	call	dirCmp			; does this name precede it?
+	pop	di
+	jae	sb13			; no
+sb12:	mov	si,PSP_DTA + FFB_NAME
+	mov	cx,SUB_NAME SHR 1
+	rep	movsw			; it's the smallest name so far
+sb13:	mov	ah,DOS_DSK_FNEXT
+	int	21h
+	jmp	sb11
+;
+; List the subdirectory found (if any), and then search for the next one,
+; since its listing used the DTA (and the end of the filespec).
+;
+sb14:	mov	di,sp
+	lea	si,[di+SUB_BEST]	; SI -> the name found
+	cmp	byte ptr [si],0		; was there one? (carry clear)
+	je	sb16			; no
+	add	di,SUB_LAST
+	mov	cx,SUB_NAME SHR 1
+	rep	movsw			; it's the last name listed now
+	mov	si,sp
+	mov	di,[si]			; DI -> end of the directory part
+	add	si,SUB_LAST		; SI -> the name
+	call	sb17			; append the subdirectory and list it
+	mov	si,sp
+	mov	di,[si]			; DI -> end of the directory part
+	jc	sb16			; (MOVs don't change the carry)
+	jmp	sb1
+sb16:	pop	di
+	mov	si,sp
+	lea	sp,[si+SUB_NAME*2]	; (carry unchanged)
+	ret
+;
+; Append the subdirectory name at SI, and a path char, to the directory part
+; of the filespec at DI, and list it (dirTree returns its carry).
+;
+sb17:	lodsb
+	stosb
+	test	al,al
+	jnz	sb17
+	dec	di
+	mov	al,[bx].PATH_CHAR
+	stosb
+	jmp	dirTree
 ENDPROC	dirSubs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirCmp
+;
+; Compare the name in the DTA's FFB with another name, up to the null that
+; ends either one.
+;
+; Inputs:
+;	DTA -> FFB
+;	ES:DI -> the other name (null-terminated)
+;
+; Outputs:
+;	Flags as for "cmp FFB_NAME,name" (eg, CF set if FFB_NAME is smaller,
+;	ZF set if the names are the same)
+;
+; Modifies:
+;	AX, SI, DI
+;
+; Called by:
+;	dirSubs
+;
+DEFPROC	dirCmp
+	mov	si,PSP_DTA + FFB_NAME
+dc1:	lodsb
+	scasb
+	jne	dc9			; they differ
+	test	al,al			; the same so far (carry clear)
+	jnz	dc1			; and not done yet
+dc9:	ret
+ENDPROC	dirCmp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -167,7 +358,7 @@ ENDPROC	dirSubs
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	dirHeader
+;	dirFull, dirHeader
 ;
 DEFPROC	dirSort
 	test	al,DIRF_EMPTY		; is there anything to sort?
@@ -313,7 +504,7 @@ ENDPROC	dirSort
 ;	AX, SI
 ;
 ; Called by:
-;	dirList, dirSort (falls into it, and via dirFree)
+;	dirFull, dirList, dirSort (falls into it, and via dirFree)
 ;
 DEFPROC	dirPull
 	push	cx

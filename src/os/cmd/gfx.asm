@@ -13,7 +13,7 @@
 ; video memory in video modes 4 and 5 (320x200, 4 colors) and 6 (640x200, 2
 ; colors); in any other mode, they report an "Illegal function call" error.
 ; The MOUSE statement and function are here, too (except for mouseReset,
-; which is in sys.asm).
+; which is in libc.asm).
 ;
 ; Coordinates are clamped to -8192 through 8191 (so that LINE's arithmetic
 ; can't overflow), and pixels outside the screen (or the viewport that VIEW

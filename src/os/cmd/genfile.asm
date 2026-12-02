@@ -42,7 +42,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<genExpr,getNextToken,genCallCS,genPushImm,genPushImmLong>
 	EXTNEAR	<genPushImmByteAL,genPushImmByte,genCvtType,peekNextSymbol>
-	EXTNEAR	<peekNextToken>
+	EXTNEAR	<peekNextToken,genEvState>
 	EXTNEAR	<skipToken,genReadVars,genPrintArgs,genPrintfArgs,genWriteEnd>
 	EXTNEAR	<openFile,closeFile,fileOut,selectInput,fileItem,genWriteArgs>
 	EXTNEAR	<fieldVar,setField,fileRecord,lsetStr,genVarRef,fileIoctl>
@@ -562,8 +562,9 @@ ENDPROC	genMidSet
 ;
 ; genKeyDef
 ;
-; Generate code for "KEY n,string" (see keyDef); genKey comes here, via
-; genUpper, when KEY isn't followed by ON or OFF.
+; Generate code for "KEY n,string" (see keyDef), or for "KEY(n) ON|OFF|STOP"
+; (see genEvState); genKey comes here, via genUpper, when KEY isn't followed
+; by ON or OFF.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -582,11 +583,13 @@ DEFPROC	genKeyDef
 	call	genLong			; the key number
 	jc	gkd9
 	cmp	al,','
-	jne	gkd8
+	jne	gkd7
 	call	genStr			; the string
 	jc	gkd9
 	GENCALL	keyDef
 	ret
+gkd7:	mov	cl,0			; (KEY, not TIMER)
+	jmp	genEvState		; (see event.asm)
 gkd8:	stc
 gkd9:	ret
 ENDPROC	genKeyDef

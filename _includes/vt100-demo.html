@@ -28,6 +28,7 @@ With terminal2 (the id of a second terminal, eg "vt100b"), the two terminals are
 .pcjs-vt100-buttons { display: flex; gap: 8px; }
 .pcjs-vt100-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 0; margin-top: 8px; }
 .pcjs-vt100-row .pcjs-block-control { display: block; }
+.pcjs-vt100-row .pcjs-label-right { line-height: 16px; } /* the LEDs' height, which centers the capitals on them */
 #{{ include.id }} .pcjs-chassis { display: flex; flex-wrap: wrap; align-items: center; }
 #{{ include.id }} .pcjs-chassis > div { order: 30; }
 #{{ include.id }} .pcjs-chassis > .pcjs-video { order: 10; flex-basis: 100%; }

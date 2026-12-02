@@ -9,7 +9,7 @@ permalink: /docs/bdman/cmd/basic/
 BASIC programs can use any BASIC-DOS [command](../) in combination with the BASIC statements described below, along with any of the [BASIC Functions](func/).  See [BASIC-DOS Programming](../../lang/) for an overview of programs, variables, and expressions.
 
 - Variables and types: [CLEAR](#clear), [DEF](def/), [DEFDBL](#defdbl), [DEFINT](#defint), [DEFSTR](#defstr), [DIM](#dim), [ERASE](#erase), [LET](let/), [OPTION BASE](#option-base), [RANDOMIZE](#randomize), [SWAP](#swap)
-- Control flow: [CHAIN](#chain), [END](#end), [FOR](#for)/[NEXT](#for), [GOSUB](#gosub), [GOTO](goto/), [IF](if/), [ON](#on), [RETURN](return/), [STOP](#end), [WHILE](#while)/[WEND](#while)
+- Control flow: [CHAIN](#chain), [COMMON](#common), [END](#end), [FOR](#for)/[NEXT](#for), [GOSUB](#gosub), [GOTO](goto/), [IF](if/), [ON](#on), [RETURN](return/), [STOP](#end), [WHILE](#while)/[WEND](#while)
 - Error handling: [ERROR](#error), [ON ERROR](#on-error), [RESUME](#resume)
 - Data: [DATA](#data), [READ](#read), [RESTORE](#restore)
 - Input: [INPUT](#input), [LINE INPUT](#line-input)
@@ -24,7 +24,7 @@ BASIC programs can use any BASIC-DOS [command](../) in combination with the BASI
 
 Replaces the running program with the specified BAS file and runs it, as in Microsoft BASIC.  If the file isn't in the current directory, and its name doesn't include a drive or directory, the directories listed in [PATH$](func/#path) are searched, and if the name has no extension, .BAS is added (trailing spaces are ignored, so `CHAIN "MARCH "` loads MARCH.BAS).
 
-The new program starts at *line* if one is given, otherwise at its first line.  Its variables start out cleared, unless ALL is given, in which case all the variables (and arrays) of the old program are kept.  Any GOSUBs, FOR and WHILE loops, and [ON ERROR](#on-error) handler in progress are ended, and [READ](#read) starts over at the first DATA item.  Files that are open remain open.
+The new program starts at *line* if one is given, otherwise at its first line.  Its variables start out cleared, except for any that [COMMON](#common) listed, unless ALL is given, in which case all the variables (and arrays) of the old program are kept.  Any GOSUBs, FOR and WHILE loops, and [ON ERROR](#on-error) handler in progress are ended, and [READ](#read) starts over at the first DATA item.  Files that are open remain open.
 
 With MERGE, the file's numbered lines are added to the program instead of replacing it, and any line with the same number is replaced (as if typed at the prompt; see [MERGE](../disk/#merge)), so a program can load data or subroutines from other files.  For example, the MUSIC.BAS sample loads each song (a file of DATA statements numbered 3000 and up) and then plays it with:
 
@@ -32,7 +32,7 @@ With MERGE, the file's numbered lines are added to the program instead of replac
 
 If the file can't be found, the error is "File not found" (53), or "Invalid drive" (77) if its drive doesn't exist, which an [ON ERROR](#on-error) handler can catch.  Any other error loading the file (eg, an unnumbered line in a MERGE file) ends the program.  When the program ends, the chained program remains loaded (eg, for [LIST](../system/#list) or [RUN](../system/#run)).
 
-COMMON and CHAIN's DELETE option are not supported.
+CHAIN's DELETE option is not supported.
 
 ### CLEAR
 
@@ -47,6 +47,14 @@ Resets all numeric variables to zero and all string variables to empty strings, 
 Closes the specified files, or all files if none are specified (see [OPEN](#open)); the # is optional.  Closing a file that isn't open does nothing.
 
 A DOS close or metadata commit failure raises "Device I/O error" (57).  The affected file is closed even when this error occurs.
+
+### COMMON
+
+> COMMON *var*[()][,*var*[()]]...
+
+Lists the variables that [CHAIN](#chain) passes to the next program (without ALL, which passes them all), as in Microsoft BASIC; an array is listed with empty parentheses (eg, `COMMON N,NAME$,SCORES()`).  The variables keep their values, and the arrays their elements and dimensions, and the next program uses them by the same names and types (so a variable that one program makes an integer with [DEFINT](#defint) must be an integer in the next one, too).  The next program's own COMMON statements decide which variables it passes on.
+
+COMMON doesn't do anything when it runs, but BASIC-DOS notes the variables when it generates the line, which it does as a program runs, so the COMMON must come before the CHAIN (as it usually does, near the start of the program).  [RUN](../system/#run) clears every variable.
 
 ### DATA
 
@@ -177,7 +185,8 @@ Transfers program control to the line with the specified label number.  See [GOT
 
 ### IF
 
-> IF *expression* THEN *statement(s)* [ELSE *statement(s)*]
+> IF *expression* THEN *statement(s)* [ELSE *statement(s)*]  
+> IF *expression* GOTO *label* [ELSE *statement(s)*]
 
 Executes statements based on the value of an expression.  See [IF](if/).
 
@@ -240,6 +249,21 @@ The handler starts with the stack as it was at the start of the statement with t
 
 Error numbers are the same as Microsoft BASIC's (eg, 5 for "Illegal function call", 7 for "Out of memory", and 9 for "Subscript out of range").
 
+### ON KEY and ON TIMER {#on-key}
+
+> ON KEY(*n*) GOSUB *label*  
+> ON TIMER(*seconds*) GOSUB *label*
+
+Sets the handler that's called (like a GOSUB) when key *n* is pressed while it's trapped (see [KEY(*n*) ON](../device/keyboard/#key)), or each time *seconds* (1-86400) pass while [TIMER ON](../device/clock/#timer) is in effect; GOSUB 0 removes the handler.  While the handler runs, its event is stopped (as after KEY(*n*) STOP or TIMER STOP), so it's never entered again before it returns; another event can still call its own handler.  [RETURN](return/) continues the program where the event interrupted it.
+
+Events are checked at the start of every 16th line or WEND (so a loop like `WHILE INKEY$ = "" : WEND` sees them), and only in the lines that follow the program's first ON KEY or ON TIMER statement (as they're compiled; see [BASIC Compilation](../external/command/#basic-compilation)), so a program should set its handlers before its main loop, and an event waits while a statement does (eg, INPUT).  Events end with the program (or when it CHAINs), and a BAS file that the program runs doesn't see them.  ON COM, ON PEN, ON PLAY, and ON STRIG aren't supported.
+
+	10 ON TIMER(1) GOSUB 100 : TIMER ON
+	20 ON KEY(1) GOSUB 200 : KEY(1) ON
+	30 GOTO 30
+	100 PRINT TIME$ : RETURN
+	200 PRINT "F1" : END
+
 	ON ERROR GOTO 100
 	ERROR 5
 	END
@@ -279,7 +303,7 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 
 > POKE *offset*,*value*
 
-Stores *value* (0-255) at *offset* in the segment set by [DEF SEG](#def-seg).  In protected mode, a read-only segment (any except BASIC-DOS's own data segment and video memory) is an "Illegal function call".
+Stores *value* (0-255) at *offset* in the segment set by [DEF SEG](#def-seg).  In protected mode, a POKE to a read-only segment (any except BASIC-DOS's own data segment and video memory) is ignored, as if the memory were ROM (eg, `DEF SEG=&H40:POKE &H17,64`, which turns on CAPS LOCK in real mode, does nothing).
 
 ### PUT # {#put}
 

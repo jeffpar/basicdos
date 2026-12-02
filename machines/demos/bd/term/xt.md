@@ -21,6 +21,9 @@ machines:
     connection: com1->vt100.serialPort
     autoMount:
       A: "BASIC-DOS HD Terminal"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, two diskette drives, a 20Mb hard disk, two serial ports, and no video adapter: its only display is a DEC VT100 terminal connected to COM1 at 9600 baud.  It boots the BASIC-DOS HD Terminal diskette and runs a single console on the VT100, which starts on drive C:, the hard disk, with the BASIC-DOS source code, tests, and tools.

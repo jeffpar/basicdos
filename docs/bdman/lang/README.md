@@ -162,11 +162,12 @@ Function names don't need to begin with FN.
 
 ### Control Flow
 
-- [IF](../cmd/basic/if/) *expression* THEN *statements* [ELSE *statements*]
+- [IF](../cmd/basic/if/) *expression* THEN *statements* [ELSE *statements*] (or GOTO *label* in place of THEN *statements*)
 - [GOTO](../cmd/basic/goto/) *label* and [ON](../cmd/basic/#on) *expression* GOTO *labels*
 - [GOSUB](../cmd/basic/#gosub) *label* and [RETURN](../cmd/basic/return/), and ON *expression* GOSUB *labels*
 - [FOR](../cmd/basic/#for) ... [NEXT](../cmd/basic/#for) and [WHILE](../cmd/basic/#while) ... [WEND](../cmd/basic/#while)
-- [END](../cmd/basic/#end) (or STOP), and [CHAIN](../cmd/basic/#chain) to replace the program with another BAS file (or merge one into it)
+- [ON KEY](../cmd/basic/#on-key)(*n*) and ON TIMER(*seconds*) GOSUB *label*, with [KEY](../cmd/device/keyboard/#key)(*n*) and [TIMER](../cmd/device/clock/#timer) ON, OFF, and STOP (event trapping)
+- [END](../cmd/basic/#end) (or STOP), and [CHAIN](../cmd/basic/#chain) to replace the program with another BAS file (or merge one into it), passing the variables that [COMMON](../cmd/basic/#common) lists
 
 Press **Ctrl-C** to stop a running program.
 
@@ -192,13 +193,15 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 
 - The graphics commands: CIRCLE, DRAW, PAINT, PRESET, PSET, VIEW, WINDOW, and the graphics forms of GET, LINE, and PUT, and the PMAP and POINT functions
 - The MOUSE command and function
-- The sound commands: PLAY and SOUND
+- The sound commands: BEEP, PLAY, and SOUND
 - PRINTF, LPRINT, LLIST, the LPOS function, the MID$ statement, and KEY *n*,*string*
-- Less common statements (DEF SEG, POKE, RANDOMIZE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, RND%, SCREEN, SGN, TAB, TIME$, and UCASE$)
+- ON *n* GOTO and GOSUB, and error handling: ON ERROR GOTO, RESUME, ERROR, and the ERR and ERL functions (a runtime error still ends the program with its message)
+- Event trapping: ON KEY, ON TIMER, KEY(*n*) ON, OFF, and STOP, and TIMER ON, OFF, and STOP
+- Less common statements (DEF SEG, POKE, RANDOMIZE, READ, RESTORE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, RND%, SCREEN, SGN, TAB, TIME$, and UCASE$)
 - The program editing commands AUTO, DELETE, and EDIT (lines can still be entered and deleted by number)
 - The file statements (OPEN, CLOSE, FIELD, GET, PUT, LSET, RSET, IOCTL, and the # forms of INPUT, LINE INPUT, PRINT, and WRITE) and file functions (CVD, CVI, CVL, EOF, INPUT$, IOCTL$, LOC, LOF, MKD$, MKI$, and MKL$)
 - The DOS statement and function
-- CHAIN, MERGE, RUN *file*, and RUN in a program
+- CHAIN, COMMON, MERGE, RUN *file*, and RUN in a program
 - LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC)
 - LIST VARS
 - DIR's `/N`, `/R`, `/S`, `/T`, and `/Z` options
@@ -224,6 +227,7 @@ BASIC-DOS runs many IBM PC BASIC programs unchanged (eg, DONKEY.BAS, from the or
 - RANDOMIZE without a seed uses the BIOS tick count instead of prompting for a seed
 - Not supported yet: PCOPY, RUN *line*, and RUN's R option (which keeps files open)
 - RESUME requires a label: RESUME without one (or with 0) and RESUME NEXT aren't supported (see [RESUME](../cmd/basic/#resume))
+- Events (ON KEY and ON TIMER) are checked at the start of every 16th line or WEND, rather than after every statement, and only in lines compiled after the program's first ON KEY or ON TIMER; ON COM, ON PEN, ON PLAY, and ON STRIG aren't supported
 - KEY *n*,*string* is accepted, but the function keys always return their key codes (as after KEY *n*,""), and WIDTH *device*,*width* is accepted, but output to a device is never broken into lines
 - PRINT USING isn't supported (and won't be); use PRINTF USING instead (see [How to replace PRINT USING](../cmd/device/screen/#how-to-replace-print-using))
 

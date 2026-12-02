@@ -67,6 +67,7 @@
   position: relative;
   clear: both;
   padding: 4px; /* black border around the canvas */
+  box-sizing: border-box; /* the border is inside the 100% width, so the chassis never scrolls */
 }
 .pcjs-monitor:fullscreen, .pcjs-screen:fullscreen {
   padding: 0; /* full-screen canvases are sized to the whole viewport */
@@ -324,7 +325,7 @@
   float: left;
   width: 8px;
   height: 8px;
-  margin: 4px;
+  margin: 5px 4px 3px; /* 1px lower, centering it on its label's text */
   border: 1px solid black;
   text-align: center;
   vertical-align: middle;

@@ -218,7 +218,7 @@ ENDPROC	eraseArray
 ;	AX, DI, ES
 ;
 ; Called by:
-;	clearVars, eraseArray
+;	clearVars, eraseArray, keepCommon
 ;
 DEFPROC	freeArray
 	push	si
@@ -268,7 +268,7 @@ ENDPROC	freeArray
 ;	None
 ;
 ; Called by:
-;	clearVars, freeArray
+;	clearVars, freeArray, keepCommon
 ;
 DEFPROC	freeVarStr
 	test	di,di

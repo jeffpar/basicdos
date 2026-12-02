@@ -37,16 +37,17 @@ CODE    SEGMENT
 ;
 ; Called by:
 ;	dblCallFPUDst2 (via genCallFar), doChain, genArgs, genArrayRef,
-;	genChain, genCircle, genClear, genClose, genCLS, genCvtType, genDefFn,
-;	genDefSeg, genDOS, genDosCall, genDraw, genEcho, genEnd, genErase,
-;	genExpr, genField, genFileOut, genFor,
-;	genFuncExpr (also via genCallFar), genGetFile, genGetGfx, genGosub,
-;	genInit, genInput, genInputFile, genIoctl, genJmp5, genKeyDef, genLet,
-;	genLineGfx, genLongs, genLprint, genLset, genMidSet, genMore, genMouse,
-;	genNext, genOn, genOpen, genOption, genPaint, genPlay, genPoint,
-;	genPrint, genPset, genPutGfx, genRandomize, genRead, genRedir,
-;	genRedirEnd, genRegion, genRestore, genResume, genReturn, genSetPrompt,
-;	genSwap, genView, genVW, genWidthDev, genWindow, genWrite, getNextLine
+;	genBeep, genChain, genCircle, genClear, genClose, genCLS, genCvtType,
+;	genDefFn, genDefSeg, genDOS, genDosCall, genDraw, genEcho, genEnd,
+;	genErase, genEvCheck, genEvState, genExpr, genField, genFileOut,
+;	genFor, genFuncExpr (also via genCallFar), genGetFile, genGetGfx,
+;	genGosub, genInit, genInput, genInputFile, genIoctl, genJmp5,
+;	genKeyDef, genLet, genLineGfx, genLongs, genLprint, genLset, genMidSet,
+;	genMore, genMouse, genNext, genOn, genOnEvent, genOpen, genOption,
+;	genPaint, genPlay, genPoint, genPrint, genPset, genPutGfx,
+;	genRandomize, genReadVars, genRedir, genRedirEnd, genRegion,
+;	genRestore, genResume, genReturn, genSetPrompt, genSwap, genView,
+;	genVW, genWidthDev, genWindow, genWrite, getNextLine
 ;
 DEFPROC	genCallCS
 	mov	dx,cs
@@ -149,12 +150,12 @@ ENDPROC	genPushBPOffset
 ;	AX, DI
 ;
 ; Called by:
-;	genChain, genDosCall (also via genPushImmByte),
-;	genIoctl (also via genPushImmByte), genLset (also via genPushImmByte),
-;	genPrint (also via genPushImmByte, via genPushImmByteAH),
-;	genPrintf (via genPushImmByte), genRead (via genPushImmByteAH),
-;	genSwap (also via genPushImmByte, via genPushImmByteAH),
-;	genWrite (also via genPushImmByte, via genPushImmByteAH)
+;	genChain, genDosCall (also via genPushImmByte), genIoctl (also via
+;	genPushImmByte), genLset (also via genPushImmByte), genPrint (also via
+;	genPushImmByte, via genPushImmByteAH), genPrintf (via genPushImmByte),
+;	genReadVars (via genPushImmByteAH), genSwap (also via genPushImmByte,
+;	via genPushImmByteAH), genWrite (also via genPushImmByte, via
+;	genPushImmByteAH)
 ;
 DEFPROC	genPushImmByteAL
 	mov	ah,al
@@ -203,11 +204,12 @@ ENDPROC	genPushImmByteAL
 ;	AX, CX, DX, DI
 ;
 ; Called by:
-;	genArgs, genArrayRef, genClose, genDOS, genDosCall, genEnd, genExpr,
-;	genField, genFileOut, genFor, genFuncExpr, genGetFile, genInput,
-;	genInputFile, genIoctl, genLineGfx, genLprint, genMidSet, genOpen,
-;	genOptArg, genPaint, genPutGfx, genRandomize, genRedir, genRedirEnd,
-;	genRestore, genView, genVW, getNextLine
+;	genArgs, genBeep, genClose, genDOS, genDosCall, genEnd, genEvState,
+;	genExpr, genField, genFileOut, genFor, genFuncExpr, genGetFile,
+;	genInput, genInputFile, genIoctl, genLineGfx, genLprint, genMidSet,
+;	genOnEvent, genOpen, genOptArg, genPaint, genPutGfx, genRandomize,
+;	genRedir, genRedirEnd, genRestore, genTimer, genView, genVW,
+;	getNextLine
 ;
 DEFPROC	genPushImmLong
 	IFDEF MAXDEBUG
@@ -289,8 +291,8 @@ ENDPROC	genPushStr
 ;	AX, DI
 ;
 ; Called by:
-;	genChain, genFuncExpr (via genPushLong), genPushImmLong,
-;	genRead (via genPushLong)
+;	genChain, genFuncExpr (via genPushLong), genPushImmLong, genReadVars
+;	(via genPushLong)
 ;
 DEFPROC	genPushZeroLong
 	mov	ax,OP_ZERO_AX

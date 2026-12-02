@@ -78,7 +78,7 @@ mem2:	pop	si			; SI:DI = free bytes
 mem3:	mov	ax,ss:[PSP_CODESIZE]	; was only COMMAND's core loaded?
 	cmp	ax,offset DGROUP:CORE_END
 	ja	mem4			; no
-	PRINTF	<"Core features only (see HELP CORE)",13,10>
+	PRINTF	<"Features limited (see HELP CORE)",13,10>
 mem4:	clc
 	ret
 ENDPROC	cmdMem

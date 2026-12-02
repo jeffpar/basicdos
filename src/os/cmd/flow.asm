@@ -287,7 +287,7 @@ ENDPROC	getFPUFunc
 ;	BX, CX, DX
 ;
 ; Called by:
-;	genGosub, genOn
+;	evCheck, genGosub, genOn
 ;
 DEFPROC	doGosub,FAR
 	pop	cx			; CX = our return offset
@@ -364,10 +364,10 @@ ENDPROC	doReturn
 ;
 ; Called by:
 ;	arrRange, chkOut, closeSlot, ctrlc, defSeg, doChain, doGosub, doReturn,
-;	evalDivLong, evalExpLong, fieldVar, fileCvd, fileItem, fileRecord,
-;	genMore, getDos, getFile, getSlot, gfxPaint, ioctlErr, openFile,
-;	ovError, raiseError, readData, restoreData, strDir, strIllegal,
-;	strInput
+;	evalDivLong, evalExpLong, evSet, fieldVar, fileCvd, fileItem,
+;	fileRecord, genMore, getDos, getFile, getSlot, gfxPaint, ioctlErr,
+;	openFile, ovError, raiseError, readData, restoreData, strDir,
+;	strIllegal, strInput
 ;
 DEFPROC	rtError
 	push	ax
@@ -508,98 +508,6 @@ ERR_MSGS label byte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; onError
-;
-; Used by "ON ERROR GOTO line", whose code is a call to onError followed by
-; a 5-byte JMP to the line (see genOnError); we record the address of the JMP
-; as the ON ERROR handler, and then return past it.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	genOn
-;
-DEFPROC	onError,FAR
-	pop	ax
-	pop	dx			; DX:AX -> JMP
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].ERR_ADDR._OFF,ax
-	mov	ss:[bx].ERR_ADDR._SEG,dx
-	add	ax,5
-	push	dx
-	push	ax
-	ret
-ENDPROC	onError
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; offError
-;
-; Used by "ON ERROR GOTO 0", which removes the ON ERROR handler.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	BX
-;
-; Called by:
-;	genOn
-;
-DEFPROC	offError,FAR
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].ERR_ADDR._SEG,0
-	ret
-ENDPROC	offError
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; resumeErr
-;
-; Used by "RESUME line" (before the JMP to the line), to end error handling
-; and restore the stack to the start of the statement with the error (see
-; findStmtSP), so that, as in MSBASIC, any GOSUBs it was in are still active.
-; It's a "RESUME without error" error if no error is being handled.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AL, BX, CX, DX, SI
-;
-; Called by:
-;	genResume
-;
-DEFPROC	resumeErr,FAR
-	mov	bx,ss:[PSP_HEAP]
-	mov	al,BERR_NOERROR		; "RESUME without error"
-	cmp	byte ptr ss:[bx].ERR_NUM.HB,0
-	je	rse8			; no error is being handled (see rse8)
-	mov	byte ptr ss:[bx].ERR_NUM.HB,0
-	call	findStmtSP		; SI = SP of the statement
-	pop	cx
-	pop	dx			; DX:CX = return address
-	mov	sp,si
-	push	dx
-	push	cx
-	ret
-ENDPROC	resumeErr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; findStmtSP
 ;
 ; Returns the SP at the start of the statement with the error: the program's
@@ -629,68 +537,6 @@ ENDPROC	findStmtSP
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; raiseError
-;
-; Used by "ERROR n", which simulates error n (1-255).
-;
-; Inputs:
-;	1 32-bit arg on stack
-;
-; Outputs:
-;	None (does not return)
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	genError, resumeErr (via rse8)
-;
-DEFPROC	raiseError,FAR
-	mov	bx,sp			; (our return address stays on the
-	mov	ax,ss:[bx+4]		; stack for findErl)
-	mov	dx,ss:[bx+6]		; DX:AX = error #
-	test	dx,dx
-	jnz	rse9
-	dec	ax
-	cmp	ax,255
-	inc	ax
-	jb	rse8
-rse9:	mov	al,BERR_ILLFUNC		; "Illegal function call"
-rse8:	jmp	rtError
-ENDPROC	raiseError
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; getErr (ERR)
-;
-; Returns the number of the last error (for ERR).
-;
-; Inputs:
-;	32-bit return value
-;
-; Outputs:
-;	32-bit return value updated with the last error #
-;
-; Modifies:
-;	AX, BX
-;
-; Called by:
-;	PREDEF_VARS (ERR)
-;
-DEFPROC	getErr,FAR
-	RETVAR	retErr,dword
-	ENTER
-	mov	bx,ss:[PSP_HEAP]
-	mov	al,byte ptr ss:[bx].ERR_NUM
-	mov	ah,0
-	mov	[retErr].LW,ax
-	mov	[retErr].HW,0
-	LEAVE
-	RETURN
-ENDPROC	getErr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; findErl
 ;
 ; Finds the line # of a runtime error (for ERL): we look for the far return
@@ -698,8 +544,11 @@ ENDPROC	getErr
 ; failed, by scanning the stack for a pointer into a code (or function) block
 ; that follows a far CALL, and then find the last line label in the code
 ; before that address (or if there isn't one in that block, the last line
-; label in the preceding block, since a line can span blocks).  A program
-; without line numbers has no line labels, so ERL is zero.
+; label in the preceding block, since a line can span blocks).  Lines that
+; generate no code (eg, remarks) share their label's IP with the next line,
+; and since each LBLREF table grows down, the first label found at an IP is
+; the newest (and the right one).  A program without line numbers has no line
+; labels, so ERL is zero.
 ;
 ; Inputs:
 ;	None
@@ -753,7 +602,8 @@ fe6:	cmp	si,es:[BLK_SIZE]	; end of this LBLREF table?
 	cmp	ax,di			; label at or after the return address?
 	jae	fe6a			; yes
 fe6b:	cmp	ax,bp			; the best label so far?
-	jb	fe6a			; no
+	jbe	fe6a			; no (an older label at the same IP
+					; is a line that generated no code)
 	mov	bp,ax
 	mov	cx,es:[si].LBL_NUM
 fe6a:	add	si,size LBLREF
@@ -805,35 +655,6 @@ fc1:	test	dx,dx			; end of the chain?
 	jmp	fc1
 fc9:	ret
 ENDPROC	findCode
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; getErl (ERL)
-;
-; Returns the line # of the last runtime error (see findErl).
-;
-; Inputs:
-;	32-bit return value
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX
-;
-; Called by:
-;	PREDEF_VARS (ERL)
-;
-DEFPROC	getErl,FAR
-	RETVAR	retErl,dword
-	ENTER
-	mov	bx,ss:[PSP_HEAP]
-	mov	ax,ss:[bx].ERR_LINE
-	mov	[retErl].LW,ax
-	mov	[retErl].HW,0
-	LEAVE
-	RETURN
-ENDPROC	getErl
 
 CODE	ENDS
 

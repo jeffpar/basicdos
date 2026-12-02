@@ -241,8 +241,22 @@ DEFPROC	genPrint
 	mov	si,offset printArgs	; SI = runtime function
 	DEFLBL	genPrintList,near
 	push	si
-	GENPUSHB VAR_NONE		; push end-of-args marker
-gp1:	call	genExpr
+gp0:	GENPUSHB VAR_NONE		; push end-of-args marker
+;
+; A separator without a value before it (eg, "PRINT;X" or "PRINT X,,Y") is
+; allowed, as in MSBASIC.
+;
+gp1:	call	peekNextSymbol		; is the next token a symbol?
+	jbe	gp1b			; no
+	mov	ah,VAR_COMMA
+	cmp	al,','			; a comma?
+	je	gp1a			; yes
+	mov	ah,VAR_SEMI
+	cmp	al,';'			; a semi-colon?
+	jne	gp1b			; no
+gp1a:	call	skipToken		; consume the separator
+	jmp	short gp6
+gp1b:	call	genExpr
 	jnc	gp2
 	test	dh,dh			; if there were no tokens
 	stc				; then ignore the error
@@ -275,7 +289,28 @@ gp2:	jz	gp8
 	jz	gp8
 
 gp6:	GENPUSHB ah			; "MOV AL,[VAR_SEMI or VAR_COMMA]"
-	jmp	gp1			; continue processing arguments
+;
+; TAB's spaces depend on the cursor's column, so if TAB comes next, generate
+; a call to print the values so far (eg, the "A" in PRINT "A";TAB(9);"B")
+; and start a new list (but not for PRINTF, whose values go with its format).
+;
+	mov	al,CLS_VAR
+	call	peekNextToken		; AL = 1st character (upper-cased)
+	jbe	gp1
+	cmp	cx,3			; is the next token TAB?
+	jne	gp1			; no
+	cmp	al,'T'
+	jne	gp1			; no
+	mov	ax,[si+1]
+	and	ax,0DFDFh		; (upper-case the other two)
+	cmp	ax,'BA'
+	jne	gp1			; no
+	pop	cx
+	push	cx
+	cmp	cx,offset printArgs	; PRINT (not PRINTF)?
+	jne	gp1			; no
+	GENCALL	cx			; yes, print the values so far
+	jmp	gp0			; and start a new list
 gp8:	pop	cx
 	GENCALL	cx			; all done
 	ret

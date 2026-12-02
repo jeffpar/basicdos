@@ -122,7 +122,7 @@ If the program isn't in the current directory, and its name doesn't include a dr
 
 - The root directory contains BASDEV.COM, BASDOS.COM, COMMAND.COM, CONFIG.SYS, and AUTOEXEC.BAT (if any); BASDEV.COM and BASDOS.COM are read-only hidden system files (so only `DIR /A` lists them), and COMMAND.COM is a read-only system file (see [ATTRIB](../cmd/external/attrib/))
 - **EXT** contains the external BASIC-DOS utilities, in two directories: **EXT\\CMD** has the assembly language programs (eg, [FIND, MORE, and SORT](../cmd/external/#filters), [VI](../cmd/external/vi/), [DEBUG.COM](../cmd/external/debug/), and [HELP](../cmd/external/help/)), and **EXT\\BAS** has the utilities written in BASIC (eg, [FORMAT](../cmd/external/format/), [LS](../cmd/external/ls/), and [MODE](../cmd/external/mode/)); see [Files Provided with BASIC-DOS](../cmd/external/#files-provided-with-basic-dos) for the complete list)
-- **DEMOS** contains demo programs (eg, HELLO.BAT, a colorful greeting, PRIMES.BAS, and DIR.BAS, a DIR written in BASIC, using [DIR$](../cmd/basic/func/#dir)), along with DONKEY.BAS, from the PC DOS 1.00 diskette
+- **DEMOS** contains demo programs (eg, HELLO.BAT, a colorful greeting, PRIMES.BAS, and DIR.BAS, a DIR written in BASIC, using [DIR$](../cmd/basic/func/#dir))
 
 and its CONFIG.SYS sets PATH$ to the root, both EXT directories, and DEMOS (eg, `A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS`), so you can type `PRIMES` or `DIR | SORT` from any directory.
 

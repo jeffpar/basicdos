@@ -53,14 +53,19 @@ CTO_MODE	db	?	; 2Eh: original video mode
 CTO_STATUS	db	?	; 2Fh: original CTSTAT_BORDER
 CTO_DIM		dw	?	; 30h: original columns (LO) and rows (HI)
 CTO_POS		dw	?	; 32h: original position (X,Y) of top left
-CT_SCAN		db	?	; 34h: pending scan code (see pull_kbd)
-CT_PAGE		db	?	; 35h: video page (see get_start)
-CTO_PAGE	db	?	; 36h: original video page
-CT_SCRMIN	dw	?	; 37h: CT_CURMIN, with first scrolling row
-CT_SCRMAX	dw	?	; 39h: CT_CURMAX, with last scrolling row
-CT_VMODE	db	?	; 3Bh: virtual mode + 1, if any (see chk_vmode)
-CT_ROWS		db	?	; 3Ch: rows for next mode set, if not 25
-CT_BIOS		dw	?	; 3Dh: BIOS data selector (see kbd_update)
+CT_PAGE		db	?	; 34h: video page (see get_start)
+CTO_PAGE	db	?	; 35h: original video page
+CT_SCRMIN	dw	?	; 36h: CT_CURMIN, with first scrolling row
+CT_SCRMAX	dw	?	; 38h: CT_CURMAX, with last scrolling row
+CT_VMODE	db	?	; 3Ah: virtual mode + 1, if any (see chk_vmode)
+CT_ROWS		db	?	; 3Bh: rows for next mode set, if not 25
+CT_BIOS		dw	?	; 3Ch: BIOS data selector (see kbd_update)
+CT_SCAN		db	?	; 3Eh: pending scan code (see pull_kbd)
+CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddcon_traps)
+;
+; The only console has no key traps (see ddcon_init), so its context ends here.
+;
+CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
 CONTEXT		ends
 SIG_CT		equ	'C'
 

@@ -83,7 +83,7 @@ Displays the total memory ("bytes total") and the memory available for running e
 
 The available memory includes the transient portion of COMMAND.COM, since it's set aside while an external program that needs the memory runs, but which BASIC programs need (it compiles and runs them), and which stays in memory while the programs of a pipeline are loaded (see [Memory Usage](../external/command/#memory-usage)), so BASIC programs have that much less.  When more than one session is running, every session shares the same COMMAND.COM code, so the transient portion can't be set aside (nor can it in protected mode, unless CONFIG.SYS has `RING=0`).
 
-A line follows for anything that's unavailable: `Floating-point disabled` when the FPU driver was skipped or couldn't be loaded, and `Core features only (see HELP CORE)` when there wasn't enough memory for all of COMMAND.COM (see [Low Memory](../../lang/#low-memory) for what's left out).
+A line follows for anything that's unavailable: `Floating-point disabled` when the FPU driver was skipped or couldn't be loaded, and `Features limited (see HELP CORE)` when there wasn't enough memory for all of COMMAND.COM (see [Low Memory](../../lang/#low-memory) for what's left out).
 
 To see every device driver and memory block, use the DM command of [DEBUG.COM](../external/debug/#dm).
 

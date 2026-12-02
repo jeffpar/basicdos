@@ -7,18 +7,17 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Runtime functions for DEF SEG, PEEK, and POKE (see gensys.asm), and for
-; READ and RESTORE (see gendef.asm); CHAIN is in chain.asm, and PLAY and SOUND
-; are in snd.asm.  The MOUSE runtime functions are in gfx.asm, except for
-; mouseReset, which stays in COMMAND's core for restoreMode (see libc.asm).
+; Runtime functions for READ and RESTORE (see genmisc.asm).  This module is
+; linked after INIT.OBJ, so it's outside COMMAND's core (see CMD.LRF):
+; genCommands reports "Not enough memory" for these statements if only the
+; core was loaded.
 ;
 	DOSFUNC equ 1
-	GFXDEFS equ 1
 	include	cmd.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<releaseStr,strIllegal,allocStr,rtError>
+	EXTNEAR	<allocStr,rtError>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -45,7 +44,7 @@ CODE    SEGMENT
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genRead
+;	genRead, genReadVars
 ;
 DEFPROC	readData,FAR
 	RETVAR	retItem,dword
@@ -301,80 +300,6 @@ rst9:	pop	ds
 rst8:	mov	al,BERR_NOLINE		; "Undefined line number"
 	jmp	rtError
 ENDPROC	restoreData
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; strToLong
-;
-; Converts a string value to a long, for READ when there's no FPU driver
-; (and therefore no doubles, which VAL requires).
-;
-; Inputs:
-;	32-bit return value
-;	string value (popped)
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genRead
-;
-DEFPROC	strToLong,FAR
-	RETVAR	retLong,dword
-	ARGVAR	pLongStr,dword
-	ENTER
-	push	ds
-	sub	ax,ax
-	cwd				; DX:AX = 0
-	lds	si,[pLongStr]
-	test	si,si			; empty string?
-	jz	stl9			; yes
-	lodsb
-	mov	cl,al
-	mov	ch,0			; DS:SI -> string, CX = length
-	mov	bl,10
-	DOSUTIL	ATOI32			; DX:AX = value
-	les	di,[pLongStr]
-	call	releaseStr
-stl9:	mov	[retLong].LW,ax
-	mov	[retLong].HW,dx
-	pop	ds
-	LEAVE
-	RETURN
-ENDPROC	strToLong
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; mouseReset
-;
-; Resets the mouse, if any (which hides the pointer), and clears MOUSE_STATE.
-; restoreMode also calls this when a BAS program ends.  It issues INT 33h
-; directly, since that's how we find a mouse (if there's no mouse driver,
-; DOS points INT 33h at an IRET, which leaves AX zero).
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	AX = -1 if there's a mouse
-;	BX -> CMDHEAP
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	mouseOff, mouseOn, restoreMode
-;
-DEFPROC	mouseReset
-	sub	ax,ax
-	int	INT_MOUSE
-	mov	bx,ss:[PSP_HEAP]
-	mov	byte ptr ss:[bx].GFX_DATA.MOUSE_STATE,0
-	ret
-ENDPROC	mouseReset
 
 CODE	ENDS
 

@@ -3265,6 +3265,8 @@ sbi9:	clc
 	ret
 ENDPROC	set_bios
 
+kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; kbd_scan
@@ -3273,6 +3275,9 @@ ENDPROC	set_bios
 ; ddcon_setkeys), adds a scan code to the queue there (see KQ_TAIL in
 ; bios.inc), unless the queue is full.  The data is the program's to change,
 ; so the selector covers the queue wherever a byte's index puts it.
+;
+; It also saves the BIOS keyboard buffer's tail in kbd_tail, before the BIOS
+; handles the interrupt, so that trap_key can tell whether it added a key.
 ;
 ; Inputs:
 ;	AL = scan code (and interrupts are off)
@@ -3290,6 +3295,14 @@ ENDPROC	set_bios
 DEFPROC	kbd_scan
 	push	bx
 	push	ds
+	mov	bx,BIOS
+	mov	ds,bx
+	ASSUME	DS:BIOS
+	mov	bx,[BUFFER_TAIL]
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[kbd_tail],bx
+	ASSUME	DS:NOTHING
 	mov	bx,[ct_focus]
 	test	bx,bx
 	jz	ks9
@@ -3362,6 +3375,131 @@ ku8:	pop	es
 ku9:	popf
 	ret
 ENDPROC	kbd_now
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; trap_key
+;
+; If the context with focus traps keys (see ddcon_traps), and the BIOS has
+; just added one of them to its keyboard buffer, removes it from the buffer
+; and marks it pending.  A key matches a trap with its scan code and the same
+; SHIFT (03h for either one), CTRL, and ALT states.
+;
+; Inputs:
+;	CX = context with focus, if any (and interrupts are off)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX, DI, ES
+;
+; Called by:
+;	ddcon_int09
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	trap_key
+	jcxz	tk9
+	mov	es,cx
+	cmp	es:[CT_NTRAPS],0	; any keys to trap?
+	je	tk9			; no
+	push	cx
+	push	ds
+	mov	bx,[kbd_tail]		; BX -> where the BIOS adds a key
+	mov	ax,BIOS
+	mov	ds,ax
+	ASSUME	DS:BIOS
+	cmp	bx,[BUFFER_TAIL]	; did it add one?
+	je	tk8			; no
+	mov	ah,[KB_FLAG]
+	and	ah,0Fh			; AH = SHIFT, CTRL, and ALT states
+	test	ah,03h			; either SHIFT key?
+	jz	tk1			; no
+	or	ah,03h			; yes
+tk1:	mov	al,[bx+1]		; AL = scan code
+	test	al,al			; (zero for an ALT+keypad character)
+	jz	tk8
+	mov	di,offset CT_TRAPS
+	mov	cl,es:[CT_NTRAPS]
+	mov	ch,0
+tk2:	mov	dx,es:[di]
+	and	dh,7Fh			; (ignore the pending bit)
+	cmp	dx,ax			; a key to trap?
+	je	tk3			; yes
+	scasw				; (DI += 2)
+	loop	tk2
+	jmp	short tk8
+tk3:	or	byte ptr es:[di+1],80h	; mark it pending
+	mov	[BUFFER_TAIL],bx	; and remove it from the buffer
+tk8:	pop	ds
+	ASSUME	DS:NOTHING
+	pop	cx
+tk9:	ret
+ENDPROC	trap_key
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcon_traps (IOCTL_TRAPKEYS)
+;
+; Sets the keys that the context traps (see trap_key), if CX is nonzero, and
+; returns the number of one that's pending, if any, which is then no longer
+; pending.  Each key is a word, with a scan code (LO) and the states it needs
+; (HI: 03h for SHIFT, 04h for CTRL, 08h for ALT), or zero for none; a key that
+; is set again stays pending.  The only console has none (see ddcon_init).
+;
+; Inputs:
+;	ES:DI -> DDPRW (DDPRW_ADDR -> the keys)
+;	CX = number of keys (at most TRAP_MAX), or 0 to keep them
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear, DX = number of a pending key (1 for the first), or 0;
+;	an error if there are too many keys
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_traps
+	cmp	cx,TRAP_MAX		; too many keys?
+	ja	dt8			; yes
+	cld
+	jcxz	dt3
+	mov	ds:[CT_NTRAPS],cl
+	push	ds
+	lds	si,es:[di].DDPRW_ADDR	; DS:SI -> the keys
+	pop	es			; ES = context
+	mov	di,offset CT_TRAPS
+dt2:	lodsw
+	mov	dx,es:[di]
+	and	dh,7Fh
+	cmp	ax,dx			; the same key?
+	je	dt2a			; yes, so it keeps its pending bit
+	mov	es:[di],ax
+dt2a:	scasw				; (DI += 2)
+	loop	dt2
+	push	es
+	pop	ds			; DS = context again
+dt3:	sub	dx,dx
+	mov	cl,ds:[CT_NTRAPS]
+	mov	ch,0
+	jcxz	dt9			; no keys
+	mov	si,offset CT_TRAPS
+dt4:	inc	dx
+	lodsw
+	test	ah,80h			; is the key pending?
+	jnz	dt5			; yes
+	loop	dt4
+	sub	dx,dx			; no key is (and carry is clear)
+	ret
+dt5:	and	byte ptr [si-1],7Fh	; it's no longer pending (carry clear)
+	ret
+dt8:	jmp	ddcon_none
+dt9:	ret
+ENDPROC	ddcon_traps
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -4264,6 +4402,7 @@ DEFPROC	ddcon_init,far
 	mov	es:[bx].DDPI_END._OFF,offset con_opt
 	inc	[one_con]		; one console only (see con_opt)
 	mov	IOCTBL[(IOCTL_SETFONT - (IOCTL_CON - 8)) * 2],offset ddcon_none
+	mov	IOCTBL[(IOCTL_TRAPKEYS - (IOCTL_CON-8)) * 2],offset ddcon_none
 ddn0:
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_req
 ;

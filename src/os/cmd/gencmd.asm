@@ -27,17 +27,21 @@
 ;	gencon.asm			console I/O (CLS, COLOR, ECHO, INPUT,
 ;					LINE INPUT, PRINT, WRITE)
 ;	gendef.asm			definitions (DATA, DEF, DIM, ERASE,
-;					OPTION BASE, READ, RESTORE) and array
-;					element references
+;					OPTION BASE) and array element
+;					references
+;	genmisc.asm			less common statements (DEF SEG,
+;					ERROR, ON, POKE, RANDOMIZE, READ,
+;					RESTORE, RESUME, SCREEN, SWAP,
+;					WIDTH), outside the core
 ;	genflow.asm			control (END, FOR/NEXT, GOSUB, GOTO,
-;					IF/THEN/ELSE, ON, RETURN, WHILE/WEND)
+;					IF/THEN/ELSE, RETURN, WHILE/WEND)
 ;	genfpu.asm			floating-point support
 ;	gengfx.asm			graphics (CIRCLE, DRAW, GET, LINE,
 ;					MOUSE, PAINT, PRESET, PSET, PUT)
 ;	genprtf.asm			PRINTF (and its runtime function)
 ;	genexp.asm			expressions (genExpr)
-;	gensys.asm			system (CHAIN, DEF SEG, ERROR, KEY,
-;					PLAY, POKE, SOUND)
+;	gensys.asm			system (BEEP, CHAIN, DEF SEG, KEY,
+;					PLAY, SOUND)
 ;	genfile.asm			file I/O (CLOSE, FIELD, GET #, OPEN,
 ;					PUT #, etc), outside the core
 ;	genemit.asm			code-emitting helpers (genCallCS,
@@ -1041,20 +1045,20 @@ ENDPROC	genLet
 ;	AX, DX, DI
 ;
 ; Called by:
-;	dblConst (via genPushImm), dblPushSlot (via genPushImm),
-;	genArgs (via genPushImm), genArrayRef (also via genPushImm),
-;	genArrayVar, genClose (via genPushImm), genDOS (via genPushImm),
-;	genDosCall (via genPushImm), genEnd (via genPushImm), genErase,
-;	genExpr, genField (via genPushImm), genFileOut (via genPushImm),
-;	genFor (also via genPushImm), genGetFile (via genPushImm),
-;	genInput (via genPushImm), genInputFile (via genPushImm),
-;	genIoctl (via genPushImm), genLet, genLineGfx (via genPushImm),
-;	genLprint (via genPushImm), genMidSet (via genPushImm),
-;	genNext (via genPushImm), genOpen (via genPushImm),
-;	genOptArg (via genPushImm), genPaint (via genPushImm),
-;	genPutGfx (via genPushImm), genRandomize (via genPushImm), genRead,
-;	genRedir (via genPushImm), genRedirEnd (via genPushImm), genVarRef,
-;	genView (via genPushImm), genVW (via genPushImm)
+;	dblConst (via genPushImm), dblPushSlot (via genPushImm), genArgs (via
+;	genPushImm), genArrayRef (also via genPushImm), genArrayVar, genClose
+;	(via genPushImm), genDOS (via genPushImm), genDosCall (via genPushImm),
+;	genEnd (via genPushImm), genErase, genEvState (via genPushImm),
+;	genExpr, genField (via genPushImm), genFileOut (via genPushImm), genFor
+;	(also via genPushImm), genGetFile (via genPushImm), genInput (via
+;	genPushImm), genInputFile (via genPushImm), genIoctl (via genPushImm),
+;	genLet, genLineGfx (via genPushImm), genLprint (via genPushImm),
+;	genMidSet (via genPushImm), genNext (via genPushImm), genOnEvent (via
+;	genPushImm), genOpen (via genPushImm), genOptArg (via genPushImm),
+;	genPaint (via genPushImm), genPutGfx (via genPushImm), genRandomize
+;	(via genPushImm), genReadVars, genRedir (via genPushImm), genRedirEnd
+;	(via genPushImm), genTimer (via genPushImm), genVarRef, genView (via
+;	genPushImm), genVW (via genPushImm)
 ;
 DEFPROC	genPushVarPtr
 	call	chkVarSeg

@@ -9,8 +9,9 @@
 ;
 ; The driver's keyboard functions (the keyboard interrupt handler, hotkeys,
 ; and the key buffers), which are linked after conscr.asm.  The updates of a
-; program's own BIOS keyboard data (kbd_scan and kbd_now) are in convid.asm,
-; after con_opt, since the only console never has any (see ddcon_setkeys).
+; program's own BIOS keyboard data (kbd_scan and kbd_now) and the key traps
+; (trap_key) are in convid.asm, after con_opt, since the only console never
+; has any (see ddcon_setkeys and ddcon_traps).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -29,7 +30,7 @@ CODE	segment byte public 'CODE'
 	EXTBYTE	<one_con>
 	EXTWORD	<ct_focus>
 	EXTLONG	<kbd_int,wait_ptr>
-	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus>
+	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus,trap_key>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -105,8 +106,11 @@ i09d:	push	ax
 	push	ds
 	push	es
 
-	sti
 	mov	cx,[ct_focus]		; CX = context
+	call	chk_opt			; one console only?
+	jc	i09d1			; yes
+	call	trap_key		; no (see con_opt)
+i09d1:	sti
 	call	check_hotkey
 	jc	i09e
 	xchg	dx,ax			; DL = char code, DH = scan code

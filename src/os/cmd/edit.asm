@@ -24,7 +24,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<allocText,shrinkBlock,freeCache,memError,writeStrCRLF>
+	EXTNEAR	<allocText,fitText,freeCache,memError,writeStrCRLF>
 	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput,findProgram>
 	EXTNEAR	<writeOutput,writeError,openError,noFile,listVars,syntaxMsg>
 	EXTNEAR	<genUpper>
@@ -45,8 +45,6 @@ MAX_LINE	equ	65529		; largest line # (as in MSBASIC)
 ; cmdLoad
 ;
 ; Opens the specified file and loads it into one or more text blocks.
-;
-; TODO: Shrink the final text block to the amount of text actually loaded.
 ;
 ; Inputs:
 ;	DS:SI -> filespec (with length CX)
@@ -116,23 +114,40 @@ lf1d:	call	freeAllText		; free any pre-existing blocks
 
 lf3:	jcxz	lf4
 	cmp	[lineTerm],CHR_RETURN	; did the previous line end with CR?
-	jne	lf3c			; no
+	jne	lf3a			; no
 	mov	[lineTerm],0
 	cmp	byte ptr [si],CHR_LINEFEED
-	jne	lf3c
+	jne	lf3a
 	inc	si			; skip LINEFEED from the previous line
 	dec	cx
 	jmp	lf3
+;
+; Check for a signature byte before looking for the end of the line, because
+; a tokenized file may have no CR or LF in the first LINEBUF bytes.
+;
+lf3a:	cmp	byte ptr [si],0FEh	; MSBASIC protected (FEh) files aren't
+	IF DETOK			; supported, but tokenized (FFh) files
+	jb	lf3b			; are (see loadTokens)
+	je	lf4x
+	mov	ax,offset loadTokens
+	cmp	ax,ds:[PSP_CODESIZE]	; is the tokenized file loader loaded?
+	jae	lf4x			; no (see genUpper): invalid file
+	call	loadTokens
+	jc	lf4x
+	jmp	short lf4z
+	ELSE
+	jae	lf4x			; (unless DETOK is zero)
+	ENDIF
 
-lf3c:	push	cx
+lf3b:	push	cx
 	mov	dx,si			; save SI
-lf3a:	lodsb
+lf3c:	lodsb
 	cmp	al,CHR_RETURN
-	je	lf3b
+	je	lf3d
 	cmp	al,CHR_LINEFEED
-	je	lf3b
-	loop	lf3a
-lf3b:	xchg	si,dx			; restore SI; DX is how far we got
+	je	lf3d
+	loop	lf3c
+lf3d:	xchg	si,dx			; restore SI; DX is how far we got
 	pop	cx
 	je	lf5			; we found the end of a line
 ;
@@ -172,28 +187,16 @@ lf4:	mov	si,[pLineBuf]		; DS:SI has been adjusted
 lf4x:	jmp	lf10
 ;
 ; Unless allocText failed, the file has been read, so we shrink its last text
-; block (ES:DI) to fit.  An edit that needs more room splits it (see insLine).
+; block (ES:DI) to fit (see fitText).  An edit that needs more room splits it
+; (see insLine).
 ;
 lf4y:	jc	lf4z
-	call	shrinkBlock
+	call	fitText
 lf4z:	jmp	lf12
 ;
 ; We found the end of another line starting at DS:SI and ending at DX.
 ;
-lf5:	cmp	byte ptr [si],0FEh	; MSBASIC protected (FEh) files aren't
-	IF DETOK			; supported, but tokenized (FFh) files
-	jb	lf5a			; are (see loadTokens)
-	je	lf10
-	mov	ax,offset loadTokens
-	cmp	ax,ds:[PSP_CODESIZE]	; is the tokenized file loader loaded?
-	jae	lf10			; no (see genUpper): invalid file
-	call	loadTokens
-	jc	lf10
-	jmp	lf12
-	ELSE
-	jae	lf10			; (unless DETOK is zero)
-	ENDIF
-lf5a:	mov	[lineOffset],si
+lf5:	mov	[lineOffset],si
 	push	dx
 	DOSUTIL	ATOI32D			; DS:SI -> decimal string
 	ASSERT	Z,<test dx,dx>		; DX:AX is the result but keep only AX

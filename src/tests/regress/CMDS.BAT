@@ -9,6 +9,11 @@ X = 1 ' X = 2
 IF X <> 1 THEN PRINT "remark failed" : FAILS = FAILS + 1
 IF &H1F<>31 THEN PRINT "hex constant failed" : FAILS = FAILS + 1
 A$ = "it's" : IF LEN(A$) <> 4 THEN PRINT "quote failed" : FAILS = FAILS + 1
+COMMON CV:CV = 5
+IF CV <> 5 THEN PRINT "COMMON colon failed" : FAILS = FAILS + 1
+PRINT;"A";:PRINT ,"B",,"C" :> T.TMP
+OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
+T$ = CHR$(9) : IF L$ <> "A"+T$+"B"+T$+T$+"C" THEN PRINT "PRINT separators failed" : FAILS = FAILS + 1
 SOUND 440,1
 DIR \EXT\CMD\TR.COM > T.TMP
 TYPE T.TMP | TR a-z A-Z > E.TMP
@@ -16,7 +21,7 @@ C$ = "TYPE | TR" : M$ = "1 FILES" : GOSUB 900
 DIR \EXT\CMD\TR.COM | TR a-z A-Z > E.TMP
 C$ = "DIR | TR" : M$ = "1 FILES" : GOSUB 900
 DIR \EXT\CMD\TR.COM | MORE > E.TMP
-C$ = "DIR | MORE" : M$ = "TR       COM" : GOSUB 900
+C$ = "DIR | MORE" : M$ = "TR.COM" : GOSUB 900
 DEL T.TMP
 PRINT "hello,  world" :> T.TMP
 TYPE T.TMP | TR a-z A-Z > T2.TMP
@@ -111,7 +116,19 @@ GOSUB 800
 DIR /R Z?.TMP > T.TMP
 GOSUB 800
 IF R$ <> "Z1Z2Z2Z1Z1Z2Z2" THEN PRINT "DIR /N /T /Z /R failed: "; R$ : FAILS = FAILS + 1
+DIR /F /N /R Z?.TMP > T.TMP
+OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$ : E = EOF(1) : CLOSE #1
+IF MID$(L$,2,2)+RIGHT$(L$,7)+RIGHT$(M$,7) <> ":\\Z2.TMP\Z1.TMP" OR NOT E THEN PRINT "DIR /F failed" : FAILS = FAILS + 1
 DEL Z?.TMP
+MD ZD : MD ZD\B : MD ZD\A
+OPEN "ZD\B\X.TMP" FOR OUTPUT AS #1 : CLOSE #1
+OPEN "ZD\A\X.TMP" FOR OUTPUT AS #1 : CLOSE #1
+DIR /F /S /N ZD\*.TMP > T.TMP
+OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$ : E = EOF(1) : CLOSE #1
+IF INSTR(L$,"\ZD\A\") = 0 OR INSTR(M$,"\ZD\B\") = 0 OR NOT E THEN PRINT "DIR /S /N failed" : FAILS = FAILS + 1
+DEL ZD\A\X.TMP : DEL ZD\B\X.TMP : RD ZD\A : RD ZD\B : RD ZD
+DIR /F /W > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "DIR /F /W failed" : FAILS = FAILS + 1
 DIR /T /Z > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "DIR /T /Z failed" : FAILS = FAILS + 1
 DIR /N /T > E.TMP

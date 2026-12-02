@@ -15,14 +15,14 @@
 ;					flow.asm)
 ;	GOSUB				(genGosub; see doGosub in flow.asm)
 ;	GOTO				(genGoto)
-;	IF ... THEN ... [ELSE ...]	(genIf, including implied GOTOs; see
+;	IF ... THEN|GOTO ... [ELSE ...]	(genIf, including implied GOTOs; see
 ;					also: genBlock, genJmp, and genPatch)
-;	ON ... GOTO/GOSUB ...		(genOn)
-;	ON ERROR GOTO ...		(genOn; see onError in flow.asm)
-;	RESUME line			(genResume)
 ;	RETURN				(genReturn, which ends a DEF block,
 ;					or returns from a GOSUB)
 ;	WHILE ... WEND			(genWhile and genWend)
+;
+; ON ... GOTO/GOSUB, ON ERROR GOTO, and RESUME line are in genmisc.asm (genOn
+; and genResume), outside COMMAND's core.
 ;
 ; Every statement is compiled statically, so FOR, WHILE, and their matching
 ; NEXT and WEND statements are paired up as the code is generated: FOR and
@@ -55,20 +55,17 @@ CODE    SEGMENT
 	EXTNEAR	<genCvtType,genTestDouble,genCallCS,genPushVarPtr>
 	EXTNEAR	<genPushImm,genPushImmLong,addVar,getNextSymbol>
 	EXTNEAR	<setVarLong,setVarDouble,forInit,forNext,doGosub,doReturn>
-	EXTNEAR	<ensureRoom,peekNextToken,onError,offError,resumeErr,genMore>
+	EXTNEAR	<ensureRoom,genMore,genEvCheck>
 	EXTNEAR	<compError,compErrLine,getLineNum,setErrorLevel>
 	EXTNEAR	<findCtl,findLabel,pushCtl,removeRef>
-	EXTABS	<TOK_ELSE,TOK_THEN,TOK_TO,TOK_STEP,TOK_GOTO,TOK_GOSUB>
-	EXTABS	<TOK_ERROR>
+	EXTABS	<TOK_ELSE,TOK_GOTO,TOK_THEN,TOK_TO,TOK_STEP>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
 FS_SIZE		equ	22		; size of FORSLOT (see flow.asm)
-OP_JZ_3		equ	00374h		; JZ  $+5 (eg, around a near JMP)
 OP_JZ_5		equ	00574h		; JZ  $+7 (eg, around a far JMP)
 OP_JNZ_5	equ	00575h		; JNZ $+7 (eg, around a far JMP)
 OP_JNZ_13	equ	00D75h		; JNZ $+15 (around JMP, dword, 2 words)
-OP_OR_DX_DX	equ	0D20Bh		; OR  DX,DX
 OP_CMP_AX	equ	03Dh		; CMP AX,imm16
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -88,7 +85,7 @@ OP_CMP_AX	equ	03Dh		; CMP AX,imm16
 ;	Any
 ;
 ; Called by:
-;	genBlock, genGosub, genOn, genResume, KEYWORD_TOKENS (GOTO)
+;	genBlock, genGosub, genOn, genOnEvent, genResume, KEYWORD_TOKENS (GOTO)
 ;
 DEFPROC	genGoto
 	mov	al,CLS_DEC
@@ -130,7 +127,8 @@ ENDPROC	genGoto
 ;
 ; genIf
 ;
-; Generate code for "IF [expr] THEN [commands] ELSE [commands]"
+; Generate code for "IF [expr] THEN [commands] ELSE [commands]"; GOTO can
+; take the place of THEN (eg, "IF X GOTO 100"), as in MSBASIC.
 ;
 ; "IF" is like a unary operator: generate code for the expression, pop the
 ; result, and jump to the "THEN" command block if non-zero or the "ELSE"
@@ -182,11 +180,13 @@ DEFPROC	genIf
 	jbe	gif9
 	cmp	ah,CLS_KEYWORD
 	jne	gif9
+	cmp	al,TOK_GOTO		; "IF expr GOTO line"?
+	je	gif1			; yes, leave GOTO for genBlock
 	cmp	al,TOK_THEN
 	jne	gif9
-	call	genTestDouble		; (a double is true if it's non-zero)
-	jc	gif9
 	add	bx,size TOKLET		; consume THEN
+gif1:	call	genTestDouble		; (a double is true if it's non-zero)
+	jc	gif9
 	mov	ax,OP_POP_DX_AX
 	stosw
 	mov	ax,OP_OR_AX_DX
@@ -348,41 +348,6 @@ gr1:	call	genExpr
 	and	[si].GEN_FLAGS,NOT GEN_DEF
 gr9:	ret
 ENDPROC	genReturn
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genResume
-;
-; Generate code for "RESUME line", which ends error handling (see resumeErr)
-; and jumps to the line.  RESUME (or RESUME 0) and RESUME NEXT, which resume
-; at (or after) the statement with the error, aren't supported, since finding
-; that statement would require marking the start of every statement's code.
-; RESUME without a line number is a syntax error, which we report ourselves,
-; so that RESUME alone isn't run as a program (see genCommands); RESUME 0 is
-; simply a RESUME to line 0.
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	KEYWORD_TOKENS (RESUME)
-;
-DEFPROC	genResume
-	mov	al,CLS_DEC
-	call	peekNextToken
-	mov	al,BERR_SYNTAX		; "Syntax error"
-	jbe	grs9			; no line number
-	GENCALL	resumeErr
-	jmp	genGoto
-grs9:	jmp	compError
-ENDPROC	genResume
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -745,7 +710,9 @@ ENDPROC	genWhile
 ;
 ; genWend
 ;
-; Generate code for "WEND", which jumps back to the top of the WHILE.
+; Generate code for "WEND", which jumps back to the top of the WHILE (and
+; first checks for events, if the program traps them, so that a loop on one
+; line, such as WHILE INKEY$ = "" : WEND, sees them; see genEvCheck).
 ;
 ; Inputs:
 ;	ES:DI -> code block
@@ -760,6 +727,12 @@ ENDPROC	genWhile
 ;	KEYWORD_TOKENS (WEND)
 ;
 DEFPROC	genWend
+	push	bx
+	mov	bx,ss:[PSP_HEAP]
+	cmp	ss:[bx].EVT_SEG,0	; does the program trap events?
+	je	gwe0			; no
+	call	genEvCheck		; yes
+gwe0:	pop	bx
 	call	findCtl			; DX:SI -> innermost FOR or WHILE
 	cmp	ax,CTL_WHILE		; is it a WHILE?
 	je	gwe1			; yes
@@ -958,168 +931,6 @@ DEFPROC	genGosub
 	mov	es:[si],di		; return offset
 gsb9:	ret
 ENDPROC	genGosub
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genOn
-;
-; Generate code for "ON expr GOTO line[,line]..." or "ON expr GOSUB ...",
-; which looks like:
-;
-;	(push expr, converted to a long)
-;	pop	ax
-;	pop	dx
-;	or	dx,dx
-;	jz	$+5
-;	jmp	next			; out of range
-;	cmp	ax,1
-;	jne	$+7 (or $+15)
-;	(mov ax,offset next and call doGosub, if GOSUB)
-;	jmp	line1
-;	cmp	ax,2
-;	...
-;    next:
-;
-; Like MSBASIC, a value of zero, or a value greater than the number of lines,
-; continues with the next statement.
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	KEYWORD_TOKENS (ON)
-;
-DEFPROC	genOn
-	mov	al,CLS_KEYWORD
-	call	peekNextToken
-	jbe	gonE
-	cmp	al,TOK_ERROR		; ON ERROR?
-	jne	gonE			; no
-	mov	si,ds:[PSP_HEAP]
-	mov	bx,[si].TOKLET_NEXT	; consume ERROR
-	mov	al,CLS_KEYWORD
-	call	getNextToken
-	jbe	gonX
-	cmp	al,TOK_GOTO
-	jne	gonX
-;
-; "ON ERROR GOTO 0" removes the handler; otherwise, generate a call to
-; onError, followed by the JMP to the handler (which onError skips over).
-;
-	mov	al,CLS_DEC
-	call	peekNextToken
-	jbe	gonX
-	DOSUTIL	ATOI32D			; DX:AX = line #
-	or	ax,dx
-	jnz	gonE1
-	mov	si,ds:[PSP_HEAP]
-	mov	bx,[si].TOKLET_NEXT	; consume the zero
-	GENCALL	offError
-	clc
-	ret
-gonE1:	GENCALL	onError
-	jmp	genGoto			; JMP line (always 5 bytes)
-
-gonE:	call	genExpr
-	ja	gon0
-gonX:	stc
-	ret
-gon0:	push	ax
-	mov	al,VAR_LONG
-	call	genCvtType
-	pop	ax
-	jc	gonX
-	cmp	ah,CLS_KEYWORD
-	jne	gonX
-	sub	cx,cx			; CL = 0 for GOTO
-	cmp	al,TOK_GOTO
-	je	gon1
-	inc	cx			; CL = 1 for GOSUB
-	cmp	al,TOK_GOSUB
-	jne	gonX
-gon1:	add	bx,size TOKLET		; consume GOTO or GOSUB
-	mov	si,ds:[PSP_HEAP]
-	mov	ax,[si].TOKLET_END
-	sub	ax,bx			; AX = 4 * remaining tokens
-	mov	dx,ax
-	add	ax,ax
-	add	ax,ax
-	add	ax,dx			; AX = 20 * remaining tokens
-	add	ax,CODE_ROOM
-	call	ensureRoom		; make room for the entire statement
-	jc	gonX
-	mov	ax,OP_POP_DX_AX
-	stosw
-	mov	ax,OP_OR_DX_DX
-	stosw
-	mov	ax,OP_JZ_3
-	stosw
-	call	genJmp			; DX = offset following JMP to next
-	push	dx
-	push	cx			; CL = GOTO or GOSUB, CH = line #
-	sub	ax,ax
-	push	ax			; push list of return offsets to patch
-gon2:	pop	si
-	pop	cx
-	inc	ch
-	mov	al,OP_CMP_AX
-	stosb
-	mov	al,ch
-	mov	ah,0
-	stosw
-	mov	ax,00575h		; JNE $+7 (around a 5-byte JMP)
-	test	cl,cl
-	jz	gon3
-	mov	ax,00D75h		; JNE $+15 (around MOV, CALL, and JMP)
-gon3:	stosw
-	jz	gon4
-	mov	al,OP_MOV_AX
-	stosb
-	mov	ax,si			; link this offset to the previous one
-	mov	si,di
-	stosw
-	push	cx
-	push	si
-	GENCALL	doGosub
-	pop	si
-	pop	cx
-gon4:	push	cx
-	push	si
-	call	genGoto			; JMP line (always 5 bytes)
-	pop	si
-	pop	cx
-	jc	gon7
-	push	cx
-	push	si
-	call	getNextSymbol		; another line?
-	jc	gon6			; error
-	jz	gon5			; no
-	cmp	al,','
-	je	gon2
-gon6:	pop	si
-	pop	cx
-	jmp	short gon7
-gon5:	pop	si
-	pop	cx
-gon5a:	test	si,si			; any more return offsets to patch?
-	jz	gon5b			; no
-	mov	ax,es:[si]
-	mov	es:[si],di		; return offset
-	xchg	si,ax
-	jmp	gon5a
-gon5b:	pop	si
-	jmp	genPatch		; patch the JMP to next
-gon7:	pop	si
-	stc
-	ret
-ENDPROC	genOn
 
 CODE	ENDS
 

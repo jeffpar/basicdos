@@ -499,7 +499,8 @@ ENDPROC	swapArgs
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	doFields, genLet (generated code), genRead (generated code), lsetStr
+;	doFields, genLet (generated code), genReadVars (generated code),
+;	lsetStr
 ;
 DEFPROC	setStr,FAR
 	ARGVAR	pTargetVar,dword

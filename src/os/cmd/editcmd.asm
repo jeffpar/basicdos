@@ -720,7 +720,7 @@ ENDPROC	setName
 ;
 ; List preserved strings, then live scalar variables, array dimensions, and
 ; functions in allocation order.
-; Dead bytes and temporary parameters are skipped.
+; Dead bytes, temporary parameters, and COMMON records are skipped.
 ; Type suffixes distinguish variables with the same name but different types.
 ;
 ; Inputs:
@@ -766,8 +766,8 @@ lv1b:	mov	ah,al
 	call	getVarLen
 	add	ax,di			; AX -> next variable
 	push	ax
-	cmp	bl,VAR_PARM
-	jne	lv1d
+	cmp	bl,VAR_PARM		; a parameter or COMMON record?
+	ja	lv1d			; no
 	jmp	lv7
 lv1d:	PRINTF	<"%.*ls">,cx,si,es
 	cmp	bl,VAR_ARRAY

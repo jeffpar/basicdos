@@ -29,6 +29,9 @@ machines:
     connection: com1->vt100.serialPort,com2->vt100b.serialPort
     autoMount:
       A: "BASIC-DOS HD Multi-Terminal"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 {% include vt100-demo.html id="ibm5170" headless=true terminal2="vt100b" %}

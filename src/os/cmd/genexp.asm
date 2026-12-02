@@ -30,6 +30,7 @@ CODE    SEGMENT
 	EXTNEAR	<genCallFPU,genCallFPUDst,genCallFPUDst2>
 	EXTNEAR	<genConstDouble,genFnCall>
 	EXTABS	<TOK_ABS,TOK_TAN,TOK_MOUSE,TOK_SCREEN,TOK_IOCTL,TOK_DOS>
+	EXTABS	<TOK_TIMER>
 	EXTNEAR	<genPushVarLong,genPushVarPtr,getNextToken>
 	EXTNEAR	<validateOp>
 	EXTNEAR	<genCallCS,genCallFar,genPushImmLong>
@@ -240,10 +241,13 @@ ge3f:	call	genConstDouble		; DS:SI -> numeric string
 ; one parenthesized argument and call the corresponding FPU function, so the
 ; argument is converted to a double if necessary, and so is the result.  Any
 ; other keyword ends the expression (eg, THEN), except MOUSE, SCREEN, IOCTL,
-; and DOS, which are also predefined functions (eg, MOUSE(0), SCREEN(1,1),
-; IOCTL(1,&HF3), or DOS(2)), so they're processed like variables.
+; DOS, and TIMER, which are also predefined functions (eg, MOUSE(0),
+; SCREEN(1,1), IOCTL(1,&HF3), DOS(2), or TIMER), so they're processed like
+; variables.
 ;
 ge1k:	cmp	al,TOK_MOUSE
+	je	ge1k1
+	cmp	al,TOK_TIMER
 	je	ge1k1
 	cmp	al,TOK_IOCTL
 	je	ge1k1

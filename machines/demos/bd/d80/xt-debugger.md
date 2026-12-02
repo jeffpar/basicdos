@@ -12,7 +12,9 @@ machines:
     debugger: true
     autoMount:
       A: "BASIC-DOS 80-Cols"
-      B: "PC DOS 2.00 (Disk 1)"
+      B:
+        name: "PC DOS 2.00 (Disk 1)"
+        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
 ---
 
 {% include machine.html id="ibm5160" %}

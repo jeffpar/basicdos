@@ -105,7 +105,7 @@ EOF
                    ! grep -q "Utility  Version 4.00BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
                    [ "$(grep -c "^EXITOK" "$log")" -ne 2 ] || grep -q "EXITBAD" "$log" || grep -q "CPU fault" "$log" ||
                    [ "$(grep -c "Files compare ok" "$log")" -ne 2 ] || ! grep -q "Linker  Version 1.01.015" "$log" ||
-                   ! grep -q "^M  *SYM " "$log" || ! grep -q "^MEM32  *EXE " "$log" || ! grep -q "^FIND32  *EXE " "$log" || ! grep -q "^---------- MEM32.DEF: 1" "$log" ||
+                   ! grep -q "^M\.SYM " "$log" || ! grep -q "^MEM32\.EXE " "$log" || ! grep -q "^FIND32\.EXE " "$log" || ! grep -q "^---------- MEM32.DEF: 1" "$log" ||
                    ! grep -q "386 C Compiler" "$log"; then
                     failed="$failed $name"
                 fi
@@ -115,7 +115,8 @@ EOF
                 cp -R $fpe $tmp || exit 1
                 dll="DLLTESTS passed"
                 case $name in
-                    *386) args="compaq386 $tmp --ram=2M"; cpu="CPU type 3 (hardware 3)"; v86="V86TESTS passed" ;;
+                    *386) args="compaq386 $tmp --ram=2M"; cpu="CPU type 3 (hardware 3)"; v86="V86TESTS passed"
+                          cp src/os/util/v86/obj/V86.COM $tmp/EXT/CMD || exit 1 ;;   # (prep.sh leaves it off fpe)
                     *)    args="ibm5170 $tmp --ram=2M"; cpu="CPU type 2 (hardware 2)" ;;
                 esac
                 if [ $name = pm ] || [ $name = 386 ]; then

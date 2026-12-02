@@ -21,6 +21,9 @@ machines:
     connection: com1->vt100.serialPort
     autoMount:
       A: "BASIC-DOS HD VT100"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, and a 20Mb hard disk.  It boots the BASIC-DOS HD VT100 diskette and runs two independent consoles: an 80x25 console on the Enhanced Color Display, and a console on a DEC VT100 terminal connected to COM1.  Unlike the PC and PC XT, the PC AT has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).

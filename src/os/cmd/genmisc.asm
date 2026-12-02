@@ -7,8 +7,10 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Generates code for DEF SEG, POKE, PROMPT$ =, RANDOMIZE, SCREEN, SWAP, and
-; WIDTH, whose runtime functions are in upmisc.asm.  This module is linked
+; Generates code for DEF SEG, ERROR, ON ... GOTO/GOSUB, ON ERROR GOTO, POKE,
+; PROMPT$ =, RANDOMIZE, RESUME, SCREEN, SWAP, and WIDTH, whose runtime
+; functions are in upmisc.asm, and for READ and RESTORE, whose runtime
+; functions are in sys.asm.  This module is linked
 ; after INIT.OBJ, so it's outside COMMAND's core (see CMD.LRF): genCommands
 ; reports "Not enough memory" for these statements if only the core was
 ; loaded, and genDef and genLet check DEF SEG and PROMPT$ with genUpper.
@@ -27,9 +29,15 @@ CODE	SEGMENT
 	EXTNEAR	<genLongs,genArgs,genUpper,genWidthDev,genArrayRef,addVar>
 	EXTNEAR	<genPushVarPtr>
 	EXTNEAR	<defSeg,defSegBasic,pokeByte,randomize,setScreen,setWidth>
-	EXTNEAR	<swapVars,setPrompt>
+	EXTNEAR	<swapVars,setPrompt,genReadVars,readData,restoreData>
+	EXTNEAR	<genGoto,genJmp,genPatch,ensureRoom,doGosub,compError>
+	EXTNEAR	<onError,offError,resumeErr,raiseError>
+	EXTNEAR	<genOnEvent>
+	EXTABS	<TOK_ERROR,TOK_GOTO,TOK_GOSUB,TOK_KEY,TOK_TIMER>
 
 	ASSUME	CS:CODE, DS:DATA, ES:DATA, SS:DATA
+
+OP_OR_DX_DX	equ	0D20Bh		; OR  DX,DX (see genOn)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -306,6 +314,296 @@ DEFPROC	genSetPrompt
 gsp9:	stc
 	ret
 ENDPROC	genSetPrompt
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genRead
+;
+; Generate code for "READ var[,var]...", which assigns the next DATA item to
+; each variable (or array element), much like LET (see genReadVars).
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (READ)
+;
+DEFPROC	genRead
+	mov	cx,offset readData
+	jmp	genReadVars
+ENDPROC	genRead
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genRestore
+;
+; Generate code for "RESTORE [line]", which makes the first DATA item (or the
+; first DATA item at or after the specified line) the next item that READ
+; reads.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (RESTORE)
+;
+DEFPROC	genRestore
+	mov	al,CLS_DEC
+	call	peekNextToken		; is there a line #?
+	jbe	grs1			; no
+	DOSUTIL	ATOI32D			; DX:AX = line #
+	mov	si,ds:[PSP_HEAP]
+	mov	bx,[si].TOKLET_NEXT	; consume it
+	jmp	short grs2
+grs1:	sub	ax,ax
+	cwd				; DX:AX = 0 (no line #)
+grs2:	xchg	cx,ax			; DX:CX = line #
+	call	genPushImmLong
+	GENCALL	restoreData
+	ret
+ENDPROC	genRestore
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genOn
+;
+; Generate code for "ON expr GOTO line[,line]..." or "ON expr GOSUB ...",
+; which looks like:
+;
+;	(push expr, converted to a long)
+;	pop	ax
+;	pop	dx
+;	or	dx,dx
+;	jz	$+5
+;	jmp	next			; out of range
+;	cmp	ax,1
+;	jne	$+7 (or $+15)
+;	(mov ax,offset next and call doGosub, if GOSUB)
+;	jmp	line1
+;	cmp	ax,2
+;	...
+;    next:
+;
+; Like MSBASIC, a value of zero, or a value greater than the number of lines,
+; continues with the next statement.  ON ERROR GOTO is generated here as well,
+; and ON KEY(n) and ON TIMER(n) by genOnEvent.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (ON)
+;
+DEFPROC	genOn
+	mov	al,CLS_KEYWORD
+	call	peekNextToken
+	jbe	gonE
+	cmp	al,TOK_KEY		; ON KEY?
+	je	gonK			; yes
+	cmp	al,TOK_TIMER		; ON TIMER?
+	jne	gonR			; no
+gonK:	jmp	genOnEvent		; (see event.asm)
+gonR:	cmp	al,TOK_ERROR		; ON ERROR?
+	jne	gonE			; no
+	mov	si,ds:[PSP_HEAP]
+	mov	bx,[si].TOKLET_NEXT	; consume ERROR
+	mov	al,CLS_KEYWORD
+	call	getNextToken
+	jbe	gonX
+	cmp	al,TOK_GOTO
+	jne	gonX
+;
+; "ON ERROR GOTO 0" removes the handler; otherwise, generate a call to
+; onError, followed by the JMP to the handler (which onError skips over).
+;
+	mov	al,CLS_DEC
+	call	peekNextToken
+	jbe	gonX
+	DOSUTIL	ATOI32D			; DX:AX = line #
+	or	ax,dx
+	jnz	gonE1
+	mov	si,ds:[PSP_HEAP]
+	mov	bx,[si].TOKLET_NEXT	; consume the zero
+	GENCALL	offError
+	clc
+	ret
+gonE1:	GENCALL	onError
+	jmp	genGoto			; JMP line (always 5 bytes)
+
+gonE:	call	genExpr
+	ja	gon0
+gonX:	stc
+	ret
+gon0:	push	ax
+	mov	al,VAR_LONG
+	call	genCvtType
+	pop	ax
+	jc	gonX
+	cmp	ah,CLS_KEYWORD
+	jne	gonX
+	sub	cx,cx			; CL = 0 for GOTO
+	cmp	al,TOK_GOTO
+	je	gon1
+	inc	cx			; CL = 1 for GOSUB
+	cmp	al,TOK_GOSUB
+	jne	gonX
+gon1:	add	bx,size TOKLET		; consume GOTO or GOSUB
+	mov	si,ds:[PSP_HEAP]
+	mov	ax,[si].TOKLET_END
+	sub	ax,bx			; AX = 4 * remaining tokens
+	mov	dx,ax
+	add	ax,ax
+	add	ax,ax
+	add	ax,dx			; AX = 20 * remaining tokens
+	add	ax,CODE_ROOM
+	call	ensureRoom		; make room for the entire statement
+	jc	gonX
+	mov	ax,OP_POP_DX_AX
+	stosw
+	mov	ax,OP_OR_DX_DX
+	stosw
+	mov	ax,OP_JZ_3
+	stosw
+	call	genJmp			; DX = offset following JMP to next
+	push	dx
+	push	cx			; CL = GOTO or GOSUB, CH = line #
+	sub	ax,ax
+	push	ax			; push list of return offsets to patch
+gon2:	pop	si
+	pop	cx
+	inc	ch
+	mov	al,OP_CMP_AX
+	stosb
+	mov	al,ch
+	mov	ah,0
+	stosw
+	mov	ax,00575h		; JNE $+7 (around a 5-byte JMP)
+	test	cl,cl
+	jz	gon3
+	mov	ax,00D75h		; JNE $+15 (around MOV, CALL, and JMP)
+gon3:	stosw
+	jz	gon4
+	mov	al,OP_MOV_AX
+	stosb
+	mov	ax,si			; link this offset to the previous one
+	mov	si,di
+	stosw
+	push	cx
+	push	si
+	GENCALL	doGosub
+	pop	si
+	pop	cx
+gon4:	push	cx
+	push	si
+	call	genGoto			; JMP line (always 5 bytes)
+	pop	si
+	pop	cx
+	jc	gon7
+	push	cx
+	push	si
+	call	getNextSymbol		; another line?
+	jc	gon6			; error
+	jz	gon5			; no
+	cmp	al,','
+	je	gon2
+gon6:	pop	si
+	pop	cx
+	jmp	short gon7
+gon5:	pop	si
+	pop	cx
+gon5a:	test	si,si			; any more return offsets to patch?
+	jz	gon5b			; no
+	mov	ax,es:[si]
+	mov	es:[si],di		; return offset
+	xchg	si,ax
+	jmp	gon5a
+gon5b:	pop	si
+	jmp	genPatch		; patch the JMP to next
+gon7:	pop	si
+	stc
+	ret
+ENDPROC	genOn
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genResume
+;
+; Generate code for "RESUME line", which ends error handling (see resumeErr)
+; and jumps to the line.  RESUME (or RESUME 0) and RESUME NEXT, which resume
+; at (or after) the statement with the error, aren't supported, since finding
+; that statement would require marking the start of every statement's code.
+; RESUME without a line number is a syntax error, which we report ourselves,
+; so that RESUME alone isn't run as a program (see genCommands); RESUME 0 is
+; simply a RESUME to line 0.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (RESUME)
+;
+DEFPROC	genResume
+	mov	al,CLS_DEC
+	call	peekNextToken
+	mov	al,BERR_SYNTAX		; "Syntax error"
+	jbe	grs9			; no line number
+	GENCALL	resumeErr
+	jmp	genGoto
+grs9:	jmp	compError
+ENDPROC	genResume
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genError
+;
+; Generate code for "ERROR n"
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (ERROR)
+;
+DEFPROC	genError
+	mov	si,offset raiseError
+	mov	cl,1
+	jmp	genLongs
+ENDPROC	genError
 
 CODE	ENDS
 

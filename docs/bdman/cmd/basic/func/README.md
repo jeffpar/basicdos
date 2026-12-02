@@ -443,7 +443,7 @@ Returns the current time as a string in the form HH:MM:SS.
 
 > TIMER
 
-Returns the number of seconds since midnight, with hundredths (eg, 45296.17), from the same clock as TIME$, so (as in MSBASIC) `RANDOMIZE TIMER` seeds the random numbers differently each time.  Without the FPU driver (and therefore doubles), TIMER returns whole seconds.  Event trapping (ON TIMER) isn't supported.
+Returns the number of seconds since midnight, with hundredths (eg, 45296.17), from the same clock as TIME$, so (as in MSBASIC) `RANDOMIZE TIMER` seeds the random numbers differently each time.  Without the FPU driver (and therefore doubles), TIMER returns whole seconds.  For TIMER ON, OFF, and STOP, see [TIMER](../../device/clock/#timer).
 
 ### Predefined Constants
 

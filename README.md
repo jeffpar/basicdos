@@ -12,7 +12,7 @@ Read the [Blog](blog/), check out the [Preview](machines/demos/preview/), see a 
 
 ## Release
 
-The current [BASIC-DOS Release Diskettes](disks/release/) are bootable disks with BASIC-DOS system files, a "basic" set of utilities, and a few demo programs (including DONKEY.BAS, from PC DOS 1.00).
+The current [BASIC-DOS Release Diskettes](disks/release/) are bootable disks with BASIC-DOS system files, a "basic" set of utilities, and a few demo programs.
 
 When we say that BASIC-DOS comes with a "basic" set of utilities, we mean that both figuratively and literally, because while some are written in assembly language, many are in fact written in BASIC, including [CHKDSK](docs/bdman/cmd/external/chkdsk/), [FORMAT](docs/bdman/cmd/external/format/), [MODE](docs/bdman/cmd/external/mode/), and more.  BASIC-DOS takes its commitment to BASIC integration, performance, and ease-of-use very seriously.
 
@@ -151,8 +151,9 @@ BASIC-DOS still boots on a 64K IBM PC (see the [Monochrome demo](machines/demos/
 - [x] Less common BASIC statements (DEF SEG, POKE, RANDOMIZE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, SCREEN, SGN, TAB, TIME$, and UCASE$) are outside COMMAND.COM's core, leaving that memory for BASIC programs on a machine with 64K of memory
 - [x] On a machine with 64K, COMMAND.COM discards its startup code once it has started, VKD also leaves out the code for placing, opening, and closing consoles beside others, and COMMAND.COM's stack is 512 bytes smaller on every machine, which together leave about 1.2K more for BASIC programs (and HELLO.BAT, FIBO.BAT, and PRIMES.BAS run on the 64K demo again)
 - [x] LIST VARS and the double-only code generators are outside COMMAND.COM's core (so with only the core loaded, there's no floating-point), DOS leaves out its code for other consoles' sessions on a machine with 64K (so `@`*n* is an ordinary file name there), and CLOCK leaves out its timers when there are no COM ports, which together leave about 800 more bytes for BASIC programs on the 64K demo
-- [x] DIR's /N, /R, /S, /T, and /Z are outside COMMAND.COM's core (with only the core loaded, they display "Not enough memory"), so DIR's sorting costs the core nothing, and /S's code leaves room for BASIC programs
+- [x] DIR's /F, /N, /R, /S, /T, and /Z are outside COMMAND.COM's core (with only the core loaded, they display "Not enough memory"), so DIR's sorting costs the core nothing, and /S's code leaves room for BASIC programs
 - [x] A machine with 64K keeps PIPE and has a second session, for one pipe (eg, `DIR | MORE`), at a cost of 512 bytes for BASIC programs; a pipeline's program that couldn't be loaded until COMMAND.COM freed memory no longer finds its pipe already ended (a failed load no longer ends the session's I/O)
+- [x] READ, RESTORE, ON *n* GOTO/GOSUB, and error handling (ON ERROR GOTO, RESUME, ERROR, ERR, and ERL) are outside COMMAND.COM's core (with only the core loaded, they display "Not enough memory"), which leaves about 900 more bytes for BASIC programs on the 64K demo, so HELLO.BAT and PRIMES.BAS run there again after 2.13 and 2.14's growth; LOAD also moves a program that fits in one text block into a block of exactly its size, so the space its first block didn't need isn't stranded at the top of memory while it's loaded
 
 ### Kernel: File System
 
@@ -180,7 +181,7 @@ BASIC-DOS still boots on a 64K IBM PC (see the [Monochrome demo](machines/demos/
 - [x] On a machine with no real-time clock (eg, an IBM PC or PC XT), the first SHELL prompts for the date and time before its startup commands, as PC DOS does at boot, unless COMMAND.COM's `/Q` comes first or PCjs supplied the date and time
 - [x] KILL ends a session (a number that START lists; in a CONFIG.SYS session, only its shell's programs), and KILL /A restarts the system (with a warm boot, after asking)
 - [x] DIR listings begin with the volume label and the directory's full path, as in DOS 2.x, but without its leading blank line and indentation (FFIRST with attribute 08h finds only the volume label, and GETCWD with DL = FFh returns the path of the directory FFIRST searched), and an empty root directory is listed like an empty subdirectory, with `0 files`, instead of as an error
-- [x] DIR /A lists hidden files (only the hidden attribute keeps a file out of DIR, so system files like COMMAND.COM are listed), DIR /S lists the matching files in every subdirectory, with a header and totals for each directory, DIR /W lists only the names (eg, HELP.TXT, with the path character after each directory), in as many 16-character columns as the console has room for, and DIR /N, /T, and /Z sort each directory by name, date and time (newest first), or size (largest first), which /R reverses
+- [x] DIR /A lists hidden files (only the hidden attribute keeps a file out of DIR, so system files like COMMAND.COM are listed), each name is listed with its period (eg, CONFIG.SYS) and its size ends in column 21, so a line fits in 37 columns, DIR /S lists the matching files in every subdirectory, with a header and totals for each directory, DIR /W lists only the names (eg, HELP.TXT, with the path character after each directory), in as many 16-character columns as the console has room for, DIR /N, /T, and /Z sort each directory by name, date and time (newest first), or size (largest first), which /R reverses (with /S, /N also lists the subdirectories in name order), and DIR /F lists only the full name of each match (eg, `A:\DEMOS\DALEKS.BAS`), one per line, with no headers or totals
 - [x] The prompt displays the current drive and directory (eg, `<C:\SUBDIR>`), bracketed by `<` and `>` in real mode, `[` and `]` in protected mode, or `(` and `)` in V86 mode, and switches use `/` (eg, `TIME /P`), as in PC DOS, unless SWITCHAR is `-` or PATHCHAR is `/`, in which case they use `-`
 - [x] Running COM, EXE, BAT, and BAS files, and loading programs into other sessions
 - [x] BAT and BAS files can run other BAT and BAS files and then continue (no CALL command required); a nested BAS file gets its own variables
@@ -249,7 +250,7 @@ Utilities live in the EXT directory of every BASIC-DOS disk: assembly language p
 - [x] String variables, concatenation, and comparisons
 - [x] String functions: ASC, CHR$, DATE$, FRE, HEX$, INKEY$, INSTR, LCASE$, LEFT$, LEN, MID$, OCT$, RIGHT$, SPACE$, STR$, STRING$, TIME$, UCASE$, and VAL
 - [x] String pool management: temporary strings are released as soon as they're consumed, strings are compacted (and empty string blocks freed) when space runs out, and runtime string errors (eg, "String too long") abort the program cleanly
-- [x] CLS, COLOR, DEF FN (including string functions and parameters), DEFDBL, DEFINT, DEFSTR, ECHO, GOTO, IF/THEN/ELSE, LET, PRINT, REM (and `'` remarks), and RETURN
+- [x] CLS, COLOR, DEF FN (including string functions and parameters), DEFDBL, DEFINT, DEFSTR, ECHO, GOTO, IF/THEN/ELSE (and IF ... GOTO), LET, PRINT, REM (and `'` remarks), and RETURN
 - [x] Assignments without LET, in BAS and BAT files and at the prompt
 - [x] LOAD, LIST (which shows each line as SAVE writes it, so tabs line up as they do with TYPE), NEW, RUN, and SAVE
 - [x] Entering programs at the prompt: a line that begins with a line number is added to the loaded program (in line number order, replacing any line with the same number), and a line number by itself deletes that line; AUTO, DELETE, EDIT, and LIST with line ranges (eg, `LIST 100-200`) work with program lines, too
@@ -281,15 +282,18 @@ Utilities live in the EXT directory of every BASIC-DOS disk: assembly language p
 - [x] INPUT$(*n*[,[#]*f*]) (reading characters from the keyboard without ENTER, or from a file or serial port)
 - [x] Devices in OPEN, as in MSBASIC: "SCRN:" (another name for "CON:"), serial port settings (eg, "COM1:300,E,7,1"), a device opened without FOR for both input and output (with EOF and LOC reporting a serial port's waiting input), and "Device unavailable" for a missing device; and file statements without a space before the # (eg, PRINT#1)
 - [x] KEY *n*,*string* and WIDTH *device*,*width* are accepted (function keys always return their key codes, WIDTH "CON:" or "SCRN:" sets the screen width, and other device output is never broken into lines)
-- [ ] BEEP
+- [x] BEEP (the same as SOUND 800,5)
 - [x] TIMER (seconds since midnight, with hundredths, or whole seconds without FPU)
 - [x] LPRINT, through PRN (LPT1 unless CONFIG.SYS has a PRN= line), which prints with the BIOS (no PRN device is a "Device unavailable" error)
 - [x] LLIST and LPOS, and printer errors ("Device timeout", "Out of paper", and "Device fault") for LPRINT, LLIST, and PRINT # to a printer
 - [ ] TRON and TROFF (line tracing), and CONT (continuing after STOP or CTRL-C)
-- [ ] Event trapping: ON TIMER(*n*), ON KEY(*n*), ON STRIG(*n*), ON PLAY(*n*), and ON COM(*n*) GOSUB, with TIMER, KEY(*n*), STRIG(*n*), PLAY, and COM(*n*) ON, OFF, and STOP
+- [x] Event trapping: ON KEY(*n*) and ON TIMER(*n*) GOSUB, with KEY(*n*) and TIMER ON, OFF, and STOP, and keys 15-20 defined with KEY *n*,CHR$(*shift*)+CHR$(*scan*) (the console drivers trap the keys, and programs check for events at every 16th line or WEND)
+- [ ] Event trapping: ON STRIG(*n*), ON PLAY(*n*), ON PEN, and ON COM(*n*) GOSUB
 - [ ] BLOAD and BSAVE (eg, saving and loading screen images with DEF SEG)
 - [x] CHAIN replaces the running program, as in MSBASIC, with CHAIN MERGE, a starting line number, and ALL (keeping all variables), and MERGE merges a file's lines at the prompt
-- [ ] COMMON (passing selected variables to a CHAINed program) and CHAIN's DELETE option
+- [x] COMMON (passing selected variables and arrays to a CHAINed program; it takes effect when its line is generated, so it must come before the CHAIN)
+- [x] PRINT lists that begin with a separator or repeat one, as in MSBASIC (eg, `PRINT;"A"` or `PRINT X,,Y`, which PC-SIG's BLACKJCK.BAS uses)
+- [ ] CHAIN's DELETE option
 - [ ] Low-level features: INP, OUT, WAIT, VARPTR, VARPTR$, CALL, USR, and DEF USR (machine language routines), and STICK and STRIG (joysticks)
 - [ ] Limitations of BASIC-DOS-specific features: multi-line DEF functions must fit in a single code block, function blocks end at the first RETURN (ie, RETURN can't be conditional), and each array requires a single block (64K max)
 
@@ -323,7 +327,7 @@ The poster child for BASIC samples support is [DONKEY.BAS](https://www.pcjs.org/
 - [x] VKD driver IOCTLs to get and set the video mode and cursor position; a mode change (whether by IOCTL or by INT 10h directly) turns the console into a full-screen, borderless context that writes directly to video memory in text modes and uses INT 10h passthrough in other modes, so text output and CLS work in graphics modes
 - [x] COLOR with blinking foregrounds (16-31), omitted arguments (eg, `COLOR ,1`), and SCREEN 1's background and palette
 - [x] KEY ON and KEY OFF (accepted, but no-ops, since BASIC-DOS doesn't display function keys)
-- [x] DEF SEG, PEEK, and POKE (`DEF SEG` alone selects BASIC-DOS's own data segment, so DONKEY.BAS's `POKE 106,0` is harmless)
+- [x] DEF SEG, PEEK, and POKE (`DEF SEG` alone selects BASIC-DOS's own data segment, so DONKEY.BAS's `POKE 106,0` is harmless, and in protected mode, a POKE to read-only memory, such as the BIOS data area, is ignored)
 - [x] RND as a floating-point function (0 <= RND < 1); RND% still returns an integer; both come from a 32-bit xorshift generator that repeats only after 4,294,967,295 numbers, and RANDOMIZE steps it a few times after seeding, so nearby seeds (eg, 1 and 2) don't start with related numbers
 - [x] String constants with no closing quote at the end of a line
 - [x] ON ERROR GOTO (and GOTO 0), RESUME *line*, ERROR, and ERR, with MSBASIC's error numbers for runtime errors
@@ -333,7 +337,7 @@ The poster child for BASIC samples support is [DONKEY.BAS](https://www.pcjs.org/
 - [x] PSET, PRESET, LINE (including `LINE -(x,y)`, B, BF, and an omitted color), PAINT, and DRAW (U, D, L, R, E, F, G, H, M, B, N, C, and S), drawing directly into CGA memory in modes 4-6
 - [x] GET and PUT (PSET, PRESET, XOR, OR, and AND), using integer arrays (passed by name) in BASICA's image format, with one 16-bit word per element, so programs that build images by hand (like DONKEY.BAS's `B%`) work
 - [x] Syntax errors report the program's line number (eg, "Syntax error in line 1160") instead of the line's position in the file
-- [x] DONKEY.BAS runs (see the [single-console demo](machines/demos/bd/s80/pc.md); it's in DEMOS on every disk)
+- [x] DONKEY.BAS runs (see the [single-console demo](machines/demos/bd/s80/pc.md), which runs it from the PC DOS 1.00 diskette in drive B:, and the Dual Monitor demos, which do the same; a text copy is in the hard disk's TESTS\SAMPLES)
 - [x] Performance: PUT and GET copy whole bytes (shifting and masking each row in registers), horizontal lines, BF, and PAINT fill whole bytes, and the video mode is cached, so graphics statements make no driver or BIOS calls; SOUND returns immediately (as in MSBASIC, the next SOUND waits for it to finish, and the CLOCK driver turns it off), so DONKEY.BAS is paced at one loop per tick, like MSBASIC
 - [x] CIRCLE (for CIRCLE.BAS, one of the other PC DOS 1.00 samples, in TESTS\SAMPLES on the 20Mb hard disk), using MSBASIC's algorithm and integer math (angles and aspects are converted from doubles without FPU), so it draws the same pixels as MSBASIC, about twice as fast
 - [x] CLEAR (resets variables and erases arrays; its sizes are ignored)
@@ -381,7 +385,7 @@ BASIC-DOS's own BASIC demos, in DEMOS on every disk:
 - [x] Unattended test runs using `tools/tests/quick.sh`, which reports whether the tests passed: on a diskette, it runs FPUTESTS, DOSTESTS, BUFTESTS, CPUTESTS, R3TESTS and DLLTESTS (which a PC XT skips), STRFUN, STRPOOL, ARRAYS, FLOW, EXPRERR, CMDS, VARS, FILEIO, RUNFILE, PRTUSING, MOVES, ATTRS, FCBTESTS, HARDERR, IOERR, and PRINTF; with an 8087, FPUTESTS, VARS, and STRFUN; and from a hard disk, HARDERR and IOERR
 - [x] MEMTESTS: fills the system area's pool of PMBs and LDT descriptors from 7 sessions at once, checking their selectors and code aliases as their LDTs move, and that the system recovers (in `mmutest.sh`)
 - [x] `tools/tests/mmutest.sh` runs the same floppy tests on a PC XT, a PC AT in real mode, and a PC AT and a DeskPro 386 in protected mode, with and without `RING=0` (at ring 3, CPUTESTS and HARDERR's interrupt hook tests are skipped; the DeskPro 386 also runs V86TESTS), R3TESTS with a second console, MEMTESTS, and a protected-mode rebuild of PRIMES.EXE, SLEEP.COM, and the SDK programs with the BASIC-DOS build tools
-- [x] CMDS: command tests (pipes, redirection, including to quoted and string variable file names, string variables and unquoted strings in external command arguments, TYPE, DEL, DEL's extra arguments, invalid switches, TIME /D, HELP, SOUND, remarks, hex constants, the filters (FIND, SED, TR, SORT, and UNIQ), KILL, START, COPY, DIR /W, DIR /N, /T, /Z, and /R, session console redirection (`@`*n*), and command paths), which checks the output and error messages that it captures
+- [x] CMDS: command tests (pipes, redirection, including to quoted and string variable file names, string variables and unquoted strings in external command arguments, TYPE, DEL, DEL's extra arguments, invalid switches, TIME /D, HELP, SOUND, remarks, hex constants, the filters (FIND, SED, TR, SORT, and UNIQ), KILL, START, COPY, DIR /W, DIR /N, /T, /Z, and /R, DIR /F, DIR /S /N (subdirectories in name order), PRINT with leading and repeated separators, COMMON ended by a colon, session console redirection (`@`*n*), and command paths), which checks the output and error messages that it captures
 - [x] `tools/tests/chkdsk.sh` runs MS-DOS 3.20 CHKDSK on a diskette image saved by a test session (see `QUIT /S` in `pc.js`)
 - [x] TIMER in the MSBASIC.EXE test copy of GW-BASIC (TOOLS), which the open-source files lack: the TIMER function, TIMER ON/OFF/STOP, and ON TIMER(*n*) GOSUB, as in BASICA
 - [x] BENCH.BAS and MICRO.BAS benchmarks, which run unchanged in BASIC-DOS, BASICA, and GW-BASIC (see the [results](machines/demos/preview/part6/)); `tools/tests/bench.sh` runs BENCH.BAS in all three, each with and without an 8087 (six runs at once), and prints the results in seconds
@@ -424,7 +428,7 @@ These aren't project goals:
 These are the next steps, roughly in priority order:
 
 1. Remaining string and input/output features (comma print zones)
-2. Common BASICA features that BASIC-DOS lacks: BEEP and COMMON
+2. Common BASICA features that BASIC-DOS lacks: ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
 3. The rest of protected mode on an 80286 or 80386: ring 3 for the programs that still need `RING=0` (hooks of interrupts that DOS or the ROM BIOS issues, BIOS interrupts, CPU calls, and IN, OUT, CLI, and STI); see [Limitations](docs/bdtech/mmu/#limits)
 4. 80386 sessions: the rest of the BIOS for V86.COM's V86 machine, and the rest of the DOS functions for 32-bit LE programs, and the OS/2 2.0 functions that the rest of the 386 C library calls (eg, DOS32MOVE for rename)
 

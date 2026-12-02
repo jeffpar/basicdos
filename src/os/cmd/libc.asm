@@ -14,7 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<parseDOS,splitCmd,releaseStr,strIllegal,ctrlc,openVar>
-	EXTNEAR	<mouseReset,allocStr,rtError,endLine>
+	EXTNEAR	<allocStr,rtError,endLine>
 	EXTSTR	<STR_ON,STR_OFF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -482,6 +482,36 @@ rsm9:	pop	dx
 	pop	ax
 	ret
 ENDPROC	restoreMode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mouseReset
+;
+; Resets the mouse, if any (which hides the pointer), and clears MOUSE_STATE.
+; restoreMode also calls this when a BAS program ends.  It issues INT 33h
+; directly, since that's how we find a mouse (if there's no mouse driver,
+; DOS points INT 33h at an IRET, which leaves AX zero).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = -1 if there's a mouse
+;	BX -> CMDHEAP
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	mouseOff, mouseOn, restoreMode
+;
+DEFPROC	mouseReset
+	sub	ax,ax
+	int	INT_MOUSE
+	mov	bx,ss:[PSP_HEAP]
+	mov	byte ptr ss:[bx].GFX_DATA.MOUSE_STATE,0
+	ret
+ENDPROC	mouseReset
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

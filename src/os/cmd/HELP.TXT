@@ -24,6 +24,9 @@ Attributes:\
 [b+]AUTO [*line*][,*increment*]
 Prompts for program lines, starting with *line* (default 10) and adding *increment* (default 10) each time.  Press ENTER with nothing after the line number, or CTRL-C, to stop.
 
+[b+]BEEP
+Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
+
 [e]BROGUE [~M] [*seed* [*level*]]
 Plays a dungeon game, from DEMOS on an 80-column console: push stones (O) out of your way to get from the stairs up (<) to the stairs down (>) of each level.  A *seed* (as shown on the top row) and *level* replay that map.
 Options:\
@@ -70,6 +73,9 @@ Options:\
 	~C  Exit after the commands\
 	~Q  Skip date and time prompts
 
+[b+]COMMON *var*[()][,*var*[()]]...
+Lists the variables (and with (), arrays) that CHAIN passes to the next program.  It must come before the CHAIN.
+
 [e]COMP *file1* *file2*
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and displays the offset and bytes of each difference, up to 10.
 
@@ -77,7 +83,7 @@ Compares each file matching *file1* with *file2* (or the file with the same name
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~N, ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -139,10 +145,11 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 [b]DIM *array*(*bounds*)[,*array*(*bounds*)]...
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
-[c]DIR [*filespec*] [~A] [~N] [~R] [~S] [~T] [~W] [~Z]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  Only one of ~N, ~T, and ~Z can be used.  ~N, ~R, ~S, ~T, and ~Z aren't available on low memory systems (see HELP CORE).
+[c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~W] [~Z]
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  Only one of ~N, ~T, and ~Z can be used, and ~F can't be used with ~W.  ~F, ~N, ~R, ~S, ~T, and ~Z aren't available on low memory systems (see HELP CORE).
 Options:\
 	~A  List hidden files\
+	~F  List only full names\
 	~N  Sort by name\
 	~R  Reverse the sort order\
 	~S  Search subdirectories also\
@@ -179,13 +186,13 @@ Returns -1 (true) if file *n* is at its end, or 0 (false) if not (eg, WHILE NOT 
 [b]ERASE *array*[,*array*]...
 Erases the specified arrays, so that they can be dimensioned again.
 
-[f]ERL
+[f+]ERL
 Returns the line number of the last error (see ON ERROR), or 0 if the program has no line numbers.
 
-[f]ERR
+[f+]ERR
 Returns the number of the last error (see ON ERROR).
 
-[b]ERROR *n*
+[b+]ERROR *n*
 Simulates error *n* (1-255).
 
 [f]ERRORLEVEL
@@ -266,7 +273,7 @@ Options:\
 [f+]HISTORY$(*n*)
 Returns command *n* of this session's history (1 for the latest), or an empty string if there's no such command.
 
-[b]IF *expression* THEN *statement(s)* [ELSE *statement(s)*]
+[b]IF *expression* THEN *statement(s)* [ELSE *statement(s)*] or IF *expression* GOTO *label* [ELSE *statement(s)*]
 Executes the statements after THEN if the *expression* is TRUE (non-zero), or otherwise, any statements after ELSE.  A line number by itself (eg, THEN 100) is the same as GOTO 100.
 
 [f+]INKEY$
@@ -290,8 +297,9 @@ Sends IOCTL request *code* to the device or volume open as file *n*, with *value
 [f+]IOCTL$(*n*,*code*[,*value*])
 Sends IOCTL request *code* (with *value* in DX) to the device or volume open as file *n*, and returns the data (up to 255 bytes) that the driver stored in response.
 
-[b]KEY ON|OFF or KEY *n*,*string*
-Accepted for compatibility with MSBASIC, but does nothing, since BASIC-DOS doesn't display function keys.
+[b]KEY ON|OFF, KEY *n*,*string*, or KEY(*n*) ON|OFF|STOP
+KEY ON, KEY OFF, and KEY *n*,*string* for keys 1-10 are accepted for compatibility with MSBASIC, but do nothing, since BASIC-DOS doesn't display function keys.  For keys 15-20, *string* is CHR$(*states*)+CHR$(*scan*): a key that ON KEY(*n*) can trap, with *states* 0, or the sum of 1 (SHIFT), 4 (CTRL), and 8 (ALT).
+KEY(*n*) ON traps key *n* (1-10 are F1-F10, 11-14 are Up, Left, Right, and Down) for ON KEY(*n*), OFF stops trapping it, and STOP traps it but waits for KEY(*n*) ON to call the handler.
 
 KEYS
 The following keys are available when editing command lines:
@@ -427,9 +435,10 @@ Ends the innermost FOR loop (or, for each *variable*, the FOR loop with that *va
 [f+]OCT$(*n*)
 Returns the octal representation of the integer *n*.
 
-[b]ON *expression* GOTO|GOSUB *label*[,*label*]...
+[b+]ON *expression* GOTO|GOSUB *label*[,*label*]...
 Transfers program control to (or calls) the Nth label, where N is the value of the *expression*, or if there's no Nth label, continues with the next statement.
 ON ERROR GOTO *label* transfers program control to the label when a runtime error occurs (see ERR and RESUME), and ON ERROR GOTO 0 disables it.
+ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
 [b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
 Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", or "PIPE:*name*", a pipe shared by every program that opens *name*).
@@ -456,7 +465,7 @@ Maps the world coordinate *v* (see WINDOW) to a physical x (*n* = 0) or y (*n* =
 Returns the color of the pixel at *x*,*y* in a graphics mode (or -1 if it's outside the screen or viewport), or the last point's physical x (*n* = 0) or y (*n* = 1), or world x (*n* = 2) or y (*n* = 3).
 
 [b+]POKE *offset*,*value*
-Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and video memory can be changed.
+Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and video memory can be changed (other POKEs are ignored).
 
 [f+]POS(*n*)
 Returns the cursor's column, starting at 1 (*n* is ignored).  See also CSRLIN.
@@ -508,7 +517,7 @@ Reseeds the random number generator, so that the same *seed* always produces the
 [c]RD [*drive*:]*path*
 Removes an empty directory, unless it's the current directory of any session.
 
-[b]READ *variable*[,*variable*]...
+[b+]READ *variable*[,*variable*]...
 Assigns the next DATA item to each variable.  Reading past the last item is an "Out of DATA" error.
 
 [b]REM *remark* or ' *remark*
@@ -517,10 +526,10 @@ Used for program remarks.  The rest of the line is not executed.
 [c]REN *source* *destination*
 Renames or moves one file or directory on the same drive (a *destination* that's a directory keeps the name).  Wildcards, open files, and existing destination files aren't allowed.
 
-[b]RESTORE [*line*]
+[b+]RESTORE [*line*]
 Makes the first DATA item (or the first DATA item at or after *line*) the next item for READ.
 
-[b]RESUME *label*
+[b+]RESUME *label*
 Ends the handling of a runtime error (see ON ERROR) and continues at the specified label.  RESUME without a label and RESUME NEXT aren't supported.
 
 [b]RETURN [*expression*]
@@ -624,8 +633,9 @@ Options:\
 [f+]TIME$
 Returns the current time as a string in the form HH:MM:SS.
 
-[f+]TIMER
+[f+]TIMER or TIMER ON|OFF|STOP
 Returns the number of seconds since midnight, with hundredths (eg, 45296.17).
+TIMER ON starts the seconds of ON TIMER, which then calls its handler each time they pass, OFF stops them, and STOP keeps counting but waits for TIMER ON to call the handler.
 
 [e]TR [~C] [~D] [~S] *set1* [*set2*]
 Copies input to output, replacing each character in *set1* with the matching character in *set2* (eg, DIR | TR a-z A-Z).

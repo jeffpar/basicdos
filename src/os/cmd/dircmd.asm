@@ -9,8 +9,8 @@
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
 ; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and
-; the options that aren't part of the core (/R, /S, /T, and /Z) are in
-; diropt.asm.
+; the options that aren't part of the core (/F, /N, /R, /S, /T, and /Z) are
+; in diropt.asm.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -20,7 +20,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
-	EXTNEAR	<dirOpts,dirSort,dirPull,dirSubs>
+	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
 
@@ -38,9 +38,10 @@ CODE    SEGMENT
 ; path char after each directory), in as many 16-character columns as the
 ; console has room for (eg, 5 in 80).  /N, /T, and /Z sort each directory's
 ; listing by name, by date and time, or by size, and /R reverses the sort
-; (see dirSort).  /N, /R, /S, /T, and /Z aren't part of the core, so dirOpts
-; checks them through genUpper, which reports "Not enough memory" if it
-; isn't loaded.
+; (see dirSort).  /F lists only the full name of each match, one per line
+; (see dirFull).  /F, /N, /R, /S, /T, and /Z aren't part of the core, so
+; dirOpts checks them through genUpper, which reports "Not enough memory" if
+; it isn't loaded.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -56,23 +57,24 @@ CODE    SEGMENT
 ;	KEYWORD_TOKENS (DIR)
 ;
 DEFPROC	cmdDir
+	LOCVAR	dirFlags,byte		; DIRF_* flags (first; see DIR_FLAGS)
+	LOCVAR	dirAttr,byte		; search attributes
 	LOCVAR	dirClus,word		; bytes per cluster
 	LOCVAR	dirFree,word		; available clusters
 	LOCVAR	dirDrive,word		; drive letter
-	LOCVAR	dirAttr,byte		; search attributes
-	LOCVAR	dirFlags,byte		; DIRF_* flags
 	LOCVAR	dirWide,byte		; /W columns per row (0 without /W)
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 	LOCVAR	dirPat,byte,14		; last component of the filespec
 ;
-; Any of /N, /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_* flags;
-; see dircmd.inc) goes to dirOpts, which checks them and returns the flags.
-; /N is the only letter from I to P that DIR accepts (see CMD_SWITCHES), so
-; its byte of PSP_LETTERS can be merged with /Z's.
+; Any of /F, /N, /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_*
+; flags; see dircmd.inc) goes to dirOpts, which checks them and returns the
+; flags.  /A and /F are the only letters from A to H, and /N the only one from
+; I to P, that DIR accepts (see CMD_SWITCHES), so the low word of PSP_LETTERS
+; can be merged with the high word (/A's bit is masked off).
 ;
 	mov	ax,word ptr ds:[PSP_LETTERS+2]
-	or	ah,byte ptr ds:[PSP_LETTERS+1]; AH = /N and /Z bits
-	and	ax,DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR DIRF_AH
+	or	ax,word ptr ds:[PSP_LETTERS]; AL = /F bit, AH = /N and /Z bits
+	and	ax,DIRF_FULL OR DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR DIRF_AH
 	jz	di0			; no (AX = 0)
 	mov	dx,offset dirOpts
 	call	genUpper		; AL = their DIRF_* flags
@@ -125,7 +127,9 @@ di4:	mov	[dirWide],ah
 	jc	di8
 	test	[dirFlags],DIRF_LISTED	; did anything match?
 	jz	di7			; no
-di5:	mov	ax,[dirFree]
+di5:	test	[dirFlags],DIRF_FULL	; /F? (carry clear)
+	jnz	di9			; yes, so no bytes free
+	mov	ax,[dirFree]
 	mul	[dirClus]		; DX:AX = total # bytes free
 	PRINTF	<"%25ld bytes free",13,10>,ax,dx
 	clc
@@ -247,7 +251,7 @@ ENDPROC	dirSpec
 ; directory's header (see dirHeader), followed by their totals.  For an
 ; empty root directory (DIRF_EMPTY), there are no matches, only totals.  For
 ; /N, /T, or /Z, dirHeader has sorted the matches (see dirSort), and dirPull
-; gets each one in turn.
+; gets each one in turn.  dirFull lists them instead for /F.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -263,7 +267,10 @@ ENDPROC	dirSpec
 ;	cmdDir, dirTree
 ;
 DEFPROC	dirList
-	call	dirHeader
+	test	[dirFlags],DIRF_FULL	; /F?
+	jz	dl0			; no
+	jmp	dirFull			; yes
+dl0:	call	dirHeader
 	jnc	dl1
 	ret
 dl1:	push	di
@@ -308,15 +315,23 @@ dl5a:	sub	al,cl			; AX = width of the char's field
 	mov	[dirCol],al		; yes, so start a new row
 	call	printCRLF
 	jmp	short dl6c
-dl6:	PRINTF	<"%-8.*s %-3s%c">,ax,si,di,dx
-	test	dh,10h			; DIRATTR_SUBDIR? (MOVs don't change
-	mov	dx,ds:[PSP_DTA].FFB_DATE ; the flags)
-	mov	cx,ds:[PSP_DTA].FFB_TIME
-	jnz	dl6a
-	PRINTF	<"%9ld">,ds:[PSP_DTA].FFB_SIZE,:2
+;
+; Otherwise, each entry is its entire name and its '*' or space, followed by
+; its size (or <DIR>) right-aligned to end in column 21, so that a line takes
+; 37 columns (unless a long name and a large size need more).
+;
+dl6:	mov	al,20			; (AH and CH are zero)
+	sub	al,cl			; AX = width of the size field
+	test	dh,10h			; DIRATTR_SUBDIR?
+	jnz	dl6a			; yes
+	PRINTF	<"%s%c%*ld">,si,dx,ax,ds:[PSP_DTA].FFB_SIZE,:2
 	jmp	short dl6b
-dl6a:	PRINTF	<"    ",3Ch,"DIR",3Eh>
-dl6b:	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
+dl6a:	sub	al,4			; AX = width of the '<' field
+	mov	cl,3Ch			; CX = '<'
+	PRINTF	<"%s%c%*cDIR",3Eh>,si,dx,ax,cx
+dl6b:	mov	dx,ds:[PSP_DTA].FFB_DATE
+	mov	cx,ds:[PSP_DTA].FFB_TIME
+	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
 ;
 ; Update our totals
 ;

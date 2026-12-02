@@ -8,8 +8,15 @@ permalink: /docs/bdman/cmd/device/sound/
 
 Sound commands include:
 
+- [BEEP](#beep)
 - [PLAY](#play)
 - [SOUND](#sound)
+
+### BEEP
+
+> BEEP
+
+Sounds the speaker at 800 Hz for about a quarter second, as in IBM PC BASIC.  It's the same as `SOUND 800,5`, so the program continues while the tone plays.
 
 ### PLAY
 

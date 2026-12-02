@@ -18,6 +18,9 @@ machines:
     connection: com2->vt100.serialPort
     autoMount:
       A: "BASIC-DOS CD-ROM Debugger"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 {% include vt100-demo.html id="deskpro386" %}

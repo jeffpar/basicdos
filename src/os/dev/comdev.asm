@@ -69,7 +69,7 @@ ENDPROC	ddcom_req
 
 	EXTNEAR	<alloc_sys,alloc_plane,free_ctx,get_shadow,paint,con_opt>
 	EXTNEAR	<shadow_put,shadow_erase,shadow_scroll,switch_to,switch_now>
-	EXTNEAR	<get_len,set_color,set_mode,move_cur,scroll_lines>
+	EXTNEAR	<get_len,set_color,set_mode,set_traps,move_cur,scroll_lines>
 	EXTNEAR	<raw_input,push_key>
 
 	DEFLBL	CMDTBL,word
@@ -465,6 +465,8 @@ DEFPROC	ioctl_cmd
 	je	dio0k
 	cmp	al,IOCTL_SETMODE
 	je	dio0l
+	cmp	al,IOCTL_TRAPKEYS
+	je	dio0m
 	cmp	al,IOCTL_COMDEBUG
 	jne	dio8a
 	jmp	dio0c			; (see below)
@@ -474,6 +476,7 @@ dio0d:	jmp	dio10
 dio0e:	jmp	dio11
 dio0k:	jmp	dio13
 dio0l:	jmp	dio12
+dio0m:	jmp	dio14
 ;
 ; IOCTL_GETDIM: return the (assumed) terminal dimensions.
 ;
@@ -668,6 +671,22 @@ dio12:	mov	ax,BIOS
 	jbe	dio13a
 	call	set_mode
 	jmp	dio6b
+;
+; IOCTL_TRAPKEYS: see set_traps, which a machine with 64K or less doesn't keep
+; either, so it has no keys to trap.  More than TRAP_MAX keys is an error.
+;
+dio14:	cmp	cx,TRAP_MAX		; too many keys?
+	ja	dio13a			; yes
+	mov	ax,BIOS
+	push	es
+	mov	es,ax
+	ASSUME	ES:BIOS
+	cmp	es:[MEMORY_SIZE],64
+	ASSUME	ES:NOTHING
+	pop	es
+	jbe	dio13a
+	call	set_traps
+	jmp	dio7
 ;
 ; IOCTL_COMDEBUG: the kernel has verified that the caller's handle has
 ; exclusive access (MODE_DENY_RW), so it's the only reference to this context;
@@ -1498,13 +1517,14 @@ dco2a:	push	bx			; save parity and terminal type
 	add	ax,bx
 	stosw				; set CT_OUTPUT.BUFEND
 ;
-; It has no shadows yet, no parent, no console waiting for its focus, and the
-; focus (CT_BACK and CT_BUSY are zero), and it's the only one in its ring.
+; It has no shadows yet, no parent, no console waiting for its focus, the
+; focus (CT_BACK and CT_BUSY are zero), and no keys to trap, and it's the only
+; one in its ring.
 ;
 	sub	ax,ax
-	mov	cx,5
-	rep	stosw			; CT_SHADOW through CT_BUSY
-	ASSERT	<CT_NEXT>,EQ,<CT_SHADOW + 10>
+	mov	cx,6
+	rep	stosw			; CT_SHADOW through CT_NTRAPS
+	ASSERT	<CT_NEXT>,EQ,<CT_SHADOW + 12>
 	mov	ax,es
 	stosw				; set CT_NEXT
 	mov	ax,bp

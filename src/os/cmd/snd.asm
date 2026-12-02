@@ -7,10 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Runtime functions for PLAY and SOUND, their generators (which live here
-; rather than in gensys.asm, because this module isn't part of COMMAND's core;
-; see genPlay), and the PLAY parsing functions that DRAW shares (playChar and
-; playNum; see gfx.asm, and for PLAY and DRAW variables, strvar.asm).
+; Runtime functions for PLAY and SOUND, their generators and BEEP's (which
+; live here rather than in gensys.asm, because this module isn't part of
+; COMMAND's core; see genPlay), and the PLAY parsing functions that DRAW
+; shares (playChar and playNum; see gfx.asm, and for PLAY and DRAW variables,
+; strvar.asm).
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -19,7 +20,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<releaseStr,strIllegal,genStr,genLongs,genCallCS,getStrVar>
-	EXTNEAR	<execStr>
+	EXTNEAR	<execStr,genPushImmLong>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -52,6 +53,33 @@ DEFPROC	genPlay
 	GENCALL	doPlay
 gpl9:	ret
 ENDPROC	genPlay
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genBeep
+;
+; Generate code for "BEEP", which, as in MSBASIC, sounds the speaker at 800Hz
+; for about 1/4 second: the same as "SOUND 800,5" (see doSound).
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (BEEP)
+;
+DEFPROC	genBeep
+	GENPUSH	0,800			; frequency
+	GENPUSH	0,5			; duration (ticks)
+	GENCALL	doSound
+	ret
+ENDPROC	genBeep
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -550,7 +578,7 @@ ENDPROC	playNote
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	genSound
+;	genBeep, genSound
 ;
 DEFPROC	doSound,FAR
 	ARGVAR	sndFreq,dword

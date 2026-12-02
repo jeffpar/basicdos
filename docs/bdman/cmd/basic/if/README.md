@@ -8,7 +8,8 @@ permalink: /docs/bdman/cmd/basic/if/
 
 The **IF** statement evaluates *expression*, and if the result is TRUE (non-zero), it executes the *statement(s)* following the **THEN** keyword; otherwise, it executes the *statement(s)* following the **ELSE** keyword, if any:
 
-> IF *expression* THEN *statement(s)* [ELSE *statement(s)*]
+> IF *expression* THEN *statement(s)* [ELSE *statement(s)*]  
+> IF *expression* GOTO *label* [ELSE *statement(s)*]
 
 Multiple statements are separated by colons, and they all belong to the IF statement, up to the ELSE keyword (or the end of the line).
 
@@ -18,6 +19,6 @@ Example:
 
 	IF A$ = "Y" THEN PRINT "Yes" ELSE PRINT "No":GOTO 100
 
-As in Microsoft BASIC, a line number by itself after THEN (eg, `IF X THEN 100`) is the same as `THEN GOTO 100`.
+As in Microsoft BASIC, a line number by itself after THEN (eg, `IF X THEN 100`) is the same as `THEN GOTO 100`, and GOTO can take the place of THEN (eg, `IF X GOTO 100`).
 
 {% include footer.html prev="GOTO:../goto/" next="LET:../let/" %}

@@ -10,6 +10,7 @@ Clock commands include:
 
 - [DATE](#date)
 - [TIME](#time)
+- [TIMER](#timer)
 
 The [DATE$](../../basic/func/#date) and [TIME$](../../basic/func/#time) functions return the current date and time as strings.
 
@@ -34,5 +35,11 @@ The time must be entered as H:M:S.D, where H is 0-23, M is 0-59, S is 0-59, and 
 
 	TIME 13:30
 	Current time is 13:30:00.00
+
+### TIMER
+
+> TIMER ON\|OFF\|STOP
+
+TIMER ON starts counting the seconds of [ON TIMER(*seconds*) GOSUB](../../basic/#on-key), which then calls its handler each time they pass (counting starts again when the handler is set, too), TIMER OFF stops counting, and TIMER STOP keeps counting, but waits for TIMER ON to call the handler.  TIMER is also a function, which returns the number of seconds since midnight (see [TIMER](../../basic/func/#timer)).
 
 {% include footer.html prev="Device Commands:../" next="Keyboard Commands:../keyboard/" %}

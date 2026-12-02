@@ -17,13 +17,12 @@
 ;	ERASE				(genErase: erase arrays)
 ;	OPTION BASE			(genOption: set the lower bound of
 ;					subsequently dimensioned arrays)
-;	READ				(genRead: read DATA into variables)
-;	RESTORE				(genRestore: reset the next DATA item)
 ;
 ; and for array element references (genArrayRef), which genExpr and genLet
-; use (gengfx.asm has genArrayVar, for the arrays that GET and PUT use).  See
-; arr.asm for the array functions that the generated code calls, and sys.asm
-; for the DATA functions.
+; use (gengfx.asm has genArrayVar, for the arrays that GET and PUT use), and
+; for the variables of READ (see genRead in genmisc.asm), INPUT, and LINE
+; INPUT (see genReadVars).  See arr.asm for the array functions that the
+; generated code calls, and sys.asm for the READ and RESTORE functions.
 ;
 ; See gencmd.asm for an overview of all the gen*.asm files.  Like gencmd.asm,
 ; these functions are called while generating code, with DS:BX -> TOKLETs and
@@ -48,8 +47,8 @@ CODE    SEGMENT
 	EXTNEAR	<genCommands,genPushBPOffset,genPopBPOffset,setVarDouble>
 	EXTNEAR	<genLong,clearVars>
 	EXTNEAR	<dimArray,getElemPtr,getElemVal,eraseArray,setOptBase>
-	EXTNEAR	<genPushSlot,genPushLong,genPushImmLong,peekNextToken>
-	EXTNEAR	<readData,restoreData,strToLong,strVal,setStr,setVarLong>
+	EXTNEAR	<genPushSlot,genPushLong>
+	EXTNEAR	<readData,strToLong,strVal,setStr,setVarLong>
 	EXTNEAR	<genPushImmByteAH>
 	EXTABS	<TOK_BASE>
 
@@ -371,7 +370,7 @@ ENDPROC	genDefFn
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	genDim, genExpr, genLet, genRead, genVarRef
+;	genDim, genExpr, genLet, genReadVars, genVarRef
 ;
 DEFPROC	genArrayRef
 	push	si
@@ -710,21 +709,20 @@ ENDPROC	genData
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genRead
+; genReadVars
 ;
-; Process "READ var[,var]...", which assigns the next DATA item to each
-; variable (or array element), much like LET: readData pushes the item as a
-; string, and for a numeric variable, we convert it with strVal (VAL), or with
-; strToLong if there's no FPU driver (and therefore no doubles).
-;
-; genReadVars does the same for INPUT and LINE INPUT (see genInput), whose
-; item function (fileItem) also takes the variable's type, since numeric
-; items end at a space, but string items don't.
+; Generates code that assigns an item to each variable (or array element)
+; in a list, much like LET, for READ (see genRead), INPUT, and LINE INPUT
+; (see genInput): the item function pushes the item as a string, and for a
+; numeric variable, we convert it with strVal (VAL), or with strToLong if
+; there's no FPU driver (and therefore no doubles).  INPUT's item function
+; (fileItem) also takes the variable's type, since numeric items end at a
+; space, but string items don't.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
 ;	ES:DI -> code block
-;	CX = item function (genReadVars only)
+;	CX = item function (eg, readData)
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error
@@ -733,12 +731,9 @@ ENDPROC	genData
 ;	Any
 ;
 ; Called by:
-;	genInput (via genReadVars), genInputFile (via genReadVars),
-;	KEYWORD_TOKENS (READ)
+;	genInput, genInputFile, genRead
 ;
-DEFPROC	genRead
-	mov	cx,offset readData
-	DEFLBL	genReadVars,near
+DEFPROC	genReadVars
 	push	cx			; save the item function
 	jmp	short grd1
 grd8:	pop	ax
@@ -821,43 +816,7 @@ grdItem:
 	mov	cx,[si+4]
 gri1:	GENCALL	cx
 	ret
-ENDPROC	genRead
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genRestore
-;
-; Process "RESTORE [line]", which makes the first DATA item (or the first
-; DATA item at or after the specified line) the next item that READ reads.
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	KEYWORD_TOKENS (RESTORE)
-;
-DEFPROC	genRestore
-	mov	al,CLS_DEC
-	call	peekNextToken		; is there a line #?
-	jbe	grs1			; no
-	DOSUTIL	ATOI32D			; DX:AX = line #
-	mov	si,ds:[PSP_HEAP]
-	mov	bx,[si].TOKLET_NEXT	; consume it
-	jmp	short grs2
-grs1:	sub	ax,ax
-	cwd				; DX:AX = 0 (no line #)
-grs2:	xchg	cx,ax			; DX:CX = line #
-	call	genPushImmLong
-	GENCALL	restoreData
-	ret
-ENDPROC	genRestore
+ENDPROC	genReadVars
 
 CODE	ENDS
 

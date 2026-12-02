@@ -1118,8 +1118,8 @@ ENDPROC	setErrorLevel
 ;	AX, BX, CX, DX, DI, ES
 ;
 ; Called by:
-;	genFor (generated code), genLet (generated code),
-;	genRead (generated code), setVarDouble (via setVarRet)
+;	genFor (generated code), genLet (generated code), genReadVars
+;	(generated code), setVarDouble (via setVarRet)
 ;
 DEFPROC	setVarLong,FAR
 	pop	cx
@@ -1154,8 +1154,8 @@ ENDPROC	setVarLong
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genDefFn (generated code), genFor (generated code),
-;	genLet (generated code), genRead (generated code)
+;	genDefFn (generated code), genFor (generated code), genLet (generated
+;	code), genReadVars (generated code)
 ;
 DEFPROC	setVarDouble,FAR
 	pop	cx

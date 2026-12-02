@@ -7,9 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The functions behind the statements in genmisc.asm, CSRLIN, PEEK, POS,
+; The functions behind the statements in genmisc.asm (except READ and
+; RESTORE, whose functions are in sys.asm), CSRLIN, ERL, ERR, PEEK, POS,
 ; PROMPT$, RND, SCREEN, SGN, TAB, and VIEW PRINT (see gengfx.asm), and the
-; prompt that PROMPT$ describes.
+; prompt that PROMPT$ describes.  rtError, which runs the ON ERROR handler,
+; stays in the core (see flow.asm).
 ;
 ; This module is linked after INIT.OBJ, so it's outside COMMAND's core (see
 ; CMD.LRF): genFuncExpr reports "Not enough memory" for these functions if
@@ -23,7 +25,7 @@
 CODE	SEGMENT
 
 	EXTNEAR	<getArgs,ioctlCon,mouseCall,strIllegal,allocStr>
-	EXTNEAR	<rtError,strKeep,setKeep,markCursor,screenCursor>
+	EXTNEAR	<rtError,strKeep,setKeep,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -903,7 +905,9 @@ DEFPROC	pokeByte,FAR
 ;
 ; In protected mode, a DEF SEG segment other than the heap may be read-only
 ; (see defSeg), so we check it with VERW, which can run only in protected
-; mode, which is when CS (a code alias) isn't the same as CODE_DS.
+; mode, which is when CS (a code alias) isn't the same as CODE_DS, and ignore
+; the POKE if it is (eg, the common "DEF SEG=&H40:POKE &H17,64" that turns on
+; CAPS LOCK), as if the memory were ROM.
 ;
 	mov	bx,ss
 	cmp	dx,bx			; the heap?
@@ -914,10 +918,10 @@ DEFPROC	pokeByte,FAR
 	.286p
 	verw	dx			; is the segment writable?
 	.8086
-	jnz	cw8			; no ("Illegal function call")
+	jnz	pb9			; no, so ignore the POKE
 pb1:	xchg	bx,ax
 	mov	es:[bx],cl
-	ret
+pb9:	ret
 ENDPROC	pokeByte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1242,6 +1246,189 @@ PROMPT_SPECS	db	"GHNSA"		; time letters (29-33)
 		db	"cf*"		; no value (14-16)
 		db	"-#.b0123456789"; flags, width, precision, size (0-13)
 PROMPT_SPECLEN	equ	$ - PROMPT_SPECS
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; onError
+;
+; Used by "ON ERROR GOTO line", whose code is a call to onError followed by
+; a 5-byte JMP to the line (see genOnError); we record the address of the JMP
+; as the ON ERROR handler, and then return past it.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	genOn
+;
+DEFPROC	onError,FAR
+	pop	ax
+	pop	dx			; DX:AX -> JMP
+	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].ERR_ADDR._OFF,ax
+	mov	ss:[bx].ERR_ADDR._SEG,dx
+	add	ax,5
+	push	dx
+	push	ax
+	ret
+ENDPROC	onError
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; offError
+;
+; Used by "ON ERROR GOTO 0", which removes the ON ERROR handler.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	genOn
+;
+DEFPROC	offError,FAR
+	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].ERR_ADDR._SEG,0
+	ret
+ENDPROC	offError
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; resumeErr
+;
+; Used by "RESUME line" (before the JMP to the line), to end error handling
+; and restore the stack to the start of the statement with the error (see
+; findStmtSP), so that, as in MSBASIC, any GOSUBs it was in are still active.
+; It's a "RESUME without error" error if no error is being handled.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL, BX, CX, DX, SI
+;
+; Called by:
+;	genResume
+;
+DEFPROC	resumeErr,FAR
+	mov	bx,ss:[PSP_HEAP]
+	mov	al,BERR_NOERROR		; "RESUME without error"
+	cmp	byte ptr ss:[bx].ERR_NUM.HB,0
+	je	rse8			; no error is being handled (see rse8)
+	mov	byte ptr ss:[bx].ERR_NUM.HB,0
+	call	findStmtSP		; SI = SP of the statement
+	pop	cx
+	pop	dx			; DX:CX = return address
+	mov	sp,si
+	push	dx
+	push	cx
+	ret
+ENDPROC	resumeErr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; raiseError
+;
+; Used by "ERROR n", which simulates error n (1-255).
+;
+; Inputs:
+;	1 32-bit arg on stack
+;
+; Outputs:
+;	None (does not return)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genError, resumeErr (via rse8)
+;
+DEFPROC	raiseError,FAR
+	mov	bx,sp			; (our return address stays on the
+	mov	ax,ss:[bx+4]		; stack for findErl)
+	mov	dx,ss:[bx+6]		; DX:AX = error #
+	test	dx,dx
+	jnz	rse9
+	dec	ax
+	cmp	ax,255
+	inc	ax
+	jb	rse8
+rse9:	mov	al,BERR_ILLFUNC		; "Illegal function call"
+rse8:	jmp	rtError
+ENDPROC	raiseError
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getErr (ERR)
+;
+; Returns the number of the last error (for ERR).
+;
+; Inputs:
+;	32-bit return value
+;
+; Outputs:
+;	32-bit return value updated with the last error #
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	PREDEF_VARS (ERR)
+;
+DEFPROC	getErr,FAR
+	RETVAR	retErr,dword
+	ENTER
+	mov	bx,ss:[PSP_HEAP]
+	mov	al,byte ptr ss:[bx].ERR_NUM
+	mov	ah,0
+	mov	[retErr].LW,ax
+	mov	[retErr].HW,0
+	LEAVE
+	RETURN
+ENDPROC	getErr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getErl (ERL)
+;
+; Returns the line # of the last runtime error (see findErl).
+;
+; Inputs:
+;	32-bit return value
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	PREDEF_VARS (ERL)
+;
+DEFPROC	getErl,FAR
+	RETVAR	retErl,dword
+	ENTER
+	mov	bx,ss:[PSP_HEAP]
+	mov	ax,ss:[bx].ERR_LINE
+	mov	[retErl].LW,ax
+	mov	[retErl].HW,0
+	LEAVE
+	RETURN
+ENDPROC	getErl
 
 CODE	ENDS
 

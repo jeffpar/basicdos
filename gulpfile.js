@@ -12,6 +12,7 @@ import path from "path";
 import gulp from "gulp";
 import { globSync } from "glob";
 import { spawn, execSync } from "child_process";
+import readline from "readline";
 
 /**
  * run(cmd)
@@ -78,8 +79,9 @@ function checkOutput(task, outputFile)
  * files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the COMPAQ331-WOLF3D
  * hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
  *
- * The PC DOS 1.00 BASIC samples are only on the hard disk, in TESTS/SAMPLES, except for DONKEY.BAS, which is in DEMOS
- * on every disk; each one gets the timestamp of the matching file on the PC DOS 1.00 diskette (PCDOS100).
+ * The PC DOS 1.00 BASIC samples are only on the hard disk, in TESTS/SAMPLES (diskette demos that run DONKEY.BAS run
+ * it from the PC DOS 1.00 diskette in drive B:); each one gets the timestamp of the matching file on the PC DOS 1.00
+ * diskette (PCDOS100).
  *
  * Every disk gets a volume label, "BD-" plus the end of its name (eg, BD-D40 for BASICDOS-360K-D40), unless it sets
  * its own "label".  A diskette with a "title" is listed under that title in the diskette list of every machine's FDC
@@ -171,19 +173,23 @@ const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/B
 //
 const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)CLAUDE\.BAS$/i.test(file)) };
 /**
- * diskFiles(diskName, fileSpecs)
+ * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the TESTS/SAMPLES
+ * BASIC programs (see diskFiles()).
+ */
+const PCDOS100 = "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json";
+/**
+ * diskFiles(diskFile, fileSpecs)
  *
- * Returns the paths of the specified files (eg, "*.BAS") from one of our disk images (eg, the PC DOS 1.00 diskette,
- * PCDOS100), whose files are extracted (with PCJS's diskimage.js) to tools/pc/disks/diskName
- * the first time they're needed.
+ * Returns the paths of the specified files (eg, "*.BAS") from a disk image (eg, the PC DOS 1.00 diskette, PCDOS100),
+ * whose files are extracted (with PCJS's diskimage.js) to tools/pc/disks/PCDOS100 (the image's name) the first time
+ * they're needed.
  *
- * @param {string} diskName
+ * @param {string} diskFile (a pcjs.org disk path, like "/diskettes/...", which diskimage.js resolves)
  * @param {Array.<string>} fileSpecs
  * @returns {Array.<string>}
  */
-function diskFiles(diskName, fileSpecs)
+function diskFiles(diskFile, fileSpecs)
 {
-    let diskFile = diskName.endsWith(".json")? diskName : "./disks/historical/dos/" + diskName + ".json";
     let diskDir = "./tools/pc/disks/" + path.basename(diskFile, ".json");
     if (!fs.existsSync(diskDir)) {
         execSync("node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" " + diskFile + " --extract --dest=" + diskDir, { stdio: "ignore" });
@@ -409,20 +415,12 @@ function stageDisk(diskName, mode)
             copyFiles(files, dirTarget);
             if (folder == "TESTS/SAMPLES") {
                 /*
-                 * A sample that DEMOS lists (ie, DONKEY.BAS) is on the disk already, so leave it out here.
-                 */
-                for (let file of manifest.DEMOS) {
-                    fs.rmSync(path.join(dirTarget, path.basename(file)), { force: true });
-                }
-            }
-            if (folder == "TESTS/SAMPLES" || folder == "DEMOS") {
-                /*
-                 * The samples (and DONKEY.BAS, in DEMOS) are text copies of the tokenized originals on the PC DOS
-                 * 1.00 diskette, so give each one its original's timestamp.
+                 * The samples are text copies of the tokenized originals on the PC DOS 1.00 diskette, so give each
+                 * one its original's timestamp.
                  */
                 for (let file of fs.readdirSync(dirTarget)) {
                     if (path.extname(file).toUpperCase() != ".BAS") continue;
-                    let original = diskFiles("PCDOS100", [ file ])[0];
+                    let original = diskFiles(PCDOS100, [ file ])[0];
                     if (!fs.existsSync(original)) continue;
                     let stat = fs.statSync(original);
                     fs.utimesSync(path.join(dirTarget, file), stat.atime, stat.mtime);
@@ -508,23 +506,14 @@ function buildDisk(diskName, mode, diskImage)
 }
 
 /**
- * The PC DOS diskettes in disks/historical/dos that the BASIC-DOS diskette list includes (eg, for the demo pages that
- * auto-mount "PC DOS 2.00 (Disk 1)").
- */
-const HISTORICAL = {
-    "/disks/historical/dos/PCDOS100.json": "PC DOS 1.00",
-    "/disks/historical/dos/PCDOS110.json": "PC DOS 1.10",
-    "/disks/historical/dos/PCDOS200-DISK1.json": "PC DOS 2.00 (Disk 1)",
-    "/disks/historical/dos/PCDOS200-DISK2.json": "PC DOS 2.00 (Disk 2)"
-};
 
 /**
  * writeDiskettes(done)
  *
  * Writes the BASIC-DOS diskette list, machines/pcx86/diskettes/basic-dos.json, which maps the path of each titled
- * diskette (see "disks" above), followed by the HISTORICAL diskettes, to its title; it's the first menu that
- * machines/pcx86/diskettes.json lists, and since Jekyll's data_dir is "machines", _includes/machine.html also lists
- * its diskettes in every FDC's list (so auto-mounting one by title needs no lists to load).  The list's properties
+ * diskette (see "disks" above) to its title; it's the first menu that machines/pcx86/diskettes.json lists, and since
+ * Jekyll's data_dir is "machines", _includes/machine.html also lists its diskettes in every FDC's list (so auto-mounting
+ * one by title needs no lists to load; pages that auto-mount a diskette from pcjs.org's library give its path too).  The list's properties
  * that start with "@", which disk lists ignore, are:
  *
  *      "@debug": maps the path of every disk in disks/debug (ie, every disk that isn't marked "final") to its title
@@ -550,7 +539,7 @@ function writeDiskettes(done)
         let text = JSON.stringify(data, null, 2) + "\n";
         if (!fs.existsSync(file) || fs.readFileSync(file, "utf8") != text) fs.writeFileSync(file, text);
     };
-    Object.assign(diskettes, HISTORICAL, {"@debug": debugDisks, "@configs": configs});
+    Object.assign(diskettes, {"@debug": debugDisks, "@configs": configs});
     writeData("./machines/pcx86/diskettes/basic-dos.json", diskettes);
     done();
 }
@@ -650,6 +639,9 @@ if (process.env["BD_CHANGED"]) {
  * as are hidden files.  A pc.js build writes its outputs back to src only when it exits, so an update never
  * sees a build that's still running.
  *
+ * Each update's output passes through the watcher a line at a time, so that on a terminal, lines that begin with
+ * "error" (eg, diskimage.js's "error: too much data for disk image") are red, to stand out.
+ *
  * While it runs, the watcher's process ID is in WATCHPID, which tells mk.sh and mkdos.sh that they don't need to run
  * "gulp demos" themselves (see watching() in tools/release.sh).
  */
@@ -677,6 +669,8 @@ gulp.task("watch", function() {
     process.on("exit", () => { fs.rmSync(WATCHPID, { force: true }); setBusy(false); });
     for (let signal of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(signal, () => process.exit());
     let files = new Set(), timer = null, running = false;
+    let print = (line, out = process.stdout) => out.write((out.isTTY && /^error\b/i.test(line)? "\x1b[31m" + line + "\x1b[0m" : line) + "\n");
+    let relay = (input, out) => readline.createInterface({ input }).on("line", (line) => print(line, out));
     let schedule = () => { clearTimeout(timer); timer = setTimeout(update, 2000); };
     let update = function() {
         if (running) return;            // (the update in progress schedules the next one)
@@ -687,12 +681,15 @@ gulp.task("watch", function() {
         files.clear();
         running = true;
         let env = Object.assign({}, process.env, { BD_CHANGED: list.length > 2000 || list.includes("*")? "*" : list.join("\n") });
-        spawn("npx gulp demos --silent" + (VERBOSE? " --verbose" : ""), { shell: true, stdio: "inherit", env }).on("close", (code) => {
+        let child = spawn("npx gulp demos --silent" + (VERBOSE? " --verbose" : ""), { shell: true, stdio: ["inherit", "pipe", "pipe"], env });
+        relay(child.stdout, process.stdout);
+        relay(child.stderr, process.stderr);
+        child.on("close", (code) => {
             running = false;
             if (readMode() != mode) {
                 files.add("*");
             } else if (code) {
-                console.log("error: unable to update the disks (run \"npx gulp demos\" for details)");
+                print("error: unable to update the disks (run \"npx gulp demos\" for details)");
             }
             if (files.size) schedule(); else setBusy(false);
         });

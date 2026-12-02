@@ -67,6 +67,9 @@ OBJ\DIROPT.OBJ: DIROPT.ASM OBJ\INCS
 OBJ\MSBAT.OBJ: MSBAT.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
+OBJ\EVENT.OBJ: EVENT.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
 OBJ\GENCMD.OBJ: GENCMD.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
@@ -219,9 +222,9 @@ OBJ\HEAP.OBJ: HEAP.ASM OBJ\INCS
 # core (and INIT.OBJ, its startup portion, is discarded after startup when
 # only the core is loaded), the modules after it (less common statements and
 # functions, graphics and MOUSE, sound, the tokenized file loader, PRINTF,
-# AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, command history, and DIR's
-# /R, /S, /T, and /Z) are loaded only when memory allows (see HEAPDEF in
-# CMD.INC), and HEAP.OBJ must be last.
+# AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, command history, DIR's
+# /R, /S, /T, and /Z, and event trapping) are loaded only when memory allows
+# (see HEAPDEF in CMD.INC), and HEAP.OBJ must be last.
 #
 OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	OBJ\DIR.OBJ \
@@ -234,7 +237,7 @@ OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	OBJ\GFXIMG.OBJ OBJ\GFXC.OBJ OBJ\GFXPT.OBJ OBJ\DETOK.OBJ \
 	OBJ\EDIT.OBJ OBJ\EDITCMD.OBJ OBJ\CHAIN.OBJ OBJ\START.OBJ \
 	OBJ\GENPRTF.OBJ OBJ\HIST.OBJ OBJ\GENDBL.OBJ OBJ\DIROPT.OBJ \
-	OBJ\MSBAT.OBJ \
+	OBJ\MSBAT.OBJ OBJ\EVENT.OBJ \
 	OBJ\LIBC.OBJ OBJ\LONG.OBJ OBJ\MEM.OBJ OBJ\SESSION.OBJ \
 	OBJ\STR.OBJ OBJ\STRHELP.OBJ OBJ\STRMISC.OBJ OBJ\GENMISC.OBJ \
 	OBJ\GENRGN.OBJ OBJ\UPMISC.OBJ OBJ\SYS.OBJ OBJ\GENLBL.OBJ \

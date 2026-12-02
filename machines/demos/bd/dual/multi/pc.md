@@ -13,6 +13,9 @@ machines:
     sizeRAM: 256
     autoMount:
       A: "BASIC-DOS Multi-Console"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, two monitors (a Monochrome Display and a Color Display), and two diskette drives.  It boots the BASIC-DOS Multi-Console diskette and runs FOUR consoles, two on each monitor.

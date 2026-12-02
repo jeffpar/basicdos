@@ -688,7 +688,7 @@ ENDPROC	strStr
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genRead, VAL_DATA (VAL)
+;	genReadVars (generated code), VAL_DATA (VAL)
 ;
 DEFPROC	strVal,FAR
 	RETVAR	pValNum,dword

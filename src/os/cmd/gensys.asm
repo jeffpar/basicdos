@@ -7,12 +7,12 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Generates code for these statements, whose runtime functions are in sys.asm
-; (except for PLAY and SOUND, which are in snd.asm, and raiseError, which is in
-; flow.asm); CHAIN is in chain.asm:
+; Generates code for these statements, whose runtime functions are in snd.asm
+; (BEEP, PLAY, and SOUND), upmisc.asm (DEF SEG), and fileio.asm (KEY); CHAIN
+; is in chain.asm, and ERROR is in genmisc.asm:
 ;
+;	BEEP				(genBeep)
 ;	DEF SEG				(genDef, and genDefSeg in genmisc.asm)
-;	ERROR				(genError)
 ;	KEY				(genKey)
 ;	PLAY				(genPlay)
 ;	SOUND				(genSound)
@@ -67,31 +67,6 @@ gdf1:	mov	si,ds:[PSP_HEAP]
 	mov	dx,offset genDefSeg	; (see genmisc.asm)
 	jmp	genUpper
 ENDPROC	genDef
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genError
-;
-; Generate code for "ERROR n"
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	KEYWORD_TOKENS (ERROR)
-;
-DEFPROC	genError
-	mov	si,offset raiseError
-	mov	cl,1
-	jmp	short genLongs
-ENDPROC	genError
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -189,7 +164,8 @@ ENDPROC	genLongs
 ;	Any
 ;
 ; Called by:
-;	genChain, genClear, genKeyDef, genLongs, genMidSet, genWidthDev
+;	genChain, genClear, genKeyDef, genLongs, genMidSet, genOnEvent,
+;	genWidthDev
 ;
 DEFPROC	genLong
 	call	genExpr

@@ -13,7 +13,9 @@ machines:
     sizeRAM: 256
     autoMount:
       A: "BASIC-DOS Multi-Page"
-      B: "PC DOS 2.00 (Disk 1)"
+      B:
+        name: "PC DOS 2.00 (Disk 1)"
+        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
 ---
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA, No Ports" %}

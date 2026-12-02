@@ -1222,8 +1222,8 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
 	db	TOK_START		; START /B
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
-	db	21			; DIR /A /N /R /S /T /W /Z
-	dw	NOT ((1 SHL ('A'-'A')) OR (1 SHL ('N'-'A')))
+	db	21			; DIR /A /F /N /R /S /T /W /Z
+	dw	NOT 2021h		; (A, F, and N: bits 0, 5, and 13)
 	dw	NOT 024Eh		; (R, S, T, W, and Z: bits 1-3, 6, 9)
 	db	0
 

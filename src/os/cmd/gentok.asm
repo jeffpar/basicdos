@@ -17,7 +17,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<addLabel,printLine,genCallCS,genPushImmLong>
+	EXTNEAR	<addLabel,printLine,genCallCS,genPushImmLong,genEvCheck>
 	EXTWORD	<KEYWORD_TOKENS,KEYOP_TOKENS>
 	EXTBYTE	<OPDEFS,RELOPS>
 
@@ -106,13 +106,20 @@ gnl4b:	pop	ax			; discard the original CX and SI
 	jmp	short gnl6
 gnl4x:	jmp	short gnl9
 ;
+; Once a program traps events (ie, has an event block, which only event.asm
+; sets, so it's loaded), each line also begins with a call to evCheck.
+;
+gnl5:	cmp	ss:[bx].EVT_SEG,0	; does the program trap events?
+	je	gnl5a			; no
+	call	genEvCheck		; yes (see event.asm)
+;
 ; One of the annoying things about the ECHO state is that, since we can't
 ; be sure what the state of ECHO will be at runtime, we must inject printLine
 ; before every line.  The lines of a DEF function block are the exception,
 ; since they run in the middle of an expression (eg, PRINT ADD(1,2)), even
 ; after the BAT file ends (see genDefFn), when ECHO may have changed.
 ;
-gnl5:	mov	al,ss:[bx].GEN_FLAGS
+gnl5a:	mov	al,ss:[bx].GEN_FLAGS
 	and	al,GEN_ECHO OR GEN_DEF
 	cmp	al,GEN_ECHO		; echo, but not in a function block?
 	jne	gnl6			; no
@@ -209,8 +216,8 @@ ENDPROC	getLineNum
 ;	AX, BX
 ;
 ; Called by:
-;	dblFnCall, genArrayRef, genCommands, genDefFn, genDefInt, genDim,
-;	genErase, genFor, genFuncExpr, genLet, genNext, genOn, genParm,
+;	dblFnCall, genArrayRef, genCommands, genCommon, genDefFn, genDefInt,
+;	genDim, genErase, genFor, genFuncExpr, genLet, genNext, genOn, genParm,
 ;	genSetPrompt, genSwap, genSymbol, peekNextSymbol
 ;
 DEFPROC	getNextSymbol
@@ -249,11 +256,11 @@ ENDPROC	getNextSymbol
 ;	AX, BX, CX, SI
 ;
 ; Called by:
-;	genArrayVar, genBlock, genChain, genCommands, genDefFn, genDefInt,
-;	genDim, genEcho, genErase, genExpr, genFor, genGoto, genLet,
+;	genArrayVar, genBlock, genChain, genCommands, genCommon, genDefFn,
+;	genDefInt, genDim, genEcho, genErase, genExpr, genFor, genGoto, genLet,
 ;	genLineGfx, genLset, genMidSet, genMouse, genNext, genOn, genOpen,
-;	genOption, genPrintf, genPutGfx, genRead, genVarRef, getKeyword,
-;	getNextSymbol, peekNextToken
+;	genOption, genPrintf, genPutGfx, genReadVars, genTimer, genVarRef,
+;	getKeyword, getNextSymbol, peekNextToken
 ;
 DEFPROC	getNextToken
 	push	dx
@@ -397,7 +404,7 @@ ENDPROC	getNextToken
 ; Called by:
 ;	genArgs, genArrayRef, genChain, genClear, genDefSeg, genField,
 ;	genFileNum, genFuncExpr, genGet, genInput, genLineGfx, genOptArg,
-;	genPaint, genParm, genPrint, genPrintf, genPut, genPutGfx, genRead,
+;	genPaint, genParm, genPrint, genPrintf, genPut, genPutGfx, genReadVars,
 ;	genVW, genWrite
 ;
 DEFPROC	peekNextSymbol
@@ -428,8 +435,9 @@ ENDPROC	peekNextSymbol
 ;
 ; Called by:
 ;	genChain, genClose, genCommands, genDef, genInput, genKey, genLine,
-;	genOn, genOpen, genPoint, genRestore, genResume, genView, genVW,
-;	genWidth, isProgram, peekNextSymbol (via peekReturn), validateOp
+;	genOn, genOnEvent, genOpen, genPoint, genPrint, genRestore, genResume,
+;	genView, genVW, genWidth, isProgram, peekNextSymbol (via peekReturn),
+;	validateOp
 ;
 DEFPROC	peekNextToken
 	push	bx
@@ -661,7 +669,7 @@ ENDPROC	splitCmd
 ;
 ; Called by:
 ;	genField, genFileNum, genLineGfx, genLineInput, genOpen, genOptArg,
-;	genPaint, genPoint, genPutGfx, genView, genVW
+;	genPaint, genPoint, genPrint, genPutGfx, genView, genVW
 ;
 DEFPROC	skipToken
 	mov	si,ds:[PSP_HEAP]

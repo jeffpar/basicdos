@@ -32,7 +32,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
-	EXTNEAR	<open_nofocus,close_focus,set_font>
+	EXTNEAR	<open_nofocus,close_focus,set_font,ddcon_traps>
 ;
 ; The driver's screen functions (see conscr.asm), linked after this module.
 ;
@@ -59,7 +59,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	dw	ddcon_none,   ddcon_getdim, ddcon_getpos, ddcon_getlen	; D0-D3
 	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, ddcon_getclr	; D4-D7
 	dw	ddcon_setclr, ddcon_setpos, ddcon_getmode,ddcon_setmode	; D8-DB
-	dw	ddcon_getchar,ddcon_setkeys,set_font			; DC-DE
+	dw	ddcon_getchar,ddcon_setkeys,set_font,ddcon_traps	; DC-DF
 	DEFABS	IOCTBL_SIZE,<($ - IOCTBL) SHR 1>
 
 	DEFLBL	CON_PARMS,word
@@ -1368,7 +1368,10 @@ dco1u:	cmp	cl,16			; still at least the minimum columns?
 
 	push	di
 	mov	di,size CONTEXT
-	call	alloc_sys		; AX = the context's segment
+	call	chk_opt			; one console only?
+	jnc	dco1ua			; no
+	mov	di,offset CT_TRAPS	; yes, so it has no key traps
+dco1ua:	call	alloc_sys		; AX = the context's segment
 	pop	di
 	jc	dco1x
 	cmp	bl,byte ptr con_place[si+3]
@@ -1400,7 +1403,7 @@ dco1b:
 ;
 dco2:	mov	ds:[CT_NEXT],0
 	mov	ds:[CT_PARENT],di
-	mov	ds:[CT_SCAN],0
+	mov	word ptr ds:[CT_SCAN],0	; (and CT_NTRAPS after it)
 	mov	ds:[CT_BIOS],0
 	mov	ds:[CT_SLOT],0		; no video memory selector yet
 	mov	ds:[CT_PAGE],bl
@@ -1781,8 +1784,8 @@ ENDPROC	free_buf
 ;	None
 ;
 ; Called by:
-;	CMDTBL, ddcon_getmode, ddcon_init, ddcon_scroll, ddcon_setmode, IOCTBL,
-;	set_font
+;	CMDTBL, ddcon_getmode, ddcon_init, ddcon_scroll, ddcon_setmode,
+;	ddcon_traps, IOCTBL, set_font
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_none

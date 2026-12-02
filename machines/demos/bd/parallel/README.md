@@ -11,6 +11,9 @@ machines:
     config: /machines/pcx86/ibm/ibm-5160-cga-parallel-640kb.json
     autoMount:
       A: "BASIC-DOS Single"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 This IBM PC XT boots the BASIC-DOS Single diskette and runs a single 80x25 console on the Color Display, with its parallel port (LPT1) connected to the **Printer** pane, which shows everything the machine prints.  BASIC-DOS's printer device, PRN, is LPT1.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.

@@ -102,6 +102,7 @@ OP_MOV_AX_SP	equ	089E0h		; MOV AX,SP
 OP_POP_DX_AX	equ	05A58h		; POP AX, POP DX
 OP_OR_AX_DX	equ	0D009h		; OR  AX,DX
 OP_JZ_SELF	equ	0FE74h		; JZ  $
+OP_JZ_3		equ	00374h		; JZ  $+5 (eg, around a near JMP)
 OP_JNZ_3	equ	00375h		; JNZ $+5 (eg, around a near JMP)
 OP_MOV_BP_SP	equ	0E589h		; MOV BP,SP
 OP_MOV_SP_BP	equ	0EC89h		; MOV SP,BP

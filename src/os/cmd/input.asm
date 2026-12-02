@@ -11,7 +11,8 @@
 ; file selected by selectInput) and WRITE (to the screen, or to a file made
 ; STDOUT by fileOut), which are part of COMMAND's core, unlike the rest of the
 ; file I/O functions (see fileio.asm), along with syncFiles, which cleanUpTo
-; calls after every command.
+; calls after every command, and strToLong, which converts numeric items when
+; there's no FPU driver.
 ;
 ; Nothing is buffered between statements: INPUT # and LINE INPUT # read a
 ; chunk of the file into LINEBUF, take the next item (or line) from it, and
@@ -444,6 +445,50 @@ sf2:	add	si,FILE_SLOT
 	loop	sf1
 	ret
 ENDPROC	syncFiles
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; strToLong
+;
+; Converts a string value to a long, for READ and INPUT when there's no FPU
+; driver (and therefore no doubles, which VAL requires).
+;
+; Inputs:
+;	32-bit return value
+;	string value (popped)
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genReadVars (generated code)
+;
+DEFPROC	strToLong,FAR
+	RETVAR	retLong,dword
+	ARGVAR	pLongStr,dword
+	ENTER
+	push	ds
+	sub	ax,ax
+	cwd				; DX:AX = 0
+	lds	si,[pLongStr]
+	test	si,si			; empty string?
+	jz	stl9			; yes
+	lodsb
+	mov	cl,al
+	mov	ch,0			; DS:SI -> string, CX = length
+	mov	bl,10
+	DOSUTIL	ATOI32			; DX:AX = value
+	les	di,[pLongStr]
+	call	releaseStr
+stl9:	mov	[retLong].LW,ax
+	mov	[retLong].HW,dx
+	pop	ds
+	LEAVE
+	RETURN
+ENDPROC	strToLong
 
 CODE	ENDS
 

@@ -13,7 +13,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<memError,clearVars,compactStrs>
+	EXTNEAR	<memError,clearVars,compactStrs,evClear,evFree,evRestore>
 	EXTBYTE	<PREDEF_VARS>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -304,7 +304,7 @@ ENDPROC	freeBlock
 ;
 ; Called by:
 ;	freeAllCode, freeAllText, freeAllVars, freeCache, freeStrSpace,
-;	mergeFile, restoreChains
+;	keepCommon, mergeFile, restoreChains
 ;
 DEFPROC	freeAllBlocks
 	clc
@@ -330,6 +330,7 @@ CHAINS		struc
 CH_ARGS		dw	?		; command line (strArg assumes offset 0)
 CH_MASK		dw	?		; bit n set if head n was saved
 CH_PREV		dw	?		; previous CHAINS frame, if any
+CH_EVT		dw	?		; saved EVT_SEG (see event.asm)
 CH_NAME		db	8 dup (?)	; saved PSP_FCB1 name (see setName)
 CH_HEADS	dw	6 dup (?)	; saved CBLKDEF through ABLKDEF heads
 CHAINS		ends
@@ -390,7 +391,16 @@ DEFPROC	saveChains
 	mov	cx,di
 	xchg	cx,[si].CMD_CHAINS
 	mov	[di].CH_PREV,cx
-	add	di,CH_HEADS
+;
+; The file starts without the caller's events, and the console doesn't trap
+; the caller's keys until they're restored (see evRestore).
+;
+	sub	cx,cx
+	xchg	cx,[si].EVT_SEG
+	mov	[di].CH_EVT,cx
+	jcxz	sc0
+	call	evClear			; (see event.asm)
+sc0:	add	di,CH_HEADS
 sc1:	shr	al,1
 	jnc	sc2
 	sub	cx,cx
@@ -451,7 +461,10 @@ rc0:	test	al,al			; restoring the saved chains?
 	movsw
 	movsw				; restore the caller's name
 	pop	di
-rc0a:	mov	si,ds:[PSP_HEAP]
+rc0a:	mov	cx,[di].CH_EVT		; did the caller trap events?
+	jcxz	rc0b			; no
+	call	evRestore		; yes (see event.asm)
+rc0b:	mov	si,ds:[PSP_HEAP]
 	mov	cx,[di].CH_PREV
 	mov	[si].CMD_CHAINS,cx
 	mov	ah,byte ptr [di].CH_MASK
@@ -593,7 +606,7 @@ ENDPROC	ensureRoom
 ;	AX
 ;
 ; Called by:
-;	cmdLoad, genDefFn
+;	fitText, genDefFn
 ;
 DEFPROC	shrinkBlock
 	push	bx
@@ -612,6 +625,64 @@ sc9:	clc
 	pop	bx
 	ret
 ENDPROC	shrinkBlock
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fitText
+;
+; Shrinks a program's last text block to fit its text (see shrinkBlock), and
+; if it's the only text block, moves the text to a new block of that size,
+; also allocated from the top of memory, and frees the original.  Shrinking a
+; block leaves a hole above it, usually too small for any other block, which
+; would stay as long as the program is loaded; after the move, the text is
+; either in that hole or below a larger one (the hole joined with the original
+; block), so free memory stays in fewer, larger pieces.  If there isn't room
+; for the new block, the text simply stays where it is.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	ES:DI -> next unused byte in the last text block
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	cmdLoad
+;
+DEFPROC	fitText
+	call	shrinkBlock
+	mov	ax,es
+	cmp	[bx].TBLKDEF.BDEF_NEXT,ax; is it the only text block?
+	jne	ft9			; no
+	push	bx
+	mov	bx,di
+	add	bx,15
+	mov	cl,4
+	shr	bx,cl			; BX = # paragraphs
+	mov	ax,(DOS_MEM_ALLOC SHL 8) OR SIG_TBLK OR MCBTYPE_HIGH
+	int	21h			; AX = new block
+	pop	bx
+	jc	ft9			; no room (leave the text there)
+	mov	[bx].TBLKDEF.BDEF_NEXT,ax
+	push	ds
+	push	es
+	pop	ds
+	mov	es,ax
+	mov	cx,di
+	sub	si,si
+	sub	di,di
+	rep	movsb			; copy the block
+	push	ds
+	pop	es			; ES = original block
+	pop	ds
+	mov	ah,DOS_MEM_FREE
+	int	21h			; free it
+ft9:	clc
+	ret
+ENDPROC	fitText
+
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -803,7 +874,7 @@ ENDPROC	freeAllText
 ;
 ; Called by:
 ;	cmdDelete, freeAllText, freeAllVars, freeIdleVars, keepCode,
-;	restoreChains, saveChains, storeLine
+;	keepCommon, restoreChains, saveChains, storeLine
 ;
 DEFPROC	freeCache
 	mov	si,ds:[PSP_HEAP]
@@ -853,7 +924,10 @@ DEFPROC	keepCode
 	xchg	ax,[si].CBLKDEF.BDEF_NEXT
 	mov	[si].CODE_CACHE,ax	; (leaving no code to free)
 kc8:	and	[si].GEN_FLAGS,NOT GEN_DONE
-	jmp	freeAllCode
+	cmp	[si].EVT_SEG,0		; did the program trap events?
+	je	kc9			; no
+	call	evFree			; yes (see event.asm)
+kc9:	jmp	freeAllCode
 ENDPROC	keepCode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1000,7 +1074,7 @@ ENDPROC	freeTempVars
 ;	CX, SI
 ;
 ; Called by:
-;	cmdNew, doChain, freeIdleVars, freeVarsRetry, resetVars
+;	cmdNew, freeIdleVars, freeVarsRetry, keepCommon, resetVars
 ;
 DEFPROC	freeAllVars
 	call	freeCache		; (the code depends on the vars)
@@ -1131,8 +1205,8 @@ ENDPROC	freeStrSpace
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	findArray, genDefFn, genExpr, genFor, genLet, genNext, genRead,
-;	genVarRef
+;	findArray, genCommon, genDefFn, genExpr, genFor, genLet, genNext,
+;	genReadVars, genVarRef
 ;
 DEFPROC	addVar
 	push	bx
@@ -1281,7 +1355,7 @@ ENDPROC	addVar
 ;
 ; Called by:
 ;	addVar, chkStrVar, findArray, genArrayRef, getStrVar, isStrVar,
-;	removeVar
+;	keepCommon, removeVar
 ;
 DEFPROC	findVar
 	push	es
@@ -1468,7 +1542,7 @@ ENDPROC	getVar
 ;	AX
 ;
 ; Called by:
-;	clearVars, findVar, listVars, removeVar
+;	clearVars, findVar, keepCommon, listVars, removeVar
 ;
 DEFPROC	getVarLen
 	cmp	ah,VAR_FUNC

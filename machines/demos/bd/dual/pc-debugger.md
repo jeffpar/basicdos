@@ -13,6 +13,9 @@ machines:
     sizeRAM: 256
     autoMount:
       A: "BASIC-DOS Dual Monitor"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA" %}

@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; CHAIN replaces the running program with another, or with MERGE, merges
-; another file's lines into it, and keeps running, like MSBASIC; the MERGE
+; another file's lines into it, and keeps running, like MSBASIC (keeping the
+; variables that COMMON lists, or with ALL, every variable); the MERGE
 ; command merges a file's lines into the loaded program at the prompt, and
 ; RUN file runs a file (replacing the running program, if any), while RUN in
 ; a program restarts it.
@@ -30,7 +31,9 @@ CODE    SEGMENT
 	EXTNEAR	<genInit,genMore,findLabel,genJmp5,rtError,ctrlc>
 	EXTNEAR	<releaseStr,findProgram,openError,freeAllCode,freeAllVars>
 	EXTNEAR	<chkProgram,cmdLoad,storeLine,nextLine,freeAllBlocks>
-	EXTNEAR	<getFileName,cmdRunFlags,closeFile,codeSeg>
+	EXTNEAR	<getFileName,cmdRunFlags,closeFile,codeSeg,getNextSymbol>
+	EXTNEAR	<addVar,findVar,getVarLen,freeVarStr,freeArray,freeCache>
+	EXTNEAR	<evFree>
 	EXTSTR	<BAS_EXT>
 	EXTABS	<TOK_MERGE>
 
@@ -39,14 +42,15 @@ CODE    SEGMENT
 CH_MERGE	equ	01h		; CHAIN MERGE
 CH_ALL		equ	02h		; CHAIN ...,ALL
 CH_RUN		equ	04h		; RUN (restart; see runFile)
+CH_COMMON	equ	08h		; CHAIN (keep the COMMON variables)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; genChain
 ;
 ; Generate code for "CHAIN [MERGE] file[,[line][,ALL]]", which pushes the
-; filename, the line # (0 if none), and the CH_* flags for doChain.  CHAIN's
-; DELETE option isn't supported.
+; filename, the line # (0 if none), and the CH_* flags for doChain (always
+; including CH_COMMON).  CHAIN's DELETE option isn't supported.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -62,7 +66,7 @@ CH_RUN		equ	04h		; RUN (restart; see runFile)
 ;	KEYWORD_TOKENS (CHAIN)
 ;
 DEFPROC	genChain
-	sub	dx,dx			; DX = CH_* flags
+	mov	dx,CH_COMMON		; DX = CH_* flags
 	mov	al,CLS_KEYWORD
 	call	peekNextToken
 	jbe	gch1
@@ -114,12 +118,160 @@ ENDPROC	genChain
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; genCommon
+;
+; Generate code for "COMMON var[()][,var[()]]...", which, as in MSBASIC,
+; generates no code: it marks each variable (or with "()", array) as one that
+; CHAIN passes to the next program (see keepCommon).  Each mark is a record
+; in a var block, whose type is VAR_NONE (so that findVar never returns it
+; for a variable, and the other var block walkers skip it, since it has no
+; data), and whose name is the variable's key (see makeKey).  A COMMON takes
+; effect when its line is generated, so it must come before the CHAIN.
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any but DI and ES
+;
+; Called by:
+;	KEYWORD_TOKENS (COMMON)
+;
+DEFPROC	genCommon
+	push	di
+	push	es
+	push	bp
+	sub	sp,32
+	mov	bp,sp			; SS:BP -> key buffer
+gcm1:	mov	al,CLS_VAR
+	call	getNextToken		; AH = CLS_VAR_*, SI -> name (CX chars)
+	jbe	gcm8
+	and	ah,VAR_TYPE		; AH = var type
+	push	ax
+	call	getNextSymbol		; AL = next symbol, if any
+	pop	dx			; DH = var type
+	jc	gcm8			; (it's not a symbol)
+	push	ss
+	pop	es
+	mov	di,bp			; ES:DI -> key buffer
+	cmp	al,'('			; an array?
+	jne	gcm3			; no
+	call	getNextSymbol
+	jc	gcm8
+	cmp	al,')'			; COMMON lists an array as "name()"
+	jne	gcm8
+;
+; Build the array variable's name (the name and its element type's suffix;
+; see findArray) in the key buffer, where makeKey turns it into a key.
+;
+	cmp	cx,30
+	jbe	gcm2
+	mov	cx,30
+gcm2:	rep	movsb
+	mov	al,'%'
+	cmp	dh,VAR_LONG
+	je	gcm2a
+	mov	al,'$'
+	cmp	dh,VAR_STR
+	je	gcm2a
+	mov	al,'#'
+gcm2a:	stosb
+	mov	cx,di
+	mov	di,bp
+	sub	cx,di			; CX = length of the array's name
+	mov	si,di			; DS:SI -> the name (DS = SS)
+	mov	dh,VAR_ARRAY
+	call	getNextSymbol		; AL = next symbol, if any
+	jc	gcm8
+gcm3:	push	ax
+	mov	ah,dh
+	call	makeKey			; DS:SI -> key, CX = its length
+	mov	ah,VAR_NONE
+	call	addVar			; DX:SI -> the record's "data"
+	pop	ax
+	jc	gcm9
+;
+; addVar gives a VAR_NONE variable 2 bytes of data, but a record has none, so
+; a new record's 2 bytes (the last in the block) become the end of the block.
+; If the record already existed, it isn't at the end, so it's left alone.
+;
+	mov	es,dx
+	mov	dx,es:[BLK_FREE]
+	sub	dx,si
+	cmp	dx,2			; a new record?
+	jne	gcm4			; no
+	mov	es:[BLK_FREE],si	; yes, so remove its data
+gcm4:	cmp	al,','			; another variable?
+	je	gcm1			; yes
+	cmp	al,':'			; a colon ending the statement?
+	je	gcm9			; yes (carry is clear)
+	test	al,al			; the end of the line?
+	jz	gcm9			; yes (carry is clear)
+gcm8:	stc
+gcm9:	lea	sp,[bp+32]
+	pop	bp
+	pop	es
+	pop	di
+	ret
+ENDPROC	genCommon
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; makeKey
+;
+; Makes a COMMON record's name (see genCommon) from a variable's name and
+; type: up to 30 characters of the name (a var block name is at most 31),
+; followed by a digit for the type ('1' through '7'), so that different
+; types of variables with the same name (eg, A, A$, and A() as "A#") get
+; different keys.
+;
+; Inputs:
+;	AH = var type (VAR_*)
+;	CX = length of name
+;	DS:SI -> name
+;	ES:DI -> key buffer (32 bytes; it may be where the name is)
+;
+; Outputs:
+;	CX = length of the key
+;	DS:SI -> key (if DS = ES)
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	genCommon, keepCommon
+;
+DEFPROC	makeKey
+	cmp	cx,30
+	jbe	mk1
+	mov	cx,30
+mk1:	push	di
+	rep	movsb			; copy the name
+	mov	al,ah
+	mov	cl,5
+	shr	al,cl
+	add	al,'0'			; AL = '1' through '7'
+	stosb				; followed by the type digit
+	mov	cx,di
+	pop	di
+	sub	cx,di			; CX = length of the key
+	mov	si,di
+	ret
+ENDPROC	makeKey
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; doChain
 ;
 ; Used by "CHAIN [MERGE] file[,[line][,ALL]]", which replaces the running
 ; program, as MSBASIC does: the file's lines replace the program's text (or,
-; with MERGE, are merged into it), the variables are freed (unless ALL is
-; given), and the program starts again at the line (or its first line), with
+; with MERGE, are merged into it), the variables are freed (except those that
+; COMMON lists, or with ALL, none of them; see keepCommon), and the program
+; starts again at the line (or its first line), with
 ; the stack (and therefore any GOSUBs and FOR loops) reset to where it was
 ; when the program started (see ERR_SP in genCode), and no ON ERROR handler.
 ;
@@ -195,7 +347,8 @@ dc3:	mov	[di],cl			; null-terminate the name
 dc8:	jmp	rtError
 ;
 ; We've found the file, so the current program is done: discard its stack
-; and its code, and its variables too, unless ALL was given.  runFile also
+; and its code, and its variables too, except for any that COMMON listed, or
+; all of them if ALL was given (see keepCommon).  runFile also
 ; enters here (at dc4a), with BX -> CMDHEAP, CX = CH_* flags, DX = line #,
 ; and the file's name in LINEBUF (unless CH_RUN keeps the program's text).
 ;
@@ -208,7 +361,7 @@ dc4a:	mov	sp,[bx].ERR_SP
 	pop	ax			; AL = CH_* flags
 	test	al,CH_ALL		; keeping the variables?
 	jnz	dc5			; yes
-	call	freeAllVars
+	call	keepCommon		; no, just any COMMON ones
 dc5:	test	al,CH_RUN		; restarting the program?
 	jnz	dc5a			; yes
 	lea	si,[bx].LINEBUF		; DS:SI -> the file's name
@@ -251,7 +404,10 @@ dc6c:	sub	si,si
 	call	genJmp5			; and generate its placeholder
 	GENCALL	genMore			; and then the cap again
 	mov	es:[BLK_FREE],di
-dc7:	sub	ax,ax
+dc7:	cmp	[bx].EVT_SEG,0		; did the program trap events?
+	je	dc7a			; no
+	call	evFree			; yes, but the new program doesn't
+dc7a:	sub	ax,ax
 	mov	[bx].ERR_NUM,ax		; no error or ON ERROR handler
 	mov	[bx].ERR_ADDR._SEG,ax
 	mov	dx,es
@@ -263,6 +419,166 @@ dc7:	sub	ax,ax
 	ret				; jump to the new code
 dc9:	jmp	ctrlc
 ENDPROC	doChain
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; keepCommon
+;
+; Frees the variables of a program that CHAIN is replacing, except for those
+; that COMMON listed (see genCommon), which keep their places in the var
+; blocks (their strings point back to them), with the others overwritten by
+; VAR_DEAD bytes (and their strings and arrays freed).  The first pass over
+; the var blocks does that, and the second removes the COMMON records, since
+; the next program's own COMMONs decide what it passes on.  If no variable is
+; kept (eg, there's no COMMON), or the flags in AL don't include CH_COMMON
+; (eg, RUN), every variable is freed (see freeAllVars).  The program's code
+; is already gone (see doChain), so nothing refers to the freed variables.
+;
+; Inputs:
+;	AL = CH_* flags
+;	DS = SS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	CX, DX, SI, DI, ES
+;
+; Called by:
+;	doChain
+;
+DEFPROC	keepCommon
+	test	al,CH_COMMON		; is this a CHAIN?
+	jnz	kc1			; yes
+	jmp	freeAllVars
+kc1:	push	ax
+	push	bx
+	push	bp
+	sub	sp,32
+	mov	bp,sp			; SS:BP -> key buffer
+	mov	bx,1			; BL = pass (1), BH = 0 (none kept)
+kc2:	mov	si,ds:[PSP_HEAP]
+	mov	ax,[si].VBLKDEF.BDEF_NEXT
+	jmp	short kc4
+kc3:	mov	ax,es:[BLK_NEXT]
+kc4:	test	ax,ax			; any more var blocks?
+	jnz	kc5			; yes
+	jmp	kc10
+kc5:	mov	es,ax
+	mov	di,size VBLK		; ES:DI -> first var in the block
+kc6:	mov	al,es:[di]
+	cmp	al,VAR_DEAD		; dead byte?
+	jne	kc7			; no
+	inc	di
+	jmp	kc6
+kc7:	jb	kc3			; end of the block
+	mov	ah,al
+	and	ax,(VAR_TYPE SHL 8) OR VAR_NAMELEN
+	mov	cl,al
+	mov	ch,0			; CX = length of name
+	lea	si,[di+1]		; ES:SI -> name
+	push	ax
+	push	di
+	mov	di,si
+	add	di,cx			; ES:DI -> var data
+	call	getVarLen		; AX = length of var data
+	add	ax,di
+	xchg	dx,ax			; DX -> next var
+	pop	di
+	pop	ax			; AH = var type
+	test	ah,ah			; a COMMON record?
+	jnz	kc8			; no
+	cmp	bl,2			; yes, so remove it in the second pass
+	je	kc9
+	jmp	short kc9c
+kc8:	cmp	bl,1			; a variable, which only the first
+	jne	kc9c			; pass checks
+	push	dx
+	push	di
+	push	es
+	push	ds
+	push	es
+	pop	ds			; DS:SI -> name
+	push	ss
+	pop	es
+	mov	di,bp			; ES:DI -> key buffer
+	call	makeKey			; CX = length of key
+	pop	ds			; DS:SI -> key
+	mov	ah,VAR_NONE
+	call	findVar			; is there a COMMON record for it?
+	pop	es
+	pop	di
+	pop	dx
+	jc	kc9			; no
+	mov	bh,1			; yes, so keep the variable
+	jmp	short kc9c
+;
+; Remove the var (or record) at ES:DI (ending at DX), freeing a variable's
+; string or array first.
+;
+kc9:	push	dx
+	mov	al,es:[di]
+	mov	ah,al
+	and	ax,(VAR_TYPE SHL 8) OR VAR_NAMELEN
+	mov	cl,al
+	mov	ch,0
+	mov	si,di
+	inc	si
+	add	si,cx			; ES:SI -> var data
+	cmp	ah,VAR_STR		; a string?
+	jne	kc9a			; no
+	push	es
+	push	di
+	les	di,es:[si]
+	call	freeVarStr		; free its string (if any)
+	pop	di
+	pop	es
+	jmp	short kc9b
+kc9a:	cmp	ah,VAR_ARRAY		; an array?
+	jne	kc9b			; no
+	push	ds
+	push	es
+	push	di
+	push	es
+	pop	ds			; DS:SI -> array variable
+	call	freeArray		; free its block (and strings)
+	pop	di
+	pop	es
+	pop	ds
+kc9b:	pop	dx
+	mov	cx,dx
+	sub	cx,di
+	mov	al,VAR_DEAD
+	rep	stosb			; ES:DI -> next var
+	jmp	kc6
+kc9c:	mov	di,dx			; ES:DI -> next var
+	jmp	kc6
+kc10:	test	bh,bh			; was any variable kept?
+	jz	kc11			; no
+	inc	bx			; BL = pass 2
+	cmp	bl,2			; was that the first pass?
+	jne	kc10a			; no
+	jmp	kc2
+kc10a:	lea	sp,[bp+32]
+	pop	bp
+	pop	bx
+;
+; Like freeAllVars, free the functions (and any cached code), and reset
+; OPTION BASE (each array keeps its own lower bound).
+;
+	call	freeCache
+	mov	si,ds:[PSP_HEAP]
+	mov	[si].OPT_BASE,0
+	lea	si,[si].FBLKDEF
+	call	freeAllBlocks
+	pop	ax
+	ret
+kc11:	lea	sp,[bp+32]
+	pop	bp
+	pop	bx
+	pop	ax
+	jmp	freeAllVars
+ENDPROC	keepCommon
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

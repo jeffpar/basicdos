@@ -59,6 +59,7 @@ CT_PARENT	dw	?	; console that it took the focus from
 CT_PEND		dw	?	; console waiting for our focus, if any
 CT_BACK		db	?	; non-zero if it doesn't have the focus
 CT_BUSY		db	?	; # of IOCTLs in progress (see switch_to)
+CT_NTRAPS	dw	?	; # of keys in CT_TRAPS (see set_traps)
 CT_NEXT		dw	?	; next console on the port (a ring)
 CT_DRV		dw	?	; the port's data segment (for ct_seg)
 CT_PAINT	db	4 dup (?) ; repaint state (see paint)
@@ -72,6 +73,7 @@ CT_COLS		db	?	; current columns (TERM_COLS, half, or wide)
 CT_ROWS		db	?	; current rows (TERM_ROWS, or CT_WROWS)
 CT_WROWS	db	?	; rows in MODE_WIDE (TERM_ROWS or WIDE_ROWS)
 CT_WIDE		db	TERM_ROWS+1 dup (?) ; zero if a row needs VT100_WIDE
+CT_TRAPS	dw	TRAP_MAX dup (?) ; keys to trap (see trap_key)
 CONTEXT		ends
 SIG_CT		equ	'O'
 

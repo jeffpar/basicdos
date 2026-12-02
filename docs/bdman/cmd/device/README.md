@@ -34,6 +34,7 @@ BASIC-DOS device commands include:
   - [PSET](graphics/#pset)
   - [PUT](graphics/#put)
 - [Sound commands](sound/)
+  - [BEEP](sound/#beep)
   - [PLAY](sound/#play)
   - [SOUND](sound/#sound)
 

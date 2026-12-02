@@ -45,37 +45,39 @@ The filters (eg, FIND and SORT) set ERRORLEVEL to 2 if a file couldn't be opened
 
 | Command | Category | Command | Category |
 |---------|----------|---------|----------|
-| [AUTO](system/#auto) | System | [LOCATE](device/screen/#locate) | Screen |
+| [AUTO](system/#auto) | System | [LOAD](disk/#load) | Disk |
+| [BEEP](device/sound/#beep) | Sound | [LOCATE](device/screen/#locate) | Screen |
 | [CD](disk/#cd) | Disk | [LPRINT](device/screen/#lprint) | Screen |
 | [CHAIN](basic/#chain) | BASIC | [MD](disk/#md) | Disk |
 | [CIRCLE](device/graphics/#circle) | Graphics | [MEM](system/#mem) | System |
 | [CLEAR](basic/#clear) | BASIC | [MERGE](disk/#merge) | Disk |
 | [CLS](device/screen/#cls) | Screen | [MOUSE](device/mouse/#mouse) | Mouse |
 | [COLOR](device/screen/#color) | Screen | [NEW](system/#new) | System |
-| [COPY](disk/#copy) | Disk | [NEXT](basic/#for) | BASIC |
-| [DATA](basic/#data) | BASIC | [ON](basic/#on) | BASIC |
-| [DATE](device/clock/#date) | Clock | [OPTION BASE](basic/#option-base) | BASIC |
-| [DEF](basic/def/) | BASIC | [PAINT](device/graphics/#paint) | Graphics |
-| [DEF SEG](basic/#def-seg) | BASIC | [PLAY](device/sound/#play) | Sound |
-| [DEFDBL](basic/#defdbl) | BASIC | [POKE](basic/#poke) | BASIC |
-| [DEFINT](basic/#defint) | BASIC | [PRESET](device/graphics/#preset) | Graphics |
-| [DEFSTR](basic/#defstr) | BASIC | [PRINT](device/screen/#print) | Screen |
-| [DEL](disk/#del) | Disk | [PSET](device/graphics/#pset) | Graphics |
-| [DELETE](system/#delete) | System | [PUT](device/graphics/#put) | Graphics |
-| [DIM](basic/#dim) | BASIC | [RD](disk/#rd) | Disk |
-| [DIR](disk/#dir) | Disk | [READ](basic/#read) | BASIC |
-| [DRAW](device/graphics/#draw) | Graphics | [REM](basic/#rem) | BASIC |
-| [ECHO](device/screen/#echo) | Screen | [REN](disk/#ren) | Disk |
-| [EDIT](system/#edit) | System | [RESTORE](basic/#restore) | BASIC |
-| [END](basic/#end) | BASIC | [RESUME](basic/#resume) | BASIC |
-| [ERASE](basic/#erase) | BASIC | [RETURN](basic/return/) | BASIC |
-| [ERROR](basic/#error) | BASIC | [RUN](system/#run) | System |
-| [EXIT](system/#exit) | System | [SAVE](disk/#save) | Disk |
-| [FOR](basic/#for) | BASIC | [SCREEN](device/screen/#screen) | Screen |
-| [GET](device/graphics/#get) | Graphics | [SOUND](device/sound/#sound) | Sound |
-| [GOSUB](basic/#gosub) | BASIC | [START](system/#start) | System |
-| [GOTO](basic/goto/) | BASIC | [STOP](basic/#end) | BASIC |
-| [IF](basic/if/) | BASIC | [TIME](device/clock/#time) | Clock |
+| [COMMON](basic/#common) | BASIC | [NEXT](basic/#for) | BASIC |
+| [COPY](disk/#copy) | Disk | [ON](basic/#on) | BASIC |
+| [DATA](basic/#data) | BASIC | [OPTION BASE](basic/#option-base) | BASIC |
+| [DATE](device/clock/#date) | Clock | [PAINT](device/graphics/#paint) | Graphics |
+| [DEF](basic/def/) | BASIC | [PLAY](device/sound/#play) | Sound |
+| [DEF SEG](basic/#def-seg) | BASIC | [POKE](basic/#poke) | BASIC |
+| [DEFDBL](basic/#defdbl) | BASIC | [PRESET](device/graphics/#preset) | Graphics |
+| [DEFINT](basic/#defint) | BASIC | [PRINT](device/screen/#print) | Screen |
+| [DEFSTR](basic/#defstr) | BASIC | [PSET](device/graphics/#pset) | Graphics |
+| [DEL](disk/#del) | Disk | [PUT](device/graphics/#put) | Graphics |
+| [DELETE](system/#delete) | System | [RD](disk/#rd) | Disk |
+| [DIM](basic/#dim) | BASIC | [READ](basic/#read) | BASIC |
+| [DIR](disk/#dir) | Disk | [REM](basic/#rem) | BASIC |
+| [DRAW](device/graphics/#draw) | Graphics | [REN](disk/#ren) | Disk |
+| [ECHO](device/screen/#echo) | Screen | [RESTORE](basic/#restore) | BASIC |
+| [EDIT](system/#edit) | System | [RESUME](basic/#resume) | BASIC |
+| [END](basic/#end) | BASIC | [RETURN](basic/return/) | BASIC |
+| [ERASE](basic/#erase) | BASIC | [RUN](system/#run) | System |
+| [ERROR](basic/#error) | BASIC | [SAVE](disk/#save) | Disk |
+| [EXIT](system/#exit) | System | [SCREEN](device/screen/#screen) | Screen |
+| [FOR](basic/#for) | BASIC | [SOUND](device/sound/#sound) | Sound |
+| [GET](device/graphics/#get) | Graphics | [START](system/#start) | System |
+| [GOSUB](basic/#gosub) | BASIC | [STOP](basic/#end) | BASIC |
+| [GOTO](basic/goto/) | BASIC | [TIME](device/clock/#time) | Clock |
+| [IF](basic/if/) | BASIC | [TIMER](device/clock/#timer) | Clock |
 | [IOCTL](basic/#ioctl) | BASIC | [TYPE](disk/#type) | Disk |
 | [KEY](device/keyboard/#key) | Keyboard | [VER](system/#ver) | System |
 | [KILL](system/#kill) | System | [VIEW](device/graphics/#view) | Graphics |
@@ -83,7 +85,6 @@ The filters (eg, FIND and SORT) set ERRORLEVEL to 2 if a file couldn't be opened
 | [LINE](device/graphics/#line) | Graphics | [WHILE](basic/#while) | BASIC |
 | [LIST](system/#list) | System | [WIDTH](device/screen/#width) | Screen |
 | [LLIST](system/#llist) | System | [WINDOW](device/graphics/#window) | Graphics |
-| [LOAD](disk/#load) | Disk | | |
 See [BASIC Functions](basic/func/) for the list of functions and predefined constants.
 
 ### Not Yet Supported
@@ -91,7 +92,7 @@ See [BASIC Functions](basic/func/) for the list of functions and predefined cons
 The following commands, statements, and functions from PC DOS and IBM PC BASIC aren't supported yet:
 
 - PC DOS commands: DISKCOMP and PRINT (background printing); the other PC DOS 1.00 utilities (eg, CHKDSK, DISKCOPY, FORMAT, and SYS) are BASIC programs in the EXT\\BAS directory (see [External Commands](external/))
-- BASIC statements: BEEP, BLOAD, BSAVE, CALL, CHAIN's DELETE option, COMMON, CONT, DEF USR, OUT, PCOPY, RUN *line* (and RUN's R option), TRON, TROFF, WAIT, WIDTH LPRINT, and event trapping (eg, ON TIMER(*n*) GOSUB)
+- BASIC statements: BLOAD, BSAVE, CALL, CHAIN's DELETE option, CONT, DEF USR, OUT, PCOPY, RUN *line* (and RUN's R option), TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
 - BASIC functions: INP, STICK, STRIG, USR, VARPTR, and VARPTR$
 
 Some features of PC DOS and IBM PC BASIC aren't planned at all, such as PAUSE and the rest of PC DOS's batch file syntax (BAT files are BASIC programs; see [Batch Files](../lang/#batch-files)), CTTY (see [CON=](../cfg/#con)), and PRINT USING (see [How to replace PRINT USING](device/screen/#how-to-replace-print-using)).

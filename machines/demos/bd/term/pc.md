@@ -21,6 +21,9 @@ machines:
     connection: com1->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Terminal"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 64K of memory, two diskette drives, a serial port, and no video adapter: its only display is a DEC VT100 terminal connected to COM1 at 9600 baud.  It boots the BASIC-DOS Terminal diskette and runs a single console on the VT100.

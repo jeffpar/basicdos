@@ -69,12 +69,11 @@ CODE    SEGMENT
 ;	DX, and whatever the generator modifies
 ;
 ; Called by:
-;	genCvtType (via genCallFPU, via genCallFPUDst),
-;	genExpr (also via genCallFPU, via genCallFPUDst, via genCallFPUDst2,
-;	via genFnCall),
+;	genCvtType (via genCallFPU, via genCallFPUDst), genExpr (also via
+;	genCallFPU, via genCallFPUDst, via genCallFPUDst2, via genFnCall),
 ;	genFuncExpr (via genPushSlot), genPoint (via genCallFPUDst),
-;	genRead (via genPushSlot),
-;	genTestDouble (via genCallFPU, via genPushSlot)
+;	genReadVars (via genPushSlot), genTestDouble (via genCallFPU, via
+;	genPushSlot)
 ;
 DEFPROC	genConstDouble
 	mov	dx,offset dblConst
@@ -123,7 +122,7 @@ ENDPROC	genConstDouble
 ;	genDosCall, genEnd, genField, genFileNum, genFor, genFuncExpr,
 ;	genGetFile, genIoctl, genLet, genLong, genLset, genMidSet, genOn,
 ;	genOpen, genOptArg, genPaint, genPoint, genPrintf, genRandomize,
-;	genRead, genReturn, genSetPrompt, genStr, genView
+;	genReadVars, genReturn, genSetPrompt, genStr, genView
 ;
 DEFPROC	genCvtType
 	cmp	al,VAR_CHAR		; character code required?

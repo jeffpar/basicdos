@@ -29,7 +29,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<rtError,allocStr,releaseStr,openMode,setStr,strIllegal>
-	EXTNEAR	<getByteArg,newStr,setWidth>
+	EXTNEAR	<getByteArg,newStr,setWidth,evUser>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -647,7 +647,8 @@ ENDPROC	strInput
 ; Used by "KEY n,string", which in MSBASIC makes function key n (1-10) type
 ; the string.  BASIC-DOS doesn't assign strings to the function keys (they
 ; always return their key codes, as they do after KEY n,"" in MSBASIC), so we
-; only check the key number.
+; only check the key number.  For keys 15-20, which ON KEY(n) can trap, the
+; string's two characters are the key's states and scan code (see evUser).
 ;
 ; Inputs:
 ;	32-bit key number (popped)
@@ -657,7 +658,7 @@ ENDPROC	strInput
 ;	None
 ;
 ; Modifies:
-;	AX, DI, ES
+;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
 ;	genKeyDef, widthDev (via kdX)
@@ -667,14 +668,25 @@ DEFPROC	keyDef,FAR
 	ARGVAR	pKeyStr,dword
 	ENTER
 	les	di,[pKeyStr]
-	call	releaseStr
+	sub	cx,cx			; CX = 0 (not two characters)
+	test	di,di			; an empty string?
+	jz	kd1			; yes
+	cmp	byte ptr es:[di],2	; two characters?
+	jne	kd1			; no
+	mov	cx,es:[di+1]		; CX = the two characters
+kd1:	call	releaseStr
 	mov	ax,[lKeyNum].LW
 	mov	dx,[lKeyNum].HW
 	call	getByteArg		; AX = key number (0-255)
 	dec	ax
 	cmp	ax,10			; is it 1-10?
+	jb	kd9			; yes
+	sub	ax,14			; is it 15-20?
+	cmp	ax,6
 	jae	kdX			; no
-	LEAVE
+	jcxz	kdX			; (it needs two characters)
+	call	evUser			; (see event.asm)
+kd9:	LEAVE
 	RETURN
 kdX:	jmp	strIllegal
 ENDPROC	keyDef

@@ -354,7 +354,11 @@ ri1:	mov	cx,[bp].REG_CX		; CX = # of bytes, for most of them
 	mov	cx,4			; (a far pointer)
 	jmp	short ri2
 ri0:	inc	bx			; BX = 1 (it will read the data)
-	cmp	al,IOCTL_SETPARMS
+	cmp	al,IOCTL_TRAPKEYS
+	jne	ri0a
+	add	cx,cx			; (words)
+	jmp	short ri2
+ri0a:	cmp	al,IOCTL_SETPARMS
 	je	ri2
 	cmp	al,IOCTL_SETPART
 	je	ri2

@@ -14,14 +14,16 @@ machines:
     autoMount:
       A:
         path: /disks/current/BASICDOS-360K.json
-      B: "PC DOS 1.00"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 The BASIC-DOS release diskettes are bootable disks with everything you need to try BASIC-DOS:
 
 - The root directory contains the system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS**
 - **EXT** contains the external BASIC-DOS utilities: **EXT\\CMD** has the assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)) and HELP.TXT, and **EXT\\BAS** has the utilities written in BASIC (eg, ATTRIB, CHKDSK, COMP, DISKCOPY, FORMAT, LS, MODE, SYS, and TREE)
-- **DEMOS** contains a few demo programs (eg, BROGUE.BAS, DIR.BAS, HELLO.BAT, PAINT.BAS, PRIMES.BAS), along with DONKEY.BAS, a BASIC game from the IBM PC DOS 1.00 diskette
+- **DEMOS** contains a few demo programs (eg, BROGUE.BAS, DIR.BAS, HELLO.BAT, PAINT.BAS, PRIMES.BAS)
 
 Download it as one of these raw diskette images, which most PC emulators can boot, or which can be written to a physical diskette:
 

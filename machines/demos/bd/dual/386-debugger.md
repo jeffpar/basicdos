@@ -12,6 +12,9 @@ machines:
     debugger: true
     autoMount:
       A: "BASIC-DOS Dual Monitor"
+      B:
+        name: "PC DOS 1.00"
+        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
 ---
 
 {% include machine.html id="deskpro386" %}

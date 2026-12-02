@@ -313,7 +313,7 @@ A function returns 0 or a DOS error code (which OS/2's error codes extend), and 
 
 ### DEF SEG, PEEK, and POKE {#defseg}
 
-DEF SEG accepts any segment, which in protected mode isn't a selector, so COMMAND.COM gets a selector for the segment's 64K from the kernel (DOS_UTL_MAPSEG; see [Utility Functions](../util/#memory)), which each session keeps one of.  The selector is writable for video memory (A000h through BFFFh), and read-only everywhere else, including low memory and the ROMs, so PEEK works, but POKE is an "Illegal function call".  DEF SEG with no segment (BASIC's own data) is readable and writable, as before.  In real mode, none of these restrictions apply.
+DEF SEG accepts any segment, which in protected mode isn't a selector, so COMMAND.COM gets a selector for the segment's 64K from the kernel (DOS_UTL_MAPSEG; see [Utility Functions](../util/#memory)), which each session keeps one of.  The selector is writable for video memory (A000h through BFFFh), and read-only everywhere else, including low memory and the ROMs, so PEEK works, but POKE does nothing there.  DEF SEG with no segment (BASIC's own data) is readable and writable, as before.  In real mode, none of these restrictions apply.
 
 ### Video Memory {#video}
 
