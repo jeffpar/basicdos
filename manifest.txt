@@ -28,8 +28,8 @@
 #            tools/tests/quick.sh
 #   TESTS/MISC  every other test program: those that need something more (eg,
 #            GFXTESTS.BAS needs a CGA, V86TESTS needs V86.COM, DBGTESTS needs a
-#            debugger, and MEMTESTS needs a protected-mode machine with several
-#            sessions), cause a fault or failure on purpose (FAULT, ASSERT),
+#            debugger, MEMTESTS needs a protected-mode machine with several
+#            sessions, and CDTEST.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
 #            measure rather than check (MICRO.BAS), or just run (RANDOM.BAT,
 #            and the BAT and EXE versions of PRIMES)
 #   TESTS/SAMPLES  the rest of the PC DOS 1.00 BASIC samples (hard disk only)
@@ -139,6 +139,7 @@ src/tests/misc/OBJ/FAULT.COM
 src/tests/misc/OBJ/MEMTESTS.COM
 src/tests/misc/OBJ/V86TESTS.COM
 src/tests/misc/OBJ/PRIMES.EXE
+src/tests/misc/CDTEST.BAS
 src/tests/misc/GFXTESTS.BAS
 src/tests/misc/MICRO.BAS
 src/tests/misc/PRIMES.BAT

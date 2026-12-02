@@ -42,10 +42,11 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 9. VT100 Debugger | [256K, EGA](bd/debug/pc/) | [640K, EGA](bd/debug/xt/) | [640K, EGA](bd/debug/at/) | [1Mb, VGA](bd/debug/386/) |
 | 10. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
 | 11. Hard Disk & VT100 | | [640K, EGA, VT100](bd/vt100/xt/) | [640K, EGA, VT100](bd/vt100/at/) | [1Mb, VGA, VT100](bd/vt100/386/) |
-| 12. CD-ROM Drive | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
-| 13. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
-| 14. 2Mb RAM | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
-| 15. 2Mb RAM & Debugger | | | [2Mb, CGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
+| 12. CD-ROM | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
+| 13. CD-ROM & Debugger | | | [640K, VGA, CD-ROM](bd/cdrom/debug/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/debug/386/) |
+| 14. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
+| 15. 2Mb RAM | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
+| 16. 2Mb RAM & Debugger | | | [2Mb, CGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
 
 To compare BASIC-DOS features to OS/2 2.0, we also have [Microsoft OS/2 2.0 (Pre-Release 2)](os2/2.0/) installed on a 4Mb COMPAQ DeskPro 386, using the 1990 Microsoft OS/2 2.00 Software Development Kit diskettes.
 

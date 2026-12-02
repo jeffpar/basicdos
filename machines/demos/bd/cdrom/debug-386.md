@@ -1,0 +1,35 @@
+---
+layout: page
+title: BASIC-DOS on a COMPAQ DeskPro 386 with a CD-ROM Drive and Debugger on VT100
+permalink: /machines/demos/bd/cdrom/debug/386/
+machines:
+  - id: vt100
+    type: vt100
+    name: DEC VT100 Debugger Terminal
+    config: /machines/dec/vt100/vt100.json
+    avo: true
+    layout: /_includes/machines/vt100/vt100-display.html
+    compiled: true
+    connection: serialPort->deskpro386.com2
+  - id: deskpro386
+    type: pcx86
+    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-cdrom.json
+    debugger: available
+    connection: com2->vt100.serialPort
+    autoMount:
+      A: "BASIC-DOS CD-ROM Debugger"
+---
+
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS CD-ROM Debugger diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with its shell on the hard disk (drive C:), and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead, without the debugger.
+
+{% include vt100-demo.html id="deskpro386" %}
+
+Additional hardware options:
+
+- [CD-ROM & Debugger on IBM PC AT](../at/)
+
+Additional COMPAQ DeskPro 386 configurations:
+
+- [CD-ROM](../../386/)
+
+{% include_relative _overview.md hw="386" debug=true %}

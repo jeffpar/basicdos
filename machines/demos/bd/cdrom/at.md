@@ -21,6 +21,10 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 Additional hardware options:
 
-- [CD-ROM Drive on COMPAQ DeskPro 386](../386/)
+- [CD-ROM on COMPAQ DeskPro 386](../386/)
+
+Additional IBM PC AT configurations:
+
+- [Serial Debugger](../debug/at/)
 
 {% include_relative _overview.md hw="at" %}

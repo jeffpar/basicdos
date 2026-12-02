@@ -142,7 +142,7 @@ To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's i
 
 ### CD-ROM Drives
 
-On a PC AT or later with an ATAPI CD-ROM drive (see the [CD-ROM Drive](/machines/demos/bd/cdrom/at/) demo), BASIC-DOS makes the drive the next drive after any hard disks (eg, D: on a machine with one hard disk).  It reads discs with ISO 9660 or High Sierra (its predecessor) file systems, and their directories and files have DOS names: the version at the end of an ISO 9660 name (eg, `;1`) is dropped, and so is any part of a name that's too long (eg, after the 8th character, or the 3rd of an extension).
+On a PC AT or later with an ATAPI CD-ROM drive (see the [CD-ROM](/machines/demos/bd/cdrom/at/) demo), BASIC-DOS makes the drive the next drive after any hard disks (eg, D: on a machine with one hard disk).  It reads discs with ISO 9660 or High Sierra (its predecessor) file systems, and their directories and files have DOS names: the version at the end of an ISO 9660 name (eg, `;1`) is dropped, and so is any part of a name that's too long (eg, after the 8th character, or the 3rd of an extension).
 
 A CD-ROM is read-only: you can list, change to, read, and copy its directories and files, and run its programs, but every file is read-only, DIR shows no free space, and commands that would change the disc (eg, DEL, REN, MD, RD, ATTRIB, or COPY to it) fail.  If the drive has no disc, BASIC-DOS reports that the drive isn't ready.  DIR's totals count every file as a multiple of 32K, the disc's "cluster" size.  To leave the drive out, use `SKIP=CDC` (which leaves out CDD, too) (see [SKIP=](../cfg/#skip)).
 
