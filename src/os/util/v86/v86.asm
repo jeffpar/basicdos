@@ -51,7 +51,8 @@ CODE    SEGMENT word public 'CODE'
 ; exit: memory for a page that it touched (see mem_lin), an IN or OUT (see
 ; do_io), a timer tick (see tick), an INT (see do_int), or a HLT of ours
 ; (eg, a default handler's); anything else goes to its fault entry, which
-; reports it and ends the program (or us, for the first one).  Its do_exit
+; reports it and ends the program (or us, for the first one).  Its reset
+; entry ends every program in the machine (see term_prog), and its do_exit
 ; entry ends us, with exit code AL.
 ;
 ; Inputs:
@@ -66,9 +67,9 @@ CODE    SEGMENT word public 'CODE'
 ; Called by:
 ;	dd_cpu (via run), do_io (via fault, via run), i21exec (via run), idle
 ;	(via do_int), int10 (via run), int16 (via run), int17 (via run), int1a
-;	(via run), int21 (via run), int33 (via run), term_prog (via do_exit,
-;	via run), tick (via run), v86_ctrlc (via ctrlc_end, via run), virq_ret
-;	(via run)
+;	(via run), int21 (via run), int33 (via run), io_kbd (via reset),
+;	term_prog (via do_exit, via run), tick (via run), v86_ctrlc (via
+;	ctrlc_end, via run), virq_ret (via run)
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
@@ -459,6 +460,8 @@ di8a:	mov	di,offset NOP_INTS
 	pop	es
 	repne	scasb			; does nothing?
 	je	di9			; right
+	cmp	al,INT_REBOOT
+	je	reset
 ;
 ; An INT 06h instruction does nothing, either (in real mode, its default
 ; handler just returns), but an invalid opcode, which exits the same way
@@ -477,10 +480,37 @@ di8a:	mov	di,offset NOP_INTS
 	jne	fault
 di9:	jmp	run
 ;
+; A program that resets the machine (with INT 19h, the keyboard controller's
+; reset command, or a jump to the ROM's reset code; see io_kbd and fault)
+; ends, and so does every program that ran it, with exit code 0, as if
+; CTRL-ALT-DEL had ended the session (EXTYPE_ABORT; see term_prog).
+;
+	DEFLBL	reset,near
+	mov	sp,[run_sp]
+	mov	ax,EXTYPE_ABORT SHL 8
+	jmp	term_prog
+;
 ; Report a fault (or an interrupt that we can't do) and end the program; if
-; it's the first, we end, too.
+; it's the first, we end, too.  A fault in the ROM's reset code (within 32
+; bytes of where the reset vector at F000:FFF0 jumps, as a COMPAQ ROM's first
+; LMSW is) is a reset, since a program can jump there (eg, to FFFF:0000)
+; without exiting the machine.
 ;
 	DEFLBL	fault,near
+	push	ax
+	mov	ax,0F000h
+	mov	di,0FFF1h
+	call	get_word		; AX = the reset vector's offset
+	neg	ax
+	add	ax,word ptr [VARS+VR_EIP]
+	cmp	ax,32			; is the fault within 32 bytes of it?
+	jae	ft1			; no
+	mov	ax,0F000h
+	mov	di,0FFF3h
+	call	get_word		; AX = the reset vector's segment
+	cmp	ax,word ptr [VARS+VR_CS]
+	je	reset			; it's a reset
+ft1:	pop	ax
 	mov	cx,word ptr [VARS+VR_CS]
 	mov	dx,word ptr [VARS+VR_EIP]
 	PRINTF	<"CPU fault %02x at %04x:%04x",13,10>,ax,cx,dx

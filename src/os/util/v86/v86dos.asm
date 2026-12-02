@@ -980,9 +980,11 @@ ENDPROC	save_regs
 ; its exit code and type, its memory is freed (unless it's kept, along with
 ; its handles and vectors, for a program that stays resident), and its
 ; parent continues at the exit vector, with the registers that it had when it
-; started the program (see save_regs).  If it's the machine's first program,
-; we end.  Its i21term (DOS_PSP_TERM), i21exit (DOS_PSP_RETURN), and i21keep
-; (31h) entries end the program for those functions.
+; started the program (see save_regs), unless the machine is being reset
+; (EXTYPE_ABORT), in which case its parent ends, too.  If it's the machine's
+; first program, we end.  Its i21term (DOS_PSP_TERM), i21exit
+; (DOS_PSP_RETURN), and i21keep (31h) entries end the program for those
+; functions.
 ;
 ; Inputs:
 ;	AL = exit code, AH = exit type (EXTYPE_*)
@@ -1088,6 +1090,9 @@ tp5:	dec	si
 	dec	bx
 	jnz	tp5
 	mov	word ptr [VARS+VR_EFL],FL_DEFAULT
+	mov	ax,[tp_code]
+	cmp	ah,EXTYPE_ABORT		; is the machine being reset?
+	je	tp6			; yes, so its parent ends, too
 	jmp	run
 ;
 ; DOS_PSP_TERM, DOS_PSP_RETURN, and 31h (keep, for which we keep DX paras).
@@ -1097,7 +1102,7 @@ tp5:	dec	si
 	jmp	term_prog
 	DEFLBL	i21exit,near
 	mov	ah,EXTYPE_NORMAL
-	jmp	term_prog
+tp6:	jmp	term_prog
 	DEFLBL	i21keep,near
 	push	ax
 	mov	ax,[cur_psp]

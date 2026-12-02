@@ -22,7 +22,7 @@
 CODE    SEGMENT word public 'CODE'
 
 	EXTBYTE	<VARS>
-	EXTNEAR	<run,fault,seg_ptr,push_word,pop_word,pop_ret,set_keys>
+	EXTNEAR	<run,fault,reset,seg_ptr,push_word,pop_word,pop_ret,set_keys>
 	EXTNEAR	<pft_load,con_ioctl>
 	EXTWORD	<machine>
 
@@ -563,13 +563,14 @@ ENDPROC	io_pit
 ; by a program that turns the speaker on), except that bit 4 changes every
 ; time, as an AT's does, for programs that time with it.  The rest read as
 ; zero (eg, the keyboard controller's status, which is that it's ready), and
-; OUTs do nothing.
+; OUTs do nothing, except the controller's reset command (FEh at port 64h),
+; which resets the machine.
 ;
 ; Inputs:
 ;	CX = which port, BL = opcode, AL = byte (OUT); see IO_TABLE
 ;
 ; Outputs:
-;	Carry clear (IN: AL = byte)
+;	Carry clear (IN: AL = byte), unless the machine is reset (see reset)
 ;
 ; Modifies:
 ;	AL, CX
@@ -589,8 +590,13 @@ DEFPROC	io_kbd
 	mov	al,0
 	jmp	short ik9
 ik2:	dec	cx
-	jnz	ik9
-	mov	[port_61],al
+	jz	ik3			; port 61h
+	cmp	cl,3			; the controller's command port (64h)?
+	jne	ik9			; no
+	cmp	al,0FEh			; its reset command?
+	jne	ik9			; no
+	jmp	reset
+ik3:	mov	[port_61],al
 ik9:	clc
 	ret
 ENDPROC	io_kbd
