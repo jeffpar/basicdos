@@ -22,6 +22,7 @@ CODE    SEGMENT
 	EXTNEAR	<restoreChains,compactStrs,runTransient,transParas>
 	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86,needTrans>
 	EXTNEAR	<chkString,cmdDone,cmdNew,cmdRunFlags,cmdStart,getToken>
+	EXTNEAR	<batStart>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -175,7 +176,18 @@ cf4b:	cmp	[bp].HDL_INPIPE,0	; is the file a pipe's target?
 	stosw				; and the pipe handle
 	jmp	cf9
 
-cf4i:	sub	sp,GEN_WORDS * 2
+;
+; If MSDOS is running (in real or V86 mode), it runs a BAT file that isn't run
+; by a program the way DOS's COMMAND would, giving us its commands one at a
+; time (see batStart, which isn't part of the core, and main).
+;
+cf4i:	mov	ax,offset batStart
+	cmp	ax,ds:[PSP_CODESIZE]	; is batStart loaded?
+	jae	cf4j			; no
+	call	ax			; does MSDOS run the file?
+	jc	cf4j			; no
+	jmp	cf9			; yes
+cf4j:	sub	sp,GEN_WORDS * 2
 	push	cx
 	push	si
 	lea	si,[bp].DEF_PARMS

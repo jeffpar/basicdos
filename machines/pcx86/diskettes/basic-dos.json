@@ -1,5 +1,5 @@
 {
-  "/disks/current/BASICDOS-360K.json": "BASIC-DOS 2.13D (Release)",
+  "/disks/current/BASICDOS-360K.json": "BASIC-DOS 2.14 (Release)",
   "/disks/current/BASICDOS-360K-S80.json": "BASIC-DOS Single",
   "/disks/current/BASICDOS-360K-D40.json": "BASIC-DOS 40-Cols",
   "/disks/current/BASICDOS-360K-D80.json": "BASIC-DOS 80-Cols",
@@ -62,7 +62,7 @@
     "BASICDOS-360K-M64": "REM 64K demonstration with one console (and one session for a pipe)\nREM FPU (at 64K) and drivers for missing hardware skip themselves\nBUFFERS=2\nSHELL=COMMAND.COM PATH$=\"A:\\;A:\\EXT\\CMD;A:\\EXT\\BAS;A:\\DEMOS\"\n",
     "BASICDOS-360K-REAL": "REM Real mode (eg, for MZ programs like WOLF3D.EXE), using a shell on the hard disk\nCPU=8088\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : HELLO\n",
     "BASICDOS-360K-WOLF3D": "REM Wolfenstein 3D in real mode (as MZ programs require), using a shell on the hard disk\nCPU=8088\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : WOLF3D\n",
-    "BASICDOS-360K-CDDEBUG": "REM CD-ROM drive, with DEBUG.COM on COM2 and a shell on the hard disk; an\nREM 80286 runs in real mode (so MZ EXE files on discs run there), and an\nREM 80386 in protected mode (where MSDOS runs them in V86 machines)\nDEVICE=EXT\\CMD\\DEBUG.COM COM2:9600,N,8,1,VT100\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : HELLO\n\n[MENU:386]\nMENUITEM=PM\n\n[MENU:286]\nMENUITEM=RM\n\n[PM]\n\n[RM]\nCPU=8088\n",
+    "BASICDOS-360K-CDDEBUG": "REM CD-ROM drive, with DEBUG.COM on COM2 and a shell on the hard disk, in\nREM protected mode (on an 80386, MSDOS runs MZ EXE files in V86 machines)\nDEVICE=EXT\\CMD\\DEBUG.COM COM2:9600,N,8,1,VT100\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : HELLO\n",
     "BASICDOS-360K-TERM": "REM 64K demonstration with no video: one console on a VT100 connected to COM1\nREM FPU (at 64K) and drivers for missing hardware skip themselves\nSKIP=VKD\nBUFFERS=2\nCON=COM1:9600,N,8,1,VT100\nSHELL=COMMAND.COM PATH$=\"A:\\;A:\\EXT\\CMD;A:\\EXT\\BAS;A:\\DEMOS\"\n",
     "BASICDOS-360K-TERMHD": "REM No video: one console on a VT100 connected to COM1, with its shell on the hard disk\nSKIP=VKD\nCON=COM1:9600,N,8,1,VT100\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : HELLO\n",
     "BASICDOS-360K-TERM2": "REM No video: two consoles, on VT100s connected to COM1 and COM2, with shells on the hard disk\nSKIP=VKD\nCON=COM1:9600,N,8,1,VT100\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\" : HELLO\nCON=COM2:9600,N,8,1,VT100\nSHELL=C:COMMAND.COM PATH$=\"C:\\;C:\\EXT\\CMD;C:\\EXT\\BAS;C:\\DEMOS;C:\\TOOLS\\BIN\"\n",

@@ -62,7 +62,7 @@ CODE    SEGMENT
 	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong>
 	EXTNEAR	<getNextLine,getNextSymbol,getNextToken,peekNextToken>
 	EXTNEAR	<getLineNum,genMidSet,codeSeg,strPrompt,genSetPrompt>
-	EXTNEAR	<printCRLF,isProgram>
+	EXTNEAR	<printCRLF,isProgram,isStrVar>
 	EXTBYTE	<MID_DATA,TRUE_DATA,FALSE_DATA>
 	EXTABS	<TOK_REM,TOK_ELSE>
 
@@ -524,7 +524,16 @@ gcs1L:	pop	ax			; discard saved BX
 	mov	bx,dx			; rewind to the variable
 	mov	cx,offset genLet
 	jmp	short gcs3
+;
+; A string variable alone (eg, "PATH$") prints its value, if isStrVar finds a
+; string variable or string function by that name (otherwise, as with any
+; other name, it's a DOS command).
+;
 gcs1a:	pop	bx
+	jnz	gcs1c			; not alone (ZF set if alone)
+	mov	ax,offset isStrVar
+	call	gcs3u			; string variable? (CX = genPrintArgs)
+	jnc	gcs3			; yes
 gcs1c:	jmp	short gcs1b
 
 gcInit:	mov	dx,bx			; DX -> the command's TOKLETs
@@ -584,7 +593,7 @@ gcs3n:	push	cx
 	jnc	gcs1d			; yes
 gcs3q:	ret				; no, so it's a syntax error
 gcs3p:	mov	ax,offset isProgram
-	cmp	ax,ds:[PSP_CODESIZE]	; is isProgram loaded (see genUpper)?
+gcs3u:	cmp	ax,ds:[PSP_CODESIZE]	; is it loaded (see genUpper)?
 	cmc				; (carry set if not)
 	jc	gcs3q			; no
 	jmp	ax

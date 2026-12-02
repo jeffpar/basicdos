@@ -95,7 +95,7 @@ IOCTL_GETFPU	equ	0E1h	; FPU: store FPUTBL far ptr at DS:SI (see fpu.inc)
 ;
 ; Disk IOCTLs (see fdddev.asm), selected with DISKIOCTL, since only the FDD
 ; driver uses them (and the kernel's modules are short of symbol space), and
-; MSCDEX's CD-ROM functions (see MSDOS.COM).
+; MSCDEX's CD-ROM functions and the batch file functions (see MSDOS.COM).
 ;
 	IFDEF	DISKIOCTL
 IOCTL_DISK	equ	0F0h
@@ -141,6 +141,21 @@ CDREQ		struc
 CDREQ_ADDR	dd	?	; 0Eh: transfer address
 CDREQ_COUNT	dw	?	; 12h: transfer count
 CDREQ		ends
+;
+; MSDOS.COM's batch file functions (INT 2Fh, AH = 0BDh), with which COMMAND
+; lets MSDOS run a BAT file as DOS's COMMAND would: MSBAT_START (DS:SI -> the
+; file's full name, DS:DX -> the command line, from the name as typed) starts
+; it, and MSBAT_NEXT (CL = ERRORLEVEL, CH = 1 if CTRL-C ended the command,
+; ES:DI -> INPBUF) returns its next command for COMMAND to run, with AL =
+; MSBAT_ECHO (display it with the prompt), MSBAT_RUN (run it), or both, once
+; MSDOS has run any of its own commands (eg, SET, IF, GOTO, and FOR) first.
+; Each returns carry set if MSDOS doesn't do it (eg, there's no MSDOS, or no
+; batch file is running), since COMMAND sets carry before the INT.
+;
+MSBAT_START	equ	0BD00h	; start BAT file DS:SI (command line DS:DX)
+MSBAT_NEXT	equ	0BD01h	; store next command in INPBUF at ES:DI
+MSBAT_ECHO	equ	01h	; (AL) display the command with the prompt
+MSBAT_RUN	equ	02h	; (AL) run the command
 	ENDIF	; DISKIOCTL
 
 ;

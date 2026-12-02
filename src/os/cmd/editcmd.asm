@@ -13,7 +13,8 @@
 ; cmdPipe and runLine, which pipe the output of BASIC statements typed at the
 ; prompt, are here, too, as are isProgram, which lets a command (at the
 ; prompt or in a BAT file) that isn't valid BASIC run a program named like
-; its keyword (see genCommands), showUsage, which displays a command's usage
+; its keyword (see genCommands), isStrVar, which lets a string variable alone
+; (eg, "PATH$") print its value, showUsage, which displays a command's usage
 ; after a usage error (see cmdUsage), setName (see cmdLoad), and listVars,
 ; for LIST VARS (which cmdList reaches through genUpper).
 ;
@@ -32,6 +33,7 @@ CODE    SEGMENT
 	EXTNEAR	<findLine,putNum,parseLine,storeLine,printCRLF,listLine>
 	EXTNEAR	<chkOut,chkColon,genCode,parseDOS,callDOS,syntaxMsg>
 	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
+	EXTNEAR	<findVar,genPrintArgs>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -291,7 +293,9 @@ ENDPROC	editPrompt
 ; (see chkColon), as in "FOR I=1 TO 9:PRINT I:NEXT | MORE", then parseDOS runs
 ; the line as a pipeline whose first command is everything before the pipe
 ; symbol, which it defers until the rest of the pipeline is running (see
-; runLine); otherwise, genCode runs the line as usual.
+; runLine); otherwise, genCode runs the line as usual.  A string variable
+; alone followed by '>' (eg, "PATH$ > FILE") is run the same way, so that its
+; output is redirected.
 ;
 ; TOKENBUF has the line's DOS tokens (where '<' and '>' are symbols, too), so
 ; we replace all the tokens before the pipe symbol with one token, which we
@@ -340,7 +344,28 @@ cp4:	inc	bx
 	xchg	ax,si			; AX -> pipe symbol, if any
 	pop	bx
 	test	ax,ax
-	jz	cp9			; no pipe symbol
+	jnz	cp4a			; pipe symbol
+;
+; Without a pipe symbol, a string variable alone (see isStrVar) followed by
+; '>' (eg, "PATH$ > FILE" or "PATH$ >> FILE") has its output redirected the
+; same way, since the '>' would otherwise be a comparison.
+;
+	cmp	[di].TOK_CNT,2		; at least two tokens?
+	jb	cp9			; no
+	mov	si,[di].TOK_DATA[size TOKLET].TOKLET_OFF
+	cmp	byte ptr [si],'>'	; output redirection symbol?
+	jne	cp9			; no
+	push	si
+	push	bx
+	mov	si,[di].TOK_DATA[0].TOKLET_OFF
+	mov	cl,[di].TOK_DATA[0].TOKLET_LEN
+	mov	ch,0
+	dec	cx			; CX = length without the suffix
+	call	isStrVar		; a string variable?
+	pop	bx
+	pop	ax			; AX -> '>'
+	jc	cp9			; no
+cp4a:
 ;
 ; Find the pipe symbol's TOKLET, and move it (and the rest) after the first
 ; TOKLET, which becomes everything before the pipe symbol.  The pipe symbol
@@ -493,6 +518,59 @@ ip9:	pop	dx
 ip8:	stc
 	ret
 ENDPROC	isProgram
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; isStrVar
+;
+; Decides whether a variable name alone as a command (eg, "PATH$") prints its
+; value instead: only if the name ends with '$' and is an existing string
+; variable or a function with no parameters that returns a string (eg, PATH$
+; or DATE$, but not LEFT$), so that a misspelled name (eg, "PTAH$") remains a
+; DOS command, which reports "Unable to find PTAH$".
+;
+; Inputs:
+;	DS:SI -> variable name, CX = length (without its suffix)
+;	DS:DX -> command's first TOKLET
+;
+; Outputs:
+;	Carry clear if the name prints its value, with BX = DX and
+;	CX = genPrintArgs; carry set if not
+;
+; Modifies:
+;	AX, BX, CX, SI
+;
+; Called by:
+;	cmdPipe, genCommands
+;
+DEFPROC	isStrVar
+	push	dx
+	mov	bx,cx
+	cmp	byte ptr [si+bx],'$'	; is the suffix '$'?
+	jne	isv7			; no
+	mov	ah,VAR_STR
+	call	findVar			; DX:SI -> variable data
+	jc	isv9			; no such variable
+	cmp	ah,VAR_STR		; a string variable?
+	je	isv8			; yes (carry clear)
+	cmp	ah,VAR_FUNC		; a function (eg, not TRUE)?
+	jne	isv7			; no
+;
+; A function's data begins with its return type and parameter count, so
+; this compare checks both (eg, PATH$ returns a string, with no parameters).
+;
+	push	ds
+	mov	ds,dx
+	cmp	word ptr [si],VAR_STR	; a string and no parameters?
+	pop	ds
+	jne	isv7			; no
+isv8:	mov	cx,offset genPrintArgs
+	jmp	short isv9
+isv7:	stc
+isv9:	pop	dx
+	mov	bx,dx			; rewind to the variable
+	ret
+ENDPROC	isStrVar
 
 SU_NAMELEN	equ	12		; longest name we give HELP
 SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad

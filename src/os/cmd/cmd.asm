@@ -24,7 +24,7 @@ CODE    SEGMENT
 	EXTNEAR	<saveChains,restoreChains,compactStrs,cmdInit>
 	EXTNEAR	<saveMode,restoreMode,runTransient,transParas,resSum,resParas>
 	EXTNEAR	<showCursor,hideCursor,rtError,compErrMsg,showUsage>
-	EXTNEAR	<buildEnv,freeEnv,cmdFile,getFileName>
+	EXTNEAR	<buildEnv,freeEnv,cmdFile,getFileName,batNext>
 	EXTWORD	<CMD_REFS,CODE_DS,TRANS_SUM>
 	EXTWORD	<KEYWORD_TOKENS>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT,DIR_DEF>
@@ -66,7 +66,19 @@ DEFPROC	main
 ; @ECHO OFF), including one run by a startup command, so an ECHO OFF in one
 ; BAT file doesn't affect the next one (but does affect any BAT file it runs).
 ;
-m1:	test	[bx].CMD_FLAGS,CMD_SINGLE
+;
+; If MSDOS is running a DOS batch file (see batNext, which isn't part of the
+; core, so if only the core was loaded, it isn't), we run its next command as
+; if it had been typed.  ctrlc enters at m1a with AL = 1, so that MSDOS can
+; ask whether to end the batch file.
+;
+m1:	mov	al,0			; AL = 0 (no CTRL-C)
+m1a:	mov	dx,offset batNext
+	cmp	dx,ds:[PSP_CODESIZE]	; is batNext loaded?
+	jae	m1b			; no
+	call	dx			; is there a batch file command?
+	jnc	m2			; yes
+m1b:	test	[bx].CMD_FLAGS,CMD_SINGLE
 	jnz	m9			; COMMAND /C is done
 	and	[bx].CMD_FLAGS,NOT CMD_NOECHO
 	mov	ds:[PSP_BASIC],0	; no BASIC program (see setName)
@@ -78,12 +90,12 @@ m1:	test	[bx].CMD_FLAGS,CMD_SINGLE
 ;
 	mov	ax,[bx].EDIT_STATE	; AX = line # to edit, if any
 	test	ax,ax
-	jz	m1a
+	jz	m1c
 	call	editPrompt
 	jc	m1			; input was processed
 	jmp	short m2
 
-m1a:	call	printPrompt
+m1c:	call	printPrompt
 ;
 ; readCmd reads the command with history (see UP and DOWN in readCmd), but
 ; it's outside COMMAND's core, so if only the core was loaded, we read the
@@ -93,12 +105,12 @@ m1a:	call	printPrompt
 	mov	[bx].INPUT_BUF,dx
 	mov	ax,offset readCmd
 	cmp	ax,ds:[PSP_CODESIZE]	; is readCmd loaded?
-	jae	m1b			; no
+	jae	m1d			; no
 	call	ax
-	jmp	short m1c
-m1b:	mov	ah,DOS_TTY_INPUT
+	jmp	short m1e
+m1d:	mov	ah,DOS_TTY_INPUT
 	int	21h
-m1c:	call	printCRLF
+m1e:	call	printCRLF
 
 m2:	mov	si,[bx].INPUT_BUF
 	mov	cl,[si].INP_CNT
@@ -189,7 +201,7 @@ ENDPROC	endInit
 ;	AX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	main
+;	batNext, main
 ;
 DEFPROC	printPrompt
 	push	ds
@@ -413,7 +425,8 @@ ctc0a:	lea	sp,[bx].STACK + size STACK
 	mov	al,0
 	call	endPipes
 	call	endInit			; (in case startup was interrupted)
-	jmp	m1
+	mov	al,1			; AL = 1 (CTRL-C; see main)
+	jmp	m1a
 ENDPROC	ctrlc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -475,7 +488,8 @@ pc1h:	call	dx
 ;
 ; If the token isn't a keyword, but it's a name followed by "=" (eg, "X=5",
 ; "A$ = 1", or "B(1)=2"), then it's an implicit LET, which genCode handles,
-; since a program name can't contain "=".
+; since a program name can't contain "=", and so is a name that ends with
+; '$' (see pc10).
 ;
 pc1b:	push	ax
 	push	si
@@ -489,9 +503,13 @@ pc1c:	lodsb				; skip the rest of the name
 	je	pc1g			; (ZF set)
 	cmp	al,'('
 	je	pc1e
+	cmp	al,'>'			; does a redirection or pipe symbol
+	je	pc10			; end the name, too (see pc10)?
+	cmp	al,'|'
+	je	pc10
 	cmp	al,' '
 	ja	pc1c
-	jb	pc1g			; end of line (ZF clear)
+	jmp	short pc10		; end of the name (see pc10)
 pc1d:	lodsb				; skip any spaces
 	cmp	al,' '
 	je	pc1d
@@ -545,10 +563,21 @@ pc4:	pop	dx
 	pop	cx
 	pop	bx
 	pop	ax
-	jnc	pc1a			; generate code for the line
-	call	parseDOS		; DS:SI -> 1st token, CX = length
+	jc	pc5
+	jmp	pc1a			; generate code for the line
+pc5:	call	parseDOS		; DS:SI -> 1st token, CX = length
 
 pc9:	ret
+;
+; A name that ends with '$' (eg, "PATH$", or "PATH$ > FILE") may be a string
+; variable to print, which cmdPipe and genCode decide (see isStrVar); if it
+; isn't, genCode runs it as a DOS command, too.
+;
+pc10:	cmp	byte ptr [si-2],'$'	; does the name end with '$'?
+	je	pc1g			; yes (ZF set)
+	cmp	al,' '			; no, but did a space end it?
+	je	pc1d			; yes
+	jmp	short pc1g		; no (ZF clear)
 ENDPROC	parseCmd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

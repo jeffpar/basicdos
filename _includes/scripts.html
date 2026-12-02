@@ -57,6 +57,9 @@ HDCs' drives) and in their machine parameters (eg, a page's "drives"), before an
 to other pages on the site keep the parameter.  pcx86.js itself ignores "debug=true" (only "debug=false" means anything
 to it, in uncompiled code), and the published site gets none of this.
 
+On any server, "speaker" in a page's URL (eg, "?speaker=false", which silences the PC speaker but not a Sound Blaster)
+is kept on the page's links to other pages on the site as well.
+
 {%- endcomment -%}
 {%- assign bd_debug_disks = nil -%}
 {%- if site.developer -%}{%- assign bd_debug_disks = site.data.pcx86.diskettes.basic-dos["@debug"] -%}{%- endif -%}
@@ -74,16 +77,26 @@ to it, in uncompiled code), and the published site gets none of this.
           e.setAttribute("data-value", bdDisks(e.getAttribute("data-value")));
         });
         document.querySelectorAll("option").forEach(function(e) { e.value = bdDisks(e.value); });
-        document.querySelectorAll("a[href]").forEach(function(a) {
-          var url = new URL(a.href, location.href);
-          if (url.origin == location.origin && /(\/|\.html)$/.test(url.pathname) && !url.searchParams.has("debug")) {
-            url.searchParams.set("debug", "true");
-            a.href = url.href;
-          }
-        });
       }
     </script>
-{%- endif -%}
+{%- endif %}
+    <script>
+      (function() {
+        var parms = new URLSearchParams(location.search), keep = [];
+        if (parms.has("speaker")) keep.push(["speaker", parms.get("speaker")]);
+        {%- if bd_debug_disks %}
+        if (bdDebug) keep.push(["debug", "true"]);
+        {%- endif %}
+        if (keep.length) document.querySelectorAll("a[href]").forEach(function(a) {
+          var url = new URL(a.href, location.href), changed = false;
+          if (url.origin != location.origin || !/(\/|\.html)$/.test(url.pathname)) return;
+          keep.forEach(function(kv) {
+            if (!url.searchParams.has(kv[0])) { url.searchParams.set(kv[0], kv[1]); changed = true; }
+          });
+          if (changed) a.href = url.href;
+        });
+      })();
+    </script>
 
 {%- for candidate in page.machines -%}
   {%- assign machine_id = candidate.id -%}

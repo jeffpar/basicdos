@@ -43037,6 +43037,7 @@ class ChipSet extends Component {
             this.volumeInit = (typeof sound != "number" || sound < 0 || sound > 1)? 0.5 : sound;
             this.contextAudio = undefined;
         }
+        this.volumeSpeaker = this.volumeInit;
         /**
          * fSpeakerEnabled indicates whether the speaker is *logically* on, whereas fSpeakerOn indicates
          * whether we have ACTUALLY turned the speaker on.  And finally, fUserSound is set to true only after
@@ -43094,7 +43095,17 @@ class ChipSet extends Component {
             let volume = +sound || 0;
             this.volumeInit = (sound == "true" || volume < 0 || volume > 1? 0.5 : volume);
         }
-        if (!this.volumeInit) this.printf(MESSAGE.NONE, "note: speaker disabled\n");
+        /**
+         * The 'speaker' parameter (eg, "?speaker=false" in a page's URL) affects only the PC speaker, whereas
+         * 'sound' affects every sound device (eg, a Sound Blaster); a number from 0 to 1 sets the speaker's volume.
+         */
+        this.volumeSpeaker = this.volumeInit;
+        let speaker = cmp.getMachineParm('speaker');
+        if (speaker != null) {
+            let volume = +speaker || 0;
+            this.volumeSpeaker = (String(speaker) == "true" || volume < 0 || volume > 1? this.volumeInit : volume);
+        }
+        if (!this.volumeSpeaker) this.printf(MESSAGE.NONE, "note: speaker disabled\n");
 
         /**
          * This divisor is invariant, so we calculate it as soon as we're able to query the CPU's base speed.
@@ -48181,10 +48192,10 @@ class ChipSet extends Component {
             fOn = !!(this.fSpeakerEnabled && this.cpu && this.cpu.isRunning());
         }
         let freq = Math.round(ChipSet.TIMER_TICKS_PER_SEC / this.getTimerInit(ChipSet.PIT0.TIMER2));
-        if (freq < 20 || freq > 20000) {
+        if (freq < 20 || freq > 20000 || !this.volumeSpeaker) {
             /**
              * Treat frequencies outside the normal hearing range (below 20hz or above 20Khz) as a clever
-             * attempt to turn sound off.
+             * attempt to turn sound off (as well as a disabled speaker, which then needs no audio context).
              */
             fOn = false;
         }
@@ -48200,8 +48211,8 @@ class ChipSet extends Component {
                  */
                 // this.oscillatorAudio['frequency']['value'] = freq;
                 this.oscillatorAudio['frequency']['setValueAtTime'](freq, 0);
-                // this.volumeAudio['gain']['value'] = this.volumeInit;
-                this.volumeAudio['gain']['setValueAtTime'](this.volumeInit, 0);
+                // this.volumeAudio['gain']['value'] = this.volumeSpeaker;
+                this.volumeAudio['gain']['setValueAtTime'](this.volumeSpeaker, 0);
                 this.printf(MESSAGE.SPEAKER, "speaker on at  %dhz\n", freq);
             } else if (this.volumeAudio) {
                 this.volumeAudio['gain']['setValueAtTime'](0, 0);

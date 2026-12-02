@@ -1,16 +1,4 @@
-REM CD-ROM drive, with DEBUG.COM on COM2 and a shell on the hard disk; an
-REM 80286 runs in real mode (so MZ EXE files on discs run there), and an
-REM 80386 in protected mode (where MSDOS runs them in V86 machines)
+REM CD-ROM drive, with DEBUG.COM on COM2 and a shell on the hard disk, in
+REM protected mode (on an 80386, MSDOS runs MZ EXE files in V86 machines)
 DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
 SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : HELLO
-
-[MENU:386]
-MENUITEM=PM
-
-[MENU:286]
-MENUITEM=RM
-
-[PM]
-
-[RM]
-CPU=8088

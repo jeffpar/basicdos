@@ -843,7 +843,7 @@ ENDPROC	writeStr
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	listLine, printStr
+;	batNext, listLine, printStr
 ;
 DEFPROC	writeStrCRLF
 	call	writeStr

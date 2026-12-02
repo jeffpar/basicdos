@@ -227,8 +227,8 @@ ENDPROC	genEcho
 ;	Any
 ;
 ; Called by:
-;	genLprint (via genPrintArgs), genPrintf (via genPrintVal),
-;	genPrintFile (via genPrintArgs), KEYWORD_TOKENS (PRINT)
+;	genLprint (via genPrintArgs), genPrintf (via genPrintVal), genPrintFile
+;	(via genPrintArgs), isStrVar (via genPrintArgs), KEYWORD_TOKENS (PRINT)
 ;
 DEFPROC	genPrint
 	call	peekNextSymbol

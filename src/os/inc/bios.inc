@@ -20,6 +20,7 @@
 INT_PRTSC	equ	05h	; PRINT_SCREEN (p. A-79)
 INT_HW_TMR	equ	08h	;
 INT_HW_KBD	equ	09h	;
+INT_HW_IRQ2	equ	0Ah	; IRQ2 (and a PC AT's IRQ9)
 INT_HW_COM2	equ	0Bh	; default vector for COM2
 INT_HW_COM1	equ	0Ch	; default vector for COM1
 INT_VIDEO	equ	10h	; VIDEO_IO (p. A-43)

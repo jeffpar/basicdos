@@ -1280,7 +1280,8 @@ ENDPROC	addVar
 ;	AX, DX, SI
 ;
 ; Called by:
-;	addVar, chkStrVar, findArray, genArrayRef, getStrVar, removeVar
+;	addVar, chkStrVar, findArray, genArrayRef, getStrVar, isStrVar,
+;	removeVar
 ;
 DEFPROC	findVar
 	push	es

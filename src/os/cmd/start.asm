@@ -37,28 +37,59 @@ CODE    SEGMENT
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
+;	DX -> the arguments
 ;	DS:SI -> the program's name
 ;	ES:DI -> the null after it
 ;
 ; Outputs:
+;	DX -> the arguments (after any /C that we moved; see below)
 ;	DI -> the end of the name and any PATH$
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI
+;	AX, CX, SI, DI
 ;
 ; Called by:
 ;	cmdStartSes
 ;
 DEFPROC	addPath
+	push	dx
 	push	di
 	mov	dx,offset CMD_PATH+3	; DX -> "COMMAND.COM"
 	call	chkString		; is the program COMMAND?
+	sbb	cx,cx			; (CX = 0 if so)
 	jnc	ap1			; yes
 	mov	dx,offset V86_COM
 	call	chkString		; or V86?
 ap1:	pop	di
-	jc	ap9			; no
-	mov	ax,('P' SHL 8) OR ' '
+	pop	dx			; DX -> the arguments
+	jc	ap9			; neither
+	jcxz	ap2			; COMMAND
+	jmp	short ap4		; V86
+;
+; COMMAND checks for /C only at the start of its tail (see initEnv), so a /C
+; that starts the arguments goes ahead of PATH$ instead (eg, START COMMAND /C
+; FIBO.BAS runs COMMAND.COM /C PATH$="A:\;A:\EXT\CMD":FIBO.BAS).
+;
+ap2:	mov	si,dx
+ap2a:	lodsb
+	cmp	al,CHR_SPACE		; skip leading spaces
+	je	ap2a
+	cmp	al,'/'			; "/C" (as initEnv accepts)?
+	je	ap3
+	cmp	al,[bx].SWITCH_CHAR	; or the switch char?
+	jne	ap4
+ap3:	lodsb
+	or	al,20h
+	cmp	al,'c'
+	jne	ap4
+	cmp	byte ptr [si],CHR_SPACE
+	ja	ap4
+	mov	dx,si			; DX -> the arguments after /C
+	mov	ax,('/' SHL 8) OR ' '
+	stosw
+	mov	al,'C'
+	stosb				; ' /C'
+ap4:	mov	ax,('P' SHL 8) OR ' '
 	stosw
 	mov	ax,('T' SHL 8) OR 'A'
 	stosw
@@ -198,9 +229,8 @@ st2:	pop	dx
 	push	si
 	lea	ax,[di+126]		; AX -> the end of the longest tail
 	push	ax
-	push	dx
 	call	addPath			; add PATH$ for a new COMMAND
-	pop	si			; SI -> the arguments
+	mov	si,dx			; SI -> the arguments
 	pop	ax
 	call	copyArgsTo		; append the arguments
 	mov	al,0

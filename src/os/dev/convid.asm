@@ -1217,6 +1217,37 @@ ENDPROC	chk_opt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ddcon_int0a (IRQ2 hardware interrupt handler)
+;
+; Ends an IRQ2 interrupt, which an EGA or VGA can raise at every vertical
+; retrace (on a PC AT, as IRQ9, which the ROM ends on the slave PIC and then
+; issues an INT 0Ah for).  Otherwise, the ROM's default handler would mask
+; whichever IRQ was in service when it arrived (eg, COM2's, if its handler had
+; enabled interrupts), and that device would never interrupt again.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcon_init (installs it)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_int0a,far
+	push	ax
+	mov	al,20h			; EOI the master PIC
+	out	20h,al
+	pop	ax
+	iret
+ENDPROC	ddcon_int0a
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; show_page
 ;
 ; Displays the context's page, if it has focus and isn't blocked by another
@@ -4318,6 +4349,13 @@ ddn4:	pop	bx
 ;
 	mov	al,INT_FASTCON
 	mov	cx,offset ddcon_int29
+	mov	dx,cs
+	call	far ptr DDINT_SETVEC
+;
+; Install an IRQ2 handler (see ddcon_int0a).
+;
+	mov	al,INT_HW_IRQ2
+	mov	cx,offset ddcon_int0a
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
 	ret

@@ -43,7 +43,7 @@ BAT files differ from BAS files in two ways: BAT files [ECHO](../cmd/device/scre
 
 ### Batch Files
 
-A BAT file is a BASIC-DOS program too, so it can contain any BASIC-DOS command or BASIC statement, and it's compiled the same way.  This makes BASIC-DOS batch files more powerful than PC DOS batch files.  Apart from ECHO and the `@` prefix, PC DOS batch language features aren't supported, and won't be; use these BASIC features instead:
+A BAT file is a BASIC-DOS program too, so it can contain any BASIC-DOS command or BASIC statement, and it's compiled the same way.  This makes BASIC-DOS batch files more powerful than PC DOS batch files.  Apart from ECHO and the `@` prefix, PC DOS batch language features aren't supported in BASIC-DOS's batch files; use these BASIC features instead (or run a PC DOS batch file under [MSDOS](../cmd/external/msdos/#batch-files), which runs it as PC DOS does):
 
 | PC DOS | BASIC-DOS |
 |--------|-----------|

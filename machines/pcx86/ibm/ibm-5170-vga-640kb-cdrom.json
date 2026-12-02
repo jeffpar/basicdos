@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, VGA, Sound Blaster, CD-ROM, Serial Mouse",
+  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, Multimedia",
   "defaults": {
     "ram": "640K",
     "fpu": "None",

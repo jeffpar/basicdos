@@ -10,7 +10,7 @@
 	' (or below path) is visited, in order, and each COM, EXE, and BAS file
 	' in it is run, from its own directory, in a new session (as START
 	' would: an EXE with V86 MSDOS, unless /R is given for real mode, and a
-	' BAS with COMMAND), which is ended with KILL if it's still running
+	' BAS with COMMAND /C), which is ended with KILL if it's still running
 	' after 10 seconds (or /T's).  Each program's number, name, and how it
 	' ended are displayed and added to \CDTEST.LOG on the current drive,
 	' and /S:n skips the first n programs (eg, to continue after the one
@@ -107,7 +107,7 @@
 	Y$ = RIGHT$(H$, 3) : TS = TIMER
 	IF Y$ = "COM" OR (Y$ = "EXE" AND R) THEN START H$
 	IF Y$ = "EXE" AND R = 0 THEN START V86 MSDOS H$
-	IF Y$ = "BAS" THEN START COMMAND H$
+	IF Y$ = "BAS" THEN START COMMAND /C H$
 	IF ERRORLEVEL THEN Q$ = "not started" : GOTO 150
 	' The new session is the one that START didn't list before
 	GOSUB 200 : Q = 0 : J = 2
