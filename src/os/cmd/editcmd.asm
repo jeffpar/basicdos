@@ -15,8 +15,8 @@
 ; prompt or in a BAT file) that isn't valid BASIC run a program named like
 ; its keyword (see genCommands), isStrVar, which lets a string variable alone
 ; (eg, "PATH$") print its value, showUsage, which displays a command's usage
-; after a usage error (see cmdUsage), setName (see cmdLoad), and listVars,
-; for LIST VARS (which cmdList reaches through genUpper).
+; after a usage error (see cmdUsage), setName and loadDisk (see cmdLoad), and
+; listVars, for LIST VARS (which cmdList reaches through genUpper).
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, cmdDOS refuses these commands with "Not enough
@@ -26,6 +26,7 @@
 	DOSFUNC equ 1
 	include	cmd.inc
 	include	arr.inc
+	include	pcjs.inc
 
 CODE    SEGMENT
 
@@ -33,7 +34,7 @@ CODE    SEGMENT
 	EXTNEAR	<findLine,putNum,parseLine,storeLine,printCRLF,listLine>
 	EXTNEAR	<chkOut,chkColon,genCode,parseDOS,callDOS,syntaxMsg>
 	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
-	EXTNEAR	<findVar,genPrintArgs>
+	EXTNEAR	<findVar,genPrintArgs,getToken,openError>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -713,6 +714,126 @@ sn5:	mov	al,' '
 	pop	si
 	ret
 ENDPROC	setName
+;
+; The size of loadDisk's buffer for PCjs's reply, which holds about 25 lines
+; of matches (PCjs ends a longer list with how many more there are).
+;
+LOAD_REPLY	equ	2048
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; loadDisk
+;
+; Used by "LOAD drive: [disk]" (see cmdLoad), which asks PCjs to put a disk in
+; the drive: one whose name contains every word of disk, or that has a file of
+; that name (eg, PKUNZIP.EXE, or with wildcards), or the disk numbered disk in
+; the drive's last list of matches, or no disk (NONE); without a disk, it asks
+; for the disk in the drive.  The request is "LOAD" followed by the command's
+; text (see PCJS_REPLY), and PCjs's reply (the disk, or a numbered list of the
+; matches, none of which is loaded) is displayed.  Anything but a disk loaded
+; (or reported) is a failure: several matches, no match ("Unable to find X"),
+; no such drive ("Invalid drive"), or no PCjs ("Unable to load X").
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DI -> TOKENBUF
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdLoad (via genUpper)
+;
+DEFPROC	loadDisk
+	mov	dl,[bx].CMD_ARG
+	call	getToken		; DS:SI -> the drive (eg, "A:")
+	push	si			; save the start of the text
+lq1:	add	si,cx
+	xchg	ax,si			; AX -> the end of the text so far
+	inc	dx
+	call	getToken		; is there another token?
+	jnc	lq1			; yes
+	pop	si			; DS:SI -> the text
+	xchg	cx,ax
+	sub	cx,si			; CX = its length
+	cmp	cx,size LINEBUF - 6	; does it fit, with "LOAD " and a null?
+	jb	lq2			; yes
+	mov	cx,size LINEBUF - 6
+lq2:	lea	di,[bx].LINEBUF
+	mov	ax,'L' OR ('O' SHL 8)
+	stosw
+	mov	ax,'A' OR ('D' SHL 8)
+	stosw
+	mov	al,' '
+	stosb				; LINEBUF = "LOAD ",
+	rep	movsb			; followed by the text
+	mov	[di],cl			; and a null
+	push	es
+	push	bx
+	mov	bx,LOAD_REPLY SHR 4
+	mov	ah,DOS_MEM_ALLOC
+	int	21h			; AX = the reply buffer's segment
+	pop	bx
+	jc	lq8			; (AX = ERR_NOMEMORY)
+	mov	es,ax
+	ASSUME	ES:NOTHING
+	push	bx
+	sub	di,di			; ES:DI -> the reply buffer
+	mov	si,LOAD_REPLY		; SI = its size
+	lea	dx,[bx].LINEBUF		; DS:DX -> the request
+	mov	ax,PCJS_REPLY
+	mov	bx,PCJS_SIG1
+	mov	cx,PCJS_SIG2
+	int	21h			; ask PCjs (without it, DOS fails this)
+	pop	bx
+	jc	lq5			; the request failed (AX = error)
+	push	ax			; AX = 0, or the number of matches
+	push	ds
+	push	es
+	pop	ds			; DS:0 -> the reply
+	ASSUME	DS:NOTHING
+	sub	di,di
+	mov	cx,LOAD_REPLY
+	mov	al,0
+	repne	scasb
+	lea	cx,[di-1]		; CX = the reply's length
+	sub	dx,dx			; DS:DX -> the reply
+	push	bx
+	mov	bx,STDOUT
+	mov	ah,DOS_HDL_WRITE
+	int	21h			; display it
+	pop	bx
+	pop	ds
+	ASSUME	DS:DATA
+	pop	ax
+lq5:	pushf
+	push	ax
+	mov	ah,DOS_MEM_FREE
+	int	21h			; free the reply buffer
+	pop	ax
+	popf
+	jc	lq6			; the request failed
+	neg	ax			; carry set if there were choices
+	jmp	short lq9
+;
+; The request's error is ERR_NOFILE ("Unable to find X") if no disk matched,
+; or ERR_BADDRIVE ("Invalid drive") if there's no such drive; anything else
+; (eg, ERR_INVALID from DOS, without PCjs) is reported as "Unable to load X".
+;
+lq6:	cmp	ax,ERR_NOFILE		; no disk matched?
+	je	lq8			; yes
+	cmp	ax,ERR_BADDRIVE		; no such drive?
+	je	lq8			; yes
+	mov	ax,ERR_BADFORMAT	; no, so the disk can't be loaded
+lq8:	lea	si,[bx].LINEBUF + 5	; DS:SI -> "drive: disk"
+	call	openError		; report the error (and set carry)
+lq9:	pop	es
+	ASSUME	ES:DATA
+	ret
+ENDPROC	loadDisk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -842,7 +963,7 @@ ENDPROC	listVars
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	listVars
+;	listVars, loadDisk (via lk1, via lk9)
 ;
 DEFPROC	listKeep
 	mov	si,offset keepStr

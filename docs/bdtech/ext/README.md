@@ -99,4 +99,4 @@ The cost is memory when it's short: a converted C program's data segment is alwa
 - **Lower memory limits.**  DOS_MEM_ALLOC's 16-bit paragraph count limits a block to about 1Mb, and a session's 96 LDT descriptors (at one for every 64K) limit it to less than 6Mb, including its shell.  Blocks must also be physically contiguous, since there's no paging, so free memory can fragment, and there's no virtual memory to fall back on.
 - **Protection isn't security.**  There's no privilege model for programs, so any program can do what COMMAND.COM can with DOS functions.  See [Limitations](../mmu/#limits), which also lists other fixed limits.
 
-{% include footer.html prev="Protected Mode and Memory Management:../mmu/" next="" %}
+{% include footer.html prev="Protected Mode and Memory Management:../mmu/" next="Running in PCjs:../pcjs/" %}

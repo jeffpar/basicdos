@@ -1170,10 +1170,10 @@ ENDPROC	openOutput
 ;	None
 ;
 ; Called by:
-;	cmdChdir (via fileError), cmdDel (via fileError),
-;	cmdDir (via fileError), cmdFile, cmdLoad, cmdMerge,
-;	cmdMkdir (via fileError), cmdRen (via fileError), cmdSave, cmdStartSes,
-;	cmdType, copyCat, copyWild, openName, openPipe, runFile, startV86
+;	cmdChdir (via fileError), cmdDel (via fileError), cmdDir (via
+;	fileError), cmdFile, cmdLoad, cmdMerge, cmdMkdir (via fileError),
+;	cmdRen (via fileError), cmdSave, cmdStartSes, cmdType, copyCat,
+;	copyWild, loadDisk, openName, openPipe, runFile, startV86
 ;
 DEFPROC	openError
 	push	dx

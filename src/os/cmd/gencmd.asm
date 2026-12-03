@@ -687,8 +687,8 @@ ENDPROC	genCommands
 ;	Whatever the generator modifies
 ;
 ; Called by:
-;	cmdDir, cmdDOS, cmdList, cmdRun, genConstDouble, genDef, genInput,
-;	genKey, genLet, genLine, genPrint, genWidth, genWrite
+;	cmdDir, cmdDOS, cmdList, cmdLoad, cmdRun, genConstDouble, genDef,
+;	genInput, genKey, genLet, genLine, genPrint, genWidth, genWrite
 ;
 DEFPROC	genUpper
 	cmp	dx,ss:[PSP_CODESIZE]	; is the generator loaded?

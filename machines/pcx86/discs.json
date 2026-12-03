@@ -1,4 +1,5 @@
 {
+  "@files": "/disks/indexes/cdrom-files.json",
   "@menus": {
     "PCjs": "discs/pcjs.json",
     "Internet Archive": {

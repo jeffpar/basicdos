@@ -28,7 +28,7 @@ CODE    SEGMENT
 	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput,findProgram>
 	EXTNEAR	<writeOutput,writeError,openError,noFile,listVars,syntaxMsg>
 	EXTNEAR	<genUpper>
-	EXTNEAR	<freeAllText,openInput,readInput,closeInput,setName>
+	EXTNEAR	<freeAllText,openInput,readInput,closeInput,setName,loadDisk>
 	IF DETOK
 	EXTNEAR	<loadTokens>
 	ENDIF
@@ -75,13 +75,22 @@ DEFPROC	cmdLoad
 	cmp	dx,offset cmdLoad	; called with an ambiguous name?
 	jne	lf1a			; no
 ;
+; LOAD with just a drive (eg, "LOAD A: PC DOS") asks PCjs for a disk, which
+; loadDisk (not in the core) does, even in a program.
+;
+	cmp	word ptr [si+1],':'	; is the name just a drive (eg, "A:")?
+	jne	lf0			; no
+	LEAVE
+	mov	dx,offset loadDisk
+	jmp	genUpper
+;
 ; TODO: LOAD inside a running BAS or BAT file would replace the running file's
 ; own text (and code), so for now, it's an error.
 ;
-	call	chkProgram		; is a program running?
-	jnc	lf0			; no
+lf0:	call	chkProgram		; is a program running?
+	jnc	lf0a			; no
 	jmp	lf13
-lf0:	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
+lf0a:	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
 	call	findProgram		; as running does (see PATH$)
 	jc	lf1b
 

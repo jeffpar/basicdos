@@ -15,6 +15,7 @@
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
+	include	pcjs.inc
 
 DEV	group	CODE,DATA
 
@@ -862,9 +863,9 @@ ci0b:
 	jae	ci1			; yes, so ignore any saved values
 	mov	al,INT_CLKDATA
 	call	far ptr DDINT_GETVEC	; DX:CX = signature
-	cmp	cx,CLK_SIG1		; did PCjs save a date and time?
+	cmp	cx,PCJS_SIG1		; did PCjs save a date and time?
 	jne	ci1			; no
-	cmp	dx,CLK_SIG2
+	cmp	dx,PCJS_SIG2
 	jne	ci1			; no
 	inc	ax
 	call	far ptr DDINT_GETVEC	; CX = day and month, DX = year

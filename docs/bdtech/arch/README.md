@@ -109,6 +109,7 @@ Each session has its own console context (if it was given one by a CON= line), a
 | 2Bh | BASIC-DOS utility functions (see [Utility Functions](../util/)) |
 | 2Ch-2Fh | Reserved (default handlers only) |
 | 30h | CALL 5 far jump (overlaps vector 31h) |
+| 58h-5Bh | The date and time that PCjs saves when a PC or PC XT boots BASIC-DOS (see [Running in PCjs](../pcjs/#clock)) |
 
 Programs should use DOS_MSC_SETVEC (25h) to set vectors 22h, 23h, and 24h, which BASIC-DOS stores in the current session's SCB, rather than writing the vector table directly.  Vectors 80h-FFh aren't available: DOS_MSC_SETVEC ignores them, and DOS_MSC_GETVEC returns 0:0.
 

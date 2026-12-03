@@ -96,6 +96,23 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`
 
 Loads the specified BAS or BAT file without running it, so that it can be [LIST](../system/#list)ed or [RUN](../system/#run).  If no extension is specified, BAT is tried first, and then BAS (as when running a program).  If the file isn't in the current directory, and its name doesn't include a drive or directory, LOAD searches the directories listed in [PATH$](../basic/func/#path), as running a program does.  The file can be a text file or a tokenized BAS file saved by BASICA or GW-BASIC (but not a protected one).  LOAD can't be used inside a BAS or BAT file yet (it reports "Not allowed in a program"); to run another program from a BAS or BAT file, just use its name.
 
+> LOAD *drive*: [*disk*|*n*]
+
+When BASIC-DOS is running in [PCjs](https://www.pcjs.org/), LOAD with just a drive asks PCjs to put a disk in that drive: a diskette in a diskette drive, or a disc in a CD-ROM drive.  PCjs looks for the *disk* in the drive's list of disks (the one its drop-down menu shows):
+
+- A disk whose name matches the *disk* exactly (ignoring case) is loaded.
+- Otherwise, every word of the *disk* must appear somewhere in a disk's name, in any order (eg, `LOAD A: DOS 2.00 PC`); words in quotes must appear together (`LOAD A: "PC DOS" 2.00`).
+- A word that looks like a file name (eg, `ADVENT.EXE`, or one with wildcards, like `*.BAS` or `ADV*`) looks for disks with a matching file instead, and any other words narrow the search to disks whose names have them (eg, `LOAD A: PC-SIG ADVENT.EXE`).  On a CD-ROM drive, a file search finds only EXE, COM, BAS, and ZIP files.  If no disk has the file, the word is treated like any other.
+- `NONE` removes the drive's disk.
+
+If one disk matches, LOAD loads it and says so (eg, `Loaded "PC DOS 2.00 (Disk 1)" in A:`, followed with a file search by the file it found, such as `\GAMES\ADVENT.EXE`, and its date); `LOAD` *drive*`: NONE` displays `Removed the disk in` *drive*`:`.  If several match, LOAD lists them, numbered (and as many as fit), without loading any (and sets ERRORLEVEL to 1); `LOAD` *drive*`:` *n* then loads number *n* from that list, as the last line of the list says.  Without a *disk*, LOAD displays the name of the drive's current disk (or `None`).
+
+LOAD *drive*: can also be used in a BAS or BAT file.  It reports "Unable to find X" if no disk matched, "Invalid drive" if PCjs has no such drive, and "Unable to load X" if the disk couldn't be loaded (or there's no PCjs).
+
+	LOAD A: PC DOS 2.00
+	LOAD B: *.BAS
+	LOAD B: 3
+
 ### MD
 
 > MD [*drive*:]*path*

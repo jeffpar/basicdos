@@ -660,10 +660,13 @@ function writeDiscs(entries)
     for (let [file, list] of lists) writeData(path.join(IA_DIR, file), list);
     writeData(path.join(DISCS_DIR, "internet-archive.json"), {"@menus": menus});
     writeData(path.join(DISCS_DIR, "pcjs.json"), PCJS);
-    writeData(DISCS, {"@menus": {
-        "PCjs": "discs/pcjs.json",
-        "Internet Archive": {"@menu": "discs/internet-archive.json", "@prefix": "ia:"}
-    }});
+    writeData(DISCS, {
+        "@files": "/disks/indexes/cdrom-files.json",    // see tools/misc/diskindex.js
+        "@menus": {
+            "PCjs": "discs/pcjs.json",
+            "Internet Archive": {"@menu": "discs/internet-archive.json", "@prefix": "ia:"}
+        }
+    });
     console.error("wrote " + entries.length + " discs to " + path.relative(ROOT, IA_DIR));
 }
 

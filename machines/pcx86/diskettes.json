@@ -1,4 +1,5 @@
 {
+	"@files": "/disks/indexes/diskette-files.json",
 	"@menus": {
 		"BASIC-DOS": "diskettes/basic-dos.json",
 		"DOS": "diskettes/dos.json",

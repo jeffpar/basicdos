@@ -42,6 +42,14 @@ The BASIC-DOS Technical Reference describes BASIC-DOS's internal architecture an
 	- [The NE Loader Stub](ext/#stub)
 	- [Advantages](ext/#advantages)
 	- [Disadvantages](ext/#disadvantages)
+9. [Running in PCjs](pcjs/)
+	- [Date and Time](pcjs/#clock)
+	- [Disk Requests](pcjs/#requests)
+	- [Disk Indexes](pcjs/#indexes)
+	- [Disk Images](pcjs/#disks)
+	- [Claude Gateway](pcjs/#claude)
+	- [pc.js](pcjs/#pcjs-tool)
+	- [Conventions](pcjs/#conventions)
 
 The definitions referred to throughout are found in the BASIC-DOS source code, primarily in these include files (in `src/os/inc`):
 

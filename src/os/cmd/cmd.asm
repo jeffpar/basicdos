@@ -1301,7 +1301,7 @@ ENDPROC	cmdExec
 ;
 ; Called by:
 ;	cmdDel, cmdKill, cmdList, cmdRen, cmdRun, cmdStartSes, cmdType,
-;	getFileName, getInput, getRange, parseCmd
+;	getFileName, getInput, getRange, loadDisk, parseCmd
 ;
 DEFPROC	getToken
 	cmp	dl,[di].TOK_CNT
