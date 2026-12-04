@@ -44,13 +44,14 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 11. Hard Disk & VT100 | | [640K, EGA, VT100](bd/vt100/xt/) | [640K, EGA, VT100](bd/vt100/at/) | [1Mb, VGA, VT100](bd/vt100/386/) |
 | 12. CD-ROM | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
 | 13. CD-ROM & Debugger | | | [640K, VGA, CD-ROM](bd/cdrom/debug/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/debug/386/) |
-| 14. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
-| 15. 2Mb RAM | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
-| 16. 2Mb RAM & Debugger | | | [2Mb, CGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
+| 14. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
+| 15. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
+| 16. 2Mb RAM | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
+| 17. 2Mb RAM & Debugger | | | [2Mb, CGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
 
 To compare BASIC-DOS features to OS/2 2.0, we also have [Microsoft OS/2 2.0 (Pre-Release 2)](os2/2.0/) installed on a 4Mb COMPAQ DeskPro 386, using the 1990 Microsoft OS/2 2.00 Software Development Kit diskettes.
 
-The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to continue.  The PC XT, PC AT, and DeskPro 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.  On a PC AT or DeskPro 386, the demos run in protected mode (and on the DeskPro 386, with the 80386's features), except Wolfenstein 3D, which needs real mode, and the PC AT's CD-ROM demo, which runs in real mode so that DOS programs on the discs run (its CD-ROM & Debugger demo runs in protected mode, for comparison); press **R** to run any other demo in real mode instead.
+The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to continue.  The PC XT, PC AT, and DeskPro 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.  On a PC AT or DeskPro 386, the demos run in protected mode (and on the DeskPro 386, with the 80386's features), except Wolfenstein 3D, which needs real mode, and the PC AT's CD-ROM demos (other than CD-ROM & Debugger, which runs in protected mode, for comparison), which run in real mode so that DOS programs on the discs run; press **R** to run any other demo in real mode instead.
 
 A *VT100 Console* is a BASIC-DOS session on a DEC VT100 terminal, which you can type commands at, while a *Debugger (VT100)* demo runs DEBUG.COM, BASIC-DOS's own debugger, on a VT100 connected to COM2 (most demos also have a page with the PCjs debugger, which is part of the emulator).
 

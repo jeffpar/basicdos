@@ -32,5 +32,6 @@ Additional hardware options:
 Additional IBM PC AT configurations:
 
 - [Four Consoles on Two Monitors](../multi/at/)
+- [CD-ROM with Dual Monitors](../../cdrom/dual/at/)
 
 {% include_relative _overview.md hw="at" %}

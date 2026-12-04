@@ -12,6 +12,11 @@
 ; the options that aren't part of the core (/F, /N, /R, /S, /T, and /Z) are
 ; in diropt.asm.
 ;
+; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
+; with the extension in column 10); define DIRDOTS to list each name with its
+; period instead (eg, "CONFIG.SYS"), with its size ending in column 21.
+;
+;	DIRDOTS equ 1
 	DOSFFB equ 1
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -315,6 +320,7 @@ dl5a:	sub	al,cl			; AX = width of the char's field
 	mov	[dirCol],al		; yes, so start a new row
 	call	printCRLF
 	jmp	short dl6c
+	IFDEF	DIRDOTS
 ;
 ; Otherwise, each entry is its entire name and its '*' or space, followed by
 ; its size (or <DIR>) right-aligned to end in column 21, so that a line takes
@@ -331,7 +337,25 @@ dl6a:	sub	al,4			; AX = width of the '<' field
 	PRINTF	<"%s%c%*cDIR",3Eh>,si,dx,ax,cx
 dl6b:	mov	dx,ds:[PSP_DTA].FFB_DATE
 	mov	cx,ds:[PSP_DTA].FFB_TIME
-	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
+	ELSE
+;
+; Otherwise, each entry is its name and extension in PC DOS's columns (eg,
+; "CONFIG   SYS", with the extension in column 10) and its '*' or space,
+; followed by its size (or <DIR>) in 8 columns, so that a line takes 37
+; columns, one less than PC DOS, for 40-column consoles with borders (an
+; 8-digit size touches a hidden file's '*', and a 9-digit size, which only
+; a CD-ROM can have, makes the line a column longer).
+;
+dl6:	PRINTF	<"%-8.*s %-3s%c">,ax,si,di,dx
+	test	dh,10h			; DIRATTR_SUBDIR? (MOVs don't change
+	mov	dx,ds:[PSP_DTA].FFB_DATE ; the flags)
+	mov	cx,ds:[PSP_DTA].FFB_TIME
+	jnz	dl6a			; yes
+	PRINTF	<"%8ld">,ds:[PSP_DTA].FFB_SIZE,:2
+	jmp	short dl6b
+dl6a:	PRINTF	<"   ",3Ch,"DIR",3Eh>
+	ENDIF
+dl6b:	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
 ;
 ; Update our totals
 ;

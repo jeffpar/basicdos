@@ -1008,7 +1008,7 @@ ENDPROC	get_start
 ;	BX
 ;
 ; Called by:
-;	chk_vpage, hide_mode, scroll, show_now, swap_now
+;	chk_vpage, hide_mode, scroll, show_now, show_other, swap_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_place
@@ -1296,7 +1296,8 @@ ENDPROC	show_page			; fall into show_now (after con_opt)
 ;
 ; show_now
 ;
-; The rest of show_page, for more than one console.
+; The rest of show_page, for more than one console.  Its show_ctx entry
+; displays the context's page whether or not it has focus.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -1308,13 +1309,14 @@ ENDPROC	show_page			; fall into show_now (after con_opt)
 ;	AX, BX, CH, DX
 ;
 ; Called by:
-;	show_page (falls into it)
+;	show_other (via show_ctx), show_page (falls into it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_now
 	mov	ax,ds
 	cmp	ax,[ct_focus]		; does the context have focus?
 	jne	sp9			; no
+	DEFLBL	show_ctx,near		; (see show_other)
 	call	chk_blocked		; is another context blocking it?
 	jc	sp9			; yes
 	call	swap_page
@@ -4193,7 +4195,7 @@ ENDPROC	free_vbuf
 ;	ES
 ;
 ; Called by:
-;	free_vbuf, get_vbuf, next_page
+;	free_vbuf, get_vbuf, next_page, show_other
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	find_page
@@ -4220,7 +4222,10 @@ ENDPROC	find_page
 ;
 ; For ddcon_open: a context that starts a page goes on the first page with no
 ; contexts, so that the pages of closed contexts (eg, from START) are used
-; again, before any virtual page that would need a buffer.
+; again, before any virtual page that would need a buffer.  So does a context
+; whose adapter's next position is on a page that no context uses any more
+; (eg, after a half-width START console closes, the next one starts at the
+; left again, rather than beside where it was).
 ;
 ; Inputs:
 ;	BH = CTSTAT bits, SI = con_place index
@@ -4237,11 +4242,15 @@ ENDPROC	find_page
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_page
-	cmp	word ptr con_place[si],0	; at the top left of a page?
-	jne	np9				; no (and carry is clear)
 	mov	al,bh
 	and	al,CTSTAT_ADAPTER	; AL = adapter bit
-	mov	ah,-1
+	cmp	word ptr con_place[si],0	; at the top left of a page?
+	je	np0				; yes
+	mov	ah,byte ptr con_place[si+2]	; AH = its page
+	call	find_page		; is a context still on it?
+	jnc	np9			; yes (and carry is clear)
+	mov	word ptr con_place[si],0	; no, so start at a top left
+np0:	mov	ah,-1
 np1:	inc	ah
 	cmp	ah,MAX_PAGES		; any page left?
 	cmc
@@ -4366,6 +4375,59 @@ cf2:	mov	dx,ds:[CT_NEXT]
 	jmp	switch_to
 cf9:	ret
 ENDPROC	close_focus
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; show_other
+;
+; When a context closes, and its adapter is displaying its page, with no other
+; context on it (eg, a START console on one monitor, whose focus goes back to
+; a console on the other), the adapter displays the page of its first other
+; context instead, if any, rather than an empty page.
+;
+; Inputs:
+;	ES = CONSOLE context (no longer in our chain)
+;	DS = CODE
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	ddcon_close
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	show_other
+	push	ds
+	push	es
+	mov	al,es:[CT_STATUS]
+	and	al,CTSTAT_ADAPTER	; AL = its adapter bit
+	mov	ah,es:[CTO_PAGE]	; AH = its page
+	push	es
+	call	find_page		; is another context on the page?
+	pop	ds			; DS = the closing context
+	ASSUME	DS:NOTHING
+	jnc	so9			; yes
+	call	get_place		; BX = con_place index
+	mov	ah,ds:[CT_PAGE]
+	cmp	ah,shown_page[bx]	; is its page being displayed?
+	jne	so9			; no
+	mov	cx,[ct_head]
+so1:	jcxz	so9			; no other context
+	mov	ds,cx
+	mov	ah,ds:[CT_STATUS]
+	and	ah,CTSTAT_ADAPTER
+	cmp	ah,al			; on the same adapter?
+	je	so2			; yes
+	mov	cx,ds:[CT_NEXT]
+	jmp	so1
+so2:	call	show_ctx		; display its page
+so9:	pop	es
+	pop	ds
+	ret
+ENDPROC	show_other
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

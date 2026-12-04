@@ -29,5 +29,6 @@ Additional hardware options:
 Additional IBM PC AT configurations:
 
 - [CD-ROM & Debugger (protected mode)](../debug/at/)
+- [CD-ROM with Dual Monitors](../dual/at/)
 
 {% include_relative _overview.md hw="at" %}

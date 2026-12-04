@@ -592,9 +592,10 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 [f]SQR(*x*)
 Returns the square root of *x*, which must not be negative.
 
-[c+]START [~B] [*program* [*arguments*]]
-Runs *program* in a new session, on a new console that gets the focus (press Shift-Tab, or CTRL-\ on a terminal, to switch consoles); both close when the program ends.  START alone lists the active sessions.
+[c+]START [~A:*adapter*[,*settings*]] [~B] [*program* [*arguments*]]
+Runs *program* in a new session, on a new console that gets the focus (press Shift-Tab, or CTRL-\ on a terminal, to switch consoles); both close when the program ends.  The console is on the current console's monitor or terminal, unless ~A gives another; *settings* are a video console's columns, rows, and border (eg, ~A:CGA,40,12), or a terminal's CON= settings, if its port has no console yet (eg, ~A:COM2,9600,N,8,1).  START alone lists the active sessions.
 Options:\
+	~A:*adapter*  MDA, CGA, or COMn\
 	~B  Start in the background (and display the session's number)
 
 [b]STOP [*n*]

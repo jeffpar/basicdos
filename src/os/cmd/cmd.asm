@@ -1155,7 +1155,8 @@ ENDPROC	cmdDOS
 ; like them (eg, "DATE 12/25/26", or "LIST -20" if the switch char is '-').
 ; Deferred commands (ID 2) aren't checked: the "switches" of BASIC statements
 ; (eg, the "/B" in "PRINT A/B | MORE") aren't switches, and a BAS or BAT file
-; checks its own (eg, "HEXDUMP FILE /N 8 | MORE").
+; checks its own (eg, "HEXDUMP FILE /N 8 | MORE").  Neither is START, which
+; checks its own, since its /A has a value (see cmdStartSes).
 ;
 ; Inputs:
 ;	AL = keyword ID
@@ -1172,6 +1173,8 @@ ENDPROC	cmdDOS
 DEFPROC	chkSwitches
 	cmp	al,2			; deferred command?
 	je	csw9			; yes (and carry is clear)
+	cmp	al,TOK_START		; or START (which checks its own)?
+	je	csw9			; yes
 	test	byte ptr ds:[PSP_DIGITS+1],0FCh
 	jnz	csw8			; a symbol was found
 	push	ax
@@ -1219,8 +1222,6 @@ CMD_SWITCHES	label	byte
 	db	7			; KILL /A
 	dw	NOT (1 SHL ('A'-'A')),0FFFFh
 	db	20			; COPY /B
-	dw	NOT (1 SHL ('B'-'A')),0FFFFh
-	db	TOK_START		; START /B
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
 	db	21			; DIR /A /F /N /R /S /T /W /Z
 	dw	NOT 2021h		; (A, F, and N: bits 0, 5, and 13)

@@ -16,7 +16,7 @@ The PCjs side of each is in the pcjs repository (machines/pcx86/modules/v2 for t
 | Interface | Direction | BASIC-DOS | PCjs |
 |-----------|-----------|-----------|------|
 | [Date and time](#clock) | PCjs supplies data at boot | ddclk_init (clkdev.asm), INT_CLKDATA (pcjs.inc) | ChipSet.setBDClock (chipset.js) |
-| [Disk requests](#requests) | Program asks PCjs | INT 21h AX = PCJS_REQ or PCJS_REPLY (pcjs.inc): COMMAND's `LOAD drive:` (loadDisk, editcmd.asm), a DOS statement (eg, in CDTEST.BAS); call_dos (v86dos.asm) | FDC.intDOS (fdc.js), HDC.mountNamedDisc (hdc.js), DiskMenu.searchDisks (diskmenu.js) |
+| [Disk requests](#requests) | Program asks PCjs | INT 21h AX = PCJS_REQ or PCJS_REPLY (pcjs.inc): COMMAND's `LOAD drive:` (loadDisk, editcmd.asm), a DOS statement (eg, in CDTESTS.BAS); call_dos (v86dos.asm) | FDC.intDOS (fdc.js), HDC.mountNamedDisc (hdc.js), DiskMenu.searchDisks (diskmenu.js) |
 | [Disk indexes](#indexes) | PCjs searches files on disks | | disks/indexes (tools/misc/diskindex.js), DiskMenu.getFiles (diskmenu.js) |
 | [Typed input](#autotype) | PCjs watches | DOS_UTL_EDITLN (INT 2Bh AH = 25h) | Keyboardx86.intDOS (keyboard.js) |
 | [Mouse pointer](#mouse) | PCjs reacts to hardware | MOUSE driver (INT 33h function 1Fh) | Mouse.releaseAll (mouse.js) |
@@ -82,7 +82,7 @@ PCjs sees the request only when an INT 21h instruction executes, through a CPU n
 
 PCjs keeps each pending request by its function and text, so different requests (eg, from two sessions) can be pending at once; a finished request's result waits for the program to repeat the INT (for up to 10 seconds).  Two sessions making the same request at the same time share it.
 
-TESTS\MISC\CDTEST.BAS uses these requests to load a CD-ROM and blank diskettes before it runs every program on the disc (see [Testing with CDTEST](../dev/#cdtest)).
+TESTS\MISC\CDTESTS.BAS uses these requests to load a CD-ROM and blank diskettes before it runs every program on the disc (see [Testing with CDTESTS](../dev/#cdtests)).
 
 ### Disk Indexes {#indexes}
 

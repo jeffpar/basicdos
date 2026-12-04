@@ -32,7 +32,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
-	EXTNEAR	<open_nofocus,close_focus,set_font,ddcon_traps>
+	EXTNEAR	<open_nofocus,close_focus,show_other,set_font,ddcon_traps>
 ;
 ; The driver's screen functions (see conscr.asm), linked after this module.
 ;
@@ -1206,7 +1206,8 @@ ENDPROC	con_atoi
 ; of columns (up to 80), [rows] is number of rows (up to 25), [border] is 1 for
 ; a border or 0 for none, [adapter] is the adapter #, in case there is more
 ; than one video adapter (adapter 0 is the default, and 2 is the adapter of
-; the session's own context, which START uses), and [focus] is 1 to take
+; the session's own context, which START uses), or its name (MDA or CGA, as
+; START /A gives it), and [focus] is 1 to take
 ; the focus (eg, for START), which goes back to the context that had it when
 ; this one closes (see ddcon_close).  The first context always gets the focus.
 ; Values can be omitted (eg, "VKD:,,1"), including all those at the end (eg,
@@ -1290,9 +1291,33 @@ dco1:	push	cs
 	call	con_atoi
 	mov	bh,al			; BH = border (0 for none)
 	ASSERT	CTSTAT_BORDER,EQ,01h
-	call	con_atoi
+;
+; The adapter can also be named (MDA or CGA): bit 3 of its first letter is
+; set for M and clear for C, while in the high byte of the primary adapter's
+; frame buffer segment (B0h or B8h), it's the reverse, so their XOR has bit 3
+; set if the named adapter is the primary.
+;
+	cmp	byte ptr [si-1],0	; did the border end the descriptor?
+	je	dco1n			; yes
+	cmp	byte ptr [si],'A'	; is the adapter a name?
+	jb	dco1n			; no
+	lodsb
+	xor	al,byte ptr cs:[frame_seg+1]
+	mov	ah,al			; AH bit 3 set if it's the primary
+dco1m:	lodsb
+	cmp	al,','			; skip the rest of the name
+	ja	dco1m
+	scasw
+	scasw
+	scasw				; (and CON_PARMS' adapter entry)
+	and	ah,08h
+	cmp	ah,1
+	sbb	al,al
+	and	al,CTSTAT_ADAPTER	; AL = 2 if it's the alternate
+	jmp	short dco1o
+dco1n:	call	con_atoi
 	shl	al,1
-	or	bh,al			; BH includes adapter bit, too
+dco1o:	or	bh,al			; BH includes adapter bit, too
 	ASSERT	CTSTAT_ADAPTER,EQ,02h
 	ASSERT	CTSTAT_SAME,EQ,04h
 	call	con_atoi
@@ -1325,8 +1350,14 @@ dco1q:
 dco1s:	test	bh,CTSTAT_ADAPTER	; alternate adapter requested?
 	jz	dco1w			; no
 	cmp	[adapters],ADAPTER_MDA OR ADAPTER_CGA
-	stc
-	jne	dco1x			; it isn't present
+	je	dco1w			; it's present
+;
+; A missing adapter (eg, START /A:MDA on a machine without one) isn't found.
+;
+	pop	es
+	pop	di			; ES:DI -> DDP again
+	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + ERR_NOFILE
+	ret
 ;
 ; Place the context at the adapter's next position (see con_place), reducing
 ; its size to fit the rest of the page, as long as it's still at least the
@@ -1660,10 +1691,12 @@ dcc4:	mov	cx,es:[CT_NEXT]		; move this context's CT_NEXT
 	ASSUME	DS:CODE
 ;
 ; We are now free to free the context segment in ES (and its virtual page's
-; buffer, if no other context is on that page).
+; buffer, if no other context is on that page), once its adapter is
+; displaying another context's page, if its own page is now empty.
 ;
 	call	chk_opt			; one console only?
 	jc	dcc5			; yes, so it has no virtual page
+	call	show_other		; (see con_opt)
 	call	free_vbuf		; (see con_opt)
 dcc5:	call	free_ctx
 

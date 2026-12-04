@@ -21,6 +21,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<getToken,findProgram,chkString,copyArgsTo,openError>
+	EXTNEAR	<usageError>
 	EXTBYTE	<CMD_PATH>
 	EXTSTR	<COM_EXT,EXE_EXT>
 
@@ -111,14 +112,18 @@ ENDPROC	addPath
 ;
 ; cmdStartSes
 ;
-; Process "START [/B] program [arguments]" (or START alone, which lists the
-; sessions; see below), which runs the program (a COM or EXE
-; file, found the way an external command is; see findProgram) in a new
-; session, whose console is a new one on our own console's device (we open
-; CON with a descriptor; see chk_devname): for VKD, a full-screen console,
-; and for a COM port, another console on the same terminal.  It takes the
-; focus, unless /B (background) comes before the program (any switches after
-; the program are its own; see cmdDOS).  Like a session from CONFIG.SYS, it
+; Process "START [/A:adapter[,settings]] [/B] program [arguments]" (or START
+; alone, which lists the sessions; see below), which runs the program (a COM
+; or EXE file, found the way an external command is; see findProgram) in a
+; new session, whose console is a new one on our own console's device (we
+; open CON with a descriptor; see chk_devname): for VKD, a full-screen
+; console, and for a COM port, another console on the same terminal.  /A:MDA
+; or /A:CGA puts it on that video adapter instead (with settings, its columns,
+; rows, and border, as for a CON line), and /A:COMn on the terminal on that
+; port, if the terminal has a console (see ddcom_open), or else with its
+; settings, if any, as the port's first console.  It takes the focus,
+; unless /B (background) is given.  Our switches come before the program (any
+; after it are its own; see cmdDOS).  Like a session from CONFIG.SYS, it
 ; has its own LDT (see DOS_UTL_LOAD), but its program can end (eg, COMMAND's
 ; EXIT), which closes the session and its console, and the focus goes back to
 ; the console that had it.  On success with /B, we display the new session's
@@ -139,18 +144,64 @@ ENDPROC	addPath
 ;	startV86 (via st1), KEYWORD_TOKENS (START)
 ;
 DEFPROC	cmdStartSes
+	push	bp
 	push	si
 	push	cx
-	mov	dl,[bx].CMD_ARG
-	call	getToken		; DS:SI -> program name, CX = length
-	pushf
+	sub	sp,A_LEN
+	mov	bp,sp			; BP -> /A's value
+	mov	byte ptr [bp],0		; (none yet)
+;
+; Check our switches, which chkSwitches leaves to us, since /A has a value.
+; The value is copied to the stack, since finding the program reuses LINEBUF.
+;
+	mov	dl,1			; DL = the first switch's token #
+ss1:	cmp	dl,[bx].CMD_ARG		; any more switches?
+	jae	ss5			; no
+	call	getToken		; DS:SI -> the switch, CX = its length
+	DOSUTIL	STRUPR			; (so the adapter's name is upper-case)
+	inc	si			; (skip the switch char)
+	lodsw				; AL = its letter, AH = what follows
+	cmp	al,'B'			; /B?
+	jne	ss2			; no
+	cmp	cx,2			; with nothing after it?
+	je	ss4			; yes
+	jmp	short ss9
+ss2:	cmp	ax,(':' SHL 8) OR 'A'	; /A:?
+	jne	ss9			; no
+	sub	cx,3			; CX = the value's length
+	call	chkAdapter		; copy the value and check it
+	jc	ss9
+ss4:	inc	dl
+	jmp	ss1
+ss5:	call	getToken		; DS:SI -> program name, CX = length
+	jc	ss6			; no program name
 	add	si,cx
 	xchg	ax,si			; AX -> the arguments that follow it
-	popf
-	pop	cx
-	pop	si
-	jc	lss0			; no program name
-	jmp	st1
+	mov	cx,[bp+A_LEN]
+	mov	si,[bp+A_LEN+2]		; DS:SI -> program name, CX = length
+	mov	dx,bp			; DX -> /A's value
+	cmp	byte ptr [bp],0		; is there one?
+	jne	ss5a			; yes
+	sub	dx,dx			; no
+ss5a:	call	st1
+	jmp	short ss8
+;
+; START alone lists the sessions, but switches without a program are an
+; error (DL is still the first switch's token # if there were none).
+;
+ss6:	cmp	dl,1			; any switches?
+	jne	ss7			; yes
+	call	lss0
+	jmp	short ss8
+ss7:	PRINTF	<"No program specified",13,10>
+	stc
+ss8:	mov	bp,sp
+	lea	sp,[bp+A_LEN+4]		; (the flags are unchanged)
+	pop	bp
+	ret
+ss9:	add	sp,A_LEN+4
+	pop	bp
+	jmp	usageError
 ;
 ; There's no program name, so list every session with a program: its number
 ; (from 1, as used by KILL), how much memory it's using (in K), its program
@@ -207,8 +258,10 @@ lss8:	inc	cx
 	jmp	lss1
 lss9:	add	sp,16
 	ret
-st0:	jmp	openError
-st1:	push	ax
+st0:	pop	dx			; (discard the adapter's name)
+	jmp	openError
+st1:	push	dx			; DX -> /A's adapter name (0 if none)
+	push	ax
 	mov	dx,offset COM_EXT
 	call	findProgram		; LINEBUF = the program's name
 	pop	dx			; DX -> its arguments
@@ -237,21 +290,95 @@ st2:	pop	dx
 	stosb
 	pop	si			; DS:SI -> the command line
 ;
-; Open the new console, give its handle to the new session as STDIN, STDOUT,
-; and STDERR (along with our AUX and PRN), and then close our handle for it.
+; Open the new console: on our own console's device ("CON:80,25,0,2,1"), or
+; with /A, on that video adapter (eg, "VKD:80,25,0,CGA,1", or with settings,
+; "VKD:40,12,1,CGA,1" for /A:CGA,40,12,1) or the terminal on that port
+; ("COM2:N,,,,1"; see ddcom_open), whose last value, the focus, is 0 instead
+; for /B.  Its handle goes to the new session as STDIN, STDOUT, and STDERR
+; (along with our AUX and PRN), and then we close our handle for it.
 ;
-	mov	dx,offset CON_NAME
-	TESTSW	<'B'>			; /B?
-	jz	st2a			; no
-	mov	dx,offset CON_BACK	; yes, so it doesn't take focus
-st2a:	push	ds
-	push	cs
-	pop	ds			; DS:DX -> console name
-	mov	ax,DOS_HDL_OPENRW
-	int	21h			; AX = handle
-	pop	ds
 	pop	di			; DI -> the end of the name
-	jc	st8			; (eg, no memory for another console)
+	pop	ax			; AX -> /A's value (0 if none)
+	push	di
+	push	si
+	push	bx
+	xchg	bx,ax			; BX -> the adapter's name, if any
+	sub	sp,CON_LEN
+	mov	di,sp			; ES:DI -> the console's name
+	mov	si,offset CON_NAME	; SI -> "CON:80,25,0,2,1"
+	test	bx,bx			; /A?
+	jz	st3			; no
+	cmp	byte ptr [bx+1],'O'	; a COM port?
+	je	st2d			; yes
+	mov	si,offset VKD_NAME	; "VKD:80,25,0"
+	call	appendName
+	lea	si,[bx+4]		; SI -> the settings, if any
+	mov	ah,2			; AH = # of commas (in the defaults)
+	cmp	byte ptr [si],0		; any settings?
+	je	st2c			; no
+	sub	di,VKD_DEFS		; yes, so they replace the defaults
+	mov	ah,0
+st2a:	lodsb
+	stosb
+	cmp	al,','
+	jne	st2b
+	inc	ah
+st2b:	test	al,al
+	jnz	st2a
+	dec	di			; DI -> the null
+;
+; The adapter's name is the 4th value, so it follows the 3rd comma, and the
+; values that the settings omit get their defaults (see ddcon_open).
+;
+st2c:	mov	al,','
+	stosb
+	inc	ah
+	cmp	ah,3
+	jb	st2c
+	mov	si,bx
+	movsw
+	movsb				; the adapter's name
+	mov	si,offset CON_NAME+13	; ",1"
+	jmp	short st3
+st2d:	mov	si,bx
+	movsw
+	movsw				; the port's name
+	mov	si,offset COM_NEW	; ":N,,,,1"
+st3:	call	appendName
+	TESTSW	<'B'>			; /B?
+	jz	st3a			; no
+	mov	byte ptr [di-1],'0'	; yes, so it doesn't take the focus
+st3a:	mov	dx,sp			; DS:DX -> the console's name
+st3b:	mov	ax,DOS_HDL_OPENRW
+	int	21h			; AX = handle
+	jnc	st3d
+;
+; A port that has no console yet (ERR_NOFILE) is opened with the settings
+; that follow its name, if any, as a CON line would open it (eg, /A's value
+; "COM2,9600,N,8,1" becomes "COM2:9600,N,8,1"); a port that has a console
+; ignores them, since its terminal is set up already.
+;
+	cmp	ax,ERR_NOFILE		; no console on the port?
+	jne	st3c			; no
+	test	bx,bx			; /A?
+	jz	st3c			; no
+	cmp	byte ptr [bx+1],'O'	; a COM port?
+	jne	st3c			; no
+	cmp	byte ptr [bx+4],0	; still the end of its name?
+	jne	st3c			; no (we tried its settings already)
+	cmp	byte ptr [bx+5],0	; with settings after it?
+	je	st3c			; no
+	mov	byte ptr [bx+4],':'	; yes, so open the port with them
+	mov	dx,bx
+	jmp	st3b
+st3c:	stc				; (the open failed)
+st3d:	mov	dx,bx			; DX -> the adapter's name, if any
+	mov	si,sp
+	lea	sp,[si+CON_LEN]		; (the flags are unchanged)
+	pop	bx
+	pop	si
+	pop	di			; DI -> the end of the name
+	jc	st7a			; (eg, no memory for another console)
 	push	bx
 	push	di
 	xchg	bx,ax			; BX = handle
@@ -299,9 +426,121 @@ st4:	lea	sp,[bx + size SPB]
 	PRINTF	<"Started session %d",13,10>,cx
 st7:	clc
 	ret
+;
+; A failure to open the console on the adapter that /A gave (eg, because it
+; isn't present, or the terminal has no console) is reported for the adapter.
+;
+st7a:	test	dx,dx			; /A?
+	jz	st8			; no
+	mov	si,dx			; SI -> the adapter's name
+	mov	byte ptr [si+4],0	; (without any COM settings)
+	jmp	openError
 st8:	mov	byte ptr [di],0		; the name alone, for openError
 	jmp	openError		; report error AX for program SI
 ENDPROC	cmdStartSes
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkAdapter
+;
+; Copies the value of START's /A to the stack and checks it.  The value is an
+; adapter's name (MDA, CGA, or COMn), and after a comma, any settings for its
+; console (see st1), so a null replaces whatever ends the name, and the
+; settings follow it (an empty string if there are none).
+;
+; Inputs:
+;	DS:SI -> the value, CX = its length
+;	BP -> A_LEN bytes for it
+;
+; Outputs:
+;	Carry clear if it's valid, set if not
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	cmdStartSes
+;
+DEFPROC	chkAdapter
+	cmp	cx,A_LEN-2		; is there room for it and 2 nulls?
+	ja	cad8			; no
+	push	di
+	mov	di,bp
+	rep	movsb			; copy the value
+	sub	ax,ax
+	stosw				; and end it with 2 nulls
+	pop	di
+	lea	si,[bp+3]		; SI -> what follows a 3-letter name
+	mov	cx,2
+cad1:	lodsb
+	cmp	al,','			; a comma
+	je	cad2
+	test	al,al			; or the end of the value?
+	je	cad2			; yes
+	loop	cad1			; no, so try a 4-letter name
+	jmp	short cad8
+cad2:	mov	byte ptr [si-1],0	; end the name
+	mov	ax,[bp]			; AX = its first two letters
+	loop	cad3			; 3 letters (CX was 2)
+	cmp	ax,('O' SHL 8) OR 'C'	; COMn?
+	jne	cad8			; no
+	mov	ax,[bp+2]		; AL = 'M', AH = n
+	cmp	al,'M'
+	jne	cad8
+	sub	ah,'1'
+	cmp	ah,4			; COM1 to COM4?
+	jmp	short cad9		; (carry is set if so)
+cad3:	cmp	byte ptr [bp+2],'A'	; MDA or CGA?
+	jne	cad8
+	cmp	ax,('D' SHL 8) OR 'M'
+	je	cad4
+	cmp	ax,('G' SHL 8) OR 'C'
+	jne	cad8
+;
+; A video console's settings are its columns, rows, and border, so they can
+; have at most 2 commas (the values themselves are checked by ddcon_open).
+;
+cad4:	mov	ah,0			; AH = # of commas
+cad5:	lodsb
+	cmp	al,','
+	jne	cad6
+	inc	ah
+cad6:	test	al,al
+	jnz	cad5
+	cmp	ah,3			; (carry is set if 2 or fewer)
+	jmp	short cad9
+cad8:	clc
+cad9:	cmc
+	ret
+ENDPROC	chkAdapter
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; appendName
+;
+; Appends one of our strings to the console's name that cmdStartSes builds.
+;
+; Inputs:
+;	CS:SI -> null-terminated string
+;	ES:DI -> where it goes
+;
+; Outputs:
+;	ES:DI -> the null at its end
+;
+; Modifies:
+;	AL, SI, DI
+;
+; Called by:
+;	cmdStartSes
+;
+DEFPROC	appendName
+cat1:	lods	byte ptr cs:[si]
+	stosb
+	test	al,al
+	jnz	cat1
+	dec	di
+	ret
+ENDPROC	appendName
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -381,6 +620,7 @@ sv1:	mov	al,[di]
 	mov	word ptr [si+2],'6'	; DS:SI -> "V86"
 	mov	cl,3			; CX = its length
 	mov	ax,sp			; AX -> its arguments
+	sub	dx,dx			; DX = 0 (no /A)
 	call	st1			; START it
 	mov	sp,bp
 	ret
@@ -539,10 +779,19 @@ nt9:	pop	es
 ENDPROC	needTrans
 
 ;
-; For VKD, an adapter of 2 is the adapter of our own console (see ddcon_open).
+; For VKD, an adapter of 2 is the adapter of our own console, and it can also
+; be named (see ddcon_open).  A COM port's ":N" asks for a new console on its
+; terminal, whose focus value is the 5th (see ddcom_open).  A_LEN is room for
+; /A's value (up to 32 characters, and 2 nulls; see cmdStartSes), and CON_LEN
+; for the longest console name: "VKD:", the value's settings (up to 28
+; characters), up to 3 commas, the adapter's name, ",1", and a null.
 ;
 	DEFSTR	CON_NAME,<"CON:80,25,0,2,1",0>	; (1 takes the focus)
-	DEFSTR	CON_BACK,<"CON:80,25,0,2",0>	; (by default, it doesn't)
+	DEFSTR	VKD_NAME,<"VKD:80,25,0",0>
+VKD_DEFS equ	7				; (the length of "80,25,0")
+	DEFSTR	COM_NEW,<":N,,,,1",0>
+A_LEN	equ	34
+CON_LEN	equ	42
 	DEFSTR	V86_COM,<"V86.COM",0>
 
 CODE	ENDS

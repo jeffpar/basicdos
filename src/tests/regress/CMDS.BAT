@@ -21,7 +21,7 @@ C$ = "TYPE | TR" : M$ = "1 FILES" : GOSUB 900
 DIR \EXT\CMD\TR.COM | TR a-z A-Z > E.TMP
 C$ = "DIR | TR" : M$ = "1 FILES" : GOSUB 900
 DIR \EXT\CMD\TR.COM | MORE > E.TMP
-C$ = "DIR | MORE" : M$ = "TR.COM" : GOSUB 900
+C$ = "DIR | MORE" : M$ = "TR       COM" : GOSUB 900
 DEL T.TMP
 PRINT "hello,  world" :> T.TMP
 TYPE T.TMP | TR a-z A-Z > T2.TMP

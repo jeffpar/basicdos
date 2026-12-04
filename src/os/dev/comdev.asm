@@ -1355,11 +1355,12 @@ ENDPROC	put_line
 ;
 ; where [device] is "COMn" (otherwise you wouldn't be here), unless it's "CON",
 ; which DOS sends us when a session whose console is this port opens CON with
-; a descriptor (eg, START's "CON:80,25,0,0,1"; see chk_devname).  That makes a
+; a descriptor (eg, START's "CON:80,25,0,2,1"; see chk_devname), or the
+; descriptor starts with "N" (eg, START /A:COM2's "COM2:N,,,,1").  That makes a
 ; new console on the port, with a context and shadow of its own, as long as the
 ; console with focus has a shadow too (see SHADOW_MIN); its settings are that
-; console's, and all we use of the descriptor (which is the VKD driver's) is
-; its 5th value: 1 if the new console takes the focus.
+; console's, and all we use of the descriptor is its 5th value: 1 if the new
+; console takes the focus.
 ;
 ; Otherwise, a port that already has a context is simply shared (the context
 ; with focus gets another reference).
@@ -1393,6 +1394,8 @@ DEFPROC	ddcom_open
 	and	al,0DFh			; (upper-case)
 	cmp	al,'N'			; "CON" (ie, a new console)?
 	je	dco10			; yes
+	cmp	word ptr [si+4],('N' SHL 8) OR ':'
+	je	dco10			; or "COMn:N" (START /A:COMn)
 	jcxz	dco1			; the port has no context yet
 	mov	ds,cx
 	inc	ds:[CT_REFS]		; share the context with focus
@@ -1412,9 +1415,10 @@ dco1:	lodsb
 	push	di			; (and no focus to take)
 	jmp	short dco2
 ;
-; A new console needs a console with a shadow to copy (and switch from).
+; A new console needs a console with a shadow to copy (and switch from); a
+; port with no console (eg, START /A:COM2 with no terminal there) isn't found.
 ;
-dco10:	jcxz	dco7a
+dco10:	jcxz	dco7d
 	mov	es,cx
 	cmp	es:[CT_SHADOW],0
 	je	dco7a

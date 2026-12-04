@@ -191,6 +191,8 @@ rst1:	lodsb
 	push	es
 	call	scb_load1
 	pop	cx			; CX = the copy
+	push	ds
+	pop	es			; (ES can't hold a selector we free)
 	pushf
 	mov	dx,-1			; DX = -1 means CX is a segment
 	mov	ah,CPU_FREE
