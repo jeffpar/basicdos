@@ -750,8 +750,8 @@ ENDPROC	idle
 ;
 ; Fills in the machine's vectors, BIOS data (a copy, with the machine's
 ; MEMORY_SIZE, CPU_TYPE zero, as in real mode, and page 0 active), and HLTs,
-; and gets the system's INT 10h vector (rom_vid), if its handler is in a ROM
-; (eg, an EGA's or VGA's), as the CPU driver's must be (see rm_vector), and
+; and gets the system's INT 10h vector (rom_vid), if its handler is in an
+; adapter's ROM (eg, an EGA's or VGA's, not the system ROM's), and
 ; any other vector into that ROM, for the ROM's own use (eg, the INT 6Dh that
 ; a VGA's calls itself with, and its fonts), starts its memory blocks (see
 ; mem_init), and makes
@@ -799,8 +799,14 @@ im0:	push	ds
 	sub	si,si
 	sub	cx,cx
 	mov	bx,ds:[INT_VIDEO * 4]._SEG	; BX = INT 10h segment
-	cmp	bh,0C0h			; in a ROM?
-	jae	im1			; yes
+;
+; An adapter's ROM is at C0000h-EFFFFh; MDA and CGA have none, so INT 10h
+; is the system ROM's (at F0000h), and its other vectors aren't for video.
+;
+	mov	al,bh
+	add	al,40h			; AL = 00h-2Fh if C000h-EFFFh
+	cmp	al,30h			; in an adapter's ROM?
+	jb	im1			; yes
 	mov	bx,-1			; no (so no vector is the ROM's)
 im1:	lodsw
 	xchg	dx,ax			; DX = offset
