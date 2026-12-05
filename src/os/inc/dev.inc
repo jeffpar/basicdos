@@ -90,14 +90,16 @@ DDERR_NOTREADY	equ	80h	; Drive not ready (aka timeout)
 ; the CONFIG.SYS text (null-terminated, and empty if there's no CONFIG.SYS);
 ; for DEVICE= drivers (single-header .SYS files with a DDH at offset 0),
 ; DDPI_BUFPTR points to the ASCIIZ arguments, and DDPI_END must be returned
-; in the driver's own segment.
+; in the driver's own segment; a block driver gets the drive # of its first
+; unit in DDPI_DRIVE and the most units it can have in DDPI_UNITS, and
+; returns the number it has in DDPI_UNITS (0 if it isn't installed).
 ;
 DDPI		struc
 DDPI_HDR	db	size DDP dup(?)
 DDPI_UNITS	db	?	; 0Dh: # of units (ie, drives)
 DDPI_END	dd	?	; 0Eh: end of driver
 DDPI_BUFPTR	dd	?	; 12h: scratch buffer or DEVICE= arguments
-DDPI_BLKDEV	db	?	; 16h: not used
+DDPI_DRIVE	db	?	; 16h: drive # of a DEVICE= block driver's 1st unit
 DDPI		ends
 
 ;

@@ -1,0 +1,37 @@
+#
+# BASIC-DOS Virtual Disk Driver (VDISK.SYS) Makefile
+#
+# @author Jeff Parsons <Jeff@pcjs.org>
+# @copyright (c) 2026 Jeff Parsons
+# @license MIT <https://basicdos.com/LICENSE.txt>
+#
+# This file is part of BASIC-DOS, a pcjs.org retro-programming project
+#
+# MASM5 is MASM 5.10B; use ASM=MASM on MAKE's command line to assemble with
+# MASM 4.00 instead.
+#
+ASM=MASM5
+LINK=LINK
+EXE2BIN=EXE2BIN
+AFLAGS=/MX /R /D$(REL) /I..\..\INC
+#
+# Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
+#
+LST=NUL
+
+#
+# OBJ\INCS is an empty file that's re-created whenever any include file
+# (other than VERSION.INC) changes, so that the module is rebuilt then, too.
+#
+OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC
+	TYPE NUL: > OBJ\INCS
+
+OBJ\VDISK.OBJ: VDISK.ASM OBJ\INCS ..\..\INC\VERSION.INC
+	$(ASM) $(AFLAGS) VDISK.ASM,$@,$(LST);
+
+OBJ\VDISK.SYS: OBJ\VDISK.OBJ MAKEFILE
+	$(LINK) OBJ\VDISK,OBJ\VDISK.EXE,OBJ\VDISK.MAP/MAP;
+	$(EXE2BIN) OBJ\VDISK.EXE $@
+	DEL OBJ\VDISK.EXE

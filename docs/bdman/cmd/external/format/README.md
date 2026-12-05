@@ -10,7 +10,7 @@ permalink: /docs/bdman/cmd/external/format/
 
 Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector and any system files.
 
-- `/S` copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root directory of the system drive, making the volume bootable, and makes BASDEV.COM and BASDOS.COM read-only hidden system files and COMMAND.COM a read-only system file
+- `/S` copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root directory of the system drive, making the volume bootable, and makes BASDEV.COM and BASDOS.COM read-only hidden system files and COMMAND.COM a read-only file
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
 - `/F:`*size* selects a diskette's size: `360`, `720`, or `1200`
 - `/1` formats one side of a 360K diskette

@@ -34,6 +34,7 @@ const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const HELLO = /L O V E/, FIBO = /832040/, PRIMES = /TOTAL PRIMES < 1000: +168/;
 const PIPES = /DIRECTORY OF A:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
+const VDISK = /virtual disk D:/;
 
 /**
  * What each demo should do, by path (less any pc/, xt/, at/, or 386/); each value is a
@@ -77,6 +78,8 @@ const DEMOS = {
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
     'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
+    'mmu/16mb':     () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true }),
+    'mmu/16mb/vt100': () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
     'mmu/vt100/47mb': () => ({ screen: [HELLO], pm: true, debug: 2 })
 };
 

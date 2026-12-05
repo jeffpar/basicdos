@@ -5,7 +5,7 @@
 	' Copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root directory
 	' of the system drive (V$, which COMMAND.COM was loaded from) to the root
 	' directory of drive D$ (replacing any copies already there), makes them
-	' read-only system files (and BASDEV and BASDOS hidden, too), and then
+	' read-only (and BASDEV and BASDOS hidden system files, too), and then
 	' gives D$'s boot sector the system drive's boot code, keeping D$'s BPB
 	' (its disk parameters).  The boot code follows the system files' FAT
 	' chains, so they can be anywhere on D$.  /N removes the boot message and
@@ -74,7 +74,7 @@
 	IF ERRORLEVEL THEN PRINT "Unable to copy "; N$ : END 1
 	DOS &H4301, 0, A, F$
 	NEXT
-	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 5
+	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 1
 	' Build the new boot sector: the boot code (and its signature, at the
 	' start of record 3) with D$'s BPB, and write it back, along with the
 	' rest of D$'s record 3 (the start of its first FAT)

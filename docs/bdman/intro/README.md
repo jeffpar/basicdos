@@ -70,7 +70,7 @@ As in IBM PC BASIC, [LET](../cmd/basic/let/) is optional for assignments, even a
 
 ### Playing BROGUE
 
-On an 80-column PC display or VT100 console, run `CD \DEMOS` followed by `BROGUE`. Each level is a few rooms joined by hallways, which are drawn as two walls with nothing between them. You (`u`) start on the stairs up (`<`) in the first room, and the stairs down (`>`) are in the last. Walk onto `>` to descend.
+BROGUE is on hard disks only (eg, the 20Mb disk of the PC XT, PC AT, and DeskPro 386 demos), not on diskettes.  On an 80-column PC display or VT100 console, run `CD \DEMOS` followed by `BROGUE`. Each level is a few rooms joined by hallways, which are drawn as two walls with nothing between them. You (`u`) start on the stairs up (`<`) in the first room, and the stairs down (`>`) are in the last. Walk onto `>` to descend.
 
 Move with the arrow keys (and Home, PgUp, End, and PgDn for the diagonals) or lowercase `h`, `j`, `k`, `l` (and `y`, `u`, `b`, `n` for the diagonals). The rooms are full of stones (`O`): push one by walking into it, and it rolls until something stops it. Bricks (shaded squares, or a checkerboard on a VT100) never move.
 
@@ -120,7 +120,7 @@ For example, if a disk contains both DONKEY.COM and DONKEY.BAS, typing `DONKEY` 
 
 If the program isn't in the current directory, and its name doesn't include a drive or directory, BASIC-DOS searches the directories listed in [PATH$](../cmd/basic/func/#path), in order.  Every bootable BASIC-DOS disk has the same layout:
 
-- The root directory contains BASDEV.COM, BASDOS.COM, COMMAND.COM, CONFIG.SYS, and AUTOEXEC.BAT (if any); BASDEV.COM and BASDOS.COM are read-only hidden system files (so only `DIR /A` lists them), and COMMAND.COM is a read-only system file (see [ATTRIB](../cmd/external/attrib/))
+- The root directory contains BASDEV.COM, BASDOS.COM, COMMAND.COM, CONFIG.SYS, and AUTOEXEC.BAT (if any); BASDEV.COM and BASDOS.COM are read-only hidden system files (so only `DIR /A` lists them), and COMMAND.COM is a read-only file (see [ATTRIB](../cmd/external/attrib/))
 - **EXT** contains the external BASIC-DOS utilities, in two directories: **EXT\\CMD** has the assembly language programs (eg, [FIND, MORE, and SORT](../cmd/external/#filters), [VI](../cmd/external/vi/), [DEBUG.COM](../cmd/external/debug/), and [HELP](../cmd/external/help/)), and **EXT\\BAS** has the utilities written in BASIC (eg, [FORMAT](../cmd/external/format/), [LS](../cmd/external/ls/), and [MODE](../cmd/external/mode/)); see [Files Provided with BASIC-DOS](../cmd/external/#files-provided-with-basic-dos) for the complete list)
 - **DEMOS** contains demo programs (eg, HELLO.BAT, a colorful greeting, PRIMES.BAS, and DIR.BAS, a DIR written in BASIC, using [DIR$](../cmd/basic/func/#dir))
 

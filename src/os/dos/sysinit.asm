@@ -26,6 +26,8 @@ DOS	segment word public 'CODE'
 	EXTLONG	<bpb_table,scb_table,sfb_table,cdir_table,clk_ptr,fpu_table>
 	EXTLONG	<dev_head>
 	EXTNEAR	<find_cfg,def_sessions,init_table,set_bpbtime,load_devices>
+	EXTNEAR	<cnt_devices>
+	EXTBYTE	<bpb_max>
 	EXTNEAR	<next_line>
 	EXTNEAR	<sysinit_end>
 	EXTNEAR	<move_init,dos_size,map_buf,map_dos>
@@ -344,7 +346,8 @@ si5b	label	near
 ;
 ; Diskette drives come first, followed by any hard disk volumes and CD-ROM
 ; drives (in which case, like PC DOS, drives A: and B: are always reserved
-; for diskettes).
+; for diskettes), and then room for any drives of DEVICE= block drivers,
+; which load_devices adds (the table's limit covers only the drives in use).
 ;
 	mov	ax,BIOS
 	mov	ds,ax
@@ -359,9 +362,12 @@ si5b	label	near
 si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	add	al,ah
 	mov	ah,0			; AX = # drives
+	push	ax
+	call	cnt_devices		; AX = # drives, plus any for DEVICE=
 	mov	dx,size BPBEX
 	mov	bx,offset bpb_table
 	call	init_table
+	pop	ax			; AX = # drives
 	mov	si,cs:[bpb_off]		; get the BPB the boot sector used
 ;
 ; Note that when we copy the "boot" BPB into the table of system BPBs, we
@@ -502,6 +508,7 @@ si6d:	add	di,size BPBEX
 	inc	ch
 	dec	cl
 	jnz	si6c
+	mov	[bpb_table]._SEG,di	; (any DEVICE= drives are added later)
 
 	pop	es
 	ASSUME	ES:NOTHING
@@ -510,7 +517,7 @@ si6d:	add	di,size BPBEX
 ; directory (1st cluster, or 0 for the root) for every drive.
 ;
 	mov	ax,[cfg_counts+4]	; AL = # SCBs
-	mul	[bpb_total]		; AX = # SCBs * # drives
+	mul	ss:[bpb_max]		; AX = # SCBs * # drives (see cnt_devices)
 	mov	dx,2
 	mov	bx,offset cdir_table
 	call	init_table

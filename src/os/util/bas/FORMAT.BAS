@@ -3,7 +3,7 @@
 	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8]
 	'
 	' /S copies the system files (from the root of the system drive), and
-	' makes them read-only system files (and BASDEV.COM and BASDOS.COM hidden
+	' makes them read-only files (and BASDEV.COM and BASDOS.COM hidden system
 	' files, too), and /V gives the volume a label (asking for it, unless
 	' it's given as /V:label).  A diskette's size is 360 (360K), 720 (720K),
 	' or 1200 (1.2M), with /F:size, or by default, the drive's own size (on
@@ -92,7 +92,7 @@
 	CLOSE
 	OPEN D$ FOR OUTPUT AS #1
 	GOTO 10
-	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 5
+	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 1
 50	' Choose the cluster size (K sectors), root directory entries (E), and
 	' FAT size (F sectors) for N sectors: PC DOS 2.x used 1-sector clusters
 	' and 64 entries up to 256K, 2 and 112 up to 1Mb, 4 and 256 up to 4Mb,

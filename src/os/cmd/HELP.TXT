@@ -677,6 +677,11 @@ Options:\
 [f]VAL(*string*)
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
+[e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]]
+A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\CMD\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
+Options:\
+	~E[:*max*]  Use extended memory
+
 [c]VER
 Displays the BASIC-DOS version number and revision letter, if any.
 

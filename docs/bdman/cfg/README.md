@@ -142,7 +142,31 @@ On an 80286 or later processor, BASIC-DOS runs in protected mode by default, and
 
 Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.
 
-BASIC-DOS includes one installable driver, [DEBUG.COM](../cmd/external/debug/) (in the EXT\\CMD directory), a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
+
+BASIC-DOS includes two installable drivers, both in the EXT\\CMD directory: [VDISK.SYS](#vdisk), a RAM disk, and [DEBUG.COM](../cmd/external/debug/), a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+
+#### VDISK.SYS {#vdisk}
+
+> DEVICE=EXT\\CMD\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]]
+
+Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.
+
+- *size* is the disk's size in K (64 by default).  It's reduced if there isn't that much memory: in conventional memory, at least 64K is left free.
+- *sectorsize* is accepted for compatibility, but sectors are always 512 bytes (PC DOS's default was 128).
+- *entries* is the number of root directory entries (64 by default, 2-512), rounded up to fill a sector (16 entries).  A small disk may get fewer, so that it has room for files.
+- `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
+
+Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\CMD\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`).  When it's loaded, VDISK displays its drive and its sizes:
+
+```
+VDISK Version 2.14 virtual disk D:
+   Buffer size:        160 KB
+   Sector size:        512
+   Directory entries:   32
+```
+
+along with a line for each value that it adjusted (eg, `Buffer size adjusted`, `Sector size adjusted`, `Directory entries adjusted`, or `Transfer size adjusted`), and `Invalid switch character` for a switch other than /E.  If there isn't enough memory (or no drive letters are left), it displays `VDISK not installed - insufficient memory` and isn't installed.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command).  The [16Mb RAM](/machines/demos/bd/mmu/16mb/) demos load VDISK.SYS with `12288 512 64 /E:8`, for a 12Mb RAM disk in extended memory.
 
 ### FILES
 

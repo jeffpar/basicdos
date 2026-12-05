@@ -57,7 +57,7 @@ function checkOutput(task, outputFile)
 /*
  * The files on every BASIC-DOS disk come from manifest.txt, which lists the files for each folder (ROOT, the EXT
  * folders, DEMOS, and TESTS).  Every demo diskette gets ROOT (the system files, and its own CONFIG.SYS and
- * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/DLL (the libraries), EXT/FONTS, and DEMOS, so each demo diskette
+ * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/DLL (the libraries), EXT/FONTS, and DEMOS (except BROGUE.BAS), so each demo diskette
  * differs only in its CONFIG.SYS, which sets PATH$ on each SHELL line (eg, SHELL=COMMAND.COM
  * PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS").
  *
@@ -141,10 +141,10 @@ const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
  * On every bootable disk, BASDEV.COM and BASDOS.COM are read-only hidden system files, and COMMAND.COM is a
- * read-only system file (which DIR lists, since in BASIC-DOS, only the hidden attribute keeps a file out of DIR);
+ * read-only file (not a system file, so COPY *.* copies it, as in PC DOS);
  * diskimage.js sets them with --attr, and pc.js (for hard disks) uses the "attrs" in tools/pc/pc.json5.
  */
-const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,COMMAND.COM:RS";
+const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,COMMAND.COM:R";
 const manifest = {};
 let section;
 for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
@@ -164,9 +164,12 @@ const toolFiles = (dir) => globSync(SRC + "/tools/" + dir + "/*").sort().filter(
 
 //
 // The distribution diskette and the demo diskettes have only EXT (CMD, BAS, DLL, and FONTS) and DEMOS; the tests are on
-// the TESTS diskette, so that no other diskette has to make room for them.
+// the TESTS diskette, so that no other diskette has to make room for them.  Their DEMOS leave out BROGUE.BAS, which
+// only the hard disk has (see BASICDOS-20MB), so that they have room for everything else (eg, VDISK.SYS).
 //
-const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/DLL": manifest["EXT/DLL"], "EXT/FONTS": manifest["EXT/FONTS"], DEMOS: manifest.DEMOS };
+const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSync(spec).sort() : [spec]).filter(file =>
+    !/(^|\/)BROGUE\.BAS$/i.test(file));
+const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/DLL": manifest["EXT/DLL"], "EXT/FONTS": manifest["EXT/FONTS"], DEMOS: diskDemos };
 //
 // The demo diskettes (every diskette except the distribution diskette) leave out CLAUDE.BAS, which needs a gateway
 // on COM2 that the demo pages don't have, so that they have room for everything else.

@@ -10,6 +10,7 @@
 	DOSFUNC equ 1
 	include	macros.inc
 	include	bios.inc
+	include	disk.inc
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
@@ -20,25 +21,80 @@
 
 DOS	segment word public 'CODE'
 
-	EXTNEAR	<find_cfg,set_ddint,dos_call5>
+	EXTNEAR	<find_cfg,next_line,set_ddint,dos_call5>
+	EXTBYTE	<bpb_total>
 	EXTWORD	<dos_seg,call5_gate,mem_size,init_base,init_len,init_data>
-	EXTWORD	<fpu_seg>
+	EXTWORD	<fpu_seg,cfg_data>
 	EXTLONG	<init_addr>
-	EXTLONG	<dev_head>
+	EXTLONG	<dev_head,bpb_table>
 
 	ASSUME	CS:DOS, DS:NOTHING, ES:NOTHING, SS:NOTHING
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cnt_devices
+;
+; Before sysinit builds the tables of BPBs and current directories, which
+; can't grow later, reserve a drive for each "DEVICE=" setting (without using
+; it up; see find_cfg), in case its driver is a block driver, up to 26 drives
+; in all, and record the total in bpb_max (see load_devices).
+;
+; Inputs:
+;	AX = # of drives
+;
+; Outputs:
+;	AX = # of drives, including the reserved drives
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	sysinit
+;
+DEFPROC	cnt_devices
+	push	dx
+	push	es
+	push	ss			; (our data; see sysinit_high)
+	pop	es
+	ASSUME	ES:DOS
+	xchg	dx,ax			; DX = # of drives
+	mov	di,[cfg_data]		; DI -> 1st line
+cd1:	mov	si,offset CFG_DEVICE
+	lods	byte ptr cs:[si]
+	cbw
+	xchg	cx,ax			; CX = length of "DEVICE="
+	push	di
+	repe	cmps byte ptr cs:[si],es:[di]
+	pop	di
+	jne	cd2			; not a DEVICE= line
+	cmp	dl,26			; is there a drive letter left?
+	jae	cd2			; no
+	inc	dx
+cd2:	call	next_line
+	jnc	cd1
+	xchg	ax,dx			; AX = # of drives, including reserved
+	mov	es:[bpb_max],al
+	pop	es
+	ASSUME	ES:NOTHING
+	pop	dx
+	ret
+ENDPROC	cnt_devices
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; load_devices
 ;
 ; Load the driver in every "DEVICE=" setting, in CONFIG.SYS order.  Unlike
-; the BASDEV drivers, these are single-header character device files (with
-; no relocations), starting with a DDH whose REQUEST handler also handles
+; the BASDEV drivers, these are single-header device files (with no
+; relocations), starting with a DDH whose REQUEST handler also handles
 ; DDC_INIT; DDH_NEXT_OFF must be FFFFh, or a JMP SHORT in a dual-mode .COM
 ; file.  DDPI_BUFPTR points to the ASCIIZ arguments after the filename, and
-; if INIT fails, it must leave no hooks behind.  Each driver is added to the
-; head of the driver list, and any failure is reported.
+; if INIT fails, it must leave no hooks behind.  A block driver's units are
+; the drives after the others (DDPI_DRIVE is the first), as many as it
+; returns in DDPI_UNITS, which can't be more than the drives that are left
+; (see cnt_devices); if it returns none, it isn't installed (and it has
+; reported why).  Each driver is added to the head of the driver list, and
+; any failure is reported.
 ;
 ; Inputs:
 ;	None
@@ -151,9 +207,7 @@ ld4:	pushf
 	je	ld4b			; yes
 	cmp	byte ptr es:[DDH_NEXT_OFF],0EBh	; or a .COM's JMP SHORT?
 	jne	ld4a			; no
-ld4b:	test	es:[DDH_ATTR],DDATTR_CHAR
-	jz	ld4a			; not a character device
-	cmp	es:[DDH_REQUEST],cx	; request handler inside the file?
+ld4b:	cmp	es:[DDH_REQUEST],cx	; request handler inside the file?
 	jb	ld10			; yes
 ld4a:	mov	ax,ERR_BADFORMAT
 ld5:	push	ax
@@ -178,7 +232,8 @@ ld8a:	EPRINTF	<"Warning: unable to %ls device %s">,<13,10>,ax,dx,cs,di
 ; Initialize the driver, with a DDPI on the stack.  DDPI_END defaults to the
 ; end of the file, in case the driver doesn't set it.  The driver's block is
 ; its data segment (or selector), and we call it (and link it) through a code
-; alias from CPU (see CPU_ALIAS), which in real mode is the same segment.
+; alias from CPU (see CPU_ALIAS), which in real mode is the same segment.  A
+; block driver's units would be the next drives, as many as are left.
 ;
 ld10:	sub	sp,size DDPI
 	mov	bp,sp			; SS:BP -> DDPI
@@ -189,6 +244,14 @@ ld10:	sub	sp,size DDPI
 	mov	[bp].DDPI_END._OFF,cx
 	mov	[bp].DDPI_BUFPTR._OFF,si
 	mov	[bp].DDPI_BUFPTR._SEG,ds
+	push	ds
+	mov	ds,[dos_seg]
+	mov	al,[bpb_total]		; (in the kernel's data)
+	pop	ds
+	mov	[bp].DDPI_DRIVE,al
+	neg	al
+	add	al,[bpb_max]
+	mov	[bp].DDPI_UNITS,al	; AL = # of drives left
 	mov	es:[DDH_DATA],es	; the driver's data segment
 	push	cx			; save the file size
 	push	es			; and the driver's data segment
@@ -212,18 +275,55 @@ ld10:	sub	sp,size DDPI
 	pop	dx			; DX = code selector (or segment)
 	pop	es			; ES = driver's data segment
 	pop	cx			; CX = file size
-	mov	ax,[bp].DDP_STATUS
+	mov	ah,byte ptr [bp].DDP_STATUS+1
+	mov	al,[bp].DDPI_UNITS	; AL = # of units (block drivers)
 	mov	bx,[bp].DDPI_END._OFF
 	add	sp,size DDPI
-	test	ax,DDSTAT_ERROR
+	test	ah,DDSTAT_ERROR SHR 8
 	jz	ld10a
 	mov	ax,ERR_GENFAIL		; (freeing the block frees the alias)
 	jmp	ld5
 ;
+; A block driver with no units isn't installed; otherwise, each unit's BPB
+; (which sysinit reserved, zeroed) gets its drive # and the driver (and like
+; HDD's, is non-removable), and the drive becomes valid.
+;
+ld10a:	test	es:[DDH_ATTR],DDATTR_CHAR
+	jnz	ld10d			; not a block driver
+	test	al,al			; any units?
+	jnz	ld10b			; yes
+	mov	ah,DOS_MEM_FREE		; no, so it isn't installed
+	int	21h
+	jmp	ld1
+ld10b:	push	cx
+	push	es
+	mov	es,[dos_seg]
+	ASSUME	ES:DOS
+	cbw
+	xchg	cx,ax			; CX = # of units
+	mov	al,size BPBEX
+	mul	es:[bpb_total]
+	add	ax,es:[bpb_table]._OFF
+	xchg	di,ax			; DI -> the 1st unit's BPB
+	mov	al,es:[bpb_total]	; AL = its drive #
+ld10c:	DBGINIT	STRUCT,es:[di],BPB
+	mov	es:[di].BPB_DRIVE,al
+	mov	es:[di].BPB_DEVICE._SEG,dx
+	mov	es:[di].BPB_FREECLNS,-1
+	mov	es:[di].BPB_FIXED,1
+	add	di,size BPBEX
+	inc	ax
+	loop	ld10c
+	mov	es:[bpb_total],al
+	mov	es:[bpb_table]._SEG,di
+	pop	es
+	ASSUME	ES:NOTHING
+	pop	cx
+;
 ; Release any memory beyond the driver's end, and add it to the driver list
 ; (with its code selector, in DX).
 ;
-ld10a:	cmp	bx,cx
+ld10d:	cmp	bx,cx
 	jae	ld11
 	add	bx,15
 	mov	cl,4
@@ -590,6 +690,7 @@ if9:	ret
 ENDPROC	init_fpu
 
 	DEFWORD	dos_addr,0		; kernel's address (see sysinit)
+	DEFBYTE	bpb_max,0		; # of drives, including reserved drives
 init_pkt	MOVEPKT	<0,0,0>
 
 CFG_DEVICE	db	7,"DEVICE="

@@ -8,7 +8,8 @@
 #            CONFIG.SYS (followed by AUTOEXEC.BAT, if its SHELL lines run one)
 #   EXT/CMD  the external BASIC-DOS commands that are assembly language
 #            programs (including DEBUG.COM, which is also an installable
-#            device driver), and HELP.TXT, which HELP displays (distribution)
+#            device driver), the installable VDISK.SYS driver, and HELP.TXT,
+#            which HELP displays (distribution)
 #   EXT/BAS  the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   EXT/DLL  the NE libraries (DLL files), which the kernel's NE loader looks
@@ -69,6 +70,7 @@ src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
 src/os/dd/dbg/obj/DEBUG.COM
+src/os/dd/vdisk/obj/VDISK.SYS
 src/os/cmd/HELP.TXT
 
 [EXT/BAS]
