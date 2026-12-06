@@ -281,8 +281,8 @@ ENDPROC	dsk_getinfo
 ;	AX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	dsk_attr, dsk_delete, dsk_ffirst, dsk_rename, fcb_size, rename_fcb,
-;	sfb_create, sfb_open
+;	dsk_attr, dsk_delete, dsk_ffirst, dsk_rename, fcb_size, fsd_create,
+;	fsd_file, fsd_rename, rename_fcb, sfb_create, sfb_open
 ;
 DEFPROC	chk_filename,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -474,8 +474,8 @@ ENDPROC	get_bpb
 ;	AX, BX, CX, SI, DS
 ;
 ; Called by:
-;	chk_filename, dsk_fnext, dsk_mkdir, dsk_rmdir, find_fcb, get_dir,
-;	get_parent, mv_file, sfb_commit
+;	chk_filename, dsk_fnext, dsk_mkdir, dsk_rmdir, find_fcb, fsd_rmdir,
+;	get_dir, get_parent, mv_file, sfb_commit
 ;
 DEFPROC	get_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -752,7 +752,8 @@ ENDPROC	dir_lba
 ;	AX, BX
 ;
 ; Called by:
-;	dsk_chdir, dsk_getcwd, dsk_rmdir, get_path, init_scb, name_fcb
+;	dsk_chdir, dsk_getcwd, dsk_rmdir, fsd_rmdir, get_path, init_scb,
+;	name_fcb
 ;
 DEFPROC	get_cdir,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

@@ -36,4 +36,4 @@ ERRORLEVEL is set to the command's exit code (COMMAND's, which is the program's;
 
 Source: [msdos.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/msdos/msdos.asm)
 
-{% include footer.html prev="MORE:../more/" next="SED:../sed/" %}
+{% include footer.html prev="MORE:../more/" next="NET:../net/" %}

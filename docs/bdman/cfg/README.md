@@ -144,7 +144,7 @@ Loads an installable device driver, passing it any *arguments*.  DEVICE lines ar
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
-BASIC-DOS includes several installable drivers.  Two are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, and [NE2000.SYS](#ne2000), the driver for an NE2000 network adapter.  [DEBUG.COM](../cmd/external/debug/), in EXT\\CMD, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+BASIC-DOS includes several installable drivers.  Three are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000), the driver for an NE2000 network adapter, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in EXT\\CMD, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
 
 Another driver, TCP.SYS (the TCP/IP driver for `TCP:` connections; see [FETCH](../cmd/external/fetch/#the-network)), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs no DEVICE= line.  A DEVICE= line can load it at startup instead, with a serial port's settings (eg, `DEVICE=EXT\SYS\TCP.SYS COM1:9600,N,8,1`); without them, it uses COM2 at 115200 baud.  Either way, it claims the port only while a connection is open (dialing the network first if a modem answers), and if NE2000.SYS (or another network adapter's driver) was loaded first, it uses the adapter instead.
 
@@ -176,6 +176,12 @@ along with a line for each value that it adjusted (eg, `Buffer size adjusted`, `
 > DEVICE=EXT\\SYS\\NE2000.SYS [*port*]
 
 Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](../cmd/external/fetch/#the-network) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The driver doesn't use the adapter's interrupt, so any IRQ setting works.
+
+#### SMB.SYS {#smb}
+
+> DEVICE=EXT\\SYS\\SMB.SYS
+
+Adds a network drive: a drive whose files are a shared directory on a server, which [NET USE](../cmd/external/net/) connects it to (eg, `NET USE D: \\BASICDOS.COM\WORK`).  The drive is the next one (eg, D: on a machine with drives A: through C:), and it isn't ready until it's connected.  When it's loaded, SMB.SYS displays its drive (eg, `SMB Version 2.14 network drive D:`), or `SMB not installed - no drive available` if no drive letters are left.  The drive reaches its server through the TCP driver (see [FETCH](../cmd/external/fetch/#the-network)), which NET USE loads if it isn't loaded already, and the server must speak the SMB protocol's original "core" dialect, as the BASIC-DOS network's gateway does (see [SMB Server](../cmd/external/net/#smb-server)).
 
 ### FILES
 

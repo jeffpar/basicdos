@@ -26,6 +26,7 @@ The BASIC-DOS Technical Reference describes BASIC-DOS's internal architecture an
 	- [IOCTL Functions](dev/#ioctl-functions)
 	- [Serial Consoles](dev/#serial-consoles)
 	- [Built-in Drivers](dev/#built-in-drivers)
+	- [Network Drives](dev/#network-drives)
 5. [Floating-Point Interface](fpu/) (FPU)
 6. [Data Structures](data/)
 7. [Protected Mode and Memory Management](mmu/) (CPU)

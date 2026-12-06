@@ -33,7 +33,8 @@ DOS	segment word public 'CODE'
 	EXTABS	<FUNCTBL_SIZE,UTILTBL_SIZE>
 	EXTNEAR	<sysinit_start,dos_fault,fcb_code,func_none,chk_devlist>
 	EXTNEAR	<ms_parent,get_fatent,sfb_rdfat,utl_alias,utl_mapseg>
-	EXTNEAR	<sfb_nodev>
+	EXTNEAR	<sfb_nodev,sfb_opret,sfb_clfat,write_fat,hdl_tmfat,sfb_crfat>
+	EXTNEAR	<dsk_mkdir,dsk_rmdir,dsk_delete,dsk_attr,dsk_rename>
 	EXTNEAR	<r3_sprintf>
 	EXTNEAR	<r3_free,r3_realloc,r3_term,r3_return,r3_exec,r3_pspset>
 	EXTNEAR	<r3_pspcopy,r3_pspnew,r3_read,r3_write,r3_sread,r3_swrite>
@@ -223,7 +224,8 @@ DEFPROC	set_fault
 ; (see devload.asm), so the resident code ends at fcb_code instead, every
 ; function at or after that becomes "unsupported", and every jump to
 ; multi.asm, fsd.asm, or devload.asm (each one followed by the label it should
-; fall through to) gets a displacement of zero.
+; fall through to) gets a displacement of zero.  The DOS functions that start
+; in fsd.asm get their own versions back first.
 ;
 	cmp	[mcb_limit],1000h	; more than 64K?
 	ja	sf0b			; yes
@@ -233,6 +235,16 @@ DEFPROC	set_fault
 	mov	word ptr [get_fatent-2],ax
 	mov	word ptr [sfb_rdfat-2],ax
 	mov	word ptr [sfb_nodev-2],ax
+	mov	word ptr [sfb_opret-2],ax
+	mov	word ptr [sfb_clfat-2],ax
+	mov	word ptr [write_fat-2],ax
+	mov	word ptr [hdl_tmfat-2],ax
+	mov	word ptr [sfb_crfat-2],ax
+	mov	[FUNCTBL + DOS_DSK_MKDIR * 2],offset dsk_mkdir
+	mov	[FUNCTBL + DOS_DSK_RMDIR * 2],offset dsk_rmdir
+	mov	[FUNCTBL + DOS_DSK_DELETE * 2],offset dsk_delete
+	mov	[FUNCTBL + (DOS_DSK_GETATTR SHR 8) * 2],offset dsk_attr
+	mov	[FUNCTBL + DOS_DSK_RENAME * 2],offset dsk_rename
 	mov	ax,offset fcb_code
 	push	bx
 	mov	bx,offset FUNCTBL

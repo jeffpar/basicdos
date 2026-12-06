@@ -88,6 +88,7 @@ src/os/util/bas/HEXDUMP.BAS
 src/os/util/bas/LABEL.BAS
 src/os/util/bas/LS.BAS
 src/os/util/bas/MODE.BAS
+src/os/util/bas/NET.BAS
 src/os/util/bas/SYS.BAS
 src/os/util/bas/TERM.BAS
 src/os/util/bas/TREE.BAS
@@ -97,6 +98,7 @@ src/os/util/bas/WEB.BAS
 [EXT/SYS]
 src/os/dd/vdisk/obj/VDISK.SYS
 src/os/dd/tcp/obj/TCP.SYS
+src/os/dd/smb/obj/SMB.SYS
 src/os/dd/ne2000/obj/NE2000.SYS
 src/os/fonts/OS2-0814.FNT
 

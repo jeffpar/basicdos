@@ -20,14 +20,9 @@ DOS	segment word public 'CODE'
 	EXTWORD	<dos_data>
 	EXTNEAR	<dev_request,scb_release,resize_file>
 	EXTNEAR	<chk_devname,chk_dirent,chk_filename,sfb_open_fcb>
-;
-; These are the only attributes that a new (or truncated) file can be given.
-;
-ATTR_RHS	equ	DIRATTR_RDONLY OR DIRATTR_HIDDEN OR DIRATTR_SYSTEM
-ATTR_CREATE	equ	ATTR_RHS OR DIRATTR_ARCHIVE
 	EXTNEAR	<get_bpb,get_cln,get_dirent,read_buffer,flush_buffers>
 	EXTNEAR	<alloc_cln,free_clns,chk_volopen,walk_cln,advance_cln>
-	EXTNEAR	<vol_io,drv_flush>
+	EXTNEAR	<vol_io,drv_flush,fsd_write,fsd_create>
 	EXTNEAR	<dir_lba,get_dircln,merge_clns>
 	EXTNEAR	<get_cdir,get_dirpath,new_buffer,write_buffer,zap_buffers>
 
@@ -127,7 +122,8 @@ ENDPROC	sfb_commit
 ; write_file
 ;
 ; Writes CX bytes from DS:SI to the file at its CURPOS, allocating clusters
-; as needed (called by sfb_write for block devices).
+; as needed (called by sfb_write for block devices), or on a volume without a
+; FAT, has the volume's driver write them (see fsd_write).
 ;
 ; Inputs:
 ;	AL = I/O mode (not used)
@@ -147,7 +143,7 @@ ENDPROC	sfb_commit
 ;	the number of bytes returned will simply be less than requested.
 ;
 ; Called by:
-;	sfb_write
+;	fsd_write (via write_fat, via write_ret), sfb_write
 ;
 DEFPROC	write_file,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -188,6 +184,7 @@ wf7:	stc
 	jmp	short wf9
 wf8:	mov	ax,[bp].TMP_AX		; AX = total bytes written
 	clc
+	DEFLBL	write_ret,near		; (see fsd_write)
 wf9:	pop	ds
 	ASSUME	DS:NOTHING
 	pop	si
@@ -197,8 +194,11 @@ wf9:	pop	ds
 	ASSUME	DS:DOS
 ;
 ; As in PC DOS, a zero-length write truncates (or extends) the file to CURPOS.
+; The driver of a volume without a FAT writes the file itself (see fsd_write).
 ;
-wf0a:	test	cx,cx			; zero-length write?
+wf0a:	jmp	fsd_write		; does the volume have a FAT?
+	DEFLBL	write_fat,near		; (see set_fault)
+	test	cx,cx			; zero-length write?
 	jnz	wf1			; no
 	call	resize_file		; yes, so set the file's size to CURPOS
 	jnc	wf8			; (with 0 bytes written)
@@ -357,7 +357,7 @@ ENDPROC	clns_request
 ;	AX, DX, SI, DI, ES
 ;
 ; Called by:
-;	clns_request, fsd_read (via dev_xfer), vol_io
+;	clns_request, fsd_xfer (via dev_xfer), vol_io
 ;
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
@@ -726,7 +726,7 @@ ENDPROC	init_cln
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	FUNCTBL
+;	fsd_mkdir, set_fault
 ;
 DEFPROC	dsk_mkdir,DOS
 	LOCK_SCB
@@ -849,7 +849,7 @@ ENDPROC	dsk_mkdir
 ;	of any session.
 ;
 ; Called by:
-;	FUNCTBL
+;	fsd_rmdir, set_fault
 ;
 DEFPROC	dsk_rmdir,DOS
 	LOCK_SCB
@@ -1021,8 +1021,10 @@ ENDPROC	get_dtime
 ; Creates a new file, or truncates an existing file, and then opens it for
 ; reading and writing (even if it was created read-only; see MODE_CREATE).
 ; If the name is a device or volume name, the device or volume is simply
-; opened (there's nothing to truncate).  Its sfb_create_fcb entry takes an
-; FCB (AX = 1000h).
+; opened (there's nothing to truncate).  A file on a volume without a FAT
+; whose driver can change it is created by the driver (see fsd_create).  Its
+; sfb_create_fcb entry takes an FCB (AX = 1000h), which can't create a file
+; on such a volume.
 ;
 ; Inputs:
 ;	CL = attributes (see DIRATTR_*)
@@ -1037,7 +1039,8 @@ ENDPROC	get_dtime
 ;	AX, BX, CX, DX, DI
 ;
 ; Called by:
-;	fcb_create (via sfb_create_fcb), hdl_create
+;	fcb_create (via sfb_create_fcb), fsd_create (via sfb_crfail, via
+;	sfb_crfat, via sfb_cropen), hdl_create
 ;
 DEFPROC	sfb_create,DOS
 	sub	ax,ax			; AH = 0 (filename), AL = 0 (attrs)
@@ -1051,14 +1054,16 @@ DEFPROC	sfb_create,DOS
 	LOCK_SCB
 	ASSUME	ES:NOTHING
 	push	ax
-	and	cl,ATTR_CREATE
+	and	cl,DIRATTR_SET	; (the only ones a file can be given)
 	mov	bl,cl			; BL = attributes
 	call	chk_devname		; is it a device name?
 	jnc	sc0			; yes
 	cmp	word ptr [si+1],':'	; is it a volume name (see chk_volume)?
 	jne	sc1			; no
 sc0:	jmp	sc6			; yes, so just open it
-sc1:	pop	ax
+sc1:	jmp	fsd_create		; is it on a volume that can change?
+	DEFLBL	sfb_crfat,near		; (see set_fault)
+	pop	ax
 	push	ax			; AH = name type, AL = 0 (attributes)
 	call	chk_filename		; does the file already exist?
 	jnc	sc3			; yes
@@ -1113,6 +1118,7 @@ sc3:	call	chk_dirent		; can the file be truncated?
 sc5:	mov	al,ds:[BUF_DRIVE]
 	call	flush_buffers
 	jc	sc8
+	DEFLBL	sfb_cropen,near		; (see fsd_create)
 sc6:	pop	ax
 	pop	es
 	pop	ds
@@ -1122,6 +1128,7 @@ sc6:	pop	ax
 	call	sfb_open_fcb		; open it (BL = mode)
 	jmp	short sc9
 sc7:	stc
+	DEFLBL	sfb_crfail,near		; (see fsd_create)
 sc8:	pop	dx			; discard the saved AX
 	pop	es
 	pop	ds

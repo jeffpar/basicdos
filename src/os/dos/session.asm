@@ -331,9 +331,9 @@ ENDPROC	scb_unlock
 ; Called by:
 ;	dev_error, dsk_attr, dsk_chdir, dsk_delete, dsk_ffirst, dsk_fnext,
 ;	dsk_getcwd, dsk_getinfo, dsk_mkdir, dsk_rename, dsk_rmdir, fcb_delete,
-;	fcb_fnext, fcb_open, fcb_size, int_util, load_program, mcb_getsize,
-;	mem_query, mem_session, resize_file, sfb_close, sfb_create, sfb_open,
-;	sfb_read, utl_alias, utl_unlock, write_file
+;	fcb_fnext, fcb_open, fcb_size, fsd_mkdir, int_util, load_program,
+;	mcb_getsize, mem_query, mem_session, resize_file, sfb_close,
+;	sfb_create, sfb_open, sfb_read, utl_alias, utl_unlock, write_file
 ;
 DEFPROC	scb_release,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING

@@ -23,7 +23,7 @@ The PCjs side of each is in the pcjs repository (machines/pcx86/modules/v2 for t
 | [Memory arena](#debugger) | PCjs Debugger reads memory | CPU_ARENA, DD_LIST (bios.inc) | Debuggerx86.dumpArena (debugger.js) |
 | [Disk images](#disks) | PCjs reads and writes disks | boot sector, BPB (disk.inc), MBR (hdddev.asm) | DiskInfo (diskinfo.js), HDC (hdc.js), pcjs.mbr |
 | [Claude gateway](#claude) | Program talks to the host over COM2 | CLAUDE.BAS | assets/js/claude-gateway.js, tools/claude/gateway.js |
-| [Network gateway](#net) | Driver talks to the host over COM2 or an NE2000 | TCP.SYS (tcp.asm), FETCH.BAS, WEB.BAS | assets/js/net-gateway.js, tools/net/gateway.js, tools/cdproxy/worker.js |
+| [Network gateway](#net) | Driver talks to the host over COM2 or an NE2000 | TCP.SYS (tcp.asm), SMB.SYS (smb.asm), FETCH.BAS, WEB.BAS, NET.BAS | assets/js/net-gateway.js, assets/js/net-smb.js, tools/net/gateway.js, tools/cdproxy/worker.js |
 | [Modem](#modem) | Program dials the host on COM2 | CLAUDE.BAS, TCP.SYS (link_up), TERM.BAS | Modem (modem.js), SerialPort.addNumber and addHost (serial.js), assets/js/serial-line.js, _includes/modem.html, tools/cdproxy (TCP relay) |
 | [NE2000](#ne2000) | Driver talks to the host over Ethernet | NE2000.SYS (ne2000.asm), TCP.SYS (eth_poll), eth.inc | NE2000 (ne2000.js), connectNIC (net-gateway.js) |
 | [pc.js](#pcjs-tool) | pc.js builds disks and runs tests | --sys=bd entry (pc.json5) | pc.js |
@@ -156,7 +156,7 @@ TCP.SYS (see [Drivers Loaded on Demand](../dev/#demand-drivers)) sends IPv4 pack
 | Address | Role |
 |---------|------|
 | 10.0.2.15 | The PC |
-| 10.0.2.2 | The server: HTTP on port 80, and echo on port 7; any other port refuses the connection with RST |
+| 10.0.2.2 | The server: HTTP on port 80, echo on port 7, and with shares, SMB on port 445; any other port refuses the connection with RST |
 | 10.0.2.3 | The name server: it answers a DNS query (type A, over UDP port 53) for the FTP server's name (ftp.bitsavers.org) with 10.0.2.4, and for any other name with 10.0.2.2 (or without web mapping, only for one of the gateway's host names, basicdos.com and www.basicdos.com by default, and any other name with NXDOMAIN) |
 | 10.0.2.4 | The FTP server: FTP on port 21 (with passive data ports 40000-40999, and active data connections from port 20); any other port refuses the connection with RST.  Only the FTP server's name resolves to it, so FTP to any other name (eg, ftp.bitsavers.com) is refused |
 
@@ -177,6 +177,10 @@ With the gateway's getFile option (which both hosts give it unless tools/net/gat
 It accepts any USER and PASS, and supports the commands that DOS clients use: CWD, CDUP, PWD (and XCWD, XCUP, XPWD), TYPE A or I (ASCII mode sends each LF that doesn't follow a CR as CR LF), MODE S, STRU F, PASV and EPSV (the PC connects to a port in 40000-40999), PORT and EPRT (the server connects from port 20 to the PC's port, which must be at the PC's own address), LIST and NLST (with any options ignored, and * and ? matched without regard to case), RETR, REST (for the next RETR), SIZE, MDTM, ABOR, SYST (UNIX Type: L8), FEAT, HELP, NOOP, and QUIT; commands that would change anything get 550, and others 500.  A name that isn't found as given is found without regard to case (eg, `CWD /BITS/IBM/PC`).  A transfer ends with 226 when the PC acknowledges the end of its data connection, 426 if the connection fails, and 451 if the site can't be read.
 
 On a web page, getRemote() reads the site through the same proxy as web mapping: bitsavers.org has no CORS headers, and refuses some clients' User-Agents (eg, curl's and Wget's), so the proxy forwards a GET of a bitsavers.org directory (an address that ends with `/`) without a Range, cut off at 1Mb, and a file's Range requests as it does a CD-ROM image's, with its own User-Agent.
+
+#### SMB Server {#smb}
+
+With the gateway's shares option, port 445 of the server is an SMB file server (assets/js/net-smb.js, an SMBSession for each connection) for SMB.SYS (see [SMB Server](../dev/#smb-server)), which speaks the core dialect ("PC NETWORK PROGRAM 1.0") with SMB's 4-byte message lengths instead of NetBIOS sessions, and accepts any client without a password.  A share is a backend object with functions (list, stat, read, write, truncate, create, mkdir, rmdir, unlink, rename, setTime, setAttr, and space; see net-smb.js), any of which may return a Promise (each connection answers one message at a time, in order), and tools/net/gateway.js's `--share=`*name*`=`*directory* (several separated by commas) gives it backends for host directories, or for a PCjs disk image (a .json file), a DiskShare, whose changes stay in memory.  On a demo page, connectPage and connectNIC give every gateway the page's shares (pageShares in assets/js/net-gateway.js): WORK, a BrowserShare (kept in the IndexedDB database basicdos-smb, and saved shortly after each change), and GAMES, a MountShare whose directories are DiskShares of the disk images in GAME_DISKS (fetched from gamedisks.pcjs.org the first time each is used).
 
 ### Modem {#modem}
 

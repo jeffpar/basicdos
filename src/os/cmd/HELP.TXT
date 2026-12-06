@@ -438,6 +438,11 @@ Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS 
 [e]NE2000.SYS [*port*]
 The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.
 
+[e]NET USE [*drive*: \\*host*\*share*|*drive*: ~D]
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone displays the drive's connection.
+Options:\
+	~D  Disconnect the drive
+
 [b]NEW
 Erases the loaded program, functions, and variables (not allowed in a program).
 
@@ -590,6 +595,9 @@ Displays the lines of input (or *file*) in sorted order, ignoring case (eg, DIR 
 Options:\
 	~R   Reverse the order\
 	~+*n*  Sort from column *n*
+
+[e]SMB.SYS
+The network drive driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
 
 [b+]SOUND *frequency*,*duration*
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone.

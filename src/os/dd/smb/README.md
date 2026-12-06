@@ -1,0 +1,3 @@
+## BASIC-DOS Network Drive Driver
+
+This directory contains the source for `SMB.SYS`, an installable block device driver (a `DEVICE=` line in CONFIG.SYS) whose drive is a network drive: a share on a server that speaks the original "core" dialect of SMB, which it reaches through `TCP.SYS` at port 445.  `smb.asm` is the entire driver: its resident request handler, which answers the kernel's requests for the volume's directory entries and its changes to them (see the Network Drives section of the technical reference), and the requests of `NET USE`, which opens the driver by name to connect the drive to a share, followed by its initialization code.  The gateway (tools/net/gateway.js, with `--share`) is the server it was written for.

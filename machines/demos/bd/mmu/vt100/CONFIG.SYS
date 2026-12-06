@@ -1,8 +1,8 @@
 REM Multiple Video Pages (0, 1, and 2) with extended memory, and DEBUG.COM on COM2,
-REM plus a 12Mb RAM disk (VDISK.SYS) on machines with at least 13Mb of extended memory
+REM plus a 2Mb RAM disk (VDISK.SYS) on machines with at least 13Mb of extended memory
 DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
 SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : HELLO
 SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : FIBO.BAT
 SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : PRIMES.BAS
 [COMMON:13M]
-DEVICE=EXT\SYS\VDISK.SYS 12288 512 64 /E:8
+DEVICE=EXT\SYS\VDISK.SYS 2048 512 64 /E:8

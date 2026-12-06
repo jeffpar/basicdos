@@ -30,6 +30,7 @@ DDC_REMOVABLE	equ	15	; Removable Media (only called if Open/Close/Removable Medi
 DDC_OUTBUSY	equ	16	; Output Until Busy (only called if bit 13 is set on character devices)
 DDC_GENIOCTL	equ	19	; Generic IOCTL Request
 DDC_FINDENT	equ	20	; Find DIRENT (block devices only; see below)
+DDC_FILEOP	equ	21	; File operation (block devices only; see below)
 DDC_GETLOGDEV	equ	23	; Get Logical Device
 DDC_SETLOGDEV	equ	24	; Set Logical Device
 
@@ -140,6 +141,18 @@ MC_CHANGED	equ	-1
 ; zero (or DDPRW_LENGTH unchanged if there's none).  A file's DIRENT has its
 ; position on the volume (in bytes) in the 1st dword of DIR_PAD, and a READ
 ; from the volume takes DDPRW_LBA:DDPRW_OFFSET as a 32-bit byte position.
+;
+; If the driver also has DDATTR_OPEN (eg, a network drive), its volumes can be
+; changed: DDC_FILEOP gets a DDPRW whose DDP_CODE is the DOS function to do
+; (DOS_DSK_MKDIR, DOS_DSK_RMDIR, DOS_HDL_CREATE, DOS_HDL_OPEN, DOS_HDL_CLOSE,
+; DOS_DSK_DELETE, 43h to set attributes, or DOS_DSK_RENAME), DDPRW_LBA = the
+; directory, DDPRW_ADDR -> the DIRENT (only DIR_NAME, for a name that doesn't
+; exist yet), and DDPRW_LENGTH = the attributes (create, set attributes) or
+; MODE_* (open); a rename also gets the new directory in DDP_CONTEXT and its
+; new name in DDP_PTR.  OPEN replaces the 1st dword of DIR_PAD with a position
+; for the open file, CLOSE gets it back there (and DIR_TIME and DIR_DATE to
+; set, unless zero), and a WRITE at a position with DDPRW_LENGTH zero sets the
+; file's size; a DDC_FILEOP error code is a DOS error code (eg, ERR_NOFILE).
 ;
 
 ;

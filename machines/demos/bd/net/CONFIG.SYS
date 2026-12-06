@@ -1,10 +1,14 @@
-REM Demonstration of networking: NE2000.SYS drives an NE2000 network adapter, if
-REM the machine has one (or else isn't installed), and TCP.SYS uses the adapter,
-REM or else the modem on COM2; an 80286 runs in real mode (the first MODE block
-REM whose condition it meets), so that MZ EXE files run, too (eg, ARC and PKZIP
-REM in C:\TOOLS\BIN), and a machine with a hard disk starts on C:, with its
-REM folders in PATH$ (the first SHELL block it meets)
+REM Demonstration of networking: NE2000.SYS drives an NE2000 network adapter,
+REM if the machine has one (or else isn't installed), and TCP.SYS uses the
+REM adapter, or else the modem on COM2; SMB.SYS adds a network drive (the next
+REM drive letter: C: on a PC, or D: with a hard disk), which NET USE connects
+REM to a share on the network (eg, NET USE D: \\BASICDOS.COM\WORK); an 80286
+REM runs in real mode (the first MODE block whose condition it meets), so that
+REM MZ EXE files run, too (eg, ARC and PKZIP in C:\TOOLS\BIN), and a machine
+REM with a hard disk starts on C:, with its folders in PATH$ (the first SHELL
+REM block it meets)
 DEVICE=EXT\SYS\NE2000.SYS
+DEVICE=EXT\SYS\SMB.SYS
 INCLUDE=MODE
 INCLUDE=SHELL
 [MODE:386]

@@ -7,7 +7,8 @@
  * the driver's SLIP frames (RFC 1055) and answers them as a tiny network would, with:
  *
  *      SERVER_IP (10.0.2.2)    a web server (TCP port 80) whose pages come from getPage(), an echo server
- *                              (TCP port 7, which tests use), and ping (ICMP echo)
+ *                              (TCP port 7, which tests use), ping (ICMP echo), and with the shares option, an SMB
+ *                              file server (TCP port 445; see net-smb.js)
  *      DNS_IP (10.0.2.3)       a name server (UDP port 53) that resolves each of the gateway's host names
  *                              (eg, basicdos.com) to SERVER_IP, and with web mapping, every other name, too
  *                              (otherwise, any other name gets "no such name"), except ftpHost (see FTP_IP)
@@ -35,6 +36,7 @@
 
 import { connectLine } from "./serial-line.js";
 import { FTPSession, FTP_HOST, FTP_SITE, getRemote } from "./net-ftp.js";
+import { BrowserShare, DiskShare, MountShare, SMBSession, SMB_PORT } from "./net-smb.js";
 
 export const SERVER_IP = [10, 0, 2, 2];
 export const DNS_IP = [10, 0, 2, 3];
@@ -144,6 +146,7 @@ export class NetGateway {
      *          and end, those bytes, and the size of the whole file; see getRemote) (optional; enables FTP)
      *      ftpSite: the URL of the FTP server's root directory (default FTP_SITE)
      *      ftpHost: the FTP server's name (default FTP_HOST)
+     *      shares: the SMB server's shares (backends, by share name; see net-smb.js) (optional; enables SMB)
      *      log(s): logs a line (optional)
      *      ethernet: true if the frames are Ethernet frames (optional)
      *      sendFrame(frame): sends an Ethernet frame (a Uint8Array), instead of SLIP-encoding it (optional)
@@ -161,6 +164,7 @@ export class NetGateway {
         this.getFile = options.getFile || null;
         this.ftpSite = options.ftpSite || FTP_SITE;
         this.ftpHost = (options.ftpHost || FTP_HOST).toLowerCase();
+        this.shares = options.shares || null;
         this.listings = new Map();      // directory listings that FTP sessions have read (see FTPSession.listing)
         this.passive = new Map();       // FTP sessions waiting for passive data connections, by port
         this.nextPort = 0;
@@ -187,6 +191,7 @@ export class NetGateway {
         for (let conn of conns) {
             this.disarm(conn);
             if (conn.ftp) conn.ftp.close();
+            if (conn.smb) conn.smb.close();
         }
         this.frame = [];
         this.escaped = this.overflow = false;
@@ -480,7 +485,8 @@ export class NetGateway {
                 return;
             }
             let ftp = !!this.getFile && sameIP(dst, 0, FTP_IP) && (dport == PORT_FTP || this.passive.has(dport));
-            if (!ftp && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
+            let smb = !!this.shares && sameIP(dst, 0, SERVER_IP) && dport == SMB_PORT;
+            if (!ftp && !smb && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
                 this.trace("refused " + key);
                 this.sendReset(src, dst, sport, dport, seq, ack, flags, data.length);
                 return;
@@ -490,6 +496,8 @@ export class NetGateway {
             conn.peerWin = win;
             if (dport == PORT_FTP) {
                 conn.ftp = new FTPSession(this, conn);
+            } else if (smb) {
+                conn.smb = new SMBSession(this, conn, this.shares);
             } else if (ftp) {
                 this.passive.get(dport).accept(conn);
             }
@@ -586,6 +594,7 @@ export class NetGateway {
             timer: null, rto: RTO, tries: 0,
             active: false,                  // true if we opened the connection (see connect)
             ftp: null,                      // the FTP session of a control connection
+            smb: null,                      // the SMB session of an SMB connection
             refill: null, onClose: null     // a data connection's FTP session's functions (see accept)
         };
         this.conns.set(key, conn);
@@ -619,7 +628,7 @@ export class NetGateway {
      * receiveData(conn, data)
      *
      * The echo server sends the data back, the FTP server's session gets its control connection's data (and its
-     * data connections' data is ignored), and the web server collects a request until its headers end, and then
+     * data connections' data is ignored), an SMB session gets its connection's data, and the web server collects a request until its headers end, and then
      * answers it with one of the site's pages, or with web mapping, a capture of another host's page.
      *
      * @this {NetGateway}
@@ -634,6 +643,7 @@ export class NetGateway {
         }
         if (conn.dport != PORT_HTTP) {
             if (conn.ftp) conn.ftp.receive(data);
+            if (conn.smb) conn.smb.receive(data);
             return;
         }
         if (conn.answered) return;
@@ -826,6 +836,7 @@ export class NetGateway {
         this.conns.delete(conn.key);
         this.trace(why + " " + conn.key);
         if (conn.ftp) conn.ftp.close();
+        if (conn.smb) conn.smb.close();
         if (conn.onClose) conn.onClose(why);
     }
 
@@ -984,11 +995,47 @@ async function getPage(path, head)
 }
 
 /**
+ * GAME_DISKS
+ *
+ * The disk images (in the site's diskette library) whose files are the GAMES share's directories (see pageShares).
+ */
+const GAME_DISKS = {
+    CASTLE: "https://gamedisks.pcjs.org/pcx86/game/other/1985/castle_adventure/CASTLE-ADVENTURE-1985.json",
+    MORIA: "https://gamedisks.pcjs.org/pcx86/game/other/1992/moria/MORIA-1992.json"
+};
+
+let shares = null;
+
+/**
+ * pageShares()
+ *
+ * Returns the SMB shares of the page's gateways (the same ones for each of them): WORK, whose files are kept in the
+ * browser's storage (for every page of the site), and GAMES, with a directory for each of GAME_DISKS, whose files
+ * are fetched the first time the directory is used, and whose changes last only as long as the page.
+ *
+ * @returns {Object}
+ */
+function pageShares()
+{
+    if (!shares) {
+        let games = {};
+        for (let [name, url] of Object.entries(GAME_DISKS)) {
+            games[name] = new DiskShare(() => fetch(url).then((response) => {
+                if (!response.ok) throw new Error(url + ": " + response.status);
+                return response.json();
+            }));
+        }
+        shares = {WORK: new BrowserShare("WORK"), GAMES: new MountShare(games)};
+    }
+    return shares;
+}
+
+/**
  * webOptions(era)
  *
- * Returns the web mapping and FTP options of a gateway on a web page, whose captures and FTP files come through
- * WAYBACK_PROXY (or the proxy in the page's #webproxy= fragment, eg, a local one), and whose era is the page's
- * (or #webera=, if any).
+ * Returns the web mapping, FTP, and SMB options of a gateway on a web page, whose captures and FTP files come through
+ * WAYBACK_PROXY (or the proxy in the page's #webproxy= fragment, eg, a local one), whose era is the page's (or
+ * #webera=, if any), and whose shares are the page's (see pageShares).
  *
  * @param {string} [era]
  * @returns {Object}
@@ -1000,7 +1047,8 @@ function webOptions(era)
     return {
         getWeb: (url, time) => getWayback(url, time, proxy),
         era: hash("webera") || era || ERA,
-        getFile: (url, start, end) => getRemote(url, start, end, proxy)
+        getFile: (url, start, end) => getRemote(url, start, end, proxy),
+        shares: pageShares()
     };
 }
 

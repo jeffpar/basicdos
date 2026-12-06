@@ -18,7 +18,7 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 16Mb of memory (64
 
 It boots the same BASIC-DOS diskette as the [PC AT](../) demo, automatically enabling all the enhanced features of the 80386, including 32-bit segments, paging, and V86 machines, which [V86](/docs/bdman/cmd/external/v86/) uses to run real-mode programs.  Use **SHIFT-TAB** to switch between consoles.  See [The CPU Drivers](/docs/bdtech/mmu/#cpu) and [Protected-Mode Initialization](/docs/bdtech/mmu/#pminit) for more details.
 
-The diskette's CONFIG.SYS also loads [VDISK.SYS](/docs/bdman/cfg/#vdisk) on any machine with at least 13Mb of extended memory, so here, drive D: is a 12Mb RAM disk in extended memory; try copying files to it (eg, `COPY C:\DEMOS\*.* D:`), and then `DIR D:` and `CHKDSK D:`.
+The diskette's CONFIG.SYS also loads [VDISK.SYS](/docs/bdman/cfg/#vdisk) on any machine with at least 13Mb of extended memory, so here, drive D: is a 2Mb RAM disk in extended memory; try copying files to it (eg, `COPY C:\DEMOS\*.* D:`), and then `DIR D:` and `CHKDSK D:`.
 
 {% include machine.html id="deskpro386" %}
 

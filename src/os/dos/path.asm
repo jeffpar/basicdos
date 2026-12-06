@@ -19,6 +19,7 @@ DOS	segment word public 'CODE'
 	EXTWORD	<dos_data>
 	EXTNEAR	<get_bpb,get_cdir,get_dirent,parse_name,scb_release>
 	EXTNEAR	<chk_filename,chk_volopen,sfb_chkopen,flush_buffers,free_clns>
+	EXTNEAR	<chk_fsd>
 	EXTNEAR	<add_dirent,read_buffer>
 	EXTBYTE	<bpb_total,scb_locked>
 	EXTWORD	<scb_active,cwd_cln,cwd_key>
@@ -45,7 +46,7 @@ DOS	segment word public 'CODE'
 ;	since freeing its clusters would corrupt any SFB using them.
 ;
 ; Called by:
-;	FUNCTBL
+;	fsd_delete, set_fault
 ;
 DEFPROC	dsk_delete,DOS
 	LOCK_SCB
@@ -70,12 +71,6 @@ dd8:	mov	[bp].REG_AX,ax
 dd9:	UNLOCK_SCB_RET
 ENDPROC	dsk_delete
 
-;
-; The attributes that dsk_attr can set.
-;
-ATTR_RHS	equ	DIRATTR_RDONLY OR DIRATTR_HIDDEN OR DIRATTR_SYSTEM
-ATTR_SET	equ	ATTR_RHS OR DIRATTR_ARCHIVE
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dsk_attr (REG_AH = 43h)
@@ -98,7 +93,7 @@ ATTR_SET	equ	ATTR_RHS OR DIRATTR_ARCHIVE
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	FUNCTBL
+;	fsd_attr, set_fault
 ;
 DEFPROC	dsk_attr,DOS
 	LOCK_SCB
@@ -123,7 +118,7 @@ da7:	mov	ax,ERR_INVALID
 da3:	call	chk_volopen		; is the volume open?
 	jc	da8			; yes
 	mov	ah,[bp].REG_CL
-	and	ah,ATTR_SET		; AH = new settable attributes
+	and	ah,DIRATTR_SET	; AH = new settable attributes
 	mov	cl,[si].DIR_ATTR
 	and	cl,DIRATTR_SUBDIR OR DIRATTR_VOLUME
 	or	ah,cl			; plus the DIRENT's other attributes
@@ -145,8 +140,10 @@ ATTR_NOCHG	equ	DIRATTR_RDONLY OR DIRATTR_SUBDIR OR DIRATTR_VOLUME
 ; chk_dirent
 ;
 ; Checks that the file whose DIRENT is at DS:SI can be deleted, renamed (by
-; an FCB), or truncated: it must not be read-only, a directory, or a volume
-; label, and it must not be open (see sfb_chkopen).
+; an FCB), or truncated: it must be on a volume with a FAT (see chk_fsd), it
+; must not be read-only, a directory, or a volume label, and it must not be
+; open (see sfb_chkopen).  Its chk_entry entry skips the FAT check, for a
+; volume that its driver changes (see fsd_create and fsd_delete).
 ;
 ; Inputs:
 ;	AL = drive #
@@ -162,10 +159,14 @@ ATTR_NOCHG	equ	DIRATTR_RDONLY OR DIRATTR_SUBDIR OR DIRATTR_VOLUME
 ;	AX
 ;
 ; Called by:
-;	dsk_delete, fcb_delete, sfb_create
+;	dsk_delete, fcb_delete, fsd_create (via chk_entry), fsd_delete (via
+;	chk_entry), sfb_create
 ;
 DEFPROC	chk_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	call	chk_fsd			; does the volume have a FAT?
+	jc	cdt9			; no, so its DIRENTs can't be changed here
+	DEFLBL	chk_entry,near		; (see fsd_create and fsd_delete)
 	test	[si].DIR_ATTR,ATTR_NOCHG
 	jnz	cdt8			; it's not a file we can change
 	push	bx
@@ -175,7 +176,7 @@ DEFPROC	chk_dirent,DOS
 	ret
 cdt8:	mov	ax,ERR_ACCDENIED
 	stc
-	ret
+cdt9:	ret
 ENDPROC	chk_dirent
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -231,7 +232,7 @@ ENDPROC	del_dirent
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	FUNCTBL
+;	fsd_rename, set_fault
 ;
 DEFPROC	dsk_rename,DOS
 	LOCK_SCB
@@ -902,7 +903,7 @@ ENDPROC	dsk_chdir
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	chk_dirname, dsk_chdir
+;	chk_dirname, dsk_chdir, fsd_dirpath
 ;
 DEFPROC	get_dirpath,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

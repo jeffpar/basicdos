@@ -40,6 +40,7 @@ const PRIMES_RUN = /(\d{4,} +){4}\d{4,}/;
 const PIPES = /DIRECTORY OF A:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
 const VDISK = /virtual disk D:/;
+const SMB = /network drive [CD]:/;
 
 /**
  * What each demo should do, by path (less any pc/, xt/, at/, or 386/); each value is a
@@ -63,6 +64,8 @@ const VDISK = /virtual disk D:/;
  *                  CLAUDE and then FETCH are typed on the keyboard's console, or if there isn't one, on the
  *                  first com console
  *      fetch       true to type only FETCH (eg, on the Networking PC page, whose diskette has no CLAUDE)
+ *      smb         the network drive's letter (C on a PC, or D with a hard disk), to connect it to the GAMES share on
+ *                  the keyboard's console, and list one of its folders (which fetches that disk image)
  */
 const DEMOS = {
     'm64':          () => ({}),
@@ -83,7 +86,7 @@ const DEMOS = {
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
-    'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true }),
+    'net':          (hw) => ({ screen: [SMB, HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
     'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
     'mmu/16mb':     () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true }),
@@ -102,6 +105,8 @@ const DEMOS = {
 const COMMAND = 'print 61000-4912\r', ANSWER = /56088/;
 const QUESTION = 'claude zebra quokka\r', ECHO = /zebra quokka[^]*zebra quokka[^]*[A-C]:\\[^ ]*[>\])]/;
 const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
+const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
+const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 
 /**
  * Runs in each page: records what the PC sends to its serial ports, and provides the
@@ -372,6 +377,17 @@ async function runDemo(demo)
                 await page.evaluate(n? `__dx.send(${n}, ${JSON.stringify(FETCH)})` : `__dx.type(${JSON.stringify(FETCH)})`);
                 if ((await waitFor([{ test: (s) => FETCHED.test(n? s.com[n] : s.screen) }], 60)).length) {
                     failures.push('no answer from FETCH');
+                }
+            }
+            if (spec.smb) {
+                await page.evaluate(`__dx.type(${JSON.stringify(SHARE(spec.smb))})`);
+                if ((await waitFor([{ test: (s) => CONNECTED.test(s.screen) && !s.typing }], 90)).length) {
+                    failures.push('no prompt after NET USE');
+                } else {
+                    await page.evaluate(`__dx.type(${JSON.stringify(LIST(spec.smb))})`);
+                    if ((await waitFor([{ test: (s) => LISTED.test(s.screen) }], 90)).length) {
+                        failures.push('no listing of the GAMES share');
+                    }
                 }
             }
             const cycles = state.cycles;

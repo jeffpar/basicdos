@@ -177,12 +177,25 @@ const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSyn
     !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
 const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"], DEMOS: diskDemos };
 //
-// The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, TERM.BAS, and
-// WEB.BAS, with the TCP.SYS and NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000
-// that only the hard disk demo pages have (see _includes/modem.html), so that they have room for everything else.
+// The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, NET.BAS,
+// TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, and NE2000.SYS drivers that they use (EXT/SYS), which need the
+// modem on COM2 or the NE2000 that only the hard disk demo pages have (see _includes/modem.html), so that they have
+// room for everything else.
 //
-const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|TERM|WEB)\.BAS$/i.test(file)),
-    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)(TCP|NE2000)\.SYS$/i.test(file)) };
+const demoFolders = { ...distFolders,
+    "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|NET|TERM|WEB)\.BAS$/i.test(file)),
+    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)(TCP|SMB|NE2000)\.SYS$/i.test(file)) };
+//
+// The 360K release diskette has no room for the network drive's NET.BAS and SMB.SYS (which the 1.44M release diskette
+// and the hard disk have), since its CONFIG.SYS menu runs most of the demos, and the Networking diskette, whose
+// CONFIG.SYS runs only HELLO.BAT, makes room for them by leaving out the other demos and MODE FONT's font (whose
+// DEBUG copy would otherwise have no room to spare).
+//
+const releaseFolders = { ...distFolders,
+    "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)NET\.BAS$/i.test(file)),
+    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)SMB\.SYS$/i.test(file)) };
+const netFolders = { ...distFolders, DEMOS: diskDemos.filter(file => /(^|\/)HELLO\.BAT$/i.test(file)),
+    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/\.FNT$/i.test(file)) };
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the TESTS/SAMPLES
  * BASIC programs (see diskFiles()).
@@ -213,7 +226,7 @@ let disks = {
         config: "./disks/release/CONFIG.SYS",
         label: "BASIC-DOS",
         title: "BASIC-DOS " + VERSION + " (Release)",
-        folders: distFolders,
+        folders: releaseFolders,
         img: true,
         final: true
     },
@@ -242,7 +255,7 @@ let disks = {
     //
     // The Networking diskette has the networking programs and drivers that the other demo diskettes leave out.
     //
-    "BASICDOS-360K-NET": { config: "./machines/demos/bd/net/CONFIG.SYS", title: "BASIC-DOS Networking", folders: distFolders },
+    "BASICDOS-360K-NET": { config: "./machines/demos/bd/net/CONFIG.SYS", title: "BASIC-DOS Networking", folders: netFolders },
     "BASICDOS-360K-CDDEBUG": { config: "./machines/demos/bd/cdrom/debug/CONFIG.SYS", title: "BASIC-DOS CD-ROM Debugger" },
     "BASICDOS-360K-CDDUAL": { config: "./machines/demos/bd/cdrom/dual/CONFIG.SYS", title: "BASIC-DOS CD-ROM Dual Monitor" },
     "BASICDOS-360K-TERM": { config: "./machines/demos/bd/term/CONFIG.SYS", title: "BASIC-DOS Terminal", final: true, folders: demoFolders },

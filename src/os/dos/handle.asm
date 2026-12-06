@@ -23,6 +23,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<chk_devname,chk_filename>
 	EXTNEAR	<get_bpb,get_psp,find_cln,new_bpb>
 	EXTNEAR	<clns_request,advance_cln,file_request,fsd_read>
+	EXTNEAR	<fsd_open,fsd_close,fsd_time>
 	EXTNEAR	<flush_buffers>
 	EXTNEAR	<sfb_create,sfb_commit,write_file>
 	EXTNEAR	<msc_sigctrlc,msc_readctrlc,con_read>
@@ -290,8 +291,10 @@ ENDPROC	hdl_seek
 ;
 ; Gets or sets the time and date of the file open with the handle.  A time
 ; and date that are set are written to the file's DIRENT when it's closed,
-; in place of the time of its last write (see sfb_commit).  Setting the time
-; and date of a device or volume does nothing.
+; in place of the time of its last write (see sfb_commit), or passed to the
+; driver of a volume without a FAT (see fsd_close), unless the driver can't
+; change the volume (eg, a CD-ROM; see fsd_time).  Setting the time and date
+; of a device or volume does nothing.
 ;
 ; Inputs:
 ;	REG_AL = 0 to get the time and date, or 1 to set them
@@ -307,7 +310,7 @@ ENDPROC	hdl_seek
 ;	AX, BX
 ;
 ; Called by:
-;	FUNCTBL, r3_close
+;	fsd_time (via hdl_tmerr, via hdl_tmfat), FUNCTBL, r3_close
 ;
 DEFPROC	hdl_time,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -327,14 +330,15 @@ ht2:	mov	al,[bx].SFB_DRIVE
 	jl	ht9			; yes (carry clear)
 	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jnz	ht9			; it's a volume (carry clear)
-	call	chk_fsd			; does the volume have a FAT?
-	jc	ht8			; no, so its DIRENTs can't be changed
+	jmp	fsd_time		; can the volume be changed?
+	DEFLBL	hdl_tmfat,near		; (see set_fault)
 	mov	[bx].SFB_TIME,cx
 	mov	[bx].SFB_DATE,dx
 	or	[bx].SFB_FLAGS,SFBF_DIRTY OR SFBF_DTSET
 	ret
 ht7:	mov	ax,ERR_INVALID
 	stc
+	DEFLBL	hdl_tmerr,near		; (see fsd_time)
 ht8:	mov	[bp].REG_AX,ax		; update REG_AX and return CARRY
 ht9:	ret
 ENDPROC	hdl_time
@@ -464,7 +468,8 @@ ENDPROC	hdl_ioctl
 ;
 ; Called by:
 ;	dev_auto (via sfb_dev, via sfb_fail, via sfb_nodev), fcb_open (via
-;	sfb_open_fcb), hdl_open, sfb_create (via sfb_open_fcb)
+;	sfb_open_fcb), fsd_open (via sfb_opret), hdl_open, sfb_create (via
+;	sfb_open_fcb)
 ;
 DEFPROC	sfb_open,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -675,15 +680,12 @@ so8b:	mov	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jmp	short so9
 ;
 ; A file on a volume without a FAT has its position on the volume in the 1st
-; dword of its DIRENT's DIR_PAD (see DDC_FINDENT), which we keep in the hint
-; fields that only FAT volumes use (see sfb_read).
+; dword of its DIRENT's DIR_PAD (see DDC_FINDENT), which fsd_open keeps in the
+; hint fields that only FAT volumes use (see sfb_read), after asking a driver
+; that can change the volume to open the file.
 ;
-so8c:	mov	al,[bx].SFB_DRIVE
-	call	chk_fsd			; does the volume have a FAT?
-	jnc	so9			; yes, return new SFB (carry clear)
-	mov	[bx+SFB_HINTCLN],cx
-	mov	[bx+SFB_HINTIDX],si
-	clc				; return new SFB
+so8c:	jmp	fsd_open		; (SI:CX = DIR_PAD dword; carry clear)
+	DEFLBL	sfb_opret,near		; (see set_fault)
 
 so9:	pop	es
 	pop	ds
@@ -770,7 +772,7 @@ ENDPROC	chk_volume
 ;
 ; The same as sfb_chkopen, except that it checks only whether the volume is
 ; open (eg, before a directory is modified), and that a volume without a FAT
-; (which can't be modified; see chk_fsd) fails.
+; (which can't be modified here; see chk_fsd) fails.
 ;
 ; Inputs:
 ;	AL = drive #
@@ -805,7 +807,8 @@ ENDPROC	chk_volopen
 ;
 ; Checks whether a drive's volume has a FAT; a volume without one (eg, a
 ; CD-ROM, whose driver supplies its DIRENTs; see DDC_FINDENT) can't be
-; modified.  The drive's BPB must be current (eg, from get_bpb).
+; modified here, though its driver may change it (see fsd.asm).  The drive's
+; BPB must be current (eg, from get_bpb).
 ;
 ; Inputs:
 ;	AL = drive #
@@ -818,7 +821,7 @@ ENDPROC	chk_volopen
 ;	AX
 ;
 ; Called by:
-;	chk_volopen, hdl_time, sfb_open
+;	chk_dirent, chk_volopen
 ;
 DEFPROC	chk_fsd,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -860,7 +863,8 @@ ENDPROC	chk_fsd
 ;	AX
 ;
 ; Called by:
-;	chk_dirent, chk_volopen, chk_volume, dsk_rename, sfb_open, write_fcb
+;	chk_dirent, chk_volopen, chk_volume, dsk_rename, fsd_rename, sfb_open,
+;	write_fcb
 ;
 DEFPROC	sfb_chkopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1399,7 +1403,8 @@ ENDPROC	sfb_lock
 ; sfb_close
 ;
 ; Decrement the handle reference count, and if zero, close the device
-; (if it's a device handle), mark the SFB unused, and mark any PFH as unused.
+; (if it's a device handle) or file (see sfb_commit and fsd_close), mark the
+; SFB unused, and mark any PFH as unused.
 ;
 ; Inputs:
 ;	BX -> SFB
@@ -1414,7 +1419,8 @@ ENDPROC	sfb_lock
 ;	AX, DX, DI, ES
 ;
 ; Called by:
-;	fcb_close, fcb_open, psp_close, sfh_close
+;	fcb_close, fcb_open, fsd_close (via sfb_clfat, via sfb_clret),
+;	psp_close, sfh_close
 ;
 DEFPROC	sfb_close,DOS
 	LOCK_SCB
@@ -1437,7 +1443,9 @@ sc0:	mov	al,[bx].SFB_DRIVE	; did we issue a DDC_OPEN?
 	call	dev_request		; issue the DDC_CLOSE request
 sc5:	sub	dx,dx
 	jmp	short sc7
-sc6:	test	[bx].SFB_FLAGS,SFBF_DIRTY
+sc6:	jmp	fsd_close		; (AL = drive #, DX = 0)
+	DEFLBL	sfb_clfat,near		; (see set_fault)
+	test	[bx].SFB_FLAGS,SFBF_DIRTY
 	jz	sc7			; file was not modified
 	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jz	sc6a			; not a volume
@@ -1446,6 +1454,7 @@ sc6:	test	[bx].SFB_FLAGS,SFBF_DIRTY
 	mov	dx,0			; (without affecting carry)
 	jmp	short sc6b
 sc6a:	call	sfb_commit		; update the file's DIRENT
+	DEFLBL	sfb_clret,near		; (see fsd_close)
 sc6b:	jnc	sc7
 	xchg	dx,ax			; DX = error code
 sc7:	sub	ax,ax
