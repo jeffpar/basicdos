@@ -28,10 +28,11 @@
 # build runs automatically), update the disk images of the build's mode with
 # the new binaries (which requires PCJS; see gulpfile.js): a FINAL build
 # updates disks/current (the disks that the web site uses), and a DEBUG build
-# updates disks/debug (every disk but the release diskettes, BASICDOS-360K and
-# BASICDOS-1440K, and the 64K demo disks, BASICDOS-360K-M64 and
-# BASICDOS-360K-TERM, which are FINAL only), unless "gulp watch" is running, which updates them itself a
-# couple of seconds later.  If a build fails and you don't want the disks
+# updates disks/debug (every disk but the release diskettes,
+# BASICDOS-360K-DISK1, BASICDOS-360K-DISK2, and BASICDOS-1440K, and the 64K
+# demo disks, BASICDOS-360K-M64 and BASICDOS-360K-TERM, which are FINAL only),
+# unless "gulp watch" is running, which updates them itself a couple of seconds
+# later.  If a build fails and you don't want the disks
 # updated, use pc.js's "abort" command.
 #
 # Usage: mkdos.sh [FINAL, DEBUG, or ALL] [CLEAN] (in either case; the same

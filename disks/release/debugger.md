@@ -13,10 +13,9 @@ machines:
     debugger: true
     autoMount:
       A:
-        path: /disks/current/BASICDOS-360K.json
+        path: /disks/current/BASICDOS-360K-DISK1.json
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5150" %}

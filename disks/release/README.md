@@ -13,30 +13,36 @@ machines:
     debugger: available
     autoMount:
       A:
-        path: /disks/current/BASICDOS-360K.json
+        path: /disks/current/BASICDOS-360K-DISK1.json
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The BASIC-DOS release diskettes are bootable disks with everything you need to try BASIC-DOS:
+The BASIC-DOS release is two 360K diskettes, with everything you need to try BASIC-DOS.  Disk 1, which boots BASIC-DOS, has:
 
-- The root directory contains the system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS**
-- **EXT** contains the external BASIC-DOS utilities: **EXT\\CMD** has the assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)) and HELP.TXT, and **EXT\\BAS** has the utilities written in BASIC (eg, ATTRIB, CHKDSK, COMP, DISKCOPY, FORMAT, LS, MODE, SYS, and TREE)
-- **DEMOS** contains a few demo programs (eg, DIR.BAS, HELLO.BAT, PAINT.BAS, PRIMES.BAS), and on the 1.44M diskette, larger ones too (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, and TETRIS.BAS)
+- The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS** in the root directory
+- **EXT**, with the external BASIC-DOS utilities: **EXT\\CMD** has the assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)) and HELP.TXT, **EXT\\BAS** has the utilities written in BASIC (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and the networking utilities, such as FTP and NET), **EXT\\SYS** has the installable device drivers (eg, VDISK.SYS, and the networking drivers, such as TCP.SYS and SMB.SYS) and fonts, and **EXT\\DLL** has the libraries
 
-Download it as one of these raw diskette images, which most PC emulators can boot, or which can be written to a physical diskette:
+Disk 2, which goes in drive B:, has:
 
-- [BASICDOS-360K](/disks/current/BASICDOS-360K.img), for a 5.25-inch 360K diskette
+- **DEMOS**, with the demo programs (eg, HELLO.BAT, PRIMES.BAS, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, and TETRIS.BAS)
+- **SAMPLES**, with text copies of the BASIC samples from the IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
+
+Those directories aren't in PATH$, so run a demo with its full name (eg, `B:\DEMOS\PRIMES`), or make its directory the current one first (eg, `B:` and `CD \SAMPLES`, and then `DONKEY`).
+
+Download them as raw diskette images, which most PC emulators can boot, or which can be written to physical diskettes; the 1.44M diskette has the files of both:
+
+- [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
+- [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
 - [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives.  It boots the release diskette, whose startup menu offers the configurations that the machine's hardware supports (eg, two 40-column consoles on its Color Display), and after 5 seconds, starts a single 80-column console.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, **PRIMES** to run PRIMES.BAS, or **DONKEY** to run DONKEY.BAS.
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with Disk 1 in drive A: and Disk 2 in drive B:.  It boots Disk 1, whose startup menu offers the configurations that the machine's hardware supports (eg, two 40-column consoles on its Color Display); type a choice's number and press **Enter**, or just press **Enter** for the first one, a single 80-column console.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, **B:\\DEMOS\\PRIMES** to run PRIMES.BAS, or **B:\\SAMPLES\\DONKEY** to run DONKEY.BAS.
 
 {% include machine.html id="ibm5150" %}
 
-### **CONFIG.SYS** from the BASIC-DOS Release Diskette
+### **CONFIG.SYS** from BASIC-DOS Disk 1
 
-Its [startup menus](/docs/bdman/cfg/#startup-menus) offer most of the [Demos](/machines/demos/) configurations: on an 80286 or later, protected or real mode first, and then each configuration whose block's conditions the machine meets (eg, `[DUAL:MDA+CGA+256K]` only with both an MDA and a CGA, and at least 256K of memory).  On a machine without a video adapter, the menus are on a VT100 connected to COM1.
+Its [startup menus](/docs/bdman/cfg/#startup-menus) offer most of the [Demos](/machines/demos/) configurations: on an 80286 or later, protected or real mode first, and then each configuration whose block's conditions the machine meets (eg, `[DUAL:MDA+CGA+256K]` only with both an MDA and a CGA, and at least 256K of memory).  On a machine without a video adapter, the menus are on a VT100 connected to COM1.  Their demos run from Disk 2 in drive B: (the 1.44M diskette's copy runs them from drive A: instead).
 
 ```
 {% include_relative CONFIG.SYS %}

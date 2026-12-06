@@ -116,7 +116,7 @@ The other differences to watch for:
 - **Overflow**: when a number doesn't fit in its field, PRINT USING prints a `%` before it, but PRINTF simply widens the field.
 - **Rounding**: PRINTF rounds a number that's exactly halfway to the nearest even digit (eg, `%.0f` prints 2.5 as 2), whereas PRINT USING rounds it up.
 
-For example, the MORTGAGE.BAS sample (one of the PC DOS 1.00 BASIC samples, in the hard disk's TESTS\SAMPLES directory) printed its amortization table with:
+For example, the MORTGAGE.BAS sample (one of the PC DOS 1.00 BASIC samples, in the **SAMPLES** directory of the hard disk and release Disk 2) printed its amortization table with:
 
 	2730 PRINT USING "### ";I;
 	2740 PRINT USING "  ######.##";PF-AMORT(I,2);AMORT(I,2);AMORT(I,1)

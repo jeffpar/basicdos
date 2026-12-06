@@ -34,7 +34,7 @@ On a real PC, connect its COM2 port to the other computer with a null-modem cabl
 
 	socat /dev/cu.usbserial,raw,echo=0,b9600 EXEC:"node tools/claude/gateway.js"
 
-CLAUDE.BAS is in the **DEMOS** directory of the BASIC-DOS hard disk and the 1.44M release diskette, but not on the 360K diskettes.  It always uses COM2 at 9600 baud, with no parity, 8 data bits, and 1 stop bit.  If a Hayes-compatible modem answers on COM2, CLAUDE dials 555-0101 first, and hangs up when it ends; otherwise, the other end of COM2 must be the gateway itself.  The gateway's options include `--model` (the default is claude-opus-5-5) and `--effort` (low, medium, high, xhigh, or max; the default is low).  The gateway includes BASIC-DOS's [HELP.TXT](../help/#helptxt) with every question, so Claude's answers about commands and statements use the BASIC-DOS versions.
+CLAUDE.BAS is in the **DEMOS** directory of the BASIC-DOS hard disk and the release diskettes (on Disk 2), but not on the demo diskettes.  It always uses COM2 at 9600 baud, with no parity, 8 data bits, and 1 stop bit.  If a Hayes-compatible modem answers on COM2, CLAUDE dials 555-0101 first, and hangs up when it ends; otherwise, the other end of COM2 must be the gateway itself.  The gateway's options include `--model` (the default is claude-opus-5-5) and `--effort` (low, medium, high, xhigh, or max; the default is low).  The gateway includes BASIC-DOS's [HELP.TXT](../help/#helptxt) with every question, so Claude's answers about commands and statements use the BASIC-DOS versions.
 
 ### On the Demo Pages
 
