@@ -19,8 +19,8 @@
 #            for there, unless a LIBPATH= line in CONFIG.SYS names another
 #            directory (distribution)
 #   DEMOS    demo programs (distribution) (the demos in src/demos/other,
-#            eg, CLOCK.BAS and TETRIS.BAS, are only in the hard disk's
-#            DEMOS; see gulpfile.js)
+#            eg, CLOCK.BAS and TETRIS.BAS, are only in the DEMOS of the hard
+#            disk and the 1.44M release diskette; see gulpfile.js)
 #   TESTS    BENCH.BAS, STRESS.BAT, and REGRESS.BAT (which runs the tests in
 #            TESTS/REGRESS)
 #   TESTS/REGRESS  the regression tests: each checks its own results (printing

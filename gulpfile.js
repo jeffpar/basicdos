@@ -57,7 +57,8 @@ function checkOutput(task, outputFile)
 /*
  * The files on every BASIC-DOS disk come from manifest.txt, which lists the files for each folder (ROOT, the EXT
  * folders, DEMOS, and TESTS).  Every demo diskette gets ROOT (the system files, and its own CONFIG.SYS and
- * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/SYS (the drivers and fonts), EXT/DLL (the libraries), and DEMOS (except ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS), so each demo diskette
+ * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/SYS (the drivers and fonts), EXT/DLL (the libraries), and DEMOS (except ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS, which only the 1.44M
+ * release diskette and the hard disk have), so each demo diskette
  * differs only in its CONFIG.SYS, which sets PATH$ on each SHELL line (eg, SHELL=COMMAND.COM
  * PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS").
  *
@@ -170,11 +171,15 @@ const SFX_FILES = [ SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(fil
 //
 // The distribution diskette and the demo diskettes have only EXT (CMD, BAS, SYS, and DLL) and DEMOS; the tests are on
 // the TESTS diskette, so that no other diskette has to make room for them.  Their DEMOS leave out ATAXX.BAS,
-// BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS, which only the hard disk has (see BASICDOS-20MB), so that they have room for everything
-// else (eg, VDISK.SYS, FTP.BAS, and WEB.BAS).
+// BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS, which only the 1.44M release diskette and the hard disk have, so that they have
+// room for everything else (eg, VDISK.SYS, FTP.BAS, and WEB.BAS).
+//
+// The 1.44M release diskette and the hard disk have every demo (allDemos), including those in src/demos/other (eg,
+// CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE); only the hard disk has WOLF3D (see BASICDOS-20MB).
 //
 const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSync(spec).sort() : [spec]).filter(file =>
     !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
+const allDemos = manifest.DEMOS.concat([ "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]);
 const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"], DEMOS: diskDemos };
 //
 // The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, NET.BAS,
@@ -234,7 +239,7 @@ let disks = {
         config: "./disks/release/CONFIG.SYS",
         label: "BASIC-DOS",
         kb: 1440,
-        folders: distFolders,
+        folders: { ...distFolders, DEMOS: allDemos },
         img: true,
         final: true
     },
@@ -278,10 +283,9 @@ let disks = {
         folders: {
             ...distFolders,
             //
-            // WOLF3D.BAT runs the game in DEMOS/WOLF3D, so only this disk gets it; the demos in src/demos/other
-            // (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE) are on this disk only, too
+            // WOLF3D.BAT runs the game in DEMOS/WOLF3D, so only this disk gets it, along with every other demo
             //
-            DEMOS: manifest.DEMOS.concat([ "./machines/demos/bd/wolf3d/WOLF3D.BAT", "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]),
+            DEMOS: allDemos.concat([ "./machines/demos/bd/wolf3d/WOLF3D.BAT" ]),
             "DEMOS/WOLF3D": manifest["DEMOS/WOLF3D"],
             SRC: SRC + "/os",           // the BASIC-DOS source (with an MK.BAT that builds it on BASIC-DOS)
             TESTS: manifest.TESTS,

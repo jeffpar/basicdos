@@ -23,7 +23,7 @@ The BASIC-DOS release diskettes are bootable disks with everything you need to t
 
 - The root directory contains the system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS**
 - **EXT** contains the external BASIC-DOS utilities: **EXT\\CMD** has the assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)) and HELP.TXT, and **EXT\\BAS** has the utilities written in BASIC (eg, ATTRIB, CHKDSK, COMP, DISKCOPY, FORMAT, LS, MODE, SYS, and TREE)
-- **DEMOS** contains a few demo programs (eg, BROGUE.BAS, DIR.BAS, HELLO.BAT, PAINT.BAS, PRIMES.BAS)
+- **DEMOS** contains a few demo programs (eg, DIR.BAS, HELLO.BAT, PAINT.BAS, PRIMES.BAS), and on the 1.44M diskette, larger ones too (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, and TETRIS.BAS)
 
 Download it as one of these raw diskette images, which most PC emulators can boot, or which can be written to a physical diskette:
 
