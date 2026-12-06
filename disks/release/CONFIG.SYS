@@ -1,12 +1,7 @@
-REM BASIC-DOS release diskette configuration file.
-REM The startup menus below offer a variety of demo configurations,
-REM tailored to machines with the appropriate hardware (see "Startup Menus"
-REM in the manual); without a video adapter, the menus should appear on a
-REM terminal connected to COM1. Note that PATH$ (and other string variables)
-REM are automatically added to SHELL lines (see "Variables" in the manual).
-REM The demos are in the DEMOS and SAMPLES folders of the release's Disk 2,
-REM in drive B: (the 1.44M diskette has them, too, so its copy of this file
-REM runs them from drive A: instead).
+REM BASIC-DOS release Disk 1 configuration file: its startup menus offer
+REM the demo configurations that the machine's hardware supports (see
+REM "Startup Menus" in the manual).  The demos and libraries are on Disk 2,
+REM in drive B: (the 1.44M diskette's copy of this file uses drive A:).
 
 PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
 
@@ -23,6 +18,7 @@ INCLUDE=MODES
 
 [HDISK]
 PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS"
+LIBPATH=C:\EXT\DLL
 INCLUDE=MODES
 
 [MODES:286]
@@ -130,3 +126,7 @@ SHELL=COMMAND.COM B:\DEMOS\HELLO
 
 [MOUSE:VIDEO+COM1+256K]
 SHELL=COMMAND.COM B:\DEMOS\PAINT
+
+REM This comes last, since the first LIBPATH line counts ([HDISK] has one).
+[COMMON]
+LIBPATH=B:\EXT\DLL

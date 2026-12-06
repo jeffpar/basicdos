@@ -63,9 +63,9 @@ function checkOutput(task, outputFile)
  * SHELL line (eg, SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS").
  *
  * The release is two 360K diskettes: Disk 1, BASICDOS-360K-DISK1, is bootable, with ROOT (and disks/release/CONFIG.SYS)
- * and every EXT file, and Disk 2, BASICDOS-360K-DISK2, isn't, with every demo (except WOLF3D) in DEMOS and the PC DOS
- * 1.00 BASIC samples in SAMPLES; Disk 1's CONFIG.SYS runs the demos from drive B: (eg, B:\DEMOS\PRIMES.BAS), since
- * PATH$ doesn't include them.  The build of each also writes a raw image of it (marked "img"), eg,
+ * and the EXT files (except EXT/DLL), and Disk 2, BASICDOS-360K-DISK2, isn't, with every demo (except WOLF3D) in DEMOS,
+ * the PC DOS 1.00 BASIC samples in SAMPLES, and the libraries in EXT/DLL; Disk 1's CONFIG.SYS runs the demos from drive
+ * B: (eg, B:\DEMOS\PRIMES.BAS), since PATH$ doesn't include them, and its LIBPATH is B:\EXT\DLL.  The build of each also writes a raw image of it (marked "img"), eg,
  * BASICDOS-360K-DISK1.img, which the release page offers for download, and their titles include the version (eg,
  * "BASIC-DOS 2.01 (Disk 1)"), which also lists them first.  BASICDOS-1440K has the files of both in a 1.44M format (a
  * disk's "kb" sets its size, which is 360 otherwise), for 3.5-inch drives, and its CONFIG.SYS runs the demos from drive
@@ -74,7 +74,8 @@ function checkOutput(task, outputFile)
  *
  * The TESTS files (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the TOOLS
  * files (eg, SYMDEB and MSBASIC) are on a separate data diskette (marked "data"), BASICDOS-360K-TESTS; it isn't
- * bootable, so it has no root files, and it can be loaded in drive B: of any demo.
+ * bootable, so it has no root files, and it can be loaded in drive B: of any demo (it has EXT/DLL, too, so that it can
+ * replace release Disk 2 there).
  *
  * A hard disk image (a demo with no diskettes) is marked "hd", and pc.js builds it (with --sys=bd:2, so it's bootable,
  * and pc.js adds the system files itself, and with --order, so its root entries are in the same order as a diskette's,
@@ -177,16 +178,19 @@ const SFX_FILES = [ SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(fil
 // other diskette has to make room for them.  Their DEMOS leave out ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS,
 // which only the release diskettes and the hard disk have, so that they have room for everything else (eg, VDISK.SYS).
 //
-// The release diskettes (Disk 1 has extFolders, and Disk 2 has releaseDemos) and the hard disk have every demo
+// The release diskettes (Disk 1 has disk1Folders, and Disk 2 has disk2Folders) and the hard disk have every demo
 // (allDemos), including those in src/demos/other (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE), and the PC
-// DOS 1.00 samples (SAMPLES); only the hard disk has WOLF3D (see BASICDOS-20MB).
+// DOS 1.00 samples (SAMPLES); only the hard disk has WOLF3D (see BASICDOS-20MB).  Disk 2 also has the libraries
+// (EXT/DLL), to leave room on Disk 1, and so does the TESTS diskette, which can take its place in drive B: (DLLTESTS
+// imports them).
 //
 const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSync(spec).sort() : [spec]).filter(file =>
     !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
 const allDemos = manifest.DEMOS.concat([ "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]);
 const extFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"] };
 const distFolders = { ...extFolders, DEMOS: diskDemos };
-const releaseDemos = { DEMOS: allDemos, SAMPLES: manifest.SAMPLES };
+const { "EXT/DLL": dllFiles, ...disk1Folders } = extFolders;
+const disk2Folders = { "EXT/DLL": dllFiles, DEMOS: allDemos, SAMPLES: manifest.SAMPLES };
 //
 // The demo diskettes leave out FETCH.BAS, FTP.BAS, NET.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, and
 // NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000 that only the hard disk demo
@@ -231,7 +235,7 @@ let disks = {
         config: "./disks/release/CONFIG.SYS",
         label: "BASIC-DOS",
         title: "BASIC-DOS " + VERSION + " (Disk 1)",
-        folders: extFolders,
+        folders: disk1Folders,
         img: true,
         final: true
     },
@@ -239,19 +243,19 @@ let disks = {
         label: "BASIC-DOS2",
         title: "BASIC-DOS " + VERSION + " (Disk 2)",
         data: true,
-        folders: releaseDemos,
+        folders: disk2Folders,
         img: true,
         final: true
     },
     "BASICDOS-1440K": {
         config: "./disks/release/CONFIG.SYS",
         //
-        // Disk 1's CONFIG.SYS runs the demos from Disk 2 in drive B:, which this diskette has itself.
+        // Disk 1's CONFIG.SYS uses the demos and libraries of Disk 2 in drive B:, which this diskette has itself.
         //
-        configEdit: (text) => text.replace(/\bB:\\(DEMOS|SAMPLES)\\/g, "A:\\$1\\"),
+        configEdit: (text) => text.replace(/\bB:\\(DEMOS|SAMPLES|EXT\\DLL)\b/g, "A:\\$1"),
         label: "BASIC-DOS",
         kb: 1440,
-        folders: { ...extFolders, ...releaseDemos },
+        folders: { ...extFolders, DEMOS: allDemos, SAMPLES: manifest.SAMPLES },
         img: true,
         final: true
     },
@@ -283,6 +287,7 @@ let disks = {
         title: "BASIC-DOS Tests",
         data: true,
         folders: {
+            "EXT/DLL": manifest["EXT/DLL"],
             TESTS: manifest.TESTS,
             "TESTS/REGRESS": manifest["TESTS/REGRESS"],
             "TESTS/MISC": manifest["TESTS/MISC"],

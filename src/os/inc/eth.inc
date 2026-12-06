@@ -27,6 +27,10 @@
 ;   ETHX_READ:  reads the next CX bytes of the frame to ES:DI (DI advanced)
 ;   ETHX_DONE:  finishes the frame (discarding any bytes not read)
 ;
+; An adapter may move words, so only the last part of a frame (the second
+; part sent, if BX isn't zero, or the last read) can have an odd length.  A
+; received frame's length can include padding (to ETH_MIN) and its CRC.
+;
 ETHX		struc
 ETHX_ADDR	dw	?	; get the adapter's address
 ETHX_SEND	dw	?	; send a frame

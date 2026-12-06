@@ -51,10 +51,10 @@
 # diskimage.js resolves) followed by the file's path within the image.
 #
 # gulpfile.js builds the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and EXT (CMD, BAS, SYS, and DLL), BASICDOS-360K-DISK2, Disk 2, with DEMOS
-# and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
-# with ROOT, EXT, and DEMOS, the BASICDOS-360K-TESTS diskette with
-# TESTS (and its REGRESS and MISC subfolders) and TOOLS, and the BASICDOS-20MB
+# and EXT/CMD, EXT/BAS, and EXT/SYS, BASICDOS-360K-DISK2, Disk 2, with EXT/DLL,
+# DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# with ROOT, EXT, and DEMOS, the BASICDOS-360K-TESTS diskette with EXT/DLL,
+# TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, DEMOS/WOLF3D, and WOLF3D.BAT
 # in DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
 # files and libraries in TOOLS/INCLUDE and TOOLS/LIB, and the C startup,

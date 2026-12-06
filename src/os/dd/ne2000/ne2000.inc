@@ -13,7 +13,8 @@
 ; addresses 00h-0Bh).  The PC reads and writes both through the "remote DMA"
 ; data port (NE_DATA): it sets the address (RSAR) and count (RBCR), starts
 ; a remote read or write (CR), and then reads or writes the data port once
-; per byte (with DCR_LS alone, byte transfers).  The NIC stores each frame it
+; per word (with DCR_WTS, in a 16-bit slot) or byte (without it, which an
+; NE2000 in an 8-bit slot needs).  The NIC stores each frame it
 ; receives in its receive ring (PSTART-PSTOP), after a 4-byte header (status,
 ; next page, and the total length, header included), and CURR is the next
 ; page it will store into; BNRY trails the last page that the PC has read.
@@ -35,12 +36,16 @@ NE_BNRY		equ	03h	; (page 0) boundary (last page read)
 NE_TPSR		equ	04h	; (page 0, write) transmit page start
 NE_TBCR		equ	05h	; (page 0, write) transmit byte count (word)
 NE_ISR		equ	07h	; (page 0) interrupt status (write 1s to clear)
+ISR_OVW		equ	10h	; receive ring overflow (receiving stopped)
+ISR_RDC		equ	40h	; remote DMA complete
+ISR_RST		equ	80h	; reset (or stopped) state
 NE_RSAR		equ	08h	; (page 0, write) remote start address (word)
 NE_RBCR		equ	0Ah	; (page 0, write) remote byte count (word)
 NE_RCR		equ	0Ch	; (page 0, write) receive configuration
 NE_TCR		equ	0Dh	; (page 0, write) transmit configuration
 TCR_LOOP	equ	02h	; internal loopback
 NE_DCR		equ	0Eh	; (page 0, write) data configuration
+DCR_WTS		equ	01h	; word transfers (in a 16-bit slot)
 DCR_LS		equ	08h	; normal operation (no loopback)
 DCR_FT1		equ	40h	; FIFO threshold (8 bytes)
 NE_IMR		equ	0Fh	; (page 0, write) interrupt mask

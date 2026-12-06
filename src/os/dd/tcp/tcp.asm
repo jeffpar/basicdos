@@ -1872,8 +1872,8 @@ ENDPROC	modem_cmd
 ; eth_poll
 ;
 ; If an Ethernet adapter has received a frame, and rx_buf is free, reads the
-; frame's IP packet into rx_buf (and makes its sender the gateway), if it's
-; one that rx_buf can hold; any other frame is dropped.
+; frame's IP packet into rx_buf (as much as it holds), and makes its sender
+; the gateway; any other frame is dropped.
 ;
 ; Inputs:
 ;	DS = our data
@@ -1901,9 +1901,14 @@ DEFPROC	eth_poll
 	mov	di,offset rx_hdr
 	sub	cx,ETH_HDR		; CX = the IP packet's length
 	jbe	ep8			; (none)
-	cmp	cx,FRAME_MAX		; too long?
-	ja	ep8			; yes
-	push	cx
+;
+; A frame's length can include padding and its CRC, so read only as much as
+; rx_buf holds; ip_in drops an IP packet that's longer.
+;
+	cmp	cx,FRAME_MAX		; more than rx_buf holds?
+	jbe	ep1			; no
+	mov	cx,FRAME_MAX
+ep1:	push	cx
 	mov	cx,ETH_HDR
 	call	[eth_read]		; DI -> rx_buf
 	pop	cx

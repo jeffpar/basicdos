@@ -175,7 +175,7 @@ along with a line for each value that it adjusted (eg, `Buffer size adjusted`, `
 
 > DEVICE=EXT\\SYS\\NE2000.SYS [*port*]
 
-Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](../cmd/external/fetch/#the-network) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The driver doesn't use the adapter's interrupt, so any IRQ setting works.
+Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](../cmd/external/fetch/#the-network) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.
 
 #### SMB.SYS {#smb}
 
@@ -203,7 +203,7 @@ Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on th
 
 > LIBPATH=*path*
 
-Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **EXT\\DLL** on the system drive (the drive that BASIC-DOS started from).  In real mode, where programs can't import from libraries, the line has no effect.
+Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **EXT\\DLL** on the system drive (the drive that BASIC-DOS started from).  The [BASIC-DOS Release](/disks/release/) Disk 1's CONFIG.SYS sets `LIBPATH=B:\EXT\DLL`, since the libraries are on Disk 2, in drive B: (its "Use hard disk" item sets `LIBPATH=C:\EXT\DLL` first, since only the first LIBPATH line counts).  In real mode, where programs can't import from libraries, the line has no effect.
 
 ### MEMSIZE
 
