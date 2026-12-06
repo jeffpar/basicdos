@@ -4,7 +4,7 @@
 # (eg, src/configs/console/serial/fpe) before boot.sh (in the repository root) or another script in tools/tests boots it.
 #
 # The files come from manifest.txt (nothing from ROOT, since pc.js adds the system files, and each configuration
-# has its own CONFIG.SYS and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from EXT/CMD in EXT\CMD, BASIC utilities from EXT/BAS in EXT\BAS, the libraries from EXT/DLL in EXT\DLL, the DEMOS and TESTS
+# has its own CONFIG.SYS and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from EXT/CMD in EXT\CMD, BASIC utilities from EXT/BAS in EXT\BAS, drivers from EXT/SYS in EXT\SYS, the libraries from EXT/DLL in EXT\DLL, the DEMOS and TESTS
 # files together in TESTS (only TESTS on a diskette; see below),
 # the TESTS/REGRESS files (the regression tests) in TESTS\REGRESS, the TESTS/MISC files (other test programs) in
 # TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's CONFIG.SYS sets PATH$ to all of
@@ -35,23 +35,25 @@ manifest() {
 }
 files_cmd=($(manifest EXT/CMD))
 files_bas=($(manifest EXT/BAS))
+files_sys=($(manifest EXT/SYS))
 files_dll=($(manifest EXT/DLL))
 files_tests=($(manifest DEMOS) $(manifest TESTS))
 files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
 # A diskette configuration (whose PATH$ is on A:) leaves out the EXT/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, and MODE), EXT/CMD's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh's 80386 runs use, and they copy it themselves), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
-# hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, and MICRO.BAS; bench.sh copies its own BENCH.BAS), which no diskette test
-# uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS, and HARDERR; use the hd configuration for
-# them.  It also has only one of the EXT\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, MODE, and WEB), EXT/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS and NE2000.SYS, which only FETCH and WEB use), EXT/CMD's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh's 80386 runs use, and they copy it themselves), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, and CDTESTS.BAS, which needs a CD-ROM drive; bench.sh copies
+# its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
+# and HARDERR; use the hd configuration for them.  It also has only one of the EXT\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
 #
 if grep -q 'PATH\$="A:' "$dir/CONFIG.SYS"; then
-    files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FORMAT|LABEL|MODE|SYS)\.BAS$'))
-    files_cmd=($(printf '%s\n' "${files_cmd[@]}" | grep -v -E '/(DEBUG|V86)\.COM$'))
+    files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|LABEL|MODE|SYS|WEB)\.BAS$'))
+    files_sys=()
+    files_cmd=($(printf '%s\n' "${files_cmd[@]}" | grep -v -E '/(DEBUG\.COM|V86\.COM)$'))
     files_dll=($(printf '%s\n' "${files_dll[@]}" | grep -E '/DOSCALLS\.DLL$'))
     files_tests=($(manifest TESTS | grep -v -E '/(BENCH\.BAS|STRESS\.BAT)$'))
-    files_misc=($(printf '%s\n' "${files_misc[@]}" | grep -v -E '/(GFXTESTS|MICRO)\.BAS$'))
+    files_misc=($(printf '%s\n' "${files_misc[@]}" | grep -v -E '/(CDTESTS|GFXTESTS|MICRO)\.BAS$'))
 fi
 #
 # MSBASIC.EXE isn't needed in a test configuration (bench.sh copies its own), and leaving it out keeps enough free
@@ -89,6 +91,7 @@ copy() {
 rm -rf "${dir:?}/BASIC" "${dir:?}/BIN" "${dir:?}/SAMPLES" "${dir:?}/EXT" "${dir:?}/TESTS" "${dir:?}/TOOLS"
 copy EXT/CMD "${files_cmd[@]}"
 copy EXT/BAS "${files_bas[@]}"
+[ ${#files_sys[@]} -gt 0 ] && copy EXT/SYS "${files_sys[@]}"
 copy EXT/DLL "${files_dll[@]}"
 copy TESTS "${files_tests[@]}"
 copy TESTS/REGRESS "${files_regress[@]}"

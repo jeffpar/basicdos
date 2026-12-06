@@ -112,6 +112,12 @@
       "dma": 1
     },
     {
+      "id": "ne2000",
+      "class": "ne2000",
+      "port": "0x300",
+      "irq": 5
+    },
+    {
       "id": "fdcNEC",
       "class": "fdc",
       "diskettes": "",

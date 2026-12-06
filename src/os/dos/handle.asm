@@ -19,7 +19,7 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<dev_request,scb_release>
+	EXTNEAR	<dev_request,scb_release,dev_auto>
 	EXTNEAR	<chk_devname,chk_filename>
 	EXTNEAR	<get_bpb,get_psp,find_cln,new_bpb>
 	EXTNEAR	<clns_request,advance_cln,file_request,fsd_read>
@@ -391,11 +391,23 @@ hi1:	cmp	al,IOCTL_COMDEBUG	; requires an exclusive handle
 	mov	ah,[bx].SFB_MODE
 	and	ah,MODE_DENY_RD OR MODE_DENY_NONE ; AH = sharing mode
 	cmp	ah,MODE_DENY_RW
-	je	hi2
+	je	hi1a
 	mov	ax,ERR_ACCDENIED
 	stc
 hi8:	mov	[bp].REG_AX,ax		; return error in REG_AX
 	ret
+;
+; The driver frees the port's context, so the handle no longer has one (and
+; closing it, which ends the reservation, leaves the port alone).
+;
+hi1a:	push	bx
+	push	ds			; (hi3 changes DS)
+	call	hi2
+	pop	ds
+	pop	bx
+	jc	hi1b
+	mov	[bx].SFB_CONTEXT,0
+hi1b:	ret
 
 hi2:	les	di,[bx].SFB_DEVICE	; ES:DI -> driver
 	mov	ah,[bx].SFB_DRIVE	; AH = drive # (-1 if device)
@@ -451,7 +463,8 @@ ENDPROC	hdl_ioctl
 ;	AX, BX, CX, DX, DI
 ;
 ; Called by:
-;	fcb_open (via sfb_open_fcb), hdl_open, sfb_create (via sfb_open_fcb)
+;	dev_auto (via sfb_dev, via sfb_fail, via sfb_nodev), fcb_open (via
+;	sfb_open_fcb), hdl_open, sfb_create (via sfb_open_fcb)
 ;
 DEFPROC	sfb_open,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -466,6 +479,8 @@ DEFPROC	sfb_open,DOS
 	ASSUME	ES:NOTHING
 	call	chk_devname		; is it a device name?
 	jnc	so0			; yes
+	jmp	dev_auto		; maybe its driver can be loaded
+	DEFLBL	sfb_nodev,near		; (see set_fault)
 	call	chk_volume		; is it a volume name (eg, "C:")?
 	jc	so9b			; yes, but it can't be opened
 	jz	so1a			; yes
@@ -490,6 +505,7 @@ so0r:	call	sfb_chkopen		; can the file be opened in this mode?
 so9r:	mov	ax,ERR_ACCDENIED
 	jmp	short so9b
 so9a:	mov	ax,ERR_NOFILE
+	DEFLBL	sfb_fail,near		; (see dev_auto)
 so9b:	stc
 	jmp	so9
 ;
@@ -499,6 +515,7 @@ so9b:	stc
 ; A session's CON by number (eg, "@2") is for output only, so that another
 ; session can't read its console's input.
 ;
+	DEFLBL	sfb_dev,near		; (see dev_auto)
 so0:	jcxz	so0b			; not one of the session's devices
 	inc	cx			; does the session have the device?
 	jz	so9a			; no

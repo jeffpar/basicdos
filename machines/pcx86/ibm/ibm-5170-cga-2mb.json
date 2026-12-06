@@ -1,11 +1,12 @@
 {
-  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, CGA, Serial Mouse",
+  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, CGA, Serial Mouse, NE2000",
   "defaults": {
     "ram": "2Mb",
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
+    "network": "NE2000",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -98,6 +99,12 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "ne2000",
+      "class": "ne2000",
+      "port": "0x300",
+      "irq": 5
     },
     {
       "id": "fdcNEC",

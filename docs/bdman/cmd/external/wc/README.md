@@ -29,4 +29,4 @@ A switch that isn't valid, or too many file names, is a [usage error](../../#usa
 
 Source: [wc.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/wc.asm)
 
-{% include footer.html prev="VOL:../vol/" next="System Commands:../../system/" %}
+{% include footer.html prev="VOL:../vol/" next="WEB:../web/" %}

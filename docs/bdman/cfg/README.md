@@ -144,11 +144,13 @@ Loads an installable device driver, passing it any *arguments*.  DEVICE lines ar
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
-BASIC-DOS includes two installable drivers, both in the EXT\\CMD directory: [VDISK.SYS](#vdisk), a RAM disk, and [DEBUG.COM](../cmd/external/debug/), a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+BASIC-DOS includes several installable drivers.  Two are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, and [NE2000.SYS](#ne2000), the driver for an NE2000 network adapter.  [DEBUG.COM](../cmd/external/debug/), in EXT\\CMD, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+
+Another driver, TCP.SYS (the TCP/IP driver for `TCP:` connections; see [FETCH](../cmd/external/fetch/#the-network)), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs no DEVICE= line.  A DEVICE= line can load it at startup instead, with a serial port's settings (eg, `DEVICE=EXT\SYS\TCP.SYS COM1:9600,N,8,1`); without them, it uses COM2 at 115200 baud.  Either way, it claims the port only while a connection is open (dialing the network first if a modem answers), and if NE2000.SYS (or another network adapter's driver) was loaded first, it uses the adapter instead.
 
 #### VDISK.SYS {#vdisk}
 
-> DEVICE=EXT\\CMD\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]]
+> DEVICE=EXT\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]]
 
 Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.
 
@@ -157,7 +159,7 @@ Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose fi
 - *entries* is the number of root directory entries (64 by default, 2-512), rounded up to fill a sector (16 entries).  A small disk may get fewer, so that it has room for files.
 - `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
 
-Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\CMD\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`).  When it's loaded, VDISK displays its drive and its sizes:
+Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`).  When it's loaded, VDISK displays its drive and its sizes:
 
 ```
 VDISK Version 2.14 virtual disk D:
@@ -167,6 +169,13 @@ VDISK Version 2.14 virtual disk D:
 ```
 
 along with a line for each value that it adjusted (eg, `Buffer size adjusted`, `Sector size adjusted`, `Directory entries adjusted`, or `Transfer size adjusted`), and `Invalid switch character` for a switch other than /E.  If there isn't enough memory (or no drive letters are left), it displays `VDISK not installed - insufficient memory` and isn't installed.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command).  The [16Mb RAM](/machines/demos/bd/mmu/16mb/) demos load VDISK.SYS with `12288 512 64 /E:8`, for a 12Mb RAM disk in extended memory.
+
+
+#### NE2000.SYS {#ne2000}
+
+> DEVICE=EXT\\SYS\\NE2000.SYS [*port*]
+
+Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](../cmd/external/fetch/#the-network) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The driver doesn't use the adapter's interrupt, so any IRQ setting works.
 
 ### FILES
 
@@ -230,7 +239,7 @@ BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup
 
 	SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS":COLOR 7,1:AUTOEXEC.BAT
 
-Lines that set [variables](#variables) (eg, PATH$) add their settings to the SHELL lines that follow them, and PATH$ can also give their programs a drive.
+Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive.
 
 Everything after the *program* name becomes the program's command tail, which can't exceed 126 characters; a longer SHELL line isn't run (its session reports "SHELL line too long", followed by the start of the line), so put longer startup sequences in a batch file.
 
@@ -264,7 +273,7 @@ A `-` begins a switch only at the start of an argument, so that it can also appe
 
 > *name*$=*value*
 
-Sets a string variable in the sessions of the SHELL lines that follow it: each one's startup commands begin with the setting.  For example, after `PATH$="A:\;A:\EXT\CMD"`, the line `SHELL=COMMAND.COM DIR` runs as if it were `SHELL=A:COMMAND.COM PATH$="A:\;A:\EXT\CMD" : DIR`.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 4 variables can be set.
+Sets a string variable in the sessions of the SHELL lines that follow it.  The setting goes in the environment of each SHELL line's *program*, without the `$` and the quotes (eg, `PATH$="A:\;A:\EXT\CMD"` becomes `PATH=A:\;A:\EXT\CMD`), so it takes no room in the line's command tail, and [COMMAND.COM](../cmd/external/command/#startup-commands) sets the variable before running its startup commands.  For example, after `PATH$="A:\;A:\EXT\CMD"`, the line `SHELL=COMMAND.COM DIR` runs A:COMMAND.COM, which sets PATH$ and then runs DIR.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 16 variables can be set.  With too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.
 
 With [startup menus](#startup-menus), a chosen block can change a variable for the configuration's SHELL lines, as long as the block comes before them in the file; the [BASIC-DOS Release](/disks/release/) diskette's "Use hard disk" item, for example, sets PATH$ to directories on drive C:, so that every SHELL line runs C:COMMAND.COM, with PATH$ on drive C:.
 

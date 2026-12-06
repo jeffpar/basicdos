@@ -13,4 +13,4 @@ machines:
 ---
 
 {% include machine.html id="ibm5160" %}
-{% include claude.html id="ibm5160" %}
+{% include modem.html id="ibm5160" %}

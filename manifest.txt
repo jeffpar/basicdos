@@ -8,14 +8,16 @@
 #            CONFIG.SYS (followed by AUTOEXEC.BAT, if its SHELL lines run one)
 #   EXT/CMD  the external BASIC-DOS commands that are assembly language
 #            programs (including DEBUG.COM, which is also an installable
-#            device driver), the installable VDISK.SYS driver, and HELP.TXT,
-#            which HELP displays (distribution)
+#            device driver), and HELP.TXT, which HELP displays (distribution)
+#   EXT/SYS  the installable device drivers, which DEVICE= lines load (eg,
+#            VDISK.SYS and NE2000.SYS), or which the kernel loads the first
+#            time their device is opened (eg, TCP.SYS for "TCP:"), and the
+#            fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
 #   EXT/BAS  the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   EXT/DLL  the NE libraries (DLL files), which the kernel's NE loader looks
 #            for there, unless a LIBPATH= line in CONFIG.SYS names another
 #            directory (distribution)
-#   EXT/FONTS  the fonts that MODE FONT loads (distribution)
 #   DEMOS    demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are only in the hard disk's
 #            DEMOS; see gulpfile.js)
@@ -32,6 +34,8 @@
 #            sessions, and CDTESTS.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
 #            measure rather than check (MICRO.BAS), or just run (RANDOM.BAT,
 #            and the BAT and EXE versions of PRIMES)
+#   TESTS/NETWORK  tests that need a network (FTPTEST.BAS, which tests the network
+#            gateway's FTP server; hard disk only)
 #   TESTS/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (hard disk
 #            only; diskette demos run DONKEY.BAS from the PC DOS 1.00
 #            diskette in drive B:)
@@ -39,17 +43,17 @@
 #   TOOLS    tools used for testing (DISKREAD, DISKWRIT, SYMDEB, and MSBASIC)
 #
 # The src/tests folders match: the TESTS files are in tests, and the
-# sources of the TESTS/REGRESS, TESTS/MISC, and TOOLS files are in tests/regress,
-# tests/misc, and tests/tools, with the programs built in their OBJ folders.
+# sources of the TESTS/REGRESS, TESTS/MISC, TESTS/NETWORK, and TOOLS files are in
+# tests/regress, tests/misc, tests/network, and tests/tools, with the programs built in their OBJ folders.
 #
 # A section named FOLDER/SUBFOLDER (eg, DEMOS/WOLF3D) is a subfolder of FOLDER,
 # and a file inside a disk image can be listed as the image's path (which PCJS's
 # diskimage.js resolves) followed by the file's path within the image.
 #
 # gulpfile.js builds the BASICDOS-360K and BASICDOS-1440K distribution
-# diskettes and every demo diskette with ROOT, EXT (CMD, BAS, DLL, and FONTS), and DEMOS, the BASICDOS-360K-TESTS diskette with
+# diskettes and every demo diskette with ROOT, EXT (CMD, BAS, SYS, and DLL), and DEMOS, the BASICDOS-360K-TESTS diskette with
 # TESTS (and its REGRESS and MISC subfolders) and TOOLS, and the BASICDOS-20MB
-# hard disk with all of them (plus TESTS/SAMPLES, DEMOS/WOLF3D, the WOLF3D.BAT, JIVE, and src/demos/other files that only it has
+# hard disk with all of them (plus TESTS/NETWORK, TESTS/SAMPLES, DEMOS/WOLF3D, the WOLF3D.BAT, JIVE, and src/demos/other files that only it has
 # in DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
 # files and libraries in TOOLS/INCLUDE and TOOLS/LIB, and the C startup,
 # floating-point, STUB, and BDC sources in TOOLS/CRT, FP, STUB, and BDC, and
@@ -70,16 +74,16 @@ src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
 src/os/dd/dbg/obj/DEBUG.COM
-src/os/dd/vdisk/obj/VDISK.SYS
 src/os/cmd/HELP.TXT
 
 [EXT/BAS]
 src/os/util/bas/ATTRIB.BAS
 src/os/util/bas/CHKDSK.BAS
-src/os/util/bas/CLAUDE.BAS
 src/os/util/bas/COMP.BAS
 src/os/util/bas/DISKCOPY.BAS
+src/os/util/bas/FETCH.BAS
 src/os/util/bas/FORMAT.BAS
+src/os/util/bas/FTP.BAS
 src/os/util/bas/HEXDUMP.BAS
 src/os/util/bas/LABEL.BAS
 src/os/util/bas/LS.BAS
@@ -87,15 +91,19 @@ src/os/util/bas/MODE.BAS
 src/os/util/bas/SYS.BAS
 src/os/util/bas/TREE.BAS
 src/os/util/bas/VOL.BAS
+src/os/util/bas/WEB.BAS
+
+[EXT/SYS]
+src/os/dd/vdisk/obj/VDISK.SYS
+src/os/dd/tcp/obj/TCP.SYS
+src/os/dd/ne2000/obj/NE2000.SYS
+src/os/fonts/OS2-0814.FNT
 
 [EXT/DLL]
 src/os/dll/obj/DOSCALLS.DLL
 src/os/dll/obj/KBDCALLS.DLL
 src/os/dll/obj/MSG.DLL
 src/os/dll/obj/NLS.DLL
-
-[EXT/FONTS]
-src/os/fonts/OS2.F14
 
 [DEMOS]
 src/demos/*.BA?
@@ -146,6 +154,9 @@ src/tests/misc/GFXTESTS.BAS
 src/tests/misc/MICRO.BAS
 src/tests/misc/PRIMES.BAT
 src/tests/misc/RANDOM.BAT
+
+[TESTS/NETWORK]
+src/tests/network/FTPTEST.BAS
 
 [TESTS/SAMPLES]
 machines/demos/dos/basic/*.BAS

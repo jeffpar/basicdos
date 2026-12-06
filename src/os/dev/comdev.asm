@@ -1745,10 +1745,14 @@ dcc3:	mov	si,es:[CT_NEXT]
 	jne	dcc4			; no
 ;
 ; Mask the IRQ, and with no context, our interrupt handler won't touch the
-; port.
+; port.  Like Microsoft BASIC's CLOSE, drop DTR and RTS, too (which hangs up
+; a modem).
 ;
 	mov	al,1
-	call	write_irq
+	call	write_irq		; (DX = CT_PORT)
+	add	dx,REG_MCR
+	sub	al,al
+	out	dx,al
 	mov	es,bp
 	ASSUME	ES:CODE
 	mov	es:[ct_seg],0
@@ -3097,7 +3101,7 @@ ENDPROC	write_ier
 ;	ES = context
 ;
 ; Outputs:
-;	None
+;	DX = port (CT_PORT)
 ;
 ; Modifies:
 ;	AX, CX, DX

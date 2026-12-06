@@ -16,7 +16,7 @@ machines:
     connection: serialPort->ibm5170.com2
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-2mb-47mb.json
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:

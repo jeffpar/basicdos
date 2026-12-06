@@ -5,7 +5,7 @@ permalink: /machines/demos/
 redirect_from: /demos/
 ---
 
-Each BASIC-DOS demo runs on up to four generations of PC hardware: the original IBM PC (Model 5150) with its 4.77Mhz 8088 and diskette drives, the IBM PC XT (Model 5160), which added a hard disk, the IBM PC AT (Model 5170), with a 6Mhz 80286 and a battery-powered real-time clock that keeps the date and time, and the COMPAQ DeskPro 386, COMPAQ's first PC with a 16Mhz 80386, shown here with 1Mb of memory (2Mb in the CD-ROM, Wolfenstein 3D, and 2Mb RAM demos, and 16Mb in the 16Mb RAM demos) and a VGA.  Click a machine to run that demo on that hardware.
+Each BASIC-DOS demo runs on up to four generations of PC hardware: the original IBM PC (Model 5150) with its 4.77Mhz 8088 and diskette drives, the IBM PC XT (Model 5160), which added a hard disk, the IBM PC AT (Model 5170), with a 6Mhz 80286 and a battery-powered real-time clock that keeps the date and time, and the COMPAQ DeskPro 386, COMPAQ's first PC with a 16Mhz 80386, shown here with 1Mb of memory (2Mb in the CD-ROM, Wolfenstein 3D, Networking, and 2Mb RAM demos, and 16Mb in the 16Mb RAM demos) and a VGA.  Click a machine to run that demo on that hardware.
 
 You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test or download the latest release, or check this box <label><input type="checkbox" id="bdRelease"> to load a Release Diskette in any of the machines below.</label>
 
@@ -46,10 +46,11 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 13. CD-ROM & Debugger | | | [640K, VGA, CD-ROM](bd/cdrom/debug/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/debug/386/) |
 | 14. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
 | 15. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
-| 16. 2Mb RAM | | | [2Mb, CGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
-| 17. 2Mb RAM & Debugger | | | [2Mb, CGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
-| 18. 16Mb RAM | | | [16Mb, CGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
-| 19. 16Mb RAM & Debugger | | | [16Mb, CGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
+| 16. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, NE2000](bd/net/386/) |
+| 17. 2Mb RAM | | | [2Mb, EGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
+| 18. 2Mb RAM & Debugger | | | [2Mb, EGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
+| 19. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
+| 20. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
 
 To compare BASIC-DOS features to OS/2 2.0, we also have [Microsoft OS/2 2.0 (Pre-Release 2)](os2/2.0/) installed on a 4Mb COMPAQ DeskPro 386, using the 1990 Microsoft OS/2 2.00 Software Development Kit diskettes.
 

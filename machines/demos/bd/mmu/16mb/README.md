@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/mmu/16mb/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-16mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-16mb.json
     debugger: available
     autoMount:
       A: "BASIC-DOS Extended Memory"
@@ -14,7 +14,7 @@ machines:
         path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory, which ends where the ROM BIOS appears again, 64K below 16Mb), a Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Extended Memory diskette, which runs the same three consoles as the [Multiple Pages](../../p80/at/) demo, each on its own page of video memory, with their shells on the hard disk.  It runs in protected mode, the default on a PC AT, where DOS can also allocate memory from extended memory.  Use **SHIFT-TAB** to switch between them.
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory, which ends where the ROM BIOS appears again, 64K below 16Mb), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Extended Memory diskette, which runs the same three consoles as the [Multiple Pages](../../p80/at/) demo, each on its own page of video memory, with their shells on the hard disk.  It runs in protected mode, the default on a PC AT, where DOS can also allocate memory from extended memory.  Use **SHIFT-TAB** to switch between them.
 
 The diskette's CONFIG.SYS also loads [VDISK.SYS](/docs/bdman/cfg/#vdisk) on any machine with at least 13Mb of extended memory, so here, drive D: is a 12Mb RAM disk in extended memory; try copying files to it (eg, `COPY C:\DEMOS\*.* D:`), and then `DIR D:` and `CHKDSK D:`.
 

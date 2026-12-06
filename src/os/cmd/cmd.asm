@@ -24,7 +24,7 @@ CODE    SEGMENT
 	EXTNEAR	<saveChains,restoreChains,compactStrs,cmdInit>
 	EXTNEAR	<saveMode,restoreMode,runTransient,transParas,resSum,resParas>
 	EXTNEAR	<showCursor,hideCursor,rtError,compErrMsg,showUsage>
-	EXTNEAR	<buildEnv,freeEnv,cmdFile,getFileName,batNext>
+	EXTNEAR	<buildEnv,freeEnv,cmdFile,getFileName,envNext>
 	EXTWORD	<CMD_REFS,CODE_DS,TRANS_SUM>
 	EXTWORD	<KEYWORD_TOKENS>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT,DIR_DEF>
@@ -67,16 +67,17 @@ DEFPROC	main
 ; BAT file doesn't affect the next one (but does affect any BAT file it runs).
 ;
 ;
-; If MSDOS is running a DOS batch file (see batNext, which isn't part of the
-; core, so if only the core was loaded, it isn't), we run its next command as
-; if it had been typed.  ctrlc enters at m1a with AL = 1, so that MSDOS can
-; ask whether to end the batch file.
+; If our environment has variables to set (see envNext, which runs our startup
+; command once they're set), or MSDOS is running a DOS batch file (see
+; batNext), we run the next command as if it had been typed; neither is part
+; of the core, so if only the core was loaded, they aren't.  ctrlc enters at
+; m1a with AL = 1, so that MSDOS can ask whether to end the batch file.
 ;
 m1:	mov	al,0			; AL = 0 (no CTRL-C)
-m1a:	mov	dx,offset batNext
-	cmp	dx,ds:[PSP_CODESIZE]	; is batNext loaded?
+m1a:	mov	dx,offset envNext
+	cmp	dx,ds:[PSP_CODESIZE]	; is envNext loaded?
 	jae	m1b			; no
-	call	dx			; is there a batch file command?
+	call	dx			; is there a command to run?
 	jnc	m2			; yes
 m1b:	test	[bx].CMD_FLAGS,CMD_SINGLE
 	jnz	m9			; COMMAND /C is done

@@ -141,4 +141,4 @@ Displays the BASIC-DOS version number, followed by its revision letter, if any (
 	VER
 	BASIC-DOS 2.10
 
-{% include footer.html prev="WC:../external/wc/" next="BASIC-DOS Programming:../../lang/" %}
+{% include footer.html prev="WEB:../external/web/" next="BASIC-DOS Programming:../../lang/" %}

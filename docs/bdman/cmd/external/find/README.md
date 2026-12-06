@@ -34,4 +34,4 @@ ERRORLEVEL is set to 0 if any lines were displayed (or counted), 1 if none (or a
 
 Source: [find.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/find.asm)
 
-{% include footer.html prev="DISKCOPY:../diskcopy/" next="FORMAT:../format/" %}
+{% include footer.html prev="FETCH:../fetch/" next="FORMAT:../format/" %}

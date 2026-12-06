@@ -83,6 +83,8 @@ ENDPROC	scb_getnum
 ;	of a pipeline; see load_program)
 ;	REG_AL = 1 for a session with an LDT of its own (eg, for START),
 ;	instead of the caller's (otherwise 0)
+;	REG_DX = environment for the program (0 for none), if SPB_ENVSEG is
+;	-1 (ie, from sysinit; see shell_env)
 ;
 ; Outputs:
 ;	Carry clear if successful:
@@ -134,7 +136,11 @@ sl0a:	push	ax			; save previous SCB
 sl0b:	push	bx			; save SCB
 	mov	bx,es:[di].SPB_ENVSEG
 	push	bx			; BX = ENVSEG, if any
-	lds	si,es:[di].SPB_CMDLINE
+	sub	dx,dx			; DX = 0 (the caller's environment)
+	inc	bx			; from sysinit (-1)?
+	jnz	sl0c			; no
+	mov	dx,[bp].REG_DX		; yes, DX = the SHELL's environment
+sl0c:	lds	si,es:[di].SPB_CMDLINE
 	ASSUME	DS:NOTHING
 	call	load_command		; DS:SI -> command line
 	mov	ds,cs:[dos_data]

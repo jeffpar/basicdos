@@ -40,4 +40,4 @@ An argument that isn't a drive is a [usage error](../../#usage-errors).
 
 Source: [DISKCOPY.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/DISKCOPY.BAS)
 
-{% include footer.html prev="DEBUG:../debug/" next="FIND:../find/" %}
+{% include footer.html prev="DEBUG:../debug/" next="FETCH:../fetch/" %}

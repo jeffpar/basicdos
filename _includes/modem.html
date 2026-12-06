@@ -1,0 +1,18 @@
+{%- comment -%}
+Connects a Hayes-compatible modem to COM2 of machine include.id, with two numbers in its phone book: CLAUDE_NUMBER
+(555-0101), which CLAUDE.BAS dials (see assets/js/claude-gateway.js; the visitor's API key comes from the URL fragment,
+#claudekey=..., or a prompt, and stays in the browser tab), and NET_NUMBER (555-0100), which TCP.SYS dials (see
+assets/js/net-gateway.js; its web server serves this site's pages, and other hosts' pages as the Internet Archive
+captured them, nearest the date that a request asks for, or else include.era, a Wayback timestamp like "1996", or 1998).
+With include.nic (the id of the machine's NE2000), the same network is also on the NE2000, which TCP.SYS uses instead of
+the modem when it finds one.
+{%- endcomment %}
+<script type="module">
+import { connectPage as connectClaude, CLAUDE_NUMBER } from "{{ site.baseurl }}/assets/js/claude-gateway.js";
+import { connectPage as connectNet, connectNIC, NET_NUMBER } from "{{ site.baseurl }}/assets/js/net-gateway.js";
+connectClaude("{{ include.id }}", "com2", CLAUDE_NUMBER);
+connectNet("{{ include.id }}", "com2", NET_NUMBER, "{{ include.era }}");
+{%- if include.nic %}
+connectNIC("{{ include.id }}", "{{ include.nic }}", "{{ include.era }}");
+{%- endif %}
+</script>

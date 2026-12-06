@@ -210,6 +210,11 @@ Returns e (2.71828...) raised to the power of *x*.
 [f]FALSE
 Constant equal to 0.  See also TRUE.
 
+[e]FETCH [~H] [http://]*host*[:*port*][/*path*]
+Displays a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").
+Options:\
+	~H  Include the status and headers
+
 [b+]FIELD #*n*,*width* AS *variable$*[,*width* AS *variable$*]...
 Divides each record of random access file *n* into fields (up to 16): GET # sets each variable to its field, and PUT # writes each variable to its field (see LSET and RSET).
 
@@ -240,6 +245,9 @@ Options:\
 
 [f+]FRE(*x*)
 Compacts string memory and returns the number of bytes available, or if *x* is negative, the number of bytes owned by this session.
+
+[e]FTP [*host*]
+Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands: OPEN *host*, USER *name*, DIR or LS [*spec*], CD *dir*, PWD, GET *file* [*local*], ASCII, BINARY (the default), CLOSE, and QUIT.
 
 [b+]GET (*x1*,*y1*)-(*x2*,*y2*),*array* or GET #*n*[,*record*]
 Stores the pixels of the specified rectangle in an integer or double *array* (see PUT).
@@ -409,7 +417,7 @@ Video options:
 	BW or CO controls color on color monitors\
 	*columns* can be 80, 40 on color monitors, or 132 on VT100s\
 	*rows* can be 25, 43 on EGA or VGA, or 50 on VGA\
-	FONT [*file*] loads a font from *file*, or reloads adapter's font
+	FONT [*file*|*id*] loads *file* or best *id* font, or reloads adapter's font
 Serial port options:
 	COM*n*:*baud*[,*parity*[,*data*[,*stop*]]] sets a serial port\
 	Example: MODE COM1:9600,N,8,1
@@ -427,6 +435,9 @@ Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left re
 [e]MSDOS [*version*] [*program* [*arguments*]]
 Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, which Borland C programs use to run another program in their place, and MSCDEX's functions for CD-ROM programs).  A *version* (eg, 3.30) is the DOS version that programs get, as with MS-DOS's SETVER, and programs also get their full names after their environments, as DOS 3.0 and up provide.  BAT files run as DOS runs them, with %1-%9, %name%, SET, IF, GOTO, FOR, SHIFT, CALL, and PAUSE.  In protected mode, it runs in a V86 machine on a console of its own, which needs an 80386.
 
+[e]NE2000.SYS [*port*]
+The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.
+
 [b]NEW
 Erases the loaded program, functions, and variables (not allowed in a program).
 
@@ -442,7 +453,7 @@ ON ERROR GOTO *label* transfers program control to the label when a runtime erro
 ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
 [b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
-Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", or "PIPE:*name*", a pipe shared by every program that opens *name*).
+Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:*host*:*port*", a network connection; see FETCH).
 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
@@ -678,7 +689,7 @@ Options:\
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
 [e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]]
-A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\CMD\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
+A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
 Options:\
 	~E[:*max*]  Use extended memory
 
@@ -704,6 +715,11 @@ Options:\
 	~L  Display only line counts\
 	~W  Display only word counts\
 	~C  Display only byte counts
+
+[e]WEB [~D:*date*] [[http://]*host*[:*port*][/*path*]]
+Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it displays the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.
+Options:\
+	~D:*date*  As of yyyy[-mm[-dd]]
 
 [b]WEND
 Ends a WHILE loop.

@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC AT, 16Mb RAM, 20Mb Hard Disk, CGA, Serial Mouse",
+  "name": "IBM PC AT, 16Mb RAM, 20Mb Hard Disk, EGA, Serial Mouse",
   "defaults": {
     "ram": "16Mb",
     "fpu": "None",
@@ -16,7 +16,7 @@
   },
   "components": [
     {
-      "id": "pcCGA",
+      "id": "pcEGA",
       "class": "computer",
       "busWidth": 24
     },
@@ -34,16 +34,23 @@
       "alias": "0xff0000"
     },
     {
-      "id": "videoCGA",
+      "id": "romEGA",
+      "class": "rom",
+      "addr": "0xc0000",
+      "size": "0x4000",
+      "file": "/machines/pcx86/ibm/video/ega/1984-09-13/IBM-EGA.json5",
+      "notify": "videoEGA"
+    },
+    {
+      "id": "videoEGA",
       "class": "video",
-      "title": "Color Display",
+      "title": "Enhanced Color Display",
+      "model": "ega",
+      "memory": "0x20000",
+      "switches": "0110",
       "screenWidth": 1280,
-      "screenHeight": 800,
+      "screenHeight": 700,
       "screenColor": "black",
-      "charCols": 80,
-      "charRows": 25,
-      "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
-      "flicker": 0,
       "overlay": true,
       "autoLock": true,
       "touchScreen": "mouse",
@@ -261,7 +268,7 @@
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",
-      "monitor": "color",
+      "monitor": "ega",
       "dateRTC": ""
     },
     {

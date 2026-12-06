@@ -14,6 +14,9 @@
 ; own batch commands (eg, SET, IF, GOTO, and FOR; see MSBAT_START and
 ; MSBAT_NEXT in devapi.inc).
 ;
+; Before that, at startup, envNext gives main a command for each variable in
+; our environment (eg, from CONFIG.SYS; see initEnv).
+;
 ; This module is linked after INIT.OBJ, so it's outside COMMAND's core (see
 ; CMD.LRF): if only the core was loaded, BAT files are always BASIC-DOS
 ; programs.
@@ -72,6 +75,96 @@ ENDPROC	batStart
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; envNext
+;
+; Gets a command that sets the next variable in our environment as a string
+; variable (eg, LIB$="C:\LIB" for LIB=C:\LIB), in LINEBUF, for main to run as
+; if it had been typed, and marks the variable as set (its first character
+; becomes "="; see initEnv).  Once every variable is set, it frees the
+; environment (programs get one of their own; see buildEnv), and gives main
+; the startup command (see cmdInit), if any; after that, it goes on to
+; batNext.
+;
+; Inputs:
+;	AL = 1 if CTRL-C ended the last command (see ctrlc), or 0
+;	BX -> CMDHEAP
+;
+; Outputs:
+;	Carry clear if INPUT_BUF -> a command to run, set if there's none
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
+;
+DEFPROC	envNext
+	mov	cx,ds:[PSP_ENVSEG]
+	jcxz	batNext			; no variables to set
+	push	ax
+	push	ss
+	pop	es
+	lea	si,[bx].LINEBUF
+	mov	[bx].INPUT_BUF,si
+	lea	di,[si].INP_DATA	; ES:DI -> the command
+	push	ds
+	mov	ds,cx
+	ASSUME	DS:NOTHING
+	sub	si,si			; DS:SI -> environment
+en1:	lodsb
+	cmp	al,'='			; a variable that's set?
+	jne	en3			; no
+en2:	lodsb				; yes, so skip it
+	test	al,al
+	jnz	en2
+	jmp	en1
+en3:	test	al,al			; the end of the environment?
+	jz	en6			; yes
+	mov	byte ptr [si-1],'='	; mark it as set
+;
+; The command is the name, "$=" and a quote in place of the "=", the value,
+; and a quote and CHR_RETURN, so to fit in LINEBUF (and leave its length
+; below 256), at most 249 characters are copied.
+;
+	mov	cx,249
+	mov	dl,'='			; DL = the end of the name
+en4:	cmp	al,dl			; the end of the name?
+	jne	en5			; no
+	mov	ax,('=' SHL 8) OR '$'
+	stosw				; yes, so add "$="
+	mov	al,'"'			; and a quote
+	mov	dl,0			; (the value can have "=")
+en5:	stosb
+	lodsb
+	test	al,al			; the end of the variable?
+	loopnz	en4			; no
+	pop	ds
+	ASSUME	DS:DATA
+	mov	ax,(CHR_RETURN SHL 8) OR '"'
+	stosw				; end the string and the command
+	mov	si,[bx].INPUT_BUF
+	xchg	ax,di
+	sub	ax,si
+	sub	al,3			; AL = length (less INP_MAX, INP_CNT,
+	mov	[si].INP_CNT,al		; and CHR_RETURN), and carry clear
+	jmp	short en9
+en6:	pop	ds
+	mov	es,cx
+	mov	ah,DOS_MEM_FREE
+	int	21h			; free the environment
+	push	ss
+	pop	es
+	sub	ax,ax
+	mov	ds:[PSP_ENVSEG],ax
+	lea	si,[bx].INPUTBUF
+	mov	[bx].INPUT_BUF,si
+	cmp	[si].INP_CNT,1		; a startup command? (carry set if not)
+en9:	pop	ax
+	ret
+ENDPROC	envNext
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; batNext
 ;
 ; Gets the next command of the BAT file that MSDOS is running, if any
@@ -90,7 +183,7 @@ ENDPROC	batStart
 ;	AX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	main
+;	envNext
 ;
 DEFPROC	batNext
 	cmp	byte ptr ds:[PSP_MODE],PSPMODE_PROT

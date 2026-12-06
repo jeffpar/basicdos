@@ -15,7 +15,7 @@
 
 MAX_ITEMS	equ	9		; menu items per menu (1-9)
 MAX_LEVELS	equ	4		; chosen blocks recorded (see mc_path)
-MAX_VARS	equ	4		; string variables (see chk_var)
+MAX_VARS	equ	16		; string variables (see chk_var)
 ;
 ; Hardware that a block's conditions can name (see get_hw and HW_KEYS).
 ;
@@ -149,10 +149,8 @@ ENDPROC	with_blk
 ;
 ; Copies lines to DI until the next block (or the end of the data), replacing
 ; each "INCLUDE=name" line with the lines of that block, recording string
-; variables instead of copying them (see chk_var), adding them to SHELL lines
-; (see copy_shell), and skipping menu lines (see chk_menu).  The last line of
-; the data gets an LF if it has none, so that lines copied after it don't
-; join it.
+; variables instead of copying them (see chk_var), adding them after SHELL
+; lines (see copy_shell), and skipping menu lines (see chk_menu).
 ;
 ; Inputs:
 ;	SI -> line, DI -> where to copy it
@@ -191,19 +189,45 @@ cb3:	call	chk_var			; NAME$=value?
 	mov	bx,offset CFG_SHELL
 	call	chk_key			; SHELL=?
 	jne	cb4			; no
-	call	copy_shell		; copy it up to its commands
-cb4:	lodsb				; copy the (rest of the) line
-	test	al,al
-	jz	cb5
-	stosb
-	cmp	al,CHR_LINEFEED
-	jne	cb4
+	call	copy_shell		; copy it and its variables
 	jmp	cb1
-cb5:	dec	si			; SI -> null
-	mov	al,CHR_LINEFEED
-	stosb
+cb4:	call	copy_ln			; copy the line
+	jmp	cb1
 cb9:	ret
 ENDPROC	copy_blk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; copy_ln
+;
+; Copies the rest of a line, through its LF; the last line of the data gets
+; an LF if it has none, so that lines copied after it don't join it.
+;
+; Inputs:
+;	SI -> line, DI -> where to copy it
+;
+; Outputs:
+;	SI -> next line (or the null at the end of the data), DI updated
+;
+; Modifies:
+;	AL, SI, DI
+;
+; Called by:
+;	copy_blk, copy_shell
+;
+DEFPROC	copy_ln
+cl1:	lodsb
+	test	al,al			; the end of the data?
+	jz	cl2			; yes
+	stosb
+	cmp	al,CHR_LINEFEED
+	jne	cl1
+	ret
+cl2:	dec	si			; SI -> null
+	mov	al,CHR_LINEFEED
+	stosb
+	ret
+ENDPROC	copy_ln
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -298,19 +322,20 @@ ENDPROC	find_var
 ;
 ; copy_shell
 ;
-; Copies a SHELL line up to its commands, adding every string variable set so
-; far (see chk_var) after the program (eg, SHELL=COMMAND.COM DIR becomes
-; SHELL=COMMAND.COM PATH$="A:\" : DIR), and if PATH$ starts with a drive and
-; the program doesn't, giving the program that drive (eg, A:COMMAND.COM).
+; Copies a SHELL line, and then every string variable set so far (see
+; chk_var), each on a line of its own, as an environment string that starts
+; with "$" (eg, PATH$="A:\" becomes $PATH=A:\), which sysinit gives the SHELL
+; (see shell_env).  If PATH$ starts with a drive and the program doesn't, the
+; program gets that drive (eg, A:COMMAND.COM).
 ;
 ; Inputs:
 ;	SI -> what follows "SHELL=", DI -> where to copy it
 ;
 ; Outputs:
-;	SI -> the line's commands (if any), DI updated
+;	SI -> next line (or the null at the end of the data), DI updated
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI
+;	AX, BX, CX, SI, DI
 ;
 ; Called by:
 ;	copy_blk
@@ -342,47 +367,35 @@ cs1:	lodsb
 	jne	cs2			; no
 	stosw				; yes, so the program gets that drive
 cs2:	mov	si,bx
-cs3:	lodsb				; copy the program
-	cmp	al,' '
-	jbe	cs4
-	stosb
-	jmp	cs3
-cs4:	dec	si			; SI -> what follows it
+	call	copy_ln			; copy the rest of the line
 	mov	bx,offset mc_vars
-	sub	dx,dx			; DX = 0 until a variable is added
-cs5:	mov	cx,[bx]
-	jcxz	cs7			; no more variables
-	test	dx,dx			; the first one?
-	jz	cs6			; yes
-	mov	ax,(':' SHL 8) OR ' '
-	stosw				; no, so separate it with " :"
-cs6:	mov	al,' '
-	stosb
+cs3:	mov	cx,[bx]
+	jcxz	cs9			; no more variables
 	push	si
-	mov	si,cx
-cs6a:	lodsb				; copy the variable's line
+	mov	si,cx			; SI -> the variable's line
+	mov	al,'$'			; which starts with "$"
+cs4:	stosb
+	lodsb				; copy the name
+	cmp	al,'$'			; (without its "$")
+	jne	cs4
+	movsb				; and the "="
+	cmp	byte ptr [si],'"'	; is the value a string?
+	jne	cs5			; no
+	inc	si			; yes, so drop its quotes
+cs5:	lodsb
+	cmp	al,'"'
+	je	cs6
 	cmp	al,' '
-	jb	cs6b
+	jb	cs6
 	stosb
-	jmp	cs6a
-cs6b:	pop	si
-	inc	dx
+	jmp	cs5
+cs6:	mov	al,CHR_LINEFEED
+	stosb
+	pop	si
 	inc	bx
 	inc	bx
 	cmp	bx,offset mc_vars + MAX_VARS * 2
-	jb	cs5
-cs7:	test	dx,dx			; were any variables added?
-	jz	cs9			; no
-	push	si
-cs7a:	lodsb
-	cmp	al,' '
-	je	cs7a
-	pop	si
-	jb	cs9			; there are no commands
-	cmp	al,':'			; do they start with a ":" already?
-	je	cs9			; yes
-	mov	ax,(':' SHL 8) OR ' '
-	stosw				; no, so separate them with " :"
+	jb	cs3
 cs9:	ret
 ENDPROC	copy_shell
 

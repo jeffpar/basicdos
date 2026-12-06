@@ -634,6 +634,7 @@ ENDPROC	psp_create
 ;
 ; Inputs:
 ;	DS:SI -> command line
+;	DX = environment to copy (0 for the caller's; see load_program)
 ;
 ; Outputs:
 ;	If successful, carry clear, DX:AX -> new stack (from load_args)
@@ -666,7 +667,7 @@ lc1:	lodsb
 	push	bx
 	push	ds
 	push	si
-	sub	ax,ax			; copy the caller's environment
+	xchg	ax,dx			; AX = environment to copy
 	call	load_program		; DS:SI -> program name
 	pop	si
 	pop	ds

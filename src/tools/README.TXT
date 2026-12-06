@@ -18,7 +18,8 @@ AUTOEXEC.BAT puts the originals (D:\TOOLS\DOS) first in the PATH.
 
 Over time, this collection has expanded to include some tools some needed to
 build protected-mode binaries, first in assembly (using Microsoft MASM 4.00)
-and later in C (using Microsoft C 4.00).
+and later in C (using Microsoft C 4.00), and a few vintage DOS tools that
+aren't used to build anything (see Vintage DOS Tools, at the end).
 
 Microsoft Macro Assembler Package, Version 4.00 (October 16, 1985)
 ------------------------------------------------------------------
@@ -226,3 +227,90 @@ same object files, but it runs only on an 80386 in protected mode.
 The makefiles in TOOLS\BDC and TOOLS\DEMOS put what they build in subfolders:
 MAKEFILE in BIN, MAKEBDC in BDC, and MAKE386 in 386, each of which has the
 .DEF files for the programs built there.
+
+Vintage DOS Tools
+-----------------
+
+These are popular DOS programs of their day, unmodified, for use on BASIC-DOS
+(they aren't used to build anything).  Like the build tools, they're in
+TOOLS\BIN on a BASIC-DOS hard disk.
+
+PKZIP 1.02 (October 1, 1989), from PKWARE's self-extracting archive:
+
+    PKZ102   EXE    135808             PKWARE's distribution file
+
+which was taken from the sdf.org archive's PCjr collection
+(https://discmaster.textfiles.com/file/11833/sdf.org.zip/sdf.org/pub/
+computers/pcjr/arc/PKZ102.EXE).  A hard disk has the files in it, rather
+than PKZ102.EXE itself:
+
+    PKZIP    EXE     31408  10-01-89   compresses files into a ZIP file
+    PKUNZIP  EXE     22022  10-01-89   extracts files from a ZIP file
+    ZIP2EXE  EXE      6906  10-01-89   makes a ZIP file self-extracting
+    MAKESFX  COM       896  10-01-89   (used by ZIP2EXE)
+    PKZIPFIX EXE      8926  07-21-89   repairs a damaged ZIP file
+    BIOSFIX  COM       295  10-01-89   saves 80386 registers on INT 15h
+    REZIP    ZIP     14592  10-01-89   Thomas Atkinson's REZIP (for 0.9x ZIPs)
+    MANUAL   DOC    140355  07-21-89   PKZIP's manual
+    WHATSNEW 102      5837  10-01-89   the changes in version 1.02
+    APPNOTE  TXT     25662  07-21-89   the ZIP file format
+    LICENSE  DOC      8959  07-21-89   PKWARE's licenses
+    ORDER    DOC      4607  07-21-89   PKWARE's order form
+    DEDICATE DOC       720  07-21-89   PKWARE's dedication
+    OMBUDSMN ASP       595  07-21-89   the ASP ombudsman's statement
+    README   DOC       873  10-01-89   how to extract PKZ102.EXE
+
+except README.DOC, since TOOLS\BIN has the MASM package's README.DOC.  PKZIP
+was shareware: LICENSE.DOC allows clubs and user groups to distribute it,
+without a license, when the entire package and its documentation are
+included, and no more than a nominal fee is charged; PKWARE's README.DOC asks
+that PKZ102.EXE be distributed, rather than the individual files, which is
+why the BASIC-DOS repository has PKZ102.EXE (in src/tools/dos, from which a
+hard disk's files are extracted).
+
+ARC 5.12 (February 5, 1986), System Enhancement Associates' archive utility:
+
+    ARC      EXE     32512  02-05-86   ARC 5.12
+
+Its banner says "ARC - Archive utility, Version 5.12, created on 02/05/86 at
+22:22:01".  It was taken from the Shareware Grab Bag CD-ROM
+(https://discmaster.textfiles.com/file/16616/Shareware Grab Bag.iso/014/
+arc512.exe), where its name is ARC512.EXE, as SEA distributed it; it's
+renamed ARC.EXE (as its usage line, "ARC {amufdxerplvtc}...", expects), but
+otherwise unmodified.  The copies on the CAROUSEL and C.A.R.R.S. CD-ROMs and
+in PCBOARD3.ZIP are identical (SHA-256 65c8724a09535ef40f7ba571741d4f3f4fd0
+2c6c57c4134eedc0bee4f0aa7240).  ARC was shareware, too: SEA's documentation
+(for ARC 5.0, which this file came without) grants a license to copy and
+distribute it, provided that no fee is charged and ARC is distributed "ONLY
+... in its original, unmodified state"; commercial and government use needed
+a $35 license.
+
+KA9Q NOS 951123 (November 23, 1995), Phil Karn's TCP/IP package:
+
+    NET      EXE    157989  03-15-02   KA9Q NOS (compressed with PKLITE)
+
+from netexe.zip, the "DOS executable" on Phil Karn's KA9Q NOS page
+(https://www.ka9q.net/code/ka9qnos/), whose source (export.zip, for Borland
+C++ 3.1) is there, too.  NOS is a complete TCP/IP system for DOS: it runs its
+own sessions (eg, FTP and Telnet clients) and servers, and it has drivers
+of its own, including SLIP on a COM port, so it needs no other networking
+software.  This build is "Compiled for 386/486 CPU" (its banner says so), so
+it needs an 80386.  NOS is copyrighted by Phil Karn, whose notice grants free
+copying and use to radio amateurs and non-profit educational institutions;
+his page offers it "for the diehards, and for historical interest".
+
+For example, NOS can reach the BASIC-DOS network's FTP server
+(ftp.bitsavers.org; see the FETCH page of the BASIC-DOS manual) through
+SLIP on a COM2 that's connected to the network's gateway directly (eg, with
+pc.js --com2; a demo page's COM2 has a modem, which would have to dial the
+gateway first), with a startup file (eg, SLIP.NET) like this:
+
+    ip address 10.0.2.15
+    attach asy 0x2f8 3 slip sl0 2048 576 115200
+    route add default sl0
+    domain addserver 10.0.2.3
+
+and then "NET SLIP.NET" and, at its "net>" prompt, "ftp ftp.bitsavers.org".
+Its FTP client uses active (PORT) data connections, which the server
+supports.  That has been tried on an 80386 in real mode (CPU=8088 in
+CONFIG.SYS).

@@ -5,7 +5,7 @@
 	' Video options:
 	'   40|80|132|BW40|BW80|CO40|CO80[,rows]  columns (and color), and rows
 	'                                         (25, 43, or 50)
-	'   FONT [file]                           font (EGA or VGA), or without a
+	'   FONT [file|id]                        font (EGA or VGA), or without a
 	'                                         file, the adapter's own font
 	' Serial port options:
 	'   COMn:baud[,parity[,data[,stop]]]      eg, COM1:9600,N,8,1
@@ -70,7 +70,8 @@
 	END
 40	' Font: a file of 256 characters, each with LOF / 256 lines, goes to the
 	' console (IOCTL &HDE) in records of up to 255 bytes (the most a string
-	' holds); a file name without a path is in EXT\FONTS on the system drive
+	' holds); a file name without a path is in EXT\SYS on the system drive,
+	' and a name without a path or extension is a font ID (see 42)
 	F$ = ARG$(2)
 	DOS &H3700 : IF LEFT$(F$, 1) = CHR$(DOS(3) AND 255) THEN GOTO 990
 	IF ARG$(3) <> "" THEN GOTO 990
@@ -78,20 +79,36 @@
 	OPEN "CON:" FOR OUTPUT AS #1
 	IF F$ = "" THEN IOCTL #1, &HDE, 0, 0 : END
 	DOS &H3704 : A = DOS(3) : P$ = CHR$(A AND 255)
-	IF INSTR(F$, ":") = 0 AND INSTR(F$, P$) = 0 THEN F$ = CHR$(A \ 256) + ":" + P$ + "EXT" + P$ + "FONTS" + P$ + F$
-	OPEN F$ FOR INPUT AS #2 : L = LOF(2) : CLOSE #2
+	IF INSTR(F$, ":") OR INSTR(F$, P$) THEN GOTO 41
+	T$ = CHR$(A \ 256) + ":" + P$ + "EXT" + P$ + "SYS" + P$
+	IF INSTR(F$, ".") = 0 THEN U$ = F$ : K = 99 : GOTO 42
+	F$ = T$ + F$
+41	OPEN F$ FOR INPUT AS #2 : L = LOF(2) : CLOSE #2
 	H = L \ 256 : IF H = 0 OR L MOD 256 THEN ERROR 5 ' BERR_ILLFUNC
 	N = 255 \ H
 	OPEN F$ AS #2 LEN = N * H : FIELD #2, N * H AS D$
 	FOR C = 0 TO 255 STEP N : GET #2 : IOCTL #1, &HDE, D$, H * 256 + C : NEXT
 	CLOSE
 	END
+42	' A font ID's fonts are its ID-wwhh.FNT files: load the one with the most
+	' lines under K, and if the adapter rejects it (see 900), the next
+	X = 1 : H = 0 : G$ = DIR$(T$ + U$ + "-*.FNT")
+	WHILE G$ <> ""
+	L = CVL(MID$(G$, 6)) \ 256
+	IF L > H AND L < K THEN H = L : F$ = T$ + MID$(G$, 10)
+	G$ = DIR$
+	WEND
+	IF H THEN GOTO 41
+	X = 0 : IF K < 99 THEN ERROR 5 ' BERR_ILLFUNC
+	F$ = U$ : ERROR 53 ' BERR_NOFILE
 50	' Return the next comma-separated item of R$ in I$
 	I = INSTR(R$, ",")
 	IF I = 0 THEN I$ = "" : RETURN
 	I$ = LEFT$(R$, I - 1) : R$ = MID$(R$, I + 1)
 	RETURN
-900	' Report a runtime error, whose number (ERR) is the exit code
+900	' Report a runtime error, whose number (ERR) is the exit code, unless the
+	' adapter rejected one of a font ID's fonts, which tries the next (see 42)
+	IF ERR = 5 AND X THEN CLOSE #2 : K = H : RESUME 42 ' BERR_ILLFUNC
 	CLOSE
 	IF ERR = 5 THEN PRINT "Illegal function call" : END ERR ' BERR_ILLFUNC
 	IF ERR = 53 THEN PRINT "Unable to find "; F$ : END ERR ' BERR_NOFILE

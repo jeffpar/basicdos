@@ -32,6 +32,11 @@ import { fileURLToPath } from 'node:url';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
 const HELLO = /L O V E/, FIBO = /832040/, PRIMES = /TOTAL PRIMES < 1000: +168/;
+//
+// The Dual demo runs PRIMES.BAS 100000000, which never ends while the demo is checked, so it checks for a row of
+// PRIMES' output instead: five primes of 4 digits or more, which appears within seconds and stays on the screen.
+//
+const PRIMES_RUN = /(\d{4,} +){4}\d{4,}/;
 const PIPES = /DIRECTORY OF A:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
 const VDISK = /virtual disk D:/;
@@ -53,9 +58,11 @@ const VDISK = /virtual disk D:/;
  *      pm          true if the demo runs in protected mode (and with paging, on the 386), or false if it
  *                  runs in real mode (default: true on an AT or 386, which run protected mode unless a
  *                  demo's CONFIG.SYS has CPU=8088, and unchecked elsewhere)
- *      claude      true if the page connects COM2 to Claude (see _includes/claude.html); the page is opened
- *                  with #claudeecho, so that the gateway answers CLAUDE with the question itself (no API key),
- *                  and CLAUDE is typed on the keyboard's console, or if there isn't one, on the first com console
+ *      claude      true if the page has a modem on COM2 (see _includes/modem.html); the page is opened with
+ *                  #claudeecho, so that the gateway answers CLAUDE with the question itself (no API key), and
+ *                  CLAUDE and then FETCH are typed on the keyboard's console, or if there isn't one, on the
+ *                  first com console
+ *      fetch       true to type only FETCH (eg, on the Networking PC page, whose diskette has no CLAUDE)
  */
 const DEMOS = {
     'm64':          () => ({}),
@@ -64,7 +71,7 @@ const DEMOS = {
     'd40':          () => ({ screen: [HELLO, DIR] }),
     'd80':          () => ({ screen: [HELLO, />[^>]*>/] }),
     'p80':          (hw) => ({ screen: [HELLO, FIBO, PRIMES], cycle: hw == 'pc' }),
-    'dual':         () => ({ screen: [PRIMES, DONKEY], keys: false }),
+    'dual':         () => ({ screen: [PRIMES_RUN, DONKEY], keys: false }),
     'dual/multi':   () => ({ screen: [HELLO, FIBO, PRIMES, PIPES] }),
     'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
@@ -76,6 +83,7 @@ const DEMOS = {
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
+    'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true }),
     'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
     'mmu/16mb':     () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true }),
@@ -86,10 +94,14 @@ const DEMOS = {
 /**
  * The command typed on every console, and the answer it should display (the command has
  * no shifted characters, which are the ones most likely to be mistyped by key injection), and
- * the question asked on a claude demo, whose answer (with #claudeecho) repeats the question.
+ * the question asked on a claude demo, whose answer (with #claudeecho) repeats the question
+ * (followed by the next prompt, since keys typed before CLAUDE ends could overflow the BIOS's buffer),
+ * and the page that a claude demo then fetches (which doesn't exist, so the answer, after
+ * dialing the net gateway, comes from the page's server; see _includes/modem.html).
  */
 const COMMAND = 'print 61000-4912\r', ANSWER = /56088/;
-const QUESTION = 'claude zebra quokka\r', ECHO = /zebra quokka[^]*zebra quokka/;
+const QUESTION = 'claude zebra quokka\r', ECHO = /zebra quokka[^]*zebra quokka[^]*[A-C]:\\[^ ]*[>\])]/;
+const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 
 /**
  * Runs in each page: records what the PC sends to its serial ports, and provides the
@@ -349,11 +361,17 @@ async function runDemo(demo)
                     failures.push(`no answer to a command sent to COM${n}`);
                 }
             }
-            if (spec.claude) {
+            if (spec.claude || spec.fetch) {
                 const n = keys? 0 : spec.com[0], q = JSON.stringify(QUESTION);
-                await page.evaluate(n? `__dx.send(${n}, ${q})` : `__dx.type(${q})`);
-                if ((await waitFor([{ test: (s) => ECHO.test(n? s.com[n] : s.screen) }], 60)).length) {
-                    failures.push('no answer from CLAUDE');
+                if (spec.claude) {
+                    await page.evaluate(n? `__dx.send(${n}, ${q})` : `__dx.type(${q})`);
+                    if ((await waitFor([{ test: (s) => ECHO.test(n? s.com[n] : s.screen) }], 60)).length) {
+                        failures.push('no answer from CLAUDE');
+                    }
+                }
+                await page.evaluate(n? `__dx.send(${n}, ${JSON.stringify(FETCH)})` : `__dx.type(${JSON.stringify(FETCH)})`);
+                if ((await waitFor([{ test: (s) => FETCHED.test(n? s.com[n] : s.screen) }], 60)).length) {
+                    failures.push('no answer from FETCH');
                 }
             }
             const cycles = state.cycles;

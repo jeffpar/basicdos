@@ -36,7 +36,8 @@ CODE    SEGMENT
 ;
 ; Outputs:
 ;	BX -> CMDHEAP
-;	AL = length of the startup command (in INPUTBUF), if any
+;	AL = length of the startup command (in INPUTBUF), if any (zero if
+;	there are variables to set first; see envNext)
 ;
 ; Modifies:
 ;	Any
@@ -248,7 +249,14 @@ ci9:	mov	al,cl
 	inc	cx			; include the CHR_RETURN
 	rep	movsb			; copy INP_DATA
 	and	[bx].CMD_FLAGS,NOT CMD_NOECHO
-	ret
+;
+; If our environment has variables to set, main runs a command for each of
+; them first (see envNext), which then gives it the startup command.
+;
+	cmp	word ptr ds:[PSP_ENVSEG],0
+	je	ci10			; no environment
+	mov	al,0			; no startup command yet
+ci10:	ret
 ENDPROC	cmdInit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -256,8 +264,14 @@ ENDPROC	cmdInit
 ; initEnv
 ;
 ; Sets PATH$ from our own environment's PATH, if any (eg, when MAKE runs
-; "COMMAND /C"), and checks the command tail for /C, which runs the rest of
-; the tail as a command and then exits.
+; "COMMAND /C", or from CONFIG.SYS; see shell_env), and checks the command
+; tail for /C, which runs the rest of the tail as a command and then exits.
+;
+; Every other variable in the environment, except COMSPEC (our own path),
+; becomes a string variable (eg, LIB=C:\LIB sets LIB$), which envNext sets
+; later, since that takes code that isn't part of the core; so PATH and
+; COMSPEC are marked as set (their first character becomes "="), and if only
+; the core was loaded, the environment is freed now, as envNext would.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -267,7 +281,7 @@ ENDPROC	cmdInit
 ;	CMD_SINGLE set in CMD_FLAGS if /C was specified
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DI
+;	AX, CX, DX, SI, DI, ES
 ;
 ; Called by:
 ;	cmdInit
@@ -283,16 +297,26 @@ DEFPROC	initEnv
 ie2:	cmp	byte ptr [si],0		; end of the environment?
 	je	ie6			; yes
 	cmp	word ptr [si],'AP'	; "PATH="?
-	jne	ie3
+	jne	ie2a
 	cmp	word ptr [si+2],'HT'
 	jne	ie3
 	cmp	byte ptr [si+4],'='
 	je	ie4			; yes
-ie3:	lodsb				; no, so skip to the next variable
+ie2a:	cmp	word ptr [si],'OC'	; "COMSPEC="?
+	jne	ie3
+	cmp	word ptr [si+2],'SM'
+	jne	ie3
+	cmp	word ptr [si+4],'EP'
+	jne	ie3
+	cmp	word ptr [si+6],'=C'
+	jne	ie3
+	mov	byte ptr [si],'='	; yes, so mark it as set
+ie3:	lodsb				; skip to the next variable
 	test	al,al
 	jnz	ie3
 	jmp	ie2
-ie4:	add	si,5
+ie4:	mov	byte ptr [si],'='	; mark PATH as set
+	add	si,5
 	lea	di,[bx].PATH_BUF+1	; ES:DI -> PATH_BUF characters
 	mov	dx,di
 	mov	cx,120
@@ -305,8 +329,19 @@ ie5a:	mov	byte ptr es:[di],0
 	sub	di,dx
 	xchg	ax,di			; AL = length
 	mov	es:[bx].PATH_BUF,al
+	dec	si			; SI -> its null (or last character)
+	jmp	ie3
 ie6:	pop	ds
-	mov	si,PSP_CMDTAIL
+	mov	cx,ds:[PSP_ENVSEG]
+	jcxz	ie6a			; no environment
+	cmp	word ptr ds:[PSP_CODESIZE],offset DGROUP:CORE_INIT
+	ja	ie6a			; envNext was loaded
+	mov	es,cx
+	mov	ah,DOS_MEM_FREE
+	int	21h			; free the environment
+	sub	ax,ax
+	mov	ds:[PSP_ENVSEG],ax
+ie6a:	mov	si,PSP_CMDTAIL
 	lodsb
 	cbw
 	xchg	cx,ax			; CX = length of tail

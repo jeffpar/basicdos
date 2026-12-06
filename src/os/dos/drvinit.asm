@@ -284,18 +284,22 @@ ld10:	sub	sp,size DDPI
 	mov	ax,ERR_GENFAIL		; (freeing the block frees the alias)
 	jmp	ld5
 ;
-; A block driver with no units isn't installed; otherwise, each unit's BPB
-; (which sysinit reserved, zeroed) gets its drive # and the driver (and like
-; HDD's, is non-removable), and the drive becomes valid.
+; A character driver that sets DDPI_END to zero (eg, NE2000.SYS, when it finds
+; no adapter) or a block driver with no units isn't installed; otherwise, each
+; unit's BPB (which sysinit reserved, zeroed) gets its drive # and the driver
+; (and like HDD's, is non-removable), and the drive becomes valid.
 ;
 ld10a:	test	es:[DDH_ATTR],DDATTR_CHAR
-	jnz	ld10d			; not a block driver
-	test	al,al			; any units?
-	jnz	ld10b			; yes
-	mov	ah,DOS_MEM_FREE		; no, so it isn't installed
+	jz	ld10b			; a block driver
+	test	bx,bx			; does its end say "not needed"?
+	jnz	ld10f			; no
+	jmp	short ld10c		; yes, so it isn't installed
+ld10b:	test	al,al			; any units?
+	jnz	ld10d			; yes
+ld10c:	mov	ah,DOS_MEM_FREE		; no, so it isn't installed
 	int	21h
 	jmp	ld1
-ld10b:	push	cx
+ld10d:	push	cx
 	push	es
 	mov	es,[dos_seg]
 	ASSUME	ES:DOS
@@ -306,14 +310,14 @@ ld10b:	push	cx
 	add	ax,es:[bpb_table]._OFF
 	xchg	di,ax			; DI -> the 1st unit's BPB
 	mov	al,es:[bpb_total]	; AL = its drive #
-ld10c:	DBGINIT	STRUCT,es:[di],BPB
+ld10e:	DBGINIT	STRUCT,es:[di],BPB
 	mov	es:[di].BPB_DRIVE,al
 	mov	es:[di].BPB_DEVICE._SEG,dx
 	mov	es:[di].BPB_FREECLNS,-1
 	mov	es:[di].BPB_FIXED,1
 	add	di,size BPBEX
 	inc	ax
-	loop	ld10c
+	loop	ld10e
 	mov	es:[bpb_total],al
 	mov	es:[bpb_table]._SEG,di
 	pop	es
@@ -323,7 +327,7 @@ ld10c:	DBGINIT	STRUCT,es:[di],BPB
 ; Release any memory beyond the driver's end, and add it to the driver list
 ; (with its code selector, in DX).
 ;
-ld10d:	cmp	bx,cx
+ld10f:	cmp	bx,cx
 	jae	ld11
 	add	bx,15
 	mov	cl,4

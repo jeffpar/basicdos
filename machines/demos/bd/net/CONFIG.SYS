@@ -1,0 +1,17 @@
+REM Demonstration of networking: NE2000.SYS drives an NE2000 network adapter, if
+REM the machine has one (or else isn't installed), and TCP.SYS uses the adapter,
+REM or else the modem on COM2; an 80286 runs in real mode (the first MODE block
+REM whose condition it meets), so that MZ EXE files run, too (eg, ARC and PKZIP
+REM in C:\TOOLS\BIN), and a machine with a hard disk starts on C:, with its
+REM folders in PATH$ (the first SHELL block it meets)
+DEVICE=EXT\SYS\NE2000.SYS
+INCLUDE=MODE
+INCLUDE=SHELL
+[MODE:386]
+CPU=80386
+[MODE:286]
+CPU=8088
+[SHELL:HD]
+SHELL=COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : C: : HELLO
+[SHELL]
+SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS" : HELLO

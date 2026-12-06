@@ -51,7 +51,10 @@ FM_DEVICE	equ	10h		; a device opened without FOR, eg COM1
 ; Also as in MSBASIC, "SCRN:" is the screen (ie, the session's console, CON),
 ; a device opened without FOR (eg, "COM1:300,E,7,2"; see ddcom_open) can be
 ; used for both input and output (mode 4; see FM_DEVICE), and if a device's
-; name (eg, "COM1:") can't be opened, it's a "Device unavailable" error.
+; name (eg, "COM1:", or any name with a colon after its 2nd character, such as
+; "TCP:host:80") can't be opened, it's a "Device unavailable" error, or
+; "Device timeout" if the device timed out.  Unlike a file, a device opened
+; without FOR is opened only once (not created if the open fails).
 ;
 ; Inputs:
 ;	string value (popped)
@@ -104,12 +107,16 @@ of0b:	push	ss
 	mov	si,offset CON_NAME	; DS:SI -> "CON:" instead
 of0:	lodsb
 	mov	cl,al
-	cmp	cl,5			; long enough for a device name?
-	jb	of0a			; no
-	cmp	byte ptr [si+4],':'	; a device name (eg, "COM1:")?
-	jne	of0a			; no
+of0a:	lodsb				; copy the filename to LINEBUF
+	stosb
+	cmp	al,':'			; a colon?
+	jne	of0c			; no
+	mov	ax,di
+	sub	ax,dx
+	cmp	ax,3			; after the 2nd character (a device)?
+	jb	of0c			; no
 	mov	byte ptr [wMode+1],BERR_NODEVICE ; yes ("Device unavailable")
-of0a:	rep	movsb			; copy the filename to LINEBUF
+of0c:	loop	of0a
 of1:	xchg	ax,cx
 	stosb				; and null-terminate it
 	les	di,[pName]
@@ -117,9 +124,16 @@ of1:	xchg	ax,cx
 	push	ss
 	pop	ds			; DS:DX -> filename
 	mov	ax,[wMode]
+	cmp	ax,(BERR_NODEVICE SHL 8) OR 3	; a device without FOR?
+	jne	of1a			; no
+	inc	ax			; yes, so it's mode 4 (FM_DEVICE)
 	push	ax
+	mov	ax,DOS_HDL_OPENRW	; and it's opened only once
+	int	21h
+	jmp	short of1b
+of1a:	push	ax
 	call	openMode		; AX = handle
-	pop	cx			; CL = mode (CH set if a device)
+of1b:	pop	cx			; CL = mode (CH set if a device)
 	jc	of8
 	cmp	cl,3			; random access?
 	jne	of2			; no
@@ -146,18 +160,22 @@ of2:	mov	ah,cl
 	RETURN
 of8:	mov	cl,ch			; CL = BERR_NODEVICE for a device name
 	test	cl,cl			; a device name?
-	jnz	of8a			; yes ("Device unavailable")
-	mov	cl,BERR_FILEOPEN	; "File already open" (elsewhere)
+	jz	of8a			; no
+	cmp	al,ERR_NOTREADY		; did the device time out?
+	jne	of8b			; no ("Device unavailable")
+	mov	cl,BERR_TIMEOUT		; yes ("Device timeout")
+	jmp	short of8b
+of8a:	mov	cl,BERR_FILEOPEN	; "File already open" (elsewhere)
 	cmp	al,ERR_SHARE
-	je	of8a
+	je	of8b
 	mov	cl,BERR_NOFILE		; "File not found"
 	cmp	al,ERR_NOFILE
-	je	of8a
+	je	of8b
 	mov	cl,BERR_BADDRIVE	; "Invalid drive"
 	cmp	al,ERR_BADDRIVE
-	je	of8a
+	je	of8b
 	mov	cl,BERR_PATHFILE	; "Path/File access error"
-of8a:	xchg	ax,cx
+of8b:	xchg	ax,cx
 	jmp	rtError
 ENDPROC	openFile
 

@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/mmu/16mb/debugger/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-16mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-16mb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Extended Memory"

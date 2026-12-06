@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-2mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Extended Memory"

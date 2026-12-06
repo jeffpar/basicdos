@@ -57,7 +57,7 @@ function checkOutput(task, outputFile)
 /*
  * The files on every BASIC-DOS disk come from manifest.txt, which lists the files for each folder (ROOT, the EXT
  * folders, DEMOS, and TESTS).  Every demo diskette gets ROOT (the system files, and its own CONFIG.SYS and
- * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/DLL (the libraries), EXT/FONTS, and DEMOS (except BROGUE.BAS), so each demo diskette
+ * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/SYS (the drivers and fonts), EXT/DLL (the libraries), and DEMOS (except ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS), so each demo diskette
  * differs only in its CONFIG.SYS, which sets PATH$ on each SHELL line (eg, SHELL=COMMAND.COM
  * PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS").
  *
@@ -88,7 +88,7 @@ function checkOutput(task, outputFile)
  * (see writeDiskettes()).
  *
  * A ZIP file in a list of files (eg, PUBLIC.zip) is extracted into the folder itself, preserving the original
- * timestamps of its files.
+ * timestamps of its files, and so is a self-extracting archive in SFX_FILES (eg, PKZ102.EXE).
  *
  * Every disk has two sets of images (see SETS): disks/current, with FINAL binaries, which the web site uses, and
  * disks/debug, with DEBUG binaries, except for the disks marked "final" (the release diskette and the 64K demos, which
@@ -161,20 +161,28 @@ for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
  */
 const toolFiles = (dir) => globSync(SRC + "/tools/" + dir + "/*").sort().filter((file) =>
     !fs.statSync(file).isDirectory());
+/*
+ * Self-extracting archives whose files go in the folder instead (see stageDisk): PKZIP 1.02's PKZ102.EXE puts PKZIP and
+ * its documentation in TOOLS/BIN (except its README.DOC, which the MASM package's, copied after it, replaces).
+ */
+const SFX_FILES = [ SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(file));
 
 //
-// The distribution diskette and the demo diskettes have only EXT (CMD, BAS, DLL, and FONTS) and DEMOS; the tests are on
-// the TESTS diskette, so that no other diskette has to make room for them.  Their DEMOS leave out BROGUE.BAS, which
-// only the hard disk has (see BASICDOS-20MB), so that they have room for everything else (eg, VDISK.SYS).
+// The distribution diskette and the demo diskettes have only EXT (CMD, BAS, SYS, and DLL) and DEMOS; the tests are on
+// the TESTS diskette, so that no other diskette has to make room for them.  Their DEMOS leave out ATAXX.BAS,
+// BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS, which only the hard disk has (see BASICDOS-20MB), so that they have room for everything
+// else (eg, VDISK.SYS, FTP.BAS, and WEB.BAS).
 //
 const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSync(spec).sort() : [spec]).filter(file =>
-    !/(^|\/)BROGUE\.BAS$/i.test(file));
-const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/DLL": manifest["EXT/DLL"], "EXT/FONTS": manifest["EXT/FONTS"], DEMOS: diskDemos };
+    !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
+const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"], DEMOS: diskDemos };
 //
-// The demo diskettes (every diskette except the distribution diskette) leave out CLAUDE.BAS, which needs a gateway
-// on COM2 that the demo pages don't have, so that they have room for everything else.
+// The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, and WEB.BAS, with
+// the TCP.SYS and NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000 that only
+// the hard disk demo pages have (see _includes/modem.html), so that they have room for everything else.
 //
-const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)CLAUDE\.BAS$/i.test(file)) };
+const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|WEB)\.BAS$/i.test(file)),
+    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)(TCP|NE2000)\.SYS$/i.test(file)) };
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the TESTS/SAMPLES
  * BASIC programs (see diskFiles()).
@@ -231,6 +239,10 @@ let disks = {
     "BASICDOS-360K-M64": { config: "./machines/demos/bd/m64/CONFIG.SYS", title: "BASIC-DOS Monochrome", final: true, folders: demoFolders },
     "BASICDOS-360K-REAL": { config: "./machines/demos/bd/m64/hd/CONFIG.SYS", title: "BASIC-DOS HD Real Mode" },
     "BASICDOS-360K-WOLF3D": { config: "./machines/demos/bd/wolf3d/CONFIG.SYS", title: "BASIC-DOS Wolf3D" },
+    //
+    // The Networking diskette has the networking programs and drivers that the other demo diskettes leave out.
+    //
+    "BASICDOS-360K-NET": { config: "./machines/demos/bd/net/CONFIG.SYS", title: "BASIC-DOS Networking", folders: distFolders },
     "BASICDOS-360K-CDDEBUG": { config: "./machines/demos/bd/cdrom/debug/CONFIG.SYS", title: "BASIC-DOS CD-ROM Debugger" },
     "BASICDOS-360K-CDDUAL": { config: "./machines/demos/bd/cdrom/dual/CONFIG.SYS", title: "BASIC-DOS CD-ROM Dual Monitor" },
     "BASICDOS-360K-TERM": { config: "./machines/demos/bd/term/CONFIG.SYS", title: "BASIC-DOS Terminal", final: true, folders: demoFolders },
@@ -262,6 +274,7 @@ let disks = {
             TESTS: manifest.TESTS,
             "TESTS/REGRESS": manifest["TESTS/REGRESS"],
             "TESTS/MISC": manifest["TESTS/MISC"],
+            "TESTS/NETWORK": manifest["TESTS/NETWORK"],
             "TESTS/SAMPLES": manifest["TESTS/SAMPLES"],
             //
             // The tools in src/tools/dos (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in
@@ -355,7 +368,7 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/CMD"], manifest["EXT/BAS"], manifest["EXT/DLL"], manifest["EXT/FONTS"], manifest.DEMOS));
+    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/CMD"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/DLL"], manifest.DEMOS));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
@@ -369,7 +382,7 @@ function stageDisk(diskName, mode)
                  */
                 if (fileSpec.indexOf('*') >= 0 && fs.statSync(file).isDirectory()) continue;
                 let target = path.join(dirTarget, name || path.basename(file));
-                if (!name && path.extname(file).toLowerCase() == ".zip") {
+                if (!name && (path.extname(file).toLowerCase() == ".zip" || SFX_FILES.includes(path.resolve(file)))) {
                     execSync("unzip -q -o \"" + file + "\" -d \"" + dirTarget + "\"");
                 } else {
                     fs.cpSync(file, target, { preserveTimestamps: true });
@@ -440,7 +453,7 @@ function stageDisk(diskName, mode)
     /*
      * The distribution folders get the distribution date, too, once nothing else will be copied into them.
      */
-    for (let folder of ["EXT/CMD", "EXT/BAS", "EXT/DLL", "EXT/FONTS", "EXT", "DEMOS"]) {
+    for (let folder of ["EXT/CMD", "EXT/BAS", "EXT/SYS", "EXT/DLL", "EXT", "DEMOS"]) {
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }

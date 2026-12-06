@@ -4,7 +4,9 @@
 	'
 	' Sends the question to the gateway on COM2 (tools/claude/gateway.js)
 	' and displays the answer; with no question, prompts for questions (of
-	' any length) until an empty line.  /N starts a new conversation.
+	' any length) until an empty line.  /N starts a new conversation.  If a
+	' modem answers on COM2 (as on a demo page), it dials the gateway first
+	' (555-0101), and CLOSE hangs up.
 	' Options start with the switch char (W$).  Protocol (see gateway.js):
 	' ENQ/ACK, then columns (C), NEW (M$), CR, question, EOT; each answer
 	' chunk ends with ETB (reply ACK) or EOT, and a NAK starts an error
@@ -26,7 +28,7 @@
 	ON ERROR GOTO 910
 	DOS &H44D1, 1 : C = DOS(3) AND 255
 20	ON ERROR GOTO 900
-	OPEN "COM2:9600,N,8,1" AS #1
+	OPEN "COM2:9600,N,8,1" AS #1 : GOSUB 300
 	IF Q$ <> "" THEN GOSUB 100 : PRINT #1, Q$; CHR$(4); : GOSUB 200 : CLOSE : END E
 	' A question can be any length: keys are echoed as typed, and when Q$
 	' fills, its first 128 characters go to the gateway (so BACKSPACE can
@@ -63,6 +65,19 @@
 	IF B = 23 THEN PRINT #1, CHR$(6);
 	IF B <> 4 THEN 200
 	RETURN
+300	' A modem answers ATE0V0X0 (echo off, numeric results) within half a
+	' second, so dial; a gateway on the port ignores it (see line 100)
+	PRINT #1, "ATE0V0X0"; CHR$(13); : T! = TIMER
+310	IF ABS(TIMER - T!) < .5 THEN 310
+	IF LOC(1) = 0 THEN RETURN
+	R$ = INPUT$(LOC(1), #1) : R$ = ""
+	PRINT #1, "ATDT555-0101"; CHR$(13); : T = TIMER
+320	IF LOC(1) THEN R$ = R$ + INPUT$(LOC(1), #1)
+	IF RIGHT$(R$, 1) = CHR$(13) THEN 330
+	IF ABS(TIMER - T) < 10 THEN 320
+	' Anything but CONNECT ("1") means the gateway didn't answer
+330	IF R$ = "1" + CHR$(13) THEN RETURN
+	GOTO 920
 900	' Report a runtime error, whose number (ERR) is the exit code
 	CLOSE
 	IF ERR = 68 THEN PRINT "Device unavailable" : END ERR ' BERR_NODEVICE

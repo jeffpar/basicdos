@@ -93,7 +93,7 @@ The Session Parameter Block is passed to DOS_UTL_LOAD in ES:BX.
 
 | Offset | Field | Description |
 |--------|-------|-------------|
-| 00h | SPB_ENVSEG | Environment segment (0 to copy the caller's) |
+| 00h | SPB_ENVSEG | Environment segment (0 to copy the caller's; -1 for a SHELL, whose environment sysinit passes in DX) |
 | 02h | SPB_CMDLINE | Far pointer to the command line (the program name and its arguments) |
 | 06h | SPB_SFHIN | System file handle for STDIN (SFH_NONE, FFh, for the default) |
 | 07h | SPB_SFHOUT | System file handle for STDOUT |

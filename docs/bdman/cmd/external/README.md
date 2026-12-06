@@ -32,18 +32,20 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  COMMAND.COM is in the root directory of every BASIC-DOS disk, and the rest are in the **EXT** directory (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): the COM files (and HELP.TXT) are in **EXT\\CMD**, and the BAS files are in **EXT\\BAS**.
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  COMMAND.COM is in the root directory of every BASIC-DOS disk, and the rest are in the **EXT** directory (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): the COM files (and HELP.TXT) are in **EXT\\CMD**, the BAS files are in **EXT\\BAS**, and the drivers are in **EXT\\SYS**.
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
-- [CLAUDE.BAS](claude/): asks Claude a question, through a gateway on COM2
+- [CLAUDE.BAS](claude/) (in **DEMOS**, on the hard disk only): asks Claude a question, through a gateway on COM2
 - [COMMAND.COM](command/): the BASIC-DOS Command Shell
 - [COMP.BAS](comp/): compares files
 - [DEBUG.COM](debug/): a debugger, which runs as a program or as a device driver
 - [DISKCOPY.BAS](diskcopy/): copies a diskette
 - DOSCALLS.DLL (in **EXT\\DLL**): a library of OS/2 functions for protected-mode programs that import them (not a command; libraries have a directory of their own, which [LIBPATH](../../cfg/#libpath) can change; see [Loading Programs](../../../bdtech/mmu/#exec))
+- [FETCH.BAS](fetch/): displays a web page, from the BASIC-DOS network
 - [FIND.COM](find/): a filter that displays the lines containing a string or matching a regular expression
 - [FORMAT.BAS](format/): formats a diskette or hard disk volume
+- [FTP.BAS](ftp/): gets files from an FTP server, such as ftp.bitsavers.org on the BASIC-DOS network
 - [HELP.COM](help/): displays help for commands and functions
 - [HELP.TXT](help/#helptxt): the text that HELP.COM displays
 - [HEXDUMP.BAS](hexdump/): displays a file in hexadecimal
@@ -52,19 +54,23 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [MODE.BAS](mode/): sets the display, a serial port, or a printer
 - [MORE.COM](more/): a filter that displays its input one screen at a time
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
-- OS2.F14 (in **EXT\\FONTS**): the font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
+- NE2000.SYS (in **EXT\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
+- OS2-0814.FNT (in **EXT\\SYS**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts are kept with the drivers)
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
 - [SLEEP.COM](sleep/): waits the specified number of seconds
 - [SORT.COM](sort/): a filter that sorts lines
 - [SYS.BAS](sys/): makes a disk bootable
+- TCP.SYS (in **EXT\\SYS**): the TCP/IP driver for network connections (`TCP:`), which BASIC-DOS loads the first time a program opens one (not a command; see [FETCH](fetch/#the-network)), which FETCH and WEB use
 - [TEE.COM](tee/): a filter that copies its input to a file, too
 - [TR.COM](tr/): a filter that replaces or deletes characters
 - [TREE.BAS](tree/): displays a directory tree
 - [UNIQ.COM](uniq/): a filter that removes repeated lines
 - [V86.COM](v86/): runs a real-mode program in a V86 machine
+- VDISK.SYS (in **EXT\\SYS**): a RAM disk driver, which a [DEVICE=](../../cfg/#vdisk) line loads (not a command)
 - [VI.COM](vi/): a full-screen text editor
 - [VOL.BAS](vol/): displays a volume label
 - [WC.COM](wc/): a filter that counts lines, words, and bytes
+- [WEB.BAS](web/): browses web pages as text, including the Internet Archive's pages from any date
 
 Every BASIC-DOS startup diskette also contains the system files BASDEV.COM (device drivers) and BASDOS.COM (the kernel), which are read-only hidden system files.  These files must not be run.
 

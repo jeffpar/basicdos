@@ -117,8 +117,6 @@ si16c:	mov	es:[def_drive],al
 	stosb				; SPB_SFHAUX <- SFH_NONE
 	stosb				; SPB_SFHPRN <- SFH_NONE
 	mov	bx,sp			; ES:BX -> SPB on stack
-	mov	cx,0FFh			; CL = invalid SCB # (for errors),
-					; CH = no programs follow
 ;
 ; Every SHELL has a console (see next_con), so skip the SHELL of a console
 ; that couldn't be opened (see si11).
@@ -126,7 +124,15 @@ si16c:	mov	es:[def_drive],al
 	shr	[con_fails]._SEG,1
 	rcr	[con_fails]._OFF,1
 	jc	si17			; its console failed
+	mov	si,ss:[bx].SPB_CMDLINE._OFF
+	call	shell_env		; env_seg = its environment
+	mov	cx,0FFh			; CL = invalid SCB # (for errors),
+					; CH = no programs follow
+	jc	si18
+	push	dx
+	mov	dx,[env_seg]		; DX = its environment (see scb_load)
 	DOSUTIL	LOAD,0			; load specified SHELL into an SCB
+	pop	dx
 	jc	si18
 	push	ax
 	DOSUTIL	START			; CL = SCB # (from the LOAD call)
@@ -206,6 +212,7 @@ si19:	ECCALL	DOS_UTL_HPRINTF,<"Unable to load %s">,<13,10>,ax,si
 ;
 si20:	add	sp,size SPB		; free SPB on the stack
 					; (somewhat moot, but let's stay tidy)
+	call	env_free		; the last SHELL's environment, if any
 	call	cache_free		; and the cache data's alias, if any
 	mov	cx,dx			; CX = SCB load count
 	lds	dx,[pCacheInt21]	; restore INT 21h vector
@@ -374,6 +381,7 @@ ENDPROC	set_ddint
 	DEFWORD	cbCacheActive
 
 	DEFLONG	con_fails,0		; bits for consoles that failed
+	DEFWORD	env_seg,0		; a SHELL's environment (see shell_env)
 	DEFBYTE	boot_drive		; default drive for each SHELL
 
 CFG_SHELL	db	6,"SHELL="
@@ -450,7 +458,7 @@ ENDPROC	find_cfg
 ;	AL, CX, DI
 ;
 ; Called by:
-;	find_cfg, next_con
+;	cnt_devices, find_cfg, next_con, shell_env
 ;
 DEFPROC	next_line
 	ASSUME	DS:NOTHING, ES:DOS
@@ -469,6 +477,111 @@ DEFPROC	next_line
 nl8:	stc
 nl9:	ret
 ENDPROC	next_line
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; shell_env
+;
+; Gives a SHELL the variables that CONFIG.SYS set before its line, which
+; multi_cfg puts on the lines after it, as environment strings that start
+; with "$" (eg, "$PATH=A:\"), in an environment block of their own (env_seg),
+; after freeing the previous SHELL's.  The SHELL gets a copy of the block (see
+; load_program), so it's freed when the next SHELL is loaded (or at si20).
+;
+; Inputs:
+;	DS:SI -> the SHELL's program (on its SHELL line, or SHELL_FILE)
+;	DS = ES = SS = our data (see sysinit_high)
+;
+; Outputs:
+;	If successful, carry clear, env_seg = the block (zero if none)
+;	If error, carry set, AX = error code
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	sysinit_tail
+;
+DEFPROC	shell_env
+	ASSUME	DS:DOS, ES:DOS
+	call	env_free
+	cmp	si,offset SHELL_FILE	; the default SHELL?
+	je	se9			; yes, so no variables (carry clear)
+	mov	di,si
+	call	next_line		; DI -> the line after the SHELL line
+	mov	si,di			; SI -> its 1st variable, if any
+se1:	jc	se2			; no more lines
+	cmp	byte ptr [di],'$'	; another variable?
+	jne	se2			; no
+	call	next_line
+	jmp	se1
+se2:	mov	cx,di
+	sub	cx,si			; CX = length of the variable lines
+	jz	se9			; there are none (carry clear)
+	push	bx
+	mov	bx,cx
+	add	bx,16			; (room for the final null)
+	push	cx
+	mov	cl,4
+	shr	bx,cl			; BX = paras
+	pop	cx
+	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_EBLK OR MCBTYPE_HIGH
+	int	21h			; AX = environment segment
+	pop	bx
+	jc	se9
+	mov	[env_seg],ax
+	push	es
+	mov	es,ax
+	ASSUME	ES:NOTHING
+	sub	di,di			; ES:DI -> environment
+;
+; Copy the lines, dropping the "$" that starts each one (and the nulls of any
+; empty lines), and end the environment with a null.
+;
+	mov	al,0
+se3:	mov	ah,al			; AH = previous character
+	lodsb
+	test	ah,ah			; is AL the start of a line?
+	jz	se4			; yes, so drop it
+	stosb
+se4:	loop	se3
+	mov	al,0
+	stosb				; (carry clear)
+	pop	es
+	ASSUME	ES:DOS
+se9:	ret
+ENDPROC	shell_env
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; env_free
+;
+; Frees the environment block that shell_env allocated, if any.
+;
+; Inputs:
+;	DS = our data (see sysinit_high)
+;
+; Outputs:
+;	env_seg = 0
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	shell_env, sysinit_tail
+;
+DEFPROC	env_free
+	ASSUME	DS:DOS, ES:NOTHING
+	sub	cx,cx
+	xchg	cx,[env_seg]		; CX = the block (and env_seg = 0)
+	jcxz	ef9			; there isn't one
+	push	es
+	mov	es,cx
+	mov	ah,DOS_MEM_FREE
+	int	21h
+	pop	es
+ef9:	ret
+ENDPROC	env_free
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

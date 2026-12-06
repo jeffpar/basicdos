@@ -26,11 +26,14 @@
  * CR, LF, and the ones above.
  */
 
+import { connectLine } from "./serial-line.js";
+
 const EOT = 0x04, ENQ = 0x05, ACK = 0x06, LF = 0x0A, CR = 0x0D, NAK = 0x15, ETB = 0x17;
 const CHUNK = 100;              // maximum text bytes per chunk
 const MAXREQUEST = 1 << 20;     // maximum question bytes (anything more is ignored)
 
 export const MODEL = "claude-opus-5-5";
+export const CLAUDE_NUMBER = "555-0101"; // the gateway's number on a modem (see connectPage and CLAUDE.BAS)
 export const EFFORT = "low";
 
 /**
@@ -277,6 +280,19 @@ export class Gateway {
     }
 
     /**
+     * reset()
+     *
+     * Ends any answer in progress and forgets any partial question (eg, when a modem call begins or ends).
+     *
+     * @this {Gateway}
+     */
+    reset()
+    {
+        this.stop();
+        this.request = [];
+    }
+
+    /**
      * stop()
      *
      * Ends any answer in progress (and removes its question from the conversation).
@@ -485,17 +501,21 @@ function takeFragmentKey()
 }
 
 /**
- * connectPage(machineID, [portID])
+ * connectPage(machineID, [portID], [number])
+ *
+ * Connects the Gateway directly to the machine's serial port, or with a number, through the port's modem (see
+ * serial-line.js).
  *
  * @param {string} machineID (eg, "ibm5160")
  * @param {string} [portID] (default "com2")
+ * @param {string} [number] (eg, CLAUDE_NUMBER)
  */
-export function connectPage(machineID, portID = "com2")
+export function connectPage(machineID, portID = "com2", number = "")
 {
     takeFragmentKey();
     let sdk = null, client = null, help = null;
     let gateway = new Gateway({
-        send: (bytes) => port['exports']['receiveData'].call(port, bytes),
+        send: (bytes) => line.send(bytes),
         getClient: async function() {
             let key = readKey();
             if (!key) {
@@ -528,21 +548,5 @@ export function connectPage(machineID, portID = "com2")
         onKeyError: () => saveKey(""),
         echo: /(^#|&)claudeecho(&|$)/.test(window.location.hash)
     });
-    let port = null;
-    let id = machineID + "." + portID;
-    let attach = function() {
-        let components = window['PCjs'] && window['PCjs']['components'] || [];
-        port = components.find((component) => component['id'] == id && component['exports'] && component['exports']['bind']) || null;
-        if (!port) {
-            setTimeout(attach, 500);
-            return;
-        }
-        if (!port['exports']['bind'].call(port, gateway, function(b) {
-            gateway.receive([b]);
-            return true;
-        })) {
-            console.log("claude-gateway: " + id + " is already connected");
-        }
-    };
-    attach();
+    let line = connectLine(machineID, portID, number, gateway, "claude-gateway");
 }

@@ -1,12 +1,12 @@
 {
-  "name": "IBM PC AT, 2Mb RAM, 47Mb Hard Disk, EGA, Serial Mouse",
+  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, EGA, Serial Mouse",
   "defaults": {
     "ram": "2Mb",
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
-    "hdc": "47Mb hard disk"
+    "hdc": "20Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
@@ -30,7 +30,7 @@
       "class": "rom",
       "addr": "0xf0000",
       "size": "0x10000",
-      "file": "/machines/pcx86/roms/ATBIOS-REV1.json5",
+      "file": "/machines/pcx86/roms/ATBIOS-REV3.json5",
       "alias": "0xff0000"
     },
     {
@@ -46,7 +46,7 @@
       "class": "video",
       "title": "Enhanced Color Display",
       "model": "ega",
-      "memory": "0x40000",
+      "memory": "0x20000",
       "switches": "0110",
       "screenWidth": 1280,
       "screenHeight": 700,
@@ -164,8 +164,9 @@
       "type": "AT",
       "drives": [
         {
-          "name": "47Mb Hard Disk",
-          "type": 5
+          "name": "BASICDOS-20MB",
+          "type": 2,
+          "path": "/disks/current/BASICDOS-20MB.json"
         }
       ],
       "controls": [
@@ -266,7 +267,7 @@
       "model": 5170,
       "scaleTimers": false,
       "sound": true,
-      "floppies": "[1200,1200]",
+      "floppies": "[1200,1440]",
       "monitor": "ega",
       "dateRTC": ""
     },
