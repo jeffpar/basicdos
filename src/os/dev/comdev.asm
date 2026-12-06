@@ -699,12 +699,14 @@ dio14:	cmp	cx,TRAP_MAX		; too many keys?
 ; First, wait for our interrupt handler to transmit anything still buffered
 ; (eg, the VT100_INIT sequence that ddcom_open queued); otherwise, the rest of
 ; a partially sent sequence would be lost, and the caller's first output
-; would complete it.
+; would complete it.  And with RTS/CTS flow control, make sure RTS is high,
+; since check_rts may have dropped it, and the caller never raises it.
 ;
 dio0c:	sti
 	mov	si,offset CT_OUTPUT
 dio0f:	call	peek_buffer		; anything left to transmit?
 	jnz	dio0f			; yes
+	call	write_mcr
 	mov	dx,ds:[CT_PORT]
 	inc	dx			; DX -> REG_IER (DLAB is clear)
 	sub	al,al
@@ -2416,7 +2418,8 @@ pli1:	call	pull_buffer
 	dec	es:[di].DDPRW_LENGTH	; have we satisfied the request yet?
 	jnz	pli1
 	clc
-pli9:	pop	bx
+pli9:	call	check_rts		; (the buffer may have room again)
+	pop	bx
 	ret
 ENDPROC	pull_input
 
@@ -2425,7 +2428,8 @@ ENDPROC	pull_input
 ; push_input
 ;
 ; Add a byte from the receiver to CT_INPUT (if there's no more room, it's
-; discarded).
+; discarded, but with RTS/CTS flow control, check_rts asks the other end to
+; stop sending first).
 ;
 ; If the port has more than one console, the HOTKEY setting (or SWITCH_KEY,
 ; without one) isn't input: it gives the focus to the next one (see
@@ -2549,7 +2553,7 @@ psi7:	push	cx
 psi5:	test	ds:[CT_STATUS],CTSTAT_PAUSED
 	jnz	psi9
 	call	resume_output
-psi9:	ret
+psi9:	jmp	check_rts
 ENDPROC	push_input
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -3034,7 +3038,7 @@ ENDPROC	read_rbr
 ;	AX, DX
 ;
 ; Called by:
-;	ddcom_open
+;	ddcom_open, ioctl_cmd
 ;
 DEFPROC	write_mcr
 	mov	ah,MCR_DTR OR MCR_OUT2	; OUT2 enables interrupts
@@ -3049,6 +3053,61 @@ wm1:	mov	dx,ds:[CT_PORT]
 	out	dx,al
 	ret
 ENDPROC	write_mcr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; check_rts
+;
+; With RTS/CTS flow control, RTS is high only while CT_INPUT is less than half
+; full, so that the other end stops sending before the buffer fills (what it
+; sends after RTS drops still fits), and starts again once it's read.  Call
+; with interrupts off.
+;
+; Inputs:
+;	DS = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	pull_input, push_input
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	check_rts
+	pushf
+	push	ax
+	push	bx
+	push	dx
+	test	ds:[CT_STATUS],CTSTAT_RTS
+	jz	cr8			; no RTS/CTS flow control
+	mov	ax,ds:[CT_INPUT].BUFEND
+	sub	ax,ds:[CT_INPUT].BUFOFF	; AX = buffer size
+	mov	bx,ds:[CT_INPUT].BUFTAIL
+	sub	bx,ds:[CT_INPUT].BUFHEAD; BX = bytes buffered
+	jns	cr1
+	add	bx,ax			; (they wrap around the end)
+cr1:	shr	ax,1
+	cmp	bx,ax			; less than half full?
+	sbb	bl,bl			; BL = FFh if so, zero if not
+	and	bl,MCR_RTS		; BL = the RTS bit we want
+	mov	dx,ds:[CT_PORT]
+	add	dx,REG_MCR		; DX -> MCR
+	in	al,dx
+	mov	ah,al
+	and	al,NOT MCR_RTS
+	or	al,bl
+	cmp	al,ah			; has RTS changed?
+	je	cr8			; no
+	out	dx,al
+cr8:	pop	dx
+	pop	bx
+	pop	ax
+	popf
+	ret
+ENDPROC	check_rts
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

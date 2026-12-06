@@ -1099,7 +1099,8 @@ ENDPROC	pull_ring
 ; poll_rx
 ;
 ; Processes the frame in rx_buf, if any (reading it from an Ethernet adapter
-; first), and lets tcp_int receive another.
+; first), and lets tcp_int receive another.  rx_free drops the frame in
+; rx_buf without processing it, and lets tcp_int receive another.
 ;
 ; Inputs:
 ;	DS = our data
@@ -1111,7 +1112,7 @@ ENDPROC	pull_ring
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	poll_tick, tcp_ioctl, tcp_read
+;	modem_cmd (via rx_free), poll_tick, tcp_ioctl, tcp_read
 ;
 DEFPROC	poll_rx
 	ASSUME	DS:CODE
@@ -1121,6 +1122,7 @@ DEFPROC	poll_rx
 	push	es
 	call	ip_in
 	pop	es
+	DEFLBL	rx_free,near
 	cli
 	sub	ax,ax
 	mov	[rx_len],ax
@@ -1731,8 +1733,8 @@ lu6:	pop	dx
 ;
 ; A modem answers MODEM_INIT with an echo and OK ("0" and a CR), but a gateway
 ; that's connected directly doesn't answer (the next frame's first SLIP_END
-; makes it drop what we sent), although a frame it sent after our last
-; connection closed may still arrive (and tcp_int stops at its SLIP_END).
+; makes it drop what we sent); a frame sent before our last connection closed
+; may still arrive, from either one, but modem_cmd drops it.
 ;
 	mov	si,offset MODEM_INIT
 	mov	cx,MODEM_DIAL - MODEM_INIT
@@ -1744,7 +1746,7 @@ lu6:	pop	dx
 	xchg	si,ax			; SI = reply length
 	cmp	word ptr [rx_buf][si-2],(CHR_RETURN SHL 8) OR '0'
 	clc
-	jne	lu9			; not OK (eg, an old frame): no modem
+	jne	lu9			; not OK: no modem
 	mov	si,offset MODEM_DIAL
 	mov	cx,MODEM_END - MODEM_DIAL
 	mov	bx,TIMEOUT
@@ -1843,7 +1845,15 @@ DEFPROC	modem_cmd
 	call	slip_send
 mc1:	call	wait_tick
 	jc	mc9			; interrupted
-	test	di,di			; stop at a CR?
+;
+; A reply has no SLIP_END, so a frame is an old one (eg, the last one the
+; gateway sent before the previous call ended), which would keep tcp_int
+; from receiving the reply; drop it.
+;
+	cmp	[rx_ready],0		; an old frame?
+	je	mc1a			; no
+	call	rx_free			; yes, so drop it
+mc1a:	test	di,di			; stop at a CR?
 	jz	mc2			; no
 	mov	si,[rx_len]
 	test	si,si			; any reply yet?

@@ -177,11 +177,11 @@ const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSyn
     !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
 const distFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"], DEMOS: diskDemos };
 //
-// The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, and WEB.BAS, with
-// the TCP.SYS and NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000 that only
-// the hard disk demo pages have (see _includes/modem.html), so that they have room for everything else.
+// The demo diskettes (every diskette except the distribution diskette) leave out FETCH.BAS, FTP.BAS, TERM.BAS, and
+// WEB.BAS, with the TCP.SYS and NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000
+// that only the hard disk demo pages have (see _includes/modem.html), so that they have room for everything else.
 //
-const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|WEB)\.BAS$/i.test(file)),
+const demoFolders = { ...distFolders, "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|TERM|WEB)\.BAS$/i.test(file)),
     "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)(TCP|NE2000)\.SYS$/i.test(file)) };
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the TESTS/SAMPLES

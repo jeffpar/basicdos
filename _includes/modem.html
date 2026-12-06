@@ -5,13 +5,16 @@ Connects a Hayes-compatible modem to COM2 of machine include.id, with two number
 assets/js/net-gateway.js; its web server serves this site's pages, and other hosts' pages as the Internet Archive
 captured them, nearest the date that a request asks for, or else include.era, a Wayback timestamp like "1996", or 1998).
 With include.nic (the id of the machine's NE2000), the same network is also on the NE2000, which TCP.SYS uses instead of
-the modem when it finds one.
+the modem when it finds one.  The modem can also dial a host on the Internet (eg, "ATDT telehack.com" in TERM.BAS),
+through the TCP relay of tools/cdproxy/worker.js (see connectHost() in assets/js/serial-line.js).
 {%- endcomment %}
 <script type="module">
 import { connectPage as connectClaude, CLAUDE_NUMBER } from "{{ site.baseurl }}/assets/js/claude-gateway.js";
 import { connectPage as connectNet, connectNIC, NET_NUMBER } from "{{ site.baseurl }}/assets/js/net-gateway.js";
+import { connectHost } from "{{ site.baseurl }}/assets/js/serial-line.js";
 connectClaude("{{ include.id }}", "com2", CLAUDE_NUMBER);
 connectNet("{{ include.id }}", "com2", NET_NUMBER, "{{ include.era }}");
+connectHost("{{ include.id }}", "com2");
 {%- if include.nic %}
 connectNIC("{{ include.id }}", "{{ include.nic }}", "{{ include.era }}");
 {%- endif %}

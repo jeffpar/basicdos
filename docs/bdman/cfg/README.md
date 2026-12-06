@@ -91,7 +91,7 @@ A COM console uses a serial port (eg, a terminal connected to COM1) for both inp
 - GENERIC for a terminal that supports only CR, LF, BACKSPACE, and TAB
 - VT100, which is ANSI plus XON, auto-wrap, the VT100's own character attributes and line-drawing characters, and the VT100 key translations described below (eg, `CON=COM1:9600,N,8,1,VT100`)
 - XON for XON/XOFF flow control: the terminal sends XOFF (CTRL-S) to stop output and XON (CTRL-Q) to resume it, and neither is ever treated as input (which a VT100 does when it falls behind, such as while smooth scrolling, so the VT100 type includes XON)
-- RTS for RTS/CTS (hardware) flow control: RTS is raised to tell the terminal that BASIC-DOS is ready, and output is held whenever the terminal drops CTS, resuming when CTS is raised again
+- RTS for RTS/CTS (hardware) flow control: RTS is raised to tell the terminal that BASIC-DOS is ready, and dropped whenever the port's input buffer is half full (so the terminal or modem stops sending until BASIC-DOS has read more of it), and output is held whenever the terminal drops CTS, resuming when CTS is raised again
 
 A terminal is often still displaying text from before the system was started, so for the VT100 type, the driver clears the screen when the port is opened (as [CLS](../cmd/device/screen/#cls) would), and returns the terminal to 80 columns, with no character attributes and every row scrolling.  A VT100 also leaves auto-wrap off by default, so the driver turns it on then, and long lines wrap instead of being truncated at the last column.
 

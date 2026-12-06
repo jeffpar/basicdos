@@ -29,7 +29,7 @@ import DiskLib       from "../modules/disklib.js";
 import PCJSLib       from "../modules/pcjslib.js";
 import { node }      from "../modules/nodeapi.js";
 
-await node.import("child_process", "fs", "glob", "json5", "path", "xml2js");
+await node.import("child_process", "fs", "glob", "json5", "net", "path", "xml2js");
 
 /*
  * Node 25 and up define a localStorage getter that warns ("localStorage is not available because
@@ -61,7 +61,7 @@ export default class PC extends PCJSLib {
     bootSelect = "";
     serial = false;             // true if --serial specified
     com2 = "";                  // host program to connect to COM2 (from --com2)
-    modem = "";                 // phone book of the modem on COM2 (from --modem)
+    modem = null;               // phone book of the modem on COM2 (from --modem; "" for a modem without one)
     ne2000 = "";                // host program to connect to an NE2000 (from --ne2000)
     cdrom = "";                 // CD-ROM image (ISO file, chunk folder, or URL) from --cdrom
     speed = 0;                  // CPU speed multiplier from --speed (0 to use the machine's own setting)
@@ -558,7 +558,7 @@ export default class PC extends PCJSLib {
             if (this.com2) {
                 this.connectPort(Component, 2, this.com2);
             }
-            else if (this.modem) {
+            else if (this.modem != null) {
                 this.connectModem(Component, 2, this.modem);
             }
             if (this.ne2000) {
@@ -1120,6 +1120,7 @@ export default class PC extends PCJSLib {
      * when the machine dials a number (eg, ATDT555-0100), its program is started, and until the call ends, the
      * bytes the machine sends go to the program's standard input, and the program's standard output goes to the
      * machine.  Hanging up ends the program's input (and then the program), and a program that ends hangs up.
+     * The modem also dials hosts (eg, ATDTbbs.example.com:23), with a TCP connection to each (see Modem).
      *
      * @this {PC}
      * @param {Object} Component
@@ -1134,7 +1135,46 @@ export default class PC extends PCJSLib {
             printf("COM%d not found\n", adapter);
             return;
         }
+        let socket = null;
+        port['exports']['addHost'].call(port, {
+            'connect': function(send, hangup, address) {
+                let i = address.lastIndexOf(":");
+                return new Promise(function(resolve, reject) {
+                    let s = socket = node.net.connect({host: address.slice(0, i), port: +address.slice(i + 1)});
+                    let connected = false;
+                    s.on("connect", function() {
+                        connected = true;
+                        resolve();
+                    });
+                    s.on("error", function() {
+                        if (!connected && socket == s) {
+                            socket = null;
+                            reject();
+                        }
+                        s.destroy();
+                    });
+                    s.on("data", function(data) {
+                        if (socket == s) send(Array.from(data));
+                    });
+                    s.on("close", function() {
+                        if (socket == s) {
+                            socket = null;
+                            hangup();
+                        }
+                    });
+                });
+            },
+            'receive': function(data) {
+                if (socket) socket.write(Buffer.from(data));
+            },
+            'disconnect': function() {
+                let s = socket;
+                socket = null;
+                if (s) s.destroy();
+            }
+        });
         for (let entry of phoneBook.split(";")) {
+            if (!entry.trim()) continue;
             let i = entry.indexOf("=");
             if (i <= 0) {
                 printf("invalid phone book entry: %s\n", entry);
@@ -3976,6 +4016,7 @@ export default class PC extends PCJSLib {
         this.serial = PC.removeFlag(argv, 'serial', defaults['serial'] || this.serial);
         this.com2 = PC.removeArg(argv, 'com2', defaults['com2'] || this.com2);
         this.modem = PC.removeArg(argv, 'modem', defaults['modem'] || this.modem);
+        if (PC.removeFlag(argv, 'modem')) this.modem = "";
         this.ne2000 = PC.removeArg(argv, 'ne2000', defaults['ne2000'] || this.ne2000);
         /**
          * --cdrom accepts an ISO file, a raw image (eg, a BIN file), or a folder of 32Kb chunk files (see
@@ -4417,7 +4458,7 @@ export default class PC extends PCJSLib {
                 "--boot=[drive]":           "\tselect boot drive (A, C, or none)",
                 "--commands[=...]":         "execute commands, separated by semicolons",
                 "--com2=[command]":         "connect COM2 to a program's input and output",
-                "--modem=[n=command;...]":  "connect COM2 to a modem that runs a program for each number",
+                "--modem[=n=command;...]":  "connect COM2 to a modem that runs a program for each number (and dials hosts)",
                 "--ne2000=[command]":       "add an NE2000 and connect it to a program (SLIP-framed)",
                 "--cdrom=[image]":          "add an ATAPI CD-ROM drive with an ISO, BIN, or CUE file, chunk folder, or URL",
                 "--select=[machine]":       "select machine configuration file",

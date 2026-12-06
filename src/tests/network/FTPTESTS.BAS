@@ -1,6 +1,6 @@
-	' FTPTEST.BAS: tests the network gateway's FTP server
+	' FTPTESTS.BAS: tests the network gateway's FTP server
 	'
-	'   FTPTEST [host]
+	'   FTPTESTS [host]
 	'
 	' Connects to the FTP server (ftp.bitsavers.org by default) through the
 	' TCP device, sends each command in the DATA statements, and checks
@@ -42,11 +42,13 @@
 	IF MID$(L$, 4, 1) = "-" THEN 100
 	IF LEFT$(L$, 3) <> E$ THEN 910
 	RETURN
-200	' Connect to the passive port in "227 ... (10,0,2,2,p1,p2)."
-	S$ = MID$(L$, INSTR(L$, "(") + 1)
-	FOR I = 1 TO 4 : S$ = MID$(S$, INSTR(S$, ",") + 1) : NEXT
+200	' Connect to the passive address in "227 ... (h1,h2,h3,h4,p1,p2)."
+	S$ = MID$(L$, INSTR(L$, "(") + 1) : A$ = ""
+	FOR I = 1 TO 4
+	K = INSTR(S$, ",") : A$ = A$ + "." + LEFT$(S$, K - 1) : S$ = MID$(S$, K + 1)
+	NEXT
 	P! = VAL(S$) * 256 + VAL(MID$(S$, INSTR(S$, ",") + 1))
-	OPEN "TCP:10.0.2.2:" + MID$(STR$(P!), 2) AS #2
+	OPEN "TCP:" + MID$(A$, 2) + ":" + MID$(STR$(P!), 2) AS #2
 	RETURN
 300	' Read the data connection to its end (displaying a listing), check
 	' its byte count, and then the transfer's final reply

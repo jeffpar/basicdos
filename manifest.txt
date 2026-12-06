@@ -34,7 +34,7 @@
 #            sessions, and CDTESTS.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
 #            measure rather than check (MICRO.BAS), or just run (RANDOM.BAT,
 #            and the BAT and EXE versions of PRIMES)
-#   TESTS/NETWORK  tests that need a network (FTPTEST.BAS, which tests the network
+#   TESTS/NETWORK  tests that need a network (FTPTESTS.BAS, which tests the network
 #            gateway's FTP server; hard disk only)
 #   TESTS/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (hard disk
 #            only; diskette demos run DONKEY.BAS from the PC DOS 1.00
@@ -89,6 +89,7 @@ src/os/util/bas/LABEL.BAS
 src/os/util/bas/LS.BAS
 src/os/util/bas/MODE.BAS
 src/os/util/bas/SYS.BAS
+src/os/util/bas/TERM.BAS
 src/os/util/bas/TREE.BAS
 src/os/util/bas/VOL.BAS
 src/os/util/bas/WEB.BAS
@@ -156,7 +157,7 @@ src/tests/misc/PRIMES.BAT
 src/tests/misc/RANDOM.BAT
 
 [TESTS/NETWORK]
-src/tests/network/FTPTEST.BAS
+src/tests/network/FTPTESTS.BAS
 
 [TESTS/SAMPLES]
 machines/demos/dos/basic/*.BAS

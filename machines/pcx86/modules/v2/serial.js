@@ -356,7 +356,14 @@ export default class SerialPort extends Component {
          * No connection until initConnection() is called.
          */
         this.sDataReceived = "";
-        this.connection = this.sendData = this.updateStatus = this.sendBreak = this.getPeerCount = null;
+        /**
+         * updateStatus() is called with the connection as 'this' (see outMCR()), so its type must be declared here;
+         * otherwise, Closure infers it from the modem's function in getModem(), as a function with a SerialPort 'this'.
+         *
+         * @type {function(number)|null}
+         */
+        this.updateStatus = null;
+        this.connection = this.sendData = this.sendBreak = this.getPeerCount = null;
         this.fAutoFlow = false;
         this.fFocusPending = false;
 
@@ -371,6 +378,7 @@ export default class SerialPort extends Component {
         this['exports'] = {
             'bind': this.bindConnection,
             'addNumber': this.addNumber,
+            'addHost': this.addHost,
             'connect': this.initConnection,
             'receiveData': this.receiveData,
             'receiveStatus': this.receiveStatus,
@@ -415,8 +423,38 @@ export default class SerialPort extends Component {
      */
     addNumber(number, service)
     {
+        return this.getModem() && this.modem.addNumber(number, service);
+    }
+
+    /**
+     * addHost(service)
+     *
+     * Connects a Hayes-compatible modem to the port (if it isn't connected to anything else), whose service
+     * connects to the hosts that the modem dials (eg, ATDTbbs.example.com:23; see Modem for details).
+     *
+     * @this {SerialPort}
+     * @param {Object} service
+     * @returns {boolean} true if added, false if not
+     */
+    addHost(service)
+    {
+        if (!this.getModem()) return false;
+        this.modem.addHost(service);
+        return true;
+    }
+
+    /**
+     * getModem()
+     *
+     * Returns the port's modem, connecting one first if the port isn't connected to anything else.
+     *
+     * @this {SerialPort}
+     * @returns {Modem|null}
+     */
+    getModem()
+    {
         if (!this.modem) {
-            if (this.connection) return false;
+            if (this.connection) return null;
             let serial = this;
             this.modem = new Modem({
                 receiveData: function(data) { serial.receiveData(data); },
@@ -428,11 +466,23 @@ export default class SerialPort extends Component {
             this.connection = this.modem;
             this.sendData = this.modem.receiveByte;
             let modem = this.modem;
-            this.updateStatus = function(pins) { modem.updateDTR(!!(pins & RS232.DTR.MASK)); };
+            /**
+             * The modem uses RTS/CTS flow control (like a Hayes modem after AT&K3) once the PC raises RTS, holding
+             * received data while RTS is low (see advanceRBR()), until DTR drops; a program that never raises RTS
+             * (eg, one that sets only DTR) gets its data regardless.
+             */
+            this.updateStatus = function(pins) {
+                modem.updateDTR(!!(pins & RS232.DTR.MASK));
+                if (pins & RS232.RTS.MASK) {
+                    serial.fAutoFlow = true;
+                } else if (!(pins & RS232.DTR.MASK)) {
+                    serial.fAutoFlow = false;
+                }
+            };
             this.fNullModem = false;
             this.modem.updateDTR(!!(this.bMCR & SerialPort.MCR.DTR));
         }
-        return this.modem.addNumber(number, service);
+        return this.modem;
     }
 
     /**

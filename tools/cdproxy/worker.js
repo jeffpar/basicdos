@@ -27,6 +27,14 @@
  * file is read with Range requests, like an ISO file.  Every request carries AGENT as its User-Agent, since
  * bitsavers.org refuses some clients' defaults (eg, curl's and Wget's).
  *
+ * Finally, a WebSocket request with a "tcp" parameter (eg, wss://<proxy>/?tcp=telehack.com:23) is a TCP relay for
+ * the host service of a PCjs modem (see connectHost() in assets/js/serial-line.js), which lets a machine on a page
+ * dial a host (eg, "ATDT telehack.com").  The proxy connects to the host (with Cloudflare's connect()), accepts the
+ * WebSocket only once that succeeds, and then relays bytes both ways, until either side closes or nothing has been
+ * relayed for IDLE milliseconds.  Only ports 23 and 1024-65535 are allowed (Cloudflare refuses port 25 anyway), and
+ * only from pages whose origins ORIGINS matches (an Origin is required); since other clients can forge an Origin,
+ * this is an open relay to those ports, which only a page should have reason to use.
+ *
  * The BASIC-DOS demos use it at https://cdproxy.basicdos.workers.dev/.  To deploy it, create a Cloudflare Worker
  * from this file (eg, "npx wrangler deploy tools/cdproxy/worker.js
  * --name cdproxy --compatibility-date 2026-11-01").  To test it locally, run "node tools/cdproxy/worker.js
@@ -46,6 +54,7 @@ const ORIGINS = new RegExp("^https?://((www\\.)?(basicdos\\.com|pcjs\\.org)" +
     "|localhost|127\\.0\\.0\\.1|0\\.0\\.0\\.0|[a-z0-9-]+\\.local)(:\\d+)?$", "i");
 const MAXLEN = 1024 * 1024;
 const TIMEOUT = 20000;
+const IDLE = 15 * 60 * 1000;
 const CORS = {
     'Access-Control-Allow-Methods': 'GET, OPTIONS',
     'Access-Control-Allow-Headers': 'Range',
@@ -67,6 +76,8 @@ async function proxy(request)
     let reply = (status, text) => new Response(text, {status, headers: cors});
     if (request.method == "OPTIONS") return new Response(null, {status: 204, headers: cors});
     if (request.method != "GET") return reply(405, "method not allowed");
+    let address = new URL(request.url).searchParams.get("tcp");
+    if (address != null) return relay(request, address, origin, reply);
     let target;
     try {
         target = new URL(new URL(request.url).searchParams.get("url"));
@@ -135,6 +146,67 @@ async function proxy(request)
         }));
     }
     return new Response(body, {status: response.status, headers});
+}
+
+/**
+ * relay(request, address, origin, reply)
+ *
+ * @param {Request} request
+ * @param {string} address (eg, "telehack.com:23")
+ * @param {string|null} origin
+ * @param {function(number,string)} reply
+ * @returns {Promise<Response>}
+ */
+async function relay(request, address, origin, reply)
+{
+    if (request.headers.get("Upgrade") != "websocket") return reply(426, "websocket required");
+    if (!origin) return reply(403, "origin required");
+    let match = address.match(/^([a-z0-9][a-z0-9.-]*):(\d{1,5})$/i);
+    let port = match? +match[2] : 0;
+    if (port != 23 && (port < 1024 || port > 65535)) return reply(403, "port not allowed");
+    if (typeof WebSocketPair == "undefined") return reply(501, "relay not available");
+    let { connect } = await import("cloudflare:sockets");
+    let socket, timer;
+    try {
+        socket = connect({hostname: match[1], port});
+        await Promise.race([socket.opened, new Promise((resolve, reject) => {
+            timer = setTimeout(() => reject(new Error("timeout")), TIMEOUT);
+        })]);
+    } catch (err) {
+        if (socket) socket.close().catch(() => {});
+        return reply(502, "connection failed: " + err.message);
+    } finally {
+        clearTimeout(timer);
+    }
+    let [client, server] = Object.values(new WebSocketPair());
+    let writer = socket.writable.getWriter();
+    let close = () => {
+        clearTimeout(timer);
+        try { server.close(1000); } catch (err) { /* already closed */ }
+        socket.close().catch(() => {});
+    };
+    let active = () => {
+        clearTimeout(timer);
+        timer = setTimeout(close, IDLE);
+    };
+    server.binaryType = "arraybuffer";  // (a newer runtime's default is "blob")
+    server.accept();
+    server.addEventListener("message", (event) => {
+        active();
+        let data = event.data;
+        writer.write(typeof data == "string"? new TextEncoder().encode(data) : new Uint8Array(data)).catch(close);
+    });
+    server.addEventListener("close", close);
+    server.addEventListener("error", close);
+    socket.readable.pipeTo(new WritableStream({
+        write(chunk) {
+            active();
+            server.send(chunk);
+        },
+        close, abort: close
+    })).catch(close);
+    active();
+    return new Response(null, {status: 101, webSocket: client});
 }
 
 export default { fetch: proxy };

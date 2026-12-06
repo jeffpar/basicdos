@@ -62483,7 +62483,8 @@ WebLib.onInit(ParallelPort.init);
  *      A/          repeat the last command line (no AT or CR)
  *      ATA         answer (there are never incoming calls, so the result is NO CARRIER)
  *      ATD...      dial (T, P, W, ",", "-", "(", ")", "@", and "!" are ignored; L redials the last number,
- *                  and a trailing ";" returns to command mode after dialing)
+ *                  and a trailing ";" returns to command mode after dialing); a dial string with a "." or ":"
+ *                  (eg, ATDTbbs.example.com:2023) is a host instead (see addHost())
  *      ATE0/1      echo commands off/on
  *      ATH         hang up
  *      ATI0-9      identify (ATI0 and ATI3 return text; the rest just OK)
@@ -62509,8 +62510,16 @@ WebLib.onInit(ParallelPort.init);
  *      'receive'(data)             data (an Array of bytes) from the serial port
  *      'disconnect'()              the call ended (the modem hung up)
  *
- * The host is the SerialPort, which provides receiveData(data), setCarrier(fOn), getBaud(), and CPU timers
- * (addTimer and setTimer), so all the modem's times are machine times.
+ * A host is a name or address and an optional port (23 by default, for Telnet), which the service that addHost()
+ * gives the modem connects to, as today's "WiFi modems" for vintage computers do: its 'connect' function gets a
+ * third argument, the host and port (eg, "bbs.example.com:23"), and returns a Promise that resolves once the
+ * connection is open (CONNECT) or rejects if it can't be (NO ANSWER).  Like those modems, the modem speaks Telnet
+ * on the connection: it answers the other end's option requests (letting it echo and suppress go-aheads, and
+ * refusing everything else), removes Telnet commands (and the NUL after a CR) from the data it receives, and
+ * sends a CR as CR NUL and a 0FFh byte as two.
+ *
+ * The SerialPort is the modem's own host, which provides receiveData(data), setCarrier(fOn), getBaud(), and CPU
+ * timers (addTimer and setTimer), so all the modem's times are machine times.
  *
  * @class Modem
  * @unrestricted
@@ -62540,7 +62549,19 @@ class Modem {
     static REGS = [0, 0, 43, 13, 10, 8, 2, 50, 2, 6, 14, 95, 50];
 
     static DIAL_TIME = 1000;        // milliseconds of "ringing" before a number answers (or doesn't)
-    static LINE_MAX = 40;           // maximum command line length (after AT)
+    static LINE_MAX = 80;           // maximum command line length (after AT), long enough for most host names
+
+    static TELNET = {
+        IAC:        255,
+        DONT:       254,
+        DO:         253,
+        WONT:       252,
+        WILL:       251,
+        SB:         250,
+        SE:         240,
+        ECHO:       1,
+        SGA:        3               // suppress go-ahead
+    };
 
     /**
      * constructor(host)
@@ -62552,6 +62573,13 @@ class Modem {
     {
         this.host = host;
         this.numbers = {};
+        this.hostService = null;
+        this.dialHost = "";
+        this.fTelnet = false;
+        this.tnState = 0;
+        this.tnCmd = 0;
+        this.tnCR = false;
+        this.tnReplies = {};
         this.state = Modem.STATE.COMMAND;
         this.service = null;
         this.line = "";
@@ -62597,6 +62625,36 @@ class Modem {
     }
 
     /**
+     * addHost(service)
+     *
+     * Sets the service that connects to hosts (see Modem).
+     *
+     * @this {Modem}
+     * @param {Object} service
+     */
+    addHost(service)
+    {
+        this.hostService = service;
+    }
+
+    /**
+     * getHost(s)
+     *
+     * Returns the host and port in a dial string (after D), or "" if it's a number (no "." or ":").
+     *
+     * @param {string} s (in upper case, without spaces)
+     * @returns {string} (eg, "bbs.example.com:23")
+     */
+    static getHost(s)
+    {
+        let host = s.replace(/^[TP]/, "").replace(/"/g, "").toLowerCase();
+        let match = host.match(/^([a-z0-9][a-z0-9.-]*)(:([0-9]{1,5}))?$/);
+        if (!match || host.indexOf(".") < 0 && !match[2]) return "";
+        let port = match[3]? +match[3] : 23;
+        return port && port < 65536? match[1] + ":" + port : "";
+    }
+
+    /**
      * getDigits(s)
      *
      * @param {string} s
@@ -62621,7 +62679,10 @@ class Modem {
         switch(this.state) {
         case Modem.STATE.ONLINE:
             this.checkEscape(b);
-            if (this.service) this.service['receive']([b]);
+            if (this.service) {
+                let T = Modem.TELNET;
+                this.service['receive'](!this.fTelnet? [b] : (b == T.IAC? [b, b] : (b == 13? [b, 0] : [b])));
+            }
             break;
         case Modem.STATE.DIALING:
             /**
@@ -62789,11 +62850,17 @@ class Modem {
             this.sendResult(Modem.RESULT.ERROR);
             return;
         }
-        let number = (s[0] == 'L'? this.lastNumber : Modem.getDigits(s));
+        let host = (s[0] == 'L'? "" : Modem.getHost(s));
+        let number = (s[0] == 'L'? this.lastNumber : (host || Modem.getDigits(s)));
         if (number) this.lastNumber = number;
         this.dialNumber = number;
+        this.dialHost = (number.indexOf(":") > 0? number : "");
         this.fDialOnly = (s.slice(-1) == ';');
         this.state = Modem.STATE.DIALING;
+        if (this.dialHost && !this.fDialOnly) {
+            this.connectHost();
+            return;
+        }
         if (this.timerDial < 0) {
             let modem = this;
             this.timerDial = this.host.addTimer("modem.dial", function dialTimer() {
@@ -62839,6 +62906,124 @@ class Modem {
     }
 
     /**
+     * connectHost()
+     *
+     * Asks the host service (if any) to connect to dialHost, and goes online (with Telnet) once it has.
+     *
+     * @this {Modem}
+     */
+    connectHost()
+    {
+        let service = this.hostService;
+        if (!service) {
+            this.state = Modem.STATE.COMMAND;
+            this.sendResult(Modem.RESULT.NO_CARRIER);
+            return;
+        }
+        this.service = service;
+        this.fTelnet = true;
+        this.tnState = 0;
+        this.tnReplies = {};
+        let modem = this;
+        let send = function(data) {
+            if (modem.service === service && modem.state == Modem.STATE.ONLINE) {
+                data = modem.telnetIn(data);
+                if (data.length) modem.host.receiveData(data);
+            }
+        };
+        let hangup = function() {
+            if (modem.service === service) {
+                modem.hangup();
+                modem.sendResult(Modem.RESULT.NO_CARRIER);
+            }
+        };
+        Promise.resolve(service['connect'](send, hangup, this.dialHost)).then(function() {
+            if (modem.service !== service || modem.state != Modem.STATE.DIALING) return;
+            modem.host.setCarrier(true);
+            modem.goOnline();
+        }, function() {
+            if (modem.service !== service || modem.state != Modem.STATE.DIALING) return;
+            modem.service = null;
+            modem.state = Modem.STATE.COMMAND;
+            modem.sendResult(Modem.RESULT.NO_ANSWER);
+        });
+    }
+
+    /**
+     * telnetIn(data)
+     *
+     * Removes the Telnet commands from data received from a host, answering its option requests.
+     *
+     * @this {Modem}
+     * @param {!Array.<number>} data
+     * @returns {Array.<number>}
+     */
+    telnetIn(data)
+    {
+        let T = Modem.TELNET, out = [];
+        for (let b of data) {
+            switch(this.tnState) {
+            case 0:                     // data (and a NUL after a CR is dropped)
+                if (b == T.IAC) {
+                    this.tnState = 1;
+                } else if (b || !this.tnCR) {
+                    out.push(b);
+                }
+                this.tnCR = (b == 13);
+                break;
+            case 1:                     // after IAC
+                this.tnState = 0;
+                if (b == T.IAC) {
+                    out.push(b);
+                } else if (b >= T.WILL && b <= T.DONT) {
+                    this.tnCmd = b;
+                    this.tnState = 2;
+                } else if (b == T.SB) {
+                    this.tnState = 3;
+                }
+                break;
+            case 2:                     // after IAC and WILL, WONT, DO, or DONT
+                this.tnState = 0;
+                this.telnetOption(this.tnCmd, b);
+                break;
+            case 3:                     // in a subnegotiation, which ends with IAC SE
+                if (b == T.IAC) this.tnState = 4;
+                break;
+            case 4:
+                this.tnState = (b == T.SE? 0 : 3);
+                break;
+            }
+        }
+        return out;
+    }
+
+    /**
+     * telnetOption(cmd, option)
+     *
+     * Answers a WILL with DO (for ECHO and SGA) or DONT, and a DO with WILL (for SGA) or WONT, but answers the
+     * same request again only if its answer changed, so that no request goes back and forth forever.
+     *
+     * @this {Modem}
+     * @param {number} cmd
+     * @param {number} option
+     */
+    telnetOption(cmd, option)
+    {
+        let T = Modem.TELNET, reply;
+        if (cmd == T.WILL) {
+            reply = (option == T.ECHO || option == T.SGA)? T.DO : T.DONT;
+        } else if (cmd == T.DO) {
+            reply = (option == T.SGA)? T.WILL : T.WONT;
+        } else {
+            return;
+        }
+        let key = cmd + "." + option;
+        if (this.tnReplies[key] == reply) return;
+        this.tnReplies[key] = reply;
+        if (this.service) this.service['receive']([T.IAC, reply, option]);
+    }
+
+    /**
      * goOnline()
      *
      * @this {Modem}
@@ -62861,6 +63046,7 @@ class Modem {
     {
         let service = this.service;
         this.service = null;
+        this.fTelnet = false;
         this.state = Modem.STATE.COMMAND;
         if (service) {
             this.host.setCarrier(false);
@@ -63333,7 +63519,14 @@ class SerialPort extends Component {
          * No connection until initConnection() is called.
          */
         this.sDataReceived = "";
-        this.connection = this.sendData = this.updateStatus = this.sendBreak = this.getPeerCount = null;
+        /**
+         * updateStatus() is called with the connection as 'this' (see outMCR()), so its type must be declared here;
+         * otherwise, Closure infers it from the modem's function in getModem(), as a function with a SerialPort 'this'.
+         *
+         * @type {function(number)|null}
+         */
+        this.updateStatus = null;
+        this.connection = this.sendData = this.sendBreak = this.getPeerCount = null;
         this.fAutoFlow = false;
         this.fFocusPending = false;
 
@@ -63348,6 +63541,7 @@ class SerialPort extends Component {
         this['exports'] = {
             'bind': this.bindConnection,
             'addNumber': this.addNumber,
+            'addHost': this.addHost,
             'connect': this.initConnection,
             'receiveData': this.receiveData,
             'receiveStatus': this.receiveStatus,
@@ -63392,8 +63586,38 @@ class SerialPort extends Component {
      */
     addNumber(number, service)
     {
+        return this.getModem() && this.modem.addNumber(number, service);
+    }
+
+    /**
+     * addHost(service)
+     *
+     * Connects a Hayes-compatible modem to the port (if it isn't connected to anything else), whose service
+     * connects to the hosts that the modem dials (eg, ATDTbbs.example.com:23; see Modem for details).
+     *
+     * @this {SerialPort}
+     * @param {Object} service
+     * @returns {boolean} true if added, false if not
+     */
+    addHost(service)
+    {
+        if (!this.getModem()) return false;
+        this.modem.addHost(service);
+        return true;
+    }
+
+    /**
+     * getModem()
+     *
+     * Returns the port's modem, connecting one first if the port isn't connected to anything else.
+     *
+     * @this {SerialPort}
+     * @returns {Modem|null}
+     */
+    getModem()
+    {
         if (!this.modem) {
-            if (this.connection) return false;
+            if (this.connection) return null;
             let serial = this;
             this.modem = new Modem({
                 receiveData: function(data) { serial.receiveData(data); },
@@ -63405,11 +63629,23 @@ class SerialPort extends Component {
             this.connection = this.modem;
             this.sendData = this.modem.receiveByte;
             let modem = this.modem;
-            this.updateStatus = function(pins) { modem.updateDTR(!!(pins & RS232.DTR.MASK)); };
+            /**
+             * The modem uses RTS/CTS flow control (like a Hayes modem after AT&K3) once the PC raises RTS, holding
+             * received data while RTS is low (see advanceRBR()), until DTR drops; a program that never raises RTS
+             * (eg, one that sets only DTR) gets its data regardless.
+             */
+            this.updateStatus = function(pins) {
+                modem.updateDTR(!!(pins & RS232.DTR.MASK));
+                if (pins & RS232.RTS.MASK) {
+                    serial.fAutoFlow = true;
+                } else if (!(pins & RS232.DTR.MASK)) {
+                    serial.fAutoFlow = false;
+                }
+            };
             this.fNullModem = false;
             this.modem.updateDTR(!!(this.bMCR & SerialPort.MCR.DTR));
         }
-        return this.modem.addNumber(number, service);
+        return this.modem;
     }
 
     /**

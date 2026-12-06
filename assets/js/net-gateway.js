@@ -7,11 +7,13 @@
  * the driver's SLIP frames (RFC 1055) and answers them as a tiny network would, with:
  *
  *      SERVER_IP (10.0.2.2)    a web server (TCP port 80) whose pages come from getPage(), an echo server
- *                              (TCP port 7, which tests use), ping (ICMP echo), and with the getFile option,
- *                              an FTP server (TCP port 21) whose files are a web site's (see net-ftp.js)
+ *                              (TCP port 7, which tests use), and ping (ICMP echo)
  *      DNS_IP (10.0.2.3)       a name server (UDP port 53) that resolves each of the gateway's host names
- *                              (eg, basicdos.com, and with the FTP server, ftpHost) to SERVER_IP, and with
- *                              web mapping, every other name, too; otherwise, any other name gets "no such name"
+ *                              (eg, basicdos.com) to SERVER_IP, and with web mapping, every other name, too
+ *                              (otherwise, any other name gets "no such name"), except ftpHost (see FTP_IP)
+ *      FTP_IP (10.0.2.4)       with the getFile option, an FTP server (TCP port 21) whose files are a web
+ *                              site's (see net-ftp.js), and ping; only ftpHost resolves to it, so that no
+ *                              other name reaches the FTP server
  *
  * It's a "fake" network whose only web server serves the pages of one site, which in Node are files in a directory
  * (see tools/net/gateway.js) and on a web page are the site's own pages (see connectPage).  With web mapping (the
@@ -36,6 +38,7 @@ import { FTPSession, FTP_HOST, FTP_SITE, getRemote } from "./net-ftp.js";
 
 export const SERVER_IP = [10, 0, 2, 2];
 export const DNS_IP = [10, 0, 2, 3];
+export const FTP_IP = [10, 0, 2, 4];
 export const HOSTS = ["basicdos.com", "www.basicdos.com"];
 export const NET_NUMBER = "555-0100";   // the gateway's number on a modem (see connectPage and TCP.SYS)
 export const GATEWAY_MAC = [0x02, 0x50, 0x43, 0x4A, 0x00, 0x02];    // a locally administered Ethernet address
@@ -376,7 +379,7 @@ export class NetGateway {
     receiveICMP(src, dst, data)
     {
         if (data.length < 8 || data[0] != 8 || checksum(data, 0, data.length)) return;
-        if (!sameIP(dst, 0, SERVER_IP) && !sameIP(dst, 0, DNS_IP)) return;
+        if (!sameIP(dst, 0, SERVER_IP) && !sameIP(dst, 0, DNS_IP) && !(this.getFile && sameIP(dst, 0, FTP_IP))) return;
         let reply = Uint8Array.from(data);
         reply[0] = 0;                   // echo reply
         put16(reply, 2, 0);
@@ -387,8 +390,9 @@ export class NetGateway {
     /**
      * receiveUDP(src, dst, data)
      *
-     * The only UDP service is DNS: a standard query for a name's address (type A, class IN) gets SERVER_IP
-     * if the name is one of the gateway's hosts (or with web mapping, any name), and "no such name" otherwise.
+     * The only UDP service is DNS: a standard query for a name's address (type A, class IN) gets FTP_IP if
+     * the name is the FTP server's (ftpHost), or SERVER_IP if it's one of the gateway's hosts (or with web
+     * mapping, any other name), and "no such name" otherwise.
      *
      * @this {NetGateway}
      * @param {Array.<number>} src
@@ -417,7 +421,8 @@ export class NetGateway {
         let end = i + 5;                // end of the question (its null, type, and class)
         let name = labels.join(".").toLowerCase();
         let type = get16(q, i + 1), cls = get16(q, i + 3);
-        let known = !!this.getWeb || this.hosts.includes(name) || !!this.getFile && name == this.ftpHost;
+        let ftp = !!this.getFile && name == this.ftpHost;
+        let known = ftp || !!this.getWeb || this.hosts.includes(name);
         let found = known && type == 1 && cls == 1;
         let a = new Uint8Array(end + (found? 16 : 0));
         a.set(q.subarray(0, end));
@@ -432,7 +437,7 @@ export class NetGateway {
             put16(a, end + 4, 1);       // class IN
             put32(a, end + 6, 60);      // TTL
             put16(a, end + 10, 4);
-            a.set(SERVER_IP, end + 12);
+            a.set(ftp? FTP_IP : SERVER_IP, end + 12);
         }
         this.trace("DNS " + name + (found? " found" : " not found"));
         let u = new Uint8Array(8 + a.length);
@@ -474,8 +479,8 @@ export class NetGateway {
                 this.sendReset(src, dst, sport, dport, seq, ack, flags, data.length);
                 return;
             }
-            let ftp = !!this.getFile && (dport == PORT_FTP || this.passive.has(dport));
-            if (!sameIP(dst, 0, SERVER_IP) || (dport != PORT_HTTP && dport != PORT_ECHO && !ftp)) {
+            let ftp = !!this.getFile && sameIP(dst, 0, FTP_IP) && (dport == PORT_FTP || this.passive.has(dport));
+            if (!ftp && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
                 this.trace("refused " + key);
                 this.sendReset(src, dst, sport, dport, seq, ack, flags, data.length);
                 return;
@@ -589,19 +594,21 @@ export class NetGateway {
     }
 
     /**
-     * connect(ip, port, local)
+     * connect(ip, port, from, local)
      *
-     * Opens a connection from one of our ports to one of the PC's (eg, an FTP data connection in active mode).
+     * Opens a connection from one of our addresses and ports to one of the PC's (eg, an FTP data connection in
+     * active mode).
      *
      * @this {NetGateway}
      * @param {Array.<number>} ip (the PC's address)
      * @param {number} port (the PC's port)
+     * @param {Array.<number>} from (our address)
      * @param {number} local (our port)
      * @returns {Object}
      */
-    connect(ip, port, local)
+    connect(ip, port, from, local)
     {
-        let conn = this.newConn(ip, SERVER_IP, port, local, 0);
+        let conn = this.newConn(ip, from, port, local, 0);
         conn.active = true;
         this.sendSeg(conn, conn.iss, SYN, null, true);
         this.arm(conn);

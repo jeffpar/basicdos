@@ -3,8 +3,8 @@
  * @copyright © 2026 Jeff Parsons
  * @license MIT <https://www.pcjs.org/LICENSE.txt>
  *
- * The gateway's FTP server (TCP port 21 on its server address, which with FTP_HOST, eg, ftp.bitsavers.org, has a
- * name) is a read-only, anonymous FTP view of a web site whose directories are Apache index pages: FTP_SITE (eg,
+ * The gateway's FTP server (TCP port 21 on an address of its own, FTP_IP in net-gateway.js, which only FTP_HOST, eg,
+ * ftp.bitsavers.org, resolves to) is a read-only, anonymous FTP view of a web site whose directories are Apache index pages: FTP_SITE (eg,
  * https://bitsavers.org/) is its root directory, a directory's entries are its index page's links, and a file's
  * bytes are read with HTTP Range requests, CHUNK bytes at a time, as the PC reads them.  A web page reads them
  * through a proxy (eg, WAYBACK_PROXY in net-gateway.js; see tools/cdproxy/worker.js), since bitsavers.org doesn't
@@ -632,7 +632,7 @@ export class FTPSession {
         this.xfer = {next, fetching: false, done: false, failed: false};
         this.reply(150, text);
         if (!this.data && this.active) {
-            this.accept(this.gateway.connect(this.active.ip, this.active.port, PORT_DATA));
+            this.accept(this.gateway.connect(this.active.ip, this.active.port, this.conn.dst, PORT_DATA));
             this.active = null;
         }
         this.refill();

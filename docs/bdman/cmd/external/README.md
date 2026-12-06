@@ -62,6 +62,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [SYS.BAS](sys/): makes a disk bootable
 - TCP.SYS (in **EXT\\SYS**): the TCP/IP driver for network connections (`TCP:`), which BASIC-DOS loads the first time a program opens one (not a command; see [FETCH](fetch/#the-network)), which FETCH and WEB use
 - [TEE.COM](tee/): a filter that copies its input to a file, too
+- [TERM.BAS](term/): a terminal program for a serial port, such as COM2's modem, which in PCjs can also reach Telnet hosts (eg, bulletin board systems)
 - [TR.COM](tr/): a filter that replaces or deletes characters
 - [TREE.BAS](tree/): displays a directory tree
 - [UNIQ.COM](uniq/): a filter that removes repeated lines

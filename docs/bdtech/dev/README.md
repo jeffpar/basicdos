@@ -139,7 +139,7 @@ DOS_HDL_IOCTL (INT 21h, AH = 44h) sends IOCTL requests to drivers: AL is passed 
 | 06h | IOCTL_INSTATUS | Returns the number of bytes waiting in the port's input buffer in DX (zero if none), which BASIC's [EOF](../../bdman/cmd/basic/func/#eof), [LOC](../../bdman/cmd/basic/func/#loc), and [INPUT$](../../bdman/cmd/basic/func/#input) functions use for a COM file. |
 | B1h | IOCTL_COMDEBUG | Disables the port's UART interrupts, so that the caller can poll it, and returns the UART's base port in DX, OR'ed with COMDBG_XON (02h) and/or COMDBG_RTS (04h) if the port uses XON/XOFF or RTS/CTS flow control.  The driver frees the port's context, and DOS clears the handle's, so closing the handle later only ends its claim on the port.  The handle must have been opened with MODE_DENY_RW (see [Device Sharing](#device-sharing)); otherwise, the error is ERR_ACCDENIED. |
 
-When a port's last open closes, the COM driver drops DTR and RTS (as Microsoft BASIC's CLOSE does), which hangs up a modem.
+With the RTS option (RTS/CTS flow control), the driver keeps RTS high only while the context's input buffer is less than half full (check_rts, after each byte received and each read), so a modem or terminal stops sending before the buffer fills; IOCTL_COMDEBUG raises RTS again before it frees the context.  When a port's last open closes, the COM driver drops DTR and RTS (as Microsoft BASIC's CLOSE does), which hangs up a modem.
 
 #### CLOCK {#clock}
 

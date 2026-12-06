@@ -637,6 +637,9 @@ Copies input to output and to *file* (eg, DIR | TEE DIR.TXT | MORE).
 Options:\
 	~A  Append to *file*
 
+[e]TERM [*port*]
+Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.
+
 [c]TIME [*time*] [~D] [~P]
 Sets the system time (H:M:S.D, where H is 0-23) and displays it, or with no *time*, displays the current time.
 Options:\
