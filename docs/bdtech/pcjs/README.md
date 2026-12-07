@@ -18,9 +18,9 @@ The PCjs side of each is in the pcjs repository (machines/pcx86/modules/v2 for t
 | [Date and time](#clock) | PCjs supplies data at boot | ddclk_init (clkdev.asm), INT_CLKDATA (pcjs.inc) | ChipSet.setBDClock (chipset.js) |
 | [Disk requests](#requests) | Program asks PCjs | INT 21h AX = PCJS_REQ or PCJS_REPLY (pcjs.inc): COMMAND's `LOAD drive:` (loadDisk, editcmd.asm), a DOS statement (eg, in CDTESTS.BAS); call_dos (v86dos.asm) | FDC.intDOS (fdc.js), HDC.mountNamedDisc (hdc.js), DiskMenu.searchDisks (diskmenu.js) |
 | [Disk indexes](#indexes) | PCjs searches files on disks | | disks/indexes (tools/misc/diskindex.js), DiskMenu.getFiles (diskmenu.js) |
-| [Typed input](#autotype) | PCjs watches | DOS_UTL_EDITLN (INT 2Bh AH = 25h) | Keyboardx86.intDOS (keyboard.js) |
+| [Typed input](#autotype) | PCjs watches | DOS_UTL_EDITLN (INT 2Bh AH = 25h) | KeyboardX86.intDOS (keyboard.js) |
 | [Mouse pointer](#mouse) | PCjs reacts to hardware | MOUSE driver (INT 33h function 1Fh) | Mouse.releaseAll (mouse.js) |
-| [Memory arena](#debugger) | PCjs Debugger reads memory | CPU_ARENA, DD_LIST (bios.inc) | Debuggerx86.dumpArena (debugger.js) |
+| [Memory arena](#debugger) | PCjs Debugger reads memory | CPU_ARENA, DD_LIST (bios.inc) | DebuggerX86.dumpArena (debugger.js) |
 | [Disk images](#disks) | PCjs reads and writes disks | boot sector, BPB (disk.inc), MBR (hdddev.asm) | DiskInfo (diskinfo.js), HDC (hdc.js), pcjs.mbr |
 | [Claude gateway](#claude) | Program talks to the host over COM2 | CLAUDE.BAS | assets/js/claude-gateway.js, tools/claude/gateway.js |
 | [Network gateway](#net) | Driver talks to the host over COM2 or an NE2000 | TCP.SYS (tcp.asm), SMB.SYS (smb.asm), FETCH.BAS, WEB.BAS, NET.BAS | assets/js/net-gateway.js, assets/js/net-smb.js, tools/net/gateway.js, tools/cdproxy/worker.js |
@@ -81,7 +81,7 @@ PCjs handles the interrupt itself, and DOS never sees it:
 
 A reply is a null-terminated string of lines, each ending with CR LF, cut to fit the buffer (SI includes the null), with any character above 7Eh replaced by `?`.  Without PCjs, or for any request that isn't a LOAD (or that lacks the signature), the INT goes to DOS, which fails function 7Fh with ERR_INVALID (BASIC's "Illegal function call"; COMMAND's LOAD reports "Unable to load X").  So a program can't tell "no PCjs" from "a request this PCjs doesn't understand".
 
-PCjs sees the request only when an INT 21h instruction executes, through a CPU notification (CPUx86.addIntNotify), and it reads the string through DS (and writes a reply through ES), so the request works in real mode and from ring 3 in protected mode (DS and ES can be selectors).  In a [V86 machine](../mmu/#v86), whose IOPL is 0, the program's INT faults to CPU before PCjs is notified, but V86.COM passes the function on to BASIC-DOS (see call_dos in v86dos.asm) with an INT 21h of its own, with the same registers and a selector for the machine's DS, and that's the one PCjs answers (and repeats, while it waits).  PCjs never sees an interrupt that's simulated (eg, PUSHF and a far call), or a V86 machine's INT that its host doesn't repeat.
+PCjs sees the request only when an INT 21h instruction executes, through a CPU notification (CPUX86.addIntNotify), and it reads the string through DS (and writes a reply through ES), so the request works in real mode and from ring 3 in protected mode (DS and ES can be selectors).  In a [V86 machine](../mmu/#v86), whose IOPL is 0, the program's INT faults to CPU before PCjs is notified, but V86.COM passes the function on to BASIC-DOS (see call_dos in v86dos.asm) with an INT 21h of its own, with the same registers and a selector for the machine's DS, and that's the one PCjs answers (and repeats, while it waits).  PCjs never sees an interrupt that's simulated (eg, PUSHF and a far call), or a V86 machine's INT that its host doesn't repeat.
 
 PCjs keeps each pending request by its function and text, so different requests (eg, from two sessions) can be pending at once; a finished request's result waits for the program to repeat the INT (for up to 10 seconds).  Two sessions making the same request at the same time share it.
 
@@ -107,7 +107,7 @@ The MOUSE driver turns a serial mouse's power off (DTR and RTS off) when no prog
 
 ### Memory Arena {#debugger}
 
-The PCjs Debugger's `d dos` command, with no MCB address, lists BASIC-DOS's memory the way DEBUG.COM's DM command does (see [Physical Memory Arena](../mmu/#arena)).  It reads these locations, which Debuggerx86.BASICDOS defines, and which must match BASIC-DOS's:
+The PCjs Debugger's `d dos` command, with no MCB address, lists BASIC-DOS's memory the way DEBUG.COM's DM command does (see [Physical Memory Arena](../mmu/#arena)).  It reads these locations, which DebuggerX86.BASICDOS defines, and which must match BASIC-DOS's:
 
 | Name | Value | BASIC-DOS definition |
 |------|-------|----------------------|
@@ -229,7 +229,7 @@ These are the conventions that the interfaces above follow, for adding others:
 - **Requests are text**, so a new verb needs no new registers.  FDC handles the only verb (LOAD), so a verb that isn't about disks needs a handler of its own (eg, in another component), which must return true (pass the INT on) for requests it doesn't recognize.
 - **Data PCjs supplies at boot** goes in low memory that BASIC-DOS owns at that point (vectors 58h-5Bh) with a signature, and its equates go in pcjs.inc, with the other equates for PCjs interfaces.
 - **PCjs sees only executed INT instructions**, so a V86 program's request reaches it only because V86.COM repeats the call (see [Disk Requests](#requests)).
-- **Constants that PCjs keeps** (Debuggerx86.BASICDOS, the boot sector signature in ChipSet.setBDClock, and DiskInfo's extended BPB) must change when BASIC-DOS's definitions do.
+- **Constants that PCjs keeps** (DebuggerX86.BASICDOS, the boot sector signature in ChipSet.setBDClock, and DiskInfo's extended BPB) must change when BASIC-DOS's definitions do.
 - **Both repositories**: emulator changes go in pcjs (machines/pcx86 or tools/pc) and in BASIC-DOS's copy, and the site needs the compiled pcx86.js rebuilt.
 
 {% include footer.html prev="BASIC-DOS vs. DOS Extenders:../ext/" next="" %}
