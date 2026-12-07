@@ -126,9 +126,9 @@ ENDPROC	utl_alias
 ; current program, whose memory's first selector names it (and which also has
 ; a console's video memory, if REG_DX is its selector, and REG_CL names its
 ; frame), and with REG_AL = 3, it runs one until it exits; both need CPU_TYPE
-; 3 (see CPU_V86).  REG_AL = 4 and 5 are for a flat machine (see le_mapseg),
-; and REG_AL = 6 gives part of a V86 machine's memory its pages (CPU_V86
-; with AL = 9).
+; 3 (see CPU_V86).  REG_AL = 4 and 5 are for a flat machine (see le_mapseg;
+; a V86 machine's host can use REG_AL = 4, too), and REG_AL = 6 gives part
+; of a V86 machine's memory its pages (CPU_V86 with AL = 9).
 ;
 ; Inputs:
 ;	REG_AL = 0, REG_BX = real-mode segment

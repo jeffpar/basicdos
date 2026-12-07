@@ -17,7 +17,7 @@
 CODE    SEGMENT word public 'CODE'
 
 	EXTBYTE	<VARS,in_call>
-	EXTWORD	<cur_psp,root_psp,vid_sel,vid_seg,mou_vec>
+	EXTWORD	<cur_psp,root_psp,vid_sel,vid_seg,mou_vec,machine>
 	EXTLONG	<dta>
 	EXTNEAR	<run,do_exit,do_ctrlc,seg_ptr,v86_get,v86_put>
 	EXTNEAR	<get_word,put_word,push_word,pop_word,mem_need>
@@ -50,12 +50,12 @@ CODE    SEGMENT word public 'CODE'
 ;
 ; Called by:
 ;	i21alloc (via i21err, via i21ok), i21exec (via i21err, via i21ok),
-;	i21ioctl (via i21err, via i21f, via pass21),
-;	i21open (via i21err, via i21f, via i21ok, via pass21),
+;	i21fcb (via i21f, via pass21), i21ioctl (via i21err, via i21f, via
+;	pass21), i21open (via i21err, via i21f, via i21ok, via pass21),
 ;	i21retcode (via i21ok), i21sv (via i21ok), int2b (via i21f), main,
-;	uload (via i21f), uparsesw (via i21f), uprintf (via i21f),
-;	uqrymem (via i21f, via i21ok), uqryscb (via i21f), ustrstr (via i21f),
-;	uterm (via i21err, via i21ok), utokid (via i21f, via i21ok)
+;	uload (via i21f), uparsesw (via i21f), uprintf (via i21f), uqrymem (via
+;	i21f, via i21ok), uqryscb (via i21f), ustrstr (via i21f), uterm (via
+;	i21err, via i21ok), utokid (via i21f, via i21ok)
 ;
 DEFPROC	int21
 	mov	ah,byte ptr [VARS+VR_EAX+1]
@@ -118,9 +118,9 @@ ENDPROC	int21
 ;	AX, BX, CX, DX, SI, DI, BP, ES
 ;
 ; Called by:
-;	i21ioctl, i21open, int21, int2b, sfh_close (via pft_save), uload,
-;	uparsesw, uprintf (via pft_save), uqryscb, ustrstr,
-;	v86_ctrlc (via pft_save)
+;	i21fcb, i21ioctl, i21open, int21, int2b, sfh_close (via pft_save),
+;	uload, uparsesw, uprintf (via pft_save), uqryscb, ustrstr, v86_ctrlc
+;	(via pft_save)
 ;
 DEFPROC	call_dos
 	mov	byte ptr [cd_int+1],al
@@ -209,7 +209,8 @@ ENDPROC	pft_load
 	db	DOS_HDL_CLOSE, DOS_HDL_IOCTL, DOS_MEM_ALLOC, DOS_MEM_FREE
 	db	DOS_MEM_REALLOC, DOS_PSP_EXEC SHR 8, DOS_PSP_RETURN
 	db	DOS_PSP_RETCODE, DOS_PSP_SET, DOS_PSP_GET, 62h
-	db	DOS_PSP_COPY
+	db	DOS_PSP_COPY, DOS_FCB_SREAD, DOS_FCB_SWRITE, DOS_FCB_RREAD
+	db	DOS_FCB_RWRITE, DOS_FCB_RBREAD, DOS_FCB_RBWRITE
 I21_FUNCS_LEN	equ	$ - I21_FUNCS
 	DEFLBL	I21_PROCS,word
 	dw	i21term, i21sd, i21sv, i21gd
@@ -217,7 +218,8 @@ I21_FUNCS_LEN	equ	$ - I21_FUNCS
 	dw	i21close, i21ioctl, i21alloc, i21free
 	dw	i21realloc, i21exec, i21exit
 	dw	i21retcode, i21setpsp, i21getpsp, i21getpsp
-	dw	i21copy
+	dw	i21copy, i21fcb, i21fcb, i21fcb
+	dw	i21fcb, i21fcb, i21fcb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -613,6 +615,58 @@ ic9:	jmp	i21ok
 ic9a:	mov	ax,ERR_BADHANDLE
 	jmp	i21err
 ENDPROC	i21open
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; i21fcb
+;
+; Passes on one of the FCB functions that read or write records through the
+; DTA, after giving DOS the DTA with the program's own offset: our DTA is
+; usually one of the machine's selectors (see set_dta), which start every
+; 32K, so its offset is rarely the program's, and DOS, which won't let a
+; transfer go past the end of the DTA's segment, would refuse one that the
+; program's offset allows (eg, MSBASIC's LOAD of a tokenized program, which
+; reads up to its free memory's size at once).  So for the call, VR_ESSEL
+; (which these functions don't use) starts at the DTA's segment, and our DTA
+; uses it, unless the segment isn't in the machine's memory.
+;
+; Inputs:
+;	The machine's registers (AH = DOS_FCB_SREAD, DOS_FCB_SWRITE,
+;	DOS_FCB_RREAD, DOS_FCB_RWRITE, DOS_FCB_RBREAD, or DOS_FCB_RBWRITE)
+;
+; Outputs:
+;	The machine's registers and result flags updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	I21_PROCS
+;
+DEFPROC	i21fcb
+	mov	ax,[dta]._SEG
+	mov	dx,ax
+	shl	ax,4
+	shr	dx,12
+	xchg	cx,ax			; DX:CX = the DTA's segment's address
+	mov	bx,[machine]
+	mov	si,1			; SI = 1 (VR_ESSEL)
+	DOSUTIL	MAPSEG,4		; AX = VR_ESSEL
+	jc	if9			; (the segment isn't in its memory)
+	push	ds
+	mov	dx,[dta]._OFF
+	mov	ds,ax
+	mov	ah,DOS_DSK_SETDTA
+	int	21h			; our DTA = VR_ESSEL:its offset
+	pop	ds
+	mov	al,INT_DOSFUNC
+	call	call_dos		; AX = result flags
+	push	ax
+	call	set_dta			; (and back to the machine's)
+	pop	ax
+	jmp	i21f
+if9:	jmp	pass21
+ENDPROC	i21fcb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

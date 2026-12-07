@@ -434,7 +434,7 @@ PSP_PARENT	dw	?	; 16h: PSP of parent (zero if none)
 PSP_PFT		db     20 dup(?); 18h: Process File Table
 PSP_ENVSEG	dw	?	; 2Ch
 PSP_STACK	dd	?	; 2Eh: BASIC-DOS: last program stack ptr
-PSP_HDLFREE	dw	?	; 32h: available handles
+PSP_HDLFREE	dw	?	; 32h: DOS handle count (see psp_stdfix)
 PSP_HDLPTR	dd	?	; 34h: initially 0FFFF:0018h
 PSP_FPUTBL	dd	?	; 38h: BASIC-DOS: for the program's FPUTBL ptr
 PSP_DTAPREV	dd	?	; 3Ch: BASIC-DOS: prev DTA (restored on return)

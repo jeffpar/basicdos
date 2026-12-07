@@ -256,6 +256,8 @@ When a session's last program ends, its session closes, and when no session is l
 
 However a program terminates, any of vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, 21h, and 2Fh that still points into its memory is restored to the value it had when BASIC-DOS started, since some programs (eg, DEBUG, MSBASIC, and programs built with C or Pascal runtimes) hook those vectors directly and restore them only when they exit normally (and MSDOS.COM relies on it to remove its INT 21h and 2Fh hooks).
 
+COMMAND.COM redirects its STDIN and STDOUT (eg, for `>`, a pipe, LPRINT, or PRINT #) by writing other system file handles over them in its PSP_PFT, which it restores afterward, so it records the originals in its PSP (see [PSP_HDLFREE](../data/#psp)).  If it's ended before restoring them (eg, by KILL), DOS puts them back before closing its handles, so that each file and device is closed as many times as it's referenced (otherwise, a console could stay open after its session ended).
+
 ### Error Codes
 
 | Value | Name | Meaning |

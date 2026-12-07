@@ -152,7 +152,8 @@ EXT_FLAT	equ	0CBh	; DESC_EXT: 4K granularity, 32-bit, limit 19-16
 ;	AL = 0 to create a machine (see v86_create), 1 to run one (see
 ;	v86_run), 2 or 3 to copy registers (see v86_regs), 4 or 5 to lend
 ;	ports or take them back (see v86_ports), 6 to 8 for a flat machine
-;	(see fl_func), or 9 to give memory its pages (see v86_commit)
+;	(see fl_func; 7 is a V86 machine's, too), or 9 to give memory its
+;	pages (see v86_commit)
 ;
 ; Outputs:
 ;	As the function returns them
@@ -1217,29 +1218,36 @@ ENDPROC	v86_kern
 ;
 ; Points an exit's selector (VR_DSSEL or VR_ESSEL) at a segment of the
 ; machine, with a limit that stops at the end of its memory (or at its first
-; byte, with a limit of zero, if the segment starts beyond it).
+; byte, with a limit of zero, if the segment starts beyond it).  Its
+; v86_lalias entry points it at a linear address in the machine instead
+; (see fl_lin).
 ;
 ; Inputs:
-;	AX = segment, BX = selector
+;	AX = segment (or for v86_lalias, DX:AX = linear address)
+;	BX = selector
 ;	DS = SEL_SYS, ES = context
 ;
 ; Outputs:
-;	None
+;	Carry clear: CX = the selector's limit
+;	Carry set if the selector isn't in use, or there's no memory there
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	v86_exit, v86_init
+;	fl_lin (via v86_lalias), v86_exit, v86_init
 ;
 DEFPROC	v86_alias
-	push	ax
-	call	sel_desc		; SI -> its descriptor
-	pop	ax
-	jc	va9
 	mov	dx,ax
 	shl	ax,4
 	shr	dx,12			; DX:AX = the segment's address
+	DEFLBL	v86_lalias,near
+	push	ax
+	push	dx
+	call	sel_desc		; SI -> its descriptor
+	pop	dx
+	pop	ax
+	jc	va9
 	mov	cx,word ptr es:[V86_CTX].VC_LEN
 	mov	di,word ptr es:[V86_CTX].VC_LEN+2
 	sub	cx,ax
@@ -1252,14 +1260,16 @@ DEFPROC	v86_alias
 va1:	sub	ax,ax
 	cwd				; DX:AX = the start of its memory
 	sub	cx,cx
-	jmp	short va3
+	call	va3
+	stc				; (there's no memory there)
+	ret
 va2:	mov	cx,0FFFFh
 va3:	add	ax,word ptr es:[V86_CTX].VC_MEM
 	adc	dx,word ptr es:[V86_CTX].VC_MEM+2
 	mov	ds:[si].DESC_LIMIT,cx
 	mov	ds:[si].DESC_BASE,ax
 	mov	ds:[si].DESC_BASE16,dl
-	add	dh,LIN_HI
+	add	dh,LIN_HI		; (window bases never carry)
 	mov	byte ptr ds:[si].DESC_EXT,0
 	mov	byte ptr ds:[si].DESC_EXT+1,dh
 va9:	ret
@@ -2786,7 +2796,7 @@ ENDPROC	v86_commit
 ;	AX, BX, CX, DX, SI, ES (win_ctx: AX, BX, CX, DX, ES)
 ;
 ; Called by:
-;	v86_commit, v86_info (via win_ctx), v86_ports, v86_run,
+;	fl_lin, v86_commit, v86_info (via win_ctx), v86_ports, v86_run,
 ;	v86_syspf (via win_ctx)
 ;
 DEFPROC	v86_find
@@ -3207,8 +3217,9 @@ ENDPROC	v86_setup
 ; fl_func (CPU_V86 with AL = 6, 7, or 8)
 ;
 ; A flat machine's functions (see v86.inc): AL = 6 creates one (fl_create),
-; 7 points one of its two selectors at a linear address (fl_lin), and 8 adds
-; memory to it (fl_grow).  The caller's ES is preserved.
+; 7 points one of its two selectors at a linear address (fl_lin, which a V86
+; machine's host can use, too), and 8 adds memory to it (fl_grow).  The
+; caller's ES is preserved.
 ;
 ; Inputs:
 ;	AL = 6, 7, or 8, and the function's other inputs
@@ -3238,11 +3249,14 @@ ENDPROC	fl_func
 ;
 ; fl_lin
 ;
-; Points one of a flat machine's two selectors (VR_DSSEL or VR_ESSEL) at a
-; linear address in the machine, so that its host can pass a pointer there to
-; DOS; the selector covers as many of the bytes that follow as are in
-; consecutive physical pages (at most 64K), since DOS and the drivers use it
-; with the system's page directory.
+; Points one of a machine's two selectors (VR_DSSEL or VR_ESSEL) at a linear
+; address in the machine, so that its host can pass a pointer there to DOS.
+; In a flat machine, the selector covers as many of the bytes that follow as
+; are in consecutive physical pages (at most 64K), since DOS and the drivers
+; use it with the system's page directory; in a V86 machine, it covers 64K,
+; or up to the end of the machine's memory, and the next exit points it at
+; the machine's DS or ES again (eg, so that V86.COM can give DOS a DTA with
+; the program's own offset).
 ;
 ; Inputs:
 ;	BX = machine, DX:CX = linear address, SI = 0 (VR_DSSEL) or 1 (VR_ESSEL)
@@ -3266,14 +3280,26 @@ fn0a:	pop	si
 fn0b:	push	si
 	push	cx
 	push	dx
-	call	fl_find			; ES = its context
+	call	v86_find		; ES = its context
 	pop	dx
 	pop	ax			; DX:AX = linear address
 	pop	si
 	jc	fn0
 	shl	si,3
 	add	si,es:[V86_CTX].VR_DSSEL
-	push	si			; the selector
+	cmp	es:[V86_CTX].VC_FLAT,0	; a flat machine?
+	jne	fn0c			; yes
+;
+; A V86 machine's memory is contiguous in its window, so the selector simply
+; starts at the address (see v86_alias).
+;
+	mov	bx,si
+	push	bx
+	call	v86_lalias		; CX = limit
+	pop	ax			; AX = selector
+	jc	fn0
+	ret
+fn0c:	push	si			; the selector
 	mov	bp,ax
 	and	bp,PG_SIZE - 1		; BP = the address's offset in its page
 	sub	cx,cx			; CH = 0 (no new page tables)
@@ -3760,7 +3786,7 @@ ENDPROC	fl_newpt
 ;	AX, BX, CX, DX, ES
 ;
 ; Called by:
-;	fl_grow, fl_lin
+;	fl_grow
 ;
 DEFPROC	fl_find
 	mov	cx,bx

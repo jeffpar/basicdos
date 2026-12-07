@@ -1120,8 +1120,8 @@ ENDPROC	psp_build
 ;	AX, DX, DI, ES
 ;
 ; Called by:
-;	i21exec (also via set_dta), i21sv (via set_dta), main,
-;	term_prog (via set_dta)
+;	i21exec (also via set_dta), i21fcb (via set_dta), i21sv (via set_dta),
+;	main, term_prog (via set_dta)
 ;
 DEFPROC	start_prog
 	mov	ax,[ld_cs]

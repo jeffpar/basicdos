@@ -107,6 +107,10 @@
 ;	of the bytes there as are in consecutive physical pages, up to 64K
 ;	(DOS and the drivers use it with the system's page tables, so a
 ;	transfer must not go beyond it); an address with no memory is an error.
+;	A V86 machine's host can use it, too (eg, for a DTA that DOS must see
+;	with the program's own offset): there, the selector covers 64K (or up
+;	to the end of the machine's memory), until the next exit points it at
+;	the machine's DS or ES again.
 ;
 ;	CPU_V86 with AL = 8 adds SI:DI bytes (rounded up to a multiple of 4K)
 ;	to the end of machine BX's memory, and returns their linear address in
@@ -182,7 +186,8 @@ V86REGS		ends
 ;
 ; When the machine exits, VR_DSSEL and VR_ESSEL are selectors for 64K at its
 ; DS and ES (less any part beyond its memory), so that the host can pass its
-; pointers to DOS; they stay the same until the next exit.
+; pointers to DOS; they stay the same until the next exit, unless the host
+; points one elsewhere (CPU_V86 with AL = 7).
 ;
 VR_VIP		equ	10h	; VR_EFL+2: interrupts pending (bit 20)
 

@@ -204,10 +204,10 @@ ENDPROC	ddcon_int09
 ; is detected, carry is cleared, indicating that a DOSUTIL HOTKEY notification
 ; should be issued.
 ;
-; For example, CTRLC (and CTRL_BREAK, which we convert to CTRLC) are considered
-; hotkeys, so that DOS functions need not "poll" the console to determine if a
-; CTRLC has been typed.  Ditto for CTRLP, which DOS likes to use for turning
-; "printer echo" on and off.
+; For example, CTRLC and CTRL-BREAK (which reports its own hotkey; see ch1)
+; are considered hotkeys, so that DOS functions need not "poll" the console to
+; determine if either has been typed.  Ditto for CTRLP, which DOS likes to use
+; for turning "printer echo" on and off.
 ;
 ; Another advantage to using HOTKEY notifications is the hotkeys don't get
 ; buried in the input stream; as soon as they're typed, notification occurs.
@@ -233,7 +233,7 @@ ENDPROC	ddcon_int09
 ;	If carry clear, AL = hotkey char code, AH = hotkey scan code
 ;
 ; Modifies:
-;	AX, BX, CX
+;	AX, BX, CX, DX
 ;
 ; Called by:
 ;	ddcon_int09
@@ -271,23 +271,28 @@ ch0a:	stc				; (no system hotkey)
 	pop	ds
 	ret
 ;
-; CTRL-BREAK (which the BIOS stores as zero) is removed from the buffer and,
-; as an interim measure, treated like CTRL-ALT-DEL (see ddcon_int09): DOS only
-; notices CTRLC when a program calls DOS, whereas an ABORT also stops a program
-; that doesn't (eg, a BASIC loop with no I/O).
+; CTRL-BREAK (which the BIOS stores as zero) is reported to DOS as hotkey zero,
+; which DOS treats like CTRL-ALT-DEL (see ddcon_int09): DOS only notices CTRLC
+; when a program calls DOS, whereas an ABORT also stops a program that doesn't
+; (eg, a BASIC loop with no I/O).  If it was an ABORT, the key is removed from
+; the buffer; otherwise (a program has hooked INT 1Bh; see utl_hotkey), it's
+; left there for the program, as on PC DOS.
 ;
 ch1:	test	ax,ax			; CTRL-BREAK?
 	jnz	ch1a			; no
-	mov	[BUFFER_TAIL],bx	; yes, remove it from the buffer
-	mov	al,CHR_CTRLD		; and report an ABORT (carry clear)
-	jcxz	ch9
+	xchg	dx,ax			; DL = char code, DH = scan code
+	mov	ah,DOS_UTL_HOTKEY
+	call	far ptr DDINT_UTIL	; notify DOS
+	jc	ch8			; a program's INT 1Bh handles it
+	mov	[BUFFER_TAIL],bx	; remove it from the buffer
+	jcxz	ch8
 	push	ds
 	mov	ds,cx
 	ASSUME	DS:NOTHING
 	or	ds:[CT_STATUS],CTSTAT_ABORT
 	pop	ds
 	ASSUME	DS:BIOS
-	jmp	short ch9
+	jmp	short ch8		; (DOS has been notified)
 ;
 ; In raw keys mode, CTRLC, CTRLS, and CTRLP are just keys (eg, for VI's
 ; WordStar keys).

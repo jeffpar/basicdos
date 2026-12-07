@@ -32,7 +32,7 @@ The Program Segment Prefix is compatible with PC DOS, but BASIC-DOS uses several
 | 18h | PSP_PFT | Process File Table (20 system file handles, FFh if unused) |
 | 2Ch | PSP_ENVSEG | Environment segment |
 | 2Eh | PSP_STACK | * Last program stack pointer |
-| 32h | PSP_HDLFREE | Available handles |
+| 32h | PSP_HDLFREE | Available handles in DOS (V86.COM sets it in its V86 machine's PSPs); * zero in BASIC-DOS PSPs, except COMMAND.COM's, which records its original STDIN and STDOUT SFHs there (complemented), so that DOS can restore them before closing its handles, if it's ended while they're redirected (eg, by KILL during an LPRINT) |
 | 34h | PSP_HDLPTR | Pointer to the handle table |
 | 38h | PSP_FPUTBL | * For the program's FPUTBL pointer (see [Floating-Point Interface](../fpu/)); DOS doesn't use it |
 | 3Ch | PSP_DTAPREV | * Previous DTA (restored on return) |

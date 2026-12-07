@@ -82,9 +82,9 @@ ENDPROC	le_sel
 ;
 ; le_mapseg (see utl_mapseg)
 ;
-; DOS_UTL_MAPSEG with REG_AL = 4 points one of a flat machine's two selectors
-; at a linear address in it (see fl_lin), and with REG_AL = 5, it adds memory
-; to the machine (see fl_grow), zeroed.
+; DOS_UTL_MAPSEG with REG_AL = 4 points one of a flat (or V86) machine's two
+; selectors at a linear address in it (see fl_lin), and with REG_AL = 5, it
+; adds memory to a flat machine (see fl_grow), zeroed.
 ;
 ; Inputs:
 ;	REG_AL = 4, REG_BX = machine, REG_DX:REG_CX = linear address,

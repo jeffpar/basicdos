@@ -2051,9 +2051,13 @@ i10c:	pop	ds
 
 i10x:	pop	ax			; clean up the stack
 	pop	ax			; (eg, ADD SP,4)
+;
+; Unlock the BIOS before the session, because unlocking the session can end
+; the program (eg, after a CTRL-BREAK during the BIOS call; see int_leave).
+;
+	call	unlock_bios
 	mov	ah,DOS_UTL_UNLOCK
 	call	far ptr DDINT_UTIL	; unlock the current session
-	call	unlock_bios
 
 	pop	ax
 	pop	bp

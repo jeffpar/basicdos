@@ -1876,7 +1876,10 @@ ENDPROC	psp_calcsum
 ;
 DEFPROC	psp_close,DOS
 	push	bx
-	mov	cx,size PSP_PFT
+	call	get_psp
+	jz	cp0
+	call	psp_stdfix		; restore COMMAND's STD handles, if any
+cp0:	mov	cx,size PSP_PFT
 	sub	bx,bx			; BX = handle (PFH)
 cp1:	call	pfh_close		; close process file handle
 	inc	bx
@@ -1907,6 +1910,48 @@ cp3:	add	bx,size SFB
 	pop	bx
 	ret
 ENDPROC	psp_close
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; psp_stdfix
+;
+; COMMAND changes its STDIN and STDOUT handles by writing other SFHs over them
+; (eg, PRN's, while LPRINT runs), which it restores when it's done, so it
+; records the originals in its PSP_HDLFREE (complemented, since zero means
+; none; the kernel's PSPs have no handle count there).  A program ended in
+; the meantime (eg, by KILL) gets them back before its handles are closed, so
+; that each SFB is closed once for each reference (otherwise, a console's SFB
+; would stay open, along with its console).  The field is zeroed, so that only
+; the first call (in ring 3, before r3_pftfix checks the handles) restores
+; them.
+;
+; Inputs:
+;	AX = PSP
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	psp_close, r3_chkterm
+;
+DEFPROC	psp_stdfix,DOS
+	ASSUME	DS:NOTHING
+	push	ds
+	push	ax
+	mov	ds,ax
+	sub	ax,ax
+	xchg	ax,ds:[PSP_HDLFREE]	; AX = original STD SFHs, complemented
+	test	ax,ax			; did COMMAND record them?
+	jz	psf9			; no
+	not	ax
+	mov	word ptr ds:[PSP_PFT][STDIN],ax
+psf9:	pop	ax
+	pop	ds
+	ret
+ENDPROC	psp_stdfix
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

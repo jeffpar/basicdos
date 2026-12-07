@@ -25,7 +25,7 @@ DOS	segment word public 'CODE'
 
 	EXTBYTE	<scb_locked>
 	EXTWORD	<scb_active>
-	EXTLONG	<scb_table,clk_ptr>
+	EXTLONG	<scb_table,clk_ptr,ivt_brk>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -348,12 +348,20 @@ ENDPROC	utl_endwait
 ; Delivers a hotkey (CTRLC, CTRLP, or CTRLD) to every started session whose
 ; CONSOLE context matches (for its scb_hotkey entry, see Notes).
 ;
+; CTRL-BREAK (char code zero) is a CTRLD (ABORT), unless a program has hooked
+; INT 1Bh (ie, the vector no longer has its value at the end of sysinit; see
+; ivt_brk), in which case the program handles it, since the BIOS's INT 09h
+; has already called its INT 1Bh handler, as on PC DOS.  Because the vector
+; is shared, that's true for every session's CTRL-BREAK until the program
+; ends (or restores the vector).
+;
 ; Inputs:
 ;	REG_CX = CONSOLE context
 ;	REG_DL = char code, REG_DH = scan code
 ;
 ; Outputs:
-;	Carry clear if successful, set if unprocessed
+;	Carry clear if successful, set if unprocessed (including a CTRL-BREAK
+;	that a program's INT 1Bh handles)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
@@ -370,6 +378,18 @@ DEFPROC	utl_hotkey,DOS
 	DEFLBL	scb_hotkey,near
 	sti
 	xchg	ax,dx			; AL = char, AH = scan code
+	test	al,al			; CTRL-BREAK?
+	jnz	hk0			; no
+	push	cx
+	mov	al,INT_BREAK
+	call	far ptr DDINT_GETVEC	; DX:CX = vector 1Bh
+	sub	cx,[ivt_brk]._OFF
+	sub	dx,[ivt_brk]._SEG
+	or	cx,dx			; is it still the saved vector?
+	pop	cx
+	stc
+	jnz	hk9			; no, so a program handles it
+	mov	al,CHR_CTRLD		; yes, so it's an ABORT
 ;
 ; Find all SCBs with a matching context; all matching SCBs are presumed
 ; running inside the console that currently has focus.
@@ -377,7 +397,7 @@ DEFPROC	utl_hotkey,DOS
 ; TODO: Decide if we need to deliver hotkey signals with greater precision
 ; (ie, to exactly one SCB), and if so, which SCB that should be.
 ;
-	sub	dx,dx			; DX = matching SCB count
+hk0:	sub	dx,dx			; DX = matching SCB count
 	mov	bx,[scb_table]._OFF
 hk1:	test	[bx].SCB_STATUS,SCSTAT_START
 	jz	hk8			; unstarted sessions are ignored

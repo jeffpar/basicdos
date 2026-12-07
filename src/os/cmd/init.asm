@@ -109,6 +109,13 @@ ci4:	mov	bx,ds:[PSP_HEAP]
 	mov	[bx].CON_COLS,dl
 	mov	ax,word ptr ds:[PSP_PFT][STDIN]
 	mov	word ptr [bx].SFH_STDIN,ax
+;
+; We write other SFHs over STDIN and STDOUT while they're redirected, so tell
+; the kernel what they were, in case we're ended before they're restored (eg,
+; by KILL); see psp_stdfix.
+;
+	not	ax
+	mov	ds:[PSP_HDLFREE],ax
 	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char (fixed at boot)
 	mov	[bx].PATH_CHAR,dl

@@ -56,7 +56,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<hdl_read,hdl_write,fcb_sread,fcb_swrite,fcb_rread,fcb_rwrite>
 	EXTNEAR	<fcb_rbread,fcb_rbwrite>
 	EXTNEAR	<r3_chkstk,r3_chkrd,r3_chkcode,r3_gp,r3_cbabort>
-	EXTNEAR	<r3_pfhok,r3_sfhok,r3_pftfix,mcb_setname>
+	EXTNEAR	<r3_pfhok,r3_sfhok,r3_pftfix,mcb_setname,psp_stdfix>
 
 	.286p
 
@@ -1068,6 +1068,7 @@ ct3:	mov	dl,[bx].SCB_NUM
 	mov	ds,cx			; DS = the PSP that's ending
 	ASSUME	DS:NOTHING
 	mov	ax,cx
+	call	psp_stdfix		; (COMMAND's STD handles, if any)
 	call	r3_pftfix		; (the kernel will close its handles)
 	mov	ds:[PSP_SCB],dl
 	mov	ds:[PSP_PARENT],si

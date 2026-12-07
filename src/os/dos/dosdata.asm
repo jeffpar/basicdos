@@ -91,7 +91,8 @@ DOS	segment word public 'CODE'
 ; Vectors 00h, 01h, 03h, 04h, 08h, 09h, 1Bh, 1Ch, 21h, and 2Fh, each followed
 ; by its value at the end of sysinit, so that psp_restvec can restore any that
 ; a terminated program left hooked (eg, MSDOS.COM's INT 21h and 2Fh hooks,
-; however it ends); a -1 ends the list.
+; however it ends); a -1 ends the list.  utl_hotkey also compares vector 1Bh
+; with its saved value (ivt_brk), to tell whether a program has hooked it.
 ;
 	DEFLBL	ivt_save,word
 	db	00h
@@ -107,6 +108,7 @@ DOS	segment word public 'CODE'
 	db	09h
 	dd	0
 	db	1Bh
+	DEFLBL	ivt_brk,dword
 	dd	0
 	db	1Ch
 	dd	0

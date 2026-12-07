@@ -822,7 +822,10 @@ DEFPROC	int_leave,DOSFAR
 ; Enter DOS to perform a reschedule.
 ;
 ; However, we first take a peek at the current SCB's INDOS count and
-; ABORT flag; if the count is zero and the flag is set, force termination.
+; ABORT flag; if the count is zero and the flag is set, force termination,
+; unless the session is locked (eg, by the CONSOLE driver's INT 10h hook,
+; around a program's BIOS call), in which case the ABORT stays pending until
+; dos_leave or int_leave sees it unlocked.
 ;
 	cld
 	sub	sp,size WS_TEMP
@@ -837,6 +840,8 @@ DEFPROC	int_leave,DOSFAR
 	mov	bx,[scb_active]
 	cmp	[bx].SCB_INDOS,0
 	jne	ddl8
+	cmp	[scb_locked],-1		; is the session locked?
+	jne	ddl8			; yes
 	test	[bx].SCB_STATUS,SCSTAT_ABORT
 	jz	ddl8
 	and	[bx].SCB_STATUS,NOT SCSTAT_ABORT

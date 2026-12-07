@@ -319,7 +319,7 @@ CTRL-G  Del Char    CTRL-K  Del to End\
 DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
 At the prompt, Up and Down display older and newer commands (only those that begin with any characters typed first).
-Use CTRL-BREAK or CTRL-ALT-DELETE to terminate programs, and use KILL to end sessions or restart the system.
+Use CTRL-BREAK or CTRL-ALT-DELETE to terminate programs (except that a program that hooks INT 1Bh, such as MSBASIC, handles CTRL-BREAK itself), and use KILL to end sessions or restart the system.
 
 [c]KILL *session*|~A
 Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.SYS started it, whose shell returns to its prompt instead.  KILL ~A restarts the system.

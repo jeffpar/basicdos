@@ -53,7 +53,7 @@ Each session keeps a history of the latest commands typed at its prompt, as many
 Other special key sequences that can be typed at any time include:
 
 - **Ctrl-C** aborts the current operation, the next time the program uses DOS (eg, for input or output)
-- **Ctrl-Break** is currently the same as **Ctrl-Alt-Del**, which stops even a program that doesn't use DOS (eg, an endless loop); on a serial terminal, its **BREAK** key does the same
+- **Ctrl-Break** is the same as **Ctrl-Alt-Del**, which stops even a program that doesn't use DOS (eg, an endless loop), unless a program has hooked INT 1Bh (eg, Microsoft BASIC, which stops its own program or LIST and returns to its prompt), as on PC DOS; that program then gets every **Ctrl-Break**, in any session, until it ends; on a serial terminal, its **BREAK** key always works like **Ctrl-Alt-Del**
 - **Ctrl-S** pauses output (press any other key to continue)
 - **Shift-Tab** switches to the next [console](#sessions) (**Ctrl-\\** on a serial terminal, or the key that a [HOTKEY=](../cfg/#hotkey) line sets)
 - **Ctrl-Alt-Del** terminates the program running in the current session (it does *not* restart the machine; use [KILL /A](../cmd/system/#kill) for that, or KILL with a session number to end another session)

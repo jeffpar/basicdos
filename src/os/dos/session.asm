@@ -749,20 +749,20 @@ ENDPROC	scb_query
 ; NOTE: DOSUTIL WAIT requests used to be the second case, but scb_wait now
 ; loops on DOSUTIL YIELD instead, so that it can return the wait's outcome.
 ;
-; Its scb_test entry (which scb_switch shares) returns carry set if the session
-; in BX has an ABORT pending.
+; It doesn't report a pending ABORT, since it can be called from int_leave,
+; whose YIELD would pass carry on to the interrupted code's FLAGS.
 ;
 ; Inputs:
 ;	AX = active SCB when called from DOSUTIL YIELD, zero otherwise
 ;
 ; Outputs:
-;	Carry set if it returns and the active session has an ABORT pending
+;	Carry clear if it returns
 ;
 ; Modifies:
 ;	BX, DX
 ;
 ; Called by:
-;	psp_term, scb_switch (via scb_test), utl_yield
+;	psp_term, scb_switch (via scb_stay), utl_yield
 ;
 DEFPROC	scb_yield,DOS
 	mov	bx,ax
@@ -782,7 +782,7 @@ sy1:	sti
 	mov	bx,[scb_table]._OFF
 sy2:	ASSERT	STRUCT,[bx],SCB
 	cmp	bx,ax			; have we returned to active SCB?
-	je	scb_test		; yes (go check for ABORT)
+	je	scb_stay		; yes
 	cli
 	test	[bx].SCB_STATUS,SCSTAT_START
 	jz	sy1			; ignore this SCB, hasn't started
@@ -795,19 +795,14 @@ sy2:	ASSERT	STRUCT,[bx],SCB
 	jz	sy8			; no
 	mov	[scb_stoked],offset scb_stoke
 sy8:	dec	[scb_locked]
-	sti
-sy9:	ASSERT	NC
-	ret
 ;
 ; scb_yield and scb_switch both end here when the session (BX) is already the
-; active one, returning carry set if it has an ABORT pending (here, rather
-; than after scb_switch, so that both can reach it with short jumps).
+; active one (here, rather than after scb_switch, so that both can reach it
+; with short jumps).
 ;
-	DEFLBL	scb_test,near
-	test	[bx].SCB_STATUS,SCSTAT_ABORT
-	jz	sw9
-sw8:	stc
-sw9:	sti
+	DEFLBL	scb_stay,near
+	sti
+	ASSERT	NC
 	ret
 ENDPROC	scb_yield
 
@@ -848,7 +843,7 @@ DEFPROC	scb_switch,DOS
 	cli
 	dec	[scb_locked]
 	cmp	bx,[scb_active]		; is this SCB already active?
-	je	scb_test		; yes
+	je	scb_stay		; yes
 ;
 ; With an FPU, save the previous session's FPU state and restore this one's
 ; (see init_fpu), since FPU's functions don't disable interrupts.
