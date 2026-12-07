@@ -21,7 +21,9 @@ machines:
 The BASIC-DOS release is two 360K diskettes, with everything you need to try BASIC-DOS.  Disk 1, which boots BASIC-DOS, has:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS** in the root directory
-- **EXT**, with the external BASIC-DOS utilities: **EXT\\CMD** has the assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)) and HELP.TXT, **EXT\\BAS** has the utilities written in BASIC (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and the networking utilities, such as FTP and NET), and **EXT\\SYS** has the installable device drivers (eg, VDISK.SYS, and the networking drivers, such as TCP.SYS and SMB.SYS) and fonts
+- **EXT\\CMD**, with the external BASIC-DOS utilities that are assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)), and HELP.TXT
+- **EXT\\BAS**, with the external BASIC-DOS utilities written in BASIC (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and the networking utilities, such as FTP and NET)
+- **EXT\\SYS**, with the installable device drivers (eg, VDISK.SYS, and the networking drivers, such as TCP.SYS and SMB.SYS) and fonts
 
 Disk 2, which goes in drive B:, has:
 
