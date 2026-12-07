@@ -15,5 +15,6 @@ exclude:
   - /tools
   - "*.sh"
   - /.history
+  - /disks/disks.json
   - /node_modules
   - "**/archive"

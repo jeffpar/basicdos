@@ -8,13 +8,12 @@ machines:
     config: /machines/pcx86/ibm/ibm-5170-dual-640kb-cdrom.json
     debugger: available
     autoMount:
-      A: "BASIC-DOS CD-ROM Dual Monitor"
+      A: "BASIC-DOS CD-ROM Dual-Monitor Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and an ATAPI CD-ROM drive.  It boots the BASIC-DOS CD-ROM Dual Monitor diskette, which runs BASIC-DOS in real mode, so DOS programs on the discs can run, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...` on the Monochrome Display; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead, in protected mode.
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and an ATAPI CD-ROM drive.  It boots the BASIC-DOS CD-ROM Dual-Monitor Demo diskette, which runs BASIC-DOS in real mode, so DOS programs on the discs can run, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...` on the Monochrome Display; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead, in protected mode.
 
 {% include machine.html id="ibm5170" %}
 

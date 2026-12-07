@@ -11,10 +11,9 @@ machines:
     config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
     debugger: true
     autoMount:
-      A: "BASIC-DOS Extended Memory"
+      A: "BASIC-DOS Ext. Memory Demo"
       B:
-        name: "PC DOS 2.00 (Disk 1)"
-        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5170" %}

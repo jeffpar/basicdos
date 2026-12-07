@@ -20,7 +20,7 @@ machines:
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS Serial Debugger"
+      A: "BASIC-DOS Serial Debugger Demo"
       B: "BASIC-DOS Tests"
 ---
 

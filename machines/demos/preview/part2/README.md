@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Preview
+title: BASIC-DOS Preview
 permalink: /machines/demos/preview/part2/
 redirect_from:
   - /demos/preview/part2/
@@ -10,14 +10,14 @@ machines:
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
     autoMount:
-      A: "BASIC-DOS Single"
+      A: "BASIC-DOS Single Screen Demo"
       B: "BASIC-DOS Tests"
-    autoType: CD DEMOS\rDIR PRIMES.*\rB:\\TOOLS\\MSBASIC PRIMES\r
+    autoType: B:\rCD DEMOS\rDIR PRIMES.*\r\\TOOLS\\MSBASIC PRIMES\r
 ---
 
 ### Part 2: BASIC Operations
 
-The machine below boots the `BASICDOS-360K-S80` diskette, changes to its **DEMOS** directory, lists the PRIMES files there, and then runs **PRIMES.BAS** with **MSBASIC** (from the `BASICDOS-360K-TESTS` diskette in drive B:), which computes all the primes under 1000 on a 4.77Mhz IBM PC.
+The machine below boots the `BASICDOS-360K-S80` diskette, changes to the **DEMOS** directory of the `BASICDOS-360K-TESTS` diskette in drive B:, lists the PRIMES files there, and then runs **PRIMES.BAS** with **MSBASIC** (from that diskette's **TOOLS** directory), which computes all the primes under 1000 on a 4.77Mhz IBM PC.
 
 {% include machine.html id="ibm5150" %}
 

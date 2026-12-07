@@ -2,11 +2,14 @@
 Lays out a PC machine (include.id) and its DEC VT100 terminal (id "vt100") side by side; see machines/demos/bd/vt100 and machines/demos/bd/debug.
 With headless=true (a PC with no video; see machines/demos/bd/term), the terminal spans the page, above the PC's controls.
 With terminal2 (the id of a second terminal, eg "vt100b"), the two terminals are side by side.
+With no id, there's only the terminal (eg, machines/demos/misc/sdf, connected to SDF.ORG).
 {%- endcomment %}
 <div class="vt100-demo{% if include.headless %} vt100-demo-headless{% endif %}{% if include.terminal2 %} vt100-demo-dual{% endif %}">
+{%- if include.id %}
 <div class="vt100-demo-pc">
 {% include machine.html id=include.id %}
 </div>
+{%- endif %}
 <div class="vt100-demo-terminal">
 {% include machine.html id="vt100" %}
 </div>
@@ -29,6 +32,7 @@ With terminal2 (the id of a second terminal, eg "vt100b"), the two terminals are
 .pcjs-vt100-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 0; margin-top: 8px; }
 .pcjs-vt100-row .pcjs-block-control { display: block; }
 .pcjs-vt100-row .pcjs-label-right { line-height: 16px; } /* the LEDs' height, which centers the capitals on them */
+{%- if include.id %}
 #{{ include.id }} .pcjs-chassis { display: flex; flex-wrap: wrap; align-items: center; }
 #{{ include.id }} .pcjs-chassis > div { order: 30; }
 #{{ include.id }} .pcjs-chassis > .pcjs-video { order: 10; flex-basis: 100%; }
@@ -50,4 +54,5 @@ With terminal2 (the id of a second terminal, eg "vt100b"), the two terminals are
 #{{ include.id }} .pcjs-chassis > .pcjs-computer { order: 25; flex-basis: 100%; }
 #{{ include.id }} .pcjs-chassis > .pcjs-panel { flex-basis: 100%; }
 #{{ include.id }} .pcjs-soft-keyboard, #{{ include.id }} .pcjs-soft-keyboard-mobile { order: 50; flex-basis: 100%; }
+{%- endif %}
 </style>

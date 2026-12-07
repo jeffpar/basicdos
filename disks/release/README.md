@@ -41,6 +41,16 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 12
 
 {% include machine.html id="ibm5150" %}
 
+### Directory of BASIC-DOS Disk 1
+
+```
+{{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK1"].listing }}```
+
+### Directory of BASIC-DOS Disk 2
+
+```
+{{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK2"].listing }}```
+
 ### **CONFIG.SYS** from BASIC-DOS Disk 1
 
 Its [startup menus](/docs/bdman/cfg/#startup-menus) offer most of the [Demos](/machines/demos/) configurations: on an 80286 or later, protected or real mode first, and then each configuration whose block's conditions the machine meets (eg, `[DUAL:MDA+CGA+256K]` only with both an MDA and a CGA, and at least 256K of memory).  On a machine without a video adapter, the menus are on a VT100 connected to COM1.  Their demos, and the libraries (LIBPATH), are on Disk 2 in drive B: (the 1.44M diskette's copy uses drive A: instead).

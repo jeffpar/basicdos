@@ -9,13 +9,12 @@ machines:
     debugger: available
     sizeRAM: 640
     autoMount:
-      A: "BASIC-DOS Networking"
+      A: "BASIC-DOS Networking Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, and a Hayes-compatible modem on COM2.  It boots the BASIC-DOS Networking diskette, which runs a single 80-column console, with the PC DOS 1.00 diskette in drive B:.  This page is the other end of the modem: a small network whose web server has this site's pages, and every other site's pages as the Internet Archive captured them.
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, and a Hayes-compatible modem on COM2.  It boots the BASIC-DOS Networking Demo diskette, which runs a single 80-column console, with release Disk 2 in drive B:.  This page is the other end of the modem: a small network whose web server has this site's pages, and every other site's pages as the Internet Archive captured them.
 
 {% include machine.html id="ibm5150" name="IBM PC, 640Kb RAM, Dual Floppy Drives, CGA" %}
 {% include modem.html id="ibm5150" %}

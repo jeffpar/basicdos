@@ -11,13 +11,13 @@ The hard disk is the same 20Mb hard disk as the [20Mb Drive](../../hd/{{ include
 
 To test how BASIC-DOS copes with the programs on a disc, run `\TESTS\MISC\CDTESTS *.*` from drive C:, which loads the PC-SIG Library CD-ROM 8th Edition (April 1990) and runs each COM, EXE, and BAS file on it in a session of its own (`*.BAS` runs just the BAS files, and `CLOCK*.BAS` just those whose names start with CLOCK){% if include.hw == "at" %} (with `/R` on the PC AT, which runs EXE files without V86 machines, in real mode){% endif %}; see [CDTESTS](/docs/bdtech/dev/#cdtests).{% if include.dual %}  Here, type `\TESTS\MISC\CDTESTS *.* /A:CGA{% if include.hw == "at" %} /R{% endif %}` on the Monochrome Display, and each program runs on a new console on the Color Display (see [START](/docs/bdman/cmd/system/#start)), while the list of programs and how each one ended stays in view.{% endif %}
 {% if include.dual %}
-### **CONFIG.SYS** from the BASIC-DOS CD-ROM Dual Monitor diskette
+### **CONFIG.SYS** from the BASIC-DOS CD-ROM Dual-Monitor Demo diskette
 
 ```
 {% include_relative dual/CONFIG.SYS %}
 ```
 {% endif %}{% if include.debug %}
-### **CONFIG.SYS** from the BASIC-DOS CD-ROM Debugger diskette
+### **CONFIG.SYS** from the BASIC-DOS CD-ROM Demo diskette
 
 ```
 {% include_relative debug/CONFIG.SYS %}

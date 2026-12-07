@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Preview
+title: BASIC-DOS Preview
 permalink: /machines/demos/preview/
 redirect_from:
   - /demos/preview/

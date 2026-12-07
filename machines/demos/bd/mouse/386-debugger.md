@@ -11,10 +11,9 @@ machines:
     config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb-mouse.json
     debugger: true
     autoMount:
-      A: "BASIC-DOS Mouse"
+      A: "BASIC-DOS Mouse Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="deskpro386" %}

@@ -17,13 +17,12 @@ machines:
     debugger: available
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS CD-ROM Debugger"
+      A: "BASIC-DOS CD-ROM Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS CD-ROM Debugger diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with its shell on the hard disk (drive C:), and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead, without the debugger.
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS CD-ROM Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with its shell on the hard disk (drive C:), and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead, without the debugger.
 
 {% include vt100-demo.html id="deskpro386" %}
 

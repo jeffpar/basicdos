@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Preview
+title: BASIC-DOS Preview
 permalink: /machines/demos/preview/part4/
 redirect_from:
   - /demos/preview/part4/
@@ -10,12 +10,12 @@ machines:
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
     autoMount:
-      A: "BASIC-DOS 40-Cols"
+      A: "BASIC-DOS 40-Column Demo"
   - id: ibm5150-3
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
     autoMount:
-      A: "BASIC-DOS 80-Cols"
+      A: "BASIC-DOS 80-Column Demo"
     autoType: START\r
 ---
 

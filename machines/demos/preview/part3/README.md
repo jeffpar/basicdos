@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Preview
+title: BASIC-DOS Preview
 permalink: /machines/demos/preview/part3/
 redirect_from:
   - /demos/preview/part3/
@@ -9,16 +9,16 @@ machines:
   - id: ibm5150
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
-    autoType: LOAD \\DEMOS\\FIBO.BAT\rLIST\rRUN\r
+    autoType: LOAD B:\\DEMOS\\FIBO.BAT\rLIST\rRUN\r
 ---
 
 ### Part 3: BASIC Files vs. Batch Files
 
-The machine below boots the `BASICDOS-360K-S80` diskette, loads the **FIBO.BAT** batch file from its **DEMOS** directory, lists it, and then runs it.
+The machine below boots the `BASICDOS-360K-S80` diskette, loads the **FIBO.BAT** batch file from the **DEMOS** directory of release Disk 2 (`BASICDOS-360K-DISK2`, in drive B:), lists it, and then runs it.
 
 {% include machine.html id="ibm5150" %}
 
-There are three versions of the **PRIMES** program: the **BAS** file previously demonstrated, which is in the **DEMOS** directory of the `BASICDOS-360K-S80` diskette, and in the **TESTS\MISC** directory of the `BASICDOS-360K-TESTS` diskette, a **BAT** version that uses line numbers only as needed (as labels), and an **EXE** version that was written in assembly language.  The source code for the assembly language version can be found in the BASIC-DOS [Repository]({{ site.github.repository_url }}/blob/master/src/tests/primes/primes.asm), and on the [hard disk demo](/machines/demos/bd/hd/at/), whose **SRC** directory contains the rest of the BASIC-DOS source code.
+There are three versions of the **PRIMES** program: the **BAS** file previously demonstrated, which is in the **DEMOS** directory of release Disk 2, and in the **TESTS\MISC** directory of the `BASICDOS-360K-TESTS` diskette, a **BAT** version that uses line numbers only as needed (as labels), and an **EXE** version that was written in assembly language.  The source code for the assembly language version can be found in the BASIC-DOS [Repository]({{ site.github.repository_url }}/blob/master/src/tests/primes/primes.asm), and on the [hard disk demo](/machines/demos/bd/hd/at/), whose **SRC** directory contains the rest of the BASIC-DOS source code.
 
 When processing an external filename, BASIC-DOS searches for extensions in the same order as PC DOS: **COM**, **EXE**, and **BAT**.  And if none of those are found, it also searches for a **BAS** file.  And unlike PC DOS, you can override the search order with an *explicit* file extension.  As in PC DOS 2.00, the directories searched are listed in a path, although in BASIC-DOS the path is just another string variable, PATH$.
 

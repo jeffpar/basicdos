@@ -1,5 +1,5 @@
 ---
 layout: blog
-title: Blog
+title: BASIC-DOS Blog
 permalink: /blog/
 ---

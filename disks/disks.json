@@ -1,0 +1,205 @@
+{
+  "comment": [
+    "The BASIC-DOS disks that gulpfile.js builds (see its comments for how), each in disks/current (FINAL binaries) and",
+    "disks/debug (DEBUG binaries), except those marked final.  manifest.txt lists the files of each section, and here,",
+    "each disk lists its folders and the files in each, using these file specs:",
+    "",
+    "  [SECTION]    the files of a manifest.txt section (eg, [EXT/CMD])",
+    "  @name        the files of a list below (eg, @allDemos)",
+    "  -NAME        leaves out the files (so far) whose names match NAME (eg, -FETCH.BAS)",
+    "  IMAGE/PATH   a file (or files) inside a disk image (eg, /harddisks/.../COMPAQ331-WOLF3D.json/WOLF3D/*)",
+    "  anything else  a file, or files (eg, ./src/demos/other/*.BA?), whose folders are skipped",
+    "",
+    "A folder whose value is a string instead of a list is a directory, copied with its subdirectories (see SRC on",
+    "BASICDOS-20MB).  A disk's folders (or a folder set's) are a folder set's name, an object of folders, or a list of",
+    "those, merged in order (a later folder replaces an earlier one in its place, and a null folder removes it); a disk",
+    "with no folders gets defaultFolders.  A folder named FOLDER/SUBFOLDER is a subfolder (eg, DEMOS/WOLF3D).",
+    "",
+    "Each disk can set:",
+    "",
+    "  config       its CONFIG.SYS (followed in the root by AUTOEXEC.BAT, from autoexec, if a SHELL line runs it)",
+    "  configEdit   replacements made in its CONFIG.SYS ({ pattern, flags, replacement }, as in String.replace)",
+    "  title        its name in the diskette list of every machine's FDC ({VERSION} is the BASIC-DOS version)",
+    "  label        its volume label (otherwise BD- plus the end of its name, eg, BD-D40)",
+    "  data         a data disk: no boot sector code and no root files",
+    "  hd           a hard disk, which pc.js builds",
+    "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
+    "  final        built only with FINAL binaries (so it's only in disks/current)",
+    "  kb           its size, if not 360",
+    "  listing      writes its directory listing (see writeListing() in gulpfile.js), for the release page"
+  ],
+  "lists": {
+    "allDemos": {
+      "comment": [
+        "Every demo, including those in src/demos/other (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE), which",
+        "are only on release Disk 2 (and the 1.44M diskette) and the hard disk."
+      ],
+      "files": [ "[DEMOS]", "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]
+    }
+  },
+  "folderSets": {
+    "ext": {
+      "comment": "Every EXT file: the assembly language programs, the BASIC utilities, the drivers and fonts, and the libraries.",
+      "folders": {
+        "EXT/CMD": [ "[EXT/CMD]" ],
+        "EXT/BAS": [ "[EXT/BAS]" ],
+        "EXT/SYS": [ "[EXT/SYS]" ],
+        "EXT/DLL": [ "[EXT/DLL]" ]
+      }
+    },
+    "demo": {
+      "comment": [
+        "The demo diskettes have only EXT (CMD, BAS, SYS, and DLL), with no DEMOS: the demo pages load release Disk 2",
+        "in drive B:, so their CONFIG.SYS files run demos from there (eg, B:\\DEMOS\\HELLO).  They leave out FETCH.BAS,",
+        "FTP.BAS, NET.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, and NE2000.SYS drivers that they use, which",
+        "need the modem on COM2 or the NE2000 that only the Networking and hard disk demo pages have (see",
+        "_includes/modem.html)."
+      ],
+      "folders": [ "ext", {
+        "EXT/BAS": [ "[EXT/BAS]", "-FETCH.BAS", "-FTP.BAS", "-NET.BAS", "-TERM.BAS", "-WEB.BAS" ],
+        "EXT/SYS": [ "[EXT/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS" ]
+      } ]
+    }
+  },
+  "defaultFolders": "demo",
+  "disks": {
+    "BASICDOS-360K-DISK1": {
+      "comment": [
+        "Release Disk 1 is bootable, with every EXT file but the libraries (EXT/DLL, on Disk 2, to leave room); its",
+        "CONFIG.SYS runs the demos from Disk 2 in drive B: (eg, B:\\DEMOS\\PRIMES.BAS), since PATH$ doesn't include",
+        "them, and its LIBPATH is B:\\EXT\\DLL.  Its title includes the version, which also lists it first."
+      ],
+      "config": "./disks/release/CONFIG.SYS",
+      "label": "BASIC-DOS",
+      "title": "BASIC-DOS {VERSION} (Disk 1)",
+      "folders": [ "ext", { "EXT/DLL": null } ],
+      "img": true,
+      "listing": true,
+      "final": true
+    },
+    "BASICDOS-360K-DISK2": {
+      "comment": "Release Disk 2 has the libraries, every demo (except WOLF3D), and the PC DOS 1.00 BASIC samples.",
+      "label": "BASIC-DOS2",
+      "title": "BASIC-DOS {VERSION} (Disk 2)",
+      "data": true,
+      "folders": {
+        "EXT/DLL": [ "[EXT/DLL]" ],
+        "DEMOS": [ "@allDemos" ],
+        "SAMPLES": [ "[SAMPLES]" ]
+      },
+      "img": true,
+      "listing": true,
+      "final": true
+    },
+    "BASICDOS-1440K": {
+      "comment": [
+        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives; Disk 1's CONFIG.SYS uses the",
+        "demos and libraries of Disk 2 in drive B:, which this diskette has itself.  It's only a download, so it has",
+        "no title (an FDC's list doesn't omit diskettes its drives can't read)."
+      ],
+      "config": "./disks/release/CONFIG.SYS",
+      "configEdit": [ { "pattern": "\\bB:\\\\(DEMOS|SAMPLES|EXT\\\\DLL)\\b", "flags": "g", "replacement": "A:\\$1" } ],
+      "label": "BASIC-DOS",
+      "kb": 1440,
+      "folders": [ "ext", { "DEMOS": [ "@allDemos" ], "SAMPLES": [ "[SAMPLES]" ] } ],
+      "img": true,
+      "final": true
+    },
+    "BASICDOS-360K-S80": { "config": "./machines/demos/bd/s80/CONFIG.SYS", "title": "BASIC-DOS Single Screen Demo" },
+    "BASICDOS-360K-D40": { "config": "./machines/demos/bd/d40/CONFIG.SYS", "title": "BASIC-DOS 40-Column Demo" },
+    "BASICDOS-360K-D80": { "config": "./machines/demos/bd/d80/CONFIG.SYS", "title": "BASIC-DOS 80-Column Demo" },
+    "BASICDOS-360K-P80": { "config": "./machines/demos/bd/p80/CONFIG.SYS", "title": "BASIC-DOS Multi-Page Demo" },
+    "BASICDOS-360K-P80PM": { "config": "./machines/demos/bd/mmu/CONFIG.SYS", "title": "BASIC-DOS Ext. Memory Demo" },
+    "BASICDOS-360K-DUAL": { "config": "./machines/demos/bd/dual/CONFIG.SYS", "title": "BASIC-DOS Dual-Monitor Demo" },
+    "BASICDOS-360K-MULTI": { "config": "./machines/demos/bd/dual/multi/CONFIG.SYS", "title": "BASIC-DOS Multi-Console Demo" },
+    "BASICDOS-360K-SERIAL": { "config": "./machines/demos/bd/serial/CONFIG.SYS", "title": "BASIC-DOS HD Serial Port Demo" },
+    "BASICDOS-360K-VT100": { "config": "./machines/demos/bd/vt100/CONFIG.SYS", "title": "BASIC-DOS HD VT100 Demo" },
+    "BASICDOS-360K-DEBUG": { "config": "./machines/demos/bd/debug/CONFIG.SYS", "title": "BASIC-DOS Serial Debugger Demo" },
+    "BASICDOS-360K-MOUSE": { "config": "./machines/demos/bd/mouse/CONFIG.SYS", "title": "BASIC-DOS Mouse Demo" },
+    "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.SYS", "title": "BASIC-DOS Monochrome Demo", "final": true },
+    "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
+    "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/wolf3d/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
+    "BASICDOS-360K-NET": {
+      "comment": "The Networking diskette has every EXT file, including the networking programs and drivers that the other demo diskettes leave out.",
+      "config": "./machines/demos/bd/net/CONFIG.SYS",
+      "title": "BASIC-DOS Networking Demo",
+      "folders": "ext"
+    },
+    "BASICDOS-360K-CDDEBUG": { "config": "./machines/demos/bd/cdrom/debug/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Demo" },
+    "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },
+    "BASICDOS-360K-TERM": { "config": "./machines/demos/bd/term/CONFIG.SYS", "title": "BASIC-DOS Terminal Demo", "final": true },
+    "BASICDOS-360K-TERMHD": { "config": "./machines/demos/bd/term/hd/CONFIG.SYS", "title": "BASIC-DOS HD Terminal Demo" },
+    "BASICDOS-360K-TERM2": { "config": "./machines/demos/bd/term/dual/CONFIG.SYS", "title": "BASIC-DOS HD Multi-Terminal Demo" },
+    "BASICDOS-360K-MMU": { "config": "./machines/demos/bd/mmu/vt100/CONFIG.SYS", "title": "BASIC-DOS Ext. Memory VT100 Demo" },
+    "BASICDOS-360K-TESTS": {
+      "comment": [
+        "The test programs (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the",
+        "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room for",
+        "them; it can be loaded in drive B: of any demo, and it has EXT/DLL (which DLLTESTS imports) and DEMOS, too, so",
+        "that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
+        "B:\\DEMOS\\HELLO)."
+      ],
+      "title": "BASIC-DOS Tests",
+      "data": true,
+      "folders": {
+        "EXT/DLL": [ "[EXT/DLL]" ],
+        "DEMOS": [ "[DEMOS]" ],
+        "TESTS": [ "[TESTS]" ],
+        "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
+        "TESTS/MISC": [ "[TESTS/MISC]" ],
+        "TOOLS": [ "[TOOLS]" ]
+      }
+    },
+    "BASICDOS-20MB": {
+      "comment": [
+        "The hard disk has everything, including WOLF3D (with WOLF3D.BAT in DEMOS, which runs the game in DEMOS/WOLF3D),",
+        "SRC (the BASIC-DOS source, with an MK.BAT that builds it on BASIC-DOS), and the build tools.  TOOLS/BIN has the",
+        "tools in src/tools/dos and src/tools/os2 (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in",
+        "src/tools/bd (eg, MASM, MAKE, and LINK4; mk.sh gets the same result from the order of its PATH$), and then the",
+        "manifest's TOOLS (eg, MSBASIC); TOOLS itself has only README.TXT.  The C compiler's include files and libraries",
+        "come next (the BASIC-DOS libraries replace the originals with the same names, just as the BASIC-DOS tools do,",
+        "and the 386 C compiler's are in their 386 subfolders, where BDCRT386.OBJ is added to the original library),",
+        "followed by the BASIC-DOS C startup code and floating-point library sources (with a test), the source of",
+        "STUB.EXE, BDC's source (BDC.EXE is in TOOLS/BIN), and the C demos (HELLO is the sample that explains each step).",
+        "All but the first of those have a makefile that builds a program there, and BDC and the demos also have MAKE386,",
+        "which builds them with the 386 C compiler (and the demos MAKEBDC, which builds them with BDC); each of those",
+        "makefiles puts what it builds in a subfolder of its own (BIN, 386, or BDC), which holds the .DEF files that it",
+        "links with.  SUCKS gets everything in its folder but README.md (README.TXT is the version for the disk)."
+      ],
+      "hd": true,
+      "config": "./machines/demos/bd/hd/CONFIG.SYS",
+      "folders": [ "ext", {
+        "DEMOS": [ "@allDemos", "./machines/demos/bd/wolf3d/WOLF3D.BAT" ],
+        "DEMOS/WOLF3D": [ "[DEMOS/WOLF3D]" ],
+        "SAMPLES": [ "[SAMPLES]" ],
+        "SRC": "./src/os",
+        "TESTS": [ "[TESTS]" ],
+        "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
+        "TESTS/MISC": [ "[TESTS/MISC]" ],
+        "TESTS/NETWORK": [ "[TESTS/NETWORK]" ],
+        "TOOLS": [ "./src/tools/README.TXT" ],
+        "TOOLS/BIN": [ "./src/tools/dos/*", "./src/tools/os2/*", "./src/tools/bd/*", "[TOOLS]" ],
+        "TOOLS/INCLUDE": [ "./src/tools/dos/include/*" ],
+        "TOOLS/INCLUDE/SYS": [ "./src/tools/dos/include/SYS/*" ],
+        "TOOLS/INCLUDE/386": [ "./src/tools/os2/include/*" ],
+        "TOOLS/INCLUDE/386/SYS": [ "./src/tools/os2/include/SYS/*" ],
+        "TOOLS/LIB": [ "./src/tools/dos/lib/*", "./src/tools/bd/lib/*" ],
+        "TOOLS/LIB/386": [ "./src/tools/os2/lib/*", "./src/tools/bd/lib/386/*" ],
+        "TOOLS/CRT": [ "./src/tools/bd/crt/*" ],
+        "TOOLS/FP": [ "./src/tools/bd/fp/*" ],
+        "TOOLS/STUB": [ "./src/tools/bd/stub/*" ],
+        "TOOLS/BDC": [ "./src/tools/bd/bdc/*" ],
+        "TOOLS/BDC/BIN": [ "./src/tools/bd/bdc/bin/*" ],
+        "TOOLS/BDC/386": [ "./src/tools/bd/bdc/386/*" ],
+        "TOOLS/DEMOS/HELLO": [ "./src/tools/bd/demos/hello/*" ],
+        "TOOLS/DEMOS/HELLO/BIN": [ "./src/tools/bd/demos/hello/bin/*" ],
+        "TOOLS/DEMOS/HELLO/BDC": [ "./src/tools/bd/demos/hello/bdc/*" ],
+        "TOOLS/DEMOS/HELLO/386": [ "./src/tools/bd/demos/hello/386/*" ],
+        "TOOLS/DEMOS/SUCKS": [ "./src/tools/bd/demos/sucks/*.c", "./src/tools/bd/demos/sucks/make*", "./src/tools/bd/demos/sucks/README.TXT" ],
+        "TOOLS/DEMOS/SUCKS/BIN": [ "./src/tools/bd/demos/sucks/bin/*" ],
+        "TOOLS/DEMOS/SUCKS/BDC": [ "./src/tools/bd/demos/sucks/bdc/*" ],
+        "TOOLS/DEMOS/SUCKS/386": [ "./src/tools/bd/demos/sucks/386/*" ]
+      } ]
+    }
+  }
+}

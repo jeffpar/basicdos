@@ -12,13 +12,12 @@ machines:
     debugger: available
     sizeRAM: 256
     autoMount:
-      A: "BASIC-DOS Dual Monitor"
+      A: "BASIC-DOS Dual-Monitor Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, two monitors (a Monochrome Display and a Color Display), and two diskette drives.  It boots the BASIC-DOS Dual Monitor diskette and runs one console on each monitor: PRIMES.BAS on the Monochrome Display and DONKEY.BAS (from the PC DOS 1.00 diskette in drive B:) on the Color Display.
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, two monitors (a Monochrome Display and a Color Display), and two diskette drives.  It boots the BASIC-DOS Dual-Monitor Demo diskette and runs one console on each monitor: PRIMES.BAS on the Monochrome Display and DONKEY.BAS (from release Disk 2 in drive B:) on the Color Display.
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA" %}
 

@@ -53,7 +53,12 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 19. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
 | 20. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
 
-To compare BASIC-DOS features to OS/2 2.0, we also have [Microsoft OS/2 2.0 (Pre-Release 2)](os2/2.0/) installed on a 4Mb COMPAQ DeskPro 386, using the 1990 Microsoft OS/2 2.00 Software Development Kit diskettes.
+To compare BASIC-DOS features to other systems, check out these featured [PCjs](https://www.pcjs.org) demos:
+
+- [IBM PC running PC DOS 1.00](dos/1.00/)
+- [IBM PC running PC DOS 2.00](dos/2.00/)
+- [DEC VT100 Terminal connected to SDF.ORG](misc/sdf/)
+- [COMPAQ DeskPro 386 running Microsoft OS/2 2.0](os2/2.0/)
 
 The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to continue.  The PC XT, PC AT, and DeskPro 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.  On a PC AT or DeskPro 386, the demos run in protected mode (and on the DeskPro 386, with the 80386's features), except Wolfenstein 3D, which needs real mode, and the PC AT's CD-ROM demos (other than CD-ROM & Debugger, which runs in protected mode, for comparison), which run in real mode so that DOS programs on the discs run; press **R** to run any other demo in real mode instead.
 

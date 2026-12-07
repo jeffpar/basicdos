@@ -55,43 +55,21 @@ function checkOutput(task, outputFile)
 }
 
 /*
- * The files on every BASIC-DOS disk come from manifest.txt, which lists the files for each folder (ROOT, the EXT
- * folders, DEMOS, SAMPLES, and TESTS).  Every demo diskette gets ROOT (the system files, and its own CONFIG.SYS and
- * AUTOEXEC.BAT, if any), followed by EXT/CMD (which includes HELP.TXT), EXT/BAS, EXT/SYS (the drivers and fonts),
- * EXT/DLL (the libraries), and DEMOS (except ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS, which only the release
- * diskettes and the hard disk have), so each demo diskette differs only in its CONFIG.SYS, which sets PATH$ on each
- * SHELL line (eg, SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\DEMOS").
+ * The disks are defined in disks/disks.json (see its comments for their properties and file specs), and their files
+ * come from manifest.txt, which lists the files of each section (eg, ROOT, the EXT folders, DEMOS, SAMPLES, and
+ * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own CONFIG.SYS and
+ * AUTOEXEC.BAT, if any) before its folders, and a disk with a title is listed under that title in the diskette list of
+ * every machine's FDC (see writeDiskettes()).
  *
- * The release is two 360K diskettes: Disk 1, BASICDOS-360K-DISK1, is bootable, with ROOT (and disks/release/CONFIG.SYS)
- * and the EXT files (except EXT/DLL), and Disk 2, BASICDOS-360K-DISK2, isn't, with every demo (except WOLF3D) in DEMOS,
- * the PC DOS 1.00 BASIC samples in SAMPLES, and the libraries in EXT/DLL; Disk 1's CONFIG.SYS runs the demos from drive
- * B: (eg, B:\DEMOS\PRIMES.BAS), since PATH$ doesn't include them, and its LIBPATH is B:\EXT\DLL.  The build of each also writes a raw image of it (marked "img"), eg,
- * BASICDOS-360K-DISK1.img, which the release page offers for download, and their titles include the version (eg,
- * "BASIC-DOS 2.01 (Disk 1)"), which also lists them first.  BASICDOS-1440K has the files of both in a 1.44M format (a
- * disk's "kb" sets its size, which is 360 otherwise), for 3.5-inch drives, and its CONFIG.SYS runs the demos from drive
- * A: instead (see "configEdit"); it's only a download, so it has no title (an FDC's list doesn't omit diskettes its
- * drives can't read).
+ * A hard disk image (marked "hd") is built by pc.js (with --sys=bd:2, so it's bootable, and pc.js adds the system
+ * files itself, and with --order, so its root entries are in the same order as a diskette's, rather than sorted by
+ * name), and every other disk by diskimage.js, which also writes a raw image of a disk marked "img" (eg,
+ * BASICDOS-360K-DISK1.img, which the release page offers for download).  A file spec of the form IMAGE.json/PATH names
+ * a file (or files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the
+ * COMPAQ331-WOLF3D hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
  *
- * The TESTS files (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the TOOLS
- * files (eg, SYMDEB and MSBASIC) are on a separate data diskette (marked "data"), BASICDOS-360K-TESTS; it isn't
- * bootable, so it has no root files, and it can be loaded in drive B: of any demo (it has EXT/DLL, too, so that it can
- * replace release Disk 2 there).
- *
- * A hard disk image (a demo with no diskettes) is marked "hd", and pc.js builds it (with --sys=bd:2, so it's bootable,
- * and pc.js adds the system files itself, and with --order, so its root entries are in the same order as a diskette's,
- * rather than sorted by name).  A disk can list its own "folders" instead of the diskette folders (see BASICDOS-20MB),
- * where each folder is either a list of files or a directory (whose contents are copied, including any OBJ
- * directories).  A folder named FOLDER/SUBFOLDER is a subfolder (eg, DEMOS/WOLF3D), and a file spec of the form IMAGE.json/PATH names a file (or
- * files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the COMPAQ331-WOLF3D
- * hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
- *
- * The PC DOS 1.00 BASIC samples are in SAMPLES on the release diskettes and the hard disk (demo diskettes that run
- * DONKEY.BAS run it from the PC DOS 1.00 diskette in drive B:); each one gets the timestamp of the matching file on the
- * PC DOS 1.00 diskette (PCDOS100).
- *
- * Every disk gets a volume label, "BD-" plus the end of its name (eg, BD-D40 for BASICDOS-360K-D40), unless it sets
- * its own "label".  A diskette with a "title" is listed under that title in the diskette list of every machine's FDC
- * (see writeDiskettes()).
+ * The PC DOS 1.00 BASIC samples in SAMPLES each get the timestamp of the matching file on the PC DOS 1.00 diskette
+ * (PCDOS100).
  *
  * A ZIP file in a list of files (eg, PUBLIC.zip) is extracted into the folder itself, preserving the original
  * timestamps of its files, and so is a self-extracting archive in SFX_FILES (eg, PKZ102.EXE).
@@ -114,12 +92,13 @@ const SRC = "./src";
 const [MAJOR, MINOR, REV] = JSON.parse(fs.readFileSync("./package.json", "utf8")).version.split(".").map(Number);
 const VERSION = MAJOR + "." + String(MINOR).padStart(2, "0") + (REV ? String.fromCharCode(64 + REV) : "");
 /*
- * The distribution files (the root files, and the files that the manifest lists in the EXT folders and DEMOS) are dated
- * September 9, 1986, at a time that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every
- * disk, and so is every disk's volume label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00
- * samples keep their own timestamps (see stageDisk()).
+ * The distribution files (the root files, the files that the manifest lists in the EXT folders, and every file copied
+ * into DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
+ * that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every disk, and so is every disk's volume
+ * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own timestamps (see
+ * stageDisk()).
  */
-const DIST_TIME = "1986-09-09T" + String(MAJOR).padStart(2, "0") + ":" + String(MINOR).padStart(2, "0");
+const DIST_TIME = "1982-10-02T" + String(MAJOR).padStart(2, "0") + ":" + String(MINOR).padStart(2, "0");
 const DIST_DATE = new Date(DIST_TIME);         // (a date-time string without a time zone is local time)
 const MKMODE = "./tools/pc/disks/mkmode";
 /*
@@ -163,48 +142,11 @@ for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
     }
 }
 /*
- * toolFiles(dir) returns the files (not the folders) in src/tools/dir.
- */
-const toolFiles = (dir) => globSync(SRC + "/tools/" + dir + "/*").sort().filter((file) =>
-    !fs.statSync(file).isDirectory());
-/*
  * Self-extracting archives whose files go in the folder instead (see stageDisk): PKZIP 1.02's PKZ102.EXE puts PKZIP and
  * its documentation in TOOLS/BIN (except its README.DOC, which the MASM package's, copied after it, replaces).
  */
 const SFX_FILES = [ SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(file));
 
-//
-// The demo diskettes have only EXT (CMD, BAS, SYS, and DLL) and DEMOS; the tests are on the TESTS diskette, so that no
-// other diskette has to make room for them.  Their DEMOS leave out ATAXX.BAS, BROGUE.BAS, CLAUDE.BAS, and DALEKS.BAS,
-// which only the release diskettes and the hard disk have, so that they have room for everything else (eg, VDISK.SYS).
-//
-// The release diskettes (Disk 1 has disk1Folders, and Disk 2 has disk2Folders) and the hard disk have every demo
-// (allDemos), including those in src/demos/other (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE), and the PC
-// DOS 1.00 samples (SAMPLES); only the hard disk has WOLF3D (see BASICDOS-20MB).  Disk 2 also has the libraries
-// (EXT/DLL), to leave room on Disk 1, and so does the TESTS diskette, which can take its place in drive B: (DLLTESTS
-// imports them).
-//
-const diskDemos = manifest.DEMOS.flatMap(spec => spec.indexOf('*') >= 0? globSync(spec).sort() : [spec]).filter(file =>
-    !/(^|\/)(ATAXX|BROGUE|CLAUDE|DALEKS)\.BAS$/i.test(file));
-const allDemos = manifest.DEMOS.concat([ "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]);
-const extFolders = { "EXT/CMD": manifest["EXT/CMD"], "EXT/BAS": manifest["EXT/BAS"], "EXT/SYS": manifest["EXT/SYS"], "EXT/DLL": manifest["EXT/DLL"] };
-const distFolders = { ...extFolders, DEMOS: diskDemos };
-const { "EXT/DLL": dllFiles, ...disk1Folders } = extFolders;
-const disk2Folders = { "EXT/DLL": dllFiles, DEMOS: allDemos, SAMPLES: manifest.SAMPLES };
-//
-// The demo diskettes leave out FETCH.BAS, FTP.BAS, NET.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, and
-// NE2000.SYS drivers that they use (EXT/SYS), which need the modem on COM2 or the NE2000 that only the hard disk demo
-// pages have (see _includes/modem.html), so that they have room for everything else.
-//
-const demoFolders = { ...distFolders,
-    "EXT/BAS": manifest["EXT/BAS"].filter(file => !/(^|\/)(FETCH|FTP|NET|TERM|WEB)\.BAS$/i.test(file)),
-    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/(^|\/)(TCP|SMB|NE2000)\.SYS$/i.test(file)) };
-//
-// The Networking diskette, whose CONFIG.SYS runs only HELLO.BAT, makes room for every networking program and driver by
-// leaving out the other demos and MODE FONT's font (whose DEBUG copy would otherwise have no room to spare).
-//
-const netFolders = { ...distFolders, DEMOS: diskDemos.filter(file => /(^|\/)HELLO\.BAT$/i.test(file)),
-    "EXT/SYS": manifest["EXT/SYS"].filter(file => !/\.FNT$/i.test(file)) };
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the SAMPLES
  * BASIC programs (see diskFiles()).
@@ -230,132 +172,70 @@ function diskFiles(diskFile, fileSpecs)
     return fileSpecs.map(fileSpec => diskDir + "/" + fileSpec);
 }
 
-let disks = {
-    "BASICDOS-360K-DISK1": {
-        config: "./disks/release/CONFIG.SYS",
-        label: "BASIC-DOS",
-        title: "BASIC-DOS " + VERSION + " (Disk 1)",
-        folders: disk1Folders,
-        img: true,
-        final: true
-    },
-    "BASICDOS-360K-DISK2": {
-        label: "BASIC-DOS2",
-        title: "BASIC-DOS " + VERSION + " (Disk 2)",
-        data: true,
-        folders: disk2Folders,
-        img: true,
-        final: true
-    },
-    "BASICDOS-1440K": {
-        config: "./disks/release/CONFIG.SYS",
-        //
-        // Disk 1's CONFIG.SYS uses the demos and libraries of Disk 2 in drive B:, which this diskette has itself.
-        //
-        configEdit: (text) => text.replace(/\bB:\\(DEMOS|SAMPLES|EXT\\DLL)\b/g, "A:\\$1"),
-        label: "BASIC-DOS",
-        kb: 1440,
-        folders: { ...extFolders, DEMOS: allDemos, SAMPLES: manifest.SAMPLES },
-        img: true,
-        final: true
-    },
-    "BASICDOS-360K-S80": { config: "./machines/demos/bd/s80/CONFIG.SYS", title: "BASIC-DOS Single" },
-    "BASICDOS-360K-D40": { config: "./machines/demos/bd/d40/CONFIG.SYS", title: "BASIC-DOS 40-Cols" },
-    "BASICDOS-360K-D80": { config: "./machines/demos/bd/d80/CONFIG.SYS", title: "BASIC-DOS 80-Cols" },
-    "BASICDOS-360K-P80": { config: "./machines/demos/bd/p80/CONFIG.SYS", title: "BASIC-DOS Multi-Page" },
-    "BASICDOS-360K-P80PM": { config: "./machines/demos/bd/mmu/CONFIG.SYS", title: "BASIC-DOS Extended Memory" },
-    "BASICDOS-360K-DUAL": { config: "./machines/demos/bd/dual/CONFIG.SYS", title: "BASIC-DOS Dual Monitor" },
-    "BASICDOS-360K-MULTI": { config: "./machines/demos/bd/dual/multi/CONFIG.SYS", title: "BASIC-DOS Multi-Console" },
-    "BASICDOS-360K-SERIAL": { config: "./machines/demos/bd/serial/CONFIG.SYS", title: "BASIC-DOS HD Serial Port" },
-    "BASICDOS-360K-VT100": { config: "./machines/demos/bd/vt100/CONFIG.SYS", title: "BASIC-DOS HD VT100" },
-    "BASICDOS-360K-DEBUG": { config: "./machines/demos/bd/debug/CONFIG.SYS", title: "BASIC-DOS Serial Debugger" },
-    "BASICDOS-360K-MOUSE": { config: "./machines/demos/bd/mouse/CONFIG.SYS", title: "BASIC-DOS Mouse" },
-    "BASICDOS-360K-M64": { config: "./machines/demos/bd/m64/CONFIG.SYS", title: "BASIC-DOS Monochrome", final: true, folders: demoFolders },
-    "BASICDOS-360K-REAL": { config: "./machines/demos/bd/m64/hd/CONFIG.SYS", title: "BASIC-DOS HD Real Mode" },
-    "BASICDOS-360K-WOLF3D": { config: "./machines/demos/bd/wolf3d/CONFIG.SYS", title: "BASIC-DOS Wolf3D" },
-    //
-    // The Networking diskette has the networking programs and drivers that the other demo diskettes leave out.
-    //
-    "BASICDOS-360K-NET": { config: "./machines/demos/bd/net/CONFIG.SYS", title: "BASIC-DOS Networking", folders: netFolders },
-    "BASICDOS-360K-CDDEBUG": { config: "./machines/demos/bd/cdrom/debug/CONFIG.SYS", title: "BASIC-DOS CD-ROM Debugger" },
-    "BASICDOS-360K-CDDUAL": { config: "./machines/demos/bd/cdrom/dual/CONFIG.SYS", title: "BASIC-DOS CD-ROM Dual Monitor" },
-    "BASICDOS-360K-TERM": { config: "./machines/demos/bd/term/CONFIG.SYS", title: "BASIC-DOS Terminal", final: true, folders: demoFolders },
-    "BASICDOS-360K-TERMHD": { config: "./machines/demos/bd/term/hd/CONFIG.SYS", title: "BASIC-DOS HD Terminal" },
-    "BASICDOS-360K-TERM2": { config: "./machines/demos/bd/term/dual/CONFIG.SYS", title: "BASIC-DOS HD Multi-Terminal" },
-    "BASICDOS-360K-MMU": { config: "./machines/demos/bd/mmu/vt100/CONFIG.SYS", title: "BASIC-DOS Extended Memory VT100" },
-    "BASICDOS-360K-TESTS": {
-        title: "BASIC-DOS Tests",
-        data: true,
-        folders: {
-            "EXT/DLL": manifest["EXT/DLL"],
-            TESTS: manifest.TESTS,
-            "TESTS/REGRESS": manifest["TESTS/REGRESS"],
-            "TESTS/MISC": manifest["TESTS/MISC"],
-            TOOLS: manifest.TOOLS
+/**
+ * loadDisks(file)
+ *
+ * Returns the disks defined in the given file (disks/disks.json), with each disk's folders resolved (an object whose
+ * folders, in order, are each a list of file specs or a directory), its title given the version, and its configEdit
+ * list made a function.
+ *
+ * @param {string} file
+ * @returns {Object}
+ */
+function loadDisks(file)
+{
+    let defs = JSON.parse(fs.readFileSync(file, "utf8"));
+    let fail = (msg) => { throw new Error(file + ": " + msg); };
+    let specFiles = function(specs) {
+        let files = [];
+        for (let spec of specs) {
+            let match = spec.match(/^\[([\w\/]+)\]$/);
+            if (match) {
+                files.push(...(manifest[match[1]] || fail("no manifest section " + spec)));
+            } else if (spec[0] == '@') {
+                files.push(...specFiles((defs.lists[spec.slice(1)] || fail("no list " + spec)).files));
+            } else if (spec[0] == '-') {
+                let name = spec.slice(1).replace(/[.+^${}()|[\]\\]/g, "\\$&");
+                let re = new RegExp("^" + name.replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i");
+                files = files.filter(file => !re.test(path.basename(file)));
+            } else {
+                files.push(spec);
+            }
         }
-    },
-    "BASICDOS-20MB": {
-        hd: true,
-        config: "./machines/demos/bd/hd/CONFIG.SYS",
-        folders: {
-            ...distFolders,
-            //
-            // WOLF3D.BAT runs the game in DEMOS/WOLF3D, so only this disk gets it, along with every other demo
-            //
-            DEMOS: allDemos.concat([ "./machines/demos/bd/wolf3d/WOLF3D.BAT" ]),
-            "DEMOS/WOLF3D": manifest["DEMOS/WOLF3D"],
-            SAMPLES: manifest.SAMPLES,
-            SRC: SRC + "/os",           // the BASIC-DOS source (with an MK.BAT that builds it on BASIC-DOS)
-            TESTS: manifest.TESTS,
-            "TESTS/REGRESS": manifest["TESTS/REGRESS"],
-            "TESTS/MISC": manifest["TESTS/MISC"],
-            "TESTS/NETWORK": manifest["TESTS/NETWORK"],
-            //
-            // The tools in src/tools/dos (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in
-            // src/tools/bd (eg, MASM, MAKE, and LINK4; mk.sh gets the same result from the order of its PATH$), and then
-            // the manifest's TOOLS (eg, MSBASIC).
-            //
-            // All of those go in TOOLS/BIN (which the hard disk configurations add to PATH$); TOOLS itself has
-            // only README.TXT.
-            //
-            TOOLS: [ SRC + "/tools/README.TXT" ],
-            "TOOLS/BIN": toolFiles("dos").concat(toolFiles("os2"), toolFiles("bd"), manifest.TOOLS),
-            //
-            // The C compiler's include files and libraries; the BASIC-DOS libraries replace the originals with the
-            // same names, just as the BASIC-DOS tools do.  The 386 C compiler's are in their 386 subfolders, where
-            // the library is the original, and the BASIC-DOS startup code (BDCRT386.OBJ) is added to it.
-            //
-            "TOOLS/INCLUDE": [ SRC + "/tools/dos/include/*" ],
-            "TOOLS/INCLUDE/SYS": [ SRC + "/tools/dos/include/SYS/*" ],
-            "TOOLS/INCLUDE/386": [ SRC + "/tools/os2/include/*" ],
-            "TOOLS/INCLUDE/386/SYS": [ SRC + "/tools/os2/include/SYS/*" ],
-            "TOOLS/LIB": [ SRC + "/tools/dos/lib/*", SRC + "/tools/bd/lib/*" ],
-            "TOOLS/LIB/386": [ SRC + "/tools/os2/lib/*", SRC + "/tools/bd/lib/386/*" ],
-            //
-            // The BASIC-DOS C startup code and floating-point library sources (with a test), the source of STUB.EXE,
-            // and the C demos (HELLO is the sample that explains each step); all but the first have a makefile that
-            // builds a program there, and BDC and the demos also have MAKE386, which builds them with the 386 C
-            // compiler (and the demos MAKEBDC, which builds them with BDC).  Each of those makefiles puts what it
-            // builds in a subfolder of its own (BIN, 386, or BDC), which holds the .DEF files that it links with.
-            // SUCKS gets everything in its folder but README.md (README.TXT is the version for the disk).
-            //
-            "TOOLS/CRT": [ SRC + "/tools/bd/crt/*" ],
-            "TOOLS/FP": [ SRC + "/tools/bd/fp/*" ],
-            "TOOLS/STUB": [ SRC + "/tools/bd/stub/*" ],
-            "TOOLS/BDC": [ SRC + "/tools/bd/bdc/*" ],             // the BASIC-DOS C compiler's source (BDC.EXE is in TOOLS/BIN)
-            "TOOLS/BDC/BIN": [ SRC + "/tools/bd/bdc/bin/*" ],
-            "TOOLS/BDC/386": [ SRC + "/tools/bd/bdc/386/*" ],
-            "TOOLS/DEMOS/HELLO": [ SRC + "/tools/bd/demos/hello/*" ],
-            "TOOLS/DEMOS/HELLO/BIN": [ SRC + "/tools/bd/demos/hello/bin/*" ],
-            "TOOLS/DEMOS/HELLO/BDC": [ SRC + "/tools/bd/demos/hello/bdc/*" ],
-            "TOOLS/DEMOS/HELLO/386": [ SRC + "/tools/bd/demos/hello/386/*" ],
-            "TOOLS/DEMOS/SUCKS": [ SRC + "/tools/bd/demos/sucks/*.c", SRC + "/tools/bd/demos/sucks/make*", SRC + "/tools/bd/demos/sucks/README.TXT" ],
-            "TOOLS/DEMOS/SUCKS/BIN": [ SRC + "/tools/bd/demos/sucks/bin/*" ],
-            "TOOLS/DEMOS/SUCKS/BDC": [ SRC + "/tools/bd/demos/sucks/bdc/*" ],
-            "TOOLS/DEMOS/SUCKS/386": [ SRC + "/tools/bd/demos/sucks/386/*" ]
+        return files;
+    };
+    let resolveFolders = function(folders) {
+        let result = {};
+        for (let item of [].concat(folders)) {
+            if (typeof item == "string") {
+                item = resolveFolders((defs.folderSets[item] || fail("no folder set " + item)).folders);
+            } else {
+                item = Object.fromEntries(Object.entries(item).map(([folder, files]) =>
+                    [folder, Array.isArray(files)? specFiles(files) : files]));
+            }
+            for (let folder in item) {
+                if (item[folder] === null) delete result[folder]; else result[folder] = item[folder];
+            }
         }
+        return result;
+    };
+    let disks = {};
+    for (let diskName in defs.disks) {
+        let { comment, configEdit, folders, ...disk } = defs.disks[diskName];
+        if (disk.title) disk.title = disk.title.replace("{VERSION}", VERSION);
+        if (configEdit) {
+            disk.configEdit = (text) => configEdit.reduce((text, edit) =>
+                text.replace(new RegExp(edit.pattern, edit.flags), edit.replacement), text);
+        }
+        disk.folders = resolveFolders(folders || defs.defaultFolders);
+        disks[diskName] = disk;
     }
-};
+    return disks;
+}
+
+const DISKS = "./disks/disks.json";
+const LISTINGS = "./machines/pcx86/diskettes/listings";
+const disks = loadDisks(DISKS);
 
 /**
  * diskConfig(disk)
@@ -464,9 +344,8 @@ function stageDisk(diskName, mode)
         fs.utimesSync(path.join(dirStage, "MKDEBUG"), DIST_DATE, DIST_DATE);
         entries.push(path.join(dirStage, "MKDEBUG"));
     }
-    let folders = disk.folders || demoFolders;
-    for (let folder in folders) {
-        let files = folders[folder];
+    for (let folder in disk.folders) {
+        let files = disk.folders[folder];
         if (!files.length) continue;
         let dirTarget = path.join(dirStage, folder);
         if (typeof files == "string") {
@@ -482,7 +361,7 @@ function stageDisk(diskName, mode)
             }, preserveTimestamps: true });
         } else {
             fs.mkdirSync(dirTarget, { recursive: true });   // a folder may have no entry for its parent (eg, TOOLS/DEMOS)
-            copyFiles(files, dirTarget);
+            copyFiles(files, dirTarget, undefined, folder == "DEMOS");
             if (folder == "SAMPLES") {
                 /*
                  * The samples are text copies of the tokenized originals on the PC DOS 1.00 diskette, so give each
@@ -570,6 +449,7 @@ function buildDisk(diskName, mode, diskImage)
             fs.renameSync(diskNew, diskImage);
             fs.rmSync(dirNew, { recursive: true, force: true });
             fs.rmSync(dirStage, { recursive: true, force: true });
+            if (disks[diskName].listing && mode == "FINAL") writeListing(diskName, diskImage);
             if (!disks[diskName].img) {
                 done();
                 return;
@@ -581,6 +461,28 @@ function buildDisk(diskName, mode, diskImage)
 }
 
 /**
+
+/**
+ * writeListing(diskName, diskImage)
+ *
+ * Writes the directory listing of a disk marked "listing" (eg, the release diskettes) to LISTINGS/diskName.json, as
+ * { "listing": text }, if it changed; since Jekyll's data_dir is "machines", a page can display it (eg,
+ * {{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK1"].listing }}).  Only the FINAL set's disks (the ones
+ * the web site uses) are listed.
+ *
+ * @param {string} diskName
+ * @param {string} diskImage
+ */
+function writeListing(diskName, diskImage)
+{
+    let listing = execSync("node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --disk=" + diskImage +
+                           " --list --quiet", { encoding: "utf8" }).replace(/^\n+/, "").trimEnd() + "\n";
+    let file = path.join(LISTINGS, diskName + ".json");
+    let text = JSON.stringify({ listing }, null, 2) + "\n";
+    if (fs.existsSync(file) && fs.readFileSync(file, "utf8") == text) return;
+    fs.mkdirSync(LISTINGS, { recursive: true });
+    fs.writeFileSync(file, text);
+}
 
 /**
  * writeDiskettes(done)
@@ -639,9 +541,8 @@ function diskSources(diskName, mode)
     if (!disk.data && !disk.hd) {
         sources.push(...manifest.ROOT.filter(file => file != "CONFIG.SYS"), SRC + "/os/boot/obj/BOOT1.COM");
     }
-    let folders = disk.folders || demoFolders;
-    for (let folder in folders) {
-        let files = folders[folder];
+    for (let folder in disk.folders) {
+        let files = disk.folders[folder];
         if (typeof files == "string") sources.push(files + "/**"); else sources.push(...files);
     }
     return sources.filter(file => file && !/\.json\//.test(file)).map(file => binPath(mode, file));
@@ -671,7 +572,7 @@ function isAffected(diskName, mode, files)
  * were too many to list), so that only the disks (of either set) built from those files are rebuilt; a change to one
  * of WATCHALL (the files that define what's on every disk) rebuilds them all.
  */
-const WATCHALL = [ "./manifest.txt", "./gulpfile.js", "./package.json" ];
+const WATCHALL = [ "./manifest.txt", DISKS, "./gulpfile.js", "./package.json" ];
 let changed = process.env["BD_CHANGED"]? process.env["BD_CHANGED"].split("\n").map(file => path.resolve(file)) : null;
 let changedAll = changed && (process.env["BD_CHANGED"] == "*" || WATCHALL.some(file => changed.includes(path.resolve(file))));
 

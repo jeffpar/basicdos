@@ -2,8 +2,8 @@
   "id": "fdcNEC",
   "class": "fdc",
   "autoMount": {
-    "A": {"name": "BASIC-DOS Single"},
-    "B": {"name": "PC DOS 2.00 (Disk 1)"}
+    "A": {"name": "BASIC-DOS Single Screen Demo"},
+    "B": {"path": "/disks/current/BASICDOS-360K-DISK2.json"}
   },
   "diskettes": "",
   "server": "",

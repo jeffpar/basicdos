@@ -20,10 +20,9 @@ machines:
     debugger: true
     connection: com1->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS HD Terminal"
+      A: "BASIC-DOS HD Terminal Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include vt100-demo.html id="ibm5160" headless=true %}

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Documentation
+title: BASIC-DOS Documentation
 permalink: /docs/
 ---
 

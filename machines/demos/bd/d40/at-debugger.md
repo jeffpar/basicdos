@@ -11,10 +11,9 @@ machines:
     config: /machines/pcx86/ibm/ibm-5170-cga-640kb.json
     debugger: true
     autoMount:
-      A: "BASIC-DOS 40-Cols"
+      A: "BASIC-DOS 40-Column Demo"
       B:
-        name: "PC DOS 2.00 (Disk 1)"
-        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5170" %}

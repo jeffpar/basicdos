@@ -1,6 +1,6 @@
 ---
 layout: page
-title: Preview
+title: BASIC-DOS Preview
 permalink: /machines/demos/preview/part6/
 redirect_from:
   - /demos/preview/part6/
@@ -11,7 +11,7 @@ machines:
     config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
     sizeRAM: 256
     autoMount:
-      A: "BASIC-DOS Single"
+      A: "BASIC-DOS Single Screen Demo"
       B: "BASIC-DOS Tests"
 ---
 

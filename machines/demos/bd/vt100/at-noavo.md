@@ -19,10 +19,9 @@ machines:
     config: /machines/pcx86/ibm/ibm-5170-ega-640kb.json
     connection: com1->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS HD VT100"
+      A: "BASIC-DOS HD VT100 Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 This is the [VT100 Terminal demo](../) on an IBM PC AT, with a DEC VT100 that doesn't have the Advanced Video Option (AVO).

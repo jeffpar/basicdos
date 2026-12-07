@@ -17,11 +17,11 @@ machines:
     debugger: available
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS Extended Memory VT100"
+      A: "BASIC-DOS Ext. Memory VT100 Demo"
       B: "BASIC-DOS Tests"
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory, which ends where the ROM BIOS appears again, 64K below 16Mb), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Extended Memory VT100 diskette, which runs the same three consoles as the [Extended Memory (16Mb)](../) demo, each on its own page of video memory, and loads DEBUG.COM as a driver on COM2.  Use **SHIFT-TAB** to switch between them.
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory, which ends where the ROM BIOS appears again, 64K below 16Mb), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Ext. Memory VT100 Demo diskette, which runs the same three consoles as the [Extended Memory (16Mb)](../) demo, each on its own page of video memory, and loads DEBUG.COM as a driver on COM2.  Use **SHIFT-TAB** to switch between them.
 
 The diskette's CONFIG.SYS also loads [VDISK.SYS](/docs/bdman/cfg/#vdisk) on any machine with at least 13Mb of extended memory, so here, drive D: is a 2Mb RAM disk in extended memory; try copying files to it (eg, `COPY C:\DEMOS\*.* D:`), and then `DIR D:` and `CHKDSK D:`.
 
@@ -37,7 +37,7 @@ Additional hardware options:
 
 - [Extended Memory (16Mb and Debugger) on COMPAQ DeskPro 386](386/)
 
-### **CONFIG.SYS** from the BASIC-DOS Extended Memory VT100 Diskette
+### **CONFIG.SYS** from the BASIC-DOS Ext. Memory VT100 Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-MMU"] }}

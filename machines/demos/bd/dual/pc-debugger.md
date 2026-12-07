@@ -12,10 +12,9 @@ machines:
     debugger: true
     sizeRAM: 256
     autoMount:
-      A: "BASIC-DOS Dual Monitor"
+      A: "BASIC-DOS Dual-Monitor Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA" %}

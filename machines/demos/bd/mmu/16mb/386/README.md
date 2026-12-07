@@ -8,10 +8,9 @@ machines:
     config: /machines/pcx86/compaq/compaq-deskpro386-vga-16mb.json
     debugger: available
     autoMount:
-      A: "BASIC-DOS Extended Memory"
+      A: "BASIC-DOS Ext. Memory Demo"
       B:
-        name: "PC DOS 2.00 (Disk 1)"
-        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 16Mb of memory (640K of conventional memory and 14,976K of extended memory, plus 384K that ends at 16Mb: the last 128K holds the ROM BIOS's copy of the ROMs, and BASIC-DOS uses the other 256K, at FA0000h), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, and a 20Mb hard disk.
@@ -30,7 +29,7 @@ Additional hardware options:
 
 - [Extended Memory (16Mb) on IBM PC AT](../)
 
-### **CONFIG.SYS** from the BASIC-DOS Extended Memory Diskette
+### **CONFIG.SYS** from the BASIC-DOS Ext. Memory Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-P80PM"] }}

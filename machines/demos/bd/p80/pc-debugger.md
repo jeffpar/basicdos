@@ -12,10 +12,9 @@ machines:
     debugger: true
     sizeRAM: 256
     autoMount:
-      A: "BASIC-DOS Multi-Page"
+      A: "BASIC-DOS Multi-Page Demo"
       B:
-        name: "PC DOS 2.00 (Disk 1)"
-        path: "/diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA, No Ports" %}

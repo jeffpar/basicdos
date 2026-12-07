@@ -17,7 +17,7 @@ machines:
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS Extended Memory VT100"
+      A: "BASIC-DOS Ext. Memory VT100 Demo"
       B: "BASIC-DOS Tests"
 ---
 

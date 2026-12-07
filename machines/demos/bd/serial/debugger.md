@@ -11,10 +11,9 @@ machines:
     config: /machines/pcx86/ibm/ibm-5160-cga-serial-640kb.json
     debugger: true
     autoMount:
-      A: "BASIC-DOS HD Serial Port"
+      A: "BASIC-DOS HD Serial Port Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5160" %}

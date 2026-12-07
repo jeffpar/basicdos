@@ -22,7 +22,7 @@
 | [bd/demos/hello](bd/demos/hello/) | TOOLS\\DEMOS\\HELLO | A C sample, with a makefile that explains each step (and `MAKEBDC` and `MAKE386`, which build it with BDC and the 386 C compiler); each makefile's files go in a folder of its own (`bin`, `bdc`, or `386`), which has the .DEF file that it links with |
 | [bd/demos/sucks](bd/demos/sucks/) | TOOLS\\DEMOS\\SUCKS | Two C programs from 1993 that play Ataxx (see its [README](bd/demos/sucks/README.md)), one makefile builds both with Microsoft C 4.00, another (`MAKE MAKEBDC`) with BDC, and a third (`MAKE MAKE386`) with the 386 C compiler, in folders laid out like HELLO's |
 
-The hard disk's **TOOLS\\BIN** gets the files in `dos` and `os2`, overlaid with those in `bd`, **TOOLS\\LIB** gets `dos/lib`, overlaid with `bd/lib`, and **TOOLS\\LIB\\386** gets `os2/lib` and `bd/lib/386` (see [gulpfile.js](../../gulpfile.js)); `mk.sh` gets the same result by searching `bd` before `dos`.
+The hard disk's **TOOLS\\BIN** gets the files in `dos` and `os2`, overlaid with those in `bd`, **TOOLS\\LIB** gets `dos/lib`, overlaid with `bd/lib`, and **TOOLS\\LIB\\386** gets `os2/lib` and `bd/lib/386` (see [disks.json](../../disks/disks.json)); `mk.sh` gets the same result by searching `bd` before `dos`.
 
 ### Protected-Mode Tools
 

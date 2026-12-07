@@ -9,10 +9,9 @@ machines:
     debugger: true
     sizeRAM: 640
     autoMount:
-      A: "BASIC-DOS Networking"
+      A: "BASIC-DOS Networking Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
 {% include machine.html id="ibm5150" name="IBM PC, 640Kb RAM, Dual Floppy Drives, CGA" %}

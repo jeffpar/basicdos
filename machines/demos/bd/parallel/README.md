@@ -10,15 +10,14 @@ machines:
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5160-cga-parallel-640kb.json
     autoMount:
-      A: "BASIC-DOS Single"
+      A: "BASIC-DOS Single Screen Demo"
       B:
-        name: "PC DOS 1.00"
-        path: "/diskettes/pcx86/sys/dos/ibm/1.00/PCDOS100.json"
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-This IBM PC XT boots the BASIC-DOS Single diskette and runs a single 80x25 console on the Color Display, with its parallel port (LPT1) connected to the **Printer** pane, which shows everything the machine prints.  BASIC-DOS's printer device, PRN, is LPT1.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
+This IBM PC XT boots the BASIC-DOS Single Screen Demo diskette and runs a single 80x25 console on the Color Display, with its parallel port (LPT1) connected to the **Printer** pane, which shows everything the machine prints.  BASIC-DOS's printer device, PRN, is LPT1.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
-Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `CALENDAR` (one of the PC DOS 1.00 samples) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
+Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `B:\SAMPLES\CALENDAR` (one of the PC DOS 1.00 samples, on release Disk 2 in drive B:) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
 
 <style>
 #ibm5160 .pcjs-chassis { display: flow-root; }
@@ -48,7 +47,7 @@ Additional IBM PC XT configurations:
 - [Multiple Video Pages](../p80/xt/)
 - [Serial Console on COM1](../serial/)
 
-### **CONFIG.SYS** from the BASIC-DOS Single Diskette
+### **CONFIG.SYS** from the BASIC-DOS Single Screen Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-S80"] }}

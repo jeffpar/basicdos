@@ -19,12 +19,11 @@
 #            for there, unless a LIBPATH= line in CONFIG.SYS names another
 #            directory (distribution)
 #   DEMOS    demo programs (distribution) (the demos in src/demos/other,
-#            eg, CLOCK.BAS and TETRIS.BAS, are only in the DEMOS of the
-#            release diskettes and the hard disk; see gulpfile.js)
+#            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
+#            on release Disk 2 and the hard disk
 #   SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
-#            machines/demos/dos/basic/*.BAS), on the release diskettes and
-#            the hard disk (the demo diskettes don't have them; their demos
-#            run DONKEY.BAS from the PC DOS 1.00 diskette in drive B:)
+#            machines/demos/dos/basic/*.BAS), on release Disk 2 (which the
+#            demo pages load in drive B:) and the hard disk
 #   TESTS    BENCH.BAS, STRESS.BAT, and REGRESS.BAT (which runs the tests in
 #            TESTS/REGRESS)
 #   TESTS/REGRESS  the regression tests: each checks its own results (printing
@@ -50,10 +49,11 @@
 # and a file inside a disk image can be listed as the image's path (which PCJS's
 # diskimage.js resolves) followed by the file's path within the image.
 #
-# gulpfile.js builds the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
+# disks/disks.json defines the disks that gulpfile.js builds from these sections:
+# the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
 # and EXT/CMD, EXT/BAS, and EXT/SYS, BASICDOS-360K-DISK2, Disk 2, with EXT/DLL,
 # DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
-# with ROOT, EXT, and DEMOS, the BASICDOS-360K-TESTS diskette with EXT/DLL,
+# with ROOT and EXT, the BASICDOS-360K-TESTS diskette with EXT/DLL, DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, DEMOS/WOLF3D, and WOLF3D.BAT
 # in DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include

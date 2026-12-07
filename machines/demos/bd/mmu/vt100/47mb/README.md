@@ -20,11 +20,11 @@ machines:
     debugger: available
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS Serial Debugger"
+      A: "BASIC-DOS Serial Debugger Demo"
       B: "BASIC-DOS Tests"
 ---
 
-The machine below is an IBM PC AT (Model 5170) with the original 1984 ROM BIOS, a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, two 1.2Mb diskette drives, an empty (unpartitioned and unformatted) 47Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger diskette, which runs one console and loads DEBUG.COM as a driver on COM2.
+The machine below is an IBM PC AT (Model 5170) with the original 1984 ROM BIOS, a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, two 1.2Mb diskette drives, an empty (unpartitioned and unformatted) 47Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which runs one console and loads DEBUG.COM as a driver on COM2.
 
 See [Protected-Mode Initialization](/docs/bdtech/mmu/#pminit) for more details.
 
@@ -42,7 +42,7 @@ Additional IBM PC AT configurations:
 
 - [BASIC-DOS Hard Disk](../)
 
-### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Diskette
+### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}
