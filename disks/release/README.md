@@ -18,28 +18,30 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The BASIC-DOS release is two 360K diskettes, with everything you need to try BASIC-DOS.  Disk 1, which boots BASIC-DOS, has:
+The current BASIC-DOS release comes on two 360K diskettes (or one 1.44Mb diskette), with everything you need to try BASIC-DOS.
+
+Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS** in the root directory
-- **EXT\\CMD**, with the external BASIC-DOS utilities that are assembly language programs (eg, HELP, VI, DEBUG.COM, and the [filters](/docs/bdman/cmd/external/#filters)), and HELP.TXT
-- **EXT\\BAS**, with the external BASIC-DOS utilities written in BASIC (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and the networking utilities, such as FTP and NET)
-- **EXT\\SYS**, with the installable device drivers (eg, VDISK.SYS, and the networking drivers, such as TCP.SYS and SMB.SYS) and fonts
+- **EXT\\CMD**, with external BASIC-DOS binary utilities (eg, HELP, VI, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
+- **EXT\\BAS**, with external BASIC-DOS BASIC utilities (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and a few networking utilities)
+- **EXT\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS), as well as fonts and other system files
 
-Disk 2, which goes in drive B:, has:
+Disk 2 contains:
 
-- **EXT\\DLL**, with the libraries that protected-mode EXE programs can import functions from (Disk 1's CONFIG.SYS sets LIBPATH to **B:\\EXT\\DLL**)
-- **DEMOS**, with the demo programs (eg, HELLO.BAT, PRIMES.BAS, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, and TETRIS.BAS)
-- **SAMPLES**, with text copies of the BASIC samples from the IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
+- **EXT\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.SYS)
+- **DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
+- **SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
 
-Those directories aren't in PATH$, so run a demo with its full name (eg, `B:\DEMOS\PRIMES`), or make its directory the current one first (eg, `B:` and `CD \SAMPLES`, and then `DONKEY`).
+The **PATH$** string variable normally contains **EXT\\CMD** and **EXT\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\DEMOS\PRIMES`).
 
-Download them as raw diskette images, which most PC emulators can boot, or which can be written to physical diskettes; the 1.44M diskette has the files of both:
+The release diskettes are available as raw images, which you can either copy to physical diskettes or load in most PC emulators:
 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
 - [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with Disk 1 in drive A: and Disk 2 in drive B:.  It boots Disk 1, whose startup menu offers the configurations that the machine's hardware supports (eg, two 40-column consoles on its Color Display); type a choice's number and press **Enter**, or just press **Enter** for the first one, a single 80-column console.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, **B:\\DEMOS\\PRIMES** to run PRIMES.BAS, or **B:\\SAMPLES\\DONKEY** to run DONKEY.BAS.
+The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with BASIC-DOS Disk 1 in drive A: and BASIC-DOS Disk 2 in drive B:.  The machine boots Disk 1, whose startup menu offers machine-appropriate configuration options.  Once you're at the prompt (eg, `<A:\>`), type **HELP** for a list of commands, and **DIR** to list the files on the diskette.
 
 {% include machine.html id="ibm5150" %}
 

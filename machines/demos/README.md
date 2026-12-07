@@ -1,6 +1,6 @@
 ---
 layout: page
-heading: BASIC-DOS Demos
+title: BASIC-DOS Demos
 permalink: /machines/demos/
 redirect_from: /demos/
 ---
