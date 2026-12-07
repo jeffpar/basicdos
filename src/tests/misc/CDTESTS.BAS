@@ -1,9 +1,10 @@
 	' CDTESTS.BAS: runs the programs on a CD-ROM, to test BASIC-DOS's
 	' robustness
 	'
-	'   CDTESTS [drive:][path]filespec [/A:adapter] [/N] [/R] [/S:n]
-	'     [/T:seconds]
+	'   CDTESTS [/A:adapter] [/N] [/R] [/S:n] [/T:seconds]
+	'     [drive:][path]filespec
 	'
+	' Its options come before filespec, as START's come before its program.
 	' Unless /N is given, it first asks PCjs (with a DOS statement that
 	' PCjs answers; see intDOS() in its fdc.js) to load the PC-SIG Library
 	' CD-ROM (8th Edition) into the drive (D: if none is given), and blank
@@ -11,8 +12,8 @@
 	' drive's current directory) and every directory below it are visited,
 	' in order, and each COM, EXE, and BAS file that matches filespec (eg,
 	' *.* for all of them, or *.BAS for just BAS files) is run, from its
-	' own directory, in a new session (as START would: an EXE with V86
-	' MSDOS, unless /R is given for real mode, and a BAS with COMMAND /C),
+	' own directory, in a new session, by START (an EXE with V86 MSDOS,
+	' unless /R is given for real mode, and a BAS with a new COMMAND),
 	' which is ended with KILL if it's still running after 10 seconds (or
 	' /T's).  /A puts their consoles on another adapter, as START's /A does
 	' (eg, /A:CGA, so that they run on the Color Display while this runs
@@ -34,6 +35,8 @@
 	S$ = "" : AD$ = "" : U = 1 : R = 0 : K = 0 : SE = 10
 	J = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
+	' Nothing can follow the filespec
+	IF S$ <> "" THEN GOTO 990
 	IF A$ = W$ + "N" THEN U = 0 : GOTO 5
 	IF A$ = W$ + "R" THEN R = 1 : GOTO 5
 	Y$ = LEFT$(A$, 3) : V = VAL(MID$(A$, 4))
@@ -44,8 +47,8 @@
 	V$ = MID$(A$, 4) + "," : V$ = " " + LEFT$(V$, INSTR(V$, ",") - 1) + " "
 	V = INSTR(" MDA CGA COM1 COM2 COM3 COM4 ", V$)
 	IF Y$ = W$ + "A:" AND V THEN AD$ = A$ : GOTO 5
-	' Any other option, a second path, or an invalid time is an error
-	IF LEFT$(A$, 1) = W$ OR S$ <> "" OR SE < 1 THEN GOTO 990
+	' Any other option, or an invalid time, is an error
+	IF LEFT$(A$, 1) = W$ OR SE < 1 THEN GOTO 990
 	S$ = A$
 5	J = J + 1 : A$ = UCASE$(ARG$(J))
 	WEND
@@ -134,14 +137,11 @@
 	PRINT Q$; : GOSUB 200 : O$ = Z$
 	Y$ = RIGHT$(H$, 3) : TS = TIMER
 	IF AD$ <> "" THEN GOTO 105
-	IF Y$ = "COM" OR (Y$ = "EXE" AND R) THEN START H$
-	IF Y$ = "EXE" AND R = 0 THEN START V86 MSDOS H$
-	IF Y$ = "BAS" THEN START COMMAND /C H$
+	IF Y$ <> "EXE" OR R THEN START H$ ELSE START V86 MSDOS H$
 	GOTO 106
 105	' START's switches can't be variables, but a program's arguments can
-	IF Y$ = "COM" OR (Y$ = "EXE" AND R) THEN COMMAND /C START AD$ H$
-	IF Y$ = "EXE" AND R = 0 THEN COMMAND /C START AD$ V86 MSDOS H$
-	IF Y$ = "BAS" THEN COMMAND /C START AD$ COMMAND /C H$
+	IF Y$ <> "EXE" OR R THEN COMMAND /C START AD$ H$ : GOTO 106
+	COMMAND /C START AD$ V86 MSDOS H$
 106	IF ERRORLEVEL THEN Q$ = "not started" : GOTO 150
 	' The new session is the one that START didn't list before
 	GOSUB 200 : Q = 0 : J = 2
@@ -197,12 +197,12 @@
 	PRINT "Unable to find "; R$ : END ERR ' BERR_NOFILE
 990	' CDTESTS isn't a distribution file, so HELP has no entry for it (and
 	' END 80 would display just "Syntax error"); it displays its own usage
-	PRINT "Usage: CDTESTS [drive:][path]filespec ["; W$; "A:adapter]";
-	PRINT " ["; W$; "N] ["; W$; "R]"
-	PRINT "               ["; W$; "S:n] ["; W$; "T:seconds]"
+	PRINT "Usage: CDTESTS ["; W$; "A:adapter] ["; W$; "N] ["; W$; "R] [";
+	PRINT W$; "S:n] ["; W$; "T:seconds]"
+	PRINT "               [drive:][path]filespec"
 	PRINT "Runs each COM, EXE, and BAS file that matches filespec (eg, *.*"
 	PRINT "or *.BAS) in path (or the current directory) and below, on the"
-	PRINT "drive (D: if none), each in a new session, as START would."
+	PRINT "drive (D: if none), each in a new session, with START."
 	PRINT "Options:"
 	PRINT "  "; W$; "A:adapter  Run them on adapter (eg, CGA or CGA,40,12)"
 	PRINT "  "; W$; "N          Don't load the CD-ROM and blank diskettes"

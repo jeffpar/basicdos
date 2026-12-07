@@ -23,7 +23,7 @@ CODE    SEGMENT
 	EXTNEAR	<getToken,findProgram,chkString,copyArgsTo,openError>
 	EXTNEAR	<usageError>
 	EXTBYTE	<CMD_PATH>
-	EXTSTR	<COM_EXT,EXE_EXT>
+	EXTSTR	<COM_EXT,EXE_EXT,BAT_EXT,BAS_EXT>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -50,7 +50,7 @@ CODE    SEGMENT
 ;	AX, CX, SI, DI
 ;
 ; Called by:
-;	cmdStartSes
+;	cmdStartSes (and via ap3a, for a BAT or BAS file)
 ;
 DEFPROC	addPath
 	push	dx
@@ -86,7 +86,7 @@ ap3:	lodsb
 	cmp	byte ptr [si],CHR_SPACE
 	ja	ap4
 	mov	dx,si			; DX -> the arguments after /C
-	mov	ax,('/' SHL 8) OR ' '
+ap3a:	mov	ax,('/' SHL 8) OR ' '
 	stosw
 	mov	al,'C'
 	stosb				; ' /C'
@@ -114,7 +114,8 @@ ENDPROC	addPath
 ;
 ; Process "START [/A:adapter[,settings]] [/B] program [arguments]" (or START
 ; alone, which lists the sessions; see below), which runs the program (a COM
-; or EXE file, found the way an external command is; see findProgram) in a
+; or EXE file, found the way an external command is; see findProgram, or a
+; BAT or BAS file, which a new COMMAND runs, as with COMMAND /C) in a
 ; new session, whose console is a new one on our own console's device (we
 ; open CON with a descriptor; see chk_devname): for VKD, a full-screen
 ; console, and for a COM port, another console on the same terminal.  /A:MDA
@@ -269,21 +270,73 @@ st1:	push	dx			; DX -> /A's adapter name (0 if none)
 	push	dx
 	mov	dx,offset COM_EXT
 	call	chkString		; is it a COM file?
-	jnc	st2			; yes
+	jnc	st1c			; yes
 	mov	dx,offset EXE_EXT
 	call	chkString		; or an EXE file?
-st2:	pop	dx
+	jnc	st1c			; yes
+	mov	dx,offset BAT_EXT
+	call	chkString		; a BAT file?
+	jnc	st1a			; yes
+	mov	dx,offset BAS_EXT
+	call	chkString		; or a BAS file?
+st1a:	pop	dx
 	mov	ax,ERR_INVALID
-	jc	st0			; no
+	jc	st0			; neither
+;
+; A BAT or BAS file is run by a new COMMAND, as COMMAND /C would run it (eg,
+; "START FIBO.BAS" runs C:\COMMAND.COM /C PATH$="C:\;C:\EXT\CMD":C:\FIBO.BAS),
+; so its name moves to the end of LINEBUF, and COMMAND's path (CMD_PATH, with
+; the system drive and path char; see buildEnv) takes its place.
+;
 	DOSUTIL	STRLEN			; AX = length of the name
+	xchg	cx,ax
+	inc	cx			; CX = its length with the null
+	add	si,cx
+	dec	si			; SI -> the null
+	lea	di,[bx+EXECDATA-1]	; DI -> the last byte of LINEBUF
+	std
+	rep	movsb			; move the name to the end of LINEBUF
+	cld
+	inc	di
+	push	di			; save the name's new address
+	inc	si			; SI -> LINEBUF
+	mov	di,si
+	push	si
+	mov	si,offset CMD_PATH
+st1b:	lods	byte ptr cs:[si]	; copy COMMAND's path
+	stosb
+	test	al,al
+	jnz	st1b
+	pop	si			; SI -> LINEBUF
+	push	dx
+	mov	ax,DOS_MSC_GETPCH
+	int	21h			; DL = path char, DH = system drive
+	mov	[si],dh
+	mov	[si+2],dl
+	pop	dx
+	pop	cx			; CX -> the BAT or BAS file's name
+	jmp	short st2
+st1c:	pop	dx
+	sub	cx,cx			; CX = 0 (a COM or EXE file)
+st2:	DOSUTIL	STRLEN			; AX = length of the name
 	mov	di,si
 	add	di,ax			; DI -> the null after the name
 	push	di
 	push	si
 	lea	ax,[di+126]		; AX -> the end of the longest tail
 	push	ax
-	call	addPath			; add PATH$ for a new COMMAND
-	mov	si,dx			; SI -> the arguments
+	jcxz	st2b			; a COM or EXE file
+	push	cx
+	call	ap3a			; add /C and PATH$ for the new COMMAND
+	pop	si			; SI -> the BAT or BAS file's name
+st2a:	lodsb				; and append it
+	stosb
+	test	al,al
+	jnz	st2a
+	dec	di			; DI -> its null
+	jmp	short st2c
+st2b:	call	addPath			; add PATH$ for a new COMMAND
+st2c:	mov	si,dx			; SI -> the arguments
 	pop	ax
 	call	copyArgsTo		; append the arguments
 	mov	al,0
@@ -309,38 +362,38 @@ st2:	pop	dx
 	test	bx,bx			; /A?
 	jz	st3			; no
 	cmp	byte ptr [bx+1],'O'	; a COM port?
-	je	st2d			; yes
+	je	st2g			; yes
 	mov	si,offset VKD_NAME	; "VKD:80,25,0"
 	call	appendName
 	lea	si,[bx+4]		; SI -> the settings, if any
 	mov	ah,2			; AH = # of commas (in the defaults)
 	cmp	byte ptr [si],0		; any settings?
-	je	st2c			; no
+	je	st2f			; no
 	sub	di,VKD_DEFS		; yes, so they replace the defaults
 	mov	ah,0
-st2a:	lodsb
+st2d:	lodsb
 	stosb
 	cmp	al,','
-	jne	st2b
+	jne	st2e
 	inc	ah
-st2b:	test	al,al
-	jnz	st2a
+st2e:	test	al,al
+	jnz	st2d
 	dec	di			; DI -> the null
 ;
 ; The adapter's name is the 4th value, so it follows the 3rd comma, and the
 ; values that the settings omit get their defaults (see ddcon_open).
 ;
-st2c:	mov	al,','
+st2f:	mov	al,','
 	stosb
 	inc	ah
 	cmp	ah,3
-	jb	st2c
+	jb	st2f
 	mov	si,bx
 	movsw
 	movsb				; the adapter's name
 	mov	si,offset CON_NAME+13	; ",1"
 	jmp	short st3
-st2d:	mov	si,bx
+st2g:	mov	si,bx
 	movsw
 	movsw				; the port's name
 	mov	si,offset COM_NEW	; ":N,,,,1"

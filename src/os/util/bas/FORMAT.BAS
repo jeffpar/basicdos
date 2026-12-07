@@ -3,30 +3,31 @@
 	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8]
 	'
 	' /S copies the system files (from the root of the system drive), and
-	' makes them read-only files (and BASDEV.COM and BASDOS.COM hidden system
-	' files, too), and /V gives the volume a label (asking for it, unless
-	' it's given as /V:label).  A diskette's size is 360 (360K), 720 (720K),
-	' or 1200 (1.2M), with /F:size, or by default, the drive's own size (on
-	' a PC or XT, whose BIOS doesn't report it, 360K); with 360K, /1 formats
-	' one side, and /8 formats 8 sectors per track (for PC DOS 1.x).  Options
-	' start with the switch char (W$), which is "/" unless CONFIG.SYS changes
-	' it (eg, to "-").
+	' makes them read-only files (and BASDEV.COM and BASDOS.COM hidden
+	' system files, too), and /V gives the volume a label (asking for it,
+	' unless it's given as /V:label).  A diskette's size is 360 (360K), 720
+	' (720K), or 1200 (1.2M), with /F:size, or by default, the drive's own
+	' size (on a PC or XT, whose BIOS doesn't report it, 360K); with 360K,
+	' /1 formats one side, and /8 formats 8 sectors per track (for PC DOS
+	' 1.x).  Options start with the switch char (W$), which is "/" unless
+	' CONFIG.SYS changes it (eg, to "-").
 	'
 	' The drive's volume is opened for writing (an unformatted diskette or
-	' a new hard disk has "unknown media", but can still be opened), and the
-	' diskette driver formats and verifies each track (IOCTL &HF2), after
-	' it's given the new diskette's BPB (IOCTL &HF1); then the boot sector
-	' (copied from the system drive, with the new BPB), the FATs, and the
-	' root directory are written to the volume as one stream of bytes.
-	' Cluster and root directory sizes follow the PC DOS 2.x rules, with
-	' 12-bit FATs, except that 1.2M diskettes get the PC DOS 3.x layout, and
-	' a hard disk volume of more than 32680 sectors gets a 16-bit FAT (as PC
-	' DOS 3.x did), since a 12-bit FAT can't hold more than 4084 clusters.
+	' a new hard disk has "unknown media", but can still be opened), and
+	' the diskette driver formats and verifies each track (IOCTL &HF2),
+	' after it's given the new diskette's BPB (IOCTL &HF1); then the boot
+	' sector (copied from the system drive, with the new BPB), the FATs,
+	' and the root directory are written to the volume as one stream of
+	' bytes.  Cluster and root directory sizes follow the PC DOS 2.x rules,
+	' with 12-bit FATs, except that 1.2M diskettes get the PC DOS 3.x
+	' layout, and a hard disk volume of more than 32680 sectors gets a
+	' 16-bit FAT (as PC DOS 3.x did), since a 12-bit FAT can't hold more
+	' than 4084 clusters.
 	'
 	' A hard disk's partition table is displayed first (IOCTL$ &HF3): if it
 	' has FAT volumes, one of them is formatted (as above, without track
-	' formatting), and if it has no partition table, FORMAT offers to create
-	' one (IOCTL &HF4) with a single volume of the requested size.
+	' formatting), and if it has no partition table, FORMAT offers to
+	' create one (IOCTL &HF4) with a single volume of the requested size.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -58,8 +59,9 @@
 	OPEN D$ FOR OUTPUT AS #1
 	P$ = IOCTL$(1, &HF3)
 	IF LEN(P$) > 1 THEN GOTO 100
-	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS knows
-	' it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which formats 720K)
+	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS
+	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which formats
+	' 720K)
 	DT = 0 : IF P$ <> "" THEN DT = ASC(P$)
 	IF FS = 0 AND DT = 2 THEN FS = 1200
 	IF FS = 0 AND DT >= 3 THEN FS = 720
@@ -67,8 +69,8 @@
 	IF DT AND ((FS = 1200 AND DT <> 2) OR (FS = 720 AND DT < 3)) THEN GOTO 910
 	IF FS = 360 AND DT >= 3 THEN GOTO 910
 	' Diskette geometry: CY cylinders, H heads, T sectors per track, and N
-	' sectors; the media ID is FE (1 head, 8 sectors), FF (2, 8), FC (1, 9),
-	' FD (2, 9), or F9 (720K or 1.2M)
+	' sectors; the media ID is FE (1 head, 8 sectors), FF (2, 8),
+	' FC (1, 9), FD (2, 9), or F9 (720K or 1.2M)
 	CY = 40
 	IF FS = 720 THEN CY = 80
 	IF FS = 1200 THEN CY = 80 : T = 15
@@ -97,11 +99,12 @@
 	' FAT size (F sectors) for N sectors: PC DOS 2.x used 1-sector clusters
 	' and 64 entries up to 256K, 2 and 112 up to 1Mb, 4 and 256 up to 4Mb,
 	' 8 and 512 up to 16Mb, and 16 and 1024 above that; with 12-bit FAT
-	' entries for an even number of clusters, from the sectors on the volume
-	' (an overestimate, like PC DOS 2.x).  Larger hard disk volumes (more
-	' than 32680 sectors) get 2K clusters and a 16-bit FAT, like PC DOS 3.x.
-	' The root directory (R sectors) follows the two FATs, so B sectors are
-	' used by the system, and the FAT ID (Y bytes) begins each FAT.
+	' entries for an even number of clusters, from the sectors on the
+	' volume (an overestimate, like PC DOS 2.x).  Larger hard disk volumes
+	' (more than 32680 sectors) get 2K clusters and a 16-bit FAT, like PC
+	' DOS 3.x.  The root directory (R sectors) follows the two FATs, so B
+	' sectors are used by the system, and the FAT ID (Y bytes) begins each
+	' FAT.
 	K = 1 : E = 64 : Y = 3
 	IF N > 512 THEN K = 2 : E = 112
 	IF N > 2048 THEN K = 4 : E = 256
@@ -113,10 +116,11 @@
 	' entries, and 7-sector FATs
 	IF N = 2400 AND HS = 0 THEN K = 1 : E = 224 : F = 7
 	R = E \ 16 : B = 1 + 2 * F + R
-	' Copy the boot sector from the system drive, replacing its BPB; the BPB
-	' ends with the drive, sectors per cylinder, and first root directory and
-	' data sectors, which the boot code relies on; then give the volume the
-	' BPB (so that it can be written, if its media was unknown)
+	' Copy the boot sector from the system drive, replacing its BPB; the
+	' BPB ends with the drive, sectors per cylinder, and first root
+	' directory and data sectors, which the boot code relies on; then give
+	' the volume the BPB (so that it can be written, if its media was
+	' unknown)
 	OPEN V$ AS #2 LEN = 255
 	FIELD #2, 255 AS R$
 	GET #2, 1 : B1$ = R$
@@ -128,8 +132,8 @@
 	P$ = P$ + CHR$(0) + MKI$(H * T) + MKI$(1 + 2 * F) + MKI$(B)
 	B1$ = LEFT$(B1$, 3) + P$ + MID$(B1$, 44)
 	' The boot message (either of these 20-character strings, since the
-	' diskette message starts with a CR) names the volume's media, so a hard
-	' disk volume (media ID F8h) gets J$
+	' diskette message starts with a CR) names the volume's media, so a
+	' hard disk volume (media ID F8h) gets J$
 	G$ = CHR$(13) + "Diskette loading..." : J$ = "Hard disk loading..."
 	J = INSTR(B2$, G$) + INSTR(B2$, J$)
 	IF M = &HF8 THEN G$ = J$
@@ -141,9 +145,9 @@
 	A$ = ""
 	WHILE A$ = "" : A$ = UCASE$(INKEY$) : WEND
 	RETURN
-70	' Write the boot sector, the FATs (each begins with the media ID and FFh
-	' bytes), and the empty root directory, then close the volume (which
-	' rebuilds its BPB from the new boot sector)
+70	' Write the boot sector, the FATs (each begins with the media ID and
+	' FFh bytes), and the empty root directory, then close the volume
+	' (which rebuilds its BPB from the new boot sector)
 	Z$ = STRING$(255, 0)
 	PRINT #1, B1$; B2$; B3$;
 	FOR I = 1 TO 2
@@ -182,10 +186,10 @@
 	IF S THEN PRINT U; "bytes used by system"
 	PRINT L - U; "bytes available on disk"
 	RETURN
-100	' Hard disk: P$ holds the disk's cylinders, heads, and sectors per track,
-	' its BIOS drive number, whether its MBR is valid, the drive letter of
-	' each partition (0 if it isn't a volume), and the partition table, so
-	' display the table, with the size of each partition in Mb
+100	' Hard disk: P$ holds the disk's cylinders, heads, and sectors per
+	' track, its BIOS drive number, whether its MBR is valid, the drive
+	' letter of each partition (0 if it isn't a volume), and the partition
+	' table, so display the table, with the size of each partition in Mb
 	CY = CVI(LEFT$(P$, 2)) : H = ASC(MID$(P$, 3)) : T = ASC(MID$(P$, 4))
 	PRINT "Disk"; ASC(MID$(P$, 5)) - 127; "has"; CY; "cylinders,"; H; "heads,";
 	PRINT " and"; T; "sectors per track ("; (CY * H * T) \ 2048; "Mb)"
@@ -229,8 +233,9 @@
 	IF A$ <> "Y" THEN END
 	GOTO 300
 200	' Create a partition table with one volume: the volume starts at the
-	' second track (the first holds the MBR) and ends at a cylinder boundary,
-	' and like PC DOS, it can't have more than 65535 sectors (32Mb)
+	' second track (the first holds the MBR) and ends at a cylinder
+	' boundary, and like PC DOS, it can't have more than 65535 sectors
+	' (32Mb)
 	PRINT "Create a partition table (Y/N)? ";
 	GOSUB 60 : PRINT A$
 	IF A$ <> "Y" THEN END
@@ -244,9 +249,9 @@
 	IF C < 1 OR C > MC THEN PRINT "Invalid size" : END 1
 	HS = T : N = C * CS - T
 	' The entry has the status (80h = active), the CHS address of the first
-	' and last sectors (head, sector in bits 0-5 and cylinder bits 8-9 in bits
-	' 6-7, and cylinder bits 0-7), the type (01h = FAT12, 04h = FAT16), and
-	' the starting LBA and sector count
+	' and last sectors (head, sector in bits 0-5 and cylinder bits 8-9 in
+	' bits 6-7, and cylinder bits 0-7), the type (01h = FAT12, 04h =
+	' FAT16), and the starting LBA and sector count
 	Y = 1 : IF N > 32680 THEN Y = 4
 	E$ = CHR$(&H80) + CHR$(1) + CHR$(1) + CHR$(0) + CHR$(Y)
 	E$ = E$ + CHR$(H - 1) + CHR$(T + ((C - 1) \ 256) * 64) + CHR$((C - 1) AND 255)

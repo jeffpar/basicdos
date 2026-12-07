@@ -26,7 +26,7 @@ CODE	segment para public 'CODE'
 ; The rest of the driver (see convid.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
-	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot>
+	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
 	EXTNEAR	<slot_addr,save_screen,unlock_bios>
 	EXTNEAR	<chk_opt,chk_output,chk_mode,set_pmode,save_ctx>
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
@@ -758,12 +758,16 @@ ENDPROC	ddcon_setpos
 ;
 ; Returns the context's video mode, or (if CL is 1) the segment of its video
 ; memory, which is all a program needs to draw directly (eg, the graphics
-; statements; see gfxInit).  In protected mode, that's an LDT selector of the
-; context's own (see set_slot), so that we can take it away while another
-; context is using the screen; the context's sessions share its LDT (see
-; SCB_LDT).  If CL is 2, it returns the number of contexts instead, and
-; whether this one has focus (eg, so that COMMAND.COM can mention SHIFT-TAB,
-; which switches between them, only on the console that the user sees).
+; statements; see gfxInit), which in a text mode starts at the context's own
+; page, so that offset 0 is its top left (see get_text).  In protected mode,
+; that's an LDT selector of the context's own (see set_slot), so that we can
+; take it away while another context is using the screen; the context's
+; sessions share its LDT (see SCB_LDT).  In real mode, it's the segment of
+; the context's page (or of the adapter's first page, if the page is
+; virtual, since its buffer moves; see swap_page).  If CL is 2, it returns
+; the number of contexts instead, and whether this one has focus (eg, so that
+; COMMAND.COM can mention SHIFT-TAB, which switches between them, only on the
+; console that the user sees).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -827,6 +831,10 @@ dgm3:	mov	dh,0
 dgm1:	pop	di
 	pop	si
 	xchg	dx,ax			; DX = segment
+	call	get_text		; AX = offset of the context's page
+	mov	cl,4
+	shr	ax,cl
+	add	dx,ax			; DX = its page's segment
 dgm9:	ret
 dgm8:	pop	di
 	pop	si
@@ -1755,7 +1763,7 @@ ENDPROC	free_ctx
 ;	AX
 ;
 ; Called by:
-;	ddcon_open, get_vbuf, set_font
+;	ddcon_open, set_font
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_sys

@@ -7,16 +7,16 @@
 	' bytes as characters (with a period for each one outside 20h-7Eh).
 	' The address is the file offset, as a segment (1000h for each 64K) and
 	' an offset.  /S starts at a decimal offset (default 0), and /N stops
-	' after length bytes (default: the rest of the file); as in DEBUG, lines
-	' begin at multiples of 16, so the first and last can be partial.
+	' after length bytes (default: the rest of the file); as in DEBUG,
+	' lines begin at multiples of 16, so the first and last can be partial.
 	' Options start with the switch char (W$), which is "/" unless
 	' CONFIG.SYS changes it (eg, to "-").
 	'
 	' The file (P$) is read as 128-byte random access records (R$), so a
-	' line never spans two records.  Each line is one PRINTF of the address,
-	' the bytes (B), and their characters (L$), using the format in F$; a
-	' partial line uses a copy (G$) that prints spaces (%-2c of 32) in place
-	' of the bytes it doesn't display.
+	' line never spans two records.  Each line is one PRINTF of the
+	' address, the bytes (B), and their characters (L$), using the format
+	' in F$; a partial line uses a copy (G$) that prints spaces
+	' (%-2c of 32) in place of the bytes it doesn't display.
 	'
 	DEFINT A-Z
 	DIM B(16)

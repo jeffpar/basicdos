@@ -128,7 +128,7 @@ swN	db	0
 swV	db	0
 synerr	db	"Syntax error"	; (followed by crlf)
 crlf	db	13,10,0
-dashes	db	13,10,"---------- ",0
+colnl	db	":",13,10,0
 colon	db	": ",0
 lbrack	db	"[",0
 rbrack	db	"]",0
@@ -413,7 +413,8 @@ ENDPROC	eachFile
 ;
 ; doFile
 ;
-; Opens a file, displays its name and its matching lines, and closes it.
+; Opens a file, displays its name and a colon, and then its matching lines,
+; and closes it.
 ; Its openErr entry reports the error in AX for the file name at SI, and
 ; sets errcode to 2.
 ;
@@ -438,13 +439,11 @@ DEFPROC	doFile
 	test	ax,ax
 	jnz	openErr
 	mov	[inend],ax		; the input buffer is empty
-	mov	dx,offset DGROUP:dashes
-	call	putStr
 	mov	dx,si
 	call	putStr
 	cmp	[swC],0			; displaying only counts?
 	jne	df1			; yes, so the count completes the line
-	mov	dx,offset DGROUP:crlf
+	mov	dx,offset DGROUP:colnl
 	call	putStr
 df1:	call	findLines
 	PCALL	DOSCLOSE,[hin]

@@ -31,13 +31,13 @@ import { fileURLToPath } from 'node:url';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 
-const HELLO = /L O V E/, FIBO = /832040/, PRIMES = /TOTAL PRIMES < 1000: +168/;
+const HELLO = /L O V E/, PRIMES = /TOTAL PRIMES < 1000: +168/;
 //
 // The Dual demo runs PRIMES.BAS 100000000, which never ends while the demo is checked, so it checks for a row of
 // PRIMES' output instead: five primes of 4 digits or more, which appears within seconds and stays on the screen.
 //
 const PRIMES_RUN = /(\d{4,} +){4}\d{4,}/;
-const PIPES = /DIRECTORY OF A:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
+const PIPES = /\\BAS\\\w+\.BAS:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
 const VDISK = /virtual disk D:/;
 const SMB = /network drive [CD]:/;
@@ -73,9 +73,9 @@ const DEMOS = {
     's80':          () => ({ screen: [HELLO] }),
     'd40':          () => ({ screen: [HELLO, DIR] }),
     'd80':          () => ({ screen: [HELLO, />[^>]*>/] }),
-    'p80':          (hw) => ({ screen: [HELLO, FIBO, PRIMES], cycle: hw == 'pc' }),
+    'p80':          (hw) => ({ screen: [HELLO, PIPES, PRIMES], cycle: hw == 'pc' }),
     'dual':         () => ({ screen: [PRIMES_RUN, DONKEY], keys: false }),
-    'dual/multi':   () => ({ screen: [HELLO, FIBO, PRIMES, PIPES] }),
+    'dual/multi':   () => ({ screen: [HELLO, DIR, PRIMES, PIPES] }),
     'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
@@ -87,10 +87,10 @@ const DEMOS = {
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
     'net':          (hw) => ({ screen: [SMB, HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
-    'mmu':          () => ({ screen: [HELLO, FIBO, PRIMES], pm: true }),
-    'mmu/vt100':    () => ({ screen: [HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
-    'mmu/16mb':     () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true }),
-    'mmu/16mb/vt100': () => ({ screen: [VDISK, HELLO, FIBO, PRIMES], pm: true, debug: 2 }),
+    'mmu':          () => ({ screen: [HELLO, PIPES, PRIMES], pm: true }),
+    'mmu/vt100':    () => ({ screen: [HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
+    'mmu/16mb':     () => ({ screen: [VDISK, HELLO, PIPES, PRIMES], pm: true }),
+    'mmu/16mb/vt100': () => ({ screen: [VDISK, HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
     'mmu/vt100/47mb': () => ({ screen: [HELLO], pm: true, debug: 2 })
 };
 

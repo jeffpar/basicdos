@@ -4,14 +4,14 @@
 	'
 	' Opens a serial port (P$, COM2 by default, where the modem is, or eg,
 	' COM1:9600,N,8,1), sends each key typed to it, and displays what it
-	' receives, until CTRL-] ends TERM.  A port without settings gets RTS/CTS
-	' flow control (and a 1K input buffer), so that the port stops receiving
-	' whenever the console falls behind (eg, at 4.77 MHz), instead of losing
-	' what it receives.  Escape sequences (ESC [ params letter) that move
-	' the cursor (H, f, A-D), erase (J, K), or set colors (m) are carried
-	' out, on a console of CO columns and RO rows, and any other escape
-	' sequence is dropped; S$ keeps what has been received but not
-	' displayed (eg, the start of a sequence).
+	' receives, until CTRL-] ends TERM.  A port without settings gets
+	' RTS/CTS flow control (and a 1K input buffer), so that the port stops
+	' receiving whenever the console falls behind (eg, at 4.77 MHz),
+	' instead of losing what it receives.  Escape sequences (ESC [ params
+	' letter) that move the cursor (H, f, A-D), erase (J, K), or set colors
+	' (m) are carried out, on a console of CO columns and RO rows, and any
+	' other escape sequence is dropped; S$ keeps what has been received but
+	' not displayed (eg, the start of a sequence).
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -44,8 +44,8 @@
 	IF ASC(MID$(S$, I, 1)) < 64 THEN I = I + 1 : GOTO 25
 	A$ = MID$(S$, 3, I - 3) : F$ = MID$(S$, I, 1) : S$ = MID$(S$, I + 1)
 	GOSUB 100 : GOTO 20
-100	' Carry out sequence F$ with parameters A$ (eg, "12;40" for H), from the
-	' cursor's row and column (R and C)
+100	' Carry out sequence F$ with parameters A$ (eg, "12;40" for H), from
+	' the cursor's row and column (R and C)
 	R = CSRLIN : C = POS(0) : N = VAL(A$) : IF N < 1 THEN N = 1
 	IF F$ = "A" THEN R = R - N
 	IF F$ = "B" THEN R = R + N

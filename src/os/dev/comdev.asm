@@ -1539,7 +1539,12 @@ dco2a:	push	bx			; save parity and terminal type
 	push	es
 	pop	ds			; DS is now the context
 	mov	word ptr ds:[CT_COLS],(TERM_ROWS SHL 8) OR TERM_COLS
-	mov	ds:[CT_WROWS],TERM_ROWS	; (until the terminal says otherwise)
+;
+; It has TERM_ROWS in MODE_WIDE until the terminal says otherwise, and its
+; CT_ESCPARM is zero (no REPLY_HOLD).
+;
+	mov	word ptr ds:[CT_WROWS],TERM_ROWS
+	ASSERT	<CT_ESCPARM>,EQ,<CT_WROWS + 1>
 	call	wide_reset
 	pop	cx			; CX = console to copy, if any
 	pop	ax			; AL = '1' to take the focus from it
@@ -1648,11 +1653,14 @@ dco5:	mov	ax,ds
 ; lines would be truncated at the last column (and MORE would display fewer
 ; lines than will fit), so turn it on, and assign the special graphics set to
 ; G1 (see write_context).  The output buffer is empty, so there's no need to
-; wait for room.
+; wait for room.  The reply to its device attributes request must not lose
+; its ESC (and become keys) if the next byte is slow, so the first ESC is
+; held longer (REPLY_HOLD).
 ;
 	mov	di,offset VT100_INIT
 	cmp	ds:[CT_TERM],TERM_VT100	; VT100 terminal?
 	jne	dco5c			; no
+	mov	ds:[CT_ESCPARM],REPLY_HOLD
 dco5a:	mov	al,cs:[di]
 	test	al,al			; end of string?
 	jz	dco5c			; yes

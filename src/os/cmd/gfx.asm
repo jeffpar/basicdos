@@ -725,28 +725,9 @@ ENDPROC	clampCoord
 DEFPROC	gfxInit
 	call	mouseGfx		; hide the mouse pointer, if necessary
 	DEFLBL	gfxMode,near		; (LINE and PSET use mouseArea instead)
-	mov	bx,ss:[PSP_HEAP]
-	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
-	dec	dl			; is the mode cached?
-	jns	gi0			; yes
-	push	cx
-	mov	cl,1
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DX = video memory
-	jc	gi8
-	push	dx
-	mov	cl,0
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DL = video mode
-	pop	ax
-gi8:	pop	cx
+	call	getFrame		; DL = video mode, AX = video memory
 	jc	gi9
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].GFX_DATA.GFX_FRAME,ax
-	mov	al,dl
-	inc	ax
-	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,al
-gi0:	mov	bx,0003h
+	mov	bx,0003h
 	cmp	dl,6
 	je	gi1
 	sub	dl,4
@@ -754,14 +735,61 @@ gi0:	mov	bx,0003h
 	jbe	gi2
 gi9:	jmp	strIllegal
 gi1:	mov	bx,0101h
-gi2:	push	di
+gi2:	mov	es,ax
+	push	di
 	mov	di,ss:[PSP_HEAP]
-	mov	es,ss:[di].GFX_DATA.GFX_FRAME
 	test	ss:[di].GFX_DATA.GFX_FLAGS,GF_VIEW
 	pop	di
 	jz	setClip			; no viewport, so clip to the screen
 	ret
 ENDPROC	gfxInit
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getFrame
+;
+; Returns the video mode of STDOUT's console and the segment (or, in
+; protected mode, the selector) of its own video memory, which are cached in
+; GFX_MODE and GFX_FRAME (see gfxInit).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry clear if the console has video memory: DL = video mode, AX =
+;	segment (or selector) of its video memory
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	defSeg, gfxInit
+;
+DEFPROC	getFrame
+	mov	bx,ss:[PSP_HEAP]
+	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME
+	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
+	dec	dl			; is the mode cached?
+	jns	gf9			; yes (and carry is clear)
+	push	cx
+	mov	cl,1
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DX = video memory
+	jc	gf8
+	push	dx
+	mov	cl,0
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DL = video mode
+	pop	ax
+	jc	gf8
+	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].GFX_DATA.GFX_FRAME,ax
+	inc	dx
+	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,dl
+	dec	dx			; (and carry is clear)
+gf8:	pop	cx
+gf9:	ret
+ENDPROC	getFrame
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

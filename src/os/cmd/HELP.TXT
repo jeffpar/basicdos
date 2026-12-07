@@ -14,7 +14,7 @@ Plays Ataxx against the computer, from DEMOS on a console of 40 or more columns.
 Returns the arctangent of *x*, in radians.
 
 [e]ATTRIB [+R|-R] [+H|-H] [+S|-S] [+A|-A] [*filespec*]
-Displays the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).
+Prints the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).
 Attributes:\
 	R  Read-only\
 	H  Hidden\
@@ -33,7 +33,7 @@ Options:\
 	~M  Play with other players
 
 [c]CD [*drive*:][*path*]
-Changes the current directory of *drive* (or the current drive) to *path*, or without a *path*, displays it.
+Changes the current directory of *drive* (or the current drive) to *path*, or without a *path*, prints it.
 
 [f]CDBL(*x*)
 Returns *x* as a double.  CSNG is the same, since all floating-point values are double-precision.
@@ -42,7 +42,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and displays the space used and available.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.
 Options:\
 	~V  List every file
 
@@ -77,7 +77,7 @@ Options:\
 Lists the variables (and with (), arrays) that CHAIN passes to the next program.  It must come before the CHAIN.
 
 [e]COMP *file1* *file2*
-Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and displays the offset and bytes of each difference, up to 10.
+Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.
 
 [c]COPY *input* [*output*]
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
@@ -113,7 +113,7 @@ Plays a chase game, from DEMOS on an 80-column console: reach the door across ea
 Defines numbers or strings for READ to assign to variables, in the order they appear in the program.
 
 [c]DATE [*date*] [~P]
-Sets the system date (M-D-Y or M/D/Y) and displays it, or with no *date*, displays the current date.
+Sets the system date (M-D-Y or M/D/Y) and prints it, or with no *date*, prints the current date.
 Options:\
 	~P  Prompt for a new date
 
@@ -125,7 +125,7 @@ Loads *program* without starting it and accepts debugger commands (? lists them,
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
 Defines a function: an expression on one line, or a block of lines that ends with RETURN.  The name doesn't need to begin with FN.
-DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's own data segment if omitted).
+DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's own data segment if omitted).  &HB800 (&HB000 on a monochrome console, or &HA000 in an EGA or VGA graphics mode) is the console's own screen.
 
 [b]DEFDBL [*letter(s)*]
 Makes variables that begin with *letter(s)* double-precision.
@@ -172,7 +172,7 @@ Returns register AX (*n* = 0), BX (1), CX (2), or DX (3), as DOS returned it to 
 Draws lines from the last point, using these commands: U, D, L, R, E, F, G, and H [*n*] (move up, down, left, right, or diagonally), M *x*,*y* (move to *x*,*y*, or relative with + or -), B (prefix: move without drawing), N (prefix: draw without moving), C *n* (color), S *n* (scale), A *n* (angle 0-3), TA *n* (angle in degrees), P *paint*,*border* (paint), and X*variable*; (draw a string variable's commands).  Any number can be =*variable*; (eg, "M=X;,=Y;").
 
 [b]ECHO [ON|OFF]
-Turns the echo of BAT file lines on (the default) or off, or alone, displays the setting.  A line that begins with @ isn't echoed.
+Turns the echo of BAT file lines on (the default) or off, or alone, prints the setting.  A line that begins with @ isn't echoed.
 
 [b+]EDIT *line*
 Displays the specified program line for editing.  Press ENTER to store the edited line.
@@ -211,7 +211,7 @@ Returns e (2.71828...) raised to the power of *x*.
 Constant equal to 0.  See also TRUE.
 
 [e]FETCH [~H] [http://]*host*[:*port*][/*path*]
-Displays a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").
+Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").
 Options:\
 	~H  Include the status and headers
 
@@ -219,13 +219,13 @@ Options:\
 Divides each record of random access file *n* into fields (up to 16): GET # sets each variable to its field, and PUT # writes each variable to its field (see LSET and RSET).
 
 [e]FIND [~C] [~I] [~N] [~R] [~V] *string* [*file*]...
-Displays the lines of input (or of each matching *file*) that contain *string* (eg, DIR | FIND BAS).
+Prints the lines of input (or of each matching *file*) that contain *string* (eg, DIR | FIND BAS).
 Options:\
-	~C  Display only the count\
+	~C  Print line count only\
 	~I  Ignore case\
-	~N  Add line numbers\
+	~N  Print line numbers\
 	~R  Use a regular expression\
-	~V  Display the other lines
+	~V  Print non-matching lines
 
 [f]FIX(*x*)
 Returns *x* truncated to an integer (eg, FIX(-2.5) is -2).  See also INT.
@@ -260,7 +260,7 @@ Calls the subroutine at the line with the specified label number; the subroutine
 Transfers program control to the line with the specified label number.
 
 [e]HELP [*keyword*|ALL|BASIC|CORE|FUNC|CMD|EXT]
-Displays help for *keyword* (eg, HELP MID$), or lists the keywords in a category.  HELP KEYS lists the keys for editing command lines.
+Prints help for *keyword* (eg, HELP MID$), or lists the keywords in a category.  HELP KEYS lists the keys for editing command lines.
 Categories:\
 	ALL    Every keyword\
 	BASIC  BASIC statements\
@@ -273,10 +273,10 @@ Categories:\
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
-Displays the bytes of *file* in hex and as characters, 16 per line.
+Prints the bytes of *file* in hex and as characters, 16 per line.
 Options:\
 	~S *offset*  Start at *offset*\
-	~N *length*  Display *length* bytes
+	~N *length*  Print *length* bytes
 
 [f+]HISTORY$(*n*)
 Returns command *n* of this session's history (1 for the latest), or an empty string if there's no such command.
@@ -288,10 +288,10 @@ Executes the statements after THEN if the *expression* is TRUE (non-zero), or ot
 Returns the next key pressed, without waiting (an empty string if no key was pressed).  An extended key (eg, a cursor key) is a null and the key's scan code.
 
 [b]INPUT [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
-Reads a line from the keyboard (after displaying the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.
+Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.
 
 [f+]INPUT$(*n*[,#*f*])
-Returns *n* (1-255) characters read from file *f*, or if *f* is omitted, from the keyboard, without displaying them.
+Returns *n* (1-255) characters read from file *f*, or if *f* is omitted, from the keyboard, without printing them.
 
 [f]INSTR([*start*,]*string1*,*string2*)
 Returns the position of *string2* within *string1*, searching from position *start* (default 1), or 0 if not found.
@@ -325,7 +325,7 @@ Use CTRL-BREAK or CTRL-ALT-DELETE to terminate programs, and use KILL to end ses
 Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.SYS started it, whose shell returns to its prompt instead.  KILL ~A restarts the system.
 
 [e]LABEL [*drive*:][*label*]
-Gives *drive* (or the current drive) a volume label, or without a *label*, displays the current label and asks for a new one.
+Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.
 
 [f+]LCASE$(*string*)
 Returns *string* with all upper-case letters converted to lower-case.
@@ -352,7 +352,7 @@ Lists program lines like LIST, but to the printer (PRN, normally LPT1).
 
 [b]LOAD *file* or LOAD *drive*: [*disk*|*n*]
 Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC.  LOAD can't be used in a program.
-In PCjs, LOAD *drive*: puts the *disk* whose name has the specified words (or which has the specified file, eg, ADVENT.EXE) in the drive, or lists the matches (*n* picks one); without a *disk*, it displays the drive's disk.
+In PCjs, LOAD *drive*: puts the *disk* whose name has the specified words (or which has the specified file, eg, ADVENT.EXE) in the drive, or lists the matches (*n* picks one); without a *disk*, it prints the drive's disk.
 
 [f+]LOC(*n*)
 Returns the last record number used by GET # or PUT # for file *n* (or for a sequential file, its position divided by 128).
@@ -393,7 +393,7 @@ Constant equal to the largest positive integer.
 Creates a new directory.
 
 [c]MEM
-Displays the total and available memory, and any unavailable features (eg, floating-point; see HELP CORE).
+Prints the total and available memory, and any unavailable features (eg, floating-point; see HELP CORE).
 
 [b+]MERGE *file*
 Adds the numbered lines of the specified BAS file (searching PATH$ if necessary) to the loaded program, replacing any lines with the same numbers.  In a program, use CHAIN MERGE instead.
@@ -439,7 +439,7 @@ Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS 
 The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.
 
 [e]NET USE [*drive*: \\*host*\*share*|*drive*: ~D]
-Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone displays the drive's connection.
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone prints the drive's connection.
 Options:\
 	~D  Disconnect the drive
 
@@ -467,10 +467,10 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 Fills the area around *x*,*y* with the *paint* color (or tile string), up to the *border* color (which defaults to the *paint* color).
 
 [f]PATH$[=*string*]
-Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\CMD") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone displays it.
+Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\CMD") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
 [f+]PEEK(*offset*)
-Returns the byte at *offset* in the segment set by DEF SEG.
+Returns the byte at *offset* in the segment set by DEF SEG (0 past the end of a console's screen, in protected mode).
 
 [b+]PLAY *string*
 Plays music, using these commands: A-G[#|+|-][*n*][.] (notes), N *n* (note 0-84), O *n* (octave 0-6), < and >, L *n* (length), P *n* (pause), T *n* (tempo), MN, ML, MS (normal, legato, or staccato), and X*variable*; (play a string variable's commands).  Any number can be =*variable*; (eg, "O=J;").
@@ -482,7 +482,7 @@ Maps the world coordinate *v* (see WINDOW) to a physical x (*n* = 0) or y (*n* =
 Returns the color of the pixel at *x*,*y* in a graphics mode (or -1 if it's outside the screen or viewport), or the last point's physical x (*n* = 0) or y (*n* = 1), or world x (*n* = 2) or y (*n* = 3).
 
 [b+]POKE *offset*,*value*
-Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and video memory can be changed (other POKEs are ignored).
+Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and video memory can be changed (other POKEs are ignored, as are POKEs past the end of a console's screen).
 
 [f+]POS(*n*)
 Returns the cursor's column, starting at 1 (*n* is ignored).  See also CSRLIN.
@@ -576,10 +576,10 @@ SCREEN(*row*,*col*[,*z*])
 Returns the character code at *row* and *col*, or its attributes if *z* is non-zero.
 
 [e]SED [~I] [~N] *script* [*file*]
-Runs the commands in *script* (separated by ;) on each line of input (or *file*), and then displays the line (eg, DIR | SED s/BAS/BAK/).  The commands are s/*regex*/*text*/[g][p] (substitute), d (delete), p (display), q (quit), and = (display the line number), and each can start with an address (eg, a line number) or range.
+Runs the commands in *script* (separated by ;) on each line of input (or *file*), and then prints the line (eg, DIR | SED s/BAS/BAK/).  The commands are s/*regex*/*text*/[g][p] (substitute), d (delete), p (print), q (quit), and = (print the line number), and each can start with an address (eg, a line number) or range.
 Options:\
 	~I  Ignore case\
-	~N  Don't display each line
+	~N  Don't print each line
 
 [f+]SGN(*x*)
 Returns -1 if *x* is negative, 0 if *x* is zero, or 1 if *x* is positive.
@@ -591,7 +591,7 @@ Returns the sine of *x*, where *x* is in radians.
 Waits the specified number of *seconds*.  Press CTRL-C to stop waiting.
 
 [e]SORT [~R] [~+*n*] [*file*]
-Displays the lines of input (or *file*) in sorted order, ignoring case (eg, DIR | SORT).  Up to 64K of text can be sorted.
+Prints the lines of input (or *file*) in sorted order, ignoring case (eg, DIR | SORT).  Up to 64K of text can be sorted.
 Options:\
 	~R   Reverse the order\
 	~+*n*  Sort from column *n*
@@ -612,10 +612,10 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 Returns the square root of *x*, which must not be negative.
 
 [c+]START [~A:*adapter*[,*settings*]] [~B] [*program* [*arguments*]]
-Runs *program* in a new session, on a new console that gets the focus (press Shift-Tab, or CTRL-\ on a terminal, to switch consoles); both close when the program ends.  The console is on the current console's monitor or terminal, unless ~A gives another; *settings* are a video console's columns, rows, and border (eg, ~A:CGA,40,12), or a terminal's CON= settings, if its port has no console yet (eg, ~A:COM2,9600,N,8,1).  START alone lists the active sessions.
+Runs *program* (a BAT or BAS file with COMMAND /C) in a new session, on a new console that gets the focus (press Shift-Tab, or CTRL-\ on a terminal, to switch consoles); both close when the program ends.  The console is on the current console's monitor or terminal, unless ~A gives another; *settings* are a video console's columns, rows, and border (eg, ~A:CGA,40,12), or a terminal's CON= settings, if its port has no console yet (eg, ~A:COM2,9600,N,8,1).  START alone lists the active sessions.
 Options:\
 	~A:*adapter*  MDA, CGA, or COMn\
-	~B  Start in the background (and display the session's number)
+	~B  Start in the background (and print the session's number)
 
 [b]STOP [*n*]
 Same as END.
@@ -649,9 +649,9 @@ Options:\
 Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.
 
 [c]TIME [*time*] [~D] [~P]
-Sets the system time (H:M:S.D, where H is 0-23) and displays it, or with no *time*, displays the current time.
+Sets the system time (H:M:S.D, where H is 0-23) and prints it, or with no *time*, prints the current time.
 Options:\
-	~D  Display the elapsed time\
+	~D  Print the elapsed time\
 	~P  Prompt for a new time
 
 [f+]TIME$
@@ -669,7 +669,7 @@ Options:\
 	~S  Squeeze repeated characters
 
 [e]TREE [*drive*:][*path*] [~F] [~A]
-Displays the directories below *path* (or the current directory) as a tree.
+Prints the directories below *path* (or the current directory) as a tree.
 Options:\
 	~F  List files also\
 	~A  Use ASCII characters
@@ -678,18 +678,18 @@ Options:\
 Constant equal to -1, the value that comparisons return when true (so NOT TRUE is FALSE).
 
 [c]TYPE *file*
-Displays the contents of the specified file, or with wildcards, the name and contents of every matching file.
+Prints the contents of the specified file, or with wildcards, the name and contents of every matching file.
 
 [f+]UCASE$(*string*)
 Returns *string* with all lower-case letters converted to upper-case.
 
 [e]UNIQ [~C] [~D] [~I] [~U] [*file*]
-Displays input (or *file*) with each run of identical lines displayed once, so input is usually sorted first (eg, SORT NAMES.TXT | UNIQ).
+Prints input (or *file*) with each run of identical lines printed once, so input is usually sorted first (eg, SORT NAMES.TXT | UNIQ).
 Options:\
 	~C  Add each line's count\
-	~D  Display only repeated lines\
+	~D  Print only repeated lines\
 	~I  Ignore case\
-	~U  Display only unique lines
+	~U  Print only unique lines
 
 [e]V86 [~M:*size*] [*program* [*arguments*]]
 Runs a real-mode *program* (COMMAND.COM if none) in a V86 machine, which needs an 80386 in protected mode, with 640K of memory unless ~M is given.  On such a machine, a real-mode EXE file (eg, WOLF3D) runs as if with START V86 MSDOS, unless its input or output is redirected.
@@ -705,7 +705,7 @@ Options:\
 	~E[:*max*]  Use extended memory
 
 [c]VER
-Displays the BASIC-DOS version number and revision letter, if any.
+Prints the BASIC-DOS version number and revision letter, if any.
 
 [e]VI [~WS] [*file*]
 Edits *file* full-screen with a subset of the UNIX vi editor's commands: press i to insert text and ESC to stop, then type :wq to save and exit, or :q! to exit without saving.
@@ -717,18 +717,18 @@ Limits drawing in a graphics mode to a viewport (relative to it, unless SCREEN i
 VIEW PRINT limits scrolling to rows *top* through *bottom*, or alone, restores every row.
 
 [e]VOL [*drive*:]
-Displays the volume label of *drive* (or the current drive).
+Prints the volume label of *drive* (or the current drive).
 
 [e]WC [~B] [~L] [~W] [~C] [*file*]...
-Displays the number of lines, words, and bytes of input (or of each matching *file*).
+Prints the number of lines, words, and bytes of input (or of each matching *file*).
 Options:\
 	~B  Count only BASIC code\
-	~L  Display only line counts\
-	~W  Display only word counts\
-	~C  Display only byte counts
+	~L  Print only line counts\
+	~W  Print only word counts\
+	~C  Print only byte counts
 
 [e]WEB [~D:*date*] [[http://]*host*[:*port*][/*path*]]
-Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it displays the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.
+Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it prints the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.
 Options:\
 	~D:*date*  As of yyyy[-mm[-dd]]
 

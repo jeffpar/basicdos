@@ -455,9 +455,10 @@ ENDPROC	scroll_lines
 ; sequences are discarded.
 ;
 ; An ESC is held until the next byte arrives, or until ESC_MS pass without
-; one, in which case it's just an ESC (see esc_timeout).  For VT100 terminals,
-; DELETE (7Fh) erases the previous character, so it becomes BACKSPACE, and
-; BACKSPACE becomes the Delete key.
+; one, in which case it's just an ESC (see esc_timeout); a VT100's first ESC,
+; which begins its device attributes reply, is held longer (see REPLY_HOLD).
+; For VT100 terminals, DELETE (7Fh) erases the previous character, so it
+; becomes BACKSPACE, and BACKSPACE becomes the Delete key.
 ;
 ; Inputs:
 ;	AL = byte
@@ -514,7 +515,8 @@ DEFPROC	raw_byte
 	cmp	al,CHR_ESCAPE		; ESC?
 	jne	rb1			; no
 	inc	ds:[CT_ESC]		; yes, hold it (state 1)
-	mov	ax,ESC_MS
+	xchg	ah,ds:[CT_ESCPARM]	; AH = REPLY_HOLD if the first (or 0)
+	mov	al,ESC_MS		; AX = milliseconds
 	call	esc_timer
 	stc
 	ret

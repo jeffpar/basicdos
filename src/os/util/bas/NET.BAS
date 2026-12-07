@@ -3,16 +3,17 @@
 	'   NET USE [drive: \\host\share | drive: /D]
 	'
 	' The network drive is SMB.SYS's (which a DEVICE= line loads), whose
-	' device reports, connects, and disconnects it: reading SMB: returns its
-	' connection (eg, "E: \\HOST\SHARE", or just "E:" with none), which NET
-	' USE alone displays, opening SMB:drive:\\host\share connects it, and
-	' opening SMB:drive: disconnects it.  A connection needs TCP.SYS, which
-	' the kernel loads the first time a TCP: device is opened, so NET first
-	' opens a connection to the host's port 445 (which also checks that the
-	' host answers), and closes it once the drive has its own.  These opens
-	' use the DOS statement, whose errors say more than OPEN's (eg, 75 when
-	' there's no such share); P is the step that an error is in (0 for the
-	' first read of SMB:, 1 for the TCP: open, and 2 for the SMB: open).
+	' device reports, connects, and disconnects it: reading SMB: returns
+	' its connection (eg, "E: \\HOST\SHARE", or just "E:" with none), which
+	' NET USE alone displays, opening SMB:drive:\\host\share connects it,
+	' and opening SMB:drive: disconnects it.  A connection needs TCP.SYS,
+	' which the kernel loads the first time a TCP: device is opened, so NET
+	' first opens a connection to the host's port 445 (which also checks
+	' that the host answers), and closes it once the drive has its own.
+	' These opens use the DOS statement, whose errors say more than OPEN's
+	' (eg, 75 when there's no such share); P is the step that an error is
+	' in (0 for the first read of SMB:, 1 for the TCP: open, and 2 for the
+	' SMB: open).
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)

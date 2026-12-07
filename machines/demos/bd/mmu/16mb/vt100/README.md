@@ -29,7 +29,7 @@ See [Protected-Mode Initialization](/docs/bdtech/mmu/#pminit) for more details.
 
 {% include vt100-demo.html id="ibm5170" %}
 
-The diskette's **CONFIG.SYS** defines three full-screen 80-column consoles, each running its own copy of COMMAND.COM: HELLO.BAT in the first, FIBO.BAT in the second, and PRIMES.BAS in the third, and its [COMMON:13M] block (see [Startup Menus](/docs/bdman/cfg/#startup-menus)) loads VDISK.SYS only on a machine with at least 13Mb of extended memory, so the [2Mb RAM](../../vt100/) demos boot the same diskette without one.  Each session's memory is in its own LDT (local descriptor table), so a session's programs can't name another session's memory.  Only the page of the console with keyboard focus is displayed, but every console keeps running.
+The diskette's **CONFIG.SYS** defines three full-screen 80-column consoles, each running its own copy of COMMAND.COM: HELLO.BAT in the first, PIPES.BAT in the second, and PRIMES.BAS in the third, and its [COMMON:13M] block (see [Startup Menus](/docs/bdman/cfg/#startup-menus)) loads VDISK.SYS only on a machine with at least 13Mb of extended memory, so the [2Mb RAM](../../vt100/) demos boot the same diskette without one.  Each session's memory is in its own LDT (local descriptor table), so a session's programs can't name another session's memory.  Only the page of the console with keyboard focus is displayed, but every console keeps running.
 
 The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead.  Note that bypassing the diskette and booting from the hard disk will give you only one full-screen console, and no RAM disk.
 

@@ -7,13 +7,13 @@
 	' is to a file or pipe), with the path char after each directory name.
 	' /L is a long listing, /A includes hidden files and names beginning
 	' with ".", /T and /Z sort by time and size, /R reverses the order, and
-	' /S lists subdirectories, too, as DIR's options do.  Options start with
-	' the switch char (S$), which is "/" unless CONFIG.SYS changes it (eg,
-	' to "-"), and like DIR's, they can be upper or lower case.
+	' /S lists subdirectories, too, as DIR's options do.  Options start
+	' with the switch char (S$), which is "/" unless CONFIG.SYS changes it
+	' (eg, to "-"), and like DIR's, they can be upper or lower case.
 	'
 	' A listing's entries (DIR$ strings, with names as displayed) are in
-	' E$, their sort keys in K$, and their order in P; the directories still
-	' to be listed are in D$.
+	' E$, their sort keys in K$, and their order in P; the directories
+	' still to be listed are in D$.
 	'
 	DEFINT A-Z
 	DIM E$(512), K$(512), P(512), D$(255), Z(7)

@@ -4,8 +4,8 @@
 	'
 	' Without a label, LABEL displays the current one and asks for a new
 	' one (ENTER deletes the current label, after asking first).  A label
-	' has up to 11 characters, which can't include * ? / \ | . , ; : + = [ ]
-	' < > or ".
+	' has up to 11 characters, which can't include any of these:
+	' * ? / \ | . , ; : + = [ ] < > or ".
 	'
 	' The label is a root directory entry with attribute 8, so LABEL opens
 	' the volume with 32-byte records (one per directory entry), finds the

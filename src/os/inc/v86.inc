@@ -35,13 +35,16 @@
 ;	64K, as an 8086 does.  If DX is a console's video memory selector (from
 ;	IOCTL_GETMODE with CL = 1), the machine has that memory, too, at the
 ;	start of its frame (eg, a console's text page at B8000h, as page 0
-;	would be), and DX returns that segment (otherwise, DX is zero, and
-;	nothing else is mapped); it's there while the selector is present, and
-;	while it isn't, a machine that touches it waits (see SELID_WAIT).  The
-;	machine's video memory follows the selector's (eg, to A0000h, when the
-;	console sets one of an EGA or VGA's graphics modes), and while it's
-;	below B0000h, which means that the console has the screen to itself,
-;	the machine's code can use the video ports (3C0h-3DFh) as well.
+;	would be, or a buffer that holds the console's virtual page, at
+;	the frame's first page in CL: 0B0h for an MDA, or 0B8h), and DX
+;	returns that segment (otherwise, DX is zero, and nothing else is
+;	mapped); it's there while the selector is present (and starts a
+;	page), and while it isn't, a machine that touches it waits (see
+;	SELID_WAIT).  The machine's video memory follows the selector's (eg,
+;	to A0000h, when the console sets one of an EGA or VGA's graphics
+;	modes), and while it's below B0000h, which means that the console has
+;	the screen to itself, the machine's code can use the video ports
+;	(3C0h-3DFh) as well.
 ;	Its owner ending frees the machine.
 ;
 ;	CPU_V86 with AL = 1 runs machine BX, with the registers in the V86REGS

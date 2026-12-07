@@ -4,16 +4,17 @@
 	'
 	' Sends an HTTP/1.0 GET request for the path (default "/") to the host
 	' (at port 80 by default) through the TCP device (see TCP.SYS, which
-	' BASIC-DOS loads from EXT\SYS the first time it's opened), and displays
-	' the response's body, or with /H, the entire response (its status line
-	' and headers, too).  Options start with the switch char (W$).
+	' BASIC-DOS loads from EXT\SYS the first time it's opened), and
+	' displays the response's body, or with /H, the entire response (its
+	' status line and headers, too).  Options start with the switch char
+	' (W$).
 	'
 	' The response is read as it arrives (LOC(1) bytes, at most 255, at a
 	' time).  Its first line (L$) has the status code (eg, "HTTP/1.0 200
 	' OK"), and a blank line ends its headers, so until then, R$ keeps what
-	' has been read (or once L$ is known, just its last 3 characters, in case
-	' the blank line is split between reads).  B = 1 once the body begins
-	' (or with /H, from the start).
+	' has been read (or once L$ is known, just its last 3 characters, in
+	' case the blank line is split between reads).  B = 1 once the body
+	' begins (or with /H, from the start).
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)

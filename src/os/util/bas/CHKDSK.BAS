@@ -1,14 +1,14 @@
-	' CHKDSK.BAS: checks a drive's FAT and directories, and reports its space
+	' CHKDSK.BAS: checks a drive's FAT and directories, and its space usage
 	'
 	'   CHKDSK [drive:] [/V]
 	'
 	' Every file's and directory's cluster chain is followed (and /V lists
 	' them), to find chains that are cross-linked (sharing a cluster), that
 	' don't match the file's size, or that contain invalid clusters, and
-	' finally, lost clusters (in use, but in no chain).  CHKDSK only reports
-	' these problems; it doesn't fix them (there's no /F).  Options start
-	' with the switch char (W$), which is "/" unless CONFIG.SYS changes it
-	' (eg, to "-").
+	' finally, lost clusters (in use, but in no chain).  CHKDSK only
+	' reports these problems; it doesn't fix them (there's no /F).  Options
+	' start with the switch char (W$), which is "/" unless CONFIG.SYS
+	' changes it (eg, to "-").
 	'
 	' The volume is read directly: first with 32-byte records, for the boot
 	' sector's BPB and the FAT, which is decoded 192 bytes at a time (Z$)
@@ -17,9 +17,9 @@
 	' Records are numbered from 1 to 65535, so only the first 14Mb of a
 	' volume can be read, and a directory beyond that isn't checked.  An
 	' array can't have more than about 16370 elements, so a volume with
-	' more clusters can't be checked ("Out of memory").  Each FT element also
-	' has two flags above its FAT entry: 65536 if the cluster is in a chain,
-	' and 131072 if a lost cluster leads to it.
+	' more clusters can't be checked ("Out of memory").  Each FT element
+	' also has two flags above its FAT entry: 65536 if the cluster is in a
+	' chain, and 131072 if a lost cluster leads to it.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -136,8 +136,9 @@
 	NEXT
 	PRINT NL; "lost clusters found in"; NX; "chains" : ER = ER + 1
 65	IF ER THEN PRINT "Errors found (CHKDSK reports them, but can't fix them)"
-	' Report the label (with its date and time) and the space on the volume,
-	' after a blank line if anything (files or problems) was listed above
+	' Report the label (with its date and time) and the space on the
+	' volume, after a blank line if anything (files or problems) was listed
+	' above
 	IF ER OR QX OR V THEN PRINT
 	IF VL$ = "" THEN GOTO 70
 	T = CVI(MID$(VL$, 23, 2)) AND &HFFFF : Y = CVI(MID$(VL$, 25, 2)) AND &HFFFF

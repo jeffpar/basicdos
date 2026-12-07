@@ -204,7 +204,8 @@ static void openerr(char *name)
 }
 
 /*
- * Opens a file, displays its name and its matching lines, and closes it.
+ * Opens a file, displays its name and a colon, and then its matching lines,
+ * and closes it.
  */
 static void dofile(char *name)
 {
@@ -213,10 +214,9 @@ static void dofile(char *name)
         return;
     }
     inpos = inend = 0;
-    puts("\r\n---------- ");
     puts(name);
     if (!swC)
-        puts("\r\n");
+        puts(":\r\n");
     findlines();
     close(hin);
 }

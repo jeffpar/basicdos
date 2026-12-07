@@ -2,9 +2,9 @@
 	'
 	'   VOL [drive:]
 	'
-	' The label is found with DIR$ (attribute 8 finds only the volume label),
-	' which returns it in NAME.EXT form, so its first 8 characters are put
-	' back together with the rest.
+	' The label is found with DIR$ (attribute 8 finds only the volume
+	' label), which returns it in NAME.EXT form, so its first 8 characters
+	' are put back together with the rest.
 	'
 	DEFINT A-Z
 	D$ = UCASE$(ARG$(1)) : IF D$ = "" THEN D$ = LEFT$(CURDIR$, 2)

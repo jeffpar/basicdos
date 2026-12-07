@@ -9,9 +9,9 @@
 	' from both files, until 10 differences have been found.
 	'
 	' Each match is compared as DIR$ finds it, since the search's state is
-	' in the DTA, which neither EXISTS nor the file I/O disturbs.  The files
-	' are opened for random access, with 128-byte records, and when two
-	' records differ, their bytes are compared one at a time.  X is the
+	' in the DTA, which neither EXISTS nor the file I/O disturbs.  The
+	' files are opened for random access, with 128-byte records, and when
+	' two records differ, their bytes are compared one at a time.  X is the
 	' exit code (1 if a comparison fails).
 	'
 	DEFINT A-Z
@@ -25,8 +25,8 @@
 	NEXT
 10	P$ = LEFT$(A$, I)
 	ON ERROR GOTO 900
-	' Unlike EXISTS, DIR$ reports an invalid drive, so use it to check file2,
-	' and if file2 is a directory, end it with the path character
+	' Unlike EXISTS, DIR$ reports an invalid drive, so use it to check
+	' file2, and if file2 is a directory, end it with the path character
 	C$ = RIGHT$(B$, 1) : F$ = DIR$(B$, &H16)
 	IF C$ <> ":" AND C$ <> PC$ AND F$ <> "" THEN IF ASC(F$) AND &H10 THEN B$ = B$ + PC$
 	' Like DIR, include system files, but not hidden files

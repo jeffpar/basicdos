@@ -1744,13 +1744,15 @@ ENDPROC	v86_info
 ; Creates a machine, owned by BX, with SI:DI bytes of memory (rounded up to a
 ; multiple of 4K, at most 640K), none of which it has yet (see pg_get) except
 ; its first page, and with a console's video memory, if DX is its selector
-; (see v86_vsel).  Its context and page table are in a block from the top of
-; memory (which is likely to be extended memory), as its memory's chunks will
-; be, so that it doesn't take conventional memory that DOS could use, and it
-; gets a window (see WIN_SLOTS), where its selectors find its memory.
+; and CL its frame (see v86_vsel).  Its context and page table are in a
+; block from the top of memory (which is likely to be extended memory), as
+; its memory's chunks will be, so that it doesn't take conventional memory
+; that DOS could use, and it gets a window (see WIN_SLOTS), where its
+; selectors find its memory.
 ;
 ; Inputs:
-;	BX = owner, SI:DI = length, DX = video memory's selector (or zero)
+;	BX = owner, SI:DI = length, DX = video memory's selector (or zero),
+;	CL = its console's frame's first page (see v86_vsel)
 ;
 ; Outputs:
 ;	Carry clear: AX = first selector of its memory, DX = video memory's
@@ -1768,7 +1770,9 @@ DEFPROC	v86_create
 	push	si
 	push	di
 	push	dx
+	push	cx
 	call	v86_setup		; the machines' IDT and selectors
+	pop	cx
 	pop	dx
 	pop	di
 	pop	si
@@ -2010,10 +2014,15 @@ ENDPROC	v86_pdes
 ;
 ; Checks a new machine's video memory selector, if any: a console's (eg, from
 ; VKD's IOCTL_GETMODE), so an LDT selector, for whole pages from A0000h to
-; C0000h, which the machine gets at the start of their frame (see v86_vid).
+; C0000h, which the machine gets at the start of their frame (see v86_vid),
+; or for a buffer that holds a console's virtual page (see VKD's set_slot),
+; which goes at the start of the console's frame, which CL names (until the
+; page is displayed, the buffer doesn't start a page, so the machine waits if
+; it touches it; see v86_vid).
 ;
 ; Inputs:
 ;	DX = selector (or zero)
+;	CL = the console's frame's first page (0B0h for an MDA, or 0B8h)
 ;	DS = SEL_SYS
 ;
 ; Outputs:
@@ -2028,6 +2037,7 @@ ENDPROC	v86_pdes
 ;	v86_create
 ;
 DEFPROC	v86_vsel
+	mov	al,cl			; AL = the console's frame's first page
 	sub	cx,cx
 	test	dx,dx			; a selector?
 	jz	vl9			; no (and carry is clear)
@@ -2038,19 +2048,18 @@ DEFPROC	v86_vsel
 	jc	vl8
 	test	bl,SEL_TI		; an LDT selector (not a driver's)?
 	jz	vl7			; no
-	push	ds:[si].DESC_LIMIT
+	mov	ah,byte ptr ds:[si].DESC_LIMIT+1
+	shr	ah,4
+	inc	ah			; AH = its # of pages (less than 64K)
 	call	desc_addr		; DX:CX = its address
-	pop	ax			; AX = its limit (less than 64K)
 	sub	dx,0Ah			; DX:CX = its offset from A0000h
 	cmp	dx,1			; is it in A0000h-BFFFFh?
-	ja	vl7			; no
+	ja	vl2			; no (a virtual page's buffer)
 	test	cx,PG_SIZE - 1		; does it start a page?
 	jnz	vl7			; no
 	shr	cx,12
 	shl	dl,4
 	or	cl,dl			; CL = its page in A0000h-BFFFFh
-	shr	ah,4
-	inc	ah
 	mov	ch,ah			; CH = # of pages
 	add	ah,cl
 	cmp	ah,20h			; does it end by C0000h?
@@ -2063,6 +2072,8 @@ vl1:	xchg	ax,bx
 	call	enc_owner		; AX = its ID (and carry is clear)
 	xchg	dx,ax
 	jmp	short vl8
+vl2:	xchg	cx,ax			; CL = its first page, CH = # of pages
+	jmp	vl1
 vl7:	mov	ax,ERR_INVALID
 	stc
 vl8:	pop	si

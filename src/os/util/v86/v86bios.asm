@@ -398,7 +398,7 @@ ENDPROC	set_color			; fall into con_ioctl
 ;
 ; Called by:
 ;	con_save, con_write (via con_dos), int10, io_crtc, main, pop_on,
-;	set_color (falls into it), set_rows
+;	set_color (falls into it), set_rows, vid_frame
 ;
 DEFPROC	con_ioctl
 	mov	ah,DOS_HDL_IOCTL
@@ -407,6 +407,38 @@ DEFPROC	con_ioctl
 	int	21h
 	ret
 ENDPROC	con_ioctl
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; vid_frame
+;
+; Returns where our console's video memory goes in a new machine, if its
+; selector holds a buffer instead of the adapter's memory (eg, a console on a
+; virtual page that isn't displayed; see v86_vsel): the start of its frame,
+; which its video mode says (B0000h for an MDA's mode 7, or else B8000h).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	CL = the frame's first page (0B0h or 0B8h)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	main
+;
+DEFPROC	vid_frame
+	mov	cl,0
+	mov	al,IOCTL_GETMODE
+	call	con_ioctl		; DL = its video mode
+	mov	cl,0B0h
+	cmp	dl,MODE_MONO		; an MDA's?
+	je	vf9			; yes
+	mov	cl,0B8h
+vf9:	ret
+ENDPROC	vid_frame
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

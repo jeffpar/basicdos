@@ -4,15 +4,16 @@
 	'
 	' Each directory's subdirectories are listed below it (after its files,
 	' for /F), connected by line-drawing characters, or ASCII ones for /A.
-	' Without a path, TREE starts with the current directory.  Options start
-	' with the switch char (W$), which is "/" unless CONFIG.SYS changes it
-	' (eg, to "-").
+	' Without a path, TREE starts with the current directory.  Options
+	' start with the switch char (W$), which is "/" unless CONFIG.SYS
+	' changes it (eg, to "-").
 	'
 	' Since BASIC has no local variables, each level of the tree being
 	' walked (L) has its own element in a few arrays: the directory's path
 	' (P$), the prefix of its lines (X$), and where its subdirectory names
 	' begin (B) in N$, how many there are (C), and which is next (I).  M is
-	' set if a name doesn't fit in N$, or a directory is too deep to follow.
+	' set if a name doesn't fit in N$, or a directory is too deep to
+	' follow.
 	'
 	DEFINT A-Z
 	DIM P$(32), X$(32), B(32), C(32), I(32), N$(400)
@@ -42,7 +43,8 @@
 	PRINT "Directory PATH listing";
 	IF V$ <> "" THEN PRINT " for Volume "; V$ ELSE PRINT
 	PRINT S$
-	' P$(0) is the starting directory, ending with ":" or the path character
+	' P$(0) is the starting directory, ending with ":" or the path
+	' character
 	IF RIGHT$(S$, 1) <> ":" AND RIGHT$(S$, 1) <> PC$ THEN S$ = S$ + PC$
 	L = 0 : P$(0) = S$ : X$(0) = "" : B(0) = 0
 	GOSUB 50
@@ -62,9 +64,9 @@
 	B(L + 1) = B(L) + C(L) : L = L + 1
 	GOSUB 50
 	GOTO 10
-50	' List the subdirectories of P$(L) in N$ (starting at B(L)), and for /F,
-	' display its files (with the prefix that its subdirectories, if any,
-	' continue)
+50	' List the subdirectories of P$(L) in N$ (starting at B(L)), and for
+	' /F, display its files (with the prefix that its subdirectories, if
+	' any, continue)
 	C(L) = 0 : I(L) = 0 : N = 0
 	E$ = DIR$(P$(L) + "*.*", &H16)
 	WHILE E$ <> ""

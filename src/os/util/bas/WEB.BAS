@@ -2,26 +2,28 @@
 	'
 	'   WEB [/D:date] [[http://]host[:port][/path]]
 	'
-	' Gets a web page through the TCP device (as FETCH does), and displays it
-	' as text, a screenful at a time, with a number before each link (eg,
-	' [1]).  At the prompt below each screenful, ENTER displays the next, -
-	' the previous, a link's number or an address goes to that page, B goes
-	' back to the last page, and Q quits.  /D:yyyy[-mm[-dd]] asks for pages
-	' as they were on that date, with an Accept-Datetime header (RFC 7089),
-	' which the network's gateway answers with the Internet Archive's nearest
-	' capture of any host's page (see tools/net/gateway.js).  If the output
-	' isn't a console, the page and a list of its links are displayed, and
-	' WEB ends.  Options start with the switch char (W$).
+	' Gets a web page through the TCP device (as FETCH does), and displays
+	' it as text, a screenful at a time, with a number before each link
+	' (eg, [1]).  At the prompt below each screenful, ENTER displays the
+	' next, - the previous, a link's number or an address goes to that
+	' page, B goes back to the last page, and Q quits.  /D:yyyy[-mm[-dd]]
+	' asks for pages as they were on that date, with an Accept-Datetime
+	' header (RFC 7089), which the network's gateway answers with the
+	' Internet Archive's nearest capture of any host's page (see
+	' tools/net/gateway.js).  If the output isn't a console, the page and a
+	' list of its links are displayed, and WEB ends.  Options start with
+	' the switch char (W$).
 	'
-	' A response is read into S$ as it arrives (at most 255 bytes at a time),
-	' its headers first (HM = 1 until they end), and then its body: text
-	' (T$) is added to the line being built (O$) a word at a time, wrapped to
-	' fit the console's width (WD), and tags end lines or paragraphs, start
-	' links (whose addresses are in L$, NK of them), and so on.  The page's
-	' lines are in P$ (NL of them), and the addresses of the pages displayed
-	' are in H$ (HN of them), the last being the current page's.  Until the
-	' first page is displayed (F = 0), a failure ends WEB, with its error
-	' number; after that, it's displayed with the prompt.
+	' A response is read into S$ as it arrives (at most 255 bytes at a
+	' time), its headers first (HM = 1 until they end), and then its body:
+	' text (T$) is added to the line being built (O$) a word at a time,
+	' wrapped to fit the console's width (WD), and tags end lines or
+	' paragraphs, start links (whose addresses are in L$, NK of them), and
+	' so on.  The page's lines are in P$ (NL of them), and the addresses of
+	' the pages displayed are in H$ (HN of them), the last being the
+	' current page's.  Until the first page is displayed (F = 0), a failure
+	' ends WEB, with its error number; after that, it's displayed with the
+	' prompt.
 	'
 	DEFINT A-Z
 	DIM P$(1000), L$(500), H$(20)
@@ -47,7 +49,8 @@
 2	I = I + 1 : A$ = ARG$(I)
 	WEND
 	' Pages fit the console (C columns by R rows), and output that isn't to
-	' a console (which doesn't support IOCTL &HD1) gets the whole page (R = 0)
+	' a console (which doesn't support IOCTL &HD1) gets the whole page
+	' (R = 0)
 	C = 80
 	ON ERROR GOTO 910
 	DOS &H44D1, 1 : C = DOS(3) AND 255 : R = DOS(3) \ 256
@@ -106,7 +109,8 @@
 	PRINT "["; MID$(STR$(I), 2); "] "; V$
 	NEXT
 	END
-30	' Display the page from line TP, and the prompt (after any message, MS$)
+30	' Display the page from line TP, and the prompt (after any message,
+	' MS$)
 	CLS : F = 1 : BK = 0
 	FOR I = TP TO TP + R - 2
 	IF I <= NL THEN PRINT P$(I)
@@ -129,16 +133,16 @@
 	IF V$ <> "" THEN 10
 	MS$ = "Unable to find " + L$(K) : GOTO 30
 150	' Begin the page, with its address (B$, which links are relative to, as
-	' the gateway gave it if it's a capture of another page) and the date of
-	' its capture
+	' the gateway gave it if it's a capture of another page) and the date
+	' of its capture
 	NL = 0 : NK = 0 : O$ = "" : SP = 0 : Z = 0 : PR = PM : B$ = AD$
 	IF CL$ <> "" THEN B$ = CL$
 	IF LCASE$(LEFT$(B$, 8)) = "https://" THEN B$ = "http://" + MID$(B$, 9)
 	IF INSTR(8, B$, "/") = 0 THEN B$ = B$ + "/"
 	A$ = B$ : IF M$ <> "" THEN A$ = A$ + " (" + MID$(M$, 6, 11) + ")"
 	GOSUB 450 : GOTO 600
-200	' Process each complete header line in S$ (the first is the status line,
-	' SL$); a line too long to keep is ignored
+200	' Process each complete header line in S$ (the first is the status
+	' line, SL$); a line too long to keep is ignored
 	K = INSTR(S$, C$)
 	IF K = 0 THEN IF LEN(S$) = 255 THEN S$ = ""
 	IF K = 0 THEN RETURN
@@ -153,9 +157,9 @@
 	IF K$ = "MEMENTO-DATETIME:" THEN M$ = MID$(A$, 19)
 	IF LEFT$(K$, 13) = "CONTENT-TYPE:" THEN TY$ = MID$(A$, 15)
 	GOTO 200
-300	' Process S$: text and tags, or text being skipped (Z = 1 to the end of a
-	' tag too long for S$, 2 to the end of a comment, or 3 to the end of a
-	' script or style, whose end tag is K$)
+300	' Process S$: text and tags, or text being skipped (Z = 1 to the end of
+	' a tag too long for S$, 2 to the end of a comment, or 3 to the end of
+	' a script or style, whose end tag is K$)
 	IF PM THEN T$ = S$ : S$ = "" : GOTO 400
 	IF Z = 0 THEN 320
 	IF Z = 1 THEN K = INSTR(S$, ">") : J = 1
@@ -176,8 +180,8 @@
 	IF INSTR("/!ABCDEFGHIJKLMNOPQRSTUVWXYZ", UCASE$(MID$(S$, 2, 1))) = 0 THEN 330
 	K = INSTR(S$, ">")
 	IF K = 0 THEN IF LEN(S$) < 255 THEN RETURN
-	' A tag too long for S$ is processed as far as it goes (stopping at 254,
-	' since MID$ can't start past 255), and the rest of it is skipped
+	' A tag too long for S$ is processed as far as it goes (stopping at
+	' 254, since MID$ can't start past 255), and the rest of it is skipped
 	IF K = 0 THEN K = 254 : Z = 1
 	A$ = MID$(S$, 2, K - 2) : S$ = MID$(S$, K + 1)
 	GOSUB 500 : GOTO 300
@@ -222,7 +226,8 @@
 	NEXT
 	RETURN
 470	' Replace each entity in T$ (eg, &amp; or &#38;) with its character (or
-	' a "?" if the PC doesn't have it); 145-151 are Windows' quotes and dashes
+	' a "?" if the PC doesn't have it); 145-151 are Windows' quotes and
+	' dashes
 	K = 0
 475	K = INSTR(K + 1, T$, "&") : IF K = 0 THEN RETURN
 	J = INSTR(K, T$, ";") : IF J = 0 OR J - K > 8 THEN 475

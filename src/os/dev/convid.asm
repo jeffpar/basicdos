@@ -385,7 +385,7 @@ ENDPROC	unlock_bios
 ;	AH
 ;
 ; Called by:
-;	ddcon_getclr, ddcon_setclr, scroll, update_mode
+;	ddcon_getclr, ddcon_setclr, get_text, scroll, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_graphics
@@ -964,6 +964,36 @@ ENDPROC	set_geometry
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; get_text
+;
+; Returns the offset of the context's page in a text mode (see get_start),
+; where the context's video memory starts at its own page, or 0 in a graphics
+; mode, where it's the entire frame.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	AX = offset of the context's page (or 0)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddcon_getmode, set_slot
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_text
+	cmp	ds:[CT_MODE],MODE_MONO	; a mode up to the MDA's?
+	ja	gt8			; no
+	call	chk_graphics		; a CGA graphics mode?
+	jnc	get_start		; no, so a text mode (0-3 or 7)
+gt8:	sub	ax,ax
+	ret
+ENDPROC	get_text
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_start
 ;
 ; Returns the offset of the context's page in its adapter's video memory (or
@@ -979,7 +1009,7 @@ ENDPROC	set_geometry
 ;	AX
 ;
 ; Called by:
-;	scroll_buf, set_geometry, set_slot, show_now, update_biosdata
+;	get_text, scroll_buf, set_geometry, show_now, update_biosdata
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_start
@@ -1035,7 +1065,8 @@ ENDPROC	get_place
 ;	None
 ;
 ; Called by:
-;	chk_snow, ddcon_open, free_vbuf, get_start, show_now, swap_page
+;	chk_snow, ddcon_open, free_vbuf, get_start, set_slot, show_now,
+;	swap_page
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_vpage
@@ -3919,12 +3950,21 @@ DEFPROC	get_vbuf
 	jc	gvb1			; none
 	mov	ax,es:[CT_SCREEN]._SEG	; AX = its buffer
 	jmp	short gvb2
-gvb1:	mov	di,PAGE_LEN
-	call	alloc_sys		; AX = segment (or selector)
+;
+; The buffer's address follows the page, for its video memory selector (see
+; set_slot), so we allocate it as alloc_sys would, but keep the address.
+;
+gvb1:	sub	si,si
+	mov	di,PAGE_LEN + 4		; SI:DI = length
+	mov	bx,MCBOWNER_SYSTEM
+	mov	ax,CPU_ALLOC SHL 8	; AL = 0 (a GDT data selector)
+	call	far ptr DDINT_CPU	; AX = selector, DX:CX = address
 	pop	es			; ES = context
 	jc	gvb8
 	push	es
 	mov	es,ax
+	mov	es:[PAGE_LEN],cx
+	mov	es:[PAGE_LEN+2],dx
 	mov	cx,PAGE_LEN SHR 1
 	sub	di,di
 	mov	ax,0720h
@@ -4066,14 +4106,14 @@ ENDPROC	update_slots
 ; blocks them).  It maps the adapter's video memory, since the context has a
 ; region (or page) of its own there, from the start of the context's page in
 ; a text mode, so that a program's offset 0 is its own page, as it would be on
-; page 0 (unless the page is virtual, where it's the adapter's first page;
-; see swap_page), or in an EGA or VGA's graphics modes,
-; which have the screen to themselves, that memory, which the 80386 driver
-; also takes to mean that a V86 machine can use the video ports; see
-; CPU_V86), or while another context is blocking it
-; (see chk_blocked), the copy of that memory that save_screen made, so the
-; program keeps running; if there's no copy, the selector is not present,
-; so a program that loads it waits (see SELID_WAIT), as its output does.
+; page 0, or a virtual page's buffer while that page isn't displayed (see
+; swap_page).  In an EGA or VGA's graphics modes, which have the screen to
+; themselves, it maps that memory (A0000h), which the 80386 driver also takes
+; to mean that a V86 machine can use the video ports (see CPU_V86).  While
+; another context is blocking it (see chk_blocked), it maps the copy of the
+; adapter's memory that save_screen made, so the program keeps running; if
+; there's no copy, the selector is not present, so a program that loads it
+; waits (see SELID_WAIT), as its output does.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -4092,30 +4132,40 @@ DEFPROC	set_slot
 	mov	bx,ds:[CT_SLOT]
 	test	bx,bx			; does it have a selector?
 	jz	ss9			; no
-	call	slot_addr		; DX:CX = address, SI:DI = length
+;
+; A virtual page's buffer (whose address get_vbuf stored after the page) is
+; the context's video memory until the page is displayed (see swap_page),
+; even while another context is blocking it, since only the page uses it.
+;
+	call	chk_vpage		; is it on a virtual page?
+	jnc	ss0			; no
+	push	ds
+	mov	ds,ds:[CT_SCREEN]._SEG	; DS = its buffer
+	mov	cx,ds:[PAGE_LEN]
+	mov	dx,ds:[PAGE_LEN+2]	; DX:CX = the buffer's address
+	pop	ds
+	sub	si,si
+	mov	di,PAGE_LEN		; SI:DI = its length
+	jmp	short ss2
+ss0:	call	slot_addr		; DX:CX = address, SI:DI = length
 ;
 ; An EGA or VGA's graphics modes (0Dh-13h) use the 64K at A0000h instead,
 ; and a text mode starts at the context's page (AX = its offset).
 ;
-	sub	ax,ax
 	cmp	ds:[CT_MODE],0Dh	; is the context in one of those?
-	jb	ss0			; no
+	jb	ss0a			; no
 	mov	dx,000Ah
-	mov	cx,ax			; DX:CX = A0000h
-	mov	di,ax
+	sub	cx,cx			; DX:CX = A0000h
+	mov	di,cx
 	inc	si			; SI:DI = 64K
-ss0:	cmp	ds:[CT_MODE],MODE_CO80	; a text mode (0-3)?
-	jbe	ss0a			; yes
-	cmp	ds:[CT_MODE],MODE_MONO	; or the MDA's?
-	jne	ss0b			; no
-ss0a:	call	get_start		; AX = offset of the context's page
+ss0a:	call	get_text		; AX = offset of the context's page
 	sub	di,ax			; SI:DI = length from there
-ss0b:	push	ax
+	push	ax
 	mov	ax,ds
 	call	chk_blocked		; is another context blocking it?
 	jnc	ss1			; no
 	cmp	ds:[CT_MODE],0Dh	; hidden in a VGA graphics mode?
-	jae	ss0c			; yes, so its programs wait
+	jae	ss0b			; yes, so its programs wait
 	call	copy_addr		; DX:CX = the copy of adapter's memory
 	mov	ax,ds
 	cmp	ax,[mode_ctx]		; is it hidden there (see hide_mode)?
@@ -4123,20 +4173,20 @@ ss0b:	push	ax
 	mov	ax,ds:[CT_SCREEN]._SEG
 	cmp	ax,[save_seg]		; is its memory the copy?
 	je	ss1			; yes
-ss0c:	sub	si,si
+ss0b:	sub	si,si
 	sub	di,di			; no, so take it away (SI:DI = 0)
 ss1:	pop	ax
 	add	cx,ax
 	adc	dx,0			; DX:CX = its page (or in the copy)
-	mov	ax,(CPU_MAP SHL 8) OR MEMF_REMAP
+ss2:	mov	ax,(CPU_MAP SHL 8) OR MEMF_REMAP
 	call	far ptr DDINT_CPU
 	or	si,di			; is it present now?
 	jz	ss9			; no
 	mov	dx,SELID_WAIT
 	mov	di,bx			; DX:DI = its wait ID
-ss2:	mov	ah,DOS_UTL_ENDWAIT
+ss3:	mov	ah,DOS_UTL_ENDWAIT
 	call	far ptr DDINT_UTIL	; end each wait for it
-	jnc	ss2
+	jnc	ss3
 ss9:	ret
 ENDPROC	set_slot
 

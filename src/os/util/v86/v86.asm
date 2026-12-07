@@ -29,7 +29,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<int21,int2b,load_prog,start_prog,mem_init,mem_alloc>
 	EXTNEAR	<term_prog,pft_save,dd_cpu,dd_vec,int10,int16,int17,set_keys>
 	EXTNEAR	<tick,do_io,con_ioctl,con_write,int15,int1a,virq_ret,snd_lend>
-	EXTNEAR	<int33>
+	EXTNEAR	<int33,vid_frame>
 	EXTBYTE	<kbd_sent,key_have,mou_used>
 	EXTNEAR	<i21keep,pft_load>
 ;
@@ -253,6 +253,9 @@ m4:	push	ax			; save the program's handle
 	jnc	m4a
 	sub	dx,dx			; (none, eg, on a terminal)
 m4a:	mov	[vid_sel],dx
+	push	dx
+	call	vid_frame		; CL = its frame's first page
+	pop	dx
 	mov	bx,[mach_paras]
 	DOSUTIL	MAPSEG,2		; AX = machine, DX = its video memory
 	jc	m4e

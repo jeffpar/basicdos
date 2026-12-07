@@ -2,9 +2,9 @@
 	'
 	'   FTP [host]
 	'
-	' Connects to an FTP server through the TCP device (as FETCH does), logs
-	' in (as anonymous, by default), and runs the commands typed at its
-	' prompt (? lists them), displaying the server's replies.  Data
+	' Connects to an FTP server through the TCP device (as FETCH does),
+	' logs in (as anonymous, by default), and runs the commands typed at
+	' its prompt (? lists them), displaying the server's replies.  Data
 	' connections (#2) are passive, and GET writes a file (#3).  After the
 	' first prompt (F = 1), a failure is displayed, and FTP continues.
 	'
@@ -32,7 +32,8 @@
 	IF K$ = "GET" AND N > 1 AND N < 4 THEN 24
 	IF (K$ = "DIR" OR K$ = "LS") AND N < 3 THEN 25
 	PRINT "Invalid command" : GOTO 10
-20	' The type is sent now, if there's a connection, or else after logging in
+20	' The type is sent now, if there's a connection, or else after logging
+	' in
 	IF CN THEN X$ = "TYPE " + TY$ : GOSUB 100
 	GOTO 10
 24	D$ = "RETR " + P$ : F$ = Q$
@@ -43,7 +44,8 @@
 	F$ = "" : GOTO 300
 100	' Send command X$, and then (or from 110, without one) read its reply,
 	' displaying its lines: L$ is its last line, whose code is RC (a reply
-	' whose first line starts "nnn-" continues to a line that starts "nnn ")
+	' whose first line starts "nnn-" continues to a line that starts
+	' "nnn ")
 	PRINT #1, X$; C$;
 110	Y$ = ""
 120	K = INSTR(R$, C$) : IF K THEN 130
@@ -96,8 +98,9 @@
 320	CLOSE #2
 	IF F$ <> "" THEN CLOSE #3 : PRINT N!; "bytes received"
 330	XF = 0 : GOSUB 110 : GOTO 10
-400	' Make a local file name (F$) from the remote file's name (P$): its last
-	' part, cut to 8 characters before its first "." and 3 after its last
+400	' Make a local file name (F$) from the remote file's name (P$): its
+	' last part, cut to 8 characters before its first "." and 3 after its
+	' last
 	A$ = P$
 410	K = INSTR(A$, "/") : IF K THEN A$ = MID$(A$, K + 1) : GOTO 410
 	K = INSTR(A$ + ".", ".") : F$ = LEFT$(A$, K - 1) : F$ = LEFT$(F$, 8) : J = K

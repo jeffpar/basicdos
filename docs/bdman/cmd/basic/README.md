@@ -78,6 +78,8 @@ Defines a function.  See [DEF](def/).
 
 Sets the segment that [PEEK](func/#peek) and [POKE](#poke) use.  Without a *segment*, BASIC-DOS's own data segment is used.  In protected mode, the segment is mapped to a selector for its 64K (see DOS_UTL_MAPSEG in [Utility Functions](../../../bdtech/util/#memory)), which is read-only unless it's video memory (segments A000h through BFFFh).
 
+The segment where the console's video memory starts (B800h, or B000h on a monochrome console, or A000h in an EGA or VGA graphics mode) is the console's own: offset 0 is the top left of its own screen, even when other consoles share its adapter (eg, one that [START](../system/#start) opened), and it stays the console's own while another console is displayed, so a program that writes to the screen directly doesn't change another console's screen.  The exception is real mode, where a console beyond its adapter's own pages (eg, a second console on a monochrome adapter) gets the adapter's first page.  Other segments in that range are the adapter's memory itself, and so is any segment when the output isn't a console's screen (eg, a terminal, or a file).
+
 ### DEFDBL
 
 > DEFDBL [*letter(s)*]
@@ -303,7 +305,7 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 
 > POKE *offset*,*value*
 
-Stores *value* (0-255) at *offset* in the segment set by [DEF SEG](#def-seg).  In protected mode, a POKE to a read-only segment (any except BASIC-DOS's own data segment and video memory) is ignored, as if the memory were ROM (eg, `DEF SEG=&H40:POKE &H17,64`, which turns on CAPS LOCK in real mode, does nothing).
+Stores *value* (0-255) at *offset* in the segment set by [DEF SEG](#def-seg).  In protected mode, a POKE to a read-only segment (any except BASIC-DOS's own data segment and video memory) is ignored, as if the memory were ROM (eg, `DEF SEG=&H40:POKE &H17,64`, which turns on CAPS LOCK in real mode, does nothing), and so is a POKE past the end of the segment (eg, past a console's own screen; see [DEF SEG](#def-seg)).
 
 ### PUT # {#put}
 

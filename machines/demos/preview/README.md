@@ -9,21 +9,27 @@ preview: /assets/images/maplebar.jpg
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
-    autoType: DATE\rTIME\rDIR\r
+    config: /machines/pcx86/ibm/ibm-5150-mda-64kb.json
+    autoMount:
+      A:
+        path: /disks/current/BASICDOS-360K-DISK1.json
+      B:
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC (Model 5150) with two floppy disk drives, a Color Graphics Adapter (CGA) connected to a Color Monitor, and 128K of RAM.  It boots the BASIC-DOS diskette in drive A: (`BASICDOS-360K-S80`), and then runs the `DATE`, `TIME`, and `DIR` commands.
+This preview was a "sneak peek" at BASIC-DOS, the first version of DOS that *could* have been created for the IBM PC, with the benefit of more time and [incredible foresight](/blog/).
+
+BASIC-DOS development started in 2020 with the goal of an initial roll-out by August 12, 2021, just in time for the 40th anniversary of the IBM PC.  And a "preview release" of BASIC-DOS was completed by then, so in terms of demonstrating the potential of BASIC-DOS, that goal was more or less achieved.
+
+The machine below is an IBM PC (Model 5150) with two floppy disk drives, a Monochrome Display Adapter (MDA), and 64K of RAM.  It boots BASIC-DOS release Disk 1 in drive A: (`BASICDOS-360K-DISK1`), with Disk 2 (`BASICDOS-360K-DISK2`) in drive B:.
 
 {% include machine.html id="ibm5150" %}
 
-This is a preview of a perpetually unfinished product.
+Regrettably, the preview also demonstrated the limits of what a single person, building a product from scratch one assembly-language instruction at a time, could realistically hope to accomplish in less than a year.
 
-BASIC-DOS development started in 2020 with the goal of an initial roll-out by August 12, 2021, just in time for the 40th anniversary of the IBM PC.  And a "preview release" of BASIC-DOS was completed by then, so in terms of demonstrating the potential of BASIC-DOS, that goal was more or less achieved.  However, it also demonstrated the limits of what a single person, building a product from scratch one assembly-language instruction at a time, could realistically hope to accomplish.
+Fast forward a few years, and the introduction of AI agents like Claude Code dramatically changed what is possible.  The BASIC-DOS operating system architecture hasn't changed, but AI has made it possible to fill in lots of missing functionality, quickly resolve bugs, test compatibility and performance issues, improve documentation, and more.
 
-Fast forward a few years, and the introduction of AI agents like Claude Code has dramatically changed what is possible.  The BASIC-DOS operating system architecture hasn't changed, but AI has made it possible to fill in lots of missing functionality, quickly resolve bugs, test compatibility and performance issues, improve documentation, and more.
-
-Most of the limitations originally discussed in these preview pages have since been removed, so the pages now focus on what BASIC-DOS does that PC DOS and MS-DOS never did.  Some limitations remain, and there will always be more, because is any project ever truly finished?
+Most of the limitations originally discussed in these preview pages have since been removed, so the pages now focus on BASIC-DOS features that go above and beyond PC DOS and MS-DOS.
 
 ### Contents
 
@@ -36,9 +42,9 @@ Most of the limitations originally discussed in these preview pages have since b
 
 ### Introducing BASIC-DOS for the IBM PC
 
-This is a "sneak peek" at BASIC-DOS, the first version of DOS that *could* have been created for the IBM PC, with the benefit of more time and [incredible foresight](/blog/).
+Welcome to the future... 45 years too late.
 
-The boot sector of the BASIC-DOS diskette loads **BASDEV.COM** into memory, which in turn loads **CONFIG.SYS** and **BASDOS.COM**.  Like IBMBIO.COM and IBMDOS.COM in PC DOS, BASDEV contains all the BASIC-DOS device drivers and BASDOS contains all the Disk Operating System services.  Finally, BASDOS loads **COMMAND.COM** into memory, which provides the initial command prompt.
+After an IBM PC finishes its self-test, it reads the first sector (also known as the boot sector) of the BASIC-DOS diskette.  That 512-byte piece of code then loads **BASDEV.COM** into memory, which in turn loads **CONFIG.SYS** and **BASDOS.COM**.  Like IBMBIO.COM and IBMDOS.COM in PC DOS, BASDEV contains all the BASIC-DOS device drivers and BASDOS contains all the Disk Operating System services.  Finally, BASDOS loads **COMMAND.COM** into memory, which provides the initial command prompt.
 
 All files are original BASIC-DOS production and test files, with the exception of **SYMDEB** (Microsoft's Symbolic Debug Utility v4.00) and **MSBASIC.EXE**, which was built from Microsoft's [GW-BASIC](https://github.com/microsoft/GW-BASIC) open-source files, with a little help from [OS/2 Museum](http://www.os2museum.com/wp/well-hello/). These two files are used for testing and comparison only, so they live in the **TOOLS** directory of the `BASICDOS-360K-TESTS` diskette rather than the BASIC-DOS distribution.
 

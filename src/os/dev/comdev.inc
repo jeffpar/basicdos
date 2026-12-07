@@ -64,7 +64,6 @@ CT_NEXT		dw	?	; next console on the port (a ring)
 CT_DRV		dw	?	; the port's data segment (for ct_seg)
 CT_PAINT	db	4 dup (?) ; repaint state (see paint)
 CT_TIMER	db	size TMR dup (?); timer for a held ESC (raw keys)
-CT_ESCPARM	db	?	; escape sequence parameter (raw keys)
 CT_ROW		db	?	; current output row (see update_col)
 CT_TOP		db	?	; first scrolling row (see set_rows)
 CT_BOT		db	?	; last scrolling row
@@ -72,10 +71,17 @@ CT_GFX		db	?	; VT100 character set (VT100_SO or VT100_SI)
 CT_COLS		db	?	; current columns (TERM_COLS, half, or wide)
 CT_ROWS		db	?	; current rows (TERM_ROWS, or CT_WROWS)
 CT_WROWS	db	?	; rows in MODE_WIDE (TERM_ROWS or WIDE_ROWS)
+CT_ESCPARM	db	?	; escape sequence parameter (or REPLY_HOLD)
 CT_WIDE		db	TERM_ROWS+1 dup (?) ; zero if a row needs VT100_WIDE
 CT_TRAPS	dw	TRAP_MAX dup (?) ; keys to trap (see trap_key)
 CONTEXT		ends
 SIG_CT		equ	'O'
+;
+; Between escape sequences, CT_ESCPARM is the high byte of the extra time that
+; the next ESC is held: REPLY_HOLD (about a second) for the first ESC from a
+; VT100, which begins the reply to VT100_INIT's request (see raw_byte).
+;
+REPLY_HOLD	equ	4
 
 CTSTAT_XMTFULL	equ	01h	; transmitter buffer full
 CTSTAT_PAINT	equ	02h	; screen is being repainted (see paint)

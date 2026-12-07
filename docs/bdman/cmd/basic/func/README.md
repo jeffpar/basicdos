@@ -396,7 +396,7 @@ Returns the printer's current column, starting at 1 (*n* is ignored), as PRN (no
 
 > PEEK(*offset*)
 
-Returns the byte at *offset* in the segment set by [DEF SEG](../#def-seg).  For example, this returns the low byte of the BIOS timer tick count:
+Returns the byte at *offset* in the segment set by [DEF SEG](../#def-seg) (in protected mode, 0 if *offset* is past the end of the segment, eg, past a console's own screen).  For example, this returns the low byte of the BIOS timer tick count:
 
 	DEF SEG=0:PRINT PEEK(&H46C)
 

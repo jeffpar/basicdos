@@ -24,7 +24,7 @@
 
 CODE	SEGMENT
 
-	EXTNEAR	<getArgs,ioctlCon,mouseCall,strIllegal,allocStr>
+	EXTNEAR	<getArgs,ioctlCon,mouseCall,strIllegal,allocStr,getFrame>
 	EXTNEAR	<rtError,strKeep,setKeep,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
 
@@ -797,9 +797,13 @@ ENDPROC	defSegBasic
 ;
 ; Used by "DEF SEG=segment" (and, via defSegBasic, by "DEF SEG", which selects
 ; BASIC's own data segment; ie, our heap).  We store the segment XOR SS, so
-; that the zero-initialized default is the heap.  A segment other than the
-; heap comes from DOS_UTL_MAPSEG, which in protected mode is a selector for
-; it, and except for video memory, a read-only one (see pokeByte).
+; that the zero-initialized default is the heap.  The segment that starts the
+; console's video memory (B800h, or B000h in an MDA's mode 7, or A000h in an
+; EGA or VGA graphics mode) is the console's own (see getFrame), so that a
+; POKE there goes to its own page (eg, a page in a buffer while another
+; console is on the screen; see IOCTL_GETMODE).  Any other segment comes from
+; DOS_UTL_MAPSEG, which in protected mode is a selector for it, and except for
+; video memory, a read-only one (see getSeg).
 ;
 ; Inputs:
 ;	1 32-bit arg on stack (-32768 to 65535)
@@ -821,8 +825,21 @@ DEFPROC	defSeg,FAR
 	push	dx
 	push	cx
 	call	chkWord
-	xchg	bx,ax			; BX = segment
-	DOSUTIL	MAPSEG,0		; AX = its selector (or segment)
+	push	ax
+	call	getFrame		; DL = video mode, AX = video memory
+	pop	bx			; BX = segment
+	jc	dfs0a			; the console has no video memory
+	mov	dh,0B0h			; (an MDA's)
+	cmp	dl,7			; mode 7?
+	je	dfs0			; yes
+	mov	dh,0B8h			; (a CGA's, or an EGA's text modes)
+	cmp	dl,0Dh			; an EGA or VGA graphics mode?
+	jb	dfs0			; no
+	mov	dh,0A0h
+dfs0:	mov	dl,0			; DX = the segment its memory starts
+	cmp	bx,dx			; is it that segment?
+	je	dfs1			; yes, so AX is its own
+dfs0a:	DOSUTIL	MAPSEG,0		; AX = its selector (or segment)
 	jnc	dfs1
 	mov	al,BERR_NOMEMORY	; "Out of memory"
 	jmp	rtError
@@ -844,7 +861,8 @@ ENDPROC	defSeg
 ;	32-bit offset (popped)
 ;
 ; Outputs:
-;	32-bit return value updated with the byte at DEF SEG:offset
+;	32-bit return value updated with the byte at DEF SEG:offset (or 0 if
+;	offset is past the segment's end; see getSeg)
 ;
 ; Modifies:
 ;	AX, BX, DX, ES
@@ -859,11 +877,12 @@ DEFPROC	peekByte,FAR
 	mov	ax,[peekOff].LW
 	mov	bx,[peekOff].HW
 	call	chkWord
-	call	getSeg
+	call	getSeg			; ES = segment, carry if past its end
 	xchg	bx,ax
+	mov	ax,0			; (0 past its end)
+	jc	pk1
 	mov	al,es:[bx]
-	mov	ah,0
-	mov	[retPeek].LW,ax
+pk1:	mov	[retPeek].LW,ax
 	mov	[retPeek].HW,0
 	LEAVE
 	RETURN
@@ -901,25 +920,15 @@ DEFPROC	pokeByte,FAR
 	jnz	cw8
 	test	ch,ch
 	jnz	cw8
-	call	getSeg			; ES = DX = DEF SEG segment
+	call	getSeg			; ES = DEF SEG segment
 ;
-; In protected mode, a DEF SEG segment other than the heap may be read-only
-; (see defSeg), so we check it with VERW, which can run only in protected
-; mode, which is when CS (a code alias) isn't the same as CODE_DS, and ignore
-; the POKE if it is (eg, the common "DEF SEG=&H40:POKE &H17,64" that turns on
-; CAPS LOCK), as if the memory were ROM.
+; A POKE past the segment's end, or to a read-only segment (eg, the common
+; "DEF SEG=&H40:POKE &H17,64" that turns on CAPS LOCK), is ignored, as if the
+; memory were ROM (see getSeg).
 ;
-	mov	bx,ss
-	cmp	dx,bx			; the heap?
-	je	pb1			; yes
-	mov	bx,cs
-	cmp	bx,cs:[CODE_DS]		; real mode?
-	je	pb1			; yes
-	.286p
-	verw	dx			; is the segment writable?
-	.8086
-	jnz	pb9			; no, so ignore the POKE
-pb1:	xchg	bx,ax
+	jc	pb9			; past its end
+	jnz	pb9			; read-only
+	xchg	bx,ax
 	mov	es:[bx],cl
 pb9:	ret
 ENDPROC	pokeByte
@@ -958,13 +967,20 @@ ENDPROC	chkWord
 ;
 ; getSeg
 ;
-; Returns the DEF SEG segment, which PEEK_SEG stores XOR SS (see defSeg).
+; Returns the DEF SEG segment, which PEEK_SEG stores XOR SS (see defSeg), and
+; checks an offset in it.  In protected mode, the segment may be shorter than
+; 64K (eg, a console's own page; see getFrame), so we check the offset with
+; LSL, and it may be read-only (any segment other than the heap and video
+; memory; see defSeg), so we check that with VERW; both can run only in
+; protected mode, which is when CS (a code alias) isn't the same as CODE_DS.
 ;
 ; Inputs:
-;	None
+;	AX = offset
 ;
 ; Outputs:
 ;	ES = DEF SEG segment
+;	Carry set if the offset is past the segment's end; otherwise, ZF set if
+;	the segment is writable
 ;
 ; Modifies:
 ;	BX, DX, ES
@@ -977,7 +993,16 @@ DEFPROC	getSeg
 	mov	bx,ss:[PSP_HEAP]
 	xor	dx,ss:[bx].PEEK_SEG
 	mov	es,dx
-	ret
+	mov	bx,cs
+	cmp	bx,cs:[CODE_DS]		; real mode?
+	je	gs9			; yes (ZF set, and carry clear)
+	.286p
+	lsl	bx,dx			; BX = the segment's limit
+	cmp	bx,ax			; is the offset past it?
+	jb	gs9			; yes
+	verw	dx			; is the segment writable?
+	.8086
+gs9:	ret
 ENDPROC	getSeg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -2,16 +2,16 @@
 	'
 	'   SYS drive: [/N]
 	'
-	' Copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root directory
-	' of the system drive (V$, which COMMAND.COM was loaded from) to the root
-	' directory of drive D$ (replacing any copies already there), makes them
-	' read-only (and BASDEV and BASDOS hidden system files, too), and then
-	' gives D$'s boot sector the system drive's boot code, keeping D$'s BPB
-	' (its disk parameters).  The boot code follows the system files' FAT
-	' chains, so they can be anywhere on D$.  /N removes the boot message and
-	' its wait, and without /N, they're restored.  Options start with the
-	' switch char (W$), which is "/" unless CONFIG.SYS changes it (eg, to
-	' "-").
+	' Copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root
+	' directory of the system drive (V$, which COMMAND.COM was loaded from)
+	' to the root directory of drive D$ (replacing any copies already
+	' there), makes them read-only (and BASDEV and BASDOS hidden system
+	' files, too), and then gives D$'s boot sector the system drive's boot
+	' code, keeping D$'s BPB (its disk parameters).  The boot code follows
+	' the system files' FAT chains, so they can be anywhere on D$.  /N
+	' removes the boot message and its wait, and without /N, they're
+	' restored.  Options start with the switch char (W$), which is "/"
+	' unless CONFIG.SYS changes it (eg, to "-").
 	'
 	' The BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on, so they're
@@ -34,7 +34,8 @@
 	DOS &H3704 : A = DOS(3) : V$ = CHR$(A \ 256) + ":" : PC$ = CHR$(A AND 255)
 	IF D$ = V$ THEN PRINT "Cannot transfer the system to the system drive" : END 1
 	ON ERROR GOTO 900
-	' Read the system drive's boot sector (records of 255, 255, and 2 bytes)
+	' Read the system drive's boot sector (records of 255, 255, and 2
+	' bytes)
 	OPEN V$ AS #1 LEN = 255
 	FIELD #1, 255 AS R$
 	GET #1, 1 : B1$ = R$ : GET #1, 2 : B2$ = R$ : GET #1, 3 : B3$ = LEFT$(R$, 2)
@@ -58,14 +59,15 @@
 	CLOSE #1
 	IF CVI(MID$(T$, 12, 2)) <> 512 OR ASC(MID$(T$, 22)) < &HF0 THEN GOTO 910
 	' The 20-character boot message after the CR,LF (or 0,1) names D$'s
-	' media, so a hard disk volume (media ID F8h) gets the hard disk message
-	' (the diskette message starts with a CR, to make it 20 characters, too)
+	' media, so a hard disk volume (media ID F8h) gets the hard disk
+	' message (the diskette message starts with a CR, to make it 20
+	' characters, too)
 	M$ = CHR$(13) + "Diskette loading..."
 	IF ASC(MID$(T$, 22)) = &HF8 THEN M$ = "Hard disk loading..."
 	MID$(B2$, P + LEN(K$) + 2) = M$
-	' Copy each system file (first clearing the attributes of any copy that's
-	' already there, so it can be replaced), and set its attributes (DOS
-	' function &H4301: 1 = read-only, 2 = hidden, 4 = system)
+	' Copy each system file (first clearing the attributes of any copy
+	' that's already there, so it can be replaced), and set its attributes
+	' (DOS function &H4301: 1 = read-only, 2 = hidden, 4 = system)
 	FOR I = 1 TO 3
 	READ N$, A
 	F$ = D$ + PC$ + N$ : S$ = V$ + PC$ + N$ : Q$ = D$ + PC$

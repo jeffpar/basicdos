@@ -1,4 +1,3 @@
-REM BASIC-DOS Test #3
-REM Pipe tests
-DIR | TR a-z A-Z | SORT /R
-DIR | FIND EXT
+REM BASIC-DOS Batch File Test
+DIR EXT\BAS | FIND "  " | SORT /R
+FIND /I CLUSTER EXT\BAS\*.BAS | TR a-z A-Z

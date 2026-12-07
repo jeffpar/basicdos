@@ -3,17 +3,17 @@
 	'   DISKCOPY [drive1: [drive2:]]
 	'
 	' Copies the diskette in drive1 (or the current drive) to the
-	' diskette in drive2 (or drive1), formatting each of the target's tracks
-	' with the source's parameters as it goes, so the target needn't be
-	' formatted first.  When both drives are the same, the copy is made in
-	' passes, with as many tracks as memory allows, and DISKCOPY asks for
-	' the source and target diskettes in turn.
+	' diskette in drive2 (or drive1), formatting each of the target's
+	' tracks with the source's parameters as it goes, so the target needn't
+	' be formatted first.  When both drives are the same, the copy is made
+	' in passes, with as many tracks as memory allows, and DISKCOPY asks
+	' for the source and target diskettes in turn.
 	'
 	' Both volumes are opened with 128-byte records (4 per sector), and the
-	' target is given the source's parameters (IOCTL &HF1) before its tracks
-	' are formatted and verified (IOCTL &HF2).  The parameters come from the
-	' source's boot sector, or for a PC DOS 1.x diskette (which has no
-	' parameters there), from the media ID that begins its FAT.
+	' target is given the source's parameters (IOCTL &HF1) before its
+	' tracks are formatted and verified (IOCTL &HF2).  The parameters come
+	' from the source's boot sector, or for a PC DOS 1.x diskette (which
+	' has no parameters there), from the media ID that begins its FAT.
 	'
 	DEFINT A-Z
 	S$ = UCASE$(ARG$(1)) : T$ = UCASE$(ARG$(2))

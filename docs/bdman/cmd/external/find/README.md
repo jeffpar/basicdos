@@ -18,17 +18,15 @@ A [filter](../#filters) that displays the lines of input (or of each *file*, or 
 - `/R` treats *string* as a [regular expression](../#regular-expressions) (eg, `DIR | FIND /R "^[A-M]"` displays the lines that start with A through M)
 - `/V` displays the lines that do *not* contain *string*
 
-When files are specified, the lines from each file follow a blank line and a line containing its name, and with `/C`, the name is followed by the file's count:
+When files are specified, the lines from each file follow a line containing its name and a colon, and with `/C`, the colon is followed by the file's count:
 
 	FIND /IN T NAMES.TXT
-
-	---------- NAMES.TXT
+	NAMES.TXT:
 	[2]Two
 	[3]Two
 	[4]three
 	FIND /C T NAMES.TXT
-
-	---------- NAMES.TXT: 2
+	NAMES.TXT: 2
 
 ERRORLEVEL is set to 0 if any lines were displayed (or counted), 1 if none (or after a [usage error](../../#usage-errors), such as a switch that isn't valid or a missing *string*), and 2 if the regular expression is invalid (`Invalid expression`) or a file couldn't be opened (eg, `Unable to find X.TXT`).
 

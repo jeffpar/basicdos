@@ -5,17 +5,17 @@
 	' Video options:
 	'   40|80|132|BW40|BW80|CO40|CO80[,rows]  columns (and color), and rows
 	'                                         (25, 43, or 50)
-	'   FONT [file|id]                        font (EGA or VGA), or without a
+	'   FONT [file|id]                        font (EGA or VGA), or with no
 	'                                         file, the adapter's own font
 	' Serial port options:
 	'   COMn:baud[,parity[,data[,stop]]]      eg, COM1:9600,N,8,1
 	' Parallel port options:
-	'   LPTn:[cols][,lines]                   printer columns (80 or 132) and
-	'                                         lines per inch (6 or 8)
+	'   LPTn:[cols][,lines]                   printer columns (80 or 132)
+	'                                         and lines per inch (6 or 8)
 	'
 	' A serial port is set by opening it with its parameters and an input
-	' buffer length of 0, which initializes the port and releases it again (a
-	' port that's already open, eg, the console, isn't changed).
+	' buffer length of 0, which initializes the port and releases it again
+	' (a port that's already open, eg, the console, isn't changed).
 	'
 	' The console knows which rows the display adapter supports (43 needs
 	' an EGA or VGA, and 50 needs a VGA), and anything else that it can't
@@ -40,12 +40,12 @@
 	IF LEFT$(M$, 2) = "BW" THEN SCREEN 0, 0
 	IF LEFT$(M$, 2) = "CO" THEN SCREEN 0, 1
 	IF L$ = "" THEN WIDTH VAL(W$) ELSE WIDTH VAL(W$), VAL(L$)
-	' Like PC DOS, clear the screen with the default colors (white on black,
-	' and a white border), even if the mode didn't change
+	' Like PC DOS, clear the screen with the default colors (white on
+	' black, and a white border), even if the mode didn't change
 	COLOR 7, 0, 7 : CLS
 	END
-20	' Serial port: the parity, data bits, and stop bits default to N, 8, and 1,
-	' and a two-digit baud rate is an abbreviation (eg, 96 for 9600)
+20	' Serial port: the parity, data bits, and stop bits default to N, 8,
+	' and 1, and a two-digit baud rate is an abbreviation (eg, 96 for 9600)
 	R$ = MID$(M$, 6) + ","
 	GOSUB 50 : B$ = I$
 	IF B$ = "11" THEN B$ = "110" ELSE IF LEN(B$) = 2 THEN B$ = B$ + "00"
@@ -56,8 +56,8 @@
 	OPEN LEFT$(M$, 4) + ":" + B$ + "," + P$ + "," + D$ + "," + S$ + ",0" AS #1
 	CLOSE #1
 	END
-30	' Printer: send the IBM/Epson codes for condensed (132 columns) or normal
-	' (80 columns) print, and for 8 or 6 lines per inch
+30	' Printer: send the IBM/Epson codes for condensed (132 columns) or
+	' normal (80 columns) print, and for 8 or 6 lines per inch
 	R$ = MID$(M$, 6) + ","
 	GOSUB 50 : C$ = I$
 	GOSUB 50 : L$ = I$
@@ -68,10 +68,10 @@
 	IF L$ = "6" THEN PRINT #1, CHR$(27); "2";
 	CLOSE #1
 	END
-40	' Font: a file of 256 characters, each with LOF / 256 lines, goes to the
-	' console (IOCTL &HDE) in records of up to 255 bytes (the most a string
-	' holds); a file name without a path is in EXT\SYS on the system drive,
-	' and a name without a path or extension is a font ID (see 42)
+40	' Font: a file of 256 characters, each with LOF / 256 lines, goes to
+	' the console (IOCTL &HDE) in records of up to 255 bytes (the most a
+	' string holds); a file name without a path is in EXT\SYS on the system
+	' drive, and a name without a path or extension is a font ID (see 42)
 	F$ = ARG$(2)
 	DOS &H3700 : IF LEFT$(F$, 1) = CHR$(DOS(3) AND 255) THEN GOTO 990
 	IF ARG$(3) <> "" THEN GOTO 990
@@ -90,8 +90,8 @@
 	FOR C = 0 TO 255 STEP N : GET #2 : IOCTL #1, &HDE, D$, H * 256 + C : NEXT
 	CLOSE
 	END
-42	' A font ID's fonts are its ID-wwhh.FNT files: load the one with the most
-	' lines under K, and if the adapter rejects it (see 900), the next
+42	' A font ID's fonts are its ID-wwhh.FNT files: load the one with the
+	' most lines under K, and if the adapter rejects it (see 900), the next
 	X = 1 : H = 0 : G$ = DIR$(T$ + U$ + "-*.FNT")
 	WHILE G$ <> ""
 	L = CVL(MID$(G$, 6)) \ 256
@@ -106,8 +106,9 @@
 	IF I = 0 THEN I$ = "" : RETURN
 	I$ = LEFT$(R$, I - 1) : R$ = MID$(R$, I + 1)
 	RETURN
-900	' Report a runtime error, whose number (ERR) is the exit code, unless the
-	' adapter rejected one of a font ID's fonts, which tries the next (see 42)
+900	' Report a runtime error, whose number (ERR) is the exit code, unless
+	' the adapter rejected one of a font ID's fonts, which tries the next
+	' (see 42)
 	IF ERR = 5 AND X THEN CLOSE #2 : K = H : RESUME 42 ' BERR_ILLFUNC
 	CLOSE
 	IF ERR = 5 THEN PRINT "Illegal function call" : END ERR ' BERR_ILLFUNC

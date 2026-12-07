@@ -90,7 +90,8 @@ ENDPROC	main
 ;
 ; findFile
 ;
-; Displays the name of a file (for eachFile), followed by its lines.
+; Displays the name of a file (for eachFile) and a colon, followed by its
+; lines (or with -C, its count).
 ;
 ; Inputs:
 ;	BP -> UTILVARS
@@ -106,10 +107,10 @@ ENDPROC	main
 ;	main (passes it to eachFile)
 ;
 DEFPROC	findFile
-	PRINTF	<13,10,"---------- %s">,dx
+	PRINTF	<"%s">,dx
 	CHKSW	'C'			; displaying only counts?
 	jnz	findLines		; yes, so the count completes the line
-	PRINTF	<13,10>
+	PRINTF	<":",13,10>
 ;
 ; Fall into findLines.
 ;

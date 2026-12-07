@@ -124,16 +124,18 @@ ENDPROC	utl_alias
 ;
 ; With REG_AL = 2, it creates a V86 machine (see v86.inc), owned by the
 ; current program, whose memory's first selector names it (and which also has
-; a console's video memory, if REG_DX is its selector), and with REG_AL = 3,
-; it runs one until it exits; both need CPU_TYPE 3 (see CPU_V86).  REG_AL = 4
-; and 5 are for a flat machine (see le_mapseg), and REG_AL = 6 gives part of a
-; V86 machine's memory its pages (CPU_V86 with AL = 9).
+; a console's video memory, if REG_DX is its selector, and REG_CL names its
+; frame), and with REG_AL = 3, it runs one until it exits; both need CPU_TYPE
+; 3 (see CPU_V86).  REG_AL = 4 and 5 are for a flat machine (see le_mapseg),
+; and REG_AL = 6 gives part of a V86 machine's memory its pages (CPU_V86
+; with AL = 9).
 ;
 ; Inputs:
 ;	REG_AL = 0, REG_BX = real-mode segment
 ;	REG_AL = 1, REG_BX:REG_SI = physical address (below 1Mb)
 ;	REG_AL = 2, REG_BX = paragraphs of memory for a V86 machine, REG_DX =
-;	video memory's selector (or zero)
+;	video memory's selector (or zero), REG_CL = its frame's first page
+;	(0B0h for an MDA, or 0B8h; see v86_vsel)
 ;	REG_AL = 3, REG_BX = V86 machine, REG_ES:REG_DI -> V86REGS
 ;	REG_AL = 6, REG_BX = V86 machine, REG_DX:REG_CX = address in it,
 ;	REG_SI:REG_DI = # of bytes
@@ -236,6 +238,7 @@ ums5:	xchg	ax,bx			; AX = paragraphs
 	call	get_psp			; AX = owner
 	xchg	bx,ax
 	mov	dx,[bp].REG_DX		; DX = video memory's selector
+	mov	cx,[bp].REG_CX		; CL = its frame's first page
 	mov	ax,CPU_V86 SHL 8	; AL = 0 (create)
 	call	far ptr DDINT_CPU	; AX = machine, DX = video segment
 	jc	ums8
