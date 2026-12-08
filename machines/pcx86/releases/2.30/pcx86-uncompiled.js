@@ -73765,16 +73765,21 @@ class FDC extends Component {
     }
 
     /**
-     * addDrive(drive, controller, controlDisks)
+     * addDrive(drive, controller, controlDisks, menu)
+     *
+     * The controller's disk menu, if any, is stored with a quoted key, because the compiler renames properties by
+     * type, and it would rename the controller's own "menu" property (which isn't a Component property) differently
+     * from a "menu" read through the Component type here, so the drive's list would show only "None".
      *
      * @this {FDC}
      * @param {DriveInfo} drive
      * @param {Component} controller
      * @param {HTMLSelectElement} controlDisks
+     * @param {DiskMenu|null} [menu]
      */
-    addDrive(drive, controller, controlDisks)
+    addDrive(drive, controller, controlDisks, menu)
     {
-        this.externalDrives[drive.name] = {drive, controller, controlDisks};
+        this.externalDrives[drive.name] = {drive, controller, controlDisks, 'menu': menu || null};
     }
 
     /**
@@ -74747,7 +74752,7 @@ class FDC extends Component {
             for (let name in this.externalDrives) {
                 let external = this.externalDrives[name], controller = external.controller, i = external.drive.iDrive;
                 if (controller.getDriveLetter(i) != sLetter) continue;
-                target = {menu: controller.menu, name: controller.getDiscName(i), load: function(item, loaded) {
+                target = {menu: external['menu'], name: controller.getDiscName(i), load: function(item, loaded) {
                     controller.mountNamedDisc(i, item['name'], item['path']);
                     loaded(0);
                 }};
@@ -75053,7 +75058,7 @@ class FDC extends Component {
                 controlDisks1 = this.bindings["listDisks"];
                 this.menuActive = this.menu;
                 if (this.externalDrives[driveName]) {
-                    this.menuActive = this.externalDrives[driveName].controller.menu || null;
+                    this.menuActive = this.externalDrives[driveName]['menu'];
                     if (!this.externalActive) {
                         controlDisks2 = this.externalDrives[driveName].controlDisks;
                         this.externalActive = driveName;
@@ -77479,7 +77484,7 @@ class HDC extends Component {
         if (this.fdc && this.fATAPI && this.bindings["listDisks"]) {
             for (let iDrive = 0; iDrive < this.aDrives.length; iDrive++) {
                 let drive = this.aDrives[iDrive];
-                if (!drive.type) this.fdc.addDrive(drive, this, this.bindings["listDisks"]);
+                if (!drive.type) this.fdc.addDrive(drive, this, this.bindings["listDisks"], this.menu);
             }
         }
 

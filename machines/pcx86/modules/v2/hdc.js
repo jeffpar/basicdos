@@ -921,7 +921,7 @@ export default class HDC extends Component {
         if (this.fdc && this.fATAPI && this.bindings["listDisks"]) {
             for (let iDrive = 0; iDrive < this.aDrives.length; iDrive++) {
                 let drive = this.aDrives[iDrive];
-                if (!drive.type) this.fdc.addDrive(drive, this, this.bindings["listDisks"]);
+                if (!drive.type) this.fdc.addDrive(drive, this, this.bindings["listDisks"], this.menu);
             }
         }
 

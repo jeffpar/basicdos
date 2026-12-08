@@ -67,10 +67,12 @@
   position: relative;
   clear: both;
   padding: 4px; /* black border around the canvas */
+  border-radius: 6px;
   box-sizing: border-box; /* the border is inside the 100% width, so the chassis never scrolls */
 }
 .pcjs-monitor:fullscreen, .pcjs-screen:fullscreen {
   padding: 0; /* full-screen canvases are sized to the whole viewport */
+  border-radius: 0;
 }
 .pcjs-surface {
   display: block; /* no descender gap below the canvas, so the border stays even */
@@ -419,6 +421,7 @@
   position: relative;
   line-height: 0; /* this is just an attempt to eliminate the side-effects of any whitespace between inner DIVs */
   padding: 4px; /* black border around the canvas */
+  border-radius: 6px;
   background-color: black;
 }
 .pcjs-overlay, .pcjs-screen textarea {
