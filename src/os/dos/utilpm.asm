@@ -113,10 +113,11 @@ ENDPROC	utl_alias
 ;
 ; Returns a selector for a real-mode segment's 64K, for programs that read
 ; and write memory by segment (eg, BASIC's DEF SEG, PEEK, and POKE).  The
-; session keeps the selector (a later call replaces it), which is writable for
-; video memory (A000h through BFFFh), and read-only everywhere else, so that
-; programs can read low memory (eg, the BIOS data area) and the ROMs, but not
-; change them.
+; session keeps the selector (a later call replaces it), which is read-only,
+; so that programs can read low memory (eg, the BIOS data area) and the ROMs,
+; but not change them; that includes video memory, which may be another
+; console's, so a program writes its own console's through the selector that
+; the console gives it (see IOCTL_GETMODE).
 ;
 ; With REG_AL = 1, it returns a word from physical memory instead, and neither
 ; uses nor replaces the session's selector, for a program that must not disturb
@@ -183,12 +184,7 @@ ums0:
 	shr	dx,cl
 	xchg	cx,ax			; DX:CX = the segment's address
 	mov	al,MEMF_RDONLY OR MEMF_USER
-	cmp	bh,0A0h			; video memory (A000h-BFFFh)?
-	jb	ums1			; no
-	cmp	bh,0C0h
-	jae	ums1			; no
-	mov	al,MEMF_USER		; yes, so it's writable
-ums1:	mov	si,1
+	mov	si,1
 	sub	di,di			; SI:DI = 64K
 	mov	ah,CPU_MAP
 	call	far ptr DDINT_CPU	; AX = new selector

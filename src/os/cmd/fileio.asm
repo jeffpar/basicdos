@@ -1307,6 +1307,7 @@ dc1:	xchg	ax,cx
 dc2:	mov	ax,[lDosAX].LW
 	mov	bx,[lDosBX].LW
 	mov	cx,[lDosCX].LW
+	clc				; (utility functions don't clear carry)
 	int	21h
 	push	bx
 	mov	bx,ss:[PSP_HEAP]

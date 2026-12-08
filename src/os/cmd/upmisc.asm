@@ -25,6 +25,7 @@
 CODE	SEGMENT
 
 	EXTNEAR	<getArgs,ioctlCon,mouseCall,strIllegal,allocStr,getFrame>
+	EXTNEAR	<peekBios>
 	EXTNEAR	<rtError,strKeep,setKeep,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
 
@@ -781,13 +782,14 @@ ENDPROC	getSgn
 ;	None
 ;
 ; Modifies:
-;	AX, BX
+;	AX, BX, CX
 ;
 ; Called by:
 ;	genDefSeg
 ;
 DEFPROC	defSegBasic,FAR
 	mov	ax,ss
+	mov	bx,-1			; (no segment; see peekBios)
 	jmp	short dfs1
 ENDPROC	defSegBasic
 
@@ -796,14 +798,17 @@ ENDPROC	defSegBasic
 ; defSeg
 ;
 ; Used by "DEF SEG=segment" (and, via defSegBasic, by "DEF SEG", which selects
-; BASIC's own data segment; ie, our heap).  We store the segment XOR SS, so
-; that the zero-initialized default is the heap.  The segment that starts the
+; BASIC's own data segment; ie, our heap).  We store its selector (or
+; segment) XOR SS, and the segment itself NOT (for peekBios, which looks for
+; the BIOS data), so that the zero-initialized default is the heap, which has
+; no segment of that kind (FFFFh).  The segment that starts the
 ; console's video memory (B800h, or B000h in an MDA's mode 7, or A000h in an
 ; EGA or VGA graphics mode) is the console's own (see getFrame), so that a
 ; POKE there goes to its own page (eg, a page in a buffer while another
-; console is on the screen; see IOCTL_GETMODE).  Any other segment comes from
-; DOS_UTL_MAPSEG, which in protected mode is a selector for it, and except for
-; video memory, a read-only one (see getSeg).
+; console is on the screen; see IOCTL_GETMODE).  In protected mode, any other
+; video memory (A000h-BFFFh) may be another console's, so it's no memory at
+; all, as if its adapter weren't there (see getSeg).  Any other segment comes
+; from DOS_UTL_MAPSEG, which in protected mode is a read-only selector for it.
 ;
 ; Inputs:
 ;	1 32-bit arg on stack (-32768 to 65535)
@@ -839,14 +844,26 @@ DEFPROC	defSeg,FAR
 dfs0:	mov	dl,0			; DX = the segment its memory starts
 	cmp	bx,dx			; is it that segment?
 	je	dfs1			; yes, so AX is its own
-dfs0a:	DOSUTIL	MAPSEG,0		; AX = its selector (or segment)
+dfs0a:	mov	al,bh
+	sub	al,0A0h
+	cmp	al,20h			; other video memory (A000h-BFFFh)?
+	jae	dfs0b			; no
+	mov	ax,cs
+	cmp	ax,cs:[CODE_DS]		; real mode?
+	je	dfs0b			; yes
+	sub	ax,ax			; AX = 0 (no memory; see getSeg)
+	jmp	short dfs1
+dfs0b:	DOSUTIL	MAPSEG,0		; AX = its selector (or segment)
 	jnc	dfs1
 	mov	al,BERR_NOMEMORY	; "Out of memory"
 	jmp	rtError
-dfs1:	mov	bx,ss
-	xor	ax,bx
+dfs1:	mov	cx,ss
+	xor	ax,cx			; AX = selector (or segment) XOR SS
+	not	bx
+	mov	cx,bx			; CX = NOT segment
 	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].PEEK_SEG,ax
+	mov	ss:[bx].PEEK_SEG.LW,ax
+	mov	ss:[bx].PEEK_SEG.HW,cx
 	ret
 ENDPROC	defSeg
 
@@ -861,8 +878,9 @@ ENDPROC	defSeg
 ;	32-bit offset (popped)
 ;
 ; Outputs:
-;	32-bit return value updated with the byte at DEF SEG:offset (or 0 if
-;	offset is past the segment's end; see getSeg)
+;	32-bit return value updated with the byte at DEF SEG:offset (or 255,
+;	as where there's no memory, if offset is past the segment's end; see
+;	getSeg)
 ;
 ; Modifies:
 ;	AX, BX, DX, ES
@@ -879,9 +897,10 @@ DEFPROC	peekByte,FAR
 	call	chkWord
 	call	getSeg			; ES = segment, carry if past its end
 	xchg	bx,ax
-	mov	ax,0			; (0 past its end)
+	mov	ax,0FFh			; (FFh past its end)
 	jc	pk1
 	mov	al,es:[bx]
+	call	peekBios		; (the console's own BIOS video data)
 pk1:	mov	[retPeek].LW,ax
 	mov	[retPeek].HW,0
 	LEAVE
@@ -970,9 +989,11 @@ ENDPROC	chkWord
 ; Returns the DEF SEG segment, which PEEK_SEG stores XOR SS (see defSeg), and
 ; checks an offset in it.  In protected mode, the segment may be shorter than
 ; 64K (eg, a console's own page; see getFrame), so we check the offset with
-; LSL, and it may be read-only (any segment other than the heap and video
-; memory; see defSeg), so we check that with VERW; both can run only in
-; protected mode, which is when CS (a code alias) isn't the same as CODE_DS.
+; LSL, and it may be read-only (any segment other than the heap and the
+; console's video memory; see defSeg), so we check that with VERW; both can
+; run only in protected mode, which is when CS (a code alias) isn't the same
+; as CODE_DS.  There, selector 0 is no memory (eg, another console's video
+; memory; see defSeg), so every offset is past its end.
 ;
 ; Inputs:
 ;	AX = offset
@@ -991,11 +1012,13 @@ ENDPROC	chkWord
 DEFPROC	getSeg
 	mov	dx,ss
 	mov	bx,ss:[PSP_HEAP]
-	xor	dx,ss:[bx].PEEK_SEG
+	xor	dx,ss:[bx].PEEK_SEG.LW
 	mov	es,dx
 	mov	bx,cs
 	cmp	bx,cs:[CODE_DS]		; real mode?
 	je	gs9			; yes (ZF set, and carry clear)
+	cmp	dx,1			; selector 0 (no memory)?
+	jb	gs9			; yes (carry set)
 	.286p
 	lsl	bx,dx			; BX = the segment's limit
 	cmp	bx,ax			; is the offset past it?

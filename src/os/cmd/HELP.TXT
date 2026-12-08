@@ -125,7 +125,7 @@ Loads *program* without starting it and accepts debugger commands (? lists them,
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
 Defines a function: an expression on one line, or a block of lines that ends with RETURN.  The name doesn't need to begin with FN.
-DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's own data segment if omitted).  &HB800 (&HB000 on a monochrome console, or &HA000 in an EGA or VGA graphics mode) is the console's own screen.
+DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's own data segment if omitted).  &HB800 (&HB000 on a monochrome console, or &HA000 in an EGA or VGA graphics mode) is the console's own screen; in protected mode, other video memory isn't there.
 
 [b]DEFDBL [*letter(s)*]
 Makes variables that begin with *letter(s)* double-precision.
@@ -470,7 +470,7 @@ Fills the area around *x*,*y* with the *paint* color (or tile string), up to the
 Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\CMD") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
 [f+]PEEK(*offset*)
-Returns the byte at *offset* in the segment set by DEF SEG (0 past the end of a console's screen, in protected mode).
+Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
 
 [b+]PLAY *string*
 Plays music, using these commands: A-G[#|+|-][*n*][.] (notes), N *n* (note 0-84), O *n* (octave 0-6), < and >, L *n* (length), P *n* (pause), T *n* (tempo), MN, ML, MS (normal, legato, or staccato), and X*variable*; (play a string variable's commands).  Any number can be =*variable*; (eg, "O=J;").
@@ -482,7 +482,7 @@ Maps the world coordinate *v* (see WINDOW) to a physical x (*n* = 0) or y (*n* =
 Returns the color of the pixel at *x*,*y* in a graphics mode (or -1 if it's outside the screen or viewport), or the last point's physical x (*n* = 0) or y (*n* = 1), or world x (*n* = 2) or y (*n* = 3).
 
 [b+]POKE *offset*,*value*
-Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and video memory can be changed (other POKEs are ignored, as are POKEs past the end of a console's screen).
+Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and the console's own screen can be changed (other POKEs are ignored).
 
 [f+]POS(*n*)
 Returns the cursor's column, starting at 1 (*n* is ignored).  See also CSRLIN.

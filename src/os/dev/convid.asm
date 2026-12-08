@@ -659,7 +659,7 @@ ENDPROC	chk_context
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, open_nofocus, set_curtype, set_hwmode
+;	ddcon_int10, get_biosdata, open_nofocus, set_curtype, set_hwmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_biosdata
@@ -974,7 +974,8 @@ ENDPROC	set_geometry
 ;	DS = CONSOLE context
 ;
 ; Outputs:
-;	AX = offset of the context's page (or 0)
+;	AX = offset of the context's page (or 0), and carry set in a graphics
+;	mode (or on a virtual page; see get_start)
 ;
 ; Modifies:
 ;	AX
@@ -989,6 +990,7 @@ DEFPROC	get_text
 	call	chk_graphics		; a CGA graphics mode?
 	jnc	get_start		; no, so a text mode (0-3 or 7)
 gt8:	sub	ax,ax
+	stc
 	ret
 ENDPROC	get_text
 
@@ -1003,7 +1005,8 @@ ENDPROC	get_text
 ;	DS = CONSOLE context
 ;
 ; Outputs:
-;	AX = offset of the context's page (4K per page)
+;	AX = offset of the context's page (4K per page), and carry set if
+;	the page is virtual
 ;
 ; Modifies:
 ;	AX
@@ -1125,7 +1128,7 @@ ENDPROC	get_frame
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, update_mode
+;	ddcon_int10, get_biosdata, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_context
@@ -1168,6 +1171,52 @@ DEFPROC	update_context
 	pop	es
 	ret
 ENDPROC	update_context
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_biosdata
+;
+; Returns a byte of the BIOS data as the context sees it, for a program that
+; reads the BIOS data directly (eg, BASIC's PEEK(&H449) after DEF SEG=0),
+; since the video fields (eg, the mode, columns, and adapter port) describe
+; whichever context used the BIOS last.  The context's own values are in the
+; BIOS data only while update_biosdata has put them there, so we do the same,
+; with interrupts off, and read the byte before update_context puts the others
+; back.  Every other session is stopped while one uses the BIOS (see
+; ddcon_int10), so no BIOS call is in progress.
+;
+; Inputs:
+;	ES:DI -> DDPRW (DDPRW_LBA = offset of the byte in the BIOS data, eg,
+;	49h for the mode)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	DX = the byte, and carry clear
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	ddcon_getmode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_biosdata
+	mov	bx,es:[di].DDPRW_LBA
+	mov	bh,0			; BX = offset (0-FFh)
+	pushf
+	cli
+	call	update_biosdata		; AX = previous EQUIP_FLAG
+	push	es
+	mov	dx,BIOS
+	mov	es,dx
+	mov	dl,es:[bx]
+	mov	dh,bh			; DX = the byte
+	pop	es
+	call	update_context
+	popf
+	clc
+	ret
+ENDPROC	get_biosdata
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -4104,16 +4153,17 @@ ENDPROC	update_slots
 ; what it maps (CPU_MAP with MEMF_REMAP), which we change only when the
 ; sessions that use it aren't running (eg, when another context's mode change
 ; blocks them).  It maps the adapter's video memory, since the context has a
-; region (or page) of its own there, from the start of the context's page in
-; a text mode, so that a program's offset 0 is its own page, as it would be on
-; page 0, or a virtual page's buffer while that page isn't displayed (see
-; swap_page).  In an EGA or VGA's graphics modes, which have the screen to
-; themselves, it maps that memory (A0000h), which the 80386 driver also takes
-; to mean that a V86 machine can use the video ports (see CPU_V86).  While
-; another context is blocking it (see chk_blocked), it maps the copy of the
-; adapter's memory that save_screen made, so the program keeps running; if
-; there's no copy, the selector is not present, so a program that loads it
-; waits (see SELID_WAIT), as its output does.
+; region (or page) of its own there: in a text mode, only the context's page
+; (4K), so that a program's offset 0 is its own page, as it would be on page
+; 0, and it can't write on another context's page (unless the context has the
+; screen to itself; see mode_ctx), or a virtual page's buffer while that page
+; isn't displayed (see swap_page).  In an EGA or VGA's graphics modes, which
+; have the screen to themselves, it maps that memory (A0000h), which the 80386
+; driver also takes to mean that a V86 machine can use the video ports (see
+; CPU_V86).  While another context is blocking it (see chk_blocked), it maps
+; the copy of the adapter's memory that save_screen made, so the program keeps
+; running; if there's no copy, the selector is not present, so a program that
+; loads it waits (see SELID_WAIT), as its output does.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -4131,14 +4181,15 @@ ENDPROC	update_slots
 DEFPROC	set_slot
 	mov	bx,ds:[CT_SLOT]
 	test	bx,bx			; does it have a selector?
-	jz	ss9			; no
+	jnz	ss0			; yes
+	ret
 ;
 ; A virtual page's buffer (whose address get_vbuf stored after the page) is
 ; the context's video memory until the page is displayed (see swap_page),
 ; even while another context is blocking it, since only the page uses it.
 ;
-	call	chk_vpage		; is it on a virtual page?
-	jnc	ss0			; no
+ss0:	call	chk_vpage		; is it on a virtual page?
+	jnc	ss0a			; no
 	push	ds
 	mov	ds,ds:[CT_SCREEN]._SEG	; DS = its buffer
 	mov	cx,ds:[PAGE_LEN]
@@ -4147,25 +4198,30 @@ DEFPROC	set_slot
 	sub	si,si
 	mov	di,PAGE_LEN		; SI:DI = its length
 	jmp	short ss2
-ss0:	call	slot_addr		; DX:CX = address, SI:DI = length
+ss0a:	call	slot_addr		; DX:CX = address, SI:DI = length
 ;
 ; An EGA or VGA's graphics modes (0Dh-13h) use the 64K at A0000h instead,
 ; and a text mode starts at the context's page (AX = its offset).
 ;
 	cmp	ds:[CT_MODE],0Dh	; is the context in one of those?
-	jb	ss0a			; no
+	jb	ss0b			; no
 	mov	dx,000Ah
 	sub	cx,cx			; DX:CX = A0000h
 	mov	di,cx
 	inc	si			; SI:DI = 64K
-ss0a:	call	get_text		; AX = offset of the context's page
-	sub	di,ax			; SI:DI = length from there
+ss0b:	call	get_text		; AX = offset of the context's page
 	push	ax
+	jc	ss0c			; (a graphics mode)
+	sub	di,ax			; SI:DI = length from there
 	mov	ax,ds
+	cmp	ax,[mode_ctx]		; does it have the entire screen?
+	je	ss0c			; yes, so it keeps the rest
+	mov	di,1000h		; no, so SI:DI = its page (4K)
+ss0c:	mov	ax,ds
 	call	chk_blocked		; is another context blocking it?
 	jnc	ss1			; no
 	cmp	ds:[CT_MODE],0Dh	; hidden in a VGA graphics mode?
-	jae	ss0b			; yes, so its programs wait
+	jae	ss0d			; yes, so its programs wait
 	call	copy_addr		; DX:CX = the copy of adapter's memory
 	mov	ax,ds
 	cmp	ax,[mode_ctx]		; is it hidden there (see hide_mode)?
@@ -4173,7 +4229,7 @@ ss0a:	call	get_text		; AX = offset of the context's page
 	mov	ax,ds:[CT_SCREEN]._SEG
 	cmp	ax,[save_seg]		; is its memory the copy?
 	je	ss1			; yes
-ss0b:	sub	si,si
+ss0d:	sub	si,si
 	sub	di,di			; no, so take it away (SI:DI = 0)
 ss1:	pop	ax
 	add	cx,ax

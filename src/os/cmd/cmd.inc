@@ -414,26 +414,26 @@ HDL_OUTFILE	dw	?		; 498h: 0 if unused (see parseDOS)
 DEF_TYPE	db	?		; 49Ah: return type of DEF in progress
 OPT_BASE	db	?		; 49Bh: OPTION BASE (0 or 1)
 CMD_CHAINS	dw	?		; 49Ch: CHAINS frame (see saveChains)
-PEEK_SEG	dw	?		; 49Eh: DEF SEG segment XOR SS
-ERR_SP		dw	?		; 4A0h: program SP for ON ERROR
-ERR_NUM		dw	?		; 4A2h: last error # (HI set if active)
-ERR_ADDR	dd	?		; 4A4h: ON ERROR handler (0 if none)
-ERR_LINE	dw	?		; 4A8h: line # of last error (see ERL)
-PLAY_STATE	dw    4 dup (?)		; 4AAh: PLAY/SOUND state (see doPlay)
-GFX_DATA	db GFXDATA_LEN dup (?)	; 4B2h: graphics and mouse state
-GFX_WORLD	db GFXWORLD_LEN dup (?)	; 4CEh: WINDOW state
-CODE_CACHE	dw	?		; 526h: cached code (see keepCode)
-EDIT_STATE	dw    2 dup (?)		; 528h: line to edit (see edit.asm)
-DATA_STATE	db	size DATASTATE dup (?)	; 52Ch: next DATA item
-PATH_CHAR	db	?		; 534h: path char (fixed at boot)
-SWITCH_CHAR	db	?		; 535h: switch char (fixed at boot)
-FILE_DATA	db   44 dup (?)		; 536h: OPEN files (see fileio.inc)
-PIPE_SCB	dd	?		; 562h: pipeline sessions (endPipes)
-PATH_BUF	db  128 dup (?)		; 566h: PATH$ (length, 120 chars, null)
-PROMPT_BUF	db   64 dup (?)		; 5E6h: PROMPT$ (length, 62 chars, null)
-DOS_REGS	dw    4 dup (?)		; 626h: AX-DX from DOS (see dosCall)
-HIST_SEG	dw	?		; 62Eh: command history (see readCmd)
-EVT_SEG		dw	?		; 630h: event block (see event.asm)
+PEEK_SEG	dd	?		; 49Eh: DEF SEG (see defSeg)
+ERR_SP		dw	?		; 4A2h: program SP for ON ERROR
+ERR_NUM		dw	?		; 4A4h: last error # (HI set if active)
+ERR_ADDR	dd	?		; 4A6h: ON ERROR handler (0 if none)
+ERR_LINE	dw	?		; 4AAh: line # of last error (see ERL)
+PLAY_STATE	dw    4 dup (?)		; 4ACh: PLAY/SOUND state (see doPlay)
+GFX_DATA	db GFXDATA_LEN dup (?)	; 4B4h: graphics and mouse state
+GFX_WORLD	db GFXWORLD_LEN dup (?)	; 4D0h: WINDOW state
+CODE_CACHE	dw	?		; 528h: cached code (see keepCode)
+EDIT_STATE	dw    2 dup (?)		; 52Ah: line to edit (see edit.asm)
+DATA_STATE	db	size DATASTATE dup (?)	; 52Eh: next DATA item
+PATH_CHAR	db	?		; 536h: path char (fixed at boot)
+SWITCH_CHAR	db	?		; 537h: switch char (fixed at boot)
+FILE_DATA	db   44 dup (?)		; 538h: OPEN files (see fileio.inc)
+PIPE_SCB	dd	?		; 564h: pipeline sessions (endPipes)
+PATH_BUF	db  128 dup (?)		; 568h: PATH$ (length, 120 chars, null)
+PROMPT_BUF	db   64 dup (?)		; 5E8h: PROMPT$ (length, 62 chars, null)
+DOS_REGS	dw    4 dup (?)		; 628h: AX-DX from DOS (see dosCall)
+HIST_SEG	dw	?		; 630h: command history (see readCmd)
+EVT_SEG		dw	?		; 632h: event block (see event.asm)
 ;
 ; The BASIC-DOS loader always set the stack pointer for a COM file to the top
 ; of the segment, which means we must declare our stack at the end of CMDHEAP.
@@ -444,8 +444,8 @@ EVT_SEG		dw	?		; 630h: event block (see event.asm)
 ; COM file can request the stack be located elsewhere, since there's no way for
 ; us to prevent a hardware interrupt from arriving before switching stacks.
 ;
-SYM_CHAIN	dw	?		; 632h: nulled symbols (see parseDOS)
-STACK		dw  686 dup (?)		; 634h
+SYM_CHAIN	dw	?		; 634h: nulled symbols (see parseDOS)
+STACK		dw  685 dup (?)		; 636h
 CMDHEAP		ends			; B90h
 SIG_CMD		equ	'H'
 

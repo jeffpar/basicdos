@@ -326,7 +326,9 @@ ENDPROC	find_var
 ; chk_var), each on a line of its own, as an environment string that starts
 ; with "$" (eg, PATH$="A:\" becomes $PATH=A:\), which sysinit gives the SHELL
 ; (see shell_env).  If PATH$ starts with a drive and the program doesn't, the
-; program gets that drive (eg, A:COMMAND.COM).
+; program gets that drive, and PATH$'s path character, if it has one there
+; and the program doesn't (eg, A:\COMMAND.COM), so the program doesn't depend
+; on the drive's current directory.
 ;
 ; Inputs:
 ;	SI -> what follows "SHELL=", DI -> where to copy it
@@ -366,6 +368,14 @@ cs1:	lodsb
 	cmp	ah,':'			; that starts with a drive?
 	jne	cs2			; no
 	stosw				; yes, so the program gets that drive
+	lodsb				; AL = PATH$'s next character
+	cmp	al,[bx]			; does the program start with it?
+	je	cs2			; yes
+	cmp	al,CHR_BSLASH		; is it a path character?
+	je	cs1a			; yes
+	cmp	al,CHR_SLASH		; (PATHCHAR=/)
+	jne	cs2			; no
+cs1a:	stosb				; so the program gets it, too
 cs2:	mov	si,bx
 	call	copy_ln			; copy the rest of the line
 	mov	bx,offset mc_vars

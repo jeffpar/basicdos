@@ -85,7 +85,7 @@ PCjs sees the request only when an INT 21h instruction executes, through a CPU n
 
 PCjs keeps each pending request by its function and text, so different requests (eg, from two sessions) can be pending at once; a finished request's result waits for the program to repeat the INT (for up to 10 seconds).  Two sessions making the same request at the same time share it.
 
-TESTS\MISC\CDTESTS.BAS uses these requests to load a CD-ROM and blank diskettes before it runs every program on the disc (see [Testing with CDTESTS](../dev/#cdtests)).
+TESTS\MISC\CDTESTS.BAS uses these requests to load blank diskettes before it runs every program on a disc (see [Testing with CDTESTS](../dev/#cdtests)).
 
 ### Disk Indexes {#indexes}
 

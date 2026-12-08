@@ -27,7 +27,7 @@ CODE	segment para public 'CODE'
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
-	EXTNEAR	<slot_addr,save_screen,unlock_bios>
+	EXTNEAR	<slot_addr,save_screen,unlock_bios,get_biosdata>
 	EXTNEAR	<chk_opt,chk_output,chk_mode,set_pmode,save_ctx>
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
@@ -767,17 +767,20 @@ ENDPROC	ddcon_setpos
 ; virtual, since its buffer moves; see swap_page).  If CL is 2, it returns
 ; the number of contexts instead, and whether this one has focus (eg, so that
 ; COMMAND.COM can mention SHIFT-TAB, which switches between them, only on the
-; console that the user sees).
+; console that the user sees).  If CL is 3, it returns a byte of the BIOS data
+; as the context sees it (see get_biosdata).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CL = 0 for the video mode, 1 for the video memory, 2 for the number of
-;	contexts
+;	contexts, 3 for a byte of the BIOS data (DX = its offset; see
+;	get_biosdata)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
-;	DL = video mode, DX = segment (or selector) of video memory, or DL =
-;	number of contexts and DH = 1 if this context has focus (0 if not)
+;	DL = video mode, DX = segment (or selector) of video memory, DL =
+;	number of contexts and DH = 1 if this context has focus (0 if not),
+;	or DX = the BIOS data byte
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
@@ -794,18 +797,21 @@ DEFPROC	ddcon_getmode
 dgm0a:	dec	cl			; video memory instead?
 	jz	dgm0			; yes
 	dec	cl			; the number of contexts?
+	jz	dgn0			; yes
+	dec	cl			; a byte of the BIOS data?
 	jnz	dgm9			; no
-	sub	dx,dx
+	jmp	get_biosdata
+dgn0:	sub	dx,dx
 	mov	ax,ds
 	cmp	ax,[ct_focus]		; does this context have focus?
-	jne	dgn0			; no
+	jne	dgn1			; no
 	inc	dh			; yes (DH = 1)
-dgn0:	mov	cx,[ct_head]
-dgn1:	jcxz	dgm9
+dgn1:	mov	cx,[ct_head]
+dgn2:	jcxz	dgm9
 	inc	dx
 	mov	ds,cx
 	mov	cx,ds:[CT_NEXT]
-	jmp	dgn1
+	jmp	dgn2
 dgm0:	mov	dx,ds:[CT_SLOT]
 	test	dx,dx			; does it have a selector yet?
 	jnz	dgm3			; yes

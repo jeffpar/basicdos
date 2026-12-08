@@ -6,22 +6,22 @@
 	'
 	' Its options come before filespec, as START's come before its program.
 	' Unless /N is given, it first asks PCjs (with a DOS statement that
-	' PCjs answers; see intDOS() in its fdc.js) to load the PC-SIG Library
-	' CD-ROM (8th Edition) into the drive (D: if none is given), and blank
-	' diskettes into drives A: and B:.  Then the directory (path, or the
+	' PCjs answers; see intDOS() in its fdc.js) to load blank diskettes
+	' into drives A: and B:.  Then, on the drive (D: if none is given),
+	' which should already hold a CD-ROM, the directory (path, or the
 	' drive's current directory) and every directory below it are visited,
 	' in order, and each COM, EXE, and BAS file that matches filespec (eg,
 	' *.* for all of them, or *.BAS for just BAS files) is run, from its
 	' own directory, in a new session, by START (an EXE with V86 MSDOS,
-	' unless /R is given for real mode, and a BAS with a new COMMAND),
-	' which is ended with KILL if it's still running after 10 seconds (or
-	' /T's).  /A puts their consoles on another adapter, as START's /A does
-	' (eg, /A:CGA, so that they run on the Color Display while this runs
-	' on the Monochrome Display, or with START's settings, /A:CGA,40,12
-	' for smaller consoles).  Each program's number, name, and how it
-	' ended are displayed and added to \CDTESTS.LOG on the current drive,
-	' and /S:n skips the first n programs (eg, to continue after the one
-	' that stopped a previous run).
+	' unless /R is given to run it directly, and a BAS with a new COMMAND),
+	' which runs until it ends, or with /T, until it ends or the time runs
+	' out, when it's ended with KILL.  /A puts their consoles on another
+	' adapter, as START's /A does (eg, /A:CGA, so that they run on the
+	' Color Display while this runs on the Monochrome Display, or with
+	' START's settings, /A:CGA,40,12 for smaller consoles).  Each program's
+	' number, name, and how it ended are displayed and added to
+	' \CDTESTS.LOG on the current drive, and /S:n skips the first n
+	' programs (eg, to continue after the one that stopped a previous run).
 	' Since nothing is known about the programs, nothing passes or fails:
 	' the test is that the system keeps running.
 	'
@@ -32,7 +32,7 @@
 	DEFINT A-Z : DEFDBL T
 	DIM P$(16), B(16), C(16), I(16), N$(400), F$(200)
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
-	S$ = "" : AD$ = "" : U = 1 : R = 0 : K = 0 : SE = 10
+	S$ = "" : AD$ = "" : U = 1 : R = 0 : K = 0 : SE = 0
 	J = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
 	' Nothing can follow the filespec
@@ -41,14 +41,15 @@
 	IF A$ = W$ + "R" THEN R = 1 : GOTO 5
 	Y$ = LEFT$(A$, 3) : V = VAL(MID$(A$, 4))
 	IF Y$ = W$ + "S:" THEN K = V : GOTO 5
-	IF Y$ = W$ + "T:" THEN SE = V : IF SE > 0 THEN GOTO 5
+	' A time of 0 (or none) is invalid
+	IF Y$ = W$ + "T:" AND V > 0 THEN SE = V : GOTO 5
 	' START checks /A only when it runs a program, so check its adapter's
 	' name now (its settings, if any, follow a comma)
 	V$ = MID$(A$, 4) + "," : V$ = " " + LEFT$(V$, INSTR(V$, ",") - 1) + " "
 	V = INSTR(" MDA CGA COM1 COM2 COM3 COM4 ", V$)
 	IF Y$ = W$ + "A:" AND V THEN AD$ = A$ : GOTO 5
 	' Any other option, or an invalid time, is an error
-	IF LEFT$(A$, 1) = W$ OR SE < 1 THEN GOTO 990
+	IF LEFT$(A$, 1) = W$ THEN GOTO 990
 	S$ = A$
 5	J = J + 1 : A$ = UCASE$(ARG$(J))
 	WEND
@@ -66,14 +67,17 @@
 	IF FS$ = "" THEN GOTO 990
 	IF U = 0 THEN GOTO 8
 	U = 2 : ON ERROR GOTO 900
-	A$ = D$ : R$ = "PC-SIG Library CD-ROM 8th Edition (April 1990)"
-	GOSUB 80
 	' Blank diskettes in A: and B: keep a program that looks for a diskette
 	' from stopping every session at a critical error prompt (eg, "Not
 	' ready error reading drive A"), which only the user could answer
 	A$ = "A:" : R$ = "Empty Diskette (1.2M)" : GOSUB 80
 	A$ = "B:" : R$ = "Empty Diskette (1.44M)" : GOSUB 80
 	U = 1
+	' Read both diskettes, and then record drive A:'s media state (in the
+	' BIOS data area at 40:90h), which each program should leave alone (see
+	' line 400)
+	E$ = DIR$("A:*.*") : E$ = DIR$("B:*.*")
+	DEF SEG = 0 : MA = PEEK(&H490) : DEF SEG
 	' Make the drive current, so that each program's directory can be made
 	' current, too (a new session gets our current drive and directories)
 8	ON ERROR GOTO 900
@@ -140,8 +144,8 @@
 	IF Y$ <> "EXE" OR R THEN START H$ ELSE START V86 MSDOS H$
 	GOTO 106
 105	' START's switches can't be variables, but a program's arguments can
-	IF Y$ <> "EXE" OR R THEN COMMAND /C START AD$ H$ : GOTO 106
-	COMMAND /C START AD$ V86 MSDOS H$
+	IF Y$ <> "EXE" OR R THEN COMMAND.COM /C START AD$ H$ : GOTO 106
+	COMMAND.COM /C START AD$ V86 MSDOS H$
 106	IF ERRORLEVEL THEN Q$ = "not started" : GOTO 150
 	' The new session is the one that START didn't list before
 	GOSUB 200 : Q = 0 : J = 2
@@ -154,19 +158,22 @@
 	' Wait for the session to end, or for the time to run out
 110	IF Q = 0 OR INSTR(Z$, Q$) = 0 THEN Q$ = "ended" : GOTO 150
 	IF TIMER < TS THEN TS = TS - 86400
-	IF TIMER - TS >= SE THEN GOTO 120
-	SLEEP 1
+	' Without /T, wait until the session ends
+	IF SE > 0 AND TIMER - TS >= SE THEN GOTO 120
+	' Sleep for a second with DOS, rather than loading SLEEP.COM
+	DOS &H9900, 0, 0, 1000 ' DOS_UTL_SLEEP
 	GOSUB 200 : GOTO 110
-120	Q$ = MID$(STR$(Q), 2) : COMMAND /C KILL Q$
+120	Q$ = MID$(STR$(Q), 2) : COMMAND.COM /C KILL Q$
 	' Wait for the session to close (up to 10 seconds), so that the next
 	' session isn't mistaken for it
 	Q$ = " " + Q$ + " " : V = 0
 130	GOSUB 200 : IF INSTR(Z$, Q$) = 0 THEN Q$ = "killed" : GOTO 150
-	V = V + 1 : IF V < 10 THEN SLEEP 1 : GOTO 130
+	V = V + 1 : IF V < 10 THEN DOS &H9900, 0, 0, 1000 : GOTO 130
 	Q$ = "not killed"
 150	Q$ = Q$ + " (" + MID$(STR$(INT(TIMER - TS)), 2) + "s)"
 	PRINT ": "; Q$
 	PRINT "  "; Q$ :>> G$
+	IF MA THEN GOSUB 400
 	RETURN
 200	' List the numbers of the sessions with programs in Z$ (eg, " 1 3 ")
 	START > X$
@@ -181,6 +188,18 @@
 	IF OD$ <> "" THEN DOS &H3B00, 0, 0, OD$
 	DOS &HE00, 0, 0, ASC(CD$) - 65
 	RETURN
+400	' Stop if a program changed drive A:'s media state (40:90h), or the
+	' diskette parameter table that BASIC-DOS keeps at 0:522h (the INT 1Eh
+	' vector must still point to it, and since BASIC-DOS sets its sectors
+	' per track for every diskette transfer, that must be 15 or 18, for the
+	' blank diskettes)
+	DEF SEG = 0 : V = PEEK(&H490) : Y = PEEK(&H526)
+	J = PEEK(&H78) + 256 * PEEK(&H79) + PEEK(&H7A) + PEEK(&H7B) : DEF SEG
+	IF V = MA AND (Y = 15 OR Y = 18) AND J = &H522 THEN RETURN
+	Y$ = "Diskette state changed: 40:90h = " + HEX$(V) + "h (was " + HEX$(MA)
+	Y$ = Y$ + "h), sectors per track =" + STR$(Y) + ", INT 1Eh at " + HEX$(J)
+	PRINT Y$ :>> G$
+	PRINT Y$ : GOSUB 300 : END 1
 900	CLOSE
 	IF U = 2 THEN GOTO 910
 	GOSUB 300
@@ -205,8 +224,8 @@
 	PRINT "drive (D: if none), each in a new session, with START."
 	PRINT "Options:"
 	PRINT "  "; W$; "A:adapter  Run them on adapter (eg, CGA or CGA,40,12)"
-	PRINT "  "; W$; "N          Don't load the CD-ROM and blank diskettes"
-	PRINT "  "; W$; "R          Run EXE files directly, not with V86 MSDOS"
+	PRINT "  "; W$; "N          Don't load blank diskettes"
+	PRINT "  "; W$; "R          Run EXE files directly, not with MSDOS"
 	PRINT "  "; W$; "S:n        Skip the first n programs"
-	PRINT "  "; W$; "T:seconds  End each one after seconds (default 10)"
+	PRINT "  "; W$; "T:seconds  End each one after seconds"
 	END 1

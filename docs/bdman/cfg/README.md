@@ -237,7 +237,7 @@ BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup
 
 	SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS":COLOR 7,1:AUTOEXEC.BAT
 
-Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive.
+Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\;C:\EXT\CMD"` makes `SHELL=COMMAND.COM` run C:\COMMAND.COM).
 
 Everything after the *program* name becomes the program's command tail, which can't exceed 126 characters; a longer SHELL line isn't run (its session reports "SHELL line too long", followed by the start of the line), so put longer startup sequences in a batch file.
 

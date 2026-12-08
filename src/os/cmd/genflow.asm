@@ -332,7 +332,7 @@ ENDPROC	genPatch
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (RETURN)
+;	isProgram (compares it), KEYWORD_TOKENS (RETURN)
 ;
 DEFPROC	genReturn
 	mov	si,ds:[PSP_HEAP]
@@ -367,7 +367,7 @@ ENDPROC	genReturn
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (END and STOP)
+;	isProgram (compares it), KEYWORD_TOKENS (END and STOP)
 ;
 DEFPROC	genEnd
 	call	genExpr			; push the value, if any
@@ -564,7 +564,7 @@ ENDPROC	genFor
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (NEXT)
+;	isProgram (compares it), KEYWORD_TOKENS (NEXT)
 ;
 DEFPROC	genNext
 gnx1:	call	findCtl			; DX:SI -> innermost FOR or WHILE
@@ -720,7 +720,7 @@ ENDPROC	genWhile
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (WEND)
+;	isProgram (compares it), KEYWORD_TOKENS (WEND)
 ;
 DEFPROC	genWend
 	push	bx

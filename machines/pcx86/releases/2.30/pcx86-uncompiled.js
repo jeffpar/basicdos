@@ -31198,7 +31198,8 @@ X86.helpPageFault = function(addr, fPresent, fWrite)
  * At the moment, the only Debugger control you have over fault interception is setting MESSAGE.FAULT, which
  * will display faults as they occur, and MESSAGE.HALT, which will halt after any Debugger message, including
  * MESSAGE.FAULT.  If you want execution to continue after halting, clear MESSAGE.FAULT and/or MESSAGE.HALT,
- * or single-step over the offending instruction, which will allow the fault to be dispatched.
+ * or single-step over the offending instruction, which will allow the fault to be dispatched.  The Debugger
+ * displays each FAULT message only once, until its output is cleared (see DebuggerX86.message()).
  *
  * @this {CPUX86}
  * @param {number} nFault
@@ -77441,7 +77442,9 @@ class HDC extends Component {
 
         /**
          * A disc list's "Remote Disc" option (see loadSelectedDisk()) has the CORS proxy's archive.org download
-         * prefix after its "??", which replaces "ia:" at the start of any Internet Archive disc's path in the lists.
+         * prefix after its "??", which replaces "ia:" at the start of any Internet Archive disc's path in the lists,
+         * and in each drive's initial path (eg, a machine config's "ia:..." disc), here for the drives that reset()
+         * just initialized, and in initDrive() whenever the controller is initialized again (eg, at power-up).
          */
         let controlDisks = this.bindings["listDisks"];
         if (this.fATAPI && controlDisks) {
@@ -77451,6 +77454,10 @@ class HDC extends Component {
                 if (value.indexOf("??") == 0 && value.length > 2) aliases["ia:"] = value.slice(2);
             }
             this.menu = new DiskMenu(this, controlDisks, "", [], "name", aliases);
+            for (let iDrive = 0; iDrive < this.aDrives.length; iDrive++) {
+                let drive = this.aDrives[iDrive];
+                if (drive.sDiskPath) drive.sDiskPath = this.menu.expandPath(drive.sDiskPath);
+            }
             if (this.fLocalDisks) this.menu.add("Local Disc", "?");
             let hdc = this;
             this.menu.load(cmp.getMachineParm('discs') || this.sDiscs, function() {
@@ -77805,7 +77812,8 @@ class HDC extends Component {
 
         drive.name = driveConfig['name'];
         if (drive.name === undefined) drive.name = HDC.DEFAULT_DRIVE_NAME;
-        drive.path = drive.sDiskPath = driveConfig['path'];
+        drive.path = driveConfig['path'];
+        drive.sDiskPath = this.menu? this.menu.expandPath(drive.path) : drive.path;     // see initBus()
 
         /**
          * If no 'mode' is specified, we fall back to the original behavior, which is to completely preload
@@ -84307,8 +84315,10 @@ class DebuggerX86 extends DbgLib {
     {
         this.dbg = this;
         this.bitsMessage = MESSAGE.WARNING + (DEBUG? MESSAGE.DEBUG : 0);
+        this.nDOSFunc = -1;                         // INT 21h function (AH) that DOS messages are limited to, if any (see doMessages())
         this.sMessagePrev = null;
         this.aMessageBuffer = [];
+        this.aFaultMessages = {};                   // fault messages displayed since the output was last cleared (see message())
         let aEnable = this.parseCommand(sEnable, false, ',');
         if (aEnable.length) {
             this.bitsMessage -= MESSAGE.WARNING;    // when specific messages are being enabled, WARNING must be explicitly set
@@ -84655,6 +84665,15 @@ class DebuggerX86 extends DbgLib {
             sMessage = sMessage.replace(/(\n?)$/, sAddress);
         }
 
+        /**
+         * A fault message is displayed only once (until the output is cleared), since a system that handles
+         * faults (eg, on every disk access) can generate the same fault at the same address over and over.
+         */
+        if (Component.testBits(bitsMessage, MESSAGE.FAULT)) {
+            if (this.aFaultMessages[sMessage]) return;
+            this.aFaultMessages[sMessage] = true;
+        }
+
         if (Component.testBits(this.bitsMessage, MESSAGE.BUFFER)) {
             this.aMessageBuffer.push(sMessage);
             return;
@@ -84732,7 +84751,11 @@ class DebuggerX86 extends DbgLib {
         if (fMessage) {
             AH = (this.cpu.regEAX >> 8) & 0xff;
             DL = this.cpu.regEDX & 0xff;
-            if (nInt == Interrupts.DOS /* 0x21 */ && AH == 0x0b ||
+            /**
+             * DOS function 0x0B (check input status) is too frequent to display, unless DOS messages are limited
+             * to that function (see doMessages()), in which case any other DOS function is skipped.
+             */
+            if (nInt == Interrupts.DOS /* 0x21 */ && (this.nDOSFunc < 0? AH == 0x0b : !fForce && AH != this.nDOSFunc) ||
                 nCategory == MESSAGE.FDC && DL >= 0x80 || nCategory == MESSAGE.HDC && DL < 0x80) {
                 fMessage = false;
             }
@@ -87360,6 +87383,7 @@ class DebuggerX86 extends DbgLib {
     doClear(sCmd)
     {
         this.cmp.clearPanel();
+        this.aFaultMessages = {};
     }
 
     /**
@@ -88075,6 +88099,9 @@ class DebuggerX86 extends DbgLib {
                 }
             }
             if (bits) {
+                if (bits == MESSAGE.DOS && asArgs[2] !== undefined) {
+                    this.nDOSFunc = -1;
+                }
                 if (asArgs[2] == "on") {
                     bitsMessage = Component.setBits(bitsMessage, bits);
                     fCriteria = true;
@@ -88086,6 +88113,19 @@ class DebuggerX86 extends DbgLib {
                         this.printf("%s\n", this.aMessageBuffer.join(""));
                         this.aMessageBuffer = [];
                     }
+                }
+                else if (bits == MESSAGE.DOS && asArgs[2] !== undefined) {
+                    /**
+                     * "m dos nn" turns DOS messages on for INT 21h function nn (AH, in hex) only.
+                     */
+                    let n = StrLib.parseInt(asArgs[2], 16);
+                    if (n === undefined || n < 0 || n > 0xff) {
+                        this.printf("invalid DOS function: %s\n", asArgs[2]);
+                        return;
+                    }
+                    bitsMessage = Component.setBits(bitsMessage, bits);
+                    fCriteria = true;
+                    this.nDOSFunc = n;
                 }
             }
         }
@@ -88103,11 +88143,14 @@ class DebuggerX86 extends DbgLib {
                 if (sCategories) sCategories += ',';
                 if (!(++n % 10)) sCategories += "\n\t";
                 sCategories += m;
+                if (bits == MESSAGE.DOS && fEnabled && this.nDOSFunc >= 0) {
+                    sCategories += "(AH=" + StrLib.toHexByte(this.nDOSFunc) + ")";
+                }
             }
         }
 
         if (sCategory === undefined) {
-            this.printf("message commands:\n\tm [category] [on|off]\tturn categories on/off\n");
+            this.printf("message commands:\n\tm [category] [on|off]\tturn categories on/off\n\tm dos [nn]\t\tDOS messages for AH=nn only\n");
         }
 
         this.printf("%s%s\n", (fCriteria !== null? (fCriteria? "messages on:  " : "messages off: ") : "message categories:\n\t"), (sCategories || "none"));
