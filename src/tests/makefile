@@ -25,7 +25,7 @@ AFLAGS=/MX /R /D$(REL) /I..\OS\INC
 LST=NUL
 
 #
-# Every module depends on OBJ\INCS, an empty file that's re-created whenever
+# Every module depends on OBJ\INCS, a file that's re-created whenever
 # any include file changes, so that every module is rebuilt then, too (MAKE
 # has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
 # The exception is VERSION.INC: only the modules that include it depend on
@@ -36,7 +36,7 @@ OBJ\INCS: ..\OS\INC\8086.INC ..\OS\INC\BIOS.INC ..\OS\INC\CPU.INC \
 	..\OS\INC\DOS.INC ..\OS\INC\DOSAPI.INC ..\OS\INC\FPU.INC \
 	..\OS\INC\MACROS.INC ..\OS\INC\OS2.INC ..\OS\INC\PARSER.INC \
 	..\OS\INC\UART.INC ..\OS\INC\UTIL.INC
-	TYPE NUL: > OBJ\INCS
+	VER > OBJ\INCS
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files

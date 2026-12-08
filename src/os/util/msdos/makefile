@@ -20,13 +20,13 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 LST=NUL
 
 #
-# MSDOS.COM depends on OBJ\INCS, an empty file that's re-created whenever
+# MSDOS.COM depends on OBJ\INCS, a file that's re-created whenever
 # any include file changes (MAKE has no pseudo-targets, and MS-DOS's COPY
 # would keep the old file's time).
 #
 OBJ\INCS: ..\..\INC\CPU.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
 	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC
-	TYPE NUL: > OBJ\INCS
+	VER > OBJ\INCS
 
 OBJ\MSDOS.COM: MSDOS.ASM OBJ\INCS MAKEFILE
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);

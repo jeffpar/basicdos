@@ -178,17 +178,17 @@ dt {
       display: inline;
       color: white;
       line-height: 60px;
-      text-shadow: 0px 1px 0px rgba(0,0,0,.2);
+      text-shadow: 0px 1px 0px rgba(0,0,0,.4);
       font-size: 14px;
 
       a {
         color: white;
-        border: 1px solid #5d910b;
-        background: linear-gradient(#93bd20, #659e10);
+        border: 1px solid #466f08;
+        background: linear-gradient(#749619, #527f0e);
         border-radius: 2px;
         box-shadow: inset 0px 1px 0px rgba(255,255,255,.3), 0px 3px 7px rgba(0,0,0,.7);
 
-        background-color: #93bd20;
+        background-color: #749619;
         padding: 10px 12px;
         margin-top: 10px;
         line-height:14px;
@@ -197,9 +197,9 @@ dt {
         text-align:center;
 
         &:hover {
-          background: linear-gradient(#749619, #527f0e);
-          background-color: #659e10;
-          border: 1px solid #527f0e;
+          background: linear-gradient(#5c7a12, #3f640a);
+          background-color: #527f0e;
+          border: 1px solid #3f640a;
           box-shadow: inset 0px 1px 1px rgba(0,0,0,.2), 0px 1px 0px rgba(0,0,0,.0);
         }
       }
@@ -376,6 +376,16 @@ section {
   code, pre, .highlight {
     background-color: #000;
     color: rgb(100, 209, 100);
+  }
+  /*
+   * Code blocks (eg, CONFIG.SYS contents and directory listings) get the
+   * same rounded corners as a machine (.pcjs-chassis) and a thin outline.
+   */
+  pre, div.highlight {
+    border-radius: 15px;
+  }
+  pre {
+    border: 1px solid #e5e5e5;
   }
   textarea {
     background-color: #000;

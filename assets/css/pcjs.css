@@ -30,8 +30,8 @@
   float: left;
 }
 .pcjs-chassis {
-  color: black;
-  background-color: #fff8e7;
+  color: #eaeaea;
+  background-color: #4e5461;
   border: 1px solid black;
   border-radius: 15px;
   overflow: auto;
@@ -161,6 +161,39 @@
 }
 .pcjs-button {
   user-select: none;
+}
+/*
+ * Every control in a machine uses the font of its control titles (eg, Caps),
+ * and gets slightly rounded corners in every browser; a rounded corner drops
+ * a browser's own button style, so buttons get a flat style of their own.
+ */
+.pcjs-chassis button, .pcjs-chassis select, .pcjs-chassis input,
+.pcjs-file-name {
+  font-family: Monaco, "Lucida Console", monospace;
+  font-size: small;
+}
+.pcjs-chassis button, .pcjs-chassis select, .pcjs-chassis input {
+  border-radius: 4px;
+}
+.pcjs-chassis button, .pcjs-chassis input[type="submit"] {
+  color: black;
+  background-color: #e8e8e8;
+  border: 1px solid #222;
+  padding: 2px 6px;
+}
+.pcjs-chassis button:hover, .pcjs-chassis input[type="submit"]:hover {
+  background-color: white;
+}
+.pcjs-chassis button:active, .pcjs-chassis input[type="submit"]:active {
+  background-color: #c8c8c8;
+}
+.pcjs-chassis button:disabled, .pcjs-chassis input[type="submit"]:disabled {
+  color: #777;
+  background-color: #bbb;
+}
+.pcjs-chassis input[type="text"] {
+  border: 1px solid #222;
+  padding: 2px 4px;
 }
 .pcjs-panel {
   clear: both;

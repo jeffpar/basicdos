@@ -20,12 +20,12 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 LST=NUL
 
 #
-# OBJ\INCS is an empty file that's re-created whenever any include file
+# OBJ\INCS is a file that's re-created whenever any include file
 # changes, so that the module is rebuilt then, too.
 #
 OBJ\INCS: ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\ETH.INC \
 	..\..\INC\MACROS.INC NE2000.INC
-	TYPE NUL: > OBJ\INCS
+	VER > OBJ\INCS
 
 OBJ\NE2000.OBJ: NE2000.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) NE2000.ASM,$@,$(LST);

@@ -20,14 +20,14 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, an empty file that's re-created whenever
+# Every module depends on OBJ\INCS, a file that's re-created whenever
 # any include file changes, so that every module is rebuilt then, too (MAKE
 # has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
 # MATH.ASM includes MATH1.ASM and MATH2.ASM, so they're include files, too.
 #
 OBJ\INCS: BINTRP.INC GIO86U.INC IBMRES.INC MSDOSU.INC OEM.INC MATH1.ASM \
 	MATH2.ASM
-	TYPE NUL: > OBJ\INCS
+	VER > OBJ\INCS
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files

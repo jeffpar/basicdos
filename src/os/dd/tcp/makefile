@@ -20,13 +20,13 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 LST=NUL
 
 #
-# OBJ\INCS is an empty file that's re-created whenever any include file
+# OBJ\INCS is a file that's re-created whenever any include file
 # changes, so that the module is rebuilt then, too.
 #
 OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
 	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\ETH.INC \
 	..\..\INC\MACROS.INC ..\..\INC\UART.INC
-	TYPE NUL: > OBJ\INCS
+	VER > OBJ\INCS
 
 OBJ\TCP.OBJ: TCP.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) TCP.ASM,$@,$(LST);
