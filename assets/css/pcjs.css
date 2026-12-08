@@ -83,6 +83,16 @@
   clear: both;
   padding-bottom: 8px;
 }
+/*
+ * Space between a display's title row (eg, "Color Display" through Full
+ * Screen) and its screen.
+ */
+.pcjs-video > .pcjs-title {
+  margin-bottom: 4px;
+}
+.pcjs-video > .pcjs-title + .pcjs-group {
+  margin-bottom: 8px;
+}
 .pcjs-canvas {
   width: 100%;
   height: auto;
@@ -180,6 +190,7 @@
   background-color: #e8e8e8;
   border: 1px solid #222;
   padding: 2px 6px;
+  line-height: 14px; /* 20px tall, like a control title, so their text lines up */
 }
 .pcjs-chassis button:hover, .pcjs-chassis input[type="submit"]:hover {
   background-color: white;
@@ -289,7 +300,8 @@
   text-align: center;
 }
 .pcjs-description, .pcjs-status {
-  font-size: x-small;
+  font-family: Monaco, "Lucida Console", monospace;
+  font-size: small;
   line-height: 2.0em;
   user-select: none;
 }

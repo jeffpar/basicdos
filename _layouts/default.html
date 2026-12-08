@@ -36,6 +36,10 @@
     <link rel="stylesheet" href="{{ '/assets/css/style.css?v=' | append: site.github.build_revision | relative_url }}">
     <link rel="stylesheet" href="{{ '/assets/css/pcjs.css' | relative_url }}">
     <meta name="viewport" content="width=device-width, initial-scale=1">
+    {%- comment -%}
+    The site supplies its own dark colors, so browsers that darken pages on their own (eg, Safari) must leave them alone.
+    {%- endcomment %}
+    <meta name="color-scheme" content="dark light">
   </head>
   <body>
     <div class="wrapper">
