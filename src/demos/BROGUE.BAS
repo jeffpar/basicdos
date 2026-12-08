@@ -34,6 +34,11 @@
 	' one's stones, and a stone that a player pushes rolls on every map,
 	' squashing any other player in its way.
 	'
+	' BROGUE /M:host plays the same way with every other BROGUE /M:host on
+	' the network, through the gateway's pipe server (port 5150; see
+	' assets/js/net-gateway.js), so players on other machines join in,
+	' too; each one takes the first number no other player has.
+	'
 	' Rooms are placed in a grid of 2x2: map rows 1-9 and 14-22, and
 	' columns 3-37 and 45-79, so there are always 4 or more cells between
 	' rooms in a row.  The rooms are numbered in a path through the grid
@@ -54,11 +59,12 @@
 	Q$ = Q$ + CHR$(217) + CHR$(192) + CHR$(192) + CHR$(218)
 	' A seed (in hex) and a level on the command line choose the map (I
 	' counts them), and the switch char (W$) followed by M plays with
-	' other BROGUEs (MP)
+	' other BROGUEs (MP), or by M:host, with those on the network (NH$)
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	L = 1 : I = 0 : J = 1 : A$ = ARG$(1)
 	WHILE A$ <> ""
 	IF UCASE$(A$) = W$ + "M" THEN MP = 1 : GOTO 1
+	IF UCASE$(LEFT$(A$, 3)) = W$ + "M:" AND LEN(A$) > 3 THEN MP = 1 : NH$ = MID$(A$, 4) : GOTO 1
 	IF LEFT$(A$, 1) = W$ OR I = 2 THEN GOTO 990
 	I = I + 1 : IF I = 1 THEN SEED = VAL("&H" + A$) ELSE L = VAL(A$)
 1	J = J + 1 : A$ = ARG$(J)
@@ -66,13 +72,17 @@
 	IF L < 1 THEN L = 1
 	' In multiplayer, open the pipe that every BROGUE /M shares (#2), get
 	' our session number (SN), and ask who's there (see 680); a reply
-	' within 2 seconds gives the map to play (see 610)
+	' within 2 seconds gives the map to play (see 610).  On the network,
+	' the pipe is a connection whose first line names it, and SN is 0
+	' until the replies (whose numbers U$ marks) leave one free.
 	IF MP = 0 THEN GOTO 3
-	N$ = "123456789ABCDEFGHIJKLMNOPQRSTUVW"
-	DOS &H9100 : SN = (DOS(2) AND 255) + 1
-	OPEN "PIPE:BROGUE" AS #2 : GOSUB 680 : T = TIMER
-2	IF LOC(2) THEN GOSUB 610
+	N$ = "123456789ABCDEFGHIJKLMNOPQRSTUVW" : U$ = SPACE$(33)
+	IF NH$ = "" THEN DOS &H9100 : SN = (DOS(2) AND 255) + 1 : OPEN "PIPE:BROGUE" AS #2
+	IF NH$ <> "" THEN OPEN "TCP:" + NH$ + ":5150,NOWAIT" AS #2 : PRINT #2, "BROGUE"
+	GOSUB 680 : T = TIMER
+2	IF LOC(2) THEN GOSUB 610 : MID$(U$, S + 1, 1) = "*"
 	IF ABS(TIMER - T) < 2 THEN GOTO 2
+	IF SN = 0 THEN SN = INSTR(2, U$, " ") - 1
 3	IF I OR JN THEN GOTO 10 ELSE GOTO 5
 	' In multiplayer, the stairs choose the next seed from this one
 4	IF MP THEN RANDOMIZE SEED : GOTO 6

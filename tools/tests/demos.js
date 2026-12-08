@@ -39,8 +39,6 @@ const HELLO = /L O V E/, PRIMES = /TOTAL PRIMES < 1000: +168/;
 const PRIMES_RUN = /(\d{4,} +){4}\d{4,}/;
 const PIPES = /\\BAS\\\w+\.BAS:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
-const VDISK = /virtual disk D:/;
-const SMB = /network drive [CD]:/;
 
 /**
  * What each demo should do, by path (less any pc/, xt/, at/, or 386/); each value is a
@@ -66,6 +64,11 @@ const SMB = /network drive [CD]:/;
  *      fetch       true to type only FETCH (eg, on the Networking PC page, whose diskette has no CLAUDE)
  *      smb         the network drive's letter (C on a PC, or D with a hard disk), to connect it to the GAMES share on
  *                  the keyboard's console, and list one of its folders (which fetches that disk image)
+ *      pair        true if the page has a second machine, whose network drive (D:) is connected to the same share
+ *                  as the first's (see _includes/pc-pair.html): it must show the same screen patterns, display
+ *                  a file that the first machine copies to the share, and play BROGUE /M:BASICDOS.COM with the
+ *                  first machine, through the gateway's pipe server (keys are typed more slowly on both, since
+ *                  they share the browser's time, so their BIOS keyboard buffers fill sooner)
  */
 const DEMOS = {
     'm64':          () => ({}),
@@ -86,11 +89,12 @@ const DEMOS = {
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
-    'net':          (hw) => ({ screen: [SMB, HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
+    'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
+    'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
     'mmu':          () => ({ screen: [HELLO, PIPES, PRIMES], pm: true }),
     'mmu/vt100':    () => ({ screen: [HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
-    'mmu/16mb':     () => ({ screen: [VDISK, HELLO, PIPES, PRIMES], pm: true }),
-    'mmu/16mb/vt100': () => ({ screen: [VDISK, HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
+    'mmu/16mb':     () => ({ screen: [HELLO, PIPES, PRIMES], pm: true }),
+    'mmu/16mb/vt100': () => ({ screen: [HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
     'mmu/vt100/47mb': () => ({ screen: [HELLO], pm: true, debug: 2 })
 };
 
@@ -107,6 +111,10 @@ const QUESTION = 'claude zebra quokka\r', ECHO = /zebra quokka[^]*zebra quokka[^
 const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
+const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
+const SAVE = 'copy a:config.sys d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
+const SHOW = 'type d:quokka.txt\r', SHOWN = /REM Demonstration of networking/;
+const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', SEED = /Seed ([0-9A-F]{8})/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 
 /**
  * Runs in each page: records what the PC sends to its serial ports, and provides the
@@ -137,8 +145,8 @@ const HOOKS = `(() => {
         }
         return s;
     };
-    dx.state = () => {
-        const cpu = all('CPU')[0], kbd = all('Keyboard')[0];
+    dx.state = (i = 0) => {
+        const cpu = all('CPU')[i], kbd = all('Keyboard')[i];
         if (!cpu) return null;
         return {
             cycles: cpu.getCycles(), running: cpu.isRunning(), cr0: cpu.regCR0 >>> 0,
@@ -149,7 +157,7 @@ const HOOKS = `(() => {
             com: dx.com
         };
     };
-    dx.type = (s) => all('Keyboard')[0].injectKeys(s, 60);
+    dx.type = (s, i = 0, ms = 60) => all('Keyboard')[i].injectKeys(s, ms);
     dx.send = (n, s) => all('SerialPort').filter((c) => c.iAdapter == n)[0].receiveData(s);
     dx.shiftTab = () => { for (const b of [0x2a, 0x0f, 0x8f, 0xaa]) all('Keyboard')[0].addScanCode(b); };
 })();`;
@@ -279,26 +287,26 @@ async function runDemo(demo)
 {
     const spec = DEMOS[demo.key]?.(demo.hw);
     if (!spec) return { failures: [`no entry for "${demo.key}" in the DEMOS table`], seconds: 0 };
-    const start = Date.now(), failures = [];
+    const start = Date.now(), failures = [], ms = spec.pair? 200 : 60;
     const page = await openPage(`${opts.url}/machines/demos/${demo.path}${opts.debug? '?debug=true' : ''}${spec.claude? '#claudeecho' : ''}`);
     let state = null;
     const strip = (s) => (s || '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
-    const getState = async () => {
-        const s = await page.evaluate('window.__dx && __dx.state()');
+    const getState = async (m = 0) => {
+        const s = await page.evaluate(`window.__dx && __dx.state(${m})`);
         if (s) {
             for (const n in s.com) s.com[n] = strip(s.com[n]);
-            state = s;
+            if (!m) state = s;
         }
         return s;
     };
     /**
-     * Wait until every check passes (once it has, it stays passed); returns those that didn't.
+     * Wait until every check passes on machine m (once it has, it stays passed); returns those that didn't.
      */
-    const waitFor = async (checks, seconds, tick) => {
+    const waitFor = async (checks, seconds, tick, m = 0) => {
         let left = checks;
         for (let i = 0; i < seconds && left.length; i++) {
             await sleep(1000);
-            const s = await getState();
+            const s = await getState(m);
             if (!s) continue;
             left = left.filter((c) => !c.test(s));
             if (left.length && tick) await tick(i, s);
@@ -355,7 +363,7 @@ async function runDemo(demo)
             failures.push('missing ' + missing.join(', '));
         } else {
             if (keys) {
-                await page.evaluate(`__dx.type(${JSON.stringify(COMMAND)})`);
+                await page.evaluate(`__dx.type(${JSON.stringify(COMMAND)}, 0, ${ms})`);
                 if ((await waitFor([{ test: (s) => ANSWER.test(s.screen) }], 45)).length) {
                     failures.push('no answer to a command typed on the keyboard');
                 }
@@ -387,6 +395,38 @@ async function runDemo(demo)
                     await page.evaluate(`__dx.type(${JSON.stringify(LIST(spec.smb))})`);
                     if ((await waitFor([{ test: (s) => LISTED.test(s.screen) }], 90)).length) {
                         failures.push('no listing of the GAMES share');
+                    }
+                }
+            }
+            if (spec.pair) {
+                const screens = (spec.screen || []).map((re) => ({ name: `second machine's screen ${re}`, test: (s) => re.test(s.screen) && !s.typing }));
+                const missing2 = await waitFor(screens, opts.timeout, null, 1);
+                if (missing2.length) {
+                    failures.push('missing ' + missing2.join(', '));
+                } else {
+                    await page.evaluate(`__dx.type(${JSON.stringify(SAVE)}, 0, ${ms})`);
+                    if ((await waitFor([{ test: (s) => SAVED.test(s.screen) && !s.typing }], 60)).length) {
+                        failures.push('no prompt after copying a file to the share');
+                    } else {
+                        await page.evaluate(`__dx.type(${JSON.stringify(SHOW)}, 1, ${ms})`);
+                        if ((await waitFor([{ test: (s) => SHOWN.test(s.screen) }], 60, null, 1)).length) {
+                            failures.push("the second machine didn't display the first machine's file");
+                        } else {
+                            await page.evaluate(`__dx.type(${JSON.stringify(BROGUE)}, 0, ${ms})`);
+                            if ((await waitFor([{ test: (s) => SEED.test(s.screen) }], 60)).length) {
+                                failures.push("BROGUE didn't start on the first machine");
+                            } else {
+                                await page.evaluate(`__dx.type(${JSON.stringify(BROGUE)}, 1, ${ms})`);
+                                if ((await waitFor([{ test: (s) => SEED.test(s.screen) }], 60, null, 1)).length) {
+                                    failures.push("BROGUE didn't start on the second machine");
+                                } else if ((await waitFor([{ test: (s) => PLAYER2.test(s.screen) }], 30)).length) {
+                                    failures.push("the first machine's BROGUE didn't show the second machine's player");
+                                } else {
+                                    const seeds = await page.evaluate(`[0, 1].map((m) => (__dx.state(m).screen.match(${SEED}) || [])[1])`);
+                                    if (!seeds || seeds[0] != seeds[1]) failures.push(`the BROGUEs have different maps (${seeds})`);
+                                }
+                            }
+                        }
                     }
                 }
             }

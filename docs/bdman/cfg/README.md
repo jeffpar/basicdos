@@ -150,7 +150,7 @@ Another driver, TCP.SYS (the TCP/IP driver for `TCP:` connections; see [FETCH](.
 
 #### VDISK.SYS {#vdisk}
 
-> DEVICE=EXT\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]]
+> DEVICE=EXT\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]] [/V]
 
 Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.
 
@@ -158,17 +158,9 @@ Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose fi
 - *sectorsize* is accepted for compatibility, but sectors are always 512 bytes (PC DOS's default was 128).
 - *entries* is the number of root directory entries (64 by default, 2-512), rounded up to fill a sector (16 entries).  A small disk may get fewer, so that it has room for files.
 - `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
+- `/V` displays the disk's version, size, and drive when it's loaded (eg, `VDISK 2.15 2048Kb virtual disk D:`), followed by a blank line.
 
-Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`).  When it's loaded, VDISK displays its drive and its sizes:
-
-```
-VDISK Version 2.14 virtual disk D:
-   Buffer size:        160 KB
-   Sector size:        512
-   Directory entries:   32
-```
-
-along with a line for each value that it adjusted (eg, `Buffer size adjusted`, `Sector size adjusted`, `Directory entries adjusted`, or `Transfer size adjusted`), and `Invalid switch character` for a switch other than /E.  If there isn't enough memory (or no drive letters are left), it displays `VDISK not installed - insufficient memory` and isn't installed.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command).  The [16Mb RAM](/machines/demos/bd/mmu/16mb/) demos load VDISK.SYS with `12288 512 64 /E:8`, for a 12Mb RAM disk in extended memory.
+Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command).  The [16Mb RAM](/machines/demos/bd/mmu/16mb/) demos load VDISK.SYS with `12288 512 64 /E:8`, for a 12Mb RAM disk in extended memory.
 
 
 #### NE2000.SYS {#ne2000}
@@ -179,9 +171,9 @@ Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *po
 
 #### SMB.SYS {#smb}
 
-> DEVICE=EXT\\SYS\\SMB.SYS
+> DEVICE=EXT\\SYS\\SMB.SYS [/V]
 
-Adds a network drive: a drive whose files are a shared directory on a server, which [NET USE](../cmd/external/net/) connects it to (eg, `NET USE D: \\BASICDOS.COM\WORK`).  The drive is the next one (eg, D: on a machine with drives A: through C:), and it isn't ready until it's connected.  When it's loaded, SMB.SYS displays its drive (eg, `SMB Version 2.14 network drive D:`), or `SMB not installed - no drive available` if no drive letters are left.  The drive reaches its server through the TCP driver (see [FETCH](../cmd/external/fetch/#the-network)), which NET USE loads if it isn't loaded already, and the server must speak the SMB protocol's original "core" dialect, as the BASIC-DOS network's gateway does (see [SMB Server](../cmd/external/net/#smb-server)).
+Adds a network drive: a drive whose files are a shared directory on a server, which [NET USE](../cmd/external/net/) connects it to (eg, `NET USE D: \\BASICDOS.COM\WORK`).  The drive is the next one (eg, D: on a machine with drives A: through C:), and it isn't ready until it's connected.  With /V, SMB.SYS displays its version and drive when it's loaded (eg, `SMB 2.15 network drive D:`), followed by a blank line; without /V, it displays nothing, unless no drive letters are left, in which case it isn't installed, and with or without /V, it displays the same line, followed by `SMB not installed - no drive available` and a blank line.  The drive reaches its server through the TCP driver (see [FETCH](../cmd/external/fetch/#the-network)), which NET USE loads if it isn't loaded already, and the server must speak the SMB protocol's original "core" dialect, as the BASIC-DOS network's gateway does (see [SMB Server](../cmd/external/net/#smb-server)).
 
 ### FILES
 

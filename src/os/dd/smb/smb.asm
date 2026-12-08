@@ -9,7 +9,7 @@
 ;
 ; Usage (in CONFIG.SYS):
 ;
-;	DEVICE=EXT\SYS\SMB.SYS
+;	DEVICE=EXT\SYS\SMB.SYS [/V]
 ;
 ; SMB.SYS is a block driver named SMB whose one drive (the drive after the
 ; others; see load_devices) is a network drive: a share on a server that
@@ -2164,11 +2164,12 @@ ENDPROC	tcp_call
 ; smb_init
 ;
 ; Saves our drive # and installs smb_req, if there's a drive left for us
-; (see load_devices), and reports the drive (or that there isn't one, so
-; that DOS discards the driver).
+; (see load_devices), and with /V, reports the drive; if there isn't one
+; (so that DOS discards the driver), it reports that, with or without /V.
+; Any other argument is ignored.
 ;
 ; Inputs:
-;	ES:BX -> DDPI
+;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
 ;
 ; Outputs:
 ;	DDPI updated
@@ -2180,7 +2181,25 @@ ENDPROC	tcp_call
 ;	SMB (DDH_REQUEST, for DDC_INIT)
 ;
 DEFPROC	smb_init,far
-	mov	ds,cs:[0].DDH_DATA
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch char
+	lds	si,es:[bx].DDPI_BUFPTR	; DS:SI -> arguments
+	ASSUME	DS:NOTHING
+	sub	cx,cx			; CX = nonzero for /V
+si1:	lodsb
+si1a:	test	al,al			; end of the arguments?
+	jz	si2			; yes
+	cmp	al,dl			; a switch?
+	jne	si1			; no
+	lodsb
+	mov	ah,al
+	or	al,20h
+	cmp	al,'v'			; /V?
+	jne	si1b			; no
+	inc	cx
+si1b:	mov	al,ah
+	jmp	si1a
+si2:	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	word ptr ds:[DDH_REQUEST],offset smb_req
 	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
@@ -2188,19 +2207,23 @@ DEFPROC	smb_init,far
 	mov	es:[bx].DDPI_END._SEG,cs
 	mov	al,es:[bx].DDPI_DRIVE
 	mov	[smb_drive],al
-	cmp	es:[bx].DDPI_UNITS,0	; is there a drive left?
-	je	si8			; no
+	mov	ah,es:[bx].DDPI_UNITS	; AH = 0 if there's no drive left
+	test	ah,ah
+	jz	si8			; so report it
 	mov	es:[bx].DDPI_UNITS,1
-	add	al,'A'
+	jcxz	si9			; no /V
+si8:	add	al,'A'
 	push	ax
 	DOSUTIL	PRINTF
-	db	"SMB Version "
+	db	"SMB "
 	VERSION_STR
 	db	" network drive %c:",13,10,0
 	pop	ax
-	ret
-si8:	PRINTF	<"SMB not installed - no drive available",13,10>
-	ret
+	test	ah,ah			; installed?
+	jnz	si8a			; yes
+	PRINTF	<"SMB not installed - no drive available",13,10>
+si8a:	PRINTF	<13,10>
+si9:	ret
 ENDPROC	smb_init
 
 CODE	ends

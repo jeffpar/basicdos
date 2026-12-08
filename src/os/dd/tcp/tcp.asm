@@ -16,6 +16,10 @@
 ; the other end has closed the connection (so a short read means the end),
 ; IOCTL_INSTATUS (BASIC's EOF and LOC) waits until at least one byte is
 ; waiting, returning zero only at the end, and a close ends the connection.
+; A descriptor ending with ",NOWAIT" (eg, "TCP:basicdos.com:5150,NOWAIT")
+; makes IOCTL_INSTATUS wait only a tick, so zero means nothing is waiting,
+; as it does for a serial port (eg, so a game can check for messages
+; between keystrokes), and the end of the data is a read fault.
 ;
 ; The first open of TCP: loads the driver (EXT\SYS\TCP.SYS on the system
 ; drive; see dev_auto in devload.asm), or a DEVICE= line can, with a port
@@ -106,7 +110,8 @@ CT_TAIL		dw	?	; 16h: offset of the next byte to write
 CT_WIN		dw	?	; 18h: window last advertised
 CT_TIME		dw	?	; 1Ah: tick count when a wait began
 CT_PKT		dd	?	; 1Ch: the current request's packet
-CT_DATA		db	RING_SIZE dup (?); 20h: received data
+CT_MODE		dw	?	; 20h: nonzero for NOWAIT (see tcp_ioctl)
+CT_DATA		db	RING_SIZE dup (?); 22h: received data
 CONTEXT		ends
 SIG_CT		equ	'T'
 
@@ -134,6 +139,7 @@ SIG_CT		equ	'T'
 
 MY_IP	db	10,0,2,15		; our address
 DNS_IP	db	10,0,2,3		; the name server's address
+NOWAIT_OPT	db	",NOWAIT",0	; a descriptor option (see get_addr)
 COM_DESC	db	"COM2:9600,N,8,1",0,8 dup (0) ; the port's descriptor
 COM_DESC_MAX	equ	$ - COM_DESC - 1
 ;
@@ -246,6 +252,7 @@ to0:	mov	es,ax
 	mov	es:[CT_STATE],al	; TS_SYNSENT
 	mov	es:[CT_HEAD],ax
 	mov	es:[CT_TAIL],ax
+	mov	es:[CT_MODE],ax
 	call	tcp_lock
 	call	link_up			; make sure the port is ours
 	jc	to7			; (AX = error)
@@ -367,7 +374,9 @@ ENDPROC	tcp_none
 ; tcp_ioctl
 ;
 ; IOCTL_INSTATUS returns the number of bytes waiting, waiting for at least
-; one while the connection is open, so zero means the end of the data.
+; one while the connection is open, so zero means the end of the data; with
+; NOWAIT (see get_addr), it waits only a tick for one, so zero means none,
+; and the end of the data is a read fault instead.
 ;
 ; Inputs:
 ;	DS = our data
@@ -393,6 +402,8 @@ DEFPROC	tcp_ioctl
 tl1:	call	poll_rx
 	call	rx_count		; AX = bytes waiting
 	jnz	tl2			; some
+	cmp	es:[CT_MODE],ax		; NOWAIT? (AX is zero)
+	jne	tl3			; yes
 	cmp	es:[CT_STATE],TS_OPEN	; could more arrive?
 	jne	tl2			; no
 	call	wait_rx
@@ -405,6 +416,15 @@ tl2:	lds	bx,es:[CT_PKT]
 	ASSUME	DS:CODE
 	call	tcp_unlock
 	jmp	tcp_done
+tl3:	cmp	es:[CT_STATE],TS_OPEN	; could more arrive?
+	jne	tl4			; no, so it's the end
+	call	wait_tick		; let other sessions run for a tick
+	call	poll_rx
+	call	rx_count		; AX = bytes waiting (if any)
+	jmp	tl2
+tl4:	call	tcp_unlock
+	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_RDFAULT
+	ret
 ENDPROC	tcp_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -510,14 +530,16 @@ ENDPROC	tcp_write
 ;
 ; Sets the context's remote address and port from a descriptor's "host:port"
 ; (after its first colon), where host is either an address (eg, 10.0.2.2) or
-; a name to look up (see dns_lookup).
+; a name to look up (see dns_lookup), and sets CT_MODE if ",NOWAIT" (in any
+; case) follows.
 ;
 ; Inputs:
 ;	DS:SI -> descriptor
 ;	ES = context
 ;
 ; Outputs:
-;	If carry clear, CT_RIP and CT_RPORT set; otherwise, AX = error
+;	If carry clear, CT_RIP, CT_RPORT, and CT_MODE set; otherwise,
+;	AX = error
 ;	DS = our data
 ;
 ; Modifies:
@@ -563,11 +585,22 @@ ga6:	call	get_num			; AX = port
 	jc	ga8
 	test	ax,ax			; port 0?
 	jz	ga8			; yes (it's invalid)
-	cmp	byte ptr [si],0		; the end of the descriptor?
-	jne	ga8			; no
 	xchg	ah,al
 	mov	es:[CT_RPORT],ax
-	mov	ds,cs:[0].DDH_DATA
+	cmp	byte ptr [si],0		; the end of the descriptor?
+	je	ga7b			; yes (and carry is clear)
+	mov	di,offset NOWAIT_OPT
+ga7:	lodsb				; the rest must match NOWAIT_OPT
+	cmp	al,'a'			; lower case?
+	jb	ga7a			; no
+	sub	al,'a'-'A'		; convert it to upper case
+ga7a:	cmp	al,cs:[di]
+	jne	ga8			; (a malformed descriptor)
+	inc	di
+	test	al,al			; the end of both?
+	jnz	ga7			; not yet
+	inc	es:[CT_MODE]		; yes, so NOWAIT
+ga7b:	mov	ds,cs:[0].DDH_DATA
 	ret
 ga8:	mov	ax,ERR_NOPATH		; (a malformed descriptor)
 	mov	ds,cs:[0].DDH_DATA
@@ -906,7 +939,7 @@ ENDPROC	wait_rx
 ;	AX, CX, DX
 ;
 ; Called by:
-;	modem_cmd, poll_tick, wait_rx (via wt9)
+;	modem_cmd, poll_tick, tcp_ioctl, wait_rx (also via wt9)
 ;
 DEFPROC	wait_tick
 	call	tcp_unlock

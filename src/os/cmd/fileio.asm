@@ -555,7 +555,9 @@ ENDPROC	seekCur
 ; inCount
 ;
 ; Returns the number of bytes waiting to be read from a device that reports
-; it with IOCTL_INSTATUS (eg, COM1; see ddcom_ioctl).
+; it with IOCTL_INSTATUS (eg, COM1; see ddcom_ioctl).  Any error other than
+; ERR_BADCMD (a driver without IOCTL_INSTATUS) is a runtime error (eg, the
+; end of a TCP connection opened with NOWAIT).
 ;
 ; Inputs:
 ;	BX = handle
@@ -579,7 +581,12 @@ DEFPROC	inCount
 	jc	ic9			; no
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_INSTATUS
 	int	21h			; DX = # bytes (if the driver has it)
-	xchg	ax,dx
+	jnc	ic8
+	cmp	ax,ERR_BADCMD		; does the driver lack IOCTL_INSTATUS?
+	stc
+	je	ic9			; yes
+	jmp	ioctlErr
+ic8:	xchg	ax,dx
 ic9:	pop	dx
 	ret
 ENDPROC	inCount
@@ -1212,7 +1219,7 @@ ENDPROC	fileIoctlStr
 ;	Any
 ;
 ; Called by:
-;	dosCall (via ie1), fileIoctl, fileIoctlStr
+;	dosCall (via ie1), fileIoctl, fileIoctlStr, inCount
 ;
 DEFPROC	ioctlErr
 	mov	si,offset IOCTL_ERRS

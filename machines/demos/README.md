@@ -48,10 +48,11 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 | 14. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
 | 15. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
 | 16. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, NE2000](bd/net/386/) |
-| 17. 2Mb RAM | | | [2Mb, EGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
-| 18. 2Mb RAM & Debugger | | | [2Mb, EGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
-| 19. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
-| 20. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
+| 17. Shared Network Drive | | | [2 x 2Mb, CGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, NE2000](bd/net/shared/386/) |
+| 18. 2Mb RAM | | | [2Mb, EGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
+| 19. 2Mb RAM & Debugger | | | [2Mb, EGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
+| 20. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
+| 21. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
 
 To compare BASIC-DOS features to other systems, check out these featured [PCjs](https://www.pcjs.org) demos:
 

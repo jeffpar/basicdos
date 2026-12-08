@@ -112,9 +112,7 @@ go2:	GENPUSH	dx			; push the mode
 	jc	go9
 	mov	al,CLS_VAR
 	call	peekNextToken		; LEN?
-	jbe	go4			; no
-	cmp	ah,CLS_KEYWORD		; (eg, the next statement)
-	je	go4			; no
+	jbe	go4			; no (eg, the next statement)
 	cmp	cx,3
 	jne	go4
 	mov	ax,[si]

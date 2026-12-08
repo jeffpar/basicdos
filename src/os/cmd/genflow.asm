@@ -584,12 +584,8 @@ gnx1a:	push	dx			; [sp+6] = block containing the FOR
 	push	cx			; [sp] = FORSLOT offset
 	mov	al,CLS_VAR
 	call	getNextToken		; is there a loop variable?
-	jbe	gnx3			; no
-	cmp	ah,CLS_KEYWORD		; a keyword (eg, ELSE) instead?
-	jne	gnx2			; no
-	sub	bx,size TOKLET		; yes, so leave it for the caller
-	jmp	short gnx3
-gnx2:	and	ah,VAR_TYPE
+	jbe	gnx3			; no (eg, ELSE, left for the caller)
+	and	ah,VAR_TYPE
 	call	addVar			; DX:SI -> loop variable
 	jc	gnx7
 	push	es

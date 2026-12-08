@@ -235,6 +235,10 @@ ENDPROC	getNextSymbol
 ; getNextToken
 ;
 ; Return the next token if it matches the criteria in AL (ignores whitespace).
+; A keyword (or keyword operator) matches only criteria that include CLS_SYM
+; (eg, CLS_KEYWORD or CLS_ANY), so asking for CLS_VAR alone (a variable name)
+; leaves a keyword where it is (eg, the ELSE in "NEXT ELSE", or the WINDOW in
+; "DIM WINDOW(9)", which is then a syntax error, as in MSBASIC).
 ;
 ; Inputs:
 ;	AL = CLS bits
@@ -339,9 +343,13 @@ gnt2a:	push	si			; save the token offset
 	jne	gnt2d			; no, so it's a variable name
 gnt2e:	pop	dx			; discard the token offset
 	mov	ah,CLS_KEYWORD		; AL = TOKDEF_ID, SI -> TOKDEF
-gnt2b:	pop	dx
+gnt2b:	pop	dx			; DL = requested CLS
+	test	dl,CLS_SYM		; can it be a keyword (or KEYOP)?
 	pop	dx
-	jmp	short gnt8
+	jnz	gnt8			; yes
+	sub	bx,size TOKLET		; no, so leave the token (CF set)
+	stc
+	jmp	short gnt9
 gnt2d:	pop	si			; restore the token offset
 gnt2c:	pop	dx			; neither KEYOP nor KEYWORD
 	pop	ax

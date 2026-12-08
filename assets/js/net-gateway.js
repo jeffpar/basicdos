@@ -8,7 +8,8 @@
  *
  *      SERVER_IP (10.0.2.2)    a web server (TCP port 80) whose pages come from getPage(), an echo server
  *                              (TCP port 7, which tests use), ping (ICMP echo), and with the shares option, an SMB
- *                              file server (TCP port 445; see net-smb.js)
+ *                              file server (TCP port 445; see net-smb.js), and with the pipes option, a pipe
+ *                              server (TCP port 5150; see PipeHub)
  *      DNS_IP (10.0.2.3)       a name server (UDP port 53) that resolves each of the gateway's host names
  *                              (eg, basicdos.com) to SERVER_IP, and with web mapping, every other name, too
  *                              (otherwise, any other name gets "no such name"), except ftpHost (see FTP_IP)
@@ -58,6 +59,10 @@ const RTO = 1000;                       // initial retransmission timeout (ms)
 const RTO_MAX = 8000;
 const TRIES = 8;                        // retransmissions before a connection is dropped
 const PORT_ECHO = 7, PORT_FTP = 21, PORT_HTTP = 80;
+export const PIPE_PORT = 5150;          // the pipe server's port (see PipeHub)
+const PIPE_NAME_MAX = 80;               // longest pipe name (its first line)
+const PIPE_MSG_MAX = 127;               // longest message (as for BASIC-DOS's named pipes; see pipedev.asm)
+const PIPE_BACKLOG = 64 * 1024;         // unsent bytes past which a connection misses a pipe's messages
 const TRIM = 64 * 1024;                 // acknowledged bytes that a connection's out array drops at a time
 
 const STATUS = {
@@ -147,6 +152,7 @@ export class NetGateway {
      *      ftpSite: the URL of the FTP server's root directory (default FTP_SITE)
      *      ftpHost: the FTP server's name (default FTP_HOST)
      *      shares: the SMB server's shares (backends, by share name; see net-smb.js) (optional; enables SMB)
+     *      pipes: the pipe server's pipes (a PipeHub, which gateways can share) (optional; enables pipes)
      *      log(s): logs a line (optional)
      *      ethernet: true if the frames are Ethernet frames (optional)
      *      sendFrame(frame): sends an Ethernet frame (a Uint8Array), instead of SLIP-encoding it (optional)
@@ -165,6 +171,7 @@ export class NetGateway {
         this.ftpSite = options.ftpSite || FTP_SITE;
         this.ftpHost = (options.ftpHost || FTP_HOST).toLowerCase();
         this.shares = options.shares || null;
+        this.pipes = options.pipes || null;
         this.listings = new Map();      // directory listings that FTP sessions have read (see FTPSession.listing)
         this.passive = new Map();       // FTP sessions waiting for passive data connections, by port
         this.nextPort = 0;
@@ -192,6 +199,7 @@ export class NetGateway {
             this.disarm(conn);
             if (conn.ftp) conn.ftp.close();
             if (conn.smb) conn.smb.close();
+            if (conn.pipe) conn.pipe.close();
         }
         this.frame = [];
         this.escaped = this.overflow = false;
@@ -486,7 +494,8 @@ export class NetGateway {
             }
             let ftp = !!this.getFile && sameIP(dst, 0, FTP_IP) && (dport == PORT_FTP || this.passive.has(dport));
             let smb = !!this.shares && sameIP(dst, 0, SERVER_IP) && dport == SMB_PORT;
-            if (!ftp && !smb && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
+            let pipe = !!this.pipes && sameIP(dst, 0, SERVER_IP) && dport == PIPE_PORT;
+            if (!ftp && !smb && !pipe && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
                 this.trace("refused " + key);
                 this.sendReset(src, dst, sport, dport, seq, ack, flags, data.length);
                 return;
@@ -498,6 +507,8 @@ export class NetGateway {
                 conn.ftp = new FTPSession(this, conn);
             } else if (smb) {
                 conn.smb = new SMBSession(this, conn, this.shares);
+            } else if (pipe) {
+                conn.pipe = this.pipes.open(this, conn);
             } else if (ftp) {
                 this.passive.get(dport).accept(conn);
             }
@@ -554,6 +565,7 @@ export class NetGateway {
                 if (flags & FIN) {
                     conn.rcvNxt = seqAdd(conn.rcvNxt, 1);
                     conn.gotFin = true;
+                    if (conn.pipe) conn.pipe.close();
                     if (conn.dport != PORT_HTTP || !conn.answered) conn.finQueued = true;
                 }
             }
@@ -595,6 +607,7 @@ export class NetGateway {
             active: false,                  // true if we opened the connection (see connect)
             ftp: null,                      // the FTP session of a control connection
             smb: null,                      // the SMB session of an SMB connection
+            pipe: null,                     // the pipe session of a pipe connection (see PipeHub)
             refill: null, onClose: null     // a data connection's FTP session's functions (see accept)
         };
         this.conns.set(key, conn);
@@ -628,8 +641,9 @@ export class NetGateway {
      * receiveData(conn, data)
      *
      * The echo server sends the data back, the FTP server's session gets its control connection's data (and its
-     * data connections' data is ignored), an SMB session gets its connection's data, and the web server collects a request until its headers end, and then
-     * answers it with one of the site's pages, or with web mapping, a capture of another host's page.
+     * data connections' data is ignored), an SMB or pipe session gets its connection's data, and the web server
+     * collects a request until its headers end, and then answers it with one of the site's pages, or with web
+     * mapping, a capture of another host's page.
      *
      * @this {NetGateway}
      * @param {Object} conn
@@ -644,6 +658,7 @@ export class NetGateway {
         if (conn.dport != PORT_HTTP) {
             if (conn.ftp) conn.ftp.receive(data);
             if (conn.smb) conn.smb.receive(data);
+            if (conn.pipe) conn.pipe.receive(data);
             return;
         }
         if (conn.answered) return;
@@ -837,6 +852,7 @@ export class NetGateway {
         this.trace(why + " " + conn.key);
         if (conn.ftp) conn.ftp.close();
         if (conn.smb) conn.smb.close();
+        if (conn.pipe) conn.pipe.close();
         if (conn.onClose) conn.onClose(why);
     }
 
@@ -1004,7 +1020,92 @@ const GAME_DISKS = {
     MORIA: "https://gamedisks.pcjs.org/pcx86/game/other/1992/moria/MORIA-1992.json"
 };
 
-let shares = null;
+/**
+ * PipeHub
+ *
+ * The pipe server's pipes, which every gateway given the same PipeHub shares (eg, every gateway on a page; see
+ * pagePipes), so that programs on different machines can send each other messages, as BASIC-DOS's named pipes
+ * (PIPE:name) do in one machine.  A connection to PIPE_PORT names its pipe with its first line (up to PIPE_NAME_MAX
+ * characters, ending with LF, CR, or both; any case), and then each message it sends (the data of one segment, which
+ * is one write for BASIC-DOS's TCP driver) goes, whole, to every other connection with that pipe open (unless a
+ * connection has more than PIPE_BACKLOG bytes that it hasn't read, in which case it misses the message).  A message
+ * longer than PIPE_MSG_MAX bytes resets the connection, since a BASIC-DOS named pipe refuses one, too, so a program
+ * that works with one kind of pipe works with the other.
+ */
+export class PipeHub {
+    constructor()
+    {
+        this.pipes = new Map();         // the open sessions of each pipe, by name
+    }
+
+    /**
+     * open(gateway, conn)
+     *
+     * @this {PipeHub}
+     * @param {NetGateway} gateway
+     * @param {Object} conn
+     * @returns {Object} (the connection's session: receive(data) and close())
+     */
+    open(gateway, conn)
+    {
+        let hub = this, name = null, line = "", skipLF = false, closed = false;
+        let session = {
+            receive(data) {
+                let i = 0;
+                if (closed) return;
+                if (skipLF && data.length) {
+                    if (data[0] == 0x0A) i++;
+                    skipLF = false;
+                }
+                while (name == null && i < data.length) {
+                    let c = data[i++];
+                    if (c == 0x0A || c == 0x0D) {
+                        name = line.trim().toUpperCase();
+                        if (!name) {
+                            gateway.abort(conn);
+                            return;
+                        }
+                        skipLF = c == 0x0D;
+                        if (skipLF && i < data.length) {
+                            if (data[i] == 0x0A) i++;
+                            skipLF = false;
+                        }
+                        if (!hub.pipes.has(name)) hub.pipes.set(name, new Set());
+                        hub.pipes.get(name).add(session);
+                        gateway.trace("pipe " + name + " " + conn.key);
+                        break;
+                    }
+                    line += String.fromCharCode(c);
+                    if (line.length > PIPE_NAME_MAX) {
+                        gateway.abort(conn);
+                        return;
+                    }
+                }
+                if (name == null || i >= data.length) return;
+                if (data.length - i > PIPE_MSG_MAX) {
+                    gateway.abort(conn);
+                    return;
+                }
+                for (let other of hub.pipes.get(name)) {
+                    if (other !== session) other.send(data.subarray(i));
+                }
+            },
+            send(data) {
+                if (conn.out.length - conn.una > PIPE_BACKLOG) return;
+                conn.out.push(...data);
+                gateway.pump(conn);
+            },
+            close() {
+                let sessions = name != null && hub.pipes.get(name);
+                if (sessions && sessions.delete(session) && !sessions.size) hub.pipes.delete(name);
+                closed = true;
+            }
+        };
+        return session;
+    }
+}
+
+let shares = null, pipes = null;
 
 /**
  * pageShares()
@@ -1031,11 +1132,24 @@ function pageShares()
 }
 
 /**
+ * pagePipes()
+ *
+ * Returns the pipes of the page's gateways (the same ones for each of them; see PipeHub).
+ *
+ * @returns {PipeHub}
+ */
+function pagePipes()
+{
+    if (!pipes) pipes = new PipeHub();
+    return pipes;
+}
+
+/**
  * webOptions(era)
  *
- * Returns the web mapping, FTP, and SMB options of a gateway on a web page, whose captures and FTP files come through
- * WAYBACK_PROXY (or the proxy in the page's #webproxy= fragment, eg, a local one), whose era is the page's (or
- * #webera=, if any), and whose shares are the page's (see pageShares).
+ * Returns the web mapping, FTP, SMB, and pipe options of a gateway on a web page, whose captures and FTP files come
+ * through WAYBACK_PROXY (or the proxy in the page's #webproxy= fragment, eg, a local one), whose era is the page's
+ * (or #webera=, if any), and whose shares and pipes are the page's (see pageShares and pagePipes).
  *
  * @param {string} [era]
  * @returns {Object}
@@ -1048,7 +1162,8 @@ function webOptions(era)
         getWeb: (url, time) => getWayback(url, time, proxy),
         era: hash("webera") || era || ERA,
         getFile: (url, start, end) => getRemote(url, start, end, proxy),
-        shares: pageShares()
+        shares: pageShares(),
+        pipes: pagePipes()
     };
 }
 

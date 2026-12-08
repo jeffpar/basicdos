@@ -458,7 +458,7 @@ ON ERROR GOTO *label* transfers program control to the label when a runtime erro
 ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
 [b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
-Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:*host*:*port*", a network connection; see FETCH).
+Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:*host*:*port*[,NOWAIT]", a network connection; see FETCH).
 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
@@ -596,8 +596,10 @@ Options:\
 	~R   Reverse the order\
 	~+*n*  Sort from column *n*
 
-[e]SMB.SYS
+[e]SMB.SYS [~V]
 The network drive driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
+Options:\
+	~V  Print its drive when loaded
 
 [b+]SOUND *frequency*,*duration*
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone.
@@ -699,10 +701,11 @@ Options:\
 [f]VAL(*string*)
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
-[e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]]
+[e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]] [~V]
 A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
 Options:\
-	~E[:*max*]  Use extended memory
+	~E[:*max*]  Use extended memory\
+	~V        Print size and drive
 
 [c]VER
 Prints the BASIC-DOS version number and revision letter, if any.

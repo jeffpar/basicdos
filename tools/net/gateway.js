@@ -20,7 +20,9 @@
  * is given.  Its FTP server's files are a web site's (see assets/js/net-ftp.js), unless --noftp is given.
  * Its SMB server (see assets/js/net-smb.js) shares the directories that --share names, for reading and writing,
  * and the disk images (whose changes last only while the gateway runs), with anyone (eg, NET USE E:
- * \\BASICDOS.COM\WORK).  The network itself is in assets/js/net-gateway.js.
+ * \\BASICDOS.COM\WORK).  Its pipe server (port 5150; see PipeHub) passes messages between the connections that
+ * open the same pipe (eg, BROGUE /M:BASICDOS.COM in several sessions).  The network itself is in
+ * assets/js/net-gateway.js.
  *
  * Options:
  *
@@ -41,7 +43,7 @@
 import fs from "fs";
 import path from "path";
 import { fileURLToPath } from "url";
-import { NetGateway, contentType, getWayback } from "../../assets/js/net-gateway.js";
+import { NetGateway, PipeHub, contentType, getWayback } from "../../assets/js/net-gateway.js";
 import { getRemote } from "../../assets/js/net-ftp.js";
 import { DiskShare, dosName } from "../../assets/js/net-smb.js";
 
@@ -248,6 +250,7 @@ let gateway = new NetGateway({
     ftpSite: typeof args.ftpsite == "string"? args.ftpsite : undefined,
     ftpHost: typeof args.ftphost == "string"? args.ftphost : undefined,
     shares,
+    pipes: new PipeHub(),
     ethernet: !!args.ethernet,
     log: typeof args.log == "string"? (s) => fs.appendFileSync(args.log, new Date().toISOString() + " " + s + "\n") : null
 });

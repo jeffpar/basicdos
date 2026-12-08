@@ -15,11 +15,11 @@ Checks the FAT and directories of *drive* (or the current drive): every file's a
 	CHKDSK A:
 	Volume BD-D40      created 10-23-2026 12:08a
 
-	      362496 bytes total disk space
-	       46080 bytes in 2 hidden files
-	        3072 bytes in 3 directories
-	      214016 bytes in 53 user files
-	       99328 bytes available on disk
+	    362496 bytes total disk space
+	     46080 bytes in 2 hidden files
+	      3072 bytes in 3 directories
+	    214016 bytes in 53 user files
+	     99328 bytes available on disk
 
 Unlike PC DOS, CHKDSK only reports problems (there's no `/F` to fix them), and it doesn't report memory (see [MEM](../../system/#mem)).
 

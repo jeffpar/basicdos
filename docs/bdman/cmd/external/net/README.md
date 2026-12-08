@@ -31,7 +31,7 @@ The gateway's SMB server answers at basicdos.com (and any other of its own host 
 
 Only the names that are valid DOS names (8 characters and an extension of up to 3, in any case) are visible on the drive, and a file's read-only attribute is whether the host lets its owner write it; its other attributes last only as long as the gateway runs.  The option can also share a PCjs disk image (a .json file, eg, `--share=GAMES=games.json`), whose changes are kept in memory, not in the image.
 
-On this site's demo pages that have a network (eg, [Networking](/machines/demos/bd/net/pc/)), the server has two shares: WORK, whose files (up to 8Mb) are kept in your browser, so they're still there the next time you open any of those pages, and GAMES, whose folders are disks from the PCjs diskette library (CASTLE, with Castle Adventure, and MORIA, with Moria); a game can save its files there, but they last only as long as the page.  The demo pages' gateways don't have shares yet.
+On this site's demo pages that have a network (eg, [Networking](/machines/demos/bd/net/pc/)), the server has two shares: WORK, whose files (up to 8Mb) are kept in your browser, so they're still there the next time you open any of those pages, and GAMES, whose folders are disks from the PCjs diskette library (CASTLE, with Castle Adventure, and MORIA, with Moria); a game can save its files there, but they last only as long as the page.  Every machine on a page connects to the same server, so on the [Shared Network Drive](/machines/demos/bd/net/shared/at/) demo, two machines side by side can use each other's files.
 
 ### Limits
 

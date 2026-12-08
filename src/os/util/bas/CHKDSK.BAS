@@ -147,13 +147,13 @@
 	HR = (H + 11) MOD 12 + 1 : MI = (T \ 32) AND 63
 	PRINTF USING "Volume %s created %02d-%02d-%d %2d:%02d%s"; LEFT$(VL$, 11), MO, DY, YR, HR, MI, A$
 	PRINT
-70	PRINTF USING "%12d bytes total disk space"; NC * CB
-	IF NB THEN PRINTF USING "%12d bytes in bad sectors"; NB * CB
-	IF NH THEN PRINTF USING "%12d bytes in %d hidden files"; BH, NH
-	IF ND THEN PRINTF USING "%12d bytes in %d directories"; BD, ND
-	IF NU THEN PRINTF USING "%12d bytes in %d user files"; BU, NU
-	IF NL THEN PRINTF USING "%12d bytes in %d lost clusters"; NL * CB, NL
-	PRINTF USING "%12d bytes available on disk"; NF * CB
+70	PRINTF USING "%10d bytes total disk space"; NC * CB
+	IF NB THEN PRINTF USING "%10d bytes in bad sectors"; NB * CB
+	IF NH THEN PRINTF USING "%10d bytes in %d hidden files"; BH, NH
+	IF ND THEN PRINTF USING "%10d bytes in %d directories"; BD, ND
+	IF NU THEN PRINTF USING "%10d bytes in %d user files"; BU, NU
+	IF NL THEN PRINTF USING "%10d bytes in %d lost clusters"; NL * CB, NL
+	PRINTF USING "%10d bytes available on disk"; NF * CB
 	' Problems found, or an incomplete check, set ERRORLEVEL
 	IF ER OR QX THEN END 1
 	END

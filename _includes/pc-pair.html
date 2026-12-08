@@ -1,0 +1,19 @@
+{%- comment -%}
+Lays out two PC machines (include.id and include.id2) side by side (or one above the other, on a narrow page), each
+with its controls laid out compactly (see pc-layout.html); see machines/demos/bd/net/shared.
+{%- endcomment %}
+<div class="pc-pair">
+<div>
+{% include machine.html id=include.id %}
+</div>
+<div>
+{% include machine.html id=include.id2 %}
+</div>
+</div>
+
+<style>
+.pc-pair { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.pc-pair > div { flex: 1 1 484px; min-width: 0; }
+</style>
+{% include pc-layout.html id=include.id %}
+{% include pc-layout.html id=include.id2 %}

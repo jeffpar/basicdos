@@ -9,7 +9,7 @@
 ;
 ; Usage (in CONFIG.SYS):
 ;
-;	DEVICE=EXT\CMD\VDISK.SYS [bbb] [sss] [ddd] [/E[:m]]
+;	DEVICE=EXT\SYS\VDISK.SYS [bbb] [sss] [ddd] [/E[:m]] [/V]
 ;
 ; As with PC DOS's VDISK, each DEVICE= line makes a RAM disk of bbb K (64 by
 ; default) in conventional memory, leaving at least 64K free, or with /E, in
@@ -22,7 +22,8 @@
 ; used, since CPU copies memory with interrupts enabled.  The disk is the
 ; drive after the others (see load_devices), and its memory is a block from
 ; CPU, which CPU_MOVE reaches in either mode, so all the driver keeps is its
-; request handler and the volume's BPB.
+; request handler and the volume's BPB.  Only with /V does it display its
+; size and drive, unless it isn't installed, which it always reports.
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -172,6 +173,7 @@ F_DIRN		equ	20h	; directory entries adjusted
 F_XFER		equ	10h	; transfer size adjusted
 F_SWITCH	equ	08h	; invalid switch character
 F_NOMEM		equ	04h	; not installed (insufficient memory)
+F_VERBOSE	equ	02h	; /V (display the results)
 
 vd_flags	db	0		; F_* bits
 em_sw		db	0		; -1 for /E (extended memory)
@@ -192,6 +194,7 @@ VD_LABEL	db	"VDISK      ",DIRATTR_VOLUME OR DIRATTR_ARCHIVE
 		dw	6000h		; 12:00
 		dw	0986h		; 12-06-84
 		dw	0,0,0
+	IFDEF	VDISK_DETAILS
 ;
 ; The adjustment messages, in the same order as their F_* bits.
 ;
@@ -200,8 +203,8 @@ ADJ_MSGS	db	"Buffer size adjusted",0
 		db	"Directory entries adjusted",0
 		db	"Transfer size adjusted",0
 		db	"Invalid switch character",0
-		db	"VDISK not installed - insufficient memory",13,10,7,0
 ADJ_END		equ	$
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -212,10 +215,12 @@ ADJ_END		equ	$
 ; else), applies the defaults and limits, and sizes the volume: one boot
 ; sector, one FAT (a FAT12, doubling the cluster size until there are at most
 ; 0FE0h clusters), and the root directory, which shrinks a sector at a time
-; until a cluster fits.  Then it allocates and formats the disk's memory, and
-; reports the results.  If the disk doesn't fit (or there's no drive left; see
-; load_devices), that's reported instead, and there are no units, so that DOS
-; discards the driver.
+; until a cluster fits.  Then it allocates and formats the disk's memory,
+; and with /V, reports the size and drive.  If the disk doesn't fit (or
+; there's no drive left; see load_devices), that's reported, too, with or
+; without /V, and there are no units, so that DOS discards the driver.  The
+; details (each value adjusted, and the sizes) are reported only if
+; VDISK_DETAILS is defined.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
@@ -248,7 +253,7 @@ DEFPROC	vdisk_init,far
 	mov	[sw_char],dl
 	push	si			; save the arguments for the numbers
 ;
-; Look for switches: /E (with an optional :m) or anything else.
+; Look for switches: /E (with an optional :m), /V, or anything else.
 ;
 vi1:	lodsb
 vi1a:	test	al,al			; end of the arguments?
@@ -259,11 +264,15 @@ vi1a:	test	al,al			; end of the arguments?
 	mov	ah,al
 	or	al,20h
 	cmp	al,'e'			; /E?
+	je	vi1c			; yes
+	cmp	al,'v'			; /V?
+	mov	al,F_VERBOSE
 	je	vi1b			; yes
-	or	[vd_flags],F_SWITCH
+	mov	al,F_SWITCH
+vi1b:	or	[vd_flags],al
 	mov	al,ah
 	jmp	vi1a
-vi1b:	mov	[em_sw],-1
+vi1c:	mov	[em_sw],-1
 	lodsb
 	cmp	al,':'			; a transfer size?
 	jne	vi1a			; no
@@ -337,8 +346,8 @@ vi4:	call	get_avail		; DX = K available
 vi4a:	call	make_disk
 	jnc	vi8
 ;
-; Report the results (the drive, any adjustments, and the sizes, or the
-; failure), and update the DDPI.
+; Update the DDPI, and with /V or a failure, report the size and drive (and
+; the failure, if any).
 ;
 vi7:	or	[vd_flags],F_NOMEM
 vi8:	pop	bx
@@ -350,14 +359,23 @@ vi8:	pop	bx
 	jz	vi8a
 	dec	ax
 vi8a:	mov	es:[bx].DDPI_UNITS,al	; 1 unit (or 0 if not installed)
+	test	[vd_flags],F_NOMEM OR F_VERBOSE ; anything to report?
+	jz	vi9e			; no
 	mov	al,es:[bx].DDPI_DRIVE
 	add	al,'A'
 	push	ax
+	push	[vd_bsize]
 	DOSUTIL	PRINTF
-	db	"VDISK Version "
+	db	"VDISK "
 	VERSION_STR
-	db	" virtual disk %c:",13,10,0
-	pop	ax
+	db	" %dKb virtual disk %c:",13,10,0
+	add	sp,4
+	test	[vd_flags],F_NOMEM	; installed?
+	jz	vi8b			; yes
+	PRINTF	<"VDISK not installed - insufficient memory",7,13,10>
+	jmp	short vi9d
+vi8b:
+	IFDEF	VDISK_DETAILS
 	mov	si,offset ADJ_MSGS
 	mov	bl,[vd_flags]
 vi9:	shl	bl,1			; is the next message needed?
@@ -368,17 +386,15 @@ vi9b:	lodsb
 	jnz	vi9b
 	cmp	si,offset ADJ_END
 	jb	vi9
-	test	[vd_flags],F_NOMEM	; installed?
-	jz	vi9c			; yes
-	ret
-vi9c:	PRINTF	<"   Buffer size:       %4d KB",13,10>,[vd_bsize]
+	PRINTF	<"   Buffer size:       %4d KB",13,10>,[vd_bsize]
 	PRINTF	<"   Sector size:        512",13,10>
 	PRINTF	<"   Directory entries: %4d",13,10>,vd_bpb.BPB_DIRENTS
 	cmp	[em_sw],0		; extended memory?
 	je	vi9d			; no
 	PRINTF	<"   Transfer size:     %4d",13,10>,[vd_xfer]
+	ENDIF
 vi9d:	PRINTF	<13,10>
-	ret
+vi9e:	ret
 ENDPROC	vdisk_init
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
