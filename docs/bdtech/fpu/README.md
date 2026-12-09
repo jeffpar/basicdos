@@ -99,4 +99,4 @@ The first 12 entries are in the same order as the code generator's operator inde
 
 Since the functions run at the caller's privilege level, they never disable interrupts (which ring 3 code can't do), and never touch FPU's own data or any ports.  With an 8087 (or 80287), the kernel keeps every session's FPU state instead: at boot, if FPU reports an FPU, the kernel allocates FPU_STATE (94) bytes per session, each holding the state that FNINIT sets, and it saves the previous session's state (FSAVE) and restores the next one's (FRSTOR) whenever it switches sessions, so a session switch in the middle of a function can't disturb another session's values.  When a program ends, the kernel resets the FPU (FNINIT), in case an ABORT ended it in the middle of a function.
 
-{% include footer.html prev="Device Drivers:../dev/" next="Data Structures:../data/" %}
+{% include footer.html prev="Networking:../net/" next="Data Structures:../data/" %}
