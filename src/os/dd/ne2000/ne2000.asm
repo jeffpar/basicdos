@@ -740,7 +740,7 @@ ENDPROC	ne_init
 ; of its PROM).  The last one sets NE_CR, so it leaves DX at the base port.
 ;
 NIC_INIT	db	NE_DCR,DCR_FT1 OR DCR_LS
-		db	NE_RCR,0		; (only frames for us)
+		db	NE_RCR,RCR_AB		; (frames for us, and broadcasts)
 		db	NE_TCR,TCR_LOOP
 		db	NE_TPSR,NE_TXPAGE
 		db	NE_PSTART,NE_RXSTART

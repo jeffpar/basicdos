@@ -31,13 +31,20 @@
 ; Hayes-compatible modem answers on the port, the driver dials the gateway
 ; (MODEM_DIAL) first, and hangs up when it gives the port back.  The other end
 ; is a gateway (see tools/net/gateway.js) that answers as a small network: our
-; address is MY_IP, its server is 10.0.2.2, and its name server is DNS_IP.
+; address is 10.0.2.15, its server is 10.0.2.2, and its name server is
+; 10.0.2.3 (see DEF_CFG), unless switches on a DEVICE= line say otherwise:
+; /I:address[/bits] (ours, and the network's prefix length; 24 by default),
+; /G:address (the gateway), and /D:address (the name server).
 ;
 ; If an Ethernet adapter's driver (ETH; eg, NE2000.SYS) is loaded when this
 ; driver loads, it uses that instead of a COM port (see ETHX in eth.inc),
-; sending each IP packet in an Ethernet frame to the gateway's address (which
-; it learns from the gateway's frames; until then, it broadcasts), and
-; polling the adapter for frames (see eth_poll).
+; polling the adapter for frames (see eth_poll).  Then, unless /I: gave our
+; address, the first open asks a DHCP server for it, and for the network's
+; mask, gateway, and name server, unless switches gave those (see dhcp).
+; Each IP packet goes in an Ethernet frame to its next hop (its destination,
+; if that's on our network, or else the gateway), whose address an ARP
+; request finds when a connection opens (see arp_resolve); we answer ARP
+; requests for our own address.
 ;
 ; The UART's interrupt handler (tcp_int) only decodes one frame into rx_buf,
 ; and then stops receiving until a request processes it (see poll_rx), so no
@@ -45,9 +52,17 @@
 ; or resends what we don't acknowledge.  Requests send their own frames,
 ; polling the UART, and wait for frames with DOSUTIL WAIT (which a CTRLC
 ; interrupts) or, when there's a time limit, by sleeping a tick at a time.
-; We never resend anything: the gateway's link is reliable, so we only check
-; that frames arrive intact, and acknowledge what we receive, advertising
-; the room left in each connection's buffer.
+; We check that frames arrive intact, acknowledge what we receive (only the
+; next bytes we expect), and advertise the room left in each connection's
+; buffer.  A write waits until the other end has acknowledged all of its
+; data, sending no more than the other end's window allows, so its data
+; needs no buffer of ours; after RTO ticks without an acknowledgment, we
+; resend from the first unacknowledged byte, doubling the wait each time,
+; and the write fails after TRIES resends (which also ends the connection).
+; SYN, DNS queries, ARP requests, and DHCP messages are resent the same way,
+; until TIMEOUT.  On a serial link, a write waits for frames with DOSUTIL
+; WAIT, so it resends only when other frames arrive (the gateway's link is
+; reliable).
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -75,6 +90,8 @@ FRAME_MAX	equ	576	; largest IP packet we send or receive
 TCP_MSS		equ	FRAME_MAX - 40	; largest TCP data we send or receive
 RING_SIZE	equ	1024	; receive buffer size (a power of 2)
 TIMEOUT		equ	91	; ticks (5 seconds) to wait for an answer
+RTO		equ	18	; ticks (1 second) before the first resend
+TRIES		equ	6	; resends before a write fails
 
 PROTO_TCP	equ	6
 PROTO_UDP	equ	17
@@ -96,6 +113,17 @@ DNS_FOUND	equ	3	; the name's address is in dns_addr
 DNS_LPORT	equ	1D04h	; our DNS port (1053, as a network-order word)
 DNS_SPORT	equ	3500h	; the name server's port (53, network order)
 
+DH_DISCOVER	equ	1	; DHCP messages (and dh_type values)
+DH_OFFER	equ	2
+DH_REQUEST	equ	3
+DH_ACK		equ	5
+DH_NAK		equ	6
+DH_CPORT	equ	4400h	; the DHCP client's port (68, network order)
+DH_SPORT	equ	4300h	; the DHCP server's port (67, network order)
+DH_FIXED	equ	44	; bytes of a DHCP message in tx_buf (see dhcp)
+DH_REST		equ	256	; the rest of it (in rx_buf), for 300 in all
+DH_ULEN		equ	8 + DH_FIXED + DH_REST	; its UDP length
+
 CONTEXT		struc
 CT_NEXT		dw	?	; 00h: next context (see tcp_list)
 CT_STATE	db	?	; 02h: TS_*
@@ -111,7 +139,14 @@ CT_WIN		dw	?	; 18h: window last advertised
 CT_TIME		dw	?	; 1Ah: tick count when a wait began
 CT_PKT		dd	?	; 1Ch: the current request's packet
 CT_MODE		dw	?	; 20h: nonzero for NOWAIT (see tcp_ioctl)
-CT_DATA		db	RING_SIZE dup (?); 22h: received data
+CT_SNDUNA	dd	?	; 22h: first sequence number not acknowledged
+CT_SNDMAX	dw	?	; 26h: low word of the highest one sent, plus 1
+CT_SNDWND	dw	?	; 28h: the other end's window
+CT_WBASE	dw	?	; 2Ah: low word of the write's first one
+CT_SENT		dw	?	; 2Ch: tick count when the resend timer began
+CT_TRIES	db	?	; 2Eh: resends so far (see resend_due)
+CT_MAC		db	6 dup (?); 2Fh: the next hop's Ethernet address
+CT_DATA		db	RING_SIZE dup (?); 35h: received data
 CONTEXT		ends
 SIG_CT		equ	'T'
 
@@ -137,8 +172,46 @@ SIG_CT		equ	'T'
 	DEFLONG	dns_addr,0		; the address found (network order)
 	DEFLONG	data_ptr,0		; data that send_tcp sends
 
-MY_IP	db	10,0,2,15		; our address
-DNS_IP	db	10,0,2,3		; the name server's address
+;
+; The network's settings (in this order; see DEF_CFG and fill_cfg); a zero
+; MY_IP means we have no address yet (see dhcp).
+;
+MY_IP		db	4 dup (0)	; our address
+NET_MASK	db	4 dup (0)	; the network's mask
+GW_IP		db	4 dup (0)	; the gateway's address
+DNS_IP		db	4 dup (0)	; the name server's address
+;
+; BCAST is both the broadcast Ethernet address and IP address; arp_ip must
+; follow it (see arp_resolve).
+;
+BCAST		db	6 dup (0FFh)
+arp_ip		db	4 dup (0)	; the next hop that arp_mac is for
+arp_mac		db	6 dup (0)	; its Ethernet address (if arp_ok)
+arp_ok		db	0		; nonzero if arp_mac is valid
+ARP_HDR		db	0,1,8,0,6,4	; Ethernet, IP, and their lengths
+;
+; DHCP state: dh_type is the message that we're sending (DH_DISCOVER until
+; an offer arrives, then DH_REQUEST, and zero once it's acknowledged), and
+; DH_OPTS are a request's options (see dhcp); udp_in gathers each reply's
+; options in DH_GOT (in this order; see OPT_TBL).
+;
+dh_type		db	0
+dh_sent		db	0		; the dh_type last sent
+DH_OPTS		db	50,4		; the address requested
+dh_ip		db	4 dup (0)
+		db	54,4		; the server that offered it
+dh_srv		db	4 dup (0)
+DH_PARAM	db	55,3,1,3,6,255	; ask for a mask, gateway, name server
+DH_GOT		label	byte
+dg_type		db	0		; option 53 (the message type)
+dg_mask		db	4 dup (0)	; option 1 (mask)
+dg_gw		db	4 dup (0)	; option 3 (first router)
+dg_dns		db	4 dup (0)	; option 6 (first name server)
+dg_srv		db	4 dup (0)	; option 54 (the server)
+DH_GOT_LEN	equ	$ - DH_GOT
+OPT_TBL		db	53,dg_type-DH_GOT, 1,dg_mask-DH_GOT, 3,dg_gw-DH_GOT
+		db	6,dg_dns-DH_GOT, 54,dg_srv-DH_GOT
+OPT_END		equ	$
 NOWAIT_OPT	db	",NOWAIT",0	; a descriptor option (see get_addr)
 COM_DESC	db	"COM2:9600,N,8,1",0,8 dup (0) ; the port's descriptor
 COM_DESC_MAX	equ	$ - COM_DESC - 1
@@ -255,7 +328,7 @@ to0:	mov	es,ax
 	mov	es:[CT_MODE],ax
 	call	tcp_lock
 	call	link_up			; make sure the port is ours
-	jc	to7			; (AX = error)
+	jc	to0a			; (AX = error)
 	pop	bx
 	pop	ds
 	ASSUME	DS:NOTHING
@@ -263,33 +336,43 @@ to0:	mov	es,ax
 	push	bx
 	lds	si,[bx].DDP_PTR		; DS:SI -> descriptor
 	call	get_addr		; set CT_RIP and CT_RPORT
-	jc	to7			; (AX = error)
+	jc	to0a			; (AX = error)
 	ASSUME	DS:CODE
+	mov	ax,word ptr es:[CT_RIP]
+	mov	dx,word ptr es:[CT_RIP+2]
+	call	arp_resolve		; set CT_MAC
+	jnc	to0b
+to0a:	jmp	to7			; (AX = error)
+to0b:
 ;
 ; Choose a local port and an initial sequence number, link the context, send
-; SYN (with our MSS), and wait for the connection.
+; SYN (with our MSS), and wait for the connection, resending SYN as needed.
 ;
 	mov	ax,[next_port]
 	inc	[next_port]
 	xchg	ah,al
 	mov	es:[CT_LPORT],ax
-	call	get_ticks
-	mov	es:[CT_TIME],ax
-	mov	es:[CT_SNDNXT].HW,ax
-	mov	es:[CT_SNDNXT].LW,ax
+	call	wait_start		; AX = tick count
+	mov	es:[CT_SNDUNA].HW,ax
+	mov	es:[CT_SNDUNA].LW,ax
 	mov	ax,es
 	xchg	ax,[tcp_list]
 	mov	es:[CT_NEXT],ax
+to1:	call	go_back			; SNDNXT = SNDUNA (our SYN's)
 	mov	al,TCP_SYN
 	call	send_ctl
 	add	es:[CT_SNDNXT].LW,1
 	adc	es:[CT_SNDNXT].HW,0
-to1:	call	poll_tick
+	mov	ax,es:[CT_SNDNXT].LW
+	mov	es:[CT_SNDMAX],ax
+to2:	call	poll_tick
 	jc	to6			; timed out (AX = ERR_NOTREADY)
-	mov	al,es:[CT_STATE]
-	cmp	al,TS_SYNSENT		; still waiting?
-	je	to1			; yes
-	mov	ax,ERR_ACCDENIED
+	cmp	es:[CT_STATE],TS_SYNSENT ; still waiting?
+	jne	to3			; no
+	call	resend_due		; time to resend SYN?
+	jc	to1			; yes
+	jmp	to2
+to3:	mov	ax,ERR_ACCDENIED
 	cmp	es:[CT_STATE],TS_RESET	; refused?
 	je	to6			; yes
 	call	tcp_unlock
@@ -300,7 +383,12 @@ to1:	call	poll_tick
 	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
 	ret
 to6:	call	ct_unlink
-to7:	call	ct_free			; (AX preserved)
+;
+; The open failed, so forget arp_mac, in case it's what failed (eg, the
+; gateway was replaced); the next open asks for it again.
+;
+to7:	mov	[arp_ok],0
+	call	ct_free			; (AX preserved)
 	call	link_idle
 	call	tcp_unlock
 to8:	pop	bx
@@ -468,8 +556,13 @@ ENDPROC	tcp_read
 ;
 ; tcp_write
 ;
-; Sends the request's bytes, in segments of at most TCP_MSS bytes; it's a
-; write fault unless the connection is open.
+; Sends the request's bytes, in segments of at most TCP_MSS bytes, as the
+; other end's window allows, and waits until they're all acknowledged; it's
+; a write fault unless the connection is open.  The data stays where the
+; request has it, so CT_WBASE (the sequence number of its first byte) gives
+; any byte's offset; the bytes not acknowledged go back in DDPRW_LENGTH.
+; When nothing is in flight and the window is zero, we send a byte anyway
+; (which the other end acknowledges, with its window, when it drops it).
 ;
 ; Inputs:
 ;	DS = our data
@@ -490,38 +583,91 @@ DEFPROC	tcp_write
 	cmp	es:[CT_STATE],TS_OPEN
 	jne	tw9
 	call	tcp_lock
+	mov	ax,es:[CT_SNDNXT].LW
+	mov	es:[CT_WBASE],ax
+	mov	es:[CT_TRIES],0
+	jmp	short tw1
+tw6:	mov	es:[CT_STATE],TS_RESET	; no answer, so the connection is over
+tw7:	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
+	jmp	short tw8a
+tw8:	mov	dx,DDSTAT_DONE
+tw8a:	mov	ax,es:[CT_SNDUNA].LW
+	sub	ax,es:[CT_WBASE]	; AX = bytes acknowledged
 	push	ds
 	lds	bx,es:[CT_PKT]
 	ASSUME	DS:NOTHING
-	mov	cx,[bx].DDPRW_LENGTH
-	mov	[bx].DDPRW_LENGTH,0	; (it all gets written)
-	les	si,[bx].DDPRW_ADDR	; ES:SI -> data
-	ASSUME	ES:NOTHING
-	mov	ax,es
-	mov	es,[bx].DDP_CONTEXT	; ES = context again
+	sub	[bx].DDPRW_LENGTH,ax	; DDPRW_LENGTH = bytes not written
 	pop	ds
 	ASSUME	DS:CODE
+	push	dx
+	call	tcp_unlock
+	pop	dx
+tw9:	ret
+tw1:	call	poll_rx
+	cmp	es:[CT_STATE],TS_RESET	; has the connection ended?
+	je	tw7			; yes
+	call	in_flight		; anything to time?
+	jz	tw2			; no
+	call	resend_due		; time to resend it?
+	jnc	tw2			; no
+	cmp	es:[CT_TRIES],TRIES	; too many times?
+	ja	tw6			; yes
+	call	go_back			; resend from SNDUNA
+tw2:	push	ds
+	lds	bx,es:[CT_PKT]
+	ASSUME	DS:NOTHING
+	mov	cx,[bx].DDPRW_LENGTH
+	mov	si,[bx].DDPRW_ADDR._OFF
+	mov	dx,[bx].DDPRW_ADDR._SEG
+	pop	ds
+	ASSUME	DS:CODE
+	mov	ax,es:[CT_SNDUNA].LW
+	sub	ax,es:[CT_WBASE]	; AX = bytes acknowledged
+	cmp	ax,cx			; all of them?
+	jae	tw8			; yes
+	mov	ax,es:[CT_SNDNXT].LW
+	sub	ax,es:[CT_WBASE]	; AX = bytes sent
+	sub	cx,ax			; CX = bytes not sent
+	jz	tw5			; none
+	add	si,ax
 	mov	[data_ptr]._OFF,si
-	mov	[data_ptr]._SEG,ax
-tw1:	jcxz	tw8
-	mov	bx,TCP_MSS
-	cmp	cx,bx
-	jae	tw2
-	mov	bx,cx			; BX = bytes in this segment
-tw2:	sub	cx,bx
-	push	cx
+	mov	[data_ptr]._SEG,dx
+	mov	bx,es:[CT_SNDWND]
+	call	in_flight		; AX = bytes in flight
+	jnz	tw3			; some
+	call	get_ticks
+	mov	es:[CT_SENT],ax		; start the resend timer
+	sub	ax,ax
+	test	bx,bx			; a zero window?
+	jnz	tw3			; no
+	inc	bx			; yes, so send a byte anyway
+tw3:	sub	bx,ax			; BX = room left in the window
+	jbe	tw5			; none
+	cmp	bx,cx
+	jb	tw3a
+	mov	bx,cx			; BX = bytes not sent, if fewer
+tw3a:	cmp	bx,TCP_MSS
+	jb	tw4
+	mov	bx,TCP_MSS		; BX = bytes in this segment
+tw4:	mov	al,TCP_ACK + TCP_PSH
 	push	bx
-	mov	al,TCP_ACK + TCP_PSH
 	call	send_tcp
 	pop	bx
-	pop	cx
-	add	[data_ptr]._OFF,bx
 	add	es:[CT_SNDNXT].LW,bx
 	adc	es:[CT_SNDNXT].HW,0
+	mov	ax,es:[CT_SNDNXT].LW
+	sub	ax,es:[CT_WBASE]	; AX = bytes sent now
+	mov	dx,es:[CT_SNDMAX]
+	sub	dx,es:[CT_WBASE]	; DX = most bytes sent before
+	cmp	ax,dx			; more now?
+	jbe	tw4a			; no (we resent some)
+	mov	ax,es:[CT_SNDNXT].LW
+	mov	es:[CT_SNDMAX],ax
+tw4a:	jmp	tw2
+tw5:	call	wait_rx
+	jc	tw5a			; (interrupted)
 	jmp	tw1
-tw8:	call	tcp_unlock
-	mov	dx,DDSTAT_DONE
-tw9:	ret
+tw5a:	jmp	tw7
 ENDPROC	tcp_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -558,18 +704,9 @@ ga1:	lodsb
 	jmp	short ga8		; no colon, so no host
 ga2:	push	si			; save the host
 	mov	di,offset CT_RIP
-	mov	cx,4			; an address has 4 numbers
-ga3:	call	get_num			; AX = next number
+	call	get_ip
 	jc	ga5			; not an address
-	cmp	ax,255
-	ja	ga5			; not an address
-	stosb
-	lodsb
-	cmp	al,'.'			; another number?
-	loopz	ga3			; yes, if we need one
-	jcxz	ga4
-	jmp	short ga5
-ga4:	cmp	al,':'			; the end of the address?
+	cmp	al,':'			; the end of the address?
 	jne	ga5			; no
 	pop	ax			; (discard the saved host)
 	jmp	short ga6
@@ -610,6 +747,41 @@ ENDPROC	get_addr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; get_ip
+;
+; Converts a dotted address (4 numbers from 0 to 255, eg, 10.0.2.2).
+;
+; Inputs:
+;	DS:SI -> address
+;	ES:DI -> 4 bytes for it
+;
+; Outputs:
+;	Carry clear if it's an address, AL = the next character, and SI
+;	advanced past it; otherwise, carry set
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	get_addr, tcp_init
+;
+DEFPROC	get_ip
+	mov	cx,4			; an address has 4 numbers
+gi1:	call	get_num			; AX = next number
+	jc	gi9			; none
+	test	ah,ah			; more than 255?
+	stc
+	jnz	gi9			; yes
+	stosb
+	lodsb
+	cmp	al,'.'			; another number?
+	loopz	gi1			; yes, if we need one
+	neg	cx			; carry set unless we got 4
+gi9:	ret
+ENDPROC	get_ip
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_num
 ;
 ; Converts decimal digits to a number (without checking for overflow).
@@ -625,7 +797,7 @@ ENDPROC	get_addr
 ;	AX, BX, DX, SI
 ;
 ; Called by:
-;	get_addr
+;	get_addr, get_ip, tcp_init
 ;
 DEFPROC	get_num
 	sub	ax,ax
@@ -652,7 +824,8 @@ ENDPROC	get_num
 ; dns_lookup
 ;
 ; Sends the name server a query for a host name's address (type A, class IN),
-; and waits for the answer (see udp_in).
+; and waits for the answer (see udp_in), resending the query as needed (each
+; time, we build it again, since other frames use tx_buf in between).
 ;
 ; Inputs:
 ;	DS:SI -> host name (ending with a colon)
@@ -670,16 +843,35 @@ ENDPROC	get_num
 ;
 DEFPROC	dns_lookup
 	ASSUME	DS:NOTHING
+	push	ds
+	push	si			; save the host name
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	ax,word ptr [DNS_IP]
+	mov	dx,word ptr [DNS_IP+2]
+	call	arp_resolve		; set CT_MAC
+	jc	dl8a			; (AX = error)
+	call	get_ticks
+	mov	[dns_id],ax
+	call	wait_start
+	jmp	short dl0
+dl8:	mov	es,bp			; (a malformed name)
+	mov	ax,ERR_NOPATH
+dl8a:	pop	si
+	pop	si			; (discard the host name)
+	stc
+	mov	ds,cs:[0].DDH_DATA
+	ret
+dl0:	mov	[dns_state],DNS_WAIT
+	pop	si
+	pop	ds
+	ASSUME	DS:NOTHING
+	push	ds
+	push	si			; DS:SI -> host name
 	mov	bp,es			; BP = context
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE
 	mov	di,offset tx_buf + 40	; the question's name
-	mov	ax,ERR_NOPATH
-	jmp	short dl1
-dl8:	mov	es,bp
-	mov	ds,cs:[0].DDH_DATA
-	stc
-	ret
 dl1:	mov	bx,di			; BX -> the label's length byte
 	inc	di
 dl2:	cmp	di,offset tx_buf + size tx_buf - 5
@@ -699,9 +891,6 @@ dl3:	mov	cx,di
 	mov	es:[bx],cl
 	cmp	al,':'
 	jne	dl1
-	dec	si			; DS:SI -> the colon
-	push	ds
-	push	si
 	push	es
 	pop	ds
 	ASSUME	DS:CODE
@@ -710,8 +899,7 @@ dl3:	mov	cx,di
 	inc	ah
 	stosw				; type 1 (A), in network order
 	stosw				; class 1 (IN)
-	call	get_ticks
-	mov	[dns_id],ax
+	mov	ax,[dns_id]
 	mov	si,offset tx_buf + 28	; SI -> DNS header
 	mov	[si],ax			; ID
 	mov	word ptr [si+2],0001h	; a standard query (RD set)
@@ -739,25 +927,31 @@ dl3:	mov	cx,di
 	mov	word ptr [tx_buf + 26],dx
 	mov	es,bp			; ES = context
 	ASSUME	ES:NOTHING
-	call	get_ticks
-	mov	es:[CT_TIME],ax
-	mov	[dns_state],DNS_WAIT
 	mov	cx,di
 	sub	cx,offset tx_buf	; CX = frame length
 	sub	bx,bx			; BX = 0 (no data)
 	call	send_frame
 dl5:	call	poll_tick
 	jc	dl7			; timed out (AX = ERR_NOTREADY)
-	cmp	[dns_state],DNS_WAIT
-	je	dl5
-	mov	ax,ERR_NOFILE
+	cmp	[dns_state],DNS_WAIT	; still waiting?
+	jne	dl6			; no
+	call	resend_due		; time to resend the query?
+	jnc	dl5			; no
+	jmp	dl0
+dl6:	mov	ax,ERR_NOFILE
 	cmp	[dns_state],DNS_FOUND	; carry set unless found
 dl7:	mov	[dns_state],0
 	pop	si
-	pop	ds			; DS:SI -> colon
-	jnc	dl9
-	mov	ds,cs:[0].DDH_DATA
-dl9:	ret
+	pop	ds			; DS:SI -> host name
+	ASSUME	DS:NOTHING
+	jnc	dl7a
+	mov	ds,cs:[0].DDH_DATA	; (carry preserved)
+	ret
+dl7a:	lodsb
+	cmp	al,':'			; the colon after it?
+	jne	dl7a			; not yet
+	dec	si			; DS:SI -> the colon (carry clear)
+	ret
 ENDPROC	dns_lookup
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -977,7 +1171,7 @@ ENDPROC	wait_tick
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	dns_lookup, tcp_open
+;	arp_resolve, dhcp, dns_lookup, tcp_open
 ;
 DEFPROC	poll_tick
 	ASSUME	DS:CODE
@@ -991,6 +1185,120 @@ DEFPROC	poll_tick
 pk9:	mov	ax,ERR_NOTREADY
 	ret
 ENDPROC	poll_tick
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; wait_start
+;
+; Starts a wait (for poll_tick's time limit) and its resend timer (for
+; resend_due), with no resends yet.
+;
+; Inputs:
+;	ES = context
+;
+; Outputs:
+;	AX = tick count
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	arp_resolve, dhcp, dns_lookup, tcp_open
+;
+DEFPROC	wait_start
+	call	get_ticks
+	mov	es:[CT_TIME],ax
+	mov	es:[CT_SENT],ax
+	mov	es:[CT_TRIES],0
+	ret
+ENDPROC	wait_start
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; resend_due
+;
+; Checks whether it's time to resend: RTO ticks after the resend timer
+; began, doubled for each resend so far.  If it is, the timer begins again,
+; and CT_TRIES counts the resend.
+;
+; Inputs:
+;	ES = context
+;
+; Outputs:
+;	Carry set if it's time to resend
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	arp_resolve, dhcp, dns_lookup, tcp_open, tcp_write
+;
+DEFPROC	resend_due
+	call	get_ticks
+	push	ax
+	sub	ax,es:[CT_SENT]		; AX = ticks since the timer began
+	mov	cl,es:[CT_TRIES]
+	mov	dx,RTO
+	shl	dx,cl			; DX = ticks to wait
+	cmp	ax,dx
+	pop	ax
+	cmc				; carry set if it's time
+	jnc	rd9
+	mov	es:[CT_SENT],ax
+	inc	es:[CT_TRIES]		; (carry preserved)
+rd9:	ret
+ENDPROC	resend_due
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; in_flight
+;
+; Returns the bytes sent but not acknowledged (which is negative if an
+; acknowledgment has passed SNDNXT, after go_back).
+;
+; Inputs:
+;	ES = context
+;
+; Outputs:
+;	AX = SNDNXT - SNDUNA (low words), with flags set by it
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	tcp_in, tcp_write
+;
+DEFPROC	in_flight
+	mov	ax,es:[CT_SNDNXT].LW
+	sub	ax,es:[CT_SNDUNA].LW
+	ret
+ENDPROC	in_flight
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; go_back
+;
+; Makes the next byte to send the first one not acknowledged (to resend).
+;
+; Inputs:
+;	ES = context
+;
+; Outputs:
+;	CT_SNDNXT = CT_SNDUNA
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	tcp_in, tcp_open, tcp_write
+;
+DEFPROC	go_back
+	mov	ax,es:[CT_SNDUNA].LW
+	mov	es:[CT_SNDNXT].LW,ax
+	mov	ax,es:[CT_SNDUNA].HW
+	mov	es:[CT_SNDNXT].HW,ax
+	ret
+ENDPROC	go_back
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1008,7 +1316,8 @@ ENDPROC	poll_tick
 ;	AX
 ;
 ; Called by:
-;	dns_lookup, poll_tick, tcp_init, tcp_open
+;	dns_lookup, poll_tick, resend_due, tcp_in, tcp_init, tcp_write,
+;	wait_start
 ;
 DEFPROC	get_ticks
 	push	ds
@@ -1206,12 +1515,15 @@ DEFPROC	ip_in
 	test	word ptr [si+6],0FF3Fh	; a fragment?
 	jnz	ii9			; yes
 	mov	ax,word ptr [MY_IP]
+	mov	dx,word ptr [MY_IP+2]
+	mov	bx,ax
+	or	bx,dx			; do we have an address yet?
+	jz	ii1			; no, so take any (eg, a DHCP reply)
 	cmp	[si+16],ax		; addressed to us?
 	jne	ii9			; no
-	mov	ax,word ptr [MY_IP+2]
-	cmp	[si+18],ax
+	cmp	[si+18],dx
 	jne	ii9
-	call	pseudo			; DX = pseudo header sum
+ii1:	call	pseudo			; DX = pseudo header sum
 	push	dx
 	push	cx
 	mov	cx,20
@@ -1222,18 +1534,26 @@ DEFPROC	ip_in
 	inc	dx			; did the header's sum check?
 	pop	dx
 	jnz	ii9			; no
-	push	si
+;
+; A UDP checksum of zero means the sender didn't compute one (RFC 768).
+;
+	cmp	byte ptr [rx_buf+9],PROTO_UDP
+	jne	ii2
+	cmp	word ptr [si+6],0	; a UDP packet without a checksum?
+	je	ii3			; yes
+ii2:	push	si
 	push	cx
 	call	sum16
 	pop	cx
 	pop	si
 	inc	dx			; did the packet's sum check?
 	jnz	ii9			; no
-	mov	al,[rx_buf+9]
-	cmp	al,PROTO_TCP
-	je	tcp_in
+ii3:	mov	al,[rx_buf+9]
 	cmp	al,PROTO_UDP
 	je	udp_in
+	cmp	al,PROTO_TCP
+	jne	ii9
+	jmp	tcp_in
 ii9:	ret
 ENDPROC	ip_in
 
@@ -1241,24 +1561,34 @@ ENDPROC	ip_in
 ;
 ; udp_in
 ;
-; The only UDP packet we expect is the answer to our DNS query (see
-; dns_lookup): we take the address from the first answer if it's type A.
+; The only UDP packets we expect are DHCP replies (see dhcp) and the answer
+; to our DNS query (see dns_lookup), from which we take the address from the
+; first answer if it's type A.
+;
+; A DHCP reply (with our ID, which is the last 4 bytes of our Ethernet
+; address) has options that we gather in DH_GOT (only the first 4 bytes of
+; each, if it's in OPT_TBL), and if it's an offer while we're discovering,
+; we request it; if it's an acknowledgment of our request, we take its
+; address, and its settings that no switch gave us (see fill_cfg); and if
+; it's a refusal, we start over.
 ;
 ; Inputs:
 ;	DS = our data
-;	DS:SI -> UDP header
+;	DS:SI -> UDP header, CX = its length (with its data)
 ;
 ; Outputs:
-;	dns_state and dns_addr updated
+;	dns_state and dns_addr, or DHCP state, updated
 ;
 ; Modifies:
-;	AX, SI
+;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
 ;	ip_in
 ;
 DEFPROC	udp_in
 	ASSUME	DS:CODE
+	cmp	word ptr [si+2],DH_CPORT ; to the DHCP client?
+	je	ud0			; yes
 	cmp	[dns_state],DNS_WAIT	; waiting for an answer?
 	jne	ui9			; no
 	cmp	word ptr [si],DNS_SPORT	; from the name server?
@@ -1288,6 +1618,89 @@ DEFPROC	udp_in
 	mov	word ptr [dns_addr+2],ax
 	mov	[dns_state],DNS_FOUND
 ui9:	ret
+ud0:	cmp	[dh_type],0		; waiting for a DHCP reply?
+	je	ui9			; no
+	mov	ax,word ptr [my_mac+2]
+	cmp	[si+12],ax		; our ID?
+	jne	ui9			; no
+	mov	ax,word ptr [my_mac+4]
+	cmp	[si+14],ax
+	jne	ui9
+	push	ds
+	pop	es
+	ASSUME	ES:CODE
+	mov	bx,si
+	add	bx,cx			; BX -> the end of the packet
+	push	si
+	mov	di,offset DH_GOT
+	mov	cx,DH_GOT_LEN
+	sub	ax,ax
+	rep	stosb
+	add	si,8 + 240		; SI -> the options
+ud1:	cmp	si,bx			; any more?
+	jae	ud5			; no
+	lodsb
+	cmp	al,255			; the end?
+	je	ud5			; yes
+	test	al,al			; padding?
+	jz	ud1			; yes
+	mov	ah,al			; AH = option
+	lodsb
+	mov	dl,al			; DL = its length
+	mov	di,offset OPT_TBL
+ud2:	cmp	ah,[di]			; an option we want?
+	je	ud3			; yes
+	inc	di
+	inc	di
+	cmp	di,offset OPT_END
+	jb	ud2
+	jmp	short ud4
+ud3:	mov	cl,dl
+	cmp	cl,4			; more than 4 bytes?
+	jbe	ud3a			; no
+	mov	cl,4			; take only the first 4
+ud3a:	mov	ch,0
+	mov	al,[di+1]
+	cbw
+	add	ax,offset DH_GOT
+	xchg	di,ax			; DI -> where it goes in DH_GOT
+	push	si
+	rep	movsb
+	pop	si
+ud4:	mov	al,dl
+	mov	ah,0
+	add	si,ax			; SI -> the next option
+	jmp	ud1
+ud5:	pop	si			; SI -> UDP header
+	mov	al,[dg_type]
+	mov	ah,[dh_type]
+	cmp	ax,(DH_DISCOVER SHL 8) + DH_OFFER
+	jne	ud6
+	mov	ax,[si+24]		; take its address ("yiaddr")
+	mov	word ptr [dh_ip],ax
+	mov	ax,[si+26]
+	mov	word ptr [dh_ip+2],ax
+	mov	ax,word ptr [dg_srv]	; and its server
+	mov	word ptr [dh_srv],ax
+	mov	ax,word ptr [dg_srv+2]
+	mov	word ptr [dh_srv+2],ax
+	mov	[dh_type],DH_REQUEST	; and request it
+	ret
+ud6:	cmp	ax,(DH_REQUEST SHL 8) + DH_ACK
+	jne	ud7
+	add	si,24
+	mov	di,offset MY_IP
+	movsw
+	movsw				; MY_IP = its address
+	mov	si,offset dg_mask
+	mov	cx,3
+	call	fill_cfg		; and any settings still zero
+	mov	[dh_type],0		; done
+	ret
+ud7:	cmp	ax,(DH_REQUEST SHL 8) + DH_NAK
+	jne	ud9
+	mov	[dh_type],DH_DISCOVER	; start over
+ud9:	ret
 ENDPROC	udp_in
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1367,7 +1780,39 @@ ti5:	mov	bl,[si+13]		; BL = flags
 	jz	ti6			; no
 	mov	es:[CT_STATE],TS_RESET
 ti9:	ret
-ti6:	mov	dx,[si+4]
+;
+; An acknowledgment of bytes that we've sent (at most CT_SNDMAX) updates
+; SNDUNA, and the window, and shows that the other end is there (so the
+; resends start over); if it acknowledges more than before, the resend
+; timer begins again, and if it passes SNDNXT (after go_back), so does that.
+;
+ti6:	test	bl,TCP_ACK		; an acknowledgment?
+	jz	ti6b			; no
+	mov	ax,[si+10]
+	xchg	ah,al
+	mov	dx,[si+8]
+	xchg	dh,dl			; DX:AX = acknowledgment number
+	sub	ax,es:[CT_SNDUNA].LW
+	sbb	dx,es:[CT_SNDUNA].HW	; DX:AX = bytes it acknowledges
+	jnz	ti6b			; too many (or before SNDUNA)
+	mov	dx,es:[CT_SNDMAX]
+	sub	dx,es:[CT_SNDUNA].LW	; DX = bytes we could acknowledge
+	cmp	ax,dx			; more than that?
+	ja	ti6b			; yes
+	mov	dx,[si+14]
+	xchg	dh,dl
+	mov	es:[CT_SNDWND],dx
+	mov	es:[CT_TRIES],0
+	test	ax,ax			; any new bytes?
+	jz	ti6b			; no
+	add	es:[CT_SNDUNA].LW,ax
+	adc	es:[CT_SNDUNA].HW,0
+	call	get_ticks
+	mov	es:[CT_SENT],ax
+	call	in_flight		; has SNDUNA passed SNDNXT?
+	jns	ti6b			; no
+	call	go_back			; yes
+ti6b:	mov	dx,[si+4]
 	xchg	dh,dl
 	mov	ax,[si+6]
 	xchg	ah,al			; DX:AX = sequence number
@@ -1379,6 +1824,7 @@ ti6:	mov	dx,[si+4]
 	mov	es:[CT_STATE],TS_OPEN
 	mov	cx,1			; (SYN counts as a byte)
 	jmp	short ti7c
+ti7r:	ret
 ;
 ; Find the data, and unless the segment has neither data nor FIN (eg, it's
 ; only an ACK), acknowledge it, taking whatever fits if it's the next we
@@ -1389,11 +1835,11 @@ ti7:	mov	di,[si+12]
 	shr	di,1
 	shr	di,1			; DI = TCP header length
 	sub	cx,di			; CX = data length
-	jb	ti9
+	jb	ti7r
 	add	si,di			; SI -> data
 	test	bl,TCP_FIN
 	jnz	ti7a
-	jcxz	ti9			; nothing to acknowledge
+	jcxz	ti7r			; nothing to acknowledge
 ti7a:	cmp	ax,es:[CT_RCVNXT].LW	; the next we expect?
 	jne	ti8			; no
 	cmp	dx,es:[CT_RCVNXT].HW
@@ -1538,16 +1984,199 @@ st1:	mov	[di+12],ax		; set the header length and flags
 	mov	al,SLIP_END
 	jmp	put_byte
 ;
-; An Ethernet adapter sends the Ethernet header and tx_buf, and the data.
+; An Ethernet adapter sends the Ethernet header (to the context's next hop)
+; and tx_buf, and the data.
 ;
-sf2:	add	cx,ETH_HDR		; CX = bytes before the data
-	mov	si,offset gw_mac
+sf2:	mov	ax,word ptr es:[CT_MAC]
+	mov	word ptr [tx_mac],ax
+	mov	ax,word ptr es:[CT_MAC+2]
+	mov	word ptr [tx_mac+2],ax
+	mov	ax,word ptr es:[CT_MAC+4]
+	mov	word ptr [tx_mac+4],ax
+	add	cx,ETH_HDR		; CX = bytes before the data
+	mov	si,offset tx_mac
 	push	es
 	les	di,[data_ptr]
 	call	[eth_send]
 	pop	es
 	ret
 ENDPROC	send_ctl
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; arp_resolve
+;
+; Finds the Ethernet address of an IP address's next hop (the address itself
+; if it's on our network, or else the gateway's), sending ARP requests until
+; one is answered (see arp_in), unless arp_mac is already the next hop's.
+; Without an Ethernet adapter, there's nothing to find.
+;
+; Inputs:
+;	DX:AX = IP address (as it's stored: AX holds its first 2 bytes)
+;	DS = our data
+;	ES = context
+;
+; Outputs:
+;	If carry clear, CT_MAC = the next hop's Ethernet address; otherwise,
+;	AX = error (ERR_NOTREADY)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	dns_lookup, tcp_open
+;
+DEFPROC	arp_resolve
+	ASSUME	DS:CODE
+	cmp	[eth_send]._SEG,0	; an Ethernet adapter?
+	je	ar9			; no (and carry is clear)
+	mov	bx,ax
+	mov	cx,dx
+	xor	bx,word ptr [MY_IP]
+	xor	cx,word ptr [MY_IP+2]
+	and	bx,word ptr [NET_MASK]
+	and	cx,word ptr [NET_MASK+2]
+	or	bx,cx			; on our network?
+	jz	ar1			; yes
+	mov	ax,word ptr [GW_IP]
+	mov	dx,word ptr [GW_IP+2]	; no, so the next hop is the gateway
+ar1:	cmp	ax,word ptr [arp_ip]	; the address we already have?
+	jne	ar2			; no
+	cmp	dx,word ptr [arp_ip+2]
+	jne	ar2
+	cmp	[arp_ok],0
+	jne	ar8			; yes
+ar2:	mov	word ptr [arp_ip],ax
+	mov	word ptr [arp_ip+2],dx
+	mov	[arp_ok],0
+	call	wait_start
+ar3:	mov	si,offset BCAST		; (BCAST and arp_ip: whom we ask for)
+	mov	ax,0100h		; (a request, in network order)
+	call	arp_send
+ar4:	call	poll_tick
+	jc	ar9			; timed out (AX = ERR_NOTREADY)
+	cmp	[arp_ok],0		; answered?
+	jne	ar8			; yes
+	call	resend_due		; time to ask again?
+	jc	ar3			; yes
+	jmp	ar4
+ar8:	mov	si,offset arp_mac
+	mov	di,offset CT_MAC
+	mov	cx,3
+	rep	movsw			; (carry clear)
+ar9:	ret
+ENDPROC	arp_resolve
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; arp_send
+;
+; Sends an ARP request or reply, from us, to its target (whose Ethernet
+; address is also the frame's destination: for a request, BCAST).
+;
+; Inputs:
+;	AX = operation (0100h for a request, 0200h for a reply)
+;	DS:SI -> target's Ethernet address (6 bytes) and IP address (4)
+;	DS = our data
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	arp_in, arp_resolve
+;
+DEFPROC	arp_send
+	ASSUME	DS:CODE
+	push	es
+	push	ds
+	pop	es
+	ASSUME	ES:CODE
+	push	si
+	mov	di,offset tx_mac
+	mov	cx,3
+	rep	movsw			; the frame's destination
+	mov	[eth_type],0608h	; (an ARP packet)
+	mov	di,offset tx_buf
+	mov	si,offset ARP_HDR
+	mov	cl,3
+	rep	movsw
+	stosw				; the operation
+	mov	si,offset my_mac
+	mov	cl,3
+	rep	movsw			; the sender (us)
+	mov	si,offset MY_IP
+	movsw
+	movsw
+	pop	si
+	mov	cl,5
+	rep	movsw			; the target
+	mov	si,offset tx_mac
+	mov	cx,ETH_HDR + 28
+	sub	bx,bx			; (no data)
+	call	[eth_send]
+	mov	[eth_type],0008h	; (an IP packet)
+	pop	es
+	ASSUME	ES:NOTHING
+	ret
+ENDPROC	arp_send
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; arp_in
+;
+; Processes an ARP packet (for Ethernet and IP): if it's from the address
+; we're asking for, arp_mac gets its sender's Ethernet address, and if it's
+; a request for our address, we answer it.
+;
+; Inputs:
+;	DS = ES = our data
+;	rx_buf = ARP packet (28 bytes)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	eth_poll
+;
+DEFPROC	arp_in
+	ASSUME	DS:CODE, ES:CODE
+	mov	si,offset rx_buf
+	mov	di,offset ARP_HDR
+	mov	cx,3
+	repe	cmpsw			; Ethernet and IP?
+	jne	ai9			; no
+	lodsw				; AX = operation, SI -> sender
+	mov	dx,word ptr [rx_buf+14]
+	cmp	dx,word ptr [arp_ip]	; from the address we're asking for?
+	jne	ai2			; no
+	mov	dx,word ptr [rx_buf+16]
+	cmp	dx,word ptr [arp_ip+2]
+	jne	ai2
+	push	si
+	mov	di,offset arp_mac
+	mov	cl,3
+	rep	movsw
+	pop	si
+	mov	[arp_ok],1
+ai2:	cmp	ax,0100h		; a request?
+	jne	ai9			; no
+	mov	ax,word ptr [MY_IP]
+	cmp	word ptr [rx_buf+24],ax	; for our address?
+	jne	ai9			; no
+	mov	ax,word ptr [MY_IP+2]
+	cmp	word ptr [rx_buf+26],ax
+	jne	ai9
+	mov	ax,0200h		; yes, so reply to its sender
+	jmp	arp_send
+ai9:	ret
+	ASSUME	ES:NOTHING
+ENDPROC	arp_in
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1674,10 +2303,12 @@ ENDPROC	sum16
 ; takes it over (IOCTL_COMDEBUG), sets 115200 baud unless the descriptor came
 ; from a DEVICE= line, and installs tcp_int.  Then, if anything answers
 ; MODEM_INIT, it's a modem, so dial the gateway (MODEM_DIAL), and wait for it
-; to connect.  An Ethernet adapter's link is always up (see tcp_init).
+; to connect.  An Ethernet adapter's link is always up (see tcp_init), but
+; until we have an address, we ask a DHCP server for one (see dhcp).
 ;
 ; Inputs:
 ;	DS = our data
+;	ES = context
 ;
 ; Outputs:
 ;	Carry clear if the link is up; otherwise, carry set, AX = error
@@ -1690,11 +2321,16 @@ ENDPROC	sum16
 ;
 DEFPROC	link_up
 	ASSUME	DS:CODE
-	mov	ax,[com_port]
-	or	ax,[eth_recv]._SEG	; is the link up (or an adapter)?
-	jz	lu0			; no
-	ret				; yes (and carry is clear)
-lu0:	push	es
+	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	je	lu0a			; no
+	mov	ax,word ptr [MY_IP]
+	or	ax,word ptr [MY_IP+2]	; do we have an address? (carry clear)
+	jnz	lu0			; yes
+	jmp	dhcp			; no
+lu0a:	cmp	[com_port],0		; is the link up? (carry clear)
+	je	lu0b			; no
+lu0:	ret
+lu0b:	push	es
 	call	swap_psp		; no PSP (see swap_psp)
 	mov	dx,offset COM_DESC
 	mov	ax,DOS_HDL_OPENRW OR MODE_DENY_RW
@@ -1849,6 +2485,154 @@ ENDPROC	link_idle
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; dhcp
+;
+; Asks a DHCP server (RFC 2131) for our address: broadcasts DH_DISCOVER until
+; an offer arrives, and then DH_REQUEST (for the offered address, from the
+; server that offered it) until it's acknowledged (see udp_in), resending
+; each message as needed, and starting over if the request is refused.  We
+; ask for the replies to be broadcast, and ip_in takes any IP packet until
+; we have an address.  We keep the address until the system restarts (we
+; don't renew it).
+;
+; A message is 300 bytes: its first DH_FIXED bytes (through the Ethernet
+; address) follow the IP and UDP headers in tx_buf, and the rest (unused
+; names, the "magic cookie", and our options) are sent from rx_buf, which is
+; free (see poll_rx) until we poll again.
+;
+; Inputs:
+;	DS = our data
+;	ES = context
+;
+; Outputs:
+;	Carry clear if we have an address; otherwise, carry set, AX = error
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	link_up
+;
+DEFPROC	dhcp
+	ASSUME	DS:CODE
+	mov	si,offset BCAST
+	mov	di,offset CT_MAC
+	mov	cx,3
+	rep	movsw			; send every frame to everyone
+	mov	[dh_type],DH_DISCOVER
+	call	wait_start
+dh1:	mov	al,[dh_type]
+	mov	[dh_sent],al
+	push	es
+	push	ds
+	pop	es
+	ASSUME	ES:CODE
+	mov	di,offset tx_buf + 20	; DI -> UDP header
+	mov	ax,DH_CPORT
+	stosw
+	mov	ax,DH_SPORT
+	stosw
+	mov	ax,(DH_ULEN SHR 8) + (DH_ULEN AND 0FFh) * 256
+	stosw				; the UDP length (network order)
+	sub	ax,ax
+	stosw				; (no checksum)
+	mov	ax,0101h
+	stosw				; a request, from Ethernet
+	mov	ax,0006h
+	stosw				; 6-byte addresses, no hops
+	mov	si,offset my_mac + 2
+	movsw
+	movsw				; our ID
+	sub	ax,ax
+	stosw				; no seconds
+	mov	ax,0080h
+	stosw				; flags (8000h: please broadcast)
+	sub	ax,ax
+	mov	cx,8
+	rep	stosw			; no addresses
+	mov	si,offset my_mac
+	mov	cl,3
+	rep	movsw			; our Ethernet address
+	mov	cl,5
+	rep	stosw			; (and the rest of its 16 bytes)
+	mov	di,offset rx_buf
+	mov	cx,DH_REST / 2
+	rep	stosw			; the rest is mostly zeros
+	mov	di,offset rx_buf + 64 + 128 ; (after 2 unused names)
+	mov	ax,8263h
+	stosw
+	mov	ax,6353h
+	stosw				; the "magic cookie" (63825363h)
+	mov	ax,0135h
+	stosw				; option 53 (message type), 1 byte
+	mov	al,[dh_sent]
+	stosb
+	mov	si,offset DH_PARAM
+	mov	cl,DH_GOT - DH_PARAM
+	cmp	al,DH_REQUEST		; a request?
+	jne	dh2			; no
+	mov	si,offset DH_OPTS	; yes, so DH_OPTS too
+	mov	cl,DH_GOT - DH_OPTS
+dh2:	rep	movsb
+	mov	cx,20 + DH_ULEN		; CX = IP length
+	mov	si,offset BCAST		; (to 255.255.255.255)
+	mov	al,PROTO_UDP
+	call	ip_hdr
+	pop	es
+	ASSUME	ES:NOTHING
+	mov	[data_ptr]._OFF,offset rx_buf
+	mov	[data_ptr]._SEG,ds
+	mov	cx,20 + 8 + DH_FIXED	; CX = bytes in tx_buf
+	mov	bx,DH_REST		; BX = bytes in rx_buf
+	call	send_frame
+dh3:	call	poll_tick
+	jc	dh9			; timed out (AX = ERR_NOTREADY)
+	mov	al,[dh_type]
+	test	al,al			; acknowledged? (carry clear)
+	jz	dh9			; yes
+	cmp	al,[dh_sent]		; a new message to send?
+	jne	dh4			; yes
+	call	resend_due		; time to resend this one?
+	jnc	dh3			; no
+dh4:	jmp	dh1
+dh9:	ret
+ENDPROC	dhcp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fill_cfg
+;
+; Fills each setting that's still zero (see MY_IP) from another set.
+;
+; Inputs:
+;	DS:SI -> settings to fill from
+;	ES:DI -> settings to fill (in the same order)
+;	CX = number of settings
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	tcp_init, udp_in
+;
+DEFPROC	fill_cfg
+fc1:	mov	ax,es:[di]
+	or	ax,es:[di+2]		; is this one set?
+	jz	fc2			; no
+	add	si,4			; yes, so skip it
+	add	di,4
+	jmp	short fc3
+fc2:	movsw
+	movsw
+fc3:	loop	fc1
+	ret
+ENDPROC	fill_cfg
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; modem_cmd
 ;
 ; Sends a modem command, and waits for the reply in rx_buf (which has no
@@ -1904,9 +2688,9 @@ ENDPROC	modem_cmd
 ;
 ; eth_poll
 ;
-; If an Ethernet adapter has received a frame, and rx_buf is free, reads the
-; frame's IP packet into rx_buf (as much as it holds), and makes its sender
-; the gateway; any other frame is dropped.
+; While rx_buf is free and an Ethernet adapter has received a frame: reads
+; an IP packet into rx_buf (as much as it holds), or processes an ARP packet
+; (see arp_in) and checks for another frame; any other frame is dropped.
 ;
 ; Inputs:
 ;	DS = our data
@@ -1924,7 +2708,7 @@ DEFPROC	eth_poll
 	ASSUME	DS:CODE
 	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
 	je	ep9			; no
-	cmp	[rx_ready],0		; is rx_buf free?
+ep0:	cmp	[rx_ready],0		; is rx_buf free?
 	jne	ep9			; no
 	call	[eth_recv]		; CX = frame length
 	jc	ep9			; no frame
@@ -1932,7 +2716,7 @@ DEFPROC	eth_poll
 	push	ds
 	pop	es
 	mov	di,offset rx_hdr
-	sub	cx,ETH_HDR		; CX = the IP packet's length
+	sub	cx,ETH_HDR		; CX = the packet's length
 	jbe	ep8			; (none)
 ;
 ; A frame's length can include padding and its CRC, so read only as much as
@@ -1945,17 +2729,24 @@ ep1:	push	cx
 	mov	cx,ETH_HDR
 	call	[eth_read]		; DI -> rx_buf
 	pop	cx
-	cmp	word ptr [rx_hdr+12],0008h ; an IP packet (type 0800h)?
+	mov	ax,word ptr [rx_hdr+12]
+	cmp	ax,0008h		; an IP packet (type 0800h)?
+	je	ep2			; yes
+	cmp	ax,0608h		; an ARP packet (type 0806h)?
 	jne	ep8			; no
-	mov	[rx_len],cx
+	cmp	cx,28			; all of it?
+	jb	ep8			; no
+	mov	cx,28
+	call	[eth_read]
+	call	[eth_done]		; (before arp_in can send a reply)
+	call	arp_in
+	jmp	short ep8a
+ep2:	mov	[rx_len],cx
 	call	[eth_read]
 	inc	[rx_ready]
-	mov	si,offset rx_hdr + 6	; (the sender's address)
-	mov	di,offset gw_mac
-	mov	cx,3
-	rep	movsw
 ep8:	call	[eth_done]
-	pop	es
+ep8a:	pop	es
+	jmp	ep0			; (unless rx_buf is now full)
 ep9:	ret
 ENDPROC	eth_poll
 
@@ -2161,12 +2952,12 @@ ENDPROC	tcp_int
 
 ;
 ; An Ethernet adapter sends tx_buf (and any data) after an Ethernet header
-; (gw_mac, my_mac, and the type), and reads a frame's header into rx_hdr,
-; and its IP packet into rx_buf.
+; (tx_mac, my_mac, and the type), and reads a frame's header into rx_hdr,
+; and its IP or ARP packet into rx_buf.
 ;
-gw_mac	db	6 dup (0FFh)		; the gateway's address (once known)
+tx_mac	db	6 dup (0)		; the destination (see send_frame)
 my_mac	db	6 dup (0)		; our address (see ETHX_ADDR)
-	db	08h,00h			; (an IP packet)
+eth_type dw	0008h			; (an IP packet, in network order)
 tx_buf	db	128 dup (0)		; headers (and DNS queries) to send
 rx_hdr	db	ETH_HDR dup (0)		; an Ethernet frame's header
 rx_buf	db	FRAME_MAX + 1 dup (0)	; the frame received
@@ -2175,9 +2966,13 @@ rx_buf	db	FRAME_MAX + 1 dup (0)	; the frame received
 ;
 ; tcp_init
 ;
-; Saves DDPI_BUFPTR's descriptor (from a DEVICE= line), if any, in COM_DESC,
-; whose baud rate link_up then keeps, and finds an Ethernet adapter's driver
-; (ETH), if one is loaded.
+; Takes DDPI_BUFPTR's arguments (from a DEVICE= line), if any: a port
+; descriptor, which goes in COM_DESC (and link_up then keeps its baud rate),
+; and switches for the network's settings (see MY_IP): /I:address[/bits],
+; /G:address, and /D:address; anything else (including a second descriptor)
+; is a syntax error, and then the driver isn't installed.  Finds an Ethernet
+; adapter's driver (ETH), if one is loaded, and unless dhcp will get our
+; address, sets the settings that no switch gave from DEF_CFG.
 ; Everything from here on is discarded.
 ;
 ; Inputs:
@@ -2198,28 +2993,94 @@ DEFPROC	tcp_init,far
 	mov	word ptr ds:[DDH_REQUEST],offset tcp_req
 	push	es
 	push	bx
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch char
 	push	ds
 	lds	si,es:[bx].DDPI_BUFPTR	; DS:SI -> arguments
 	ASSUME	DS:NOTHING
 	pop	es
 	ASSUME	ES:CODE
+in1:	lodsb
+	cmp	al,' '			; a space?
+	je	in1			; yes
+	ja	in2			; no, an argument
+	cmp	al,CHR_TAB		; a tab?
+	je	in1			; yes
+	jmp	in7			; no, so the end
+in2:	cmp	al,dl			; a switch?
+	jne	in5			; no
+	lodsb
+	and	al,NOT 20h		; (upper case)
+	mov	ah,al			; AH = switch letter
+	lodsb
+	cmp	al,':'
+	jne	in6
+	mov	di,offset MY_IP
+	cmp	ah,'I'
+	je	in3
+	mov	di,offset GW_IP
+	cmp	ah,'G'
+	je	in3
+	mov	di,offset DNS_IP
+	cmp	ah,'D'
+	jne	in6			; not a switch we know
+in3:	push	dx
+	push	ax
+	call	get_ip			; AL = the character after it
+	pop	bx			; BH = switch letter
+	pop	dx
+	jc	in6			; not an address
+	cmp	bh,'I'			; our address?
+	jne	in4			; no
+	cmp	al,'/'			; and a prefix length?
+	jne	in4			; no
+	push	dx
+	call	get_num			; AX = prefix length
+	pop	dx
+	jc	in6
+	dec	ax
+	cmp	ax,31			; from 1 to 32?
+	ja	in6			; no
+	xchg	cx,ax
+	inc	cx			; CX = prefix length
+	sub	ax,ax
+	mov	bx,ax			; BX:AX = mask (BX = high word)
+in3a:	stc
+	rcr	bx,1
+	rcr	ax,1
+	loop	in3a
+	xchg	bh,bl
+	xchg	ah,al
+	mov	word ptr es:[NET_MASK],bx
+	mov	word ptr es:[NET_MASK+2],ax
+	lodsb
+in4:	dec	si			; DS:SI -> the character after it
+	cmp	al,' '			; a space, tab, or the end?
+	jbe	in1			; yes
+	jmp	short in6
+in5:	cmp	es:[com_rate],0		; a port descriptor already?
+	je	in6			; yes
+	mov	es:[com_rate],0		; keep its baud rate
 	mov	di,offset COM_DESC
 	mov	cx,COM_DESC_MAX
-in1:	lodsb
+in5a:	stosb
+	lodsb
 	cmp	al,' '			; the end of the descriptor?
-	jbe	in2			; yes
-	stosb
-	loop	in1
-in2:	cmp	di,offset COM_DESC	; was there one?
-	je	in3			; no
-	mov	byte ptr es:[di],0
-	mov	es:[com_rate],0		; keep its baud rate
-in3:	push	es
+	jbe	in5b			; yes
+	loop	in5a
+	jmp	short in6		; too long
+in5b:	mov	byte ptr es:[di],0
+	dec	si
+	jmp	in1
+in6:	push	es
 	pop	ds
 	ASSUME	DS:CODE
-	pop	bx
-	pop	es
-	ASSUME	ES:NOTHING
+	PRINTF	<"TCP not installed - syntax error",13,10>
+	sub	ax,ax			; (nothing to keep)
+	jmp	short in9
+in7:	push	es
+	pop	ds
+	ASSUME	DS:CODE
 	call	get_ticks
 	or	ah,0C0h			; (49152 and up)
 	mov	[next_port],ax
@@ -2227,42 +3088,59 @@ in3:	push	es
 ; If an Ethernet adapter's driver (ETH) is loaded, the link is always up: get
 ; its entries (see ETHX) and its address.
 ;
-	push	es
-	push	bx
 	mov	ax,BIOS
 	mov	es,ax
 	ASSUME	ES:BIOS
 	lea	di,[DD_LIST]		; ES:DI -> the first link
 	ASSUME	ES:NOTHING
-in4:	cmp	es:[di].DDH_NEXT_OFF,-1	; end of the list?
+in7a:	cmp	es:[di].DDH_NEXT_OFF,-1	; end of the list?
 	je	in8			; yes, so there's no ETH driver
 	les	di,es:[di]
 	mov	dx,es			; DX:DI -> next driver (code)
 	mov	es,es:[di].DDH_DATA	; ES:DI -> next driver (data)
 	cmp	word ptr es:[di].DDH_NAME,'TE'
-	jne	in4
+	jne	in7a
 	cmp	word ptr es:[di].DDH_NAME+2,' H'
-	jne	in4
+	jne	in7a
 	mov	si,offset eth_addr	; DS:SI -> our ETHX pointers
 	mov	cx,(size ETHX) SHR 1
-in5:	mov	ax,es:[di + size DDH]
+in7b:	mov	ax,es:[di + size DDH]
 	mov	[si]._OFF,ax
 	mov	[si]._SEG,dx
 	inc	di
 	inc	di
 	add	si,size FARPTR
-	loop	in5
+	loop	in7b
 	push	ds
 	pop	es
 	mov	di,offset my_mac
 	call	[eth_addr]
-in8:	pop	bx
+;
+; With an adapter, if no switch gave our address, dhcp gets it (and any
+; other settings that are still zero); otherwise, use DEF_CFG's.
+;
+	mov	ax,word ptr [MY_IP]
+	or	ax,word ptr [MY_IP+2]	; did a switch give our address?
+	jz	in8b			; no
+in8:	push	ds
 	pop	es
-in9:	mov	es:[bx].DDPI_END._OFF,offset tcp_init
+	mov	si,offset DEF_CFG
+	mov	di,offset MY_IP
+	mov	cx,4
+	call	fill_cfg
+in8b:	mov	ax,offset tcp_init	; (keep everything before this)
+in9:	pop	bx
+	pop	es
+	mov	es:[bx].DDPI_END._OFF,ax
 	mov	es:[bx].DDPI_END._SEG,cs
 	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
 	ret
 ENDPROC	tcp_init
+;
+; The settings for the network that PCjs's gateway provides (in the same
+; order as MY_IP's).
+;
+DEF_CFG	db	10,0,2,15, 255,255,255,0, 10,0,2,2, 10,0,2,3
 
 CODE	ends
 

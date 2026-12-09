@@ -146,7 +146,7 @@ A block device driver's drives follow the others (eg, a RAM disk on a machine wi
 
 BASIC-DOS includes several installable drivers.  Three are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000), the driver for an NE2000 network adapter, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in EXT\\CMD, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
 
-Another driver, TCP.SYS (the TCP/IP driver for `TCP:` connections; see [FETCH](../cmd/external/fetch/#the-network)), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs no DEVICE= line.  A DEVICE= line can load it at startup instead, with a serial port's settings (eg, `DEVICE=EXT\SYS\TCP.SYS COM1:9600,N,8,1`); without them, it uses COM2 at 115200 baud.  Either way, it claims the port only while a connection is open (dialing the network first if a modem answers), and if NE2000.SYS (or another network adapter's driver) was loaded first, it uses the adapter instead.
+Another driver, [TCP.SYS](#tcp) (the TCP/IP driver for `TCP:` connections), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs a DEVICE= line only to change its settings.
 
 #### VDISK.SYS {#vdisk}
 
@@ -167,7 +167,24 @@ Only the numbers in the arguments count, in order, so words can describe them (e
 
 > DEVICE=EXT\\SYS\\NE2000.SYS [*port*]
 
-Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](../cmd/external/fetch/#the-network) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.
+Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](#tcp) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The adapter receives the frames addressed to it, and broadcasts (which TCP.SYS needs for ARP and DHCP).  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.
+
+#### TCP.SYS {#tcp}
+
+> DEVICE=EXT\\SYS\\TCP.SYS [*settings*] [/I:*address*[/*bits*]] [/G:*address*] [/D:*address*]
+
+Loads TCP.SYS, the TCP/IP driver for `TCP:` connections (see [FETCH](../cmd/external/fetch/#the-network)), at startup.  BASIC-DOS also loads it the first time a program opens `TCP:` (with no arguments), so a DEVICE= line is needed only to give it arguments:
+
+- *settings* are a serial port's settings (eg, `COM1:9600,N,8,1`), for the port that the driver uses when there's no network adapter (COM2 at 115200 baud by default).  It claims the port only while a connection is open, dialing the network first if a modem answers.
+- `/I:` gives the PC's IP address, and optionally the network's prefix length in *bits*, from 1 to 32 (24 by default, which is a mask of 255.255.255.0; eg, `/I:192.168.1.50/24`).
+- `/G:` gives the gateway's (router's) address, and `/D:` the name server's.
+
+If NE2000.SYS (or another network adapter's driver) was loaded first, TCP.SYS uses the adapter instead of a serial port, and unless `/I:` gives the PC's address, the first connection gets the address, mask, gateway, and name server from the network's DHCP server (keeping any that `/G:` or `/D:` gave), and keeps them until the system restarts (it doesn't renew them).  With `/I:`, or without an adapter, any address that isn't given is the PCjs network gateway's: the PC is 10.0.2.15 (with a mask of 255.255.255.0), the gateway is 10.0.2.2, and the name server is 10.0.2.3.  For example, on a home network whose router is 192.168.1.1:
+
+    DEVICE=EXT\SYS\NE2000.SYS
+    DEVICE=EXT\SYS\TCP.SYS /I:192.168.1.50 /G:192.168.1.1 /D:192.168.1.1
+
+Any other argument (eg, another switch, or an address that isn't 4 numbers from 0 to 255) is an error: the driver displays `TCP not installed - syntax error`, and isn't loaded.
 
 #### SMB.SYS {#smb}
 

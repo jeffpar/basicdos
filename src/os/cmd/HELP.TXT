@@ -642,6 +642,13 @@ Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
 [f]TAN(*x*)
 Returns the tangent of *x*, where *x* is in radians.
 
+[e]TCP.SYS [*settings*] [~I:*address*[/*bits*]] [~G:*address*] [~D:*address*]
+The TCP/IP driver for TCP: connections (see FETCH), which BASIC-DOS loads the first time a program opens TCP:, and which a CONFIG.SYS line like DEVICE=EXT\SYS\TCP.SYS can load with arguments.  It uses a network adapter (see NE2000.SYS), where a DHCP server gives any address that isn't given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
+Options:\
+	~I  The PC's address (and the network's prefix length, 24 by default)
+	~G  The gateway's address
+	~D  The name server's address
+
 [e]TEE [~A] *file*
 Copies input to output and to *file* (eg, DIR | TEE DIR.TXT | MORE).
 Options:\

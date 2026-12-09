@@ -42,6 +42,7 @@ ISR_RST		equ	80h	; reset (or stopped) state
 NE_RSAR		equ	08h	; (page 0, write) remote start address (word)
 NE_RBCR		equ	0Ah	; (page 0, write) remote byte count (word)
 NE_RCR		equ	0Ch	; (page 0, write) receive configuration
+RCR_AB		equ	04h	; accept broadcast frames
 NE_TCR		equ	0Dh	; (page 0, write) transmit configuration
 TCR_LOOP	equ	02h	; internal loopback
 NE_DCR		equ	0Eh	; (page 0, write) data configuration

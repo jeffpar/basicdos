@@ -29,8 +29,9 @@
  * reads it), so retransmission exists only to keep a stalled connection (eg, a zero window) moving.
  *
  * With the ethernet option, the frames are Ethernet frames instead (from an NE2000; see connectNIC), whose IP
- * packets go to and from GATEWAY_MAC; the gateway answers ARP requests for its addresses, and sends to the address
- * that the PC's frames come from.  Ethernet frames go to receiveFrame() and to the sendFrame() function given to
+ * packets go to and from GATEWAY_MAC; the gateway answers ARP requests for its addresses, and DHCP requests (giving
+ * the PC PC_IP, with SERVER_IP as its gateway and DNS_IP as its name server), and sends to the address that the
+ * PC's frames come from.  Ethernet frames go to receiveFrame() and to the sendFrame() function given to
  * the constructor, if any; otherwise, they're SLIP-encoded, too (as tools/net/gateway.js --ethernet does, since a
  * pipe has no frames of its own).
  */
@@ -41,6 +42,7 @@ import { BrowserShare, DiskShare, MountShare, SMBSession, SMB_PORT } from "./net
 
 export const SERVER_IP = [10, 0, 2, 2];
 export const DNS_IP = [10, 0, 2, 3];
+export const PC_IP = [10, 0, 2, 15];    // the address that DHCP gives the PC (TCP.SYS's default, too)
 export const FTP_IP = [10, 0, 2, 4];
 export const HOSTS = ["basicdos.com", "www.basicdos.com"];
 export const NET_NUMBER = "555-0100";   // the gateway's number on a modem (see connectPage and TCP.SYS)
@@ -403,9 +405,10 @@ export class NetGateway {
     /**
      * receiveUDP(src, dst, data)
      *
-     * The only UDP service is DNS: a standard query for a name's address (type A, class IN) gets FTP_IP if
-     * the name is the FTP server's (ftpHost), or SERVER_IP if it's one of the gateway's hosts (or with web
-     * mapping, any other name), and "no such name" otherwise.
+     * The UDP services are DNS and, with the ethernet option, DHCP (see receiveDHCP).  A standard DNS query
+     * for a name's address (type A, class IN) gets FTP_IP if the name is the FTP server's (ftpHost), or
+     * SERVER_IP if it's one of the gateway's hosts (or with web mapping, any other name), and "no such name"
+     * otherwise.
      *
      * @this {NetGateway}
      * @param {Array.<number>} src
@@ -414,6 +417,10 @@ export class NetGateway {
      */
     receiveUDP(src, dst, data)
     {
+        if (this.ethernet && data.length >= 8 && get16(data, 2) == 67) {
+            this.receiveDHCP(data);
+            return;
+        }
         if (data.length < 8 || !sameIP(dst, 0, DNS_IP) || get16(data, 2) != 53) return;
         let length = get16(data, 4);
         if (length < 8 + 12 || length > data.length) return;
@@ -460,6 +467,69 @@ export class NetGateway {
         u.set(a, 8);
         put16(u, 6, checksum(u, 0, u.length, pseudoSum(dst, src, PROTO_UDP, u.length)) || 0xffff);
         this.sendIP(dst, src, PROTO_UDP, u);
+    }
+
+    /**
+     * receiveDHCP(data)
+     *
+     * Answers a DHCP DISCOVER with an offer of PC_IP, and a REQUEST for PC_IP with an acknowledgment (or for
+     * any other address, a refusal), from SERVER_IP, with a mask (255.255.255.0), a gateway (SERVER_IP), a name
+     * server (DNS_IP), and a lease of a day, broadcast (to the PC's Ethernet address), since the PC has no
+     * address yet.
+     *
+     * @this {NetGateway}
+     * @param {Uint8Array} data (a UDP packet to port 67)
+     */
+    receiveDHCP(data)
+    {
+        let length = get16(data, 4);
+        if (length < 8 + 240 || length > data.length) return;
+        let b = data.subarray(8, length);
+        if (b[0] != 1 || b[1] != 1 || b[2] != 6 || get32(b, 236) != 0x63825363) return;
+        let type = 0, requested = null;
+        for (let i = 240; i < b.length && b[i] != 255;) {
+            let opt = b[i++];
+            if (!opt) continue;
+            let n = b[i++];
+            if (opt == 53) type = b[i];
+            if (opt == 50 && n == 4) requested = Array.from(b.subarray(i, i + 4));
+            i += n;
+        }
+        let reply;
+        if (type == 1) {
+            reply = 2;                  // OFFER
+        } else if (type == 3) {
+            reply = requested && sameIP(requested, 0, PC_IP)? 5 : 6;    // ACK or NAK
+        } else {
+            return;
+        }
+        this.trace("DHCP " + (type == 1? "discover" : "request") + " -> " + (reply == 2? "offer" : (reply == 5? "ack" : "nak")));
+        let r = new Uint8Array(300);
+        r[0] = 2;                       // a reply
+        r[1] = 1;
+        r[2] = 6;
+        r.set(b.subarray(4, 8), 4);     // xid
+        r.set(b.subarray(10, 12), 10);  // flags
+        if (reply != 6) {
+            r.set(PC_IP, 16);           // yiaddr
+            r.set(SERVER_IP, 20);       // siaddr
+        }
+        r.set(b.subarray(28, 44), 28);  // chaddr
+        put32(r, 236, 0x63825363);
+        let options = [53, 1, reply, 54, 4, ...SERVER_IP];
+        if (reply != 6) {
+            options.push(51, 4, 0, 1, 0x51, 0x80, 1, 4, 255, 255, 255, 0, 3, 4, ...SERVER_IP, 6, 4, ...DNS_IP);
+        }
+        options.push(255);
+        r.set(options, 240);
+        let dst = [255, 255, 255, 255];
+        let u = new Uint8Array(8 + r.length);
+        put16(u, 0, 67);
+        put16(u, 2, 68);
+        put16(u, 4, u.length);
+        u.set(r, 8);
+        put16(u, 6, checksum(u, 0, u.length, pseudoSum(SERVER_IP, dst, PROTO_UDP, u.length)) || 0xffff);
+        this.sendIP(SERVER_IP, dst, PROTO_UDP, u);
     }
 
     /**
