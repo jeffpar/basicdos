@@ -310,3 +310,6 @@ is kept on the page's links to other pages on the site as well.
     <script>addStickyMachine('{{ machine_id }}');</script>
   {%- endif -%}
 {%- endfor %}
+{%- if page.machines %}
+    <script src="{{ site.baseurl }}/assets/js/machine-resize.js"></script>
+{%- endif %}

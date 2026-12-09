@@ -12,6 +12,52 @@
 .machine h3 {
   color: #6091b7;
 }
+/*
+ * Grips on a machine's side edges (see assets/js/machine-resize.js), which
+ * show a bar while the pointer is over the machine.
+ */
+.machine-resizable {
+  position: relative;
+}
+.machine-grip {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 8px;
+  cursor: ew-resize;
+  touch-action: none;
+  z-index: 1;
+}
+.machine-grip-left {
+  left: 0;
+}
+.machine-grip-right {
+  right: 0;
+}
+.machine-grip::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 2px;
+  width: 4px;
+  height: 48px;
+  margin-top: -24px;
+  border-radius: 2px;
+  background-color: #6091b7;
+  opacity: 0;
+  transition: opacity 0.2s;
+}
+.machine:hover > .machine-grip::after {
+  opacity: 0.5;
+}
+.machine > .machine-grip:hover::after, .machine-resizing .machine-grip::after {
+  opacity: 1;
+}
+.machine-resizing {
+  cursor: ew-resize;
+  user-select: none;
+  -webkit-user-select: none;
+}
 .pcjs-embed {
 }
 .pcjs-embed:after {

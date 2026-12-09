@@ -40,6 +40,29 @@
     The site supplies its own dark colors, so browsers that darken pages on their own (eg, Safari) must leave them alone.
     {%- endcomment %}
     <meta name="color-scheme" content="dark light">
+    {%- if page.machines %}
+    {%- comment -%}
+    The widths of the page's resized machines, as a style sheet that applies them before the page is first drawn (so
+    no machine starts out at its full width); see assets/js/machine-resize.js, which replaces it with inline styles.
+    {%- endcomment %}
+    <script>
+      try {
+        var widths = JSON.parse(localStorage.getItem("machineWidths")) || {}, path = location.pathname + "#", css = "";
+        for (var key in widths) {
+          var id = key.slice(path.length);
+          if (!key.indexOf(path) && /^[\w.-]+$/.test(id) && /^[\d.]+%$/.test(widths[key])) {
+            css += '.machine:is([id="' + id + '"],:has(>[id="' + id + '"])){width:' + widths[key] + '}';
+          }
+        }
+        if (css) {
+          var style = document.createElement("style");
+          style.id = "machine-widths";
+          style.textContent = css;
+          document.head.appendChild(style);
+        }
+      } catch (e) { /* no storage (or nothing valid in it) */ }
+    </script>
+    {%- endif %}
   </head>
   <body>
     <div class="wrapper">
