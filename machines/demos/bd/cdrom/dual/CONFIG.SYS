@@ -3,6 +3,7 @@ REM monitor; on the Monochrome Display, CDTESTS *.* /A:CGA runs the programs
 REM on a disc on the Color Display (in real mode on an 80286, so that its DOS
 REM programs run, and in protected mode on an 80386, where MSDOS runs them
 REM in V86 machines)
+LIBPATH=B:\EXT\DLL
 SESSIONS=4
 PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN"
 

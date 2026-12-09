@@ -25,16 +25,9 @@ VT100b bindings in vt100b.json; the heading is the page's machine "name" (eg, "D
       <div class="pcjs-block-control"><div class="pcjs-label-right">L3</div><div class="pcjs-led-large" id="led3VT100{{ sfx }}"></div></div>
       <div class="pcjs-block-control"><div class="pcjs-label-right">L4</div><div class="pcjs-led-large" id="led4VT100{{ sfx }}"></div></div>
       <div class="pcjs-block-control"><div class="pcjs-label-right">CAPS</div><div class="pcjs-led-large" id="ledCapsVT100{{ sfx }}"></div></div>
+      <div class="pcjs-block-control pcjs-vt100-keys"><button class="pcjs-block-button" id="keysVT100{{ sfx }}">Keys</button></div>
     </div>
-    <div class="pcjs-vt100-row">
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyCapsLockVT100{{ sfx }}">CAPS LOCK</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyCtrlCVT100{{ sfx }}">CTRL-C</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyBreakVT100{{ sfx }}">BREAK</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyEscVT100{{ sfx }}">ESC</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyTabVT100{{ sfx }}">TAB</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keyLineFeedVT100{{ sfx }}">LINE&nbsp;FEED</button></div>
-      <div class="pcjs-block-control"><button class="pcjs-block-button" id="keySetupVT100{{ sfx }}">SET-UP</button></div>
-    </div>
+    <div id="softKeyboardVT100{{ sfx }}" class="pcjs-vt100-keyboard" style="display:none"></div>
   </div>
   {%- assign vt100_data = site.data.machines.vt100 %}
   <div class="pcjs-copyright">

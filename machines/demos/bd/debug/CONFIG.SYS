@@ -1,3 +1,4 @@
 REM Local console, with the serial debugger exclusively on COM2
+LIBPATH=B:\EXT\DLL
 DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
 SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS" : B:\DEMOS\HELLO

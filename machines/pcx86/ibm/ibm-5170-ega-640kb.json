@@ -251,7 +251,7 @@
         }
       ]
     },
-    "/machines/pcx86/ibm/keys.json",
+    "/machines/pcx86/ibm/keys-at.json",
     "/machines/pcx86/ibm/panel.json",
     {
       "id": "chipset",

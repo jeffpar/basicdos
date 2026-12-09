@@ -319,6 +319,7 @@ CTRL-G  Del Char    CTRL-K  Del to End\
 DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
 At the prompt, Up and Down display older and newer commands (only those that begin with any characters typed first).
+CTRL-S or CTRL-NUM LOCK pauses a console's output, and any other key continues it.
 Use CTRL-BREAK or CTRL-ALT-DELETE to terminate programs (except that a program that hooks INT 1Bh, such as MSBASIC, handles CTRL-BREAK itself), and use KILL to end sessions or restart the system.
 
 [c]KILL *session*|~A

@@ -170,6 +170,25 @@
 .pcx86-fdc .pcx86-control {
   margin-right: 4px;
 }
+/*
+ * When a hard disk controller with controls (eg, Save HD) follows the diskette controller, the diskette
+ * controller's box dissolves, so that its controls and the hard disk's wrap as one row (otherwise, once the
+ * diskette controls wrap, their box takes the whole width, and Save HD gets a line of its own).
+ */
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control),
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group {
+  display: contents;
+}
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) .pcjs-control {
+  height: 22px;
+  padding-bottom: 8px;
+}
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) [id$=".mountDisk"] {
+  padding-right: 8px;
+}
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) [id$=".descDisk"]:has(> .pcjs-description:empty) {
+  display: none;
+}
 .pcjs-control-title {
   font-size: small;
   line-height: 20px;
@@ -249,6 +268,28 @@
 .pcjs-chassis button:disabled, .pcjs-chassis input[type="submit"]:disabled {
   color: #777;
   background-color: #bbb;
+}
+/*
+ * In dark mode, buttons match the browser's dark drop-downs (select elements, which follow the page's color-scheme);
+ * soft keyboard keys aren't buttons, so they keep their own (light) colors.
+ */
+@media (prefers-color-scheme: dark) {
+  .pcjs-chassis button, .pcjs-chassis input[type="submit"] {
+    color: white;
+    background-color: #3b3b3b;
+    border-color: #858585;
+  }
+  .pcjs-chassis button:hover, .pcjs-chassis input[type="submit"]:hover {
+    background-color: #4b4b4b;
+  }
+  .pcjs-chassis button:active, .pcjs-chassis input[type="submit"]:active {
+    background-color: #2b2b2b;
+  }
+  .pcjs-chassis button:disabled, .pcjs-chassis input[type="submit"]:disabled {
+    color: #777;
+    background-color: #303030;
+    border-color: #555;
+  }
 }
 .pcjs-chassis input[type="text"] {
   border: 1px solid #222;
@@ -353,14 +394,51 @@
   line-height: 2.0em;
   user-select: none;
 }
+/*
+ * The soft keyboard layouts (machines/pcx86/keyboard/us83.json and us84.json) are 22 keys wide and 5 rows tall, with
+ * every key's position and size a percentage of the keyboard, so the keyboard keeps that shape and its legends scale
+ * with its width (cqw units); _includes/machine.html sizes each key's container, and setSoftKeyState() colors a key
+ * only while it's down, so the gray of modifier, function and keypad keys (pcjs-soft-key-mod) returns afterward.
+ */
 .pcjs-soft-keyboard {
   clear: both;
-  margin: 0 auto;
-  padding-top: 8px;
-  height: 210px;
-  max-width: 860px;
+  margin: 8px auto 0;
+  position: relative;
+  aspect-ratio: 22 / 5;
+  container-type: inline-size;
+  max-width: 900px;
   float: none;
   display: none;
+}
+.pcjs-soft-keyboard > div {
+  position: absolute !important;
+}
+.pcjs-soft-keyboard .pcjs-soft-key {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  box-sizing: border-box;
+  height: 100%;
+  line-height: 1.15;
+  border-radius: 4px;
+  font-family: Helvetica, Arial, sans-serif;
+  font-size: clamp(7px, 1.25cqw, 12px);
+  cursor: pointer;
+}
+.pcjs-soft-keyboard .pcjs-soft-key-mod {
+  background-color: #d0d0d0;
+}
+/*
+ * The PC AT's Enter key is L-shaped (one and a half keys wide beside Tab, two and a quarter beside Ctrl), so it's
+ * clipped to that shape, with an outline drawn to match, and its legend sits in the lower part.
+ */
+.pcjs-soft-keyboard .pcjs-soft-key-enter-at {
+  border: none;
+  border-radius: 0;
+  clip-path: polygon(34.884% 0, 100% 0, 100% 100%, 0 100%, 0 47.368%, 34.884% 47.368%);
+  background: #d0d0d0 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M34.884,0H100V100H0V47.368H34.884Z' fill='none' stroke='black' stroke-width='2' vector-effect='non-scaling-stroke'/%3E%3C/svg%3E") 0 0 / 100% 100% no-repeat;
+  justify-content: flex-end;
+  padding-bottom: 1.6cqw;
 }
 .pcjs-soft-keyboard-mobile {
   clear: both;
@@ -371,6 +449,26 @@
   float: none;
   display: none;
 }
+/*
+ * Key combination buttons (eg, Ctrl-Alt-Del; see machines/pcx86/ibm/keys.json) sit under the soft keyboard, aligned
+ * with its right edge, and appear only while it's displayed (KeyboardX86.enableSoftKeyboard sets its display style);
+ * the buttons are hidden, too, because the compact layout (_includes/pc-layout.html) displays the group's contents.
+ */
+.pcjs-key-buttons {
+  clear: both;
+  float: none;
+  display: flex;
+  justify-content: flex-end;
+  margin: 0 auto;
+  padding-top: 8px;
+  max-width: 900px;
+}
+.pcjs-keyboard:has(.pcjs-soft-keyboard-mobile[style*="block"]) .pcjs-key-buttons {
+  max-width: 680px;
+}
+.pcjs-keyboard:not(:has(.pcjs-soft-keyboard[style*="block"], .pcjs-soft-keyboard-mobile[style*="block"])) :is(.pcjs-key-buttons, .pcjs-key-buttons > .pcjs-control) {
+  display: none;
+}
 .pcjs-soft-key {
   border: 1px solid black;
   font-size: x-small;
@@ -378,6 +476,7 @@
   position: absolute;
   height: 34px;
   line-height: 34px; /* the equivalent of "vertical-align: middle" for single-line elements */
+  color: #000000; /* not the page's (eg, light in dark mode), as setSoftKeyState sets it */
   background-color: #ffffff;
   overflow: hidden;
   width:100%;

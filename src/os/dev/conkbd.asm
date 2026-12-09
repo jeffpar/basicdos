@@ -58,25 +58,33 @@ DEFPROC	ddcon_int09,far
 	jc	i09c
 
 	push	ax
+	push	cx
+	push	ds
 	in	al,60h			; peek at the scan code
 	call	chk_opt			; one console only?
 	jc	i08			; yes
 	call	kbd_scan		; no (see con_opt)
-i08:	cmp	al,SCAN_DEL		; DEL key pressed?
-	jne	i09b			; no
-	push	ds
-	mov	ax,BIOS
-	mov	ds,ax
-	mov	al,ds:[KB_FLAG]		; CTRL and ALT pressed as well?
-	and	al,CTL_SHIFT OR ALT_SHIFT
-	cmp	al,CTL_SHIFT OR ALT_SHIFT
-	jne	i09a			; no
+i08:	mov	ah,al			; AH = scan code
+	mov	cx,BIOS
+	mov	ds,cx
+	mov	al,ds:[KB_FLAG]
+	and	al,CTL_SHIFT OR ALT_SHIFT	; AL = CTRL and ALT states
+;
+; The BIOS treats CTRL-NUMLOCK as a pause, spinning until the next key, which
+; would stop every session, so we set HOLD_STATE first, since every BIOS
+; ignores NUMLOCK while it's set (as it does during a pause); check_hotkey
+; clears it and pauses the console with focus instead.
+;
+	cmp	ax,SCAN_NUM SHL 8 OR CTL_SHIFT	; CTRL-NUMLOCK (without ALT)?
+	jne	i08a			; no
+	or	ds:[KB_FLAG_1],HOLD_STATE
 ;
 ; After notifying DOS of the "CTRL-ALT-DEL" hotkey, we're going to
 ; clear the CTL_SHIFT flag in order to let the BIOS process the interrupt
 ; without rebooting the machine.
 ;
-	push	cx
+i08a:	cmp	ax,SCAN_DEL SHL 8 OR CTL_SHIFT OR ALT_SHIFT	; CTRL-ALT-DEL?
+	jne	i09			; no
 	mov	cx,[ct_focus]		; CX = context
 	jcxz	i09
 	push	dx
@@ -88,9 +96,9 @@ i08:	cmp	al,SCAN_DEL		; DEL key pressed?
 	ASSERT	STRUCT,ds:[0],CT
 	or	ds:[CT_STATUS],CTSTAT_ABORT
 	pop	dx
-i09:	pop	cx
-i09a:	pop	ds
-i09b:	pop	ax
+i09:	pop	ds
+	pop	cx
+	pop	ax
 	clc
 
 i09c:	pushf
@@ -110,8 +118,7 @@ i09d:	push	ax
 	call	chk_opt			; one console only?
 	jc	i09d1			; yes
 	call	trap_key		; no (see con_opt)
-i09d1:	sti
-	call	check_hotkey
+i09d1:	call	check_hotkey		; (which enables interrupts)
 	jc	i09e
 	xchg	dx,ax			; DL = char code, DH = scan code
 	mov	ah,DOS_UTL_HOTKEY
@@ -213,9 +220,10 @@ ENDPROC	ddcon_int09
 ; buried in the input stream; as soon as they're typed, notification occurs.
 ;
 ; This function also includes some internal hotkey checks; eg, CTRLS for
-; toggling the console's PAUSE state, and SHIFT-TAB (or CONFIG.SYS's HOTKEY
-; setting, if any; see HOT_KEY) for toggling focus between consoles; internal
-; hotkeys do not generate system HOTKEY notifications.
+; toggling the console's PAUSE state, CTRL-NUMLOCK for setting it, and
+; SHIFT-TAB (or CONFIG.SYS's HOTKEY setting, if any; see HOT_KEY) for toggling
+; focus between consoles; internal hotkeys do not generate system HOTKEY
+; notifications.
 ;
 ; TODO: CTRLC can still get "buried" in a sense: if you fill up the ROM's
 ; keyboard buffer, the ROM will never add CTRLC, so it's CTRL_BREAK to the
@@ -228,9 +236,11 @@ ENDPROC	ddcon_int09
 ;
 ; Inputs:
 ;	CX = focus context, if any
+;	Interrupts disabled
 ;
 ; Outputs:
 ;	If carry clear, AL = hotkey char code, AH = hotkey scan code
+;	Interrupts enabled
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
@@ -244,8 +254,19 @@ DEFPROC	check_hotkey
 	mov	bx,BIOS
 	mov	ds,bx
 	ASSUME	DS:BIOS
-
+;
+; HOLD_STATE is set if ddcon_int09 stopped a CTRL-NUMLOCK pause in the BIOS
+; (or if this key ended a BIOS pause that began some other way), so we clear
+; it before enabling interrupts (otherwise the BIOS would discard the next key
+; to end the pause), and pause the console instead (see ch1c).
+;
+	mov	al,[KB_FLAG_1]
+	and	[KB_FLAG_1],NOT HOLD_STATE
+	sti
 	mov	bx,[BUFFER_TAIL]
+	test	al,HOLD_STATE		; was it set?
+	mov	ax,SCAN_NUM SHL 8	; AX = CTRL-NUMLOCK
+	jnz	ch1a			; yes
 	cmp	bx,[BUFFER_HEAD]
 	je	ch0a			; BIOS buffer empty
 	sub	bx,2			; rewind the tail
@@ -330,8 +351,18 @@ ch1b:	cmp	al,CHR_CTRLC		; CTRLC?
 	stc
 	jnz	ch3
 	cmp	al,CHR_CTRLS		; CTRLS?
-	jne	ch2			; no (anything else unpauses)
+	jne	ch1c			; no
 	xor	ds:[CT_STATUS],CTSTAT_PAUSED
+	jmp	short ch3
+;
+; CTRL-NUMLOCK always pauses (as the BIOS's pause does, even when repeated),
+; and since it's not in the BIOS buffer, carry stays set, so that ch3 doesn't
+; consume anything.
+;
+ch1c:	cmp	ax,SCAN_NUM SHL 8	; CTRL-NUMLOCK?
+	jne	ch2			; no (anything else unpauses)
+	or	ds:[CT_STATUS],CTSTAT_PAUSED
+	stc
 	jmp	short ch3
 ch2:	test	ds:[CT_STATUS],CTSTAT_PAUSED
 	stc

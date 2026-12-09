@@ -26,12 +26,14 @@ With no id, there's only the terminal (eg, machines/demos/misc/sdf, connected to
 .vt100-demo-headless > div { flex-basis: 100%; }
 .vt100-demo-headless > .vt100-demo-terminal { order: -1; }
 .vt100-demo-dual > .vt100-demo-terminal { flex-basis: 484px; }
-.pcjs-vt100-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 4px; }
+.pcjs-vt100-header { display: flex; justify-content: space-between; align-items: center; padding-bottom: 8px; } /* (the same space as a PC's title has above its screen) */
 .pcjs-vt100-header .pcjs-title { float: none; padding-bottom: 0; }
 .pcjs-vt100-buttons { display: flex; gap: 8px; }
 .pcjs-vt100-row { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 4px 0; margin-top: 8px; }
 .pcjs-vt100-row .pcjs-block-control { display: block; }
 .pcjs-vt100-row .pcjs-label-right { line-height: 16px; } /* the LEDs' height, which centers the capitals on them */
+.pcjs-vt100-keys { margin-left: 16px; }
+.pcjs-vt100-keyboard { margin-top: 8px; }
 </style>
 {%- if include.id %}
 {% include pc-layout.html id=include.id %}

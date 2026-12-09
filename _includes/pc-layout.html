@@ -19,9 +19,10 @@ controls in rows below), for pages that put a PC beside another machine (see vt1
 #{{ include.id }} .pcjs-fdc [id="{{ include.id }}.descDisk"]:has(> .pcjs-description:empty) { display: none; }
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.num-lock"], #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.scroll-lock"] { padding-left: 6px !important; }
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.caps-lock"] { margin-left: auto; }
-#{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.shift-tab"] { margin-left: auto; }
+#{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.shift-tab"] { order: 35; margin-left: auto; }
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.keys"] { order: 35; }
 #{{ include.id }} .pcjs-chassis > .pcjs-computer { order: 25; flex-basis: 100%; }
 #{{ include.id }} .pcjs-chassis > .pcjs-panel { flex-basis: 100%; }
-#{{ include.id }} .pcjs-soft-keyboard, #{{ include.id }} .pcjs-soft-keyboard-mobile { order: 50; flex-basis: 100%; }
+#{{ include.id }} .pcjs-keyboard .pcjs-soft-keyboard, #{{ include.id }} .pcjs-keyboard .pcjs-soft-keyboard-mobile { order: 50; flex-basis: 100%; }
+#{{ include.id }} .pcjs-keyboard:has(.pcjs-soft-keyboard[style*="block"], .pcjs-soft-keyboard-mobile[style*="block"]) > .pcjs-key-buttons { display: flex; order: 55; flex-basis: 100%; }
 </style>
