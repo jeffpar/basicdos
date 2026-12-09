@@ -24,6 +24,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<find_cfg,next_line,set_ddint,dos_call5>
 	EXTBYTE	<bpb_total>
 	EXTWORD	<dos_seg,call5_gate,mem_size,init_base,init_len,init_data>
+	EXTWORD	<key_boot>
 	EXTWORD	<fpu_seg,cfg_data>
 	EXTLONG	<init_addr>
 	EXTLONG	<dev_head,bpb_table>
@@ -96,6 +97,10 @@ ENDPROC	cnt_devices
 ; reported why).  Each driver is added to the head of the driver list, and
 ; any failure is reported.
 ;
+; A V (or "?") at the boot message sets every driver's DDPI_VERBOSE, so that
+; it acts as if it had a /V argument (a "?" also steps through CONFIG.SYS's
+; lines before they're used; see multi_cfg).
+;
 ; Inputs:
 ;	None
 ;
@@ -117,6 +122,18 @@ DEFPROC	load_devices
 	push	ss			; (our data; see sysinit_high)
 	pop	ds
 	ASSUME	DS:DOS
+	push	ds
+	mov	ds,[dos_seg]
+	mov	ax,[key_boot]		; (in the kernel's data)
+	pop	ds
+	cmp	al,'?'			; was the boot key "?"?
+	jne	ld0			; no
+	mov	al,'v'			; yes, so act as if it were V
+ld0:	or	al,20h			; AL = boot key, in lower-case
+	sub	al,'v'			; was it V?
+	cmp	al,1			; (carry set if so)
+	sbb	al,al			; AL = FFh if so, 0 if not
+	mov	[cfg_verbose],al
 	jmp	short ld1
 
 ld9:	pop	es
@@ -233,7 +250,8 @@ ld8a:	EPRINTF	<"Warning: unable to %ls device %s">,<13,10>,ax,dx,cs,di
 ; end of the file, in case the driver doesn't set it.  The driver's block is
 ; its data segment (or selector), and we call it (and link it) through a code
 ; alias from CPU (see CPU_ALIAS), which in real mode is the same segment.  A
-; block driver's units would be the next drives, as many as are left.
+; block driver's units would be the next drives, as many as are left, and
+; DDPI_VERBOSE (stored with DDPI_DRIVE) is FFh after a V at the boot message.
 ;
 ld10:	sub	sp,size DDPI
 	mov	bp,sp			; SS:BP -> DDPI
@@ -244,11 +262,13 @@ ld10:	sub	sp,size DDPI
 	mov	[bp].DDPI_END._OFF,cx
 	mov	[bp].DDPI_BUFPTR._OFF,si
 	mov	[bp].DDPI_BUFPTR._SEG,ds
+	mov	ah,[cfg_verbose]
 	push	ds
 	mov	ds,[dos_seg]
 	mov	al,[bpb_total]		; (in the kernel's data)
 	pop	ds
-	mov	[bp].DDPI_DRIVE,al
+	ASSERT	<DDPI_DRIVE + 1>,EQ,<DDPI_VERBOSE>
+	mov	word ptr [bp].DDPI_DRIVE,ax
 	neg	al
 	add	al,[bpb_max]
 	mov	[bp].DDPI_UNITS,al	; AL = # of drives left
@@ -695,6 +715,7 @@ ENDPROC	init_fpu
 
 	DEFWORD	dos_addr,0		; kernel's address (see sysinit)
 	DEFBYTE	bpb_max,0		; # of drives, including reserved drives
+	DEFBYTE	cfg_verbose,0		; FFh after a V (or ?) at boot
 init_pkt	MOVEPKT	<0,0,0>
 
 CFG_DEVICE	db	7,"DEVICE="

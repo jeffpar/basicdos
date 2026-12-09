@@ -54,6 +54,8 @@ The key pressed at the boot message is saved in BOOT_KEY (52Dh).  These keys hav
 | **Esc** | Boots from the hard disk instead, if there is one and the boot disk isn't it (it isn't saved) |
 | **P** | Runs in protected mode, overriding any [CPU=8088](../../bdman/cfg/#cpu) line |
 | **R** | Runs in real mode, like `CPU=8088` |
+| **V** | Sets DDPI_VERBOSE for every [DEVICE=](../../bdman/cfg/#device) driver, which acts as if it had /V (see [Device Drivers](../dev/)) |
+| `?` | Acts like **V**, and steps through CONFIG.SYS: multi_cfg displays each line that it keeps (except empty lines and REM lines) followed by `? `, and **N** drops the line, so nothing that runs later (BASDEV's drivers, sysinit, or the DEVICE= drivers) sees it |
 | `-` | Makes `-` the switch character, like [SWITCHAR=-](../../bdman/cfg/#switchar) |
 
 ### Debug Messages

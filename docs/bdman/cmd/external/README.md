@@ -42,6 +42,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [DEBUG.COM](debug/): a debugger, which runs as a program or as a device driver
 - [DISKCOPY.BAS](diskcopy/): copies a diskette
 - DOSCALLS.DLL (in **EXT\\DLL**): a library of OS/2 functions for protected-mode programs that import them (not a command; libraries have a directory of their own, which [LIBPATH](../../cfg/#libpath) can change; see [Loading Programs](../../../bdtech/mmu/#exec))
+- E100.SYS (in **EXT\\SYS**): the driver for an Intel PRO/100 network adapter, which a [DEVICE=](../../cfg/#e100) line loads (not a command)
 - [FETCH.BAS](fetch/): displays a web page, from the BASIC-DOS network
 - [FIND.COM](find/): a filter that displays the lines containing a string or matching a regular expression
 - [FORMAT.BAS](format/): formats a diskette or hard disk volume
@@ -55,8 +56,9 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [MORE.COM](more/): a filter that displays its input one screen at a time
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
 - NE2000.SYS (in **EXT\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
-- [NET.BAS](net/): connects the network drive to a shared directory on a server
+- [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
 - OS2-0814.FNT (in **EXT\\SYS**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts are kept with the drivers)
+- [PING.BAS](ping/): checks that a host answers on the network, and how quickly
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
 - [SLEEP.COM](sleep/): waits the specified number of seconds
 - SMB.SYS (in **EXT\\SYS**): the network drive driver, which a [DEVICE=](../../cfg/#smb) line loads (not a command; see [NET](net/))

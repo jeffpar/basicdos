@@ -2163,10 +2163,10 @@ ENDPROC	tcp_call
 ;
 ; smb_init
 ;
-; Saves our drive # and installs smb_req, if there's a drive left for us
-; (see load_devices), and with /V, reports the drive; if there isn't one
-; (so that DOS discards the driver), it reports that, with or without /V.
-; Any other argument is ignored.
+; Saves our drive # and installs smb_req, if there's a drive left for us (see
+; load_devices), and with /V (or DDPI_VERBOSE, from a V boot key), reports the
+; drive; if there isn't one (so that DOS discards the driver), it reports
+; that, with or without /V.  Any other argument is ignored.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
@@ -2185,7 +2185,8 @@ DEFPROC	smb_init,far
 	int	21h			; DL = switch char
 	lds	si,es:[bx].DDPI_BUFPTR	; DS:SI -> arguments
 	ASSUME	DS:NOTHING
-	sub	cx,cx			; CX = nonzero for /V
+	sub	cx,cx
+	or	cl,es:[bx].DDPI_VERBOSE	; CX = nonzero for /V (or a V boot key)
 si1:	lodsb
 si1a:	test	al,al			; end of the arguments?
 	jz	si2			; yes

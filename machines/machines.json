@@ -24,7 +24,7 @@
   },
   "pcx86": {
     "name": "PCx86",
-    "version": "2.30",
+    "version": "2.31",
     "defines": [
       "APPVERSION",
       "DEBUGGER",
@@ -79,6 +79,8 @@
       "./machines/pcx86/modules/v2/opl.js",
       "./machines/pcx86/modules/v2/soundblaster.js",
       "./machines/pcx86/modules/v2/ne2000.js",
+      "./machines/pcx86/modules/v2/pci.js",
+      "./machines/pcx86/modules/v2/e100.js",
       "./machines/pcx86/modules/v2/testctl.js",
       "./machines/pcx86/modules/v2/testmon.js",
       "./machines/pcx86/modules/v2/mouse.js",
@@ -141,7 +143,7 @@
   },
   "c1p": {
     "name": "C1Pjs",
-    "version": "2.30",
+    "version": "2.31",
     "folder": "osi/c1p",
     "defines": [
       "APPVERSION",
@@ -188,7 +190,7 @@
   },
   "pcx80": {
     "name": "PCx80",
-    "version": "2.30",
+    "version": "2.31",
     "defines": [
       "APPVERSION",
       "DEBUGGER",
@@ -244,7 +246,7 @@
   },
   "pdp10": {
     "name": "PDPjs",
-    "version": "2.30",
+    "version": "2.31",
     "folder": "dec/pdp10",
     "defines": [
       "APPVERSION",
@@ -299,7 +301,7 @@
   },
   "pdp11": {
     "name": "PDPjs",
-    "version": "2.30",
+    "version": "2.31",
     "folder": "dec/pdp11",
     "defines": [
       "APPVERSION",
@@ -495,6 +497,12 @@
       "./machines/palm/pilot/modules/v3/ioregs.js",
       "./machines/palm/pilot/modules/v3/sed1375.js",
       "./machines/palm/pilot/modules/v3/video.js",
+      "./machines/arm/modules/v3/cpuarm.js",
+      "./machines/arm/modules/v3/dbgarm.js",
+      "./machines/arm/modules/v3/omap.js",
+      "./machines/arm/modules/v3/omapvideo.js",
+      "./machines/palm/pilot/modules/v3/tsc2102.js",
+      "./machines/palm/pilot/modules/v3/tungsten.js",
       "./machines/modules/v3/machine.js"
     ]
   },
@@ -573,7 +581,7 @@
     ]
   },
   "shared": {
-    "version": "2.30",
+    "version": "2.31",
     "externs": [
       "./machines/modules/v2/externs.js"
     ]

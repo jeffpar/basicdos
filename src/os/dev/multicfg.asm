@@ -184,7 +184,9 @@ cb1:	mov	al,[si]
 cb1a:	pop	si
 cb2:	call	next_ln
 	jmp	cb1
-cb3:	call	chk_var			; NAME$=value?
+cb3:	call	ask_ln			; skip this line (after a "?")?
+	jc	cb2			; yes
+	call	chk_var			; NAME$=value?
 	jnc	cb2			; yes (it's recorded, not copied)
 	mov	bx,offset CFG_SHELL
 	call	chk_key			; SHELL=?
@@ -195,6 +197,62 @@ cb4:	call	copy_ln			; copy the line
 	jmp	cb1
 cb9:	ret
 ENDPROC	copy_blk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ask_ln
+;
+; After a "?" at the boot message, displays a line that's about to be kept
+; (unless it's empty or a REM line), followed by "? ", and waits for a key;
+; N skips the line, and any other key keeps it.  A "?" also makes every
+; DEVICE= driver act as if it had /V (see load_devices).
+;
+; Inputs:
+;	SI -> line
+;
+; Outputs:
+;	Carry set to skip the line
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	copy_blk
+;
+DEFPROC	ask_ln
+	cmp	[mc_key],'?'		; was the boot key "?"?
+	jne	al8			; no
+	cmp	byte ptr [si],' '	; an empty line?
+	jb	al8			; yes
+	mov	ax,[si]
+	or	ax,2020h		; (lower-case)
+	cmp	ax,6572h		; does it start with "re"?
+	jne	al1			; no
+	mov	al,[si+2]
+	or	al,20h
+	cmp	al,'m'			; and then "m"?
+	jne	al1			; no
+	cmp	byte ptr [si+3],' '	; and then a blank or the end?
+	jbe	al8			; yes, so it's a REM line
+al1:	push	si
+	call	pr_text			; display the line
+	pop	si
+	mov	al,'?'
+	call	pr_char
+	mov	al,' '
+	call	pr_char
+al2:	call	get_key
+	jnc	al2			; wait for a key
+	push	ax
+	call	pr_crlf
+	pop	ax
+	or	al,20h
+	cmp	al,'n'			; N?
+	stc
+	je	al9			; yes, so skip the line
+al8:	clc
+al9:	ret
+ENDPROC	ask_ln
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -712,7 +770,7 @@ ENDPROC	show_choice
 ;	None
 ;
 ; Outputs:
-;	mc_hw, mc_conv, mc_ext, and mc_port set
+;	mc_hw, mc_conv, mc_ext, mc_port, and mc_key set
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
@@ -742,8 +800,10 @@ gh2:	shl	dx,1
 	loop	gh1
 	mov	ax,[MEMORY_SIZE]
 	mov	cx,[RS232_BASE]
+	mov	dl,byte ptr [BOOT_KEY]
 	pop	ds
 	ASSUME	DS:DEV
+	mov	[mc_key],dl		; the key pressed at the boot message
 	mov	[mc_conv],ax		; Kb of conventional memory
 	mov	[mc_port],cx		; COM1's port (if any)
 	mov	[mc_hw],bx
@@ -1187,7 +1247,7 @@ ENDPROC	chk_key
 ;	AX, DX
 ;
 ; Called by:
-;	run_menu
+;	ask_ln, run_menu
 ;
 DEFPROC	get_key
 	mov	ah,KBD_CHECK
@@ -1258,7 +1318,8 @@ ENDPROC	get_ticks
 ;	AX, SI (pr_text)
 ;
 ; Called by:
-;	run_menu (also via pr_crlf), show_choice (also via pr_char)
+;	ask_ln (also via pr_char and pr_crlf), run_menu (also via pr_crlf),
+;	show_choice (also via pr_char)
 ;
 DEFPROC	pr_text
 pt1:	lodsb
@@ -1359,6 +1420,7 @@ mc_ext		dw	0		; Mb of extended memory
 mc_port		dw	0		; COM1's port, if the menu uses it
 mc_hw		dw	0		; HW_* bits (see get_hw)
 mc_secs		db	0		; seconds remaining (0FFh if none)
+mc_key		db	0		; the boot key (see ask_ln)
 mc_choice	db	0		; current choice ('1' to mc_max)
 mc_max		db	0		; highest choice
 mc_items	dw	MAX_ITEMS dup (0)	; each item's name

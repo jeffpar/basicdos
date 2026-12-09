@@ -15,16 +15,16 @@ This chapter describes how the pieces fit together and what works in each mode. 
 
 | Layer | Component | What it provides | Used through |
 |-------|-----------|------------------|--------------|
-| Programs | FETCH, WEB, FTP, and NET (BASIC programs), and any program with files on a network drive | | DOS handle functions |
+| Programs | FETCH, WEB, FTP, NET, and PING (BASIC programs), and any program with files on a network drive | | DOS handle functions |
 | Files | SMB.SYS: a block driver (one drive) and a character device, `SMB:` | A network drive, on a server's shared directory (SMB's core dialect) | DDC_FILEOP and the other block driver requests, from the kernel; `SMB:` opens, from NET |
-| Connections | TCP.SYS: a character device, `TCP:` | TCP connections, with IPv4, ARP, DHCP, and DNS | DOS handle functions, from programs; request packets, from SMB.SYS |
-| Link | NE2000.SYS: a character device, `ETH` | An Ethernet adapter's frames | ETHX far entries, from TCP.SYS |
+| Connections | TCP.SYS: a character device, `TCP:` | TCP connections and pings, with IPv4, ICMP, ARP, DHCP, and DNS, and statistics | DOS handle functions, from programs; request packets, from SMB.SYS |
+| Link | NE2000.SYS or E100.SYS: a character device, `ETH` | An Ethernet adapter's frames | ETHX far entries, from TCP.SYS |
 | | COM1-COM4 (built in), and optionally a Hayes-compatible modem | SLIP frames (RFC 1055) | IOCTL_COMDEBUG and the port's own interrupt, from TCP.SYS |
 
 Each layer finds the one below it by name, in the driver list (DD_LIST): TCP.SYS looks for `ETH` when it initializes, so an adapter's driver must be loaded first (a DEVICE= line), and SMB.SYS looks for `TCP` each time it connects, so TCP.SYS can be loaded on demand (the first open of `TCP:`, which NET does before it connects a drive).
 
-- **ETH to TCP.SYS**: five far entries follow the adapter driver's DDH (ETHX, in eth.inc): get the adapter's address, send a frame (in two parts, so a header and its data needn't be copied together), and start reading, read, and finish a received frame (a piece at a time, from the adapter's memory, so neither driver needs a buffer for a whole frame).  TCP.SYS polls ETHX_RECV, rather than using the adapter's interrupt.
-- **TCP.SYS to programs**: each open of `TCP:`*host*`:`*port* (with `,NOWAIT` for polling) is a connection; READ, WRITE, IOCTL_INSTATUS, and CLOSE do what a program expects of a file or a serial port (see [Drivers Loaded on Demand](../dev/#demand-drivers)).
+- **ETH to TCP.SYS**: six far entries follow the adapter driver's DDH (ETHX, in eth.inc): get the adapter's address, send a frame (in two parts, so a header and its data needn't be copied together), start reading, read, and finish a received frame (a piece at a time, from the adapter's memory, so neither driver needs a buffer for a whole frame), and copy the adapter's counters (ETHS).  TCP.SYS polls ETHX_RECV, rather than using the adapter's interrupt.
+- **TCP.SYS to programs**: each open of `TCP:`*host*`:`*port* (with `,NOWAIT` for polling) is a connection; READ, WRITE, IOCTL_INSTATUS, and CLOSE do what a program expects of a file or a serial port (see [Drivers Loaded on Demand](../dev/#demand-drivers)).  `TCP:`*host*`:PING` is an echo context instead (see [ICMP](#icmp)), and `TCP:` alone is a handle for statistics only.
 - **TCP.SYS to SMB.SYS**: SMB.SYS sends TCP.SYS the same request packets that the kernel would, calling its DDH_REQUEST directly, since a driver can't call DOS while the kernel is in the middle of a request.
 - **SMB.SYS to the kernel**: a network drive is a volume without a FAT, which the kernel changes with DDC_FILEOP requests, each a DOS function (see [Changing a Volume](../dev/#fileop)), so the kernel still parses paths and keeps every open file's SFB and handles.
 
@@ -35,11 +35,25 @@ TCP.SYS chooses its link when it initializes: an `ETH` driver if there is one, o
 - **Ethernet**: the adapter is always TCP.SYS's.  Unless its DEVICE= line gives an address (/I:), the first open gets one, along with the network's mask, the gateway's address, and the name server's, from a DHCP server.  Each packet goes to its next hop (the destination, if it's on the same network, or else the gateway), whose Ethernet address TCP.SYS finds with ARP, and it answers ARP requests for its own address.
 - **Serial (SLIP)**: TCP.SYS takes the port only while a connection is open, the way DEBUG.COM's driver mode does (an open with MODE_DENY_RW, and then IOCTL_COMDEBUG, which leaves the port to the driver's own interrupt handler), and gives it back when the last connection closes, so other programs (eg, TERM) can use the port in between.  If a modem answers, TCP.SYS dials the gateway first.  The addresses are its switches', or else the defaults (10.0.2.15/24, gateway 10.0.2.2, and name server 10.0.2.3), since a SLIP link has no DHCP.
 
+### ICMP and Statistics {#icmp}
+
+TCP.SYS handles the ICMP messages (RFC 792 and RFC 1122) that a host needs:
+
+- **Echo requests** (pings) to its address are answered in place: the request becomes the reply (the type changes, and the checksum is adjusted rather than recomputed), and goes back to the frame's sender.  Like every received packet, a request is answered only while a request of TCP.SYS's is running (see [Limitations](#limits)).
+- **Destination unreachable**: a protocol or port unreachable message (codes 2 and 3) for a TCP connection ends it, so an OPEN fails at once (ERR_ACCDENIED, as for a reset) instead of waiting 5 seconds, and a READ or WRITE fails.  Net and host unreachable messages (codes 0 and 1) are only counted, since RFC 1122 says they may be temporary.
+- **Time exceeded** and every other message are counted, and otherwise ignored.
+
+TCP.SYS never sets IP's Don't Fragment bit: its packets are at most 576 bytes, the size that every IPv4 network must carry, so it doesn't need path MTU discovery, and a router may fragment them if it must.  It doesn't reassemble fragments that it receives; they're counted and dropped, so the other end must keep its segments within the MSS that TCP.SYS advertises (536 bytes).
+
+An open of `TCP:`*host*`:PING` makes an echo context: it finds *host* (a name or an address) and its next hop, like any open, but has no connection, so it never waits (as with `,NOWAIT`) and CLOSE just frees it.  Each WRITE sends one echo request, whose data is the WRITE's bytes (at most 548, the rest of a 576-byte packet), whose identifier is the context's local port, and whose sequence number is the next one; each echo reply that matches the identifier and comes from *host* puts its data in the context's receive buffer, for READ (and IOCTL_INSTATUS) as usual.  [PING](../../bdman/cmd/external/ping/) times the replies.
+
+Every layer keeps 16-bit counters, which wrap and are never reset: the adapter's driver keeps ETHS (frames received and sent, and its errors: frames not sent, collisions, CRC and alignment errors, frames missed, receive ring overflows, and bad ring headers; NE2000.SYS reads the DP8390's tally counters and transmit status for them), and TCP.SYS keeps packets received, sent, and with errors (a bad length or checksum) for IP, ICMP, UDP, and TCP, and the reasons that it dropped packets (not its address, fragments, other protocols, unreachable and time exceeded messages, other ICMP messages, TCP resets, segments for no connection or out of order), along with resends and ARP packets.  An IOCTL_RCVCDATA request on any `TCP:` handle (BASIC's `IOCTL$(`*n*`, 3)`) copies them, after the PC's addresses (the IP address, mask, gateway, and name server, 4 bytes each, and the adapter's 6-byte Ethernet address, or zeros on a serial link) and the adapter's ETHS (zeros on a serial link), as an 86-byte record (NS_LEN in tcp.asm); a smaller buffer is DDERR_BADREQ.  [NET STAT](../../bdman/cmd/external/net/#stat) displays them.
+
 ### Mode-Independent Drivers {#modeless}
 
 The network drivers follow the same rules as every other driver (see [Mode-Independent Code](../mmu/#modeless)), which is why each one is a single binary for both modes:
 
-- **Ports, not memory**: an NE2000's buffer memory is reached only through its data port (remote DMA), so its driver needs no memory window, and works the same in either mode.  A driver for an adapter with shared memory would get a selector for that memory from CPU (CPU_MAP), which in real mode is just its segment.
+- **Ports, or physical addresses**: an NE2000's buffer memory is reached only through its data port (remote DMA), so its driver needs no memory window, and works the same in either mode.  A PRO/100 is a bus master, which reads and writes the PC's memory itself, so E100.SYS gets a block from CPU (CPU_ALLOC), which returns both the block's selector (in real mode, its segment) and its physical address, and gives the adapter only physical addresses (its CU and RU bases are zero), which paging doesn't change (with paging, a selector's base is a linear address, but a block's physical memory is still contiguous).  A driver for an adapter with shared memory would get a selector for that memory from CPU (CPU_MAP), which in real mode is just its segment.
 - **Interrupts through DDINT_SETVEC**: TCP.SYS hooks a COM port's interrupt that way (in protected mode, that sets the IDT gate), and NE2000.SYS hooks nothing.
 - **Driver-to-driver calls through DD_LIST**: each link in the driver list is a driver's code segment (in protected mode, its code alias), and its DDH_DATA is its data segment (or selector), so a far call to an ETHX entry, or to TCP.SYS's DDH_REQUEST, works in either mode.
 - **Memory from CPU**: TCP.SYS allocates each connection's context (CPU_ALLOC), and a request's buffer is whatever the kernel passed it, which in protected mode the kernel has already checked.
@@ -52,6 +66,7 @@ Programs follow the rules for ring 3 (see [Running Programs at Ring 3](../mmu/#r
 | | Real mode | Protected mode (80286) | Protected mode (80386) | V86 machine (80386) |
 |---|---|---|---|---|
 | NE2000.SYS, TCP.SYS, and SMB.SYS | Yes | Yes | Yes | (They run outside the machine, at ring 0) |
+| E100.SYS | Yes, on an 80386 or later | (No 80286 has a PCI bus) | Yes | (Likewise) |
 | BASIC-DOS programs on `TCP:` (eg, FETCH, WEB, FTP, NET) | Yes | Yes, at ring 3 | Yes, at ring 3 | |
 | Files on a network drive | Yes | Yes | Yes | Yes: V86.COM passes DOS's file functions on (eg, a game run from the GAMES share) |
 | DOS programs on `TCP:` | Yes | Only NE and COM programs | Only NE and COM programs | Yes: V86.COM passes those file functions on, too (eg, COMMAND.COM running FETCH in the machine) |
@@ -69,10 +84,10 @@ A V86 machine's programs, and every session's ring 3 programs, share the same dr
 ### Limitations {#limits}
 
 - **One adapter, one link**: TCP.SYS uses the first `ETH` driver it finds, or one COM port, and has one address.
-- **One adapter driver**: NE2000.SYS supports only an NE2000 (or a compatible adapter); an NE1000 isn't installed.  Any driver that provides `ETH` and its ETHX entries would work with TCP.SYS as it is.
+- **Two adapter drivers**: NE2000.SYS supports only an NE2000 (or a compatible adapter; an NE1000 isn't installed), and E100.SYS only an Intel PRO/100 (an 82557, 82558, or 82559, or an 82562 on an ICH2), on one of the first 16 PCI buses, through its I/O ports.  Any driver that provides `ETH` and its ETHX entries would work with TCP.SYS as it is.
 - **Polling**: TCP.SYS reads frames only while a request is running (eg, a READ waiting for data, or IOCTL_INSTATUS), so frames that arrive in between wait in the adapter's receive ring, which can overflow (the frames are then lost, and TCP resends them).  On a serial link, TCP.SYS holds one frame at a time, stopping the UART's receive interrupt until a request has processed it, which loses nothing in PCjs, whose UART holds the bytes that follow, but on a real PC needs an other end that resends.
-- **TCP.SYS is a client**: it opens connections, but doesn't accept them, so BASIC-DOS can't be a server (eg, an SMB server for other machines).  Programs can't send UDP or ICMP, and TCP.SYS doesn't answer pings.  Each connection has a 1K receive buffer, and sends and receives segments of at most 536 bytes (no IP options or fragments).  It doesn't keep segments that arrive out of order, resend a FIN, or renew its DHCP lease.
+- **TCP.SYS is a client**: it opens connections, but doesn't accept them, so BASIC-DOS can't be a server (eg, an SMB server for other machines).  Programs can't send UDP, and the only ICMP messages they can send are echo requests (see [ICMP](#icmp)).  Each connection has a 1K receive buffer, and sends and receives segments of at most 536 bytes (no IP options, and fragments are dropped).  It doesn't keep segments that arrive out of order, resend a FIN, or renew its DHCP lease.
 - **SMB.SYS** speaks SMB's core dialect, which current Windows and Samba servers no longer enable, so its server is in practice the PCjs gateway's (see [SMB Server](../dev/#smb-server)), and it provides one drive.
-- **Third-party drivers and network software**: see [What Works in Each Mode](#modes).  Packet drivers and ODI drivers are real-mode TSRs that own the adapter's ports and interrupt, which neither real mode (no TSRs) nor a V86 machine (no adapter) gives them.
+- **Third-party drivers and network software**: see [What Works in Each Mode](#modes).  Packet drivers and ODI drivers are real-mode TSRs that own the adapter's ports and interrupt, which neither real mode (no TSRs) nor a V86 machine (no adapter) gives them.  Their client interfaces are small (eg, ODI's, which a protocol stack finds through INT 2Fh, as the LSL's `LINKSUP$` signature, and then registers a receive handler and sends ECBs), so the obstacle is running the TSRs themselves, not talking to them.
 
 {% include footer.html prev="Device Drivers:../dev/" next="Floating-Point Interface:../fpu/" %}

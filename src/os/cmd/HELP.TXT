@@ -171,6 +171,11 @@ Returns register AX (*n* = 0), BX (1), CX (2), or DX (3), as DOS returned it to 
 [b+]DRAW *string*
 Draws lines from the last point, using these commands: U, D, L, R, E, F, G, and H [*n*] (move up, down, left, right, or diagonally), M *x*,*y* (move to *x*,*y*, or relative with + or -), B (prefix: move without drawing), N (prefix: draw without moving), C *n* (color), S *n* (scale), A *n* (angle 0-3), TA *n* (angle in degrees), P *paint*,*border* (paint), and X*variable*; (draw a string variable's commands).  Any number can be =*variable*; (eg, "M=X;,=Y;").
 
+[e]E100.SYS [~V]
+The driver for an Intel PRO/100 (82557, 82558, or 82559) network adapter on a PCI bus, which a CONFIG.SYS line like DEVICE=EXT\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters, including receive errors.
+Options:\
+	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
+
 [b]ECHO [ON|OFF]
 Turns the echo of BAT file lines on (the default) or off, or alone, prints the setting.  A line that begins with @ isn't echoed.
 
@@ -436,11 +441,13 @@ Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left re
 [e]MSDOS [*version*] [*program* [*arguments*]]
 Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, which Borland C programs use to run another program in their place, and MSCDEX's functions for CD-ROM programs).  A *version* (eg, 3.30) is the DOS version that programs get, as with MS-DOS's SETVER, and programs also get their full names after their environments, as DOS 3.0 and up provide.  BAT files run as DOS runs them, with %1-%9, %name%, SET, IF, GOTO, FOR, SHIFT, CALL, and PAUSE.  In protected mode, it runs in a V86 machine on a console of its own, which needs an 80386.
 
-[e]NE2000.SYS [*port*]
-The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.
+[e]NE2000.SYS [*port*] [~V]
+The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters, including receive errors.
+Options:\
+	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
 
-[e]NET USE [*drive*: \\*host*\*share*|*drive*: ~D]
-Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone prints the drive's connection.
+[e]NET USE [*drive*: \\*host*\*share*|*drive*: ~D] or NET STAT
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the network adapter's and TCP.SYS's counters: packets received and sent, errors, and packets dropped, by protocol.
 Options:\
 	~D  Disconnect the drive
 
@@ -472,6 +479,11 @@ Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\CMD") that
 
 [f+]PEEK(*offset*)
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
+
+[e]PING [~N:*count*] *host*
+Sends *count* (4 by default) ICMP echo requests to *host*, a second apart, and prints the time of each reply, through the network (see FETCH).
+Options:\
+	~N  The number of requests
 
 [b+]PLAY *string*
 Plays music, using these commands: A-G[#|+|-][*n*][.] (notes), N *n* (note 0-84), O *n* (octave 0-6), < and >, L *n* (length), P *n* (pause), T *n* (tempo), MN, ML, MS (normal, legato, or staccato), and X*variable*; (play a string variable's commands).  Any number can be =*variable*; (eg, "O=J;").
@@ -600,7 +612,7 @@ Options:\
 [e]SMB.SYS [~V]
 The network drive driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
 Options:\
-	~V  Print its drive when loaded
+	~V  Print its drive when loaded; V at the boot message does, too
 
 [b+]SOUND *frequency*,*duration*
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone.
@@ -644,7 +656,7 @@ Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
 Returns the tangent of *x*, where *x* is in radians.
 
 [e]TCP.SYS [*settings*] [~I:*address*[/*bits*]] [~G:*address*] [~D:*address*]
-The TCP/IP driver for TCP: connections (see FETCH), which BASIC-DOS loads the first time a program opens TCP:, and which a CONFIG.SYS line like DEVICE=EXT\SYS\TCP.SYS can load with arguments.  It uses a network adapter (see NE2000.SYS), where a DHCP server gives any address that isn't given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
+The TCP/IP driver for TCP: connections (see FETCH), which BASIC-DOS loads the first time a program opens TCP:, and which a CONFIG.SYS line like DEVICE=EXT\SYS\TCP.SYS can load with arguments.  It uses a network adapter (see NE2000.SYS), where a DHCP server gives any address that isn't given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).  It answers pings only while a program is using the network.
 Options:\
 	~I  The PC's address (and the network's prefix length, 24 by default)
 	~G  The gateway's address
@@ -713,7 +725,7 @@ Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  
 A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
 Options:\
 	~E[:*max*]  Use extended memory\
-	~V        Print size and drive
+	~V        Print size and drive; V at the boot message does, too
 
 [c]VER
 Prints the BASIC-DOS version number and revision letter, if any.

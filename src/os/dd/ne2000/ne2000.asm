@@ -10,16 +10,20 @@
 ; NE2000.SYS is a character driver named ETH for a Novell NE2000 (or
 ; compatible) Ethernet adapter, which a DEVICE= line in CONFIG.SYS loads,
 ; optionally with the adapter's port in hex (eg, "DEVICE=EXT\SYS\NE2000.SYS
-; 320"; by default, NE_PORT).  If no adapter answers there, the driver isn't
-; installed.  Programs don't open ETH (every request fails); instead, TCP.SYS
-; finds the driver in DD_LIST and calls the entries that follow its DDH (see
-; ETHX in eth.inc).  The driver doesn't use the adapter's interrupt: TCP.SYS
-; polls for frames (ETHX_RECV), and ETHX_SEND waits until the adapter has
-; sent the last frame.
+; 320"; by default, NE_PORT), and /V to report the adapter's port and
+; address (or why the driver isn't installed).  If no adapter answers at the
+; port, the driver isn't installed.  Programs don't open ETH (every request
+; fails); instead, TCP.SYS finds the driver in DD_LIST and calls the entries
+; that follow its DDH (see ETHX in eth.inc).  The driver doesn't use the
+; adapter's interrupt: TCP.SYS polls for frames (ETHX_RECV), and ETHX_SEND
+; waits until the adapter has sent the last frame.
 ;
+	DOSFUNC equ 1
 	include	macros.inc
+	include	version.inc
 	include	dev.inc
 	include	devapi.inc
+	include	dosapi.inc
 	include	eth.inc
 	include	ne2000.inc
 
@@ -34,12 +38,14 @@ ETH	DDH	<-1,-1,DDATTR_COLON+DDATTR_CHAR,offset ne_init,0,2020202020485445h>
 	dw	offset eth_recv
 	dw	offset eth_read
 	dw	offset eth_done
+	dw	offset eth_stat
 
 	DEFWORD	nic_port,NE_PORT	; the adapter's base port
 	DEFBYTE	nic_dcr,0		; its DCR (DCR_WTS for word transfers)
 	DEFBYTE	nic_next,NE_RXSTART+1	; the next page to read
 	DEFBYTE	nic_frame,0		; the page after the frame being read
 nic_mac	db	6 dup (0)		; the adapter's address (from its PROM)
+nic_stats ETHS	<0,0,0,0,0,0,0,0,0>	; the adapter's counters
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -133,6 +139,28 @@ DEFPROC	eth_send,far
 es1:	in	al,dx
 	test	al,CR_TXP		; still sending?
 	jnz	es1			; yes
+;
+; Count the last frame's collisions, and whether it was sent (unless there
+; wasn't one), and this frame.
+;
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	cmp	[nic_stats].ETHS_TX,0	; was a frame sent before?
+	je	es1b			; no
+	add	dx,NE_TSR
+	in	al,dx
+	test	al,TSR_PTX		; was it sent?
+	jnz	es1a			; yes
+	inc	[nic_stats].ETHS_TXERR
+es1a:	inc	dx			; DX -> NE_NCR
+	in	al,dx
+	mov	ah,0
+	add	[nic_stats].ETHS_COLL,ax
+	sub	dx,NE_NCR		; DX -> NE_CR
+es1b:	inc	[nic_stats].ETHS_TX
+	pop	ds
+	ASSUME	DS:NOTHING
 	mov	ax,cx
 	add	ax,bx			; AX = frame length
 	push	ax
@@ -207,8 +235,12 @@ DEFPROC	eth_recv,far
 	add	dx,NE_ISR
 	in	al,dx
 	sub	dx,NE_ISR		; DX -> NE_CR
-	test	al,ISR_OVW		; has the ring overflowed?
+	test	al,ISR_CNT		; is a tally counter half full?
+	jz	ev0			; no
+	call	nic_tally
+ev0:	test	al,ISR_OVW		; has the ring overflowed?
 	jz	ev3			; no
+	inc	[nic_stats].ETHS_OVER
 ;
 ; A DP8390 whose ring overflows stops receiving until it's recovered, the
 ; way its datasheet describes: once any frame being sent is gone, stop it,
@@ -278,9 +310,10 @@ ev4:	mov	ax,cx
 	mov	al,NE_RXHDR		; AX = the frame
 	mov	bl,CR_STA OR CR_RREAD
 	call	nic_dma
-	clc
+	inc	[nic_stats].ETHS_RX	; (carry clear)
 	jmp	short ev9
-ev7:	call	nic_sync		; drop every frame
+ev7:	inc	[nic_stats].ETHS_BAD
+	call	nic_sync		; drop every frame
 	stc
 ev9:	pop	ds
 	ASSUME	DS:NOTHING
@@ -377,6 +410,89 @@ ed1:	add	dx,NE_BNRY
 	pop	ax
 	ret
 ENDPROC	eth_done
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; eth_stat (ETHX_STAT)
+;
+; Copies the adapter's counters, after adding its tally counters to them.
+;
+; Inputs:
+;	ES:DI -> ETHS buffer
+;
+; Outputs:
+;	DI advanced
+;
+; Modifies:
+;	DI
+;
+; Called by:
+;	ETH (see ETHX)
+;
+DEFPROC	eth_stat,far
+	push	ax
+	push	cx
+	push	dx
+	push	si
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	dx,[nic_port]
+	call	nic_tally
+	mov	si,offset nic_stats
+	mov	cx,size ETHS / 2
+	rep	movsw
+	pop	ds
+	ASSUME	DS:NOTHING
+	pop	si
+	pop	dx
+	pop	cx
+	pop	ax
+	ret
+ENDPROC	eth_stat
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; nic_tally
+;
+; Adds the adapter's tally counters (alignment errors, CRC errors, and
+; missed frames), which reading clears, to its counters, and clears ISR_CNT.
+;
+; Inputs:
+;	DS = our data
+;	DX -> NE_CR
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	CX
+;
+; Called by:
+;	eth_recv, eth_stat
+;
+DEFPROC	nic_tally
+	ASSUME	DS:CODE
+	push	ax
+	push	si
+	mov	si,offset nic_stats + ETHS_ALIGN
+	mov	cx,3
+	add	dx,NE_CNTR0
+nt1:	in	al,dx
+	mov	ah,0
+	add	[si],ax
+	inc	si
+	inc	si
+	inc	dx
+	loop	nt1
+	sub	dx,NE_CNTR0 + 3 - NE_ISR
+	mov	al,ISR_CNT
+	out	dx,al
+	sub	dx,NE_ISR		; DX -> NE_CR
+	pop	si
+	pop	ax
+	ret
+ENDPROC	nic_tally
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -587,12 +703,16 @@ ENDPROC	nic_dma
 ;
 ; ne_init
 ;
-; Gets the adapter's port from DDPI_BUFPTR's arguments (if any), and if an
-; adapter answers there, resets it (waiting until it's done), sets it up
-; (with internal loopback until it has its address), reads its address from
-; its PROM, picks word or byte transfers (whichever can store and read back
-; NIC_TEST bytes), and starts it; otherwise, or if neither can, the driver
-; isn't installed (DDPI_END is zero).  Everything from here on is discarded.
+; Gets the adapter's port (in hex) and /V from DDPI_BUFPTR's arguments (if
+; any; anything else is a syntax error; DDPI_VERBOSE, from a V boot key, also
+; acts as /V), and if an adapter answers at the port, resets it (waiting until
+; it's done), sets it up (with internal loopback until it has its address),
+; reads its address from its PROM, picks word or byte transfers (whichever can
+; store and read back NIC_TEST bytes), and starts it; otherwise, or if neither
+; can, the driver isn't installed (DDPI_END is zero).  With /V, we report the
+; port and the adapter's address (so that the adapter's port and memory can be
+; checked on real hardware), or why the driver isn't installed.  Everything
+; from here on is discarded.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -609,35 +729,56 @@ ENDPROC	nic_dma
 DEFPROC	ne_init,far
 	push	es
 	push	bx
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch char
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	ds:[0].DDH_REQUEST,offset ne_req
+	mov	ch,es:[bx].DDPI_VERBOSE	; CH = nonzero for /V (or a V boot key)
 	les	si,es:[bx].DDPI_BUFPTR	; ES:SI -> arguments
-	sub	dx,dx			; DX = port (none yet)
 	mov	cl,4
+	mov	dh,0			; DH = nonzero once there's a port
 ni1:	lods	byte ptr es:[si]
-	test	al,al			; the end?
+ni1a:	test	al,al			; the end?
 	jz	ni4			; yes
 	cmp	al,' '			; a blank?
 	jbe	ni1			; yes, so skip it
-ni2:	cmp	al,'a'			; lower-case?
-	jb	ni2a			; no
+	cmp	al,dl			; a switch?
+	jne	ni2			; no
+	lods	byte ptr es:[si]
+	or	al,20h
+	cmp	al,'v'			; /V?
+	jne	ni1b			; no, so it's a syntax error
+	mov	ch,al
+	jmp	ni1
+ni1b:	jmp	ni13
+ni2:	test	dh,dh			; a second port?
+	jnz	ni1b			; yes, so it's a syntax error
+	inc	dh
+	sub	bx,bx			; BX = port
+ni2a:	cmp	al,'a'			; lower-case?
+	jb	ni2b			; no
 	sub	al,'a' - 'A'
-ni2a:	sub	al,'0'
+ni2b:	sub	al,'0'
 	cmp	al,10			; a decimal digit?
 	jb	ni3			; yes
 	sub	al,'A' - '0' - 10
 	cmp	al,10			; below A?
-	jb	ni4			; yes, so not a hex digit
+	jb	ni1b			; yes, so not a hex digit
 	cmp	al,16			; above F?
-	jae	ni4			; yes
-ni3:	shl	dx,cl
-	or	dl,al
+	jae	ni1b			; yes
+ni3:	shl	bx,cl
+	or	bl,al
 	lods	byte ptr es:[si]
-	jmp	ni2
-ni4:	test	dx,dx			; was a port given?
+	cmp	al,' '			; the end, or a blank?
+	jbe	ni1a			; yes
+	cmp	al,dl			; a switch?
+	je	ni1a			; yes
+	jmp	ni2a
+ni4:	mov	[ne_verbose],ch
+	test	dh,dh			; was a port given?
 	jz	ni5			; no
-	mov	[nic_port],dx
+	mov	[nic_port],bx
 ni5:	mov	dx,[nic_port]
 	add	dx,NE_RESET
 	in	al,dx
@@ -652,6 +793,7 @@ ni6:	in	al,dx
 	out	dx,al
 	in	al,dx
 	cmp	al,CR_STP OR CR_NODMA	; is an adapter there?
+	mov	si,offset NE_NONE
 	jne	ni9a			; no
 	mov	si,offset NIC_INIT
 	mov	cx,NIC_INIT_LEN
@@ -704,6 +846,7 @@ ni9:	mov	[nic_dcr],al
 	mov	al,DCR_FT1 OR DCR_LS
 	cmp	[nic_dcr],al		; byte transfers already?
 	jne	ni9			; no, so try them
+	mov	si,offset NE_NOMEM
 ni9a:	sub	bx,bx			; BX = end of driver (none)
 	jmp	short ni12
 ni10:	mov	dx,[nic_port]		; DX -> NE_CR
@@ -725,7 +868,32 @@ ni11:	inc	dx			; DX -> NE_PAR + n
 	mov	al,0
 	out	dx,al			; (no loopback)
 	mov	bx,offset ne_init	; we keep everything before this
-ni12:	mov	cx,bx
+ni12:	cmp	[ne_verbose],0		; /V?
+	jne	ni12c			; yes
+	jmp	ni14
+ni12c:	test	bx,bx			; installed?
+	jz	ni12b			; no, so report why (SI)
+	push	bx
+	mov	si,offset nic_mac + size nic_mac
+	mov	cx,size nic_mac
+ni12a:	dec	si
+	mov	al,[si]
+	mov	ah,0
+	push	ax
+	loop	ni12a
+	push	[nic_port]
+	DOSUTIL	PRINTF
+	db	"NE2000 "
+	VERSION_STR
+	db	" port %xh address %02x:%02x:%02x:%02x:%02x:%02x",13,10,13,10,0
+	add	sp,(size nic_mac + 1) * 2
+	pop	bx
+	jmp	short ni14
+ni12b:	PRINTF	<"NE2000 not installed - %s at %xh",13,10,13,10>,si,[nic_port]
+	jmp	short ni14
+ni13:	PRINTF	<"NE2000 not installed - syntax error",13,10>
+	sub	bx,bx			; (nothing to keep)
+ni14:	mov	cx,bx
 	pop	bx
 	pop	es
 	ASSUME	DS:NOTHING
@@ -753,6 +921,10 @@ NIC_INIT	db	NE_DCR,DCR_FT1 OR DCR_LS
 		db	NE_CR,CR_STA OR CR_RREAD
 NIC_INIT_LEN	equ	($ - NIC_INIT) / 2
 NIC_TEST	equ	8		; bytes in the memory test (even)
+
+NE_NONE		db	"no adapter",0
+NE_NOMEM	db	"memory test failed",0
+ne_verbose	db	0		; nonzero for /V
 
 CODE	ends
 

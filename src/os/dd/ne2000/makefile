@@ -23,8 +23,9 @@ LST=NUL
 # OBJ\INCS is a file that's re-created whenever any include file
 # changes, so that the module is rebuilt then, too.
 #
-OBJ\INCS: ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\ETH.INC \
-	..\..\INC\MACROS.INC NE2000.INC
+OBJ\INCS: ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\ETH.INC ..\..\INC\MACROS.INC ..\..\INC\VERSION.INC \
+	NE2000.INC
 	VER > OBJ\INCS
 
 OBJ\NE2000.OBJ: NE2000.ASM OBJ\INCS

@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-640kb-fpu.json
+    config: /machines/pcx86/ibm/ibm-5170-cga-640kb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Single Screen Demo"

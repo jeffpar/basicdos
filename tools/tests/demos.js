@@ -74,6 +74,7 @@ const DEMOS = {
     'm64':          () => ({}),
     'term':         (hw) => ({ screen: [], keys: false, com: hw == 'at' ? [1, 2] : [1], claude: hw == 'xt' }),
     's80':          () => ({ screen: [HELLO] }),
+    'fpu':          () => ({ screen: [HELLO] }),
     'd40':          () => ({ screen: [HELLO, DIR] }),
     'd80':          () => ({ screen: [HELLO, />[^>]*>/] }),
     'p80':          (hw) => ({ screen: [HELLO, PIPES, PRIMES], cycle: hw == 'pc' }),
@@ -113,7 +114,7 @@ const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTE
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
 const SAVE = 'copy a:config.sys d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
-const SHOW = 'type d:quokka.txt\r', SHOWN = /REM Demonstration of networking/;
+const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=SHELL[^]*\[SHELL\]/;  // (the file's end, which can't scroll off)
 const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', SEED = /Seed ([0-9A-F]{8})/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 
 /**
@@ -202,6 +203,7 @@ function getDemos()
     for (const hw of ['xt', 'at', '386']) demos.push({ path: `bd/vt100/${hw}/noavo/`, key: 'vt100', hw });
     for (const hw of ['pc', 'xt', 'at', '386']) demos.push({ path: `bd/dual/multi/${hw}/`, key: 'dual/multi', hw });
     for (const path of ['serial', 'parallel', 'mmu/vt100/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
+    for (const key of ['net', 'net/shared']) demos.push({ path: `bd/${key}/386/ne2000/`, key, hw: '386' });
     return demos;
 }
 
@@ -281,7 +283,7 @@ async function openPage(url)
 /**
  * runDemo(demo)
  *
- * @returns {Object} { failures, seconds, state }
+ * @returns {Object} { failures, seconds, state, state2 } (state2 is a second machine's, if checked)
  */
 async function runDemo(demo)
 {
@@ -289,13 +291,13 @@ async function runDemo(demo)
     if (!spec) return { failures: [`no entry for "${demo.key}" in the DEMOS table`], seconds: 0 };
     const start = Date.now(), failures = [], ms = spec.pair? 200 : 60;
     const page = await openPage(`${opts.url}/machines/demos/${demo.path}${opts.debug? '?debug=true' : ''}${spec.claude? '#claudeecho' : ''}`);
-    let state = null;
+    let state = null, state2 = null;
     const strip = (s) => (s || '').replace(/\x1b\[[0-9;?]*[A-Za-z]/g, '');
     const getState = async (m = 0) => {
         const s = await page.evaluate(`window.__dx && __dx.state(${m})`);
         if (s) {
             for (const n in s.com) s.com[n] = strip(s.com[n]);
-            if (!m) state = s;
+            if (!m) state = s; else state2 = s;
         }
         return s;
     };
@@ -445,7 +447,7 @@ async function runDemo(demo)
     } finally {
         page.close();
     }
-    return { failures, seconds: Math.round((Date.now() - start) / 1000), state };
+    return { failures, seconds: Math.round((Date.now() - start) / 1000), state, state2 };
 }
 
 /**
@@ -503,7 +505,13 @@ await Promise.all(Array.from({ length: Math.min(opts.jobs, demos.length) }, asyn
         if (!ok) failed++;
         console.log(`${ok? 'PASS' : 'FAIL'}  ${demo.path.padEnd(20)} ${String(result.seconds).padStart(4)}s`);
         result.failures.forEach((f) => console.log(`      ${f}`));
-        if (!ok || opts.dump) dump(result.state);
+        if (!ok || opts.dump) {
+            dump(result.state);
+            if (result.state2) {
+                console.log('      (second machine)');
+                dump(result.state2);
+            }
+        }
     }
 }));
 console.log(`\n${demos.length - failed} of ${demos.length} demos passed`);

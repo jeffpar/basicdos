@@ -246,7 +246,8 @@ dl7:	push	ax
 dl9:	ret
 ;
 ; Initialize the driver, with a DDPI on the stack, through a code alias (see
-; load_devices).
+; load_devices); a V at the boot message doesn't apply here (DDPI_VERBOSE is
+; for DEVICE= drivers).
 ;
 dl10:	push	bp
 	sub	sp,size DDPI
@@ -255,6 +256,7 @@ dl10:	push	bp
 	mov	[bp].DDP_LEN,size DDPI
 	mov	[bp].DDP_CMD,DDC_INIT
 	mov	[bp].DDP_STATUS,0
+	mov	[bp].DDPI_VERBOSE,0
 	mov	[bp].DDPI_END._OFF,cx
 	mov	[bp].DDPI_BUFPTR._OFF,di
 	mov	[bp].DDPI_BUFPTR._SEG,ds

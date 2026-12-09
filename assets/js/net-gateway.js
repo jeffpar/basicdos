@@ -1261,8 +1261,8 @@ export function connectPage(machineID, portID = "com2", number = "", era = "")
 /**
  * connectNIC(machineID, [nicID], [era])
  *
- * Connects a NetGateway (with the ethernet option) to a machine's NE2000 on a web page; the web server's pages are
- * the site's own, and any other host's are captures from the era (see webOptions).
+ * Connects a NetGateway (with the ethernet option) to a machine's network adapter (eg, an NE2000 or an E100) on a web
+ * page; the web server's pages are the site's own, and any other host's are captures from the era (see webOptions).
  *
  * @param {string} machineID
  * @param {string} [nicID] (default "ne2000")

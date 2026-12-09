@@ -11,7 +11,7 @@
     "type": "pcx86",
     "class": "dual",
     "name": "PCx86",
-    "version": "2.30",
+    "version": "2.31",
     "factory": "embedPCx86"
   },
   "components": [

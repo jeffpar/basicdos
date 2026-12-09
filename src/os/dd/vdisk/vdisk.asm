@@ -215,12 +215,12 @@ ADJ_END		equ	$
 ; else), applies the defaults and limits, and sizes the volume: one boot
 ; sector, one FAT (a FAT12, doubling the cluster size until there are at most
 ; 0FE0h clusters), and the root directory, which shrinks a sector at a time
-; until a cluster fits.  Then it allocates and formats the disk's memory,
-; and with /V, reports the size and drive.  If the disk doesn't fit (or
-; there's no drive left; see load_devices), that's reported, too, with or
-; without /V, and there are no units, so that DOS discards the driver.  The
-; details (each value adjusted, and the sizes) are reported only if
-; VDISK_DETAILS is defined.
+; until a cluster fits.  Then it allocates and formats the disk's memory, and
+; with /V (or DDPI_VERBOSE, from a V boot key), reports the size and drive.
+; If the disk doesn't fit (or there's no drive left; see load_devices), that's
+; reported, too, with or without /V, and there are no units, so that DOS
+; discards the driver.  The details (each value adjusted, and the sizes) are
+; reported only if VDISK_DETAILS is defined.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
@@ -245,12 +245,15 @@ DEFPROC	vdisk_init,far
 	mov	ax,DOS_MSC_GETSWC
 	int	21h			; DL = switch char
 	pop	ax
+	mov	dh,es:[bx].DDPI_VERBOSE	; DH = FFh for a V boot key
 	lds	si,es:[bx].DDPI_BUFPTR	; DS:SI -> arguments
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE
 	mov	word ptr es:[DDH_REQUEST],offset vdisk_req
 	mov	[vd_addr],ah
 	mov	[sw_char],dl
+	and	dh,F_VERBOSE		; which acts as /V
+	or	[vd_flags],dh
 	push	si			; save the arguments for the numbers
 ;
 ; Look for switches: /E (with an optional :m), /V, or anything else.

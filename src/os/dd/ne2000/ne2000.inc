@@ -34,9 +34,13 @@ NE_PSTART	equ	01h	; (page 0) receive ring's first page
 NE_PSTOP	equ	02h	; (page 0) receive ring's end page
 NE_BNRY		equ	03h	; (page 0) boundary (last page read)
 NE_TPSR		equ	04h	; (page 0, write) transmit page start
+NE_TSR		equ	04h	; (page 0, read) transmit status
+TSR_PTX		equ	01h	; the frame was sent
 NE_TBCR		equ	05h	; (page 0, write) transmit byte count (word)
+NE_NCR		equ	05h	; (page 0, read) collisions while sending it
 NE_ISR		equ	07h	; (page 0) interrupt status (write 1s to clear)
 ISR_OVW		equ	10h	; receive ring overflow (receiving stopped)
+ISR_CNT		equ	20h	; a tally counter is half full (see NE_CNTR0)
 ISR_RDC		equ	40h	; remote DMA complete
 ISR_RST		equ	80h	; reset (or stopped) state
 NE_RSAR		equ	08h	; (page 0, write) remote start address (word)
@@ -44,6 +48,7 @@ NE_RBCR		equ	0Ah	; (page 0, write) remote byte count (word)
 NE_RCR		equ	0Ch	; (page 0, write) receive configuration
 RCR_AB		equ	04h	; accept broadcast frames
 NE_TCR		equ	0Dh	; (page 0, write) transmit configuration
+NE_CNTR0	equ	0Dh	; (page 0, read) 3 tally counters (see nic_tally)
 TCR_LOOP	equ	02h	; internal loopback
 NE_DCR		equ	0Eh	; (page 0, write) data configuration
 DCR_WTS		equ	01h	; word transfers (in a 16-bit slot)

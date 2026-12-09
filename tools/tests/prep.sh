@@ -42,13 +42,13 @@ files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
 # A diskette configuration (whose PATH$ is on A:) leaves out the EXT/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, and WEB), EXT/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, and NE2000.SYS, which only the network utilities use), EXT/CMD's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh's 80386 runs use, and they copy it themselves), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB), EXT/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, and E100.SYS, which only the network utilities use), EXT/CMD's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh's 80386 runs use, and they copy it themselves), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
 # hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, and CDTESTS.BAS, which needs a CD-ROM drive; bench.sh copies
 # its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
 # and HARDERR; use the hd configuration for them.  It also has only one of the EXT\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
 #
 if grep -q 'PATH\$="A:' "$dir/CONFIG.SYS"; then
-    files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|LABEL|MODE|NET|SYS|WEB)\.BAS$'))
+    files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|LABEL|MODE|NET|PING|SYS|TERM|WEB)\.BAS$'))
     files_sys=()
     files_cmd=($(printf '%s\n' "${files_cmd[@]}" | grep -v -E '/(DEBUG\.COM|V86\.COM)$'))
     files_dll=($(printf '%s\n' "${files_dll[@]}" | grep -E '/DOSCALLS\.DLL$'))

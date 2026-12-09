@@ -4,8 +4,8 @@ Connects a Hayes-compatible modem to COM2 of machine include.id, with two number
 #claudekey=..., or a prompt, and stays in the browser tab), and NET_NUMBER (555-0100), which TCP.SYS dials (see
 assets/js/net-gateway.js; its web server serves this site's pages, and other hosts' pages as the Internet Archive
 captured them, nearest the date that a request asks for, or else include.era, a Wayback timestamp like "1996", or 1998).
-With include.nic (the id of the machine's NE2000), the same network is also on the NE2000, which TCP.SYS uses instead of
-the modem when it finds one.  The modem can also dial a host on the Internet (eg, "ATDT telehack.com" in TERM.BAS),
+With include.nic (the id of the machine's network adapter, eg, "ne2000" or "e100"), the same network is also on the
+adapter, which TCP.SYS uses instead of the modem when it finds one.  The modem can also dial a host on the Internet (eg, "ATDT telehack.com" in TERM.BAS),
 through the TCP relay of tools/cdproxy/worker.js (see connectHost() in assets/js/serial-line.js).
 {%- endcomment %}
 <script type="module">

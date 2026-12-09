@@ -10,9 +10,10 @@
 #            programs (including DEBUG.COM, which is also an installable
 #            device driver), and HELP.TXT, which HELP displays (distribution)
 #   EXT/SYS  the installable device drivers, which DEVICE= lines load (eg,
-#            VDISK.SYS and NE2000.SYS), or which the kernel loads the first
-#            time their device is opened (eg, TCP.SYS for "TCP:"), and the
-#            fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
+#            VDISK.SYS, NE2000.SYS, and E100.SYS), or which the kernel
+#            loads the first time their device is opened (eg, TCP.SYS for
+#            "TCP:"), and the fonts that MODE FONT loads (eg, OS2-0814.FNT)
+#            (distribution)
 #   EXT/BAS  the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   EXT/DLL  the NE libraries (DLL files), which the kernel's NE loader looks
@@ -102,6 +103,7 @@ src/os/dd/vdisk/obj/VDISK.SYS
 src/os/dd/tcp/obj/TCP.SYS
 src/os/dd/smb/obj/SMB.SYS
 src/os/dd/ne2000/obj/NE2000.SYS
+src/os/dd/e100/obj/E100.SYS
 src/os/fonts/OS2-0814.FNT
 
 [EXT/DLL]

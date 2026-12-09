@@ -93,8 +93,14 @@ TIMEOUT		equ	91	; ticks (5 seconds) to wait for an answer
 RTO		equ	18	; ticks (1 second) before the first resend
 TRIES		equ	6	; resends before a write fails
 
+PROTO_ICMP	equ	1
 PROTO_TCP	equ	6
 PROTO_UDP	equ	17
+
+ICMP_REPLY	equ	0	; ICMP types: echo reply
+ICMP_UNREACH	equ	3	; destination unreachable
+ICMP_ECHO	equ	8	; echo request
+ICMP_TIMEX	equ	11	; time exceeded
 
 TCP_FIN		equ	01h
 TCP_SYN		equ	02h
@@ -161,6 +167,7 @@ SIG_CT		equ	'T'
 	DEFPTR	eth_recv
 	DEFPTR	eth_read
 	DEFPTR	eth_done
+	DEFPTR	eth_stat
 	DEFWORD	tcp_list,0		; first context, if any
 	DEFWORD	next_port,0		; next local port (host order)
 	DEFWORD	ip_id,0			; last IP identification
@@ -213,6 +220,7 @@ OPT_TBL		db	53,dg_type-DH_GOT, 1,dg_mask-DH_GOT, 3,dg_gw-DH_GOT
 		db	6,dg_dns-DH_GOT, 54,dg_srv-DH_GOT
 OPT_END		equ	$
 NOWAIT_OPT	db	",NOWAIT",0	; a descriptor option (see get_addr)
+PING_OPT	db	"PING",0	; the echo request port (see get_addr)
 COM_DESC	db	"COM2:9600,N,8,1",0,8 dup (0) ; the port's descriptor
 COM_DESC_MAX	equ	$ - COM_DESC - 1
 ;
@@ -224,6 +232,37 @@ MODEM_INIT	db	"ATE0V0X0",CHR_RETURN
 MODEM_DIAL	db	"ATDT555-0100",CHR_RETURN
 MODEM_END	equ	$
 MODEM_WAIT	equ	4	; ticks to wait for a modem to answer
+;
+; Counters (16-bit, wrapping) for statistics (see tcp_stat): ICMP, UDP, and
+; TCP each have a STATS (messages received, sent, and dropped for a bad
+; checksum or length), and IP's counts packets received, sent, and dropped
+; for a bad header (eg, its checksum), and the rest count packets dropped
+; for other reasons, and other events.
+;
+STATS		struc
+ST_IN		dw	?	; received
+ST_OUT		dw	?	; sent
+ST_ERR		dw	?	; dropped (bad checksum or length)
+STATS		ends
+
+NET_STATS	label	word
+st_ip		STATS	<0,0,0>	; IP packets (ST_ERR: bad headers)
+st_ip_addr	dw	0	; dropped: not addressed to us
+st_ip_frag	dw	0	; dropped: fragments
+st_ip_proto	dw	0	; dropped: other protocols
+st_resend	dw	0	; resends (after no answer; see resend_due)
+st_icmp		STATS	<0,0,0>	; ICMP messages
+st_unreach	dw	0	; destination unreachable messages
+st_timex	dw	0	; time exceeded messages
+st_icmp_misc	dw	0	; other ICMP messages (eg, source quench)
+st_udp		STATS	<0,0,0>	; UDP datagrams
+st_tcp		STATS	<0,0,0>	; TCP segments
+st_tcp_reset	dw	0	; resets received
+st_tcp_drop	dw	0	; dropped: no connection, or not the next
+st_arp_in	dw	0	; ARP packets received
+st_arp_out	dw	0	; ARP packets sent
+NS_COUNT	equ	($ - NET_STATS) / 2
+NS_LEN		equ	16 + 6 + size ETHS + NS_COUNT * 2 ; (see tcp_stat)
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -258,9 +297,14 @@ DEFPROC	tcp_req,far
 	ret
 tq1:	push	es
 	push	bx
-	mov	cx,es:[bx].DDP_CONTEXT
-	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_UNKCMD
-	jcxz	tq9			; no context
+	cmp	al,DDC_IOCTLIN
+	jne	tq2
+	cmp	es:[bx].DDP_CODE,IOCTL_RCVCDATA	; statistics?
+	jne	tq2			; no
+	call	tcp_stat
+	jmp	short tq9
+tq2:	mov	cx,es:[bx].DDP_CONTEXT
+	jcxz	tq7			; no context (a "TCP:" open)
 	mov	dx,es
 	mov	es,cx			; ES = context
 	ASSERT	STRUCT,es:[0],CT
@@ -280,6 +324,11 @@ tq1:	push	es
 	je	tq8
 	mov	bx,offset tcp_none
 tq8:	call	bx			; DX = status
+	jmp	short tq9
+tq7:	mov	dx,DDSTAT_DONE		; (only a CLOSE succeeds)
+	cmp	al,DDC_CLOSE
+	je	tq9
+	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_UNKCMD
 tq9:	pop	bx
 	pop	es
 	mov	es:[bx].DDP_STATUS,dx
@@ -291,7 +340,8 @@ ENDPROC	tcp_req
 ; tcp_open
 ;
 ; Makes a connection's context, finds its address (see get_addr), sends SYN,
-; and waits for the SYN+ACK that completes the connection.
+; and waits for the SYN+ACK that completes the connection.  "TCP:" alone
+; makes no connection: its handle can only get statistics (see tcp_stat).
 ;
 ; Inputs:
 ;	DS = our data
@@ -309,7 +359,28 @@ ENDPROC	tcp_req
 ;
 DEFPROC	tcp_open
 	ASSUME	DS:CODE
-	push	es
+;
+; "TCP:" alone opens no connection (DDP_CONTEXT stays zero), only a handle
+; for statistics (see tcp_stat).
+;
+	push	ds
+	lds	si,es:[bx].DDP_PTR
+	ASSUME	DS:NOTHING
+to_0:	lodsb
+	test	al,al			; the end?
+	jz	to_0a			; yes
+	cmp	al,':'			; the colon after the device name?
+	jne	to_0			; not yet
+	lodsb
+to_0a:	pop	ds
+	ASSUME	DS:CODE
+	test	al,al			; anything after it?
+	jnz	to_1			; yes
+	cbw
+	mov	es:[bx].DDP_CONTEXT,ax	; (zero)
+	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
+	ret
+to_1:	push	es
 	push	bx
 	mov	di,size CONTEXT
 	sub	si,si			; SI:DI = length
@@ -358,6 +429,11 @@ to0b:
 	mov	ax,es
 	xchg	ax,[tcp_list]
 	mov	es:[CT_NEXT],ax
+	cmp	es:[CT_RPORT],0		; for echo requests (see ping_write)?
+	jne	to1			; no
+	mov	es:[CT_STATE],TS_OPEN
+	mov	es:[CT_WIN],RING_SIZE	; (so pull_ring never sends an ACK)
+	jmp	short to3
 to1:	call	go_back			; SNDNXT = SNDUNA (our SYN's)
 	mov	al,TCP_SYN
 	call	send_ctl
@@ -421,6 +497,8 @@ ENDPROC	tcp_open
 DEFPROC	tcp_close
 	ASSUME	DS:CODE
 	call	tcp_lock
+	cmp	es:[CT_RPORT],0		; for echo requests?
+	je	tc1			; yes (there's no connection)
 	cmp	es:[CT_STATE],TS_CLOSED	; open in either direction?
 	ja	tc1			; no (TS_RESET)
 	mov	al,TCP_FIN + TCP_ACK
@@ -456,6 +534,91 @@ DEFPROC	tcp_none
 	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_UNKCMD
 	ret
 ENDPROC	tcp_none
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tcp_stat
+;
+; IOCTL_RCVCDATA, on any TCP: handle (eg, NET STAT's, opened as "TCP:"
+; alone), copies the network's statistics (NS_LEN bytes) to the request's
+; buffer, and returns their length; a shorter buffer is DDERR_BADREQ.  In
+; order, they are our network's settings (MY_IP, NET_MASK, GW_IP, and
+; DNS_IP), our Ethernet address (my_mac), the adapter's counters (ETHS; or
+; zeros without an adapter), and our counters (NET_STATS).
+;
+; Inputs:
+;	DS = our data
+;	ES:BX -> DDPRW
+;
+; Outputs:
+;	DX = status
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	tcp_req
+;
+DEFPROC	tcp_stat
+	ASSUME	DS:CODE
+	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_BADREQ
+	cmp	es:[bx].DDPRW_LENGTH,NS_LEN	; room for them?
+	jb	tt9				; no
+	mov	es:[bx].DDP_CONTEXT,NS_LEN
+	push	es
+	les	di,es:[bx].DDPRW_ADDR
+	mov	si,offset MY_IP
+	mov	cx,8
+	rep	movsw			; MY_IP through DNS_IP
+	mov	si,offset my_mac
+	mov	cl,3
+	rep	movsw
+	mov	cl,(size ETHS) / 2
+	cmp	[eth_stat]._SEG,0	; an Ethernet adapter?
+	je	tt1			; no
+	call	[eth_stat]
+	jmp	short tt2
+tt1:	sub	ax,ax
+	rep	stosw
+tt2:	mov	si,offset NET_STATS
+	mov	cl,NS_COUNT
+	rep	movsw
+	pop	es
+	mov	dx,DDSTAT_DONE
+tt9:	ret
+ENDPROC	tcp_stat
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; st_group
+;
+; Gets the counters (STATS) for an IP packet's protocol.
+;
+; Inputs:
+;	AL = protocol
+;
+; Outputs:
+;	If carry clear, BX -> STATS; otherwise, the protocol isn't ours
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	ip_hdr, ip_in
+;
+DEFPROC	st_group
+	mov	bx,offset st_icmp
+	cmp	al,PROTO_ICMP
+	je	sg9
+	mov	bx,offset st_udp
+	cmp	al,PROTO_UDP
+	je	sg9
+	mov	bx,offset st_tcp
+	cmp	al,PROTO_TCP
+	je	sg9
+	stc
+sg9:	ret
+ENDPROC	st_group
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -579,7 +742,10 @@ ENDPROC	tcp_read
 ;
 DEFPROC	tcp_write
 	ASSUME	DS:CODE
-	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
+	cmp	es:[CT_RPORT],0		; for echo requests?
+	jne	tw0			; no
+	jmp	ping_write
+tw0:	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
 	cmp	es:[CT_STATE],TS_OPEN
 	jne	tw9
 	call	tcp_lock
@@ -672,12 +838,86 @@ ENDPROC	tcp_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ping_write
+;
+; A write to a context for echo requests ("TCP:host:PING"; see get_addr)
+; sends an echo request with the written data (at most FRAME_MAX - 28 bytes;
+; any more aren't written), whose identifier is CT_LPORT and whose sequence
+; number is CT_SNDNXT's low word (counting each request); icmp_in puts the
+; data of each echo reply for it in CT_DATA, to be read.
+;
+; Inputs:
+;	DS = our data
+;	ES = context
+;
+; Outputs:
+;	DX = status
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	tcp_write
+;
+DEFPROC	ping_write
+	ASSUME	DS:CODE
+	call	tcp_lock
+	push	ds
+	lds	bx,es:[CT_PKT]
+	ASSUME	DS:NOTHING
+	mov	cx,[bx].DDPRW_LENGTH
+	cmp	cx,FRAME_MAX - 28	; more than a packet holds?
+	jbe	pw1			; no
+	mov	cx,FRAME_MAX - 28
+pw1:	sub	[bx].DDPRW_LENGTH,cx	; DDPRW_LENGTH = bytes not written
+	mov	si,[bx].DDPRW_ADDR._OFF
+	mov	dx,[bx].DDPRW_ADDR._SEG
+	pop	ds
+	ASSUME	DS:CODE
+	mov	[data_ptr]._OFF,si
+	mov	[data_ptr]._SEG,dx
+	mov	bx,cx			; BX = data length
+	mov	di,offset tx_buf + 20
+	mov	word ptr [di],ICMP_ECHO	; type and code
+	mov	ax,es:[CT_LPORT]
+	mov	[di+4],ax		; identifier
+	inc	es:[CT_SNDNXT].LW
+	mov	ax,es:[CT_SNDNXT].LW
+	xchg	ah,al
+	mov	[di+6],ax		; sequence number
+	sub	dx,dx
+	mov	[di+2],dx		; (checksum)
+	mov	si,di
+	mov	cx,8
+	call	sum16
+	push	ds
+	lds	si,[data_ptr]
+	ASSUME	DS:NOTHING
+	mov	cx,bx
+	call	sum16
+	pop	ds
+	ASSUME	DS:CODE
+	not	dx
+	mov	[di+2],dx
+	lea	cx,[bx+28]		; CX = IP length
+	mov	si,offset CT_RIP	; ES:SI -> destination
+	mov	al,PROTO_ICMP
+	call	ip_hdr
+	mov	cx,28			; CX = bytes in tx_buf
+	call	send_frame
+	call	tcp_unlock
+	jmp	tcp_done
+ENDPROC	ping_write
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_addr
 ;
 ; Sets the context's remote address and port from a descriptor's "host:port"
 ; (after its first colon), where host is either an address (eg, 10.0.2.2) or
 ; a name to look up (see dns_lookup), and sets CT_MODE if ",NOWAIT" (in any
-; case) follows.
+; case) follows.  A port of "PING" (in any case) sets CT_RPORT to zero (see
+; ping_write) and CT_MODE.
 ;
 ; Inputs:
 ;	DS:SI -> descriptor
@@ -719,7 +959,9 @@ ga5:	pop	si			; DS:SI -> host
 	mov	word ptr es:[CT_RIP+2],ax
 	lodsb
 ga6:	call	get_num			; AX = port
-	jc	ga8
+	mov	es:[CT_RPORT],ax	; (zero if there's none)
+	mov	di,offset PING_OPT
+	jc	ga7			; none, so it must be PING
 	test	ax,ax			; port 0?
 	jz	ga8			; yes (it's invalid)
 	xchg	ah,al
@@ -727,7 +969,7 @@ ga6:	call	get_num			; AX = port
 	cmp	byte ptr [si],0		; the end of the descriptor?
 	je	ga7b			; yes (and carry is clear)
 	mov	di,offset NOWAIT_OPT
-ga7:	lodsb				; the rest must match NOWAIT_OPT
+ga7:	lodsb				; the rest must match the option
 	cmp	al,'a'			; lower case?
 	jb	ga7a			; no
 	sub	al,'a'-'A'		; convert it to upper case
@@ -1222,10 +1464,11 @@ ENDPROC	wait_start
 ; and CT_TRIES counts the resend.
 ;
 ; Inputs:
+;	DS = our data
 ;	ES = context
 ;
 ; Outputs:
-;	Carry set if it's time to resend
+;	Carry set if it's time to resend (and st_resend counts it)
 ;
 ; Modifies:
 ;	AX, CX, DX
@@ -1246,6 +1489,7 @@ DEFPROC	resend_due
 	jnc	rd9
 	mov	es:[CT_SENT],ax
 	inc	es:[CT_TRIES]		; (carry preserved)
+	inc	[st_resend]
 rd9:	ret
 ENDPROC	resend_due
 
@@ -1484,8 +1728,9 @@ ENDPROC	poll_rx
 ; ip_in
 ;
 ; Checks the IP packet in rx_buf (a header without options, addressed to us,
-; not a fragment, and checksums that add up), and passes a TCP or UDP packet
-; on.
+; not a fragment, and checksums that add up), and passes an ICMP, TCP, or
+; UDP packet on, counting each packet, and each one dropped, by its reason
+; (see NET_STATS).
 ;
 ; Inputs:
 ;	DS = our data
@@ -1501,61 +1746,238 @@ ENDPROC	poll_rx
 ;
 DEFPROC	ip_in
 	ASSUME	DS:CODE
+	inc	[st_ip].ST_IN
+	mov	bx,offset st_ip + ST_ERR ; BX -> counter, if it's dropped
 	mov	si,offset rx_buf
 	mov	cx,[rx_len]
-	cmp	cx,40			; too short for an IP header and more?
-	jb	ii9			; yes
+	cmp	cx,28			; too short for an IP header and more?
+	jb	ii8			; yes
 	cmp	byte ptr [si],45h	; IPv4 without options?
-	jne	ii9			; no
+	jne	ii8			; no
 	mov	ax,[si+2]
 	xchg	ah,al			; AX = packet length
 	cmp	ax,cx			; does the frame hold all of it?
-	ja	ii9			; no
+	ja	ii8			; no
 	xchg	cx,ax			; CX = packet length
+	mov	bx,offset st_ip_frag
 	test	word ptr [si+6],0FF3Fh	; a fragment?
-	jnz	ii9			; yes
+	jnz	ii8			; yes
+	mov	bx,offset st_ip_addr
 	mov	ax,word ptr [MY_IP]
 	mov	dx,word ptr [MY_IP+2]
-	mov	bx,ax
-	or	bx,dx			; do we have an address yet?
+	mov	di,ax
+	or	di,dx			; do we have an address yet?
 	jz	ii1			; no, so take any (eg, a DHCP reply)
 	cmp	[si+16],ax		; addressed to us?
-	jne	ii9			; no
+	jne	ii8			; no
 	cmp	[si+18],dx
-	jne	ii9
+	je	ii1			; yes
+ii8:	inc	word ptr [bx]		; count the reason it's dropped
+	ret
+ii7:	inc	word ptr [bx].ST_ERR
+	ret
 ii1:	call	pseudo			; DX = pseudo header sum
 	push	dx
 	push	cx
 	mov	cx,20
 	sub	dx,dx
-	call	sum16			; SI -> the TCP or UDP packet
+	call	sum16			; SI -> the ICMP, TCP, or UDP packet
 	pop	cx
 	sub	cx,20			; CX = its length
 	inc	dx			; did the header's sum check?
 	pop	dx
-	jnz	ii9			; no
+	mov	bx,offset st_ip + ST_ERR
+	jnz	ii8			; no
+	mov	al,[rx_buf+9]
+	call	st_group		; BX -> the protocol's counters
+	jnc	ii2
+	mov	bx,offset st_ip_proto
+	jmp	short ii8
+ii2:	inc	word ptr [bx].ST_IN
+	cmp	al,PROTO_ICMP
+	jne	ii3
+	sub	dx,dx			; (ICMP has no pseudo header)
+	jmp	short ii4
 ;
-; A UDP checksum of zero means the sender didn't compute one (RFC 768).
+; A TCP or UDP packet must be at least 20 bytes (enough for a TCP header,
+; or a UDP header and the start of a DNS or DHCP message), and a UDP
+; checksum of zero means the sender didn't compute one (RFC 768).
 ;
-	cmp	byte ptr [rx_buf+9],PROTO_UDP
-	jne	ii2
+ii3:	cmp	cx,20			; long enough?
+	jb	ii7			; no
+	cmp	al,PROTO_UDP
+	jne	ii4
 	cmp	word ptr [si+6],0	; a UDP packet without a checksum?
-	je	ii3			; yes
-ii2:	push	si
+	je	ii5			; yes
+ii4:	push	si
 	push	cx
 	call	sum16
 	pop	cx
 	pop	si
 	inc	dx			; did the packet's sum check?
-	jnz	ii9			; no
-ii3:	mov	al,[rx_buf+9]
-	cmp	al,PROTO_UDP
-	je	udp_in
+	jnz	ii7			; no
+ii5:	mov	al,[rx_buf+9]
+	cmp	al,PROTO_ICMP
+	je	icmp_in
 	cmp	al,PROTO_TCP
-	jne	ii9
-	jmp	tcp_in
-ii9:	ret
+	je	ii6
+	jmp	udp_in
+ii6:	jmp	tcp_in
 ENDPROC	ip_in
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; icmp_in
+;
+; Answers an echo request with an echo reply (the same message, sent back
+; to the frame's sender), takes the data of an echo reply for a context
+; that sent echo requests (see ping_write), and counts the error messages
+; that routers and hosts send us: destination unreachable, time exceeded,
+; and the rest (eg, source quench, redirect).  An unreachable message
+; whose code is 2 or 3 (the protocol or port is unreachable) about one of
+; our connections ends it, as a reset would (eg, so an open fails at once);
+; codes 0 and 1 (the network or host is unreachable, which can pass) don't
+; (RFC 1122), and code 4 (fragmentation needed) can't be about our packets,
+; which allow fragments.
+;
+; Inputs:
+;	DS = our data
+;	DS:SI -> ICMP message, CX = its length (at least 8)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ip_in
+;
+DEFPROC	icmp_in
+	ASSUME	DS:CODE
+	mov	ax,[si]			; AL = type, AH = code
+	mov	bx,offset st_unreach
+	cmp	al,ICMP_UNREACH
+	je	ic2
+	mov	bx,offset st_timex
+	cmp	al,ICMP_TIMEX
+	je	ic1
+	mov	bx,offset st_icmp_misc
+	cmp	al,ICMP_REPLY		; an echo reply?
+	je	ic6			; yes
+	cmp	al,ICMP_ECHO		; an echo request?
+	jne	ic1			; no
+	test	ah,ah			; code 0?
+	jz	ic4			; yes
+ic1:	inc	word ptr [bx]
+ic9:	ret
+;
+; The message holds the IP header (without options, if it's ours) and the
+; first 8 bytes (eg, its TCP ports) of the packet that it's about.
+;
+ic2:	inc	word ptr [bx]
+	cmp	ah,2			; protocol or port unreachable?
+	jb	ic9			; no
+	cmp	ah,3
+	ja	ic9			; no
+	cmp	cx,8 + 20 + 4		; enough of the packet for its ports?
+	jb	ic9			; no
+	cmp	byte ptr [si+8+9],PROTO_TCP
+	jne	ic9			; not a TCP segment
+	mov	ax,[si+8+20]		; AX = its local port
+	mov	dx,[si+8+22]		; DX = its remote port
+	lea	di,[si+8+16]		; DI -> its remote address
+	call	find_ct
+	jc	ic9
+	mov	es:[CT_STATE],TS_RESET
+	ret
+;
+; An echo reply for one of our contexts for echo requests (see ping_write),
+; from its address, goes in its CT_DATA (if it all fits).
+;
+ic6:	mov	ax,[si+4]		; AX = its identifier
+	sub	dx,dx
+	mov	di,offset rx_buf + 12	; DI -> its source
+	call	find_ct
+	jc	ic9
+	add	si,8			; DS:SI -> its data
+	sub	cx,8			; CX = its length
+	call	rx_window		; AX = room
+	cmp	cx,ax			; does it all fit?
+	ja	ic9			; no
+	jmp	put_ring
+;
+; Change the request into a reply (adjusting its checksum: the type's
+; change from 8 to 0 subtracts 8 from the sum of the words as the 8086
+; loads them, so the checksum adds 8), and send it back.
+;
+ic4:	mov	byte ptr [si],ICMP_REPLY
+	add	word ptr [si+2],ICMP_ECHO
+	adc	word ptr [si+2],0
+	mov	bx,cx			; BX = the message's length
+	mov	[data_ptr]._OFF,si
+	mov	[data_ptr]._SEG,ds
+	add	cx,20			; CX = IP length
+	push	ds
+	pop	es
+	mov	si,offset rx_buf + 12	; ES:SI -> destination (the sender)
+	mov	al,PROTO_ICMP
+	call	ip_hdr
+	mov	cx,20			; CX = bytes in tx_buf
+	cmp	[eth_send]._SEG,0	; an Ethernet adapter?
+	je	ic5			; no
+	mov	si,offset rx_hdr + 6	; DS:SI -> the frame's sender
+	mov	di,offset tx_mac
+	movsw
+	movsw
+	movsw
+	jmp	send_eth
+ic5:	jmp	send_frame
+ENDPROC	icmp_in
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; find_ct
+;
+; Finds the context with the given ports and remote address (for an echo
+; request context, the "local port" is its identifier, and the remote port
+; is zero; see ping_write).
+;
+; Inputs:
+;	AX = local port, DX = remote port (network order)
+;	DS:DI -> remote address
+;
+; Outputs:
+;	If carry clear, ES = context; otherwise, there's none
+;
+; Modifies:
+;	BX, ES
+;
+; Called by:
+;	icmp_in, tcp_in
+;
+DEFPROC	find_ct
+	mov	bx,[tcp_list]
+fd1:	test	bx,bx			; any more contexts?
+	stc
+	jz	fd9			; no
+	mov	es,bx
+	cmp	ax,es:[CT_LPORT]
+	jne	fd2
+	cmp	dx,es:[CT_RPORT]
+	jne	fd2
+	push	ax
+	mov	ax,[di]
+	cmp	ax,word ptr es:[CT_RIP]
+	jne	fd1a
+	mov	ax,[di+2]
+	cmp	ax,word ptr es:[CT_RIP+2]
+fd1a:	pop	ax
+	je	fd9			; found it (carry clear)
+fd2:	mov	bx,es:[CT_NEXT]
+	jmp	fd1
+fd9:	ret
+ENDPROC	find_ct
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1757,29 +2179,19 @@ ENDPROC	skip_name
 ;
 DEFPROC	tcp_in
 	ASSUME	DS:CODE
-	mov	ax,[tcp_list]
-ti3:	test	ax,ax			; any more contexts?
-	jz	ti9			; no
-	mov	es,ax
-	mov	ax,[si]
-	cmp	ax,es:[CT_RPORT]	; from its remote port?
-	jne	ti4			; no
-	mov	ax,[si+2]
-	cmp	ax,es:[CT_LPORT]	; to its local port?
-	jne	ti4			; no
-	mov	ax,word ptr [rx_buf+12]
-	cmp	ax,word ptr es:[CT_RIP]	; from its remote address?
-	jne	ti4			; no
-	mov	ax,word ptr [rx_buf+14]
-	cmp	ax,word ptr es:[CT_RIP+2]
-	je	ti5			; yes
-ti4:	mov	ax,es:[CT_NEXT]
-	jmp	ti3
-ti5:	mov	bl,[si+13]		; BL = flags
+	mov	ax,[si+2]		; AX = its destination port
+	mov	dx,[si]			; DX = its source port
+	mov	di,offset rx_buf + 12	; DI -> its source address
+	call	find_ct
+	jc	ti9a			; it's not for any connection
+	mov	bl,[si+13]		; BL = flags
 	test	bl,TCP_RST		; reset?
 	jz	ti6			; no
 	mov	es:[CT_STATE],TS_RESET
+	inc	[st_tcp_reset]
 ti9:	ret
+ti9a:	inc	[st_tcp_drop]
+	ret
 ;
 ; An acknowledgment of bytes that we've sent (at most CT_SNDMAX) updates
 ; SNDUNA, and the window, and shows that the other end is there (so the
@@ -1841,11 +2253,11 @@ ti7:	mov	di,[si+12]
 	jnz	ti7a
 	jcxz	ti7r			; nothing to acknowledge
 ti7a:	cmp	ax,es:[CT_RCVNXT].LW	; the next we expect?
-	jne	ti8			; no
+	jne	ti7x			; no
 	cmp	dx,es:[CT_RCVNXT].HW
-	jne	ti8
+	jne	ti7x
 	cmp	es:[CT_STATE],TS_OPEN
-	jne	ti8
+	jne	ti7x
 	push	cx			; save the data length
 	call	rx_window		; AX = room
 	cmp	cx,ax
@@ -1853,14 +2265,7 @@ ti7a:	cmp	ax,es:[CT_RCVNXT].LW	; the next we expect?
 	xchg	cx,ax			; CX = what fits
 ti7b:	pop	dx			; DX = data length
 	push	cx
-	mov	di,es:[CT_TAIL]
-	jcxz	ti7e
-ti7d:	lodsb
-	mov	es:[CT_DATA][di],al
-	inc	di
-	and	di,RING_SIZE - 1
-	loop	ti7d
-ti7e:	mov	es:[CT_TAIL],di
+	call	put_ring
 	pop	cx			; CX = bytes taken
 	cmp	cx,dx			; all of them?
 	jne	ti7f			; no
@@ -1874,9 +2279,42 @@ ti7c:	add	ax,cx
 	adc	dx,0
 	mov	es:[CT_RCVNXT].LW,ax
 	mov	es:[CT_RCVNXT].HW,dx
+	jmp	short ti8
+ti7x:	inc	[st_tcp_drop]
 ti8:	mov	al,TCP_ACK
 	jmp	send_ctl
 ENDPROC	tcp_in
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_ring
+;
+; Adds received data to the context's CT_DATA (which must have room for it).
+;
+; Inputs:
+;	DS:SI -> data, CX = its length
+;	ES = context
+;
+; Outputs:
+;	SI advanced
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	icmp_in, tcp_in
+;
+DEFPROC	put_ring
+	mov	di,es:[CT_TAIL]
+	jcxz	pt9
+pt1:	lodsb
+	mov	es:[CT_DATA][di],al
+	inc	di
+	and	di,RING_SIZE - 1
+	loop	pt1
+pt9:	mov	es:[CT_TAIL],di
+	ret
+ENDPROC	put_ring
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1896,7 +2334,8 @@ ENDPROC	tcp_in
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	dns_lookup (via send_frame), pull_ring, tcp_close, tcp_in, tcp_open,
+;	dhcp (via send_frame), dns_lookup (via send_frame), icmp_in (via
+;	send_eth or send_frame), pull_ring, tcp_close, tcp_in, tcp_open,
 ;	tcp_write (via send_tcp)
 ;
 DEFPROC	send_ctl
@@ -1993,6 +2432,7 @@ sf2:	mov	ax,word ptr es:[CT_MAC]
 	mov	word ptr [tx_mac+2],ax
 	mov	ax,word ptr es:[CT_MAC+4]
 	mov	word ptr [tx_mac+4],ax
+	DEFLBL	send_eth,near
 	add	cx,ETH_HDR		; CX = bytes before the data
 	mov	si,offset tx_mac
 	push	es
@@ -2090,6 +2530,7 @@ ENDPROC	arp_resolve
 ;
 DEFPROC	arp_send
 	ASSUME	DS:CODE
+	inc	[st_arp_out]
 	push	es
 	push	ds
 	pop	es
@@ -2146,6 +2587,7 @@ ENDPROC	arp_send
 ;
 DEFPROC	arp_in
 	ASSUME	DS:CODE, ES:CODE
+	inc	[st_arp_in]
 	mov	si,offset rx_buf
 	mov	di,offset ARP_HDR
 	mov	cx,3
@@ -2182,7 +2624,10 @@ ENDPROC	arp_in
 ;
 ; ip_hdr
 ;
-; Builds an IP header at tx_buf (from us, to the destination).
+; Builds an IP header at tx_buf (from us, to the destination), and counts
+; the packet.  It allows fragments, since our packets are never longer than
+; 576 bytes (FRAME_MAX), which every host must accept (RFC 791), so we need
+; no path MTU discovery (RFC 1191).
 ;
 ; Inputs:
 ;	AL = protocol
@@ -2197,10 +2642,16 @@ ENDPROC	arp_in
 ;	AX, DX, SI
 ;
 ; Called by:
-;	dns_lookup, ip_in (via pseudo), send_ctl (via send_tcp)
+;	dhcp, dns_lookup, icmp_in, ip_in (via pseudo), send_ctl (via
+;	send_tcp)
 ;
 DEFPROC	ip_hdr
 	ASSUME	DS:CODE
+	push	bx
+	call	st_group		; BX -> the protocol's counters
+	inc	word ptr [bx].ST_OUT
+	pop	bx
+	inc	[st_ip].ST_OUT
 	push	cx
 	push	di
 	mov	di,offset tx_buf
@@ -2213,7 +2664,7 @@ DEFPROC	ip_hdr
 	inc	[ip_id]
 	mov	ax,[ip_id]
 	mov	[di+4],ax
-	mov	word ptr [di+6],0040h	; DF (don't fragment)
+	mov	word ptr [di+6],0	; (no flags: routers can fragment it)
 	mov	word ptr [di+10],0	; (checksum)
 	mov	ax,word ptr [MY_IP]
 	mov	[di+12],ax

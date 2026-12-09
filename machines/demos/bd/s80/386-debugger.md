@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb-fpu.json
+    config: /machines/pcx86/compaq/compaq-deskpro386-cga-1mb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Single Screen Demo"

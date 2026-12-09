@@ -52,13 +52,13 @@
         "The demo diskettes have only EXT (CMD, BAS, and SYS), with no DEMOS or EXT/DLL: the demo pages load release",
         "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.SYS files run demos from there",
         "(eg, B:\\DEMOS\\HELLO), add B:\\DEMOS and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL.  They leave out",
-        "FETCH.BAS, FTP.BAS, NET.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, and NE2000.SYS drivers that they",
-        "use, which need the modem on COM2 or the NE2000 that only the Networking and hard disk demo pages have (see",
-        "_includes/modem.html)."
+        "FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS, and",
+        "E100.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
+        "and hard disk demo pages have (see _includes/modem.html)."
       ],
       "folders": [ "ext", {
-        "EXT/BAS": [ "[EXT/BAS]", "-FETCH.BAS", "-FTP.BAS", "-NET.BAS", "-TERM.BAS", "-WEB.BAS" ],
-        "EXT/SYS": [ "[EXT/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS" ],
+        "EXT/BAS": [ "[EXT/BAS]", "-FETCH.BAS", "-FTP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
+        "EXT/SYS": [ "[EXT/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS", "-E100.SYS" ],
         "EXT/DLL": null
       } ]
     }
@@ -122,10 +122,10 @@
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/wolf3d/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-NET": {
-      "comment": "The Networking diskette has every EXT file but the libraries, including the networking programs and drivers that the other demo diskettes leave out.",
+      "comment": "The Networking diskette has every EXT file but the libraries and the font (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
       "config": "./machines/demos/bd/net/CONFIG.SYS",
       "title": "BASIC-DOS Networking Demo",
-      "folders": [ "ext", { "EXT/DLL": null } ]
+      "folders": [ "ext", { "EXT/SYS": [ "[EXT/SYS]", "-OS2-0814.FNT" ], "EXT/DLL": null } ]
     },
     "BASICDOS-360K-CDDEBUG": { "config": "./machines/demos/bd/cdrom/debug/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Demo" },
     "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },

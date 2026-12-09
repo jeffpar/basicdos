@@ -93,7 +93,10 @@ DDERR_NOTREADY	equ	80h	; Drive not ready (aka timeout)
 ; DDPI_BUFPTR points to the ASCIIZ arguments, and DDPI_END must be returned
 ; in the driver's own segment; a block driver gets the drive # of its first
 ; unit in DDPI_DRIVE and the most units it can have in DDPI_UNITS, and
-; returns the number it has in DDPI_UNITS (0 if it isn't installed).
+; returns the number it has in DDPI_UNITS (0 if it isn't installed).  A
+; DEVICE= driver's DDPI_VERBOSE is FFh if V (or ?) was pressed at the boot
+; message (and 0 otherwise, including a driver loaded on demand), so that it
+; acts as if it had a /V argument.
 ;
 DDPI		struc
 DDPI_HDR	db	size DDP dup(?)
@@ -101,6 +104,7 @@ DDPI_UNITS	db	?	; 0Dh: # of units (ie, drives)
 DDPI_END	dd	?	; 0Eh: end of driver
 DDPI_BUFPTR	dd	?	; 12h: scratch buffer or DEVICE= arguments
 DDPI_DRIVE	db	?	; 16h: drive # of a DEVICE= block driver's 1st unit
+DDPI_VERBOSE	db	?	; 17h: FFh for a V boot key (see above)
 DDPI		ends
 
 ;

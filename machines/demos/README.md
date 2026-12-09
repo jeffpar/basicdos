@@ -34,25 +34,26 @@ You can also browse the [BASIC-DOS Release Diskettes](/disks/release/) to test o
 |------|--------|-----------|-----------|--------------------|
 | 1. Monochrome | [64K, MDA](bd/m64/pc/) | [640K, MDA](bd/m64/xt/) | | |
 | 2. VT100 Console | [64K, VT100](bd/term/pc/) | [640K, VT100](bd/term/xt/) | [640K, VT100x2](bd/term/at/) | |
-| 3. Color Graphics | [128K, CGA, 8087](bd/s80/pc/) | [640K, CGA, 8087](bd/s80/xt/) | [640K, CGA, 80287](bd/s80/at/) | [1Mb, VGA, 80387](bd/s80/386/) |
-| 4. 40-Col Split | [128K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, VGA](bd/d40/386/) |
-| 5. 80-Col Split | [128K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, VGA](bd/d80/386/) |
-| 6. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, VGA](bd/p80/386/) |
-| 7. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
-| 8. Serial Mouse | [256K, EGA, Mouse](bd/mouse/pc/) | [640K, EGA, Mouse](bd/mouse/xt/) | [640K, EGA, Mouse](bd/mouse/at/) | [1Mb, VGA, Mouse](bd/mouse/386/) |
-| 9. VT100 Debugger | [256K, EGA](bd/debug/pc/) | [640K, EGA](bd/debug/xt/) | [640K, EGA](bd/debug/at/) | [1Mb, VGA](bd/debug/386/) |
-| 10. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
-| 11. Hard Disk & VT100 | | [640K, EGA, VT100](bd/vt100/xt/) | [640K, EGA, VT100](bd/vt100/at/) | [1Mb, VGA, VT100](bd/vt100/386/) |
-| 12. CD-ROM | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
-| 13. CD-ROM & Debugger | | | [640K, VGA, CD-ROM](bd/cdrom/debug/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/debug/386/) |
-| 14. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
-| 15. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
-| 16. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, NE2000](bd/net/386/) |
-| 17. Shared Network Drive | | | [2 x 2Mb, CGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, NE2000](bd/net/shared/386/) |
-| 18. 2Mb RAM | | | [2Mb, EGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
-| 19. 2Mb RAM & Debugger | | | [2Mb, EGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
-| 20. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
-| 21. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
+| 3. Color Graphics | [128K, CGA](bd/s80/pc/) | [640K, CGA](bd/s80/xt/) | [640K, CGA](bd/s80/at/) | [1Mb, CGA](bd/s80/386/) |
+| 4. Coprocessor | [128K, CGA, 8087](bd/fpu/pc/) | [640K, CGA, 8087](bd/fpu/xt/) | [640K, CGA, 80287](bd/fpu/at/) | [1Mb, VGA, 80387](bd/fpu/386/) |
+| 5. 40-Col Split Screen | [128K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, VGA](bd/d40/386/) |
+| 6. 80-Col Split Screen | [128K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, VGA](bd/d80/386/) |
+| 7. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, VGA](bd/p80/386/) |
+| 8. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
+| 9. Serial Mouse | [256K, EGA, Mouse](bd/mouse/pc/) | [640K, EGA, Mouse](bd/mouse/xt/) | [640K, EGA, Mouse](bd/mouse/at/) | [1Mb, VGA, Mouse](bd/mouse/386/) |
+| 10. VT100 Debugger | [256K, EGA](bd/debug/pc/) | [640K, EGA](bd/debug/xt/) | [640K, EGA](bd/debug/at/) | [1Mb, VGA](bd/debug/386/) |
+| 11. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
+| 12. Hard Disk & VT100 | | [640K, EGA, VT100](bd/vt100/xt/) | [640K, EGA, VT100](bd/vt100/at/) | [1Mb, VGA, VT100](bd/vt100/386/) |
+| 13. CD-ROM | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
+| 14. CD-ROM & Debugger | | | [640K, VGA, CD-ROM](bd/cdrom/debug/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/debug/386/) |
+| 15. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
+| 16. Wolfenstein 3D | | | [640K, VGA, Sound](bd/wolf3d/at/) | [2Mb, VGA, Sound](bd/wolf3d/386/) |
+| 17. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, E100](bd/net/386/) |
+| 18. Shared Network Drive | | | [2 x 2Mb, CGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, E100](bd/net/shared/386/) |
+| 19. 2Mb RAM | | | [2Mb, EGA](bd/mmu/) | [2Mb, VGA](bd/mmu/386/) |
+| 20. 2Mb RAM & Debugger | | | [2Mb, EGA](bd/mmu/vt100/) | [2Mb, VGA](bd/mmu/vt100/386/) |
+| 21. 16Mb RAM | | | [16Mb, EGA](bd/mmu/16mb/) | [16Mb, VGA](bd/mmu/16mb/386/) |
+| 22. 16Mb RAM & Debugger | | | [16Mb, EGA](bd/mmu/16mb/vt100/) | [16Mb, VGA](bd/mmu/16mb/vt100/386/) |
 
 To compare BASIC-DOS features to other systems, check out these featured [PCjs](https://www.pcjs.org) demos:
 
