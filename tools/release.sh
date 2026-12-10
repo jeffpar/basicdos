@@ -90,7 +90,7 @@ setMode() {
     mkdir -p tools/pc/disks
     waitWatch
     echo SWITCHING > tools/pc/disks/mkmode || exit 1
-    for dir in $(cd $src && find os tests msb -type d \( -iname obj -o -iname bin \) -prune); do
+    for dir in $(cd $src && find os tests msbasic -type d \( -iname obj -o -iname bin \) -prune); do
         if [ "$last" = FINAL ] || [ "$last" = DEBUG ]; then
             rm -rf "$saved/$last/$dir"
             mkdir -p "$saved/$last/$(dirname "$dir")" || exit 1

@@ -62,7 +62,7 @@ BLK_NEXT	dw	?		; 00h: next block seg, if any
 BLK_SIZE	dw	?		; 02h: size of block, in bytes
 BLK_FREE	dw	?		; 04h: offset of next free byte
 BLK_SIG		db	?		; 06h
-BLK_PAD		db	?		; 07h: nonzero in a VBLK with a func
+BLK_PAD		db	?		; 07h: VBLK func initials, ORed
 BLKHDR		ends
 
 ;

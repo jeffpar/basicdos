@@ -19,14 +19,14 @@ cd "$(dirname "$0")/../.." || exit 1
 secs=${1:-420}
 src=src
 out=tools/pc/disks/bench
-for f in $src/tests/BENCH.BAS $src/msb/OBJ/MSBASIC.EXE; do
+for f in $src/tests/BENCH.BAS $src/msbasic/OBJ/MSBASIC.EXE; do
     if [ ! -f "$f" ]; then echo "error: $f not found (has it been built?)" >&2; exit 1; fi
 done
 rm -rf "$out/bd"
 mkdir -p "$out/bd/TESTS" "$out/pc"
 cp machines/demos/bd/s80/CONFIG.SYS "$out/bd/"
 cp $src/tests/BENCH.BAS "$out/bd/TESTS/"
-cp $src/tests/BENCH.BAS $src/msb/OBJ/MSBASIC.EXE "$out/pc/"
+cp $src/tests/BENCH.BAS $src/msbasic/OBJ/MSBASIC.EXE "$out/pc/"
 if [ ! -f "$out/pc/BASICA.COM" ]; then
     pcjs=$(cd "${PCJS:-../pcjs}" 2>/dev/null && pwd)
     (cd "$out/pc" && node "$pcjs/tools/diskimage/diskimage.js" /diskettes/pcx86/sys/dos/ibm/2.00/PCDOS200-DISK1.json \

@@ -2,12 +2,13 @@
 	'
 	'   DIR.BAS [filespec] [/A]
 	'
-	' Each DIR$ result contains a file's attributes (1 byte), time (2), date
-	' (2), and size (4), followed by its name.  As with DIR, hidden files are
-	' listed only with /A, with a "*" after the name.  Unlike DIR, the total
-	' is the sum of the file sizes (not of the clusters they occupy), there's
-	' no free space line, and the directory's path is shown as given (eg, ..
-	' isn't resolved), after the current directory if it's relative to it.
+	' Each DIR$ result contains a file's attributes (1 byte), time (2),
+	' date (2), and size (4), followed by its name.  As with DIR, hidden
+	' files are listed only with /A, with a "*" after the name.  Unlike
+	' DIR, the total is the sum of the file sizes (not of the clusters they
+	' occupy), there's no free space line, and the directory's path is
+	' shown as given (eg, .. isn't resolved), after the current directory
+	' if it's relative to it.
 	'
 	DEFINT A-Z
 	' The attributes (A) include system files and directories, and with /A,

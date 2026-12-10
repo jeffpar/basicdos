@@ -38,7 +38,7 @@ CLAUDE.BAS is in the **DEMOS** directory of the BASIC-DOS hard disk and the rele
 
 ### On the Demo Pages
 
-On the [20Mb Drive](../../../../../machines/demos/bd/hd/xt/) demo pages (PC XT, PC AT, and DeskPro 386), the [Networking](../../../../../machines/demos/bd/net/xt/) demo pages (PC XT, PC AT, and DeskPro 386), and the [Terminal](../../../../../machines/demos/bd/term/xt/) demo's PC XT page, the page itself is the gateway, answering calls to 555-0101 on the machine's modem (COM2): it calls Claude's API from your browser, using your own API key.  Add the key to the page's address as a fragment, after a `#` (eg, `/machines/demos/bd/hd/xt/#claudekey=sk-ant-...`), or paste it when the first question asks for it.  The page removes the fragment from the address bar right away, and keeps the key only until you close the tab; a key that Claude's API rejects is forgotten, so the next question asks again.
+On the [20Mb Drive](../../../../../machines/demos/bd/hd/xt/) demo pages (PC XT, PC AT, and DeskPro 386), the [Networking](../../../../../machines/demos/bd/net/xt/) demo pages (PC XT, PC AT, and DeskPro 386), the [Terminal](../../../../../machines/demos/bd/term/xt/) demo's PC XT page, and the [CLAUDE](../../../../../src/demos/claude/) software demo page, the page itself is the gateway, answering calls to 555-0101 on the machine's modem (COM2): it calls Claude's API from your browser, using your own API key.  Add the key to the page's address as a fragment, after a `#` (eg, `/machines/demos/bd/hd/xt/#claudekey=sk-ant-...`), or paste it when the first question asks for it.  The page removes the fragment from the address bar right away, and keeps the key only until you close the tab; a key that Claude's API rejects is forgotten, so the next question asks again.
 
 Browsers never send a fragment to the web server (unlike a query, such as `?key=...`), so the key doesn't appear in the server's logs.  Still, anything running in the page can see the key, so use one that you can revoke or give a spending limit.  When the first question is asked, the page loads Anthropic's JavaScript SDK from the jsDelivr CDN, and HELP.TXT from the BASIC-DOS repository on GitHub.
 
@@ -46,6 +46,6 @@ Browsers never send a fragment to the web server (unlike a query, such as `?key=
 
 If the gateway doesn't respond within 5 seconds (or a modem's call doesn't connect within 10), CLAUDE displays `Device timeout` and sets ERRORLEVEL to 24, and if the machine has no COM2, it displays `Device unavailable` and sets ERRORLEVEL to 68.  Errors that the gateway reports (eg, that it has no API key, that no key was entered on a demo page, or that Claude's API couldn't be reached) are displayed in place of the answer, and set ERRORLEVEL to 1.  An unknown switch is a [usage error](../../#usage-errors).
 
-Source: [CLAUDE.BAS](https://github.com/jeffpar/basicdos/blob/main/src/demos/CLAUDE.BAS)
+Source: [CLAUDE.BAS](https://github.com/jeffpar/basicdos/blob/main/src/demos/claude/CLAUDE.BAS)
 
 {% include footer.html prev="CHKDSK:../chkdsk/" next="COMMAND.COM:../command/" %}

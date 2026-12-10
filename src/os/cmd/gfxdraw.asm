@@ -415,7 +415,7 @@ ENDPROC	drScale
 ; Rotates a relative move counterclockwise by the DRAW angle (A or TA), with
 ; the distances scaled by the aspect ratio (drAsp and drInv), so that rotated
 ; figures keep their shape.  For multiples of 90 degrees, we use the same
-; integer arithmetic as MSBASIC (see DOMOVR in msb/ADVGRP.ASM), so that A
+; integer arithmetic as MSBASIC (see DOMOVR in msbasic/ADVGRP.ASM), so that A
 ; draws the same pixels; for other angles, we use SIN_TABLE.
 ;
 ; Inputs:
@@ -512,7 +512,7 @@ ENDPROC	drRotate
 ; goScale
 ;
 ; A drRotate internal function that returns AX * BL / 256, rounded as
-; MSBASIC does (see GOSCAL in msb/ADVGRP.ASM).
+; MSBASIC does (see GOSCAL in msbasic/ADVGRP.ASM).
 ;
 ; Inputs:
 ;	AX = value

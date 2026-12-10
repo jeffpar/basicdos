@@ -48,7 +48,7 @@ CODE    SEGMENT
 ;	Any
 ;
 ; Called by:
-;	genExpr
+;	genExpr, genLet
 ;
 DEFPROC	genFuncExpr
 	LOCVAR	nFuncParms,byte

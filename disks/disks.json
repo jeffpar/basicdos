@@ -8,7 +8,7 @@
     "  @name        the files of a list below (eg, @allDemos)",
     "  -NAME        leaves out the files (so far) whose names match NAME (eg, -FETCH.BAS)",
     "  IMAGE/PATH   a file (or files) inside a disk image (eg, /harddisks/.../COMPAQ331-WOLF3D.json/WOLF3D/*)",
-    "  anything else  a file, or files (eg, ./src/demos/other/*.BA?), whose folders are skipped",
+    "  anything else  a file, or files (eg, ./src/demos/other/*/*.BA?), whose folders are skipped",
     "",
     "A folder whose value is a string instead of a list is a directory, copied with its subdirectories (see SRC on",
     "BASICDOS-20MB).  A disk's folders (or a folder set's) are a folder set's name, an object of folders, or a list of",
@@ -34,7 +34,7 @@
         "Every demo, including those in src/demos/other (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE), which",
         "are only on release Disk 2 (and the 1.44M diskette) and the hard disk."
       ],
-      "files": [ "[DEMOS]", "./src/demos/other/*.BA?", "./src/demos/other/PUBLIC.zip" ]
+      "files": [ "[DEMOS]", "./src/demos/other/*/*.BA?", "./src/demos/other/PUBLIC.zip" ]
     }
   },
   "folderSets": {

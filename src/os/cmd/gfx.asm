@@ -388,9 +388,9 @@ ENDPROC	gfxPset
 ; box) are drawn by hline instead.
 ;
 ; If both points are in the clip rectangle (the screen, or the viewport that
-; VIEW defines), we use the same algorithm as MSBASIC (see
-; DOGRPH in msb/GENGRP.ASM), so that the same pixels are drawn, but we update
-; the video address and pixel mask as we go (see dlFast); otherwise, we use
+; VIEW defines), we use the same algorithm as MSBASIC (see DOGRPH in
+; msbasic/GENGRP.ASM), so that the same pixels are drawn, but we update the
+; video address and pixel mask as we go (see dlFast); otherwise, we use
 ; Bresenham's algorithm with setPixel, which clips each pixel to the screen.
 ;
 ; Inputs:

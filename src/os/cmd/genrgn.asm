@@ -46,9 +46,10 @@ CODE	SEGMENT
 
 	ASSUME	CS:CODE, DS:DATA, ES:DATA, SS:DATA
 ;
-; The table of regions (see genInit) begins with the number of open regions
-; (zero until genRegion first runs), followed by REG_MAX REGIONs; a region
-; whose REG_CAP segment is zero is free (or hasn't been capped yet).
+; The table of regions (see initRegions) begins with the number of open
+; regions (zero until genRegion first runs) and the number of REGIONs that
+; follow; a region whose REG_CAP segment is zero is free (or hasn't been
+; capped yet).
 ;
 REGION		struc
 REG_CAP		dd	?		; 00h: the region's cap
@@ -59,8 +60,9 @@ REG_STOP	dw	?		; 0Ch: LINE_NUM where it ends (or 0)
 REG_NEXT	dd	?		; 0Eh: the code of the region there
 REGION		ends
 
-REG_MAX		equ	(REG_TBLSIZE - 2) / size REGION
+	ASSERT	<size REGION>,EQ,REG_SIZE
 REG_GAP		equ	2		; lines to skip without a new region
+VC_TABLE	equ	LBL_MAPLEN * 2 + 2 + REG_MAX * REG_SIZE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -95,15 +97,17 @@ gr0:	push	bp
 	pop	ds
 	mov	es,[bp+4]
 	push	es:[CBLK_DATA]		; [bp-2] = placeholder's data segment
-	sub	sp,4			; [bp-4] = region, [bp-6] = its stop
+	sub	sp,10			; [bp-4] = region, [bp-6] = its stop,
+					; [bp-8] = first line of a new region,
+					; [bp-12] -> that line
 	call	getRegions		; ES:SI -> table of regions
-	cmp	word ptr es:[si],0	; any regions yet?
+	cmp	byte ptr es:[si],0	; any regions yet?
 	jne	gr1			; yes
 ;
 ; Region 0 is the program's first (and so far, only) region, so its cap is
 ; the one at the end of the code, and its last line is the current line.
 ;
-	inc	word ptr es:[si]	; one region is open
+	inc	byte ptr es:[si]	; one region is open
 	inc	si
 	inc	si			; ES:SI -> region 0
 	mov	[bp-4],si
@@ -115,10 +119,9 @@ gr0:	push	bp
 ;
 gr1:	mov	dx,[bp-2]
 	mov	cx,[bp+2]		; DX:CX -> placeholder
-	call	getRegions
+	call	getRegionsN		; BX = number of regions
 	inc	si
 	inc	si			; ES:SI -> first region
-	mov	bx,REG_MAX
 gr1a:	cmp	es:[si].REG_CAP._OFF,cx
 	jne	gr1b
 	cmp	es:[si].REG_CAP._SEG,dx	; is it this region's cap?
@@ -159,15 +162,16 @@ gr3:	mov	ax,es:[si].LBL_NUM	; AX = label #
 	mov	[bp-6],ax
 	cmp	es:[BLK_SIG],SIG_CBLK	; in a code block (not a DEF block)?
 	jne	gr3x			; no
-	sub	dx,dx
-	call	findText		; DS:SI -> line, DX = position
+	call	findText		; DX = the line's position
 	push	ss
 	pop	ds
 	jc	gr3x			; no such line
-	call	getRegions
+	mov	[bp-8],cx
+	mov	[bp-10],di
+	mov	[bp-12],bx
+	call	getRegionsN		; BX = number of regions
 	inc	si
 	inc	si			; ES:SI -> first region
-	mov	bx,REG_MAX
 gr3a:	cmp	es:[si].REG_CAP._SEG,0	; is the region open?
 	je	gr3b			; no
 	cmp	dx,es:[si].REG_NUM	; is the line after its last line?
@@ -191,43 +195,24 @@ gr3c:	mov	ax,dx
 	cmp	ax,REG_GAP
 	jbe	gr5x
 	push	si
-	call	getRegions
+	call	getRegionsN		; BX = number of regions
 	lea	di,[si+2]		; ES:DI -> first region
 	pop	si
-	mov	cx,REG_MAX
 gr3d:	cmp	es:[di].REG_CAP._SEG,0	; is this region free?
 	je	gr3e			; yes
 	add	di,size REGION
-	loop	gr3d
+	dec	bx
+	jnz	gr3d
 	jmp	gr5			; no free region
 ;
 ; Start a new region (ES:DI) at the line, or at any blank lines just before it
-; (since getNextLine skips blank lines, a region must never stop at one), and
-; stop the old region (ES:SI) where the new one starts.
+; (see findText), and stop the old region (ES:SI) where the new one starts.
 ;
-gr3e:	mov	cx,dx			; CX = first line of the new region
-gr3f:	mov	dx,cx
-	dec	dx			; DX = the line before it
-	cmp	dx,es:[si].REG_NUM	; is it the old region's last line?
-	jbe	gr3g			; yes
-	push	si
-	sub	ax,ax
-	call	findText		; DS:SI -> the line before
-	cmp	byte ptr [si+2],0	; is it blank?
-	pop	si
-	jne	gr3g			; no
-	loop	gr3f
-gr3g:	push	si
-	mov	dx,cx
-	sub	ax,ax
-	call	findText		; DS:SI -> first line of the new region
-	mov	ax,si
-	mov	bx,ds
-	pop	si
-	push	ss
-	pop	ds
+gr3e:	mov	cx,[bp-8]		; CX = first line of the new region
+	mov	ax,[bp-10]
 	mov	es:[di].REG_PTR._OFF,ax
-	mov	es:[di].REG_PTR._SEG,bx
+	mov	ax,[bp-12]
+	mov	es:[di].REG_PTR._SEG,ax
 	mov	es:[di].REG_LEN,0	; (so getNextLine starts at that line)
 	mov	ax,cx
 	dec	ax
@@ -243,7 +228,7 @@ gr3g:	push	si
 	mov	es:[si].REG_NEXT._OFF,ax; new region's code will start
 	mov	es:[si].REG_NEXT._SEG,dx
 	call	getRegions
-	inc	word ptr es:[si]	; one more region is open
+	inc	byte ptr es:[si]	; one more region is open
 	mov	si,di
 	jmp	short gr5
 ;
@@ -252,12 +237,11 @@ gr3g:	push	si
 ;
 gr4:	mov	si,cx
 	mov	dx,es:[si+11]		; DX = position of the loop's line
-	call	getRegions
+	call	getRegionsN		; BX = number of regions
 	inc	si
 	inc	si			; ES:SI -> first region
 	sub	di,di			; DI = nearest region (none yet)
 	mov	cx,0FFFFh		; CX = its last line
-	mov	bx,REG_MAX
 gr4a:	cmp	es:[si].REG_CAP._SEG,0	; is the region open?
 	je	gr4b			; no
 	mov	ax,es:[si].REG_NUM
@@ -451,7 +435,7 @@ DEFPROC	closeRegion
 	mov	si,[bp-4]
 	mov	es:[si].REG_CAP._SEG,0	; the region is free
 	pop	si
-	dec	word ptr es:[si]	; and one less region is open
+	dec	byte ptr es:[si]	; and one less region is open
 	pop	si
 	pop	es
 	ret
@@ -495,31 +479,35 @@ ENDPROC	endCode
 ;
 ; findText
 ;
-; Finds a line of the program's text, either by its label # or by its position
-; (counting every line, as LINE_NUM does; see getNextLine), whichever comes
-; first.
+; Finds the line of the program's text with a label #, and where a region
+; that starts there must begin: at the line after the last line before it
+; that isn't blank, since getNextLine skips blank lines (so a region must
+; never stop at one).
 ;
 ; Inputs:
-;	AX = label # (0 if none)
-;	DX = position (0 if none)
+;	AX = label #
 ;
 ; Outputs:
-;	If carry clear, DS:SI -> line, AX = its label #, DX = its position
+;	If carry clear, DX = the line's position (counting every line, as
+;	LINE_NUM does; see getNextLine), CX = the position where its region
+;	begins, and BX:DI -> the line there (or the end of a text block)
 ;
 ; Modifies:
-;	AX, DX, SI, DS
+;	AX, BX, CX, DX, SI, DI, DS
 ;
 ; Called by:
 ;	genRegion
 ;
 DEFPROC	findText
 	ASSUME	DS:NOTHING
-	push	bx
-	push	cx
-	xchg	bx,ax			; BX = label # to find
+	push	bp
+	xchg	dx,ax			; DX = label # to find
 	sub	cx,cx			; CX = position of the line
+	sub	bp,bp			; BP = position of the last nonblank
 	mov	si,ss:[PSP_HEAP]
 	mov	ax,ss:[si].TBLKDEF.BDEF_NEXT
+	mov	bx,ax
+	mov	di,size TBLK		; BX:DI -> the line after it
 ft1:	test	ax,ax			; another text block?
 	stc
 	jz	ft9			; no
@@ -530,21 +518,21 @@ ft2:	cmp	si,ds:[BLK_FREE]	; end of this text block?
 	mov	ax,ds:[BLK_NEXT]
 	jmp	ft1
 ft3:	inc	cx
-	mov	ax,[si]			; AX = the line's label #
-	cmp	cx,dx			; is it at the position?
+	cmp	[si],dx			; is it the label #?
 	je	ft8			; yes
-	test	bx,bx			; looking for a label #?
-	jz	ft4			; no
-	cmp	ax,bx			; is it the label #?
-	je	ft8			; yes
-ft4:	mov	al,[si+2]
+	mov	al,[si+2]
 	mov	ah,0
 	add	si,ax
 	add	si,3			; DS:SI -> the next line
+	test	ax,ax			; was the line blank?
+	jz	ft2			; yes
+	mov	bp,cx
+	mov	bx,ds
+	mov	di,si			; BX:DI -> the line after it
 	jmp	ft2
 ft8:	mov	dx,cx			; DX = position (and carry is clear)
-ft9:	pop	cx
-	pop	bx
+	lea	cx,[bp+1]		; CX = position where its region begins
+ft9:	pop	bp
 	ret
 	ASSUME	DS:DATA
 ENDPROC	findText
@@ -575,6 +563,325 @@ DEFPROC	getRegions
 	add	si,LBL_MAPLEN * 2	; (after addLabel's maps)
 	ret
 ENDPROC	getRegions
+;
+; getRegionsN also returns BX = the number of REGIONs in the table.
+;
+DEFPROC	getRegionsN
+	call	getRegions
+	mov	bl,es:[si+1]
+	mov	bh,0
+	ret
+ENDPROC	getRegionsN
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; initRegions
+;
+; Reserves the table of regions at the end of a program's first code block,
+; after addLabel's maps, with a region for every 128 bytes of the block
+; (which, since the block is no larger than CBLKLEN, is REG_MAX at most), so
+; that a short file's block still has room for its code.  A block with
+; REG_MAX regions also gets findCache's slots, and a nonzero BLK_PAD.
+;
+; Inputs:
+;	AX = BLK_SIZE less addLabel's maps
+;	ES -> block (zeroed by allocBlock)
+;
+; Outputs:
+;	AX = that, less the table
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	genInit
+;
+	ASSERT	<CBLKLEN SHR REG_BLKSHIFT>,LE,REG_MAX
+DEFPROC	initRegions
+	mov	dx,es:[BLK_SIZE]
+	mov	cl,REG_BLKSHIFT
+	shr	dx,cl			; DL = number of regions
+	xchg	si,ax
+	mov	al,REG_SIZE
+	mul	dl			; AX = size of the regions
+	sub	si,ax
+	dec	si
+	dec	si			; SI = BLK_SIZE, less the table
+	cmp	dl,REG_MAX		; a full-size block?
+	jb	ir1			; no
+	sub	si,VC_SLOTS * 2		; yes, so reserve the cache
+	mov	es:[BLK_PAD],dl		; and mark the block
+ir1:	mov	es:[si+LBL_MAPLEN*2+1],dl; (see getRegionsN)
+	xchg	ax,si
+	ret
+ENDPROC	initRegions
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; findCache
+;
+; findVar jumps here, if this module is loaded, to search the program's var
+; blocks (after PREDEF_VARS) faster than its own search does.  If the
+; program's first code block is full-size, it also ends with a cache of the
+; vars found in the first var block (see initRegions): VC_SLOTS words, each
+; the offset of a var, with the type that was requested in its top bits, in a
+; slot chosen by a hash of the type and name.
+;
+; Since vars never move (the generated code has pointers to them), and new
+; vars go after the others, a var remains the first match for its name and
+; type, unless removeVar overwrites it (so it no longer matches) or a DEF's
+; parameters are in a temp var block (so the cache isn't used while GEN_DEF
+; is set).  The vars are freed only when no program is running (see
+; freeVarsRetry), or with the cache (see freeAllVars).
+;
+; Inputs:
+;	BL = requested var type, BH = 1
+;	CX = length of name
+;	DS:SI -> variable name
+;	Stack: findVar's saved BX, DI, and ES, and its return address
+;
+; Outputs:
+;	As for findVar
+;
+; Modifies:
+;	AX, DX, SI (and restores findVar's BX, DI, and ES)
+;
+; Called by:
+;	findVar
+;
+DEFPROC	findCache
+	mov	dl,[si]
+	and	dl,0DFh			; DL = first character (a letter)
+	mov	di,ds:[PSP_HEAP]
+	test	[di].GEN_FLAGS,GEN_DEF	; is a DEF being generated?
+	jnz	fc4			; yes
+	test	bl,bl			; is it a COMMON record?
+	jz	fc4			; yes
+	mov	ax,[di].CBLKDEF.BDEF_NEXT
+	test	ax,ax			; is a program running?
+	jz	fc4			; no
+	mov	es,ax
+	cmp	es:[BLK_PAD],bh		; does its code block have a cache?
+	jb	fc4			; no
+	push	cx
+	push	si
+	mov	di,bx			; DI = hash (starting with the type)
+	mov	ah,0
+fc1:	lodsb
+	and	al,0DFh			; (the same for either case)
+	shl	di,1
+	add	di,ax
+	loop	fc1
+	pop	si
+	pop	cx
+	shl	di,1
+	and	di,(VC_SLOTS - 1) * 2
+	add	di,es:[BLK_SIZE]
+	push	es
+	push	di			; ES:DI + VC_TABLE -> slot
+	mov	ax,es:[di+VC_TABLE]
+	xor	ah,bl			; was the same type requested?
+	cmp	ah,10h			; (the offset of a var is below 1000h)
+	jae	fc5			; no
+	xchg	di,ax			; DI = offset of the var
+	mov	ax,ds:[PSP_HEAP]
+	xchg	ax,si
+	mov	es,[si].VBLKDEF.BDEF_NEXT
+	xchg	ax,si			; ES:DI -> var
+	mov	al,es:[di]
+	mov	ah,al
+	and	al,VAR_NAMELEN
+	cmp	al,cl			; do the name lengths match?
+	jne	fc5			; no
+	and	ah,VAR_TYPE		; AH = var type
+	inc	di
+	call	cmpName			; do the names match?
+	jne	fc5			; no
+	pop	si
+	pop	si
+	mov	si,di
+	mov	dx,es			; DX:SI -> var data
+	jmp	short fc8
+;
+; The var isn't in the cache (or there's no cache, in which case the slot is
+; zero), so search the var blocks, and if it's found in the first one, put
+; it in the slot.
+;
+fc4:	sub	ax,ax
+	push	ax
+	push	ax
+fc5:	call	scanVars
+	pop	di
+	pop	es
+	jc	fc9			; not found
+	mov	bh,ah			; BH = var type
+	mov	ax,es
+	test	ax,ax			; is there a slot?
+	jz	fc7			; no
+	mov	ax,si
+	sub	ax,cx
+	dec	ax			; AX = offset of the var
+	or	ah,bl			; with the type that was requested
+	push	si
+	mov	si,ds:[PSP_HEAP]
+	cmp	dx,[si].VBLKDEF.BDEF_NEXT; is it in the first var block?
+	pop	si
+	jne	fc7			; no
+	mov	es:[di+VC_TABLE],ax
+fc7:	mov	ah,bh			; AH = var type
+fc8:	clc
+fc9:	pop	bx			; restore findVar's registers
+	pop	di
+	pop	es
+	ret
+ENDPROC	findCache
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; scanVars
+;
+; Searches the program's var blocks, as findVar does, but faster: only a var
+; whose name length and first character match needs a full comparison, and
+; the rest are skipped without calling getVarLen.
+;
+; Inputs:
+;	BL = requested var type
+;	CX = length of name
+;	DL = first character (upper-case)
+;	DS:SI -> variable name
+;
+; Outputs:
+;	If carry clear, AH = var type, DX:SI -> var data
+;
+; Modifies:
+;	AX, DX, SI, DI, ES
+;
+; Called by:
+;	findCache
+;
+DEFPROC	scanVars
+	mov	di,ds:[PSP_HEAP]
+	mov	ax,[di].VBLKDEF.BDEF_NEXT
+	jmp	short sv1a		; (zero if there are no vars yet)
+sv0:	ret
+sv1n:	mov	ax,es:[BLK_NEXT]	; is there another var block?
+sv1a:	test	ax,ax
+	stc
+	jz	sv0			; no
+	mov	es,ax
+	ASSERT	STRUCT,es:[0],VBLK
+;
+; A search for a function (eg, genArrayRef's) skips any block whose functions'
+; first characters (ORed together by addVar) don't have every bit of its first
+; character (ignoring case).
+;
+	cmp	bl,VAR_FUNC		; searching for a function?
+	jne	sv1b			; no
+	mov	al,es:[BLK_PAD]
+	not	al
+	and	al,dl
+	and	al,1Fh			; could this block hold it?
+	jnz	sv1n			; no
+sv1b:	mov	di,size VBLK		; ES:DI -> first var in the block
+sv1:	mov	al,es:[di]
+	inc	di
+	cmp	al,VAR_DEAD		; dead byte?
+	je	sv1			; yes
+	jb	sv1n			; no, end of the variables
+	mov	ah,al
+	and	al,VAR_NAMELEN		; AL = length of name
+	cmp	al,cl			; do the name lengths match?
+	je	sv3			; yes
+;
+; Skip the var's name and data, as getVarLen would, using its type in AH
+; (whose low bits may still hold the length of the name).
+;
+sv2:	cmp	ah,VAR_LONG
+	jb	sv2c			; a parameter or COMMON record
+	cmp	ah,VAR_DOUBLE
+	jb	sv2e			; 4 bytes of data
+	cmp	ah,VAR_FUNC
+	jb	sv2d			; VAR_DOUBLE has 8 bytes
+	cmp	ah,VAR_ARRAY
+	jae	sv2e			; VAR_ARRAY has 4 bytes
+	mov	ah,0			; VAR_FUNC has 2 bytes per parm,
+	add	di,ax			; plus 6 (the return type, parm count,
+	mov	al,es:[di+1]		; and 4-byte address)
+	add	al,3
+	shl	al,1
+	jmp	short sv2f
+sv2c:	cmp	ah,VAR_PARM
+	jb	sv2f			; a COMMON record has no data
+	inc	ax			; VAR_PARM has 2 bytes
+	inc	ax
+	jmp	short sv2f
+sv2d:	add	al,4
+sv2e:	add	al,4
+sv2f:	mov	ah,0
+	add	di,ax			; DI -> next var
+	jmp	sv1
+sv3:	cmp	dl,es:[di]		; does the first character match?
+	jne	sv2			; no
+	and	ah,VAR_TYPE		; AH = var type
+	push	di
+	call	cmpName			; do the names match?
+	mov	dx,di			; DX -> var data, if so
+	pop	di
+	jne	sv6			; no
+	cmp	ah,bl			; do the types match?
+	je	sv8			; yes
+	cmp	ah,VAR_FUNC		; function?
+	je	sv8			; yes
+	cmp	ah,VAR_PARM		; parameter?
+	jne	sv6			; no
+	xchg	dx,si
+	cmp	es:[si],bl		; does the parameter type match?
+	xchg	dx,si
+	je	sv8			; yes
+sv6:	mov	dl,[si]
+	and	dl,0DFh			; DL = first character again
+	jmp	sv2			; and keep looking
+sv8:	mov	si,dx
+	mov	dx,es			; DX:SI -> var data (carry clear)
+	ret
+ENDPROC	scanVars
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmpName
+;
+; Compares a variable name with a var's (upper-case) name.
+;
+; Inputs:
+;	CX = length of name
+;	DS:SI -> variable name
+;	ES:DI -> var's name
+;
+; Outputs:
+;	ZF set if they match, and ES:DI -> var data
+;
+; Modifies:
+;	DI
+;
+; Called by:
+;	findCache, scanVars
+;
+DEFPROC	cmpName
+	push	ax
+	push	cx
+	push	si
+cn1:	lodsb
+	cmp	al,'a'			; (tokens are not upper-cased first)
+	jb	cn2
+	sub	al,20h
+cn2:	scasb
+	jne	cn9
+	loop	cn1
+cn9:	pop	si
+	pop	cx
+	pop	ax
+	ret
+ENDPROC	cmpName
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

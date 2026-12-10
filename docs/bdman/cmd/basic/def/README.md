@@ -33,7 +33,22 @@ Example (in a BAS file):
 	PRINT HYP(3,4); C
 	 5  25
 
-A function block ends with its first RETURN statement, so RETURN can't be used conditionally (eg, `IF N < 0 THEN RETURN 0`).  Parameters can't be assigned new values, and any other variables used in a function block are shared with the rest of the program (like C above).
+A function block ends with its first RETURN statement that isn't part of an IF statement.  A RETURN after an IF on the same line (in its THEN or ELSE statements) returns early, and the block continues on the next line:
+
+	DEF SIGN(N)
+	IF N < 0 THEN RETURN -1 ELSE IF N = 0 THEN RETURN 0
+	RETURN 1
+
+A RETURN inside a FOR or WHILE loop can return early this way, too (eg, `IF A(I) = X THEN RETURN I`).  Parameters can't be assigned new values, and any other variables used in a function block are shared with the rest of the program (like C above).
+
+A function can also be used as a command, which calls it and discards its value, so a function block can serve as a subroutine with parameters (a function without parameters is called by its name alone, except on a low memory system; see [Low Memory](../../../lang/#low-memory)):
+
+	DEF BOX(W,H)
+	PRINT STRING$(W,"*") : PRINT "*"; SPC(W-2); "*" : PRINT STRING$(W,"*")
+	RETURN 0
+	BOX(10,3)
+
+A call must be compiled after its DEF (see the note below), so put function blocks before the lines that call them; running past a DEF only defines the function, and continues after its block.  Calls compiled before the DEF don't call the function: in an expression, a name followed by a parenthesis is an array element until it's defined as a function.  A function's name is defined when its block ends, so a function block can't call itself (recursion isn't supported).  A name alone that's defined as a function without parameters calls the function, instead of running a program with that name.
 
 Like variables, functions defined within a BASIC program remain defined after the program ends and can be used in commands typed at the prompt:
 

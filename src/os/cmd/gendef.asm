@@ -216,22 +216,19 @@ gd3:	call	allocFunc
 	stosw
 ;
 ; At this point, if we're defining a "function expression", then all we
-; do is call genExpr.  Otherwise, if we're defining a "function block", then
-; we must call genCommands and getNextLine in a loop until we encounter a
-; RETURN command.
+; do is call genFnReturn.  Otherwise, if we're defining a "function block",
+; then we must call genCommands and getNextLine in a loop until a RETURN
+; (which also calls genFnReturn) ends the block.
 ;
 	mov	si,ds:[PSP_HEAP]
 	mov	al,[fnParms]		; set DEF_PARMS in case
 	mov	[si].DEF_PARMS,al	; genExpr encounters any VAR_PARMs
-	mov	al,[fnType]		; and DEF_TYPE for genReturn
+	mov	al,[fnType]		; and DEF_TYPE for genFnReturn
 	mov	[si].DEF_TYPE,al
 
 	cmp	[fnBlock],0		; function expression?
 	jne	gd3a			; no
-	call	genExpr			; yes
-	jc	gd3x
-	mov	al,[fnType]
-	call	genCvtType		; convert to the function's type
+	call	genFnReturn		; yes
 	jnc	gd3c
 gd3x:	jmp	gd8
 
@@ -246,48 +243,7 @@ gd3b:	pop	si
 	jc	gd3x
 	test	[si].GEN_FLAGS,GEN_DEF	; did a RETURN clear GEN_DEF?
 	jnz	gd3a			; not yet
-;
-; genExpr generates code that leaves the result on the stack, so to wrap up
-; this function call, we must generate code that pops that result into the
-; return variable on the stack (which genFuncExpr allocated prior to the call).
-;
-; Since doubles are always passed by reference, the return variable of a
-; VAR_DOUBLE function is a pointer to a slot in the caller's code block, so
-; we generate code that copies the result to the slot (with setVarDouble).
-;
-gd3c:	mov	cl,[fnParms]
-	mov	ch,0
-	add	cx,cx
-	add	cx,cx
-	add	cx,6			; CX = offset of the return variable
-	cmp	[fnType],VAR_DOUBLE
-	jne	gd3e
-	mov	ax,OP_POP_DX_AX		; DX:AX -> result
-	stosw
-	inc	cx
-	inc	cx
-	call	genPushBPOffset		; push the return variable (a pointer
-	dec	cx			; to the caller's slot)
-	dec	cx
-	call	genPushBPOffset
-	mov	ax,OP_PUSH_DX OR (OP_PUSH_AX SHL 8)
-	stosw				; push the pointer to the result
-	push	cx
-	GENCALL	setVarDouble
-	pop	cx
-	inc	cx
-	inc	cx
-	jmp	short gd3f
-gd3e:	call	genPopBPOffset
-	inc	cx
-	inc	cx
-	call	genPopBPOffset
-gd3f:	mov	ax,OP_POP_BP OR (OP_RETF_N SHL 8)
-	stosw
-	sub	cx,8
-	xchg	ax,cx
-	stosw
-	call	shrinkBlock
+gd3c:	call	shrinkBlock
 ;
 ; ES contains the generated code, so we're ready to add the VAR_FUNC now.
 ; But first, call freeTempVars and restore var block to its original state,
@@ -343,6 +299,104 @@ gd9:	pushf
 	pop	es
 	RETURN
 ENDPROC	genDefFn
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genFnReturn
+;
+; Generate code for a DEF's expression, or for "RETURN value" in a DEF block
+; (see genReturn), that returns the value, converted to the function's type.
+;
+; A RETURN after an IF on its line (ie, in the IF's THEN or ELSE commands)
+; returns early, and the block goes on; any other RETURN ends the block, by
+; clearing GEN_DEF (see genDefFn).
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> function block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genDefFn, genReturn
+;
+DEFPROC	genFnReturn
+	call	genExpr
+	jc	gfr9
+	mov	si,ds:[PSP_HEAP]
+	mov	al,[si].DEF_TYPE
+	call	genCvtType		; convert to the function's type
+	jc	gfr9
+;
+; genExpr generates code that leaves the result on the stack, so to return
+; it, we must generate code that pops that result into the return variable on
+; the stack (which genFuncExpr allocated prior to the call).
+;
+; Since doubles are always passed by reference, the return variable of a
+; VAR_DOUBLE function is a pointer to a slot in the caller's code block, so
+; we generate code that copies the result to the slot (with setVarDouble).
+;
+	mov	cl,[si].DEF_PARMS
+	mov	ch,0
+	add	cx,cx
+	add	cx,cx
+	add	cx,6			; CX = offset of the return variable
+	cmp	[si].DEF_TYPE,VAR_DOUBLE
+	jne	gfr1
+	mov	ax,OP_POP_DX_AX		; DX:AX -> result
+	stosw
+	inc	cx
+	inc	cx
+	call	genPushBPOffset		; push the return variable (a pointer
+	dec	cx			; to the caller's slot)
+	dec	cx
+	call	genPushBPOffset
+	mov	ax,OP_PUSH_DX OR (OP_PUSH_AX SHL 8)
+	stosw				; push the pointer to the result
+	push	cx
+	GENCALL	setVarDouble
+	pop	cx
+	inc	cx
+	inc	cx
+	jmp	short gfr2
+gfr1:	call	genPopBPOffset
+	inc	cx
+	inc	cx
+	call	genPopBPOffset
+gfr2:	mov	ax,OP_POP_BP OR (OP_RETF_N SHL 8)
+	stosw
+	sub	cx,8
+	xchg	ax,cx
+	stosw
+;
+; IF isn't a variable name, so any 2-letter CLS_VAR TOKLET before BX that
+; reads IF (in either case) is an IF keyword.
+;
+	mov	dx,ds:[PSP_HEAP]
+	mov	si,dx
+	add	si,TOKENBUF + TOK_DATA	; SI -> the line's TOKLETs
+gfr3:	cmp	si,bx			; any TOKLETs left before BX?
+	jae	gfr5			; no, so the block ends
+	lodsw
+	xchg	cx,ax			; CX = TOKLET_CLS and TOKLET_LEN
+	lodsw				; AX = TOKLET_OFF
+	cmp	cx,(2 SHL 8) OR CLS_VAR	; a 2-letter identifier?
+	jne	gfr3			; no
+	push	si
+	xchg	si,ax
+	lodsw
+	pop	si
+	and	ax,0DFDFh		; upper-case both letters
+	cmp	ax,'FI'			; IF (little-endian)?
+	jne	gfr3			; no
+	ret				; yes (carry clear), so it goes on
+gfr5:	mov	si,dx
+	and	[si].GEN_FLAGS,NOT GEN_DEF	; (and clears carry)
+gfr9:	ret
+ENDPROC	genFnReturn
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

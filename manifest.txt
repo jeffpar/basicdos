@@ -21,7 +21,10 @@
 #            directory (distribution)
 #   DEMOS    demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
-#            on release Disk 2 and the hard disk
+#            on release Disk 2 and the hard disk; each demo on the Software
+#            Demos page (src/demos/README.md) is in a folder of its own (eg,
+#            src/demos/brogue, or src/demos/batch for the BAT demos), with its
+#            page (index.md) and README
 #   SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
 #            machines/demos/dos/basic/*.BAS), on release Disk 2 (which the
 #            demo pages load in drive B:) and the hard disk
@@ -113,7 +116,7 @@ src/os/dll/obj/MSG.DLL
 src/os/dll/obj/NLS.DLL
 
 [DEMOS]
-src/demos/*.BA?
+src/demos/*/*.BA?
 machines/demos/bd/mouse/PAINT.BAS
 
 [DEMOS/WOLF3D]
@@ -172,4 +175,4 @@ machines/demos/dos/basic/*.BAS
 src/tests/tools/OBJ/DISKREAD.COM
 src/tests/tools/OBJ/DISKWRIT.COM
 src/tools/dos/SYMDEB.EXE
-src/msb/OBJ/MSBASIC.EXE
+src/msbasic/OBJ/MSBASIC.EXE

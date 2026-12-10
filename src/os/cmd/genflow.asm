@@ -17,8 +17,8 @@
 ;	GOTO				(genGoto)
 ;	IF ... THEN|GOTO ... [ELSE ...]	(genIf, including implied GOTOs; see
 ;					also: genBlock, genJmp, and genPatch)
-;	RETURN				(genReturn, which ends a DEF block,
-;					or returns from a GOSUB)
+;	RETURN				(genReturn, which returns from a GOSUB,
+;					or from a DEF block; see genFnReturn)
 ;	WHILE ... WEND			(genWhile and genWend)
 ;
 ; ON ... GOTO/GOSUB, ON ERROR GOTO, and RESUME line are in genmisc.asm (genOn
@@ -55,7 +55,7 @@ CODE    SEGMENT
 	EXTNEAR	<genCvtType,genTestDouble,genCallCS,genPushVarPtr>
 	EXTNEAR	<genPushImm,genPushImmLong,addVar,getNextSymbol>
 	EXTNEAR	<setVarLong,setVarDouble,forInit,forNext,doGosub,doReturn>
-	EXTNEAR	<ensureRoom,genMore,genEvCheck>
+	EXTNEAR	<ensureRoom,genMore,genEvCheck,genFnReturn>
 	EXTNEAR	<compError,compErrLine,getLineNum,setErrorLevel>
 	EXTNEAR	<findCtl,findLabel,pushCtl,removeRef>
 	EXTABS	<TOK_ELSE,TOK_GOTO,TOK_THEN,TOK_TO,TOK_STEP>
@@ -318,8 +318,8 @@ ENDPROC	genPatch
 ;
 ; genReturn
 ;
-; Generate code to "RETURN [optional value]" from a DEF block, or "RETURN"
-; from a GOSUB.
+; Generate code to "RETURN" from a GOSUB, or "RETURN value" from a DEF block
+; (see genFnReturn in gendef.asm).
 ;
 ; Inputs:
 ;	BX = offset of next TOKLET
@@ -336,17 +336,11 @@ ENDPROC	genPatch
 ;
 DEFPROC	genReturn
 	mov	si,ds:[PSP_HEAP]
-	test	[si].GEN_FLAGS,GEN_DEF	; ending a DEF block?
-	jnz	gr1			; yes
-	GENCALL	doReturn		; no, returning from a GOSUB
+	test	[si].GEN_FLAGS,GEN_DEF	; in a DEF block?
+	jz	gr1			; no
+	jmp	genFnReturn		; yes
+gr1:	GENCALL	doReturn		; returning from a GOSUB
 	ret
-gr1:	call	genExpr
-	jc	gr9
-	mov	al,[si].DEF_TYPE
-	call	genCvtType		; convert to the function's type
-	jc	gr9
-	and	[si].GEN_FLAGS,NOT GEN_DEF
-gr9:	ret
 ENDPROC	genReturn
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

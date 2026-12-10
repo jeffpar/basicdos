@@ -68,8 +68,14 @@ GENPUSHB macro	val
 ;
 ; genInit reserves two maps of LBL_MAPLEN bytes at the end of a program's
 ; first code block for addLabel (see lblBit), and then, if genRegion is
-; loaded, REG_TBLSIZE bytes for its table of regions (see genrgn.asm): a word
-; (the number of open regions), followed by 12 REGIONs (18 bytes each).
+; loaded, its table of regions (see genrgn.asm): a byte (the number of open
+; regions) and a byte (the number of REGIONs, one for every 128 bytes of the
+; block, up to REG_MAX, so that a short file's block still has room for its
+; code), followed by the REGIONs (REG_SIZE bytes each), and in a block with
+; REG_MAX regions, findCache's VC_SLOTS words.
 ;
 LBL_MAPLEN	equ	32
-REG_TBLSIZE	equ	2 + 12 * 18
+REG_MAX		equ	32
+REG_SIZE	equ	18
+REG_BLKSHIFT	equ	7		; (one region per 128 bytes)
+VC_SLOTS	equ	64		; (a power of two)

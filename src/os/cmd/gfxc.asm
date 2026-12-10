@@ -10,7 +10,7 @@
 ; The runtime function for CIRCLE (see genCircle in gengfx.asm), which uses
 ; the drawing functions in gfx.asm.
 ;
-; The algorithm is the same as MSBASIC's (see CIRCLE in msb/ADVGRP.ASM), so
+; The algorithm is the same as MSBASIC's (see CIRCLE in msbasic/ADVGRP.ASM), so
 ; that the same pixels are drawn, and like MSBASIC, it uses only integer math:
 ; the angles and aspect, which are doubles, are converted to fixed-point values
 ; without FPU (see dblFix).
@@ -186,7 +186,7 @@ ci6:	pop	ds
 	pop	bx			; BL = color, BH = mode
 ;
 ; The main loop, where SI = X (doubled) and DI = Y (doubled); see CIRCLE in
-; msb/ADVGRP.ASM.
+; msbasic/ADVGRP.ASM.
 ;
 	shl	ax,1
 	xchg	si,ax			; X = radius * 2
@@ -278,8 +278,8 @@ ENDPROC	ciCount
 ;
 ; Plots the 8 reflections of point (X',Y') of the first octant, where X' is
 ; the x offset and Y' is the y offset (up) from the center, along with their
-; counts; see CPLOT8 in msb/ADVGRP.ASM.  With fx() and fy() scaling (or not)
-; the x and y offsets:
+; counts; see CPLOT8 in msbasic/ADVGRP.ASM.  With fx() and fy() scaling (or
+; not) the x and y offsets:
 ;
 ;	A = fx(X'), B = fy(Y'), C = fx(Y'), D = fy(X')
 ;
@@ -363,7 +363,7 @@ ENDPROC	ciPlot8
 ; ciPoint (gfxCircle internal function, using its frame)
 ;
 ; Plots a point (or draws a line from it to the center) if its count is
-; part of the arc; see CPLOT in msb/ADVGRP.ASM.
+; part of the arc; see CPLOT in msbasic/ADVGRP.ASM.
 ;
 ; Inputs:
 ;	AX = x offset, DX = y offset (down) from the center
@@ -414,7 +414,7 @@ ENDPROC	ciPoint
 ; ciScale (gfxCircle internal function, using its frame)
 ;
 ; Scales an offset by the aspect (a fraction of 256), rounding like SCALE in
-; msb/ADVGRP.ASM.
+; msbasic/ADVGRP.ASM.
 ;
 ; Inputs:
 ;	AX = offset (non-negative)

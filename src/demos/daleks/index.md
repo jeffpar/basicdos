@@ -1,0 +1,15 @@
+---
+layout: page
+title: DALEKS on an IBM PC AT Running BASIC-DOS
+machines:
+  - id: ibm5170
+    type: pcx86
+    config: /machines/pcx86/ibm/ibm-5170-ega-640kb.json
+    autoType: DALEKS\r
+---
+
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, and a 20Mb hard disk.  It boots BASIC-DOS from the hard disk and runs [DALEKS.BAS](DALEKS.BAS), the classic chase.  Move with the arrow keys toward the way out, and press **Q** to quit.
+
+{% include machine.html id="ibm5170" %}
+
+{% include_relative README.md %}

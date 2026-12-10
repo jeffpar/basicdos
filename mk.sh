@@ -14,7 +14,7 @@
 # disk).
 #
 # BASIC-DOS runs os/mk.bat (which builds BOOT, DD, DEV, DOS, CMD, UTIL, and DLL),
-# then the TESTS and MSB makefiles, and then QUIT, after which pc.js writes
+# then the TESTS and MSBASIC makefiles, and then QUIT, after which pc.js writes
 # every new or modified file back to src.  If a build step fails,
 # the build stops at the prompt; type QUIT to keep any changes or use pc.js's
 # "abort" command to discard them.
@@ -31,7 +31,7 @@
 # rebuilds only what's changed.
 #
 # CLEAN first deletes the build outputs (using os/mk.bat's CLEAN option, and
-# DEL commands for TESTS and MSB), for a clean build (of each mode, with ALL).
+# DEL commands for TESTS and MSBASIC), for a clean build (of each mode, with ALL).
 #
 cd "$(dirname "$0")" || exit 1
 usage() { echo "Usage: $0 [FINAL, DEBUG, or ALL] [CLEAN]" >&2; exit 1; }
@@ -72,7 +72,7 @@ build() {
     # error on the screen, at the prompt, instead of running the later steps.
     #
     chk=";IF ERRORLEVEL THEN END 1"
-    tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSB$msb;$make$chk;QUIT" \
+    tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
         --sys=bd:2 --config=$src/configs/mk/CONFIG.SYS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
 }
 for mode in $modes; do

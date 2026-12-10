@@ -10,7 +10,7 @@
  * Usage: node tools/misc/chkhdrs.js [--fix] [--list] [files or folders]
  *
  * With no files or folders, every .asm and .inc file in src is checked, except
- * Microsoft's (src/msb, and the original tools in src/tools/dos and os2).  --list prints the callers that were found
+ * Microsoft's (src/msbasic, and the original tools in src/tools/dos and os2).  --list prints the callers that were found
  * for each procedure, and --fix updates (or adds) the Called by section of
  * every header that has the other sections, keeping the text of any entry that
  * already names a caller (eg, "ddcon_init (installs it)"); nothing else is
@@ -47,7 +47,7 @@ import path from "path";
 const ROOT = path.resolve(path.dirname(new URL(import.meta.url).pathname), "../..");
 const SRC = path.join(ROOT, "src");
 const INCDIR = path.join(SRC, "os", "inc");
-const THIRDPARTY = /^(msb|tools\/dos|tools\/os2)$/;
+const THIRDPARTY = /^(msbasic|tools\/dos|tools\/os2)$/;
 const SECTIONS = ["Inputs", "Outputs", "Modifies", "Called by"];
 const BANNER = /^;{79}\s*$/;
 const DEFPROC = /^\s*DEFPROC\s+(\w+)|^(\w+)\s+proc\b/i;
@@ -542,7 +542,7 @@ function callersOf(proc)
         const base = path.basename(proc.file).toLowerCase();
         const scan = (p) => {
             if (fs.statSync(p).isDirectory()) {
-                if (path.basename(p) == "msb" || path.basename(p) == "OBJ") return;
+                if (path.basename(p) == "msbasic" || path.basename(p) == "OBJ") return;
                 if (fs.readdirSync(p).some((n) => /\.asm$/i.test(n) && parse(path.join(p, n)).includes.includes(base))) dirs.push(p);
                 for (const n of fs.readdirSync(p)) if (fs.statSync(path.join(p, n)).isDirectory()) scan(path.join(p, n));
             }

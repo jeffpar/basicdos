@@ -9,26 +9,27 @@
 	' it is can't move, the game ends, and the other player gets every
 	' empty cell; whoever has more pieces wins.
 	'
-	' Move the cursor with the cursor keys (Home, PgUp, End, and PgDn for
-	' the diagonals) or h, j, k, l, y, u, b, and n.  Space (or Enter) on an
-	' empty cell next to one of your pieces grows a piece there, and on one
-	' of your pieces, it picks that piece: the cells it can grow into are
-	' marked with a dot, and the cells it can jump to with 4 dots, and Space
-	' on one of those moves it there (Space on the piece again, or Esc,
-	' puts it back).  1-4 set the level (how many moves the computer looks
-	' ahead; it's 2 unless the command line gives one), N starts a new game
-	' (the players take turns moving first), and Q quits.
+	' Move the cursor with the arrow keys, or M and two arrow keys (two
+	' different ones, in either order, move diagonally between them, and
+	' the same one twice moves that way).  Space (or Enter) on an empty
+	' cell next to one of your pieces grows a piece there, and on one of
+	' your pieces, it picks that piece: the cells it can grow into are
+	' marked with a dot, and the cells it can jump to with 4 dots, and
+	' Space on one of those moves it there (Space on the piece again, or
+	' Esc, puts it back).  1-4 set the level (how many moves the computer
+	' looks ahead; it's 2 unless the command line gives one), N starts a
+	' new game (the players take turns moving first), and Q quits.
 	'
 	' The board is 22 rows by 29 columns, or 43 on a console of 80 or more
 	' columns (each cell is 3 rows by 4 or 6 columns, sharing its borders
 	' with the cells around it, so a piece is 2 rows by 3 or 5 columns),
 	' centered on the console, whose size IOCTL &HD1 gives, with the score
 	' on the row above it and messages on the row below it, so it fits on
-	' any console of 40 or more columns and 24 or more rows (eg, a 40-column
-	' PC display or a VT100).  The board's lines are the PC's line-drawing
-	' characters, which a VT100 displays with its own, along with the
-	' computer's pieces (double lines on a PC), and it displays the solid
-	' blocks of your pieces as checkerboards.
+	' any console of 40 or more columns and 24 or more rows (eg, a
+	' 40-column PC display or a VT100).  The board's lines are the PC's
+	' line-drawing characters, which a VT100 displays with its own, along
+	' with the computer's pieces (double lines on a PC), and it displays
+	' the solid blocks of your pieces as checkerboards.
 	'
 	' The board (B) has 11 rows of 11, so that every cell has 2 more around
 	' it in every direction: P = 11 * (row + 2) + column + 2 (Q lists the
@@ -96,13 +97,9 @@
 	' the picked piece (or 0)
 30	M$ = "Your move (Space picks, N new, Q quits)" : GOSUB 700
 35	P = 24 + 11 * CY + CX : HL = 1 : GOSUB 500 : HL = 0 : LOCATE Y, X + IW \ 2
-	K$ = INPUT$(1) : IF K$ = CHR$(0) THEN K$ = K$ + INPUT$(1)
-	D = INSTR("hjklyubn", K$) + INSTR(C$, K$)
-	IF ASC(K$) = 0 THEN D = INSTR("KPHMGIOQ", RIGHT$(K$, 1))
+	K$ = "" : GOSUB 590 : IF D = 0 AND K$ = "" THEN GOTO 35
 	IF D = 0 THEN GOTO 40
-	GOSUB 500
-	X = CX + ASC(MID$("01120202", D, 1)) - 49
-	Y = CY + ASC(MID$("12010022", D, 1)) - 49
+	GOSUB 500 : X = CX + DX : Y = CY + DY
 	IF X >= 0 AND X < 7 AND Y >= 0 AND Y < 7 THEN CX = X : CY = Y
 	GOTO 35
 40	K$ = UCASE$(K$) : I = INSTR("1234", K$)
@@ -167,12 +164,13 @@
 	' best gain, and the cells and gains of the moves being tried (TT, SS,
 	' and G) and the best gain so far (BV) are kept for each depth.
 	'
-	' Since every array access is slow (about 250 microseconds on a 4.77
-	' MHz PC), NS keeps the sum of the cells next to each cell, and EL lists
-	' the E empty cells (EP is each one's place in the list); the moves
-	' change them as they change the board (see 400 and 470).  Moves that
-	' take 2 or more pieces are tried first, then those that take 1, and
-	' then the rest (PS is the pass), so that alpha-beta skips more.
+	' Since every array access is slow (about 250 microseconds on a
+	' 4.77 MHz PC), NS keeps the sum of the cells next to each cell, and
+	' EL lists the E empty cells (EP is each one's place in the list);
+	' the moves change them as they change the board (see 400 and 470).
+	' Moves that take 2 or more pieces are tried first, then those that
+	' take 1, and then the rest (PS is the pass), so that alpha-beta skips
+	' more.
 300	IF D = LV AND D > 1 THEN GOTO 350
 	BV(D) = -999 : PS(D) = 0
 305	PS(D) = PS(D) + 1 : CI(D) = 0 : IF PS(D) > 3 THEN GOTO 340
@@ -298,4 +296,25 @@
 700	Y = R0 + 22 : T$ = M$
 705	LOCATE Y, MC : PRINT LEFT$(SPACE$((39 - LEN(T$)) \ 2) + T$ + SPACE$(39), 39);
 	RETURN
+	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
+	' if any: an arrow key is a null and a scan code, or one of the codes
+	' in C$ (from a VT100), and M is followed by two of them (unless MM is
+	' set; see 595)
+590	IF K$ = "" THEN K$ = INPUT$(1)
+	IF K$ = CHR$(0) THEN K$ = K$ + INPUT$(1)
+	D = INSTR(C$, K$) : IF ASC(K$) = 0 THEN D = INSTR("KPHM", RIGHT$(K$, 1))
+	IF D = 0 AND MM = 0 AND UCASE$(K$) = "M" THEN GOSUB 595
+	IF D = 0 THEN RETURN
+	DX = ASC(MID$("01120202", D, 1)) - 49
+	DY = ASC(MID$("12010022", D, 1)) - 49
+	RETURN
+	' Get two arrow keys (QD is the first move, QX and QY its direction),
+	' and add their directions for the move (D), which is 0 if either one
+	' isn't an arrow key (a key that isn't ends it) or they're opposites;
+	' K$ is empty, so the key does nothing else
+595	MM = 1 : ZX = X : ZY = Y : T1$ = M$ : M$ = "Press two arrow keys..." : GOSUB 700
+	LOCATE ZY, ZX + IW \ 2
+	K$ = "" : GOSUB 590 : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GOSUB 590
+	MM = 0 : M$ = T1$ : GOSUB 700 : K$ = "" : IF QD = 0 OR D = 0 THEN D = 0 : RETURN
+	D = VAL(MID$("536104728", 3 * SGN(QY + DY) + SGN(QX + DX) + 5, 1)) : RETURN
 990	END 80 ' BERR_USAGE

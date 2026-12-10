@@ -20,14 +20,33 @@ plugins:
   - jekyll-redirect-from
   - jekyll-relative-links   # GitHub Pages enables it by default; listed so local builds match (eg, README.md's demo links)
 
+# Of /src, only src/demos is published, for the Software Demos page (src/demos/README.md) and the demos that
+# have pages of their own (eg, src/demos/brogue, whose page is index.md), so a new file or folder in /src needs
+# a line here (and in _developer.yml).
+# The patterns are exact names, since a "*" in one would match a "/" too.
+#
 exclude:
+  - AGENTS.md
   - CNAME
   - Gemfile
   - Gemfile.lock
   - gulpfile.js
   - package.json
   - package-lock.json
-  - /src
+  - manifest.txt
+  - /src/CLEAN         # (mkdos.sh's build markers, which exist only while it runs)
+  - /src/MKDEBUG
+  - /src/MKFINAL
+  - /src/mkclean.bat
+  - /src/mkdos.bat
+  - /src/README.md
+  - /src/configs
+  - /src/msbasic
+  - /src/os
+  - /src/tests
+  - /src/tools
+  - /src/demos/other/README.md
+  - /src/demos/other/PUBLIC.zip
   - /tools
   - "*.sh"
   - /.history

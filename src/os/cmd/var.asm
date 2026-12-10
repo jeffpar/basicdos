@@ -14,6 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<memError,clearVars,compactStrs,evClear,evFree,evRestore>
+	EXTNEAR	<findCache>
 	EXTBYTE	<PREDEF_VARS>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -1298,12 +1299,14 @@ av3a:
 	DPRINTF	<"adding variable %.*ls\r\n">,cx,si,ds
 	ENDIF
 ;
-; Mark a block that holds a function, so that searches for functions can skip
-; the other blocks (see findVar).
+; Mark a block that holds a function with the first character of its name, so
+; that searches for functions can skip the other blocks (see findVar and
+; findCache).
 ;
 	cmp	al,VAR_FUNC		; a function?
 	jne	av3b			; no
-	mov	es:[BLK_PAD],al		; yes (any nonzero value will do)
+	mov	ah,[si]
+	or	es:[BLK_PAD],ah		; yes
 av3b:	or	al,cl
 	stosb
 av4:	lodsb				; rep movsb would be nice here
@@ -1418,10 +1421,15 @@ fv9:	pop	bx
 	ret
 ;
 ; After PREDEF_VARS (or a longer name in it; see fv5b), search the program's
-; var blocks.  (fv0 and fv8 are here to keep every jump short.)
+; var blocks, with findCache if it's loaded.  (fv0 and fv8 are here to keep
+; every jump short.)
 ;
 fv0:	inc	bh
-	mov	di,ds:[PSP_HEAP]
+	mov	ax,offset findCache
+	cmp	ax,ds:[PSP_CODESIZE]	; is findCache loaded?
+	jae	fv0a			; no
+	jmp	ax			; yes (it returns for us)
+fv0a:	mov	di,ds:[PSP_HEAP]
 	mov	ax,[di].VBLKDEF.BDEF_NEXT
 	jmp	short fv1a		; (zero if no var block yet; see addVar)
 

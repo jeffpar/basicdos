@@ -28,9 +28,9 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
 [e]BROGUE [~M] [*seed* [*level*]]
-Plays a dungeon game, from DEMOS on an 80-column console: push stones (O) out of your way to get from the stairs up (<) to the stairs down (>) of each level.  A *seed* (as shown on the top row) and *level* replay that map.
+Plays a dungeon game, from DEMOS on an 80-column console: get from the stairs up (<) to the stairs down (>) of each level, past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push, picking up food (%), armor (]), and bows ()) as you go.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, BROGUE leaves the last map's *seed* and *level* in SEED$, so BROGUE SEED$ replays it.
 Options:\
-	~M  Play with other players
+	~M  Play with other players (with no monsters or items)
 
 [c]CD [*drive*:][*path*]
 Changes the current directory of *drive* (or the current drive) to *path*, or without a *path*, prints it.
@@ -124,7 +124,7 @@ Returns the current date as a string in the form MM-DD-YYYY.
 Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
-Defines a function: an expression on one line, or a block of lines that ends with RETURN.  The name doesn't need to begin with FN.
+Defines a function: an expression on one line, or a block of lines that ends with a RETURN that isn't after an IF on its line (which returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3), or a function without parameters by its name alone) is called and its value discarded.  The name doesn't need to begin with FN.
 DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's own data segment if omitted).  &HB800 (&HB000 on a monochrome console, or &HA000 in an EGA or VGA graphics mode) is the console's own screen; in protected mode, other video memory isn't there.
 
 [b]DEFDBL [*letter(s)*]
@@ -563,7 +563,7 @@ Makes the first DATA item (or the first DATA item at or after *line*) the next i
 Ends the handling of a runtime error (see ON ERROR) and continues at the specified label.  RESUME without a label and RESUME NEXT aren't supported.
 
 [b]RETURN [*expression*]
-Returns from a GOSUB subroutine, or ends a function block and returns the specified *expression*.
+Returns from a GOSUB subroutine, or from a function block with the value of *expression* (a RETURN after an IF on its line returns early; any other RETURN also ends the block).
 
 [f]RIGHT$(*string*,*n*)
 Returns the rightmost *n* characters of *string*.

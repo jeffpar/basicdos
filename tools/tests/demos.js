@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 /**
- * Demo exerciser: boots every machine on the Demos page (machines/demos/README.md) in headless Chrome
+ * Demo exerciser: boots every machine on the Demos page (machines/demos/README.md) and the Software Demos page
+ * (src/demos/README.md) in headless Chrome
  * and checks that each one starts BASIC-DOS, runs its demo programs, and answers a command on
  * every console (keyboard and serial ports).
  *
@@ -85,6 +86,22 @@ const DEMOS = {
     'serial':       () => ({ screen: [HELLO], com: [1] }),
     'parallel':     () => ({ screen: [HELLO] }),
     'hd':           () => ({ screen: [HELLO], claude: true }),
+    //
+    // The Software Demos page's programs (see src/demos/README.md), by folder
+    //
+    'src/demos/ataxx':  () => ({ screen: [/Your move|Thinking/], keys: false }),
+    //
+    // (PIPES.BAT runs for a while, so the batch page waits for the prompt after its output, before typing a command)
+    //
+    'src/demos/batch':  () => ({ screen: [HELLO, new RegExp(PIPES.source + '[^]*' + PROMPT.source)] }),
+    'src/demos/brogue': () => ({ screen: [/Welcome tae this wee dungeon/], keys: false }),
+    'src/demos/claude': () => ({ screen: [HELLO], claude: true }),
+    'src/demos/daleks': () => ({ screen: [/Reach the way out/], keys: false }),
+    'src/demos/dir':    () => ({ screen: [/Directory of C:\\DEMOS[^]*files +\d+ bytes/] }),
+    'src/demos/primes': () => ({ screen: [PRIMES] }),
+    'src/demos/sieve':  () => ({ screen: [/1899 +PRIMES/] }),
+    'src/demos/other/clock':  () => ({ screen: [/DIGITAL  CLOCK/], keys: false }),
+    'src/demos/other/tetris': () => ({ screen: [/\.{10}/], keys: false }),
     'vt100':        () => ({ screen: [HELLO], com: [1] }),
     'cdrom':        (hw) => ({ screen: [HELLO], claude: true, pm: hw != 'at', mouse: true }),
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
@@ -189,11 +206,19 @@ const children = new Set();
 function getDemos()
 {
     const demos = [];
-    for (const line of readFileSync(join(root, 'machines', 'demos', 'README.md'), 'utf8').split('\n')) {
-        if (line[0] != '|') continue;
+    const rows = (...path) => readFileSync(join(root, ...path, 'README.md'), 'utf8').split('\n').filter((line) => line[0] == '|');
+    for (const line of rows('machines', 'demos')) {
         for (const m of line.matchAll(/\]\(([^)]+\/)\)/g)) {
             const parts = m[1].match(/^(?:bd\/)?(.*?)\/?(pc|xt|at|386)?\/$/);
             demos.push({ path: m[1], key: parts[1], hw: parts[2] || '' });
+        }
+    }
+    //
+    // The Software Demos page's links are to its programs' folders (eg, brogue/), each with one machine.
+    //
+    for (const line of rows('src', 'demos')) {
+        for (const m of line.matchAll(/\]\(([^)]+)\/\)/g)) {
+            demos.push({ path: `../../src/demos/${m[1]}/`, key: `src/demos/${m[1]}`, hw: '' });
         }
     }
     //

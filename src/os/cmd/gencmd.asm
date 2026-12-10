@@ -63,10 +63,10 @@ CODE    SEGMENT
 	EXTNEAR	<addVar,chkColon,setVarLong,setVarDouble>
 	EXTNEAR	<setStr,compactStrs,genArrayRef,checkCtl,genRegion>
 	EXTNEAR	<memError,strPath,setPath,callDOS,rtError,printErr>
-	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong>
+	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong,genFuncExpr>
 	EXTNEAR	<getNextLine,getNextSymbol,getNextToken,peekNextToken>
 	EXTNEAR	<getLineNum,genMidSet,codeSeg,strPrompt,genSetPrompt>
-	EXTNEAR	<printCRLF,isProgram,isStrVar>
+	EXTNEAR	<printCRLF,isProgram,isStrVar,initRegions>
 	EXTBYTE	<MID_DATA,TRUE_DATA,FALSE_DATA>
 	EXTABS	<TOK_REM,TOK_ELSE>
 
@@ -263,7 +263,7 @@ gi4a:	call	allocCode
 	mov	dx,offset genRegion
 	cmp	dx,ds:[PSP_CODESIZE]	; is genRegion loaded (see genUpper)?
 	jae	gi5			; no
-	sub	ax,REG_TBLSIZE
+	call	initRegions		; yes, so reserve its table
 gi5:	mov	es:[BLK_SIZE],ax
 	mov	es:[CBLK_REFS],ax
 	push	di
@@ -952,6 +952,8 @@ DEFPROC	genLet
 	mov	cx,cs
 	cmp	dx,cx			; constants (in CS) cannot be "let"
 	je	gl2			; except for PATH$
+	cmp	ah,VAR_FUNC		; a user-defined function?
+	je	gl3			; yes, so call it
 	push	ax			; AH is still var type (from addVar)
 	call	genPushVarPtr
 	pop	ax
@@ -986,6 +988,16 @@ gl8:	mov	cx,dx
 	ret
 
 gl9:	stc
+	ret
+;
+; A user-defined function used as a command (eg, "SHOW(X,Y)", or "SHOW" alone
+; for a function without parameters; see isStrVar) is called, and its value
+; is discarded.
+;
+gl3:	call	genFuncExpr
+	jc	gl9
+	mov	ax,OP_POP_DX_AX
+	stosw
 	ret
 ;
 ; PATH$ is a function, but it can also be assigned (see setPath), and so can

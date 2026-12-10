@@ -5,13 +5,27 @@ developer: true
 # earlier configuration file, so this is _config.yml's "exclude" list without /disks/debug; keep the two in sync.
 #
 exclude:
+  - AGENTS.md
   - CNAME
   - Gemfile
   - Gemfile.lock
   - gulpfile.js
   - package.json
   - package-lock.json
-  - /src
+  - manifest.txt
+  - /src/CLEAN         # (mkdos.sh's build markers, which exist only while it runs)
+  - /src/MKDEBUG
+  - /src/MKFINAL
+  - /src/mkclean.bat
+  - /src/mkdos.bat
+  - /src/README.md
+  - /src/configs
+  - /src/msbasic
+  - /src/os
+  - /src/tests
+  - /src/tools
+  - /src/demos/other/README.md
+  - /src/demos/other/PUBLIC.zip
   - /tools
   - "*.sh"
   - /.history

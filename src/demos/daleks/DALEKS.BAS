@@ -8,9 +8,10 @@
 	' onto a heap of scrap (#), become one.  T teleports you to a random
 	' cell (maybe next to a Dalek), and Z uses a sonic screwdriver, which
 	' destroys every Dalek next to you: you get one at each level, and
-	' keep the ones you don't use.  Move with the cursor keys (Home, PgUp,
-	' End, and PgDn for the diagonals) or h, j, k, l, y, u, b, and n; .
-	' waits, R starts the level over, and Q quits.
+	' keep the ones you don't use.  Move with the arrow keys, or M and two
+	' arrow keys: two different ones (in either order) move diagonally
+	' between them, and the same one twice moves that way.  . waits, R
+	' starts the level over, and Q quits.
 	'
 	' The map (M$) is drawn as in BROGUE.BAS, on rows 2-23, with a cell
 	' every other column (every X is a column).  R makes the level again
@@ -61,13 +62,10 @@
 	RANDOMIZE
 	M1$ = "Reach the way out before a Dalek reaches you"
 	PX = EX : PY = EY : GOSUB 500
-	' Each move (D is 1-8, as in BROGUE.BAS) must be to a floor cell or a
-	' door; the cursor stays on the player.
+	' Each move (D is 1-8, as in BROGUE.BAS; see 590) must be to a floor
+	' cell or a door; the cursor stays on the player.
 50	LOCATE PY + 1, PX : PRINT "u"; : LOCATE PY + 1, PX
-	K$ = INPUT$(1) : IF K$ = CHR$(0) THEN K$ = K$ + INPUT$(1)
-	D = INSTR("hjklyubn", K$) + INSTR(C$, K$)
-	IF ASC(K$) = 0 THEN D = INSTR("KPHMGIOQ", RIGHT$(K$, 1))
-	IF D THEN GOTO 55
+	K$ = "" : GOSUB 590 : IF D THEN GOTO 55
 	K$ = UCASE$(K$)
 	IF K$ = "R" THEN GOTO 10
 	IF K$ = "Q" THEN CLS : END
@@ -84,9 +82,7 @@
 	LOCATE KY(I) + 1, KX(I) : PRINT ".";
 52	NEXT
 	GOTO 80
-55	DX = 2 * (ASC(MID$("01120202", D, 1)) - 49)
-	DY = ASC(MID$("12010022", D, 1)) - 49
-	X = PX + DX : Y = PY + DY : T$ = MID$(M$(Y), X, 1)
+55	X = PX + DX : Y = PY + DY : T$ = MID$(M$(Y), X, 1)
 	IF T$ = " " AND (X <> EX OR Y <> EY) AND (X <> LX OR Y <> LY) THEN GOTO 50
 	IF T$ <> "." AND T$ <> " " THEN GOTO 50
 	LOCATE PY + 1, PX : PRINT MID$(M$(PY), PX, 1); : PX = X : PY = Y
@@ -151,7 +147,27 @@
 	' keys on the bottom row
 500	T$ = "Level" + STR$(L)
 	LOCATE 1, 1 : PRINT LEFT$("DALEKS   " + M1$ + B$, 79 - LEN(T$)) + T$;
-	T$ = "Move: hjklyubn  Wait: .  Teleport: T  Zap: Z (" + MID$(STR$(SD), 2)
+	T$ = "Move: arrows, M  Wait: .  Teleport: T  Zap: Z (" + MID$(STR$(SD), 2)
 	LOCATE 24, 1 : PRINT T$ + " left)  Retry: R  Quit: Q  ";
 	RETURN
+	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
+	' if any: an arrow key is a null and a scan code, or one of the codes
+	' in C$ (from a VT100), and M is followed by two of them (unless MM is
+	' set; see 595)
+590	IF K$ = "" THEN K$ = INPUT$(1)
+	IF K$ = CHR$(0) THEN K$ = K$ + INPUT$(1)
+	D = INSTR(C$, K$) : IF ASC(K$) = 0 THEN D = INSTR("KPHM", RIGHT$(K$, 1))
+	IF D = 0 AND MM = 0 AND UCASE$(K$) = "M" THEN GOSUB 595
+	IF D = 0 THEN RETURN
+	DX = 2 * (ASC(MID$("01120202", D, 1)) - 49)
+	DY = ASC(MID$("12010022", D, 1)) - 49
+	RETURN
+	' Get two arrow keys (QD is the first move, QX and QY its direction),
+	' and add their directions for the move (D), which is 0 if either one
+	' isn't an arrow key (a key that isn't ends it) or they're opposites;
+	' K$ is empty, so the key does nothing else
+595	MM = 1 : T1$ = M1$ : M1$ = "Press two arrow keys..." : GOSUB 500 : LOCATE PY + 1, PX
+	K$ = "" : GOSUB 590 : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GOSUB 590
+	MM = 0 : M1$ = T1$ : GOSUB 500 : K$ = "" : IF QD = 0 OR D = 0 THEN D = 0 : RETURN
+	D = VAL(MID$("536104728", 3 * SGN(QY + DY) + SGN(QX + DX) + 5, 1)) : RETURN
 990	END 80 ' BERR_USAGE

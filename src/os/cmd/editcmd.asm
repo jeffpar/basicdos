@@ -35,7 +35,7 @@ CODE    SEGMENT
 	EXTNEAR	<chkOut,chkColon,genCode,parseDOS,callDOS,syntaxMsg>
 	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
 	EXTNEAR	<findVar,genPrintArgs,getToken,openError>
-	EXTNEAR	<genEnd,genNext,genReturn,genWend>
+	EXTNEAR	<genEnd,genLet,genNext,genReturn,genWend>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -539,15 +539,16 @@ ENDPROC	isProgram
 ; value instead: only if the name ends with '$' and is an existing string
 ; variable or a function with no parameters that returns a string (eg, PATH$
 ; or DATE$, but not LEFT$), so that a misspelled name (eg, "PTAH$") remains a
-; DOS command, which reports "Unable to find PTAH$".
+; DOS command, which reports "Unable to find PTAH$".  Any other name alone
+; calls a user-defined function with no parameters (see genLet).
 ;
 ; Inputs:
 ;	DS:SI -> variable name, CX = length (without its suffix)
 ;	DS:DX -> command's first TOKLET
 ;
 ; Outputs:
-;	Carry clear if the name prints its value, with BX = DX and
-;	CX = genPrintArgs; carry set if not
+;	Carry clear if the name prints its value or calls a function, with
+;	BX = DX and CX = genPrintArgs or genLet; carry set if not
 ;
 ; Modifies:
 ;	AX, BX, CX, SI
@@ -559,7 +560,7 @@ DEFPROC	isStrVar
 	push	dx
 	mov	bx,cx
 	cmp	byte ptr [si+bx],'$'	; is the suffix '$'?
-	jne	isv7			; no
+	jne	isv5			; no
 	mov	ah,VAR_STR
 	call	findVar			; DX:SI -> variable data
 	jc	isv9			; no such variable
@@ -577,6 +578,22 @@ DEFPROC	isStrVar
 	pop	ds
 	jne	isv7			; no
 isv8:	mov	cx,offset genPrintArgs
+	jmp	short isv9
+
+isv5:	mov	ah,VAR_FUNC		; (see findVar)
+	call	findVar			; DX:SI -> function data
+	jc	isv9			; no such function
+	cmp	ah,VAR_FUNC		; a function?
+	jne	isv7			; no
+	mov	ax,cs
+	cmp	dx,ax			; a predefined function (eg, RND)?
+	je	isv7			; yes
+	push	ds
+	mov	ds,dx
+	cmp	byte ptr [si+1],0	; no parameters?
+	pop	ds
+	jne	isv7			; no
+	mov	cx,offset genLet	; yes (carry clear)
 	jmp	short isv9
 isv7:	stc
 isv9:	pop	dx

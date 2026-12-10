@@ -10,6 +10,6 @@ The **RETURN** statement returns from a [GOSUB](../#gosub) subroutine, or return
 
 > RETURN [*expression*]
 
-A multi-line function must end with a RETURN statement, and it may contain additional RETURN statements (eg, within IF statements).
+A function block ends with its first RETURN statement that isn't part of an IF statement; a RETURN after an IF on the same line (eg, `IF N < 0 THEN RETURN 0`) returns early, and the block continues on the next line.
 
 {% include footer.html prev="LET:../let/" next="BASIC Functions:../func/" %}
