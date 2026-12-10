@@ -20,6 +20,10 @@ machines:
 
 The current BASIC-DOS release comes on two 360K diskettes (or one 1.44Mb diskette), with everything you need to try BASIC-DOS.
 
+The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with BASIC-DOS Disk 1 in drive A: and BASIC-DOS Disk 2 in drive B:.  The machine boots Disk 1, whose startup menu offers machine-appropriate configuration options.  Once you're at the prompt (eg, `<A:\>`), type **HELP** for a list of commands, and **DIR** to list the files on the diskette.
+
+{% include machine.html id="ibm5150" %}
+
 Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS** in the root directory
@@ -40,10 +44,6 @@ The release diskettes are available as raw images, which you can either copy to 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
 - [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette
-
-The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with BASIC-DOS Disk 1 in drive A: and BASIC-DOS Disk 2 in drive B:.  The machine boots Disk 1, whose startup menu offers machine-appropriate configuration options.  Once you're at the prompt (eg, `<A:\>`), type **HELP** for a list of commands, and **DIR** to list the files on the diskette.
-
-{% include machine.html id="ibm5150" %}
 
 ### Directory of BASIC-DOS Disk 1
 

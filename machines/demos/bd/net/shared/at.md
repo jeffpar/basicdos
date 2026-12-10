@@ -21,7 +21,7 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
 ---
 
-The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, a Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.  Each boots the BASIC-DOS Networking Demo diskette, with release Disk 2 in drive B:, and then connects its network drive (D:) to the same share on the network's server.
+The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, a Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.  The boot sector displays `Diskette loading...`; press **V** for verbose driver messages, or **?** for the option to skip drivers.
 
 {% include pc-pair.html id="ibm5170" id2="ibm5170b" %}
 {% include modem.html id="ibm5170" nic="ne2000" %}

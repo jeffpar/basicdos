@@ -68,8 +68,8 @@ function checkOutput(task, outputFile)
  * a file (or files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the
  * COMPAQ331-WOLF3D hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
  *
- * The PC DOS 1.00 BASIC samples in SAMPLES each get the timestamp of the matching file on the PC DOS 1.00 diskette
- * (PCDOS100).
+ * The PC DOS 1.00 BASIC samples in SAMPLES each get the date of the matching file on the PC DOS 1.00 diskette
+ * (PCDOS100), at 12:00 AM (see stageDisk()).
  *
  * A ZIP file in a list of files (eg, PUBLIC.zip) is extracted into the folder itself, preserving the original
  * timestamps of its files, and so is a self-extracting archive in SFX_FILES (eg, PKZ102.EXE).
@@ -95,7 +95,7 @@ const VERSION = MAJOR + "." + String(MINOR).padStart(2, "0") + (REV ? String.fro
  * The distribution files (the root files, the files that the manifest lists in the EXT folders, and every file copied
  * into DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
  * that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every disk, and so is every disk's volume
- * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own timestamps (see
+ * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own dates (see
  * stageDisk()).
  */
 const DIST_TIME = "1982-10-02T" + String(MAJOR).padStart(2, "0") + ":" + String(MINOR).padStart(2, "0");
@@ -365,14 +365,17 @@ function stageDisk(diskName, mode)
             if (folder == "SAMPLES") {
                 /*
                  * The samples are text copies of the tokenized originals on the PC DOS 1.00 diskette, so give each
-                 * one its original's timestamp.
+                 * one its original's date.  PC DOS 1.00 files have no time (it's zero, which DIR leaves blank), so
+                 * use 12:00:02 AM, the first nonzero time (a directory entry's seconds are in units of 2), which
+                 * DIR displays as 12:00a.
                  */
                 for (let file of fs.readdirSync(dirTarget)) {
                     if (path.extname(file).toUpperCase() != ".BAS") continue;
                     let original = diskFiles(PCDOS100, [ file ])[0];
                     if (!fs.existsSync(original)) continue;
-                    let stat = fs.statSync(original);
-                    fs.utimesSync(path.join(dirTarget, file), stat.atime, stat.mtime);
+                    let date = fs.statSync(original).mtime;
+                    date = new Date(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 2);
+                    fs.utimesSync(path.join(dirTarget, file), date, date);
                 }
             }
         }
