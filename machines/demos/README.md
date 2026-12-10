@@ -64,7 +64,7 @@ To compare BASIC-DOS features to other systems, check out these featured [PCjs](
 
 The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to continue.  The PC XT, PC AT, and DeskPro 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.  On a PC AT or DeskPro 386, the demos run in protected mode (and on the DeskPro 386, with the 80386's features), except Wolfenstein 3D, which needs real mode, and the PC AT's CD-ROM demos (other than CD-ROM & Debugger, which runs in protected mode, for comparison), which run in real mode so that DOS programs on the discs run; press **R** to run any other demo in real mode instead.
 
-A *VT100 Console* is a BASIC-DOS session on a DEC VT100 terminal, which you can type commands at, while a *Debugger (VT100)* demo runs DEBUG.COM, BASIC-DOS's own debugger, on a VT100 connected to COM2 (most demos also have a page with the PCjs debugger, which is part of the emulator).
+A *VT100 Console* is a BASIC-DOS session on a DEC VT100 terminal, which you can type commands at, while a *Debugger (VT100)* demo runs DEBUG.COM, BASIC-DOS's own debugger, on a VT100 connected to COM2 (most demos also have a page with the PCjs debugger, which is part of the emulator; its machine starts halted, so press **Run** to start it).
 
 In the demos with multiple consoles, use **SHIFT-TAB** to toggle keyboard focus between consoles.
 

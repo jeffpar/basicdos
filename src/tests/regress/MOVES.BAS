@@ -1,4 +1,6 @@
 10 REM MOVES.BAS: same-drive file rename and move tests
+15 REM Runs in the root (and then returns), since it tests root moves
+17 O$ = CURDIR$ : CD \
 20 MD MVA : MD MVB : MD MVA\SUB
 30 OPEN "MVA\F.DAT" FOR OUTPUT AS #1
 40 FOR I = 1 TO 20
@@ -81,4 +83,5 @@
 710 DEL TREE\FINAL.DAT : DEL TREE\TAKEN.DAT : DEL TREE\*.TMP
 720 RD MVA : RD TREE
 730 IF ERRORLEVEL THEN PRINT "move cleanup failed" : FAILS = FAILS + 1
+735 CD O$
 740 IF FAILS THEN PRINT "MOVES failed" ELSE PRINT "MOVES passed"

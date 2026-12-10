@@ -90,8 +90,8 @@
           "debug": true,
           "style": {
             "float": "left",
-            "padding-bottom": "8px",
-            "padding-left": "8px"
+            "clear": "left",
+            "padding-bottom": "8px"
           }
         },
         {
