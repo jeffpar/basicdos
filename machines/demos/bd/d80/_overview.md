@@ -2,6 +2,8 @@ The BASIC-DOS 80-Column Demo diskette's **CONFIG.SYS** defines two 80-column con
 
 Both consoles are configured with borders, and a double-wide border indicates which console has keyboard focus.  Use **SHIFT-TAB** to toggle focus.
 
+{{ include.options }}
+
 ### **CONFIG.SYS** from the BASIC-DOS 80-Column Demo Diskette
 
 ```

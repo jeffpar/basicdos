@@ -26,7 +26,7 @@ The machine below is the same IBM PC AT as the [CD-ROM with Dual Monitors](../) 
 
 {% include vt100-demo.html id="ibm5170" %}
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC AT with CD-ROM, Dual Monitors, and VT100 Debugger**
 - [IBM PC AT with CD-ROM and Dual Monitors](../)

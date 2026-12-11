@@ -32,7 +32,8 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 1Mb of memory (640
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with VT100 Debugger](../../../mouse/pc/debug/)
 - [IBM PC XT with 20Mb Hard Disk](../../xt/)
@@ -43,5 +44,5 @@ All related demo options:
 - **COMPAQ DeskPro 386 with VT100 Debugger**
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Console](../vt100/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../vt100/debug/)
-
-{% include_relative _debug.md hw="386" %}
+{% endcapture %}
+{% include_relative _debug.md hw="386" options=options %}

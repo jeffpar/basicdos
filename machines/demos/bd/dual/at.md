@@ -22,7 +22,8 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 Use **SHIFT-TAB** to move keyboard focus from one console to the next.  For even more consoles, try the [Dueling Monitors](../multi/at/) demo, which runs FOUR consoles, two on each monitor.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with Dual Monitors](../pc/)
 - [IBM PC with Dual Monitors and VT100 Debugger](../pc/debug/)
@@ -34,5 +35,5 @@ All related demo options:
 - [IBM PC AT with CD-ROM and Dual Monitors](../../cdrom/dual/at/)
 - [COMPAQ DeskPro 386 with Dual Monitors](../386/)
 - [COMPAQ DeskPro 386 with Dual Monitors and VT100 Debugger](../386/debug/)
-
-{% include_relative _overview.md hw="at" %}
+{% endcapture %}
+{% include_relative _overview.md hw="at" options=options %}

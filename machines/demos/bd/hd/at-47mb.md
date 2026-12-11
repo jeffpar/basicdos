@@ -36,7 +36,7 @@ To set up the hard disk, type `FORMAT C: /S`: since the disk has no partition ta
 
 The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to boot from the diskette.
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC AT with Empty Hard Disk**
 - [IBM PC AT with 20Mb Hard Disk](../)

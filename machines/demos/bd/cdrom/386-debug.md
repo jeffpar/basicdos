@@ -28,12 +28,13 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC AT with CD-ROM](../../at/)
 - [IBM PC AT with CD-ROM and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with CD-ROM](../)
 - **COMPAQ DeskPro 386 with CD-ROM and VT100 Debugger**
 - [COMPAQ DeskPro 386 with CD-ROM and Dual Monitors](../../dual/386/)
-
-{% include_relative _overview.md hw="386" debug=true %}
+{% endcapture %}
+{% include_relative _overview.md hw="386" debug=true options=options %}

@@ -15,6 +15,8 @@ Type `CLAUDE` to ask Claude questions; the page asks for your Claude API key, or
 
 Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
 
+{{ include.options }}
+
 ### **CONFIG.SYS** from the BASICDOS-20MB Hard Disk
 
 ```

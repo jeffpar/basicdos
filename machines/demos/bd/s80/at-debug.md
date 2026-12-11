@@ -25,7 +25,7 @@ The machine below is the same IBM PC AT as the [Single Console](../) demo, plus 
 
 {% include vt100-demo.html id="ibm5170" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Single Console](../../pc/)
 - [IBM PC with Single Console and VT100 Debugger](../../pc/debug/)

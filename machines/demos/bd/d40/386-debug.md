@@ -26,7 +26,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [40-Col Split Screen](..
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with 40-Column Consoles](../../pc/)
 - [IBM PC with 40-Column Consoles and VT100 Debugger](../../pc/debug/)

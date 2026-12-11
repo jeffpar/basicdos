@@ -266,7 +266,7 @@ ENDPROC	genBlock
 ; genReturn
 ;
 ; Generate code to "RETURN" from a GOSUB, or "RETURN value" from a DEF block
-; (see blkReturn in genmisc.asm).
+; (see blkReturn in genblk.asm).
 ;
 ; Inputs:
 ;	BX = offset of next TOKLET
@@ -865,7 +865,7 @@ DEFPROC	genGosub
 	mov	dx,offset genGoto
 	test	[si].GEN_FLAGS,GEN_FRAME; in a function block?
 	jz	gsb1			; no
-	mov	dx,offset genSubJmp	; yes (see genmisc.asm)
+	mov	dx,offset genSubJmp	; yes (see genblk.asm)
 gsb1:	call	genUpper
 	pop	si
 	jc	gsb9

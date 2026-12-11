@@ -25,7 +25,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Single Console](../) de
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Single Console](../../pc/)
 - [IBM PC with Single Console and VT100 Debugger](../../pc/debug/)

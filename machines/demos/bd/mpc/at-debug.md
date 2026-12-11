@@ -28,7 +28,7 @@ The machine below is the same [Multimedia IBM PC AT](../) (16Mb of memory, a VGA
 
 Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](../../../hd/at/debug/) demo for more of its commands).
 
-All related demo options:
+### Related Demo Options
 
 - [Multimedia IBM PC AT](../)
 - **Multimedia IBM PC AT with VT100 Debugger**

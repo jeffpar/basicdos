@@ -21,9 +21,9 @@ LST=NUL
 
 #
 # OBJ\INCS is a file that's re-created whenever any include file
-# changes, so that the module is rebuilt then, too.
+# changes, so that the modules are rebuilt then, too.
 #
-OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
+OBJ\INCS: TCP.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
 	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\ETH.INC \
 	..\..\INC\MACROS.INC ..\..\INC\UART.INC
 	VER > OBJ\INCS
@@ -31,7 +31,10 @@ OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
 OBJ\TCP.OBJ: TCP.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) TCP.ASM,$@,$(LST);
 
-OBJ\TCP.SYS: OBJ\TCP.OBJ MAKEFILE
-	$(LINK) OBJ\TCP,OBJ\TCP.EXE,OBJ\TCP.MAP/MAP;
+OBJ\TCPNET.OBJ: TCPNET.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) TCPNET.ASM,$@,$(LST);
+
+OBJ\TCP.SYS: OBJ\TCP.OBJ OBJ\TCPNET.OBJ MAKEFILE
+	$(LINK) OBJ\TCP+OBJ\TCPNET,OBJ\TCP.EXE,OBJ\TCP.MAP/MAP;
 	$(EXE2BIN) OBJ\TCP.EXE $@
 	DEL OBJ\TCP.EXE

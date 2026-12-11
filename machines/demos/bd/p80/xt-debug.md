@@ -26,7 +26,7 @@ The machine below is the same IBM PC XT as the [Multiple Pages](../) demo, plus 
 
 {% include vt100-demo.html id="ibm5160" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Multiple Video Pages](../../pc/)
 - [IBM PC XT with Multiple Video Pages](../)

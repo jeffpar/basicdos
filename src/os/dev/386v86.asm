@@ -66,7 +66,6 @@
 	include	8086.inc
 	include	bios.inc
 	include	dev.inc
-	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
 	include	v86.inc

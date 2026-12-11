@@ -34,7 +34,8 @@ Press any key on the Enhanced Color Display at the boot message (or wait 2 secon
 
 The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  A [VT100 without the AVO](noavo/) is also available.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../../xt/vt100/)
 - [IBM PC XT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../../xt/vt100/debug/)
@@ -45,5 +46,5 @@ All related demo options:
 - [IBM PC AT with Empty Hard Disk](../47mb/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Console](../../386/vt100/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../../386/vt100/debug/)
-
-{% include_relative _vt100.md hw="at" %}
+{% endcapture %}
+{% include_relative _vt100.md hw="at" options=options %}

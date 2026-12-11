@@ -33,6 +33,8 @@
 ;					ERROR, ON, POKE, RANDOMIZE, READ,
 ;					RESTORE, RESUME, SCREEN, SWAP,
 ;					WIDTH), outside the core
+;	genblk.asm			function blocks (DEF ... RETURN,
+;					and LOCAL), outside the core
 ;	genflow.asm			control (END, FOR/NEXT, GOSUB, GOTO,
 ;					IF/THEN/ELSE, RETURN, WHILE/WEND)
 ;	genfpu.asm			floating-point support

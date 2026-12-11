@@ -27,7 +27,7 @@ The machine below is the same IBM PC XT as the [Networking](../) demo, plus a DE
 {% include vt100-demo.html id="ibm5160" %}
 {% include modem.html id="ibm5160" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Networking](../../pc/)
 - [IBM PC with Networking and VT100 Debugger](../../pc/debug/)

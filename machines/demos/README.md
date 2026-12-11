@@ -51,11 +51,11 @@ You can also check this box <label><input type="checkbox" id="bdRelease"> to rep
 | 8. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
 | 9. Serial Mouse | [256K, EGA, Mouse](bd/mouse/pc/) | [640K, EGA, Mouse](bd/mouse/xt/) | [640K, EGA, Mouse](bd/mouse/at/) | [1Mb, VGA, Mouse](bd/mouse/386/) |
 | 10. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
-| 11. CD-ROM | | | [640K, VGA, CD-ROM](bd/cdrom/at/) | [2Mb, VGA, CD-ROM](bd/cdrom/386/) |
-| 12. CD-ROM with Dual Monitors | | | [640K, MDA, CGA, CD-ROM](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD-ROM](bd/cdrom/dual/386/) |
+| 11. CD-ROM | | | [640K, VGA, CD](bd/cdrom/at/) | [2Mb, VGA, CD](bd/cdrom/386/) |
+| 12. CD-ROM Multi-Monitor | | | [640K, MDA, CGA, CD](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD](bd/cdrom/dual/386/) |
 | 13. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, E100](bd/net/386/) |
 | 14. Shared Network Drive | | | [2 x 2Mb, CGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, E100](bd/net/shared/386/) |
-| 15. Multimedia PC | | | [16Mb, VGA, Sound, CD-ROM](bd/mpc/at/) | [16Mb, VGA, Sound, CD-ROM](bd/mpc/386/) |
+| 15. Multimedia PC | | | [16Mb, VGA, CD, SB](bd/mpc/at/) | [16Mb, VGA, CD, SB](bd/mpc/386/) |
 
 To compare BASIC-DOS features to other systems, check out these featured [PCjs](https://www.pcjs.org) demos:
 
@@ -64,10 +64,14 @@ To compare BASIC-DOS features to other systems, check out these featured [PCjs](
 - [DEC VT100 Terminal connected to SDF.ORG](misc/sdf/)
 - [COMPAQ DeskPro 386 running Microsoft OS/2 2.0](os2/2.0/)
 
-The boot sector first displays `Diskette loading...`; press any key (or wait 2 seconds) to continue.  The PC XT, PC AT, and DeskPro 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.  On a PC AT or DeskPro 386, the demos run in protected mode (and on the DeskPro 386, with the 80386's features), except the Multimedia PC, whose Wolfenstein 3D needs real mode, and the PC AT's CD-ROM demos (other than its VT100 Debugger configuration, which runs in protected mode, for comparison), which run in real mode so that DOS programs on the discs run; press **R** to run any other demo in real mode instead.
+When the boot sector displays `Diskette loading...`, you can press a key or wait 2 seconds to continue.  The XT, AT, and 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.
 
-A *VT100 Console* is a BASIC-DOS session on a DEC VT100 terminal, which you can type commands at, while a *VT100 Debugger* runs DEBUG.COM, BASIC-DOS's own debugger, on a VT100 connected to COM2 (or to COM1, on a Networking machine, whose modem is on COM2).  Each demo page's *All related demo options* list (which includes the page itself) has setups that aren't in this table, such as VT100 Debugger versions of most of the machines, and VT100 Console versions of the Hard Disk machines.  Most demos also have a page with the PCjs debugger, which is part of the emulator; its machine starts halted, so press **Run** to start it.
+On a PC AT or DeskPro 386, most demos run in protected mode (and on the DeskPro 386, with the 80386's features, so DOS programs run in V86 machines).  Exceptions include the PC AT CD-ROM and Multimedia demos, which default to real-mode to provide better DOS compatibility.  However, you can always press **P** at the "loading..." prompt to select protected-mode or **R** to select real-mode.
 
-In the demos with multiple consoles, use **SHIFT-TAB** to toggle keyboard focus between consoles.
+Most demos also include a VT100 configuration, with a DEC VT100 terminal connected to a serial port (COM1 or COM2).  Those with a *VT100 Console* are running a BASIC-DOS session on the terminal, while those with a *VT100 Debugger* are running DEBUG.COM, a full-featured debugger that comes with BASIC-DOS.  You will find the VT100 options listed in each demo page's *Related Demo Options*.
+
+In demos with multiple consoles, use **SHIFT-TAB** to toggle keyboard focus between consoles.
+
+Demos also include a `[Debugger]` link to a machine that includes the PCjs debugger, which allows you to debug the entire machine, even machines running DEBUG.COM, in case you need to debug the BASIC-DOS debugger.  Those machines start halted, so press the **Run** button to start them.
 
 Press **CTRL-ALT-/** to show or hide the messages PCjs displays while starting a machine (and any since).  A machine with a serial mouse captures the browser's pointer (when you click its screen) only while a program is using the mouse, from MOUSE ON until MOUSE OFF or the end of the program.

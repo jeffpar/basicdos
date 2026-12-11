@@ -34,7 +34,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [VT100 Console](../) dem
 
 {% include vt100-demo.html id="deskpro386" terminal2="vt100b" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC XT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../../../xt/vt100/debug/)
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../../../xt/vt100/)

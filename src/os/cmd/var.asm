@@ -400,7 +400,7 @@ DEFPROC	saveChains
 	xchg	cx,[si].EVT_SEG
 	mov	[di].CH_EVT,cx
 	jcxz	sc0
-	call	evClear			; (see event.asm)
+	call	evClear			; (see evhelp.asm)
 sc0:	add	di,CH_HEADS
 sc1:	shr	al,1
 	jnc	sc2
@@ -464,7 +464,7 @@ rc0:	test	al,al			; restoring the saved chains?
 	pop	di
 rc0a:	mov	cx,[di].CH_EVT		; did the caller trap events?
 	jcxz	rc0b			; no
-	call	evRestore		; yes (see event.asm)
+	call	evRestore		; yes (see evhelp.asm)
 rc0b:	mov	si,ds:[PSP_HEAP]
 	mov	cx,[di].CH_PREV
 	mov	[si].CMD_CHAINS,cx
@@ -928,7 +928,7 @@ DEFPROC	keepCode
 kc8:	and	[si].GEN_FLAGS,NOT GEN_DONE
 	cmp	[si].EVT_SEG,0		; did the program trap events?
 	je	kc9			; no
-	call	evFree			; yes (see event.asm)
+	call	evFree			; yes (see evhelp.asm)
 kc9:	jmp	freeAllCode
 ENDPROC	keepCode
 

@@ -31,8 +31,9 @@
 ; for INPUT, LINE INPUT, PRINT, and WRITE).
 ;
 ; See gencmd.asm for an overview of all the gen*.asm files, and fileio.asm
-; for the runtime functions.  Like gencmd.asm, these functions are called
-; while generating code, with DS:BX -> TOKLETs and ES:DI -> code block.
+; and filerec.asm for the runtime functions.  Like gencmd.asm, these
+; functions are called while generating code, with DS:BX -> TOKLETs and
+; ES:DI -> code block.
 ;
 	include	cmd.inc
 	include	gen.inc

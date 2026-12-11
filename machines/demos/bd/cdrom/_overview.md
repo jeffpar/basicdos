@@ -10,6 +10,9 @@ A CD-ROM is read-only, so you can list, change to, read, and copy its directorie
 The hard disk is the same 20Mb hard disk as the [20Mb Drive](/machines/demos/bd/hd/{{ include.hw }}/) demo; any changes you make to it are lost when you leave the page, unless you first click **Save HD** to download it as an IMG file.
 
 To test how BASIC-DOS copes with the programs on a disc, run `\TESTS\MISC\CDTESTS *.* /T:10` from drive C:, which runs each COM, EXE, and BAS file on the disc in drive D: in a session of its own, ending any that's still running after 10 seconds (`*.BAS` runs just the BAS files, and `CLOCK*.BAS` just those whose names start with CLOCK){% if include.hw == "at" %} (with `/R` on the PC AT, which runs EXE files without V86 machines, in real mode){% endif %}; see [CDTESTS](/docs/bdtech/dev/#cdtests).{% if include.dual %}  Here, type `\TESTS\MISC\CDTESTS *.* /A:CGA /T:10{% if include.hw == "at" %} /R{% endif %}` on the Monochrome Display, and each program runs on a new console on the Color Display (see [START](/docs/bdman/cmd/system/#start)), while the list of programs and how each one ended stays in view.{% endif %}
+
+{{ include.options }}
+
 {% if include.dual %}
 ### **CONFIG.SYS** from the BASIC-DOS CD-ROM Dual-Monitor Demo diskette
 

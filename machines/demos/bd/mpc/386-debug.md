@@ -28,7 +28,7 @@ The machine below is the same [Multimedia COMPAQ DeskPro 386](../) (16Mb of memo
 
 Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](../../../hd/386/debug/) demo for more of its commands).
 
-All related demo options:
+### Related Demo Options
 
 - [Multimedia IBM PC AT](../../at/)
 - [Multimedia IBM PC AT with VT100 Debugger](../../at/debug/)

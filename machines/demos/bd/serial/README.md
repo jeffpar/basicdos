@@ -41,7 +41,7 @@ Press any key at the boot message (or wait 2 seconds) to start the diskette.  It
 
 Changes to the hard disk are lost when you leave the page.  Use **Save HD** to download a copy as an IMG file.
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC XT with Serial Console on COM1**
 - [IBM PC XT with Serial Console on COM1 and VT100 Debugger](debug/)

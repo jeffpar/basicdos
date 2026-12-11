@@ -35,7 +35,7 @@ With only 64K of memory, there isn't room for all of COMMAND.COM, so BASIC-DOS l
 
 The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, but at 64K, WIDTH is one of the statements left out, so the VT100 stays at 80 columns.  The [Hard Disk](../../hd/xt/) demo's [VT100 Console](../../hd/xt/vt100/noavo/) configuration also has a VT100 without the AVO.
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC with VT100 Console**
 - [IBM PC XT with VT100 Console](../xt/)

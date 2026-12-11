@@ -18,7 +18,8 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 {% include machine.html id="ibm5160" %}
 {% include modem.html id="ibm5160" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with Networking](../pc/)
 - [IBM PC with Networking and VT100 Debugger](../pc/debug/)
@@ -28,5 +29,5 @@ All related demo options:
 - [COMPAQ DeskPro 386 with Networking](../386/)
 - [COMPAQ DeskPro 386 with Networking and VT100 Debugger](../386/debug/)
 - [COMPAQ DeskPro 386 with NE2000 Networking](../386/ne2000/)
-
-{% include_relative _overview.md hw="xt" %}
+{% endcapture %}
+{% include_relative _overview.md hw="xt" options=options %}

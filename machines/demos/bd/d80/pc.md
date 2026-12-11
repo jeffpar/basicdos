@@ -20,7 +20,8 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 128K of memory,
 
 {% include machine.html id="ibm5150" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - **IBM PC with 80-Column Consoles**
 - [IBM PC with 80-Column Consoles and VT100 Debugger](debug/)
@@ -30,5 +31,5 @@ All related demo options:
 - [IBM PC AT with 80-Column Consoles and VT100 Debugger](../at/debug/)
 - [COMPAQ DeskPro 386 with 80-Column Consoles](../386/)
 - [COMPAQ DeskPro 386 with 80-Column Consoles and VT100 Debugger](../386/debug/)
-
-{% include_relative _overview.md hw="pc" %}
+{% endcapture %}
+{% include_relative _overview.md hw="pc" options=options %}

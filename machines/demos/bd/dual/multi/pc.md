@@ -23,7 +23,8 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 Use **SHIFT-TAB** to move keyboard focus from one console to the next.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - **IBM PC with Dueling Monitors**
 - [IBM PC with Dual Monitors](../../pc/)
@@ -34,5 +35,5 @@ All related demo options:
 - [IBM PC AT with Dual Monitors and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with Dueling Monitors](../386/)
 - [COMPAQ DeskPro 386 with Dual Monitors and VT100 Debugger](../../386/debug/)
-
-{% include_relative _overview.md hw="pc" %}
+{% endcapture %}
+{% include_relative _overview.md hw="pc" options=options %}

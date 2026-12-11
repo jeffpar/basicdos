@@ -20,7 +20,8 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 {% include machine.html id="ibm5160" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with 40-Column Consoles](../pc/)
 - [IBM PC with 40-Column Consoles and VT100 Debugger](../pc/debug/)
@@ -32,5 +33,5 @@ All related demo options:
 - [IBM PC AT with 40-Column Consoles and VT100 Debugger](../at/debug/)
 - [COMPAQ DeskPro 386 with 40-Column Consoles](../386/)
 - [COMPAQ DeskPro 386 with 40-Column Consoles and VT100 Debugger](../386/debug/)
-
-{% include_relative _overview.md hw="xt" %}
+{% endcapture %}
+{% include_relative _overview.md hw="xt" options=options %}

@@ -19,7 +19,8 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 The Monochrome Display's console starts with the keyboard focus; use **SHIFT-TAB** to move it from one console to the next.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - **IBM PC AT with CD-ROM and Dual Monitors**
 - [IBM PC AT with CD-ROM, Dual Monitors, and VT100 Debugger](debug/)
@@ -27,5 +28,5 @@ All related demo options:
 - [IBM PC AT with Dual Monitors](../../../dual/at/)
 - [COMPAQ DeskPro 386 with CD-ROM and Dual Monitors](../386/)
 - [COMPAQ DeskPro 386 with CD-ROM, Dual Monitors, and VT100 Debugger](../386/debug/)
-
-{% include_relative _overview.md hw="at" dual=true %}
+{% endcapture %}
+{% include_relative _overview.md hw="at" dual=true options=options %}

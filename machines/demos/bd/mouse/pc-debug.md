@@ -31,7 +31,7 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 See the [VT100 Debugger](../../../hd/xt/debug/) demo on the IBM PC XT for the debugger's commands.
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Serial Mouse](../)
 - **IBM PC with VT100 Debugger**

@@ -26,7 +26,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Multiple Pages](../) de
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Multiple Video Pages](../../pc/)
 - [IBM PC XT with Multiple Video Pages](../../xt/)

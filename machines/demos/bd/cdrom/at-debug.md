@@ -28,12 +28,13 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 {% include vt100-demo.html id="ibm5170" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC AT with CD-ROM](../)
 - **IBM PC AT with CD-ROM and VT100 Debugger**
 - [IBM PC AT with CD-ROM and Dual Monitors](../../dual/at/)
 - [COMPAQ DeskPro 386 with CD-ROM](../../386/)
 - [COMPAQ DeskPro 386 with CD-ROM and VT100 Debugger](../../386/debug/)
-
-{% include_relative _overview.md hw="at" debug=true %}
+{% endcapture %}
+{% include_relative _overview.md hw="at" debug=true options=options %}

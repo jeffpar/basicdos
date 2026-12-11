@@ -19,7 +19,8 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640
 
 The Monochrome Display's console starts with the keyboard focus; use **SHIFT-TAB** to move it from one console to the next.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC AT with CD-ROM and Dual Monitors](../at/)
 - [IBM PC AT with CD-ROM, Dual Monitors, and VT100 Debugger](../at/debug/)
@@ -27,5 +28,5 @@ All related demo options:
 - [COMPAQ DeskPro 386 with CD-ROM, Dual Monitors, and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with CD-ROM](../../386/)
 - [COMPAQ DeskPro 386 with Dual Monitors](../../../dual/386/)
-
-{% include_relative _overview.md hw="386" dual=true %}
+{% endcapture %}
+{% include_relative _overview.md hw="386" dual=true options=options %}

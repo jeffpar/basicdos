@@ -2,6 +2,8 @@
 
 {% if include.hw == "pc" or include.hw == "xt" %}On this machine, which has no network adapter, connections use the modem: watch for the pause while it dials.{% else %}On this machine, connections use its {{ include.nic | default: "NE2000" }}, which is much faster than the modem (although CLAUDE still uses the modem).{% endif %}{% if include.hw != "pc" %}  It also has a hard disk, so BASIC-DOS starts on drive C:, with the hard disk's folders in its PATH$, including **C:\DEMOS**, which has [CLAUDE](/docs/bdman/cmd/external/claude/), and **C:\TOOLS\BIN**, which has some vintage DOS tools (eg, ARC and PKZIP){% if include.hw == "at" %}; that's also why this PC AT runs BASIC-DOS in real mode, where such programs run{% endif %}.{% endif %}
 
+{{ include.options }}
+
 ### Things to Try on the Network
 
 - **Browse the web as it was**: `WEB /D:1996-12-01 www.microsoft.com` displays Microsoft's home page as it was in 1996, and `WEB yahoo.com` displays Yahoo's from around 1998, the network's default date; press **Enter** for the next screen, `-` for the previous one, type a link's number (eg, `12`) to follow it, `B` to go back, or `Q` to quit

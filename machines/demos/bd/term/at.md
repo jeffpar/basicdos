@@ -43,7 +43,7 @@ Any changes you make to the hard disk are lost when you leave the page, unless y
 
 Both VT100s have DEC's Advanced Video Option (AVO), which gives them bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [Hard Disk](../../hd/at/) demo's [VT100 Console](../../hd/at/vt100/noavo/) configuration also has a VT100 without the AVO.
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with VT100 Console](../pc/)
 - [IBM PC XT with VT100 Console](../xt/)

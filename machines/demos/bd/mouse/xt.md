@@ -20,7 +20,8 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 {% include machine.html id="ibm5160" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with Serial Mouse](../pc/)
 - [IBM PC with VT100 Debugger](../pc/debug/)
@@ -30,5 +31,5 @@ All related demo options:
 - [IBM PC AT with VT100 Debugger](../../hd/at/debug/)
 - [COMPAQ DeskPro 386 with Serial Mouse](../386/)
 - [COMPAQ DeskPro 386 with VT100 Debugger](../../hd/386/debug/)
-
-{% include_relative _overview.md hw="xt" %}
+{% endcapture %}
+{% include_relative _overview.md hw="xt" options=options %}

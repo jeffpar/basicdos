@@ -10,8 +10,8 @@
 ; The driver's keyboard functions (the keyboard interrupt handler, hotkeys,
 ; and the key buffers), which are linked after conscr.asm.  The updates of a
 ; program's own BIOS keyboard data (kbd_scan and kbd_now) and the key traps
-; (trap_key) are in convid.asm, after con_opt, since the only console never
-; has any (see ddcon_setkeys and ddcon_traps).
+; (trap_key) are in confocus.asm, after con_opt (see convid.asm), since the
+; only console never has any (see ddcon_setkeys and ddcon_traps).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1

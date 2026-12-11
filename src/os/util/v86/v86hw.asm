@@ -631,7 +631,7 @@ DEFPROC	io_crtc
 	jnz	ic2			; yes
 	cmp	cl,6			; the status port?
 	jne	ic1			; no
-	xor	[crt_stat],09h		; (vertical retrace and display enable)
+	xor	byte ptr [crt_stat],09h ; (vertical retrace and display enable)
 	mov	al,[crt_stat]
 	jmp	short ic9
 ic1:	mov	al,0FFh

@@ -1,5 +1,7 @@
 The BASIC-DOS Single Screen Demo diskette's **CONFIG.SYS** doesn't define any consoles, so BASIC-DOS creates a single 80-column, 25-row console, running COMMAND.COM, which runs **HELLO.BAT** to display a colorful greeting.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, and **PRIMES.BAS** to run the BASIC version of PRIMES.
 
+{{ include.options }}
+
 ### BASIC Samples
 
 The machines have release Disk 2 in drive B:, whose **SAMPLES** directory has text copies of the BASIC samples from the PC DOS 1.00 diskette, such as DONKEY.BAS; BASIC-DOS can run those (eg, `B:\SAMPLES\DONKEY` or `B:\SAMPLES\CIRCLE`), although not all of them run yet.  To try DONKEY, type `B:\SAMPLES\DONKEY`, press the space bar to switch lanes, and press ESC to exit.  When DONKEY ends, BASIC-DOS restores the original display mode.  See the DONKEY.BAS checklist in the [Project Status](/#basic-samples) for what was needed to run it.  BASIC-DOS can also load the originals on the PC DOS 1.00 diskette (from the machine's diskette list), which are in the *tokenized* format that IBM BASIC saves.

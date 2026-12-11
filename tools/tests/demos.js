@@ -113,7 +113,7 @@ const DEMOS = {
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'cdrom/dual/debug': (hw) => ({ ...DEMOS['cdrom/dual'](hw), debug: 2 }),
-    'mpc':          () => ({ screen: [], keys: false, graphics: true, pm: false, mouse: true }),
+    'mpc':          (hw) => ({ screen: [], keys: false, graphics: true, pm: hw != 'at', mouse: true }),
     'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
     'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 1 }),
     'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
@@ -137,7 +137,11 @@ const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
 const SAVE = 'copy a:config.sys d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
 const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=SHELL[^]*\[SHELL\]/;  // (the file's end, which can't scroll off)
-const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', SEED = /Seed ([0-9A-F]{8})/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
+const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
+//
+// BROGUE leaves its map's seed in SEED$ when it quits, so each machine quits and prints SEED$ to compare their maps.
+//
+const QUIT = 'q', ENDED = /try again[^]*[A-C]:\\[^ ]*[>\])]/, SEED = 'print seed$\r', SEEDED = /print seed\$\s+([0-9A-F]{8})\b/i;
 
 /**
  * Runs in each page: records what the PC sends to its serial ports, and provides the
@@ -475,17 +479,34 @@ async function runDemo(demo)
                             failures.push("the second machine didn't display the first machine's file");
                         } else {
                             await page.evaluate(`__dx.type(${JSON.stringify(BROGUE)}, 0, ${ms})`);
-                            if ((await waitFor([{ test: (s) => SEED.test(s.screen) }], 60)).length) {
+                            if ((await waitFor([{ test: (s) => STARTED.test(s.screen) }], 60)).length) {
                                 failures.push("BROGUE didn't start on the first machine");
                             } else {
                                 await page.evaluate(`__dx.type(${JSON.stringify(BROGUE)}, 1, ${ms})`);
-                                if ((await waitFor([{ test: (s) => SEED.test(s.screen) }], 60, null, 1)).length) {
+                                if ((await waitFor([{ test: (s) => STARTED.test(s.screen) }], 60, null, 1)).length) {
                                     failures.push("BROGUE didn't start on the second machine");
                                 } else if ((await waitFor([{ test: (s) => PLAYER2.test(s.screen) }], 30)).length) {
                                     failures.push("the first machine's BROGUE didn't show the second machine's player");
                                 } else {
-                                    const seeds = await page.evaluate(`[0, 1].map((m) => (__dx.state(m).screen.match(${SEED}) || [])[1])`);
-                                    if (!seeds || seeds[0] != seeds[1]) failures.push(`the BROGUEs have different maps (${seeds})`);
+                                    let ended = true;
+                                    for (const m of [0, 1]) {
+                                        await page.evaluate(`__dx.type(${JSON.stringify(QUIT)}, ${m}, ${ms})`);
+                                        if ((await waitFor([{ test: (s) => ENDED.test(s.screen) && !s.typing }], 60, null, m)).length) {
+                                            failures.push(`BROGUE didn't quit on machine ${m + 1}`);
+                                            ended = false;
+                                            break;
+                                        }
+                                        await page.evaluate(`__dx.type(${JSON.stringify(SEED)}, ${m}, ${ms})`);
+                                        if ((await waitFor([{ test: (s) => SEEDED.test(s.screen) }], 30, null, m)).length) {
+                                            failures.push(`no SEED$ on machine ${m + 1}`);
+                                            ended = false;
+                                            break;
+                                        }
+                                    }
+                                    if (ended) {
+                                        const seeds = await page.evaluate(`[0, 1].map((m) => (__dx.state(m).screen.match(${SEEDED}) || [])[1])`);
+                                        if (!seeds || seeds[0] != seeds[1]) failures.push(`the BROGUEs have different maps (${seeds})`);
+                                    }
                                 }
                             }
                         }

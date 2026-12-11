@@ -34,7 +34,7 @@ The machine below is the same IBM PC XT as the [Serial Console](../) demo, plus 
 
 <script src="/assets/js/serial-terminal.js" defer></script>
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC XT with Serial Console on COM1 and VT100 Debugger**
 - [IBM PC XT with Serial Console on COM1](../)

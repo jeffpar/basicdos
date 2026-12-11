@@ -26,7 +26,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [CD-ROM with Dual Monito
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC AT with CD-ROM and Dual Monitors](../../at/)
 - [IBM PC AT with CD-ROM, Dual Monitors, and VT100 Debugger](../../at/debug/)

@@ -49,8 +49,8 @@ STUB_TICK	equ	0101h	; (at STUB_SEG) INT 1Ch, IRET, and IRET
 STUB_VIRQ	equ	0105h	; (at STUB_SEG) an interrupt's return (virq)
 STUB_IDLE	equ	0106h	; (at STUB_SEG) an INT 28h's return (see idle)
 IDLE_MS		equ	50	; how long idle sleeps before each INT 28h
-IDLE_FUNCS	equ	(1 SHL DOS_TTY_ECHO) OR (1 SHL DOS_TTY_IN) OR \
-			(1 SHL DOS_TTY_READ) OR (1 SHL DOS_TTY_INPUT)
+IDLE_FUNCS	= (1 SHL DOS_TTY_ECHO) OR (1 SHL DOS_TTY_IN)
+IDLE_FUNCS	= IDLE_FUNCS OR (1 SHL DOS_TTY_READ) OR (1 SHL DOS_TTY_INPUT)
 ARENA_SEG	equ	0071h	; the first MCB
 ENV_PARAS	equ	40h	; size of the first program's environment
 COM_MAX		equ	0FF00h - 2	; most of a COM program that can load

@@ -27,7 +27,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Networking](../) demo, 
 {% include vt100-demo.html id="deskpro386" %}
 {% include modem.html id="deskpro386" nic="e100" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Networking](../../pc/)
 - [IBM PC with Networking and VT100 Debugger](../../pc/debug/)

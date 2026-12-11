@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The context and adapter definitions that the VKD driver's modules
-; (condev.asm, conscr.asm, conkbd.asm, and convid.asm) share.
+; (condev.asm, conscr.asm, conkbd.asm, convid.asm, and confocus.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are

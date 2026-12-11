@@ -40,7 +40,7 @@ Press any key at the boot message (or wait 2 seconds) to start the diskette, or 
 
 If there's no printer (eg, on a machine without a parallel port), LPRINT, LLIST, and PRINT # to PRN report "Device timeout", as in Microsoft BASIC.
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC XT with Parallel Printer on LPT1**
 - [IBM PC XT with Parallel Printer on LPT1 and VT100 Debugger](debug/)

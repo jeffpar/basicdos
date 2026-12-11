@@ -34,7 +34,7 @@ The machine below is the same IBM PC XT as the [VT100 Console](../) demo, plus a
 
 {% include vt100-demo.html id="ibm5160" terminal2="vt100b" %}
 
-All related demo options:
+### Related Demo Options
 
 - **IBM PC XT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger**
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../)

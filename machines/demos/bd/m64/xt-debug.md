@@ -25,7 +25,7 @@ The machine below is the same IBM PC XT as the [Monochrome Display](../) demo, p
 
 {% include vt100-demo.html id="ibm5160" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Monochrome Display](../../pc/)
 - [IBM PC XT with Monochrome Display](../)

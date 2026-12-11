@@ -26,7 +26,7 @@ The machine below is the same IBM PC XT as the [Dual Monitors](../) demo, plus a
 
 {% include vt100-demo.html id="ibm5160" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Dual Monitors](../../pc/)
 - [IBM PC with Dual Monitors and VT100 Debugger](../../pc/debug/)

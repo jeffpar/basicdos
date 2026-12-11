@@ -38,7 +38,7 @@ The machines below are the same two COMPAQ DeskPro 386s as the [Shared Network D
 
 {% include vt100-demo.html %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC AT with Shared Network Drive](../../at/)
 - [COMPAQ DeskPro 386 with Shared Network Drive](../)

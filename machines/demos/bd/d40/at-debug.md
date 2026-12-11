@@ -26,7 +26,7 @@ The machine below is the same IBM PC AT as the [40-Col Split Screen](../) demo, 
 
 {% include vt100-demo.html id="ibm5170" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with 40-Column Consoles](../../pc/)
 - [IBM PC with 40-Column Consoles and VT100 Debugger](../../pc/debug/)

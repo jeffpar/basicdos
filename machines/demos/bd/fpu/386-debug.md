@@ -25,7 +25,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Coprocessor](../) demo,
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Coprocessor](../../pc/)
 - [IBM PC with Coprocessor and VT100 Debugger](../../pc/debug/)

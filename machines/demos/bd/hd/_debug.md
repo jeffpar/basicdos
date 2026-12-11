@@ -27,6 +27,8 @@ The BASIC-DOS Tests diskette in drive B: has DBGTESTS.  Run `B:\TESTS\MISC\DBGTE
 
 A successful build (`./mkdos.sh` or `./mk.sh`, with or without `debug`) updates this disk automatically (if PCJS is set; see gulpfile.js).  DEBUG kernel builds provide runtime assertions; the driver also works with release builds.  If the full DEBUG build reaches MASM's symbol-space limit in the command shell, the kernel and driver can still be built separately and used with the release shell.
 
+{{ include.options }}
+
 ### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo diskette
 
 ```

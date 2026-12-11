@@ -6,6 +6,8 @@ To exit, press **Esc** once to release the mouse, and then press **Esc** again t
 
 PAINT.BAS reads the current mouse position and buttons with `MOUSE(3)`, `MOUSE(4)`, and `MOUSE(5)`, and while the left button is down, it draws a line from the previous position to the current one, so that fast mouse movements leave no gaps.  It updates the position display only when the mouse moves.
 
+{{ include.options }}
+
 ### **PAINT.BAS** from the BASIC-DOS Mouse Demo Diskette
 
 ```

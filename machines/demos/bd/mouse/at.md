@@ -20,7 +20,8 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 {% include machine.html id="ibm5170" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - [IBM PC with Serial Mouse](../pc/)
 - [IBM PC with VT100 Debugger](../pc/debug/)
@@ -30,5 +31,5 @@ All related demo options:
 - [IBM PC AT with VT100 Debugger](../../hd/at/debug/)
 - [COMPAQ DeskPro 386 with Serial Mouse](../386/)
 - [COMPAQ DeskPro 386 with VT100 Debugger](../../hd/386/debug/)
-
-{% include_relative _overview.md hw="at" %}
+{% endcapture %}
+{% include_relative _overview.md hw="at" options=options %}

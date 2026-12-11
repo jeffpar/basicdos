@@ -4,6 +4,8 @@ At first glance, it might appear there are two machines running, but it really i
 
 A **MEMSIZE** line in **CONFIG.SYS** (eg, **MEMSIZE=128**) can limit the total memory used by BASIC-DOS.  You might be tempted to think that **MEMSIZE** is a way to "partition" memory, so that each session has a dedicated amount, but no -- **MEMSIZE** is simply a means of testing BASIC-DOS with different memory sizes.  And in any case, partitioning memory would not be a good strategy.
 
+{{ include.options }}
+
 ### **CONFIG.SYS** from the BASIC-DOS Dual-Monitor Demo Diskette
 
 ```

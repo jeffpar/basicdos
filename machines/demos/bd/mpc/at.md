@@ -23,11 +23,12 @@ The machine below is an IBM PC AT (Model 5170) equipped as a multimedia PC, with
 
 Click the screen to give the game the keyboard.  Press any key to get past the opening screens, use the arrow keys to move, **Ctrl** to fire, **Space** to open doors, and **Esc** for the menu; quitting the game returns to the BASIC-DOS prompt.  Any changes you make to the hard disk are lost when you leave the page.
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - **Multimedia IBM PC AT**
 - [Multimedia IBM PC AT with VT100 Debugger](debug/)
 - [Multimedia COMPAQ DeskPro 386](../386/)
 - [Multimedia COMPAQ DeskPro 386 with VT100 Debugger](../386/debug/)
-
-{% include_relative _overview.md hw="at" %}
+{% endcapture %}
+{% include_relative _overview.md hw="at" options=options %}

@@ -20,7 +20,8 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 {% include machine.html id="ibm5150" %}
 
-All related demo options:
+{% capture options %}
+### Related Demo Options
 
 - **IBM PC with Serial Mouse**
 - [IBM PC with VT100 Debugger](debug/)
@@ -30,5 +31,5 @@ All related demo options:
 - [IBM PC AT with VT100 Debugger](../../hd/at/debug/)
 - [COMPAQ DeskPro 386 with Serial Mouse](../386/)
 - [COMPAQ DeskPro 386 with VT100 Debugger](../../hd/386/debug/)
-
-{% include_relative _overview.md hw="pc" %}
+{% endcapture %}
+{% include_relative _overview.md hw="pc" options=options %}

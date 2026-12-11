@@ -23,7 +23,8 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 ;
-; The rest of the driver (see convid.asm), which is linked after this module.
+; The rest of the driver (see conscr.asm, conkbd.asm, convid.asm, and
+; confocus.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>

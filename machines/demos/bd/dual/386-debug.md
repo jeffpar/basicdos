@@ -26,7 +26,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Dual Monitors](../) dem
 
 {% include vt100-demo.html id="deskpro386" %}
 
-All related demo options:
+### Related Demo Options
 
 - [IBM PC with Dual Monitors](../../pc/)
 - [IBM PC with Dual Monitors and VT100 Debugger](../../pc/debug/)

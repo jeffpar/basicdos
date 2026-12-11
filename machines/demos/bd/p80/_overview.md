@@ -2,6 +2,8 @@ The BASIC-DOS Multi-Page Demo diskette's **CONFIG.SYS** defines three full-scree
 
 Consoles fill the screen from the top left corner, so once the first console fills the screen, the next one is placed on the next page of video memory, and so on (BASIC-DOS uses four pages on a color adapter, while a monochrome adapter has only one, so on the [IBM PC](../pc/)'s Monochrome Display, the other consoles get virtual pages in system memory instead).  Only the page of the console with keyboard focus is displayed, but every console keeps running, wherever its page is.  Use **SHIFT-TAB** to move focus to the next console and display its page.
 
+{{ include.options }}
+
 ### **CONFIG.SYS** from the BASIC-DOS Multi-Page Demo Diskette
 
 ```
