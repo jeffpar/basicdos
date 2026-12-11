@@ -459,6 +459,25 @@ ENDPROC	con_clear
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; con_bksp
+;
+; Deletes the character, if any, preceding the cursor.  Used to implement
+; BACKSPACE.
+;
+; Inputs, Outputs, Modifies:
+;	Same as con_del
+;
+; Called by:
+;	read_line (via EDIT_KEYS)
+;
+DEFPROC	con_bksp
+	call	con_left
+	jnc	con_del			; carry clear if character to delete
+	ret
+ENDPROC	con_bksp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; con_del
 ;
 ; Deletes the character, if any, underneath the cursor.  Used to implement
@@ -519,6 +538,24 @@ DEFPROC	con_end
 	mov	bl,dh
 	ret
 ENDPROC	con_end
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; con_esc
+;
+; Erases all the characters.  Used to implement ESC (and DOWN without
+; editing notifications).
+;
+; Inputs, Outputs, Modifies:
+;	Same as con_erase
+;
+; Called by:
+;	read_line (via EDIT_KEYS)
+;
+DEFPROC	con_esc
+	call	con_end
+	jmp	con_erase
+ENDPROC	con_esc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -946,6 +983,30 @@ ENDPROC	con_rword
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; con_ins
+;
+; Toggles insert mode.  Used to implement INS.
+;
+; Inputs:
+;	TMP_CL = 0 (replace) or 1 (insert)
+;
+; Outputs:
+;	TMP_CL toggled
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	read_line (via EDIT_KEYS)
+;
+DEFPROC	con_ins
+	xor	byte ptr [bp].TMP_CL,1	; toggle insert mode
+	mov	cl,[bp].TMP_CL
+	mov	al,IOCTL_SETINS
+ENDPROC	con_ins				; (falls into con_ioctl)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; con_ioctl
 ;
 ; Issues a console IOCTL (DOS_HDL_IOCTL on STDIN) for the line editor; if the
@@ -964,7 +1025,8 @@ ENDPROC	con_rword
 ;	AX
 ;
 ; Called by:
-;	con_back, con_getclen, con_getelen, con_modify, read_line
+;	con_back, con_getclen, con_getelen, con_ins (falls into it),
+;	con_modify, read_line
 ;
 DEFPROC	con_ioctl,DOS
 	push	bx
@@ -1289,12 +1351,15 @@ ENDPROC	con_read
 ;
 ; Inputs:
 ;	TMP_AH = 0 for normal input; otherwise, bit 0 is set for editing
-;	notifications, and bit 1 is set to display the buffer's existing
-;	characters (INP_CNT) first, as if they had been recalled
+;	notifications, bit 1 is set to display the buffer's existing
+;	characters (INP_CNT) first, as if they had been recalled, bit 2
+;	is set to move the cursor back to position REG_CL after that, and
+;	bit 3 is set to ignore UP (eg, if there's no older command)
 ;
 ; Outputs:
-;	INP_CNT = # characters entered; for an editing notification, REG_AX
-;	is the key (eg, CHR_CTRLE for UP), and the line has been erased
+;	INP_CNT = # characters entered; for an editing notification, REG_AL
+;	is the key (eg, CHR_CTRLE for UP), REG_AH is the cursor position,
+;	and the line has been erased
 ;
 ; Modifies:
 ;	Any
@@ -1324,6 +1389,12 @@ DEFPROC	read_line,DOS
 	test	byte ptr [bp].TMP_AH,2	; display existing characters?
 	jz	rl1			; no
 	call	con_recall		; yes
+	test	byte ptr [bp].TMP_AH,4	; restore a cursor position?
+	jz	rl1			; no
+rl0:	cmp	bl,[bp].REG_CL		; is the cursor past it?
+	jbe	rl1			; no
+	call	con_left
+	jmp	rl0
 
 rl1:	call	tty_read
 	jnc	rl2
@@ -1350,88 +1421,31 @@ rl2d:	pop	si
 	test	al,al			; was there a match?
 	jz	rl1			; no, so ignore the key
 
-rl2b:	cmp	al,CHR_DEL
-	je	rl2a
-	cmp	al,CHR_CTRLG		; alias for DEL
-	jne	rl3
-rl2a:	call	con_del
+rl2b:	test	byte ptr [bp].TMP_AH,1	; editing notifications?
+	jz	rl3			; no
+	cmp	al,CHR_CTRLE		; UP?
+	jne	rl2e			; no
+	test	byte ptr [bp].TMP_AH,8	; is UP ignored?
+	jz	rl10			; no, so return key in AX
 	jmp	rl1
-
-rl3:	cmp	al,CHR_BACKSPACE	; aka CTRLH
-	jne	rl4
-	call	con_left
-	jnc	rl2a			; carry clear if character to delete
+rl2e:	cmp	al,CHR_CTRLX		; DOWN?
+	je	rl10			; yes, return key in AX
+	cmp	al,CHR_TAB		; TAB (for completion)?
+	je	rl10			; yes, return key in AX
+;
+; Look for the key in EDIT_KEYS, and call its handler.
+;
+rl3:	mov	si,offset EDIT_KEYS
+	mov	cx,EDIT_NKEYS
+rl3a:	cmp	al,cs:[si]		; key match?
+	je	rl3b			; yes
+	add	si,size EDITKEY
+	loop	rl3a
+	cmp	al,CHR_RETURN		; no match, so RETURN?
+	je	rl8			; yes
+	call	con_add			; no, so add the character
 	jmp	rl1
-
-rl4:	cmp	al,CHR_ESCAPE
-	jne	rl5
-rl4a:	call	con_end
-	call	con_erase
-	jmp	rl1
-
-rl5:	cmp	al,CHR_CTRLX		; alias for DOWN
-	jne	rl5a
-	test	byte ptr [bp].TMP_AH,1	; editing notifications?
-	jz	rl4a			; no
-	jmp	rl10			; yes, return key in AX
-
-rl5a:	cmp	al,CHR_CTRLS
-	jne	rl6
-	call	con_left
-	jmp	rl1
-
-rl6:	cmp	al,CHR_CTRLW		; alias for HOME
-	jne	rl6a
-	call	con_beg
-	jmp	rl1
-
-rl6a:	cmp	al,CHR_CTRLR		; alias for END
-	jne	rl6b
-	call	con_end
-	jmp	rl1
-
-rl6b:	cmp	al,CHR_CTRLD		; alias for RIGHT and F1
-	jne	rl6c
-	call	con_right
-	jmp	rl1
-
-rl6c:	cmp	al,CHR_CTRLK		; alias for CTRL_END
-	jne	rl6d
-	call	con_clear
-	jmp	rl1
-
-rl6d:	cmp	al,CHR_CTRLL		; alias for F3
-	je	rl6e
-	cmp	al,CHR_CTRLE		; alias for UP
-	jne	rl6f
-	test	byte ptr [bp].TMP_AH,1	; editing notifications?
-	jz	rl6e			; no
-	jmp	short rl10		; yes, return key in AX
-
-rl6e:	call	con_recall
-	jmp	rl1
-
-rl6f:	cmp	al,CHR_CTRLV		; alias for INS
-	jne	rl7
-	xor	byte ptr [bp].TMP_CL,1	; toggle insert mode
-	mov	cl,[bp].TMP_CL
-	mov	al,IOCTL_SETINS
-	call	con_ioctl
-	jmp	rl1
-
-rl7:	cmp	al,CHR_CTRLA		; alias for CTRL_LEFT
-	jne	rl7a
-	call	con_lword
-	jmp	rl1
-
-rl7a:	cmp	al,CHR_CTRLF		; alias for CTRL_RIGHT
-	jne	rl7b
-	call	con_rword
-	jmp	rl1
-
-rl7b:	cmp	al,CHR_RETURN
-	je	rl8
-	call	con_add
+rl3b:	call	word ptr cs:[si].EK_FUNC
 	jmp	rl1
 ;
 ; BL indicates the current position within the buffer, and historically
@@ -1440,9 +1454,8 @@ rl7b:	cmp	al,CHR_RETURN
 ; of the displayed data (according to DH) as the actual end.
 ;
 rl8:	push	ax
-	call	con_end
+	call	con_end			; BL = # characters displayed
 	pop	ax
-	mov	bl,dh			; return all displayed chars
 	mov	es:[di].INP_DATA[bx],al	; store the final character (RETURN)
 	call	write_char		; and display it
 
@@ -1455,16 +1468,40 @@ rl9:	mov	es:[di].INP_CNT,bl	; return character count in 2nd byte
 ;
 ; For an editing notification, we erase the line (as ESC does), so that the
 ; caller can display another, and return the characters that were displayed
-; (eg, so that COMMAND can use them as a history search prefix).
+; (eg, so that COMMAND can use them as a history search prefix), along with
+; the cursor position (eg, so that COMMAND can complete a filename there).
 ;
-rl10:	cbw
-	mov	[bp].REG_AX,ax		; return the key in AX
+rl10:	mov	ah,bl			; AH = cursor position
+	mov	[bp].REG_AX,ax		; return it and the key in AX
 	call	con_end			; BL = # characters displayed
 	push	bx
 	call	con_erase
 	pop	bx
 	jmp	rl8a
 ENDPROC	read_line
+
+EDITKEY		struc
+EK_KEY		db	?		; control character
+EK_FUNC		dw	?		; its handler
+EDITKEY		ends
+
+	DEFLBL	EDIT_KEYS,byte		; control keys that edit (see rl3)
+	EDITKEY	<CHR_DEL,con_del>
+	EDITKEY	<CHR_CTRLG,con_del>	; alias for DEL
+	EDITKEY	<CHR_BACKSPACE,con_bksp>	; aka CTRLH
+	EDITKEY	<CHR_ESCAPE,con_esc>
+	EDITKEY	<CHR_CTRLX,con_esc>	; alias for DOWN
+	EDITKEY	<CHR_CTRLS,con_left>	; alias for LEFT
+	EDITKEY	<CHR_CTRLW,con_beg>	; alias for HOME
+	EDITKEY	<CHR_CTRLR,con_end>	; alias for END
+	EDITKEY	<CHR_CTRLD,con_right>	; alias for RIGHT and F1
+	EDITKEY	<CHR_CTRLK,con_clear>	; alias for CTRL_END
+	EDITKEY	<CHR_CTRLL,con_recall>	; alias for F3
+	EDITKEY	<CHR_CTRLE,con_recall>	; alias for UP
+	EDITKEY	<CHR_CTRLV,con_ins>	; alias for INS
+	EDITKEY	<CHR_CTRLA,con_lword>	; alias for CTRL_LEFT
+	EDITKEY	<CHR_CTRLF,con_rword>	; alias for CTRL_RIGHT
+EDIT_NKEYS	equ	($ - EDIT_KEYS) / size EDITKEY
 
 	DEFLBL	SCAN_MAP,byte		; non-ASCII keys that edit (see rl2)
 	db	SCAN_F1,         CHR_CTRLD

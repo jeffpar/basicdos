@@ -46,7 +46,7 @@ The octave, length, tempo, and mode persist from one PLAY to the next.  MF and M
 
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second).
 
-The program continues while the tone plays, but the next SOUND waits for it to finish, unless its *duration* is 0, which stops the tone.
+The program continues while the tone plays, but the next SOUND waits for it to finish, unless its *duration* is 0, which stops the tone.  The tone also stops if CTRL-C or an error ends the program, or if its session ends (eg, with KILL), and [MODE SOUND OFF](../../external/mode/#sound-options) stops any session's sound.
 
 	FOR F = 200 TO 1000 STEP 100:SOUND F,2:NEXT
 

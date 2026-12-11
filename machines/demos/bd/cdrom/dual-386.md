@@ -13,7 +13,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and an ATAPI CD-ROM drive.  It boots the BASIC-DOS CD-ROM Dual-Monitor Demo diskette, which runs BASIC-DOS in protected mode, where MSDOS runs DOS programs on the discs in V86 machines, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive D:.  The boot sector first displays `Diskette loading...` on the Monochrome Display; press any key (or wait 2 seconds) to boot from the diskette, or press **Esc** to boot from the hard disk instead.
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and an ATAPI CD-ROM drive.  It boots the BASIC-DOS CD-ROM Dual-Monitor Demo diskette, which runs BASIC-DOS in protected mode, where MSDOS runs DOS programs on the discs in V86 machines, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive D:.
 
 {% include machine.html id="deskpro386" %}
 

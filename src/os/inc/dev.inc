@@ -208,13 +208,15 @@ FDD_BUFSECS	equ	18
 ;
 ; The CLOCK driver's exports, which immediately follow its DDH, so that other
 ; drivers (which find the CLOCK driver with CLOCK_DEVICE) can use its timers
-; (see ddclk_timer in clkdev.asm), instead of hooking the timer interrupt.
-; Only the COM driver uses them, so without COM ports, CLOCK doesn't keep
-; them.  Only modules that define CLKTIMER get these definitions.
+; (see ddclk_timer in clkdev.asm), instead of hooking the timer interrupt,
+; and turn off a closing context's sound (see ddclk_sound).  Only the COM
+; driver uses the timers, so without COM ports, CLOCK doesn't keep them.
+; Only modules that define CLKTIMER get these definitions.
 ;
 	IFDEF	CLKTIMER
 CLKX		struc
 CLKX_TIMER	dw	?	; start (or cancel) the timer at ES:DI for CX ms
+CLKX_SOUND	dw	?	; turn off the sound if context CX owns it
 CLKX		ends
 
 TMR		struc

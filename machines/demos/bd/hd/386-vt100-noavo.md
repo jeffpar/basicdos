@@ -29,7 +29,7 @@ This is the [VT100 Console](../) demo on a COMPAQ DeskPro 386, with a DEC VT100 
 
 {% include vt100-demo.html id="deskpro386" %}
 
-Press any key on the Color Display at the boot message (or wait 2 seconds) to start the diskette, and then click the VT100 screen to use its console.
+Click the VT100 screen to use its console.
 
 Without the AVO, a VT100 has no bold or blinking characters, and only one other character attribute: reverse video or underline, whichever its SET-UP cursor selection (block or underline) displays.  So `COLOR 0,7` and `COLOR 1` both produce reverse video here, and `COLOR 15` and `COLOR 23` look like `COLOR 7`.
 

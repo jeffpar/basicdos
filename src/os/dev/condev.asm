@@ -33,7 +33,8 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
-	EXTNEAR	<open_nofocus,close_focus,show_other,set_font,ddcon_traps>
+	EXTNEAR	<open_nofocus,close_focus,close_sound,show_other,set_font>
+	EXTNEAR	<ddcon_traps>
 ;
 ; The driver's screen functions (see conscr.asm), linked after this module.
 ;
@@ -1667,11 +1668,14 @@ dcc0a:
 ; next context; see close_focus).  If it's our last context, no context has
 ; focus now, as when we started (eg, with CON=COM1, after a program's own
 ; VKD context closes, or a CON=VKD console's last session ends), and the
-; next one we open gets it.
+; next one we open gets it.  And if its session's sound is playing, it stops
+; (see close_sound); with one console, sessions share it, so it doesn't close
+; when one ends.
 ;
 dcc1:	call	chk_opt			; one console only?
 	jc	dcc1c			; yes
 	call	close_focus		; (see con_opt)
+	call	close_sound
 dcc1c:	cmp	[ct_focus],cx		; is there another context?
 	jne	dcc2			; yes, and it has focus
 	sub	ax,ax

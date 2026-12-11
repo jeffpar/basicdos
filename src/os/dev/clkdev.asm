@@ -24,6 +24,7 @@ CODE	segment para public 'CODE'
 	public	CLOCK
 CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_COLON+DDATTR_CLOCK+DDATTR_CHAR+DDATTR_IOCTL,offset ddclk_init,-1,2020204B434F4C43h>
 	dw	offset DEV:ddclk_timer	; CLKX (see dev.inc)
+	dw	offset DEV:ddclk_sound
 
 	DEFLBL	CMDTBL,word
 	dw	ddclk_none,   ddclk_none,  ddclk_none,  ddclk_ctlin	; 0-3
@@ -41,6 +42,7 @@ CLOCK	DDH	<offset DEV:ddclk_end+16,,DDATTR_COLON+DDATTR_CLOCK+DDATTR_CHAR+DDATTR
 	DEFBYTE	dateRTC,0		; 1 if date from an RTC or PCjs
 	DEFLONG	ticksToday,0		; ticks since midnight (from BIOS)
 	DEFWORD	sndTicks,0		; ticks until the speaker is turned off
+	DEFWORD	sndContext,0		; context that owns the sound
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -104,18 +106,20 @@ DEFPROC	ddclk_ctlin
 	cmp	al,IOCTL_SOUND
 	jne	dci1
 ;
-; For SOUND requests, DX = PIT divisor and CX = # ticks; we turn off any
-; current sound and then, if DX and CX are non-zero, start the new sound and
-; let ddclk_interrupt turn it off after CX ticks.
+; For SOUND requests, DX = PIT divisor, CX = # ticks, and DDP_CONTEXT is the
+; requester's context (see utl_sound).  If DX and CX are non-zero, the
+; requester owns the new sound: we turn off any current sound, start the new
+; one, and let ddclk_interrupt turn it off after CX ticks.  Otherwise, we turn
+; off the current sound only if the requester owns it or its context is -1
+; (any; see snd_off), so that one session can't stop another's by accident.
 ;
+	mov	bx,es:[di].DDP_CONTEXT	; BX = requester's context
 	cli
-	mov	[sndTicks],0
-	in	al,61h
-	and	al,0FCh
-	out	61h,al			; turn the speaker off
 	test	dx,dx
-	jz	dci0
-	jcxz	dci0
+	jz	dci0a
+	jcxz	dci0a
+	mov	[sndContext],bx		; the requester owns the new sound
+	call	snd_off			; (so the current sound is turned off)
 	mov	al,0B6h			; PIT channel 2, mode 3, LSB then MSB
 	out	43h,al
 	mov	al,dl
@@ -126,6 +130,8 @@ DEFPROC	ddclk_ctlin
 	or	al,03h
 	out	61h,al			; turn the speaker on
 	mov	[sndTicks],cx
+	jmp	short dci0
+dci0a:	call	snd_off			; turn off the requester's sound
 dci0:	sti
 	jmp	dci8
 
@@ -565,9 +571,7 @@ ddi0a:	cmp	[sndTicks],0		; is a sound playing?
 	je	ddi0b			; no
 	dec	[sndTicks]		; yes, has it ended?
 	jnz	ddi0b			; no
-	in	al,61h
-	and	al,0FCh
-	out	61h,al			; yes, turn the speaker off
+	call	snd_off1		; yes, turn the speaker off
 ddi0b:	call	run_timers		; (unless ddclk_init skips it)
 	DEFLBL	clk_runtmrs,near
 	mov	bx,offset wait_ptr	; DS:BX -> ptr
@@ -630,6 +634,77 @@ ddi9:	pop	es
 	stc				; set carry to indicate yield
 	jmp	far ptr DDINT_LEAVE
 ENDPROC	ddclk_interrupt
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddclk_sound (CLKX_SOUND)
+;
+; Turns off the sound if context CX owns it (see IOCTL_SOUND).  The CON
+; driver calls this when it closes a context, so that a session that ends
+; (eg, with KILL) doesn't leave its sound playing.  This is a far entry (see
+; CLKX).
+;
+; Inputs:
+;	CX = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	CLOCK
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddclk_sound,far
+	push	bx
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	mov	bx,cx			; BX = context
+	pushf
+	cli
+	call	snd_off
+	popf
+	pop	ds
+	pop	bx
+	ret
+ENDPROC	ddclk_sound
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; snd_off
+;
+; Turns off the sound if context BX owns it, or if BX is -1 (any context;
+; see IOCTL_SOUND).  Its snd_off1 entry turns off the speaker regardless,
+; once sndTicks is zero.
+;
+; Inputs:
+;	BX = context
+;	DS = CODE (with interrupts disabled)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	ddclk_ctlin, ddclk_interrupt (via snd_off1), ddclk_sound
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	snd_off
+	cmp	bx,-1			; any context's sound?
+	je	so1			; yes
+	cmp	bx,[sndContext]		; does the context own the sound?
+	jne	so9			; no
+so1:	mov	[sndTicks],0
+	DEFLBL	snd_off1,near
+	in	al,61h
+	and	al,0FCh
+	out	61h,al			; turn the speaker off
+so9:	ret
+ENDPROC	snd_off
 
 ;
 ; The timers are used only by the COM driver (see CLKX), so ddclk_init ends

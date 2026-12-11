@@ -1,6 +1,8 @@
-	' MODE.BAS: sets the display, a serial port, or a printer
+	' MODE.BAS: sets the display, a serial port, or a printer, or plays or
+	' stops a sound
 	'
-	'   MODE [video options|serial port options|parallel port options]
+	'   MODE [video options|serial port options|parallel port options|
+	'         sound options]
 	'
 	' Video options:
 	'   40|80|132|BW40|BW80|CO40|CO80[,rows]  columns (and color), and rows
@@ -12,6 +14,9 @@
 	' Parallel port options:
 	'   LPTn:[cols][,lines]                   printer columns (80 or 132)
 	'                                         and lines per inch (6 or 8)
+	' Sound options:
+	'   SOUND frequency[,duration]|OFF        plays a tone, or stops any
+	'                                         sound
 	'
 	' A serial port is set by opening it with its parameters and an input
 	' buffer length of 0, which initializes the port and releases it again
@@ -27,6 +32,7 @@
 	IF LEFT$(M$, 3) = "COM" THEN GOTO 20
 	IF LEFT$(M$, 3) = "LPT" THEN GOTO 30
 	IF M$ = "FONT" THEN GOTO 40
+	IF M$ = "SOUND" THEN GOTO 45
 	R$ = M$ + ","
 	GOSUB 50 : M$ = I$
 	GOSUB 50 : L$ = I$
@@ -101,6 +107,19 @@
 	IF H THEN GOTO 41
 	X = 0 : IF K < 99 THEN ERROR 5 ' BERR_ILLFUNC
 	F$ = U$ : ERROR 53 ' BERR_NOFILE
+45	' Sound: OFF turns off the sound, whichever session started it (with
+	' DOS_UTL_SOUND's AL = 1); otherwise, play frequency (37-32767 Hz) for
+	' duration clock ticks (1-65535, 18.2 per second), by default the
+	' longest (about an hour), unless MODE SOUND OFF stops it sooner
+	R$ = UCASE$(ARG$(2)) + "," : IF ARG$(3) <> "" THEN GOTO 990
+	GOSUB 50 : F$ = I$ : GOSUB 50 : D$ = I$ : IF R$ <> "" THEN GOTO 990
+	IF F$ = "OFF" AND D$ = "" THEN DOS &HA601 : END ' DOS_UTL_SOUND
+	F = VAL(F$) : D = 65535 : IF D$ <> "" THEN D = VAL(D$)
+	IF F$ <> MID$(STR$(F), 2) OR F < 37 OR F > 32767 THEN GOTO 990
+	IF D$ <> "" AND D$ <> MID$(STR$(D), 2) THEN GOTO 990
+	IF D < 1 OR D > 65535 THEN GOTO 990
+	DOS &HA600, 0, D, 1193182 \ F ' DOS_UTL_SOUND
+	END
 50	' Return the next comma-separated item of R$ in I$
 	I = INSTR(R$, ",")
 	IF I = 0 THEN I$ = "" : RETURN

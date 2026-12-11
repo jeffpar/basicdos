@@ -272,8 +272,13 @@ ENDPROC	utl_sleep
 ;
 ; Starts a sound that the CLOCK driver turns off after the specified number
 ; of ticks (see IOCTL_SOUND); unlike utl_sleep, this returns immediately.
+; The request's context is the session's console, which owns the sound, so
+; that the console driver can stop it when the console closes, and only it
+; can turn the sound off, unless REG_AL is 1 (eg, for MODE SOUND OFF), whose
+; context is -1 (any).
 ;
 ; Inputs:
+;	REG_AL = 0, or 1 to turn off any session's sound
 ;	REG_CX = # of ticks
 ;	REG_DX = PIT divisor for the frequency (0 to turn the sound off)
 ;
@@ -289,7 +294,12 @@ ENDPROC	utl_sleep
 DEFPROC	utl_sound,DOS
 	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_SOUND
 	les	di,[clk_ptr]
-	mov	bx,dx			; BX = REG_DX, CX = REG_CX
+	mov	bx,[scb_active]
+	mov	bx,[bx].SCB_CONTEXT
+	cmp	byte ptr [bp].REG_AL,1	; turn off any session's sound?
+	jne	us1			; no
+	mov	bx,-1			; yes, so the context is -1 (any)
+us1:	xchg	bx,dx			; BX = REG_DX, DX = context, CX = REG_CX
 	call	dev_request		; call the driver
 	ret
 ENDPROC	utl_sound

@@ -6,9 +6,9 @@ permalink: /docs/bdman/cmd/external/mode/
 
 {% include header.html %}
 
-> MODE [*video options*\|*serial port options*\|*parallel port options*]
+> MODE [*video options*\|*serial port options*\|*parallel port options*\|*sound options*]
 
-Sets the display (its mode or its font), a serial port, or a printer.  Any other argument, or none at all, is a [usage error](../../#usage-errors).
+Sets the display (its mode or its font), a serial port, or a printer, or plays or stops a sound.  Any other argument, or none at all, is a [usage error](../../#usage-errors).
 
 ### Video Options
 
@@ -64,6 +64,15 @@ Sends an IBM/Epson printer on a parallel port its print codes:
 - *lines* is 8 or 6 lines per inch
 
 Any other value, or a value that's omitted, sends nothing for that setting (eg, `MODE LPT1:,8` sets only the lines per inch).
+
+### Sound Options
+
+> MODE SOUND *frequency*[,*duration*]  
+> MODE SOUND OFF
+
+The first form plays a tone of *frequency* (37-32767 Hz) on the speaker for *duration* clock ticks (1-65535, 18.2 per second), or without a *duration*, for 65535 ticks (about an hour), and returns at once, as [SOUND](../../device/sound/#sound) does.  The tone belongs to the console it was started from, so it also stops when CTRL-C ends a program there, or when that console's session ends.
+
+`MODE SOUND OFF` stops the current sound, whichever session started it (eg, a tone left playing by a program in another session).  Any other value is a [usage error](../../#usage-errors).
 
 Source: [MODE.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/MODE.BAS)
 

@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Command History
+; BASIC-DOS Command History and Filename Completion
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -12,12 +12,14 @@
 ; allocated when the first command is added, with the commands (the startup
 ; command, if any, and those entered at the prompt) stored as length-prefixed
 ; strings, newest first, followed by a zero length; the oldest commands are
-; dropped to make room for new ones.
+; dropped to make room for new ones.  readCmd also completes filenames when
+; TAB is pressed (see tabCmd).
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, the main loop calls DOS_TTY_INPUT instead, and
 ; genFuncExpr refuses HISTORY$ with "Not enough memory".
 ;
+	DOSFFB equ 1
 	DOSFUNC equ 1
 	include	cmd.inc
 
@@ -28,6 +30,18 @@ CODE    SEGMENT
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
 HIST_SIZE	equ	1024		; size of the history block, in bytes
+;
+; Filename completion's state, which tabCmd keeps in TOKENBUF, since that's
+; unused until the command is entered.
+;
+TABDATA		struc
+TAB_DTA		db size FFB + 1 dup (?)	; 00h: DTA (and a byte for PATHCHAR)
+TAB_SPEC	db   68 dup (?)		; 2Ch: word to complete, "*.*", null
+TAB_ORIG	dw	?		; 70h: typed name (in TAB_SPEC)
+TAB_OLEN	db	?		; 72h: length of the typed name
+TAB_NAME	db	?		; 73h: position of the name in the line
+TAB_POS		db	?		; 74h: cursor position (-1: no search)
+TABDATA		ends
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -36,10 +50,11 @@ HIST_SIZE	equ	1024		; size of the history block, in bytes
 ; Reads a command into INPUTBUF with DOS_UTL_EDITLN, which returns UP and
 ; DOWN to us (after erasing the line), so that we can display the next older
 ; or newer command in the history that begins with the characters typed (any
-; command, if none were typed).  The typed line is saved in LINEBUF, as entry
-; 0 (see getHist), so that DOWN can return to it.  An entered command is added
-; to the history, unless it's empty or the same as the newest one.  If there's
-; no memory for the history, this is the same as DOS_TTY_INPUT.
+; command, if none were typed), and TAB, so that we can complete a filename
+; (see tabCmd).  The typed line is saved in LINEBUF, as entry 0 (see getHist),
+; so that DOWN can return to it.  An entered command is added to the history,
+; unless it's empty or the same as the newest one.  If there's no memory for
+; the history, this is the same as DOS_TTY_INPUT.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -64,8 +79,12 @@ DEFPROC	readCmd
 
 gl1:	sub	cx,cx			; CX = entry # (0 for the typed line)
 	mov	al,1			; AL = 1 for editing notifications
-gl2:	lea	dx,[bx].INPUTBUF
+gl2:	mov	[bx].TOKENBUF.TAB_POS,-1; no completion search (see tabCmd)
+	call	chkOlder		; ignore UP if there's no older command
+	lea	dx,[bx].INPUTBUF
 	DOSUTIL	EDITLN			; AX = key, unless the line was entered
+gl2a:	cmp	al,CHR_TAB		; TAB?
+	je	gl10			; yes
 	cmp	al,CHR_CTRLE		; UP?
 	je	gl3			; yes
 	cmp	al,CHR_CTRLX		; DOWN?
@@ -114,6 +133,20 @@ gl7:	mov	dx,cx
 	pop	cx
 	mov	al,3			; AL = 3 to display the entry, too
 	jmp	gl2
+;
+; Complete the filename at the cursor, and display the line again with the
+; cursor after it.  The line displayed is then the typed line (entry 0).
+;
+gl10:	call	tabCmd			; CL = cursor position
+	push	cx
+	sub	cx,cx			; CX = 0 (the typed line)
+	mov	al,7			; AL = 7 to restore the cursor, too
+	call	chkOlder
+	pop	cx
+	lea	dx,[bx].INPUTBUF
+	DOSUTIL	EDITLN
+	sub	cx,cx			; CX = 0 (the typed line)
+	jmp	gl2a
 ENDPROC	readCmd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -251,7 +284,7 @@ ENDPROC	histBlock
 ;	SI, DI, ES
 ;
 ; Called by:
-;	readCmd, strHistory
+;	chkOlder, readCmd, strHistory
 ;
 DEFPROC	getHist
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -281,8 +314,8 @@ ENDPROC	getHist
 ;
 ; chkPrefix
 ;
-; Checks whether a history entry begins with the line typed so far, for the Up
-; and Down prefix search (see readCmd).
+; Checks whether a history entry begins with the line typed so far, ignoring
+; case, for the Up and Down prefix search (see readCmd).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -295,9 +328,10 @@ ENDPROC	getHist
 ;	SI, DI
 ;
 ; Called by:
-;	readCmd
+;	chkOlder, readCmd
 ;
 DEFPROC	chkPrefix
+	push	ax
 	push	cx
 	mov	di,si			; ES:DI -> entry
 	lea	si,[bx].LINEBUF		; DS:SI -> typed line
@@ -305,11 +339,338 @@ DEFPROC	chkPrefix
 	mov	ch,0			; CX = # characters typed
 	cmpsb				; is the entry at least as long?
 	ja	cp9			; no (ZF clear)
-	cmp	ax,ax			; (ZF set, in case CX is zero)
-	repe	cmpsb
+	jcxz	cp8			; nothing was typed
+cp1:	lodsb				; AL = typed character
+	mov	ah,es:[di]		; AH = entry's character
+	inc	di
+	xor	al,ah			; the same?
+	jz	cp2			; yes
+	cmp	al,20h			; or do they differ only in case?
+	jne	cp9			; no (ZF clear)
+	or	ah,20h
+	sub	ah,'a'
+	cmp	ah,'z'-'a'		; and are they letters?
+	ja	cp9			; no (ZF clear)
+cp2:	loop	cp1
+cp8:	cmp	ax,ax			; ZF set (a match)
 cp9:	pop	cx
+	pop	ax
 	ret
 ENDPROC	chkPrefix
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkOlder
+;
+; Checks whether UP could display an older command than entry CX: for the
+; typed line (entry 0), any command, since the characters it will begin with
+; aren't known yet, and otherwise, one that begins with the typed line (see
+; readCmd).  If there's none, DOS_UTL_EDITLN is told to ignore UP, so that
+; the line is left alone.
+;
+; Inputs:
+;	AL = DOS_UTL_EDITLN options
+;	BX -> CMDHEAP
+;	CX = entry # displayed
+;
+; Outputs:
+;	AL updated (bit 3 set if UP should be ignored)
+;
+; Modifies:
+;	AL, SI, DI
+;
+; Called by:
+;	readCmd
+;
+DEFPROC	chkOlder
+	push	dx
+	push	es
+	mov	dx,cx
+co1:	inc	dx
+	call	getHist			; ES:SI -> entry DX
+	jc	co8			; there's no older entry
+	jcxz	co9			; any entry will do for the typed line
+	call	chkPrefix		; does it begin with the typed line?
+	jne	co1			; no
+	jmp	short co9
+co8:	or	al,8			; ignore UP
+co9:	pop	es
+	pop	dx
+	ret
+ENDPROC	chkOlder
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tabCmd
+;
+; Completes the word that ends at the cursor with the first file or directory
+; whose name begins with the word's name (the part after its last PATHCHAR or
+; colon), replacing the name (and adding PATHCHAR to a directory).  If TAB is
+; pressed again, with no other keys, the next matching name replaces it, and
+; after the last one, the typed name is restored (UP or DOWN ends the search,
+; too).  To search inside a completed directory, PATHCHAR is typed again,
+; and the name replaces it.  If there's no word (eg, the cursor follows a
+; space), a TAB is inserted.
+;
+; The search's state is in TOKENBUF (see TABDATA), and LINEBUF has a copy of
+; the line, so that we can tell whether the line has been changed since the
+; last completion.
+;
+; Inputs:
+;	AH = cursor position
+;	BX -> CMDHEAP
+;	INPUTBUF has the line (as DOS_UTL_EDITLN returned it)
+;	DS = ES = SS
+;
+; Outputs:
+;	CL = cursor position; INPUTBUF updated
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	readCmd
+;
+DEFPROC	tabCmd
+	mov	al,ah
+	mov	ah,0
+	xchg	dx,ax			; DX = cursor position
+	lea	si,[bx].INPUTBUF.INP_CNT
+	cmp	dl,[bx].TOKENBUF.TAB_POS; where the last completion left it?
+	jne	tc1			; no
+	lea	di,[bx].LINEBUF
+	mov	cl,[si]
+	mov	ch,0
+	inc	cx			; CX = length byte and characters
+	repe	cmpsb			; is the line unchanged, too?
+	jne	tc1			; no
+	jmp	tc6			; yes, so find the next match
+
+tc1:	mov	[bx].TOKENBUF.TAB_POS,dl
+	lea	di,[bx].INPUTBUF.INP_DATA
+	mov	si,di
+	add	si,dx			; SI -> cursor
+	mov	cx,dx			; CX = # characters before it
+	jcxz	tc3
+;
+; Find the start of the word: the first character after a space (or control
+; character), quote, or symbol that separates filenames.
+;
+tc2:	mov	al,[si-1]
+	cmp	al,CHR_SPACE
+	jbe	tc3
+	cmp	al,'"'
+	je	tc3
+	cmp	al,'|'
+	je	tc3
+	cmp	al,'+'			; '+' or ','?
+	jb	tc2a
+	cmp	al,','
+	jbe	tc3
+	cmp	al,';'			; ';', '<', '=', or '>'?
+	jb	tc2a
+	cmp	al,'>'
+	jbe	tc3
+tc2a:	dec	si
+	loop	tc2
+
+tc3:	mov	cx,dx
+	add	cx,di
+	sub	cx,si			; CX = length of the word
+	jnz	tc4			; there is one
+	mov	[bx].TOKENBUF.TAB_NAME,dl
+	lea	si,[bx].TOKENBUF.TAB_SPEC
+	mov	byte ptr [si],CHR_TAB
+	inc	cx			; insert one TAB
+	jmp	tc8
+tc3a:	jmp	tc9
+
+tc4:	cmp	cx,size TAB_SPEC - 4	; is there room for "*.*" and null?
+	ja	tc3a			; no, so leave the word alone
+;
+; If the word ends with two PATHCHARs (eg, a PATHCHAR typed after a completed
+; directory, to search inside it), leave the last one out of the word, so
+; that the name replaces it.
+;
+	cmp	cx,2			; at least two characters?
+	jb	tc4a			; no
+	mov	di,si
+	add	di,cx
+	mov	ax,[di-2]		; AX = last two characters
+	cmp	al,ah			; the same?
+	jne	tc4a			; no
+	cmp	al,[bx].PATH_CHAR	; and PATHCHAR?
+	jne	tc4a			; no
+	dec	cx			; yes, so leave the last one out
+tc4a:
+;
+; Copy the word to TAB_SPEC, noting where its name begins (DX) and whether
+; the name has a period (AH).
+;
+	lea	di,[bx].TOKENBUF.TAB_SPEC
+	mov	dx,si			; DX -> name (so far)
+	mov	ah,0
+tc5:	lodsb
+	stosb
+	cmp	al,'.'			; period?
+	jne	tc5a			; no
+	mov	ah,al
+tc5a:	cmp	al,':'
+	je	tc5b
+	cmp	al,[bx].PATH_CHAR
+	jne	tc5c
+tc5b:	mov	dx,si			; the name begins after PATHCHAR or ':'
+	mov	ah,0
+tc5c:	loop	tc5
+	sub	si,dx
+	xchg	ax,si			; AX = length of the name
+	mov	[bx].TOKENBUF.TAB_OLEN,al
+	neg	ax
+	add	ax,di
+	mov	[bx].TOKENBUF.TAB_ORIG,ax
+	lea	ax,[bx].INPUTBUF.INP_DATA
+	sub	dx,ax
+	mov	[bx].TOKENBUF.TAB_NAME,dl
+	mov	al,'*'
+	stosb
+	test	si,0FF00h		; does the name have a period?
+	jnz	tc5d			; yes
+	mov	ax,'*.'
+	stosw				; no, so match any extension
+tc5d:	mov	byte ptr [di],0
+	mov	ah,DOS_DSK_FFIRST
+	jmp	short tc7
+
+tc6:	mov	ah,DOS_DSK_FNEXT
+tc7:	call	tabFind			; SI -> name, CX = length
+	jc	tc7a			; no (more) matches
+	call	tabPut			; replace the name
+	jc	tc6			; it doesn't fit, so try the next
+	mov	cl,[bx].TOKENBUF.TAB_POS
+	ret
+
+tc7a:	mov	si,[bx].TOKENBUF.TAB_ORIG
+	mov	cl,[bx].TOKENBUF.TAB_OLEN
+	mov	ch,0			; restore the typed name
+tc8:	call	tabPut
+tc9:	mov	cl,-1
+	xchg	cl,[bx].TOKENBUF.TAB_POS; CL = cursor (and no search now)
+	ret
+ENDPROC	tabCmd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tabFind
+;
+; Finds the first or next file or directory that matches TAB_SPEC, skipping
+; "." and "..", with TAB_DTA as the DTA (and then restores the DTA).
+;
+; Inputs:
+;	AH = DOS_DSK_FFIRST or DOS_DSK_FNEXT
+;	BX -> CMDHEAP
+;
+; Outputs:
+;	Carry clear if found, SI -> name, CX = length (with PATHCHAR, if a
+;	directory); carry set if not
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	tabCmd
+;
+DEFPROC	tabFind
+	push	ax
+	lea	dx,[bx].TOKENBUF.TAB_DTA
+	mov	ah,DOS_DSK_SETDTA
+	int	21h
+	pop	ax
+	lea	dx,[bx].TOKENBUF.TAB_SPEC
+	mov	cx,10h			; DIRATTR_SUBDIR (for directories)
+tf1:	int	21h
+	jc	tf2
+	mov	ah,DOS_DSK_FNEXT
+	cmp	byte ptr [bx].TOKENBUF.TAB_DTA.FFB_NAME,'.'
+	je	tf1			; skip "." and ".."
+tf2:	pushf
+	mov	dx,PSP_DTA
+	mov	ah,DOS_DSK_SETDTA
+	int	21h			; restore the DTA
+	popf
+	jc	tf9
+	lea	si,[bx].TOKENBUF.TAB_DTA.FFB_NAME
+	mov	di,si
+	mov	cx,size FFB_NAME
+	mov	al,0
+	repne	scasb
+	dec	di			; DI -> null
+	test	byte ptr [bx].TOKENBUF.TAB_DTA.FFB_ATTR,10h
+	jz	tf3			; not a directory
+	mov	al,[bx].PATH_CHAR
+	stosb				; replace the null with PATHCHAR
+tf3:	mov	cx,di
+	sub	cx,si			; CX = length (and carry clear)
+tf9:	ret
+ENDPROC	tabFind
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tabPut
+;
+; Replaces the characters from TAB_NAME to the cursor (TAB_POS) with the
+; specified characters, by building the new line in LINEBUF and then copying
+; it to INPUTBUF, and moves the cursor (TAB_POS) after them.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DS:SI -> characters
+;	CX = # characters
+;
+; Outputs:
+;	Carry clear if replaced, set if the line would be too long
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	tabCmd
+;
+DEFPROC	tabPut
+	mov	al,[bx].INPUTBUF.INP_CNT
+	sub	al,[bx].TOKENBUF.TAB_POS
+	mov	dl,al			; DL = # characters after the cursor
+	mov	ah,[bx].TOKENBUF.TAB_NAME
+	add	ah,cl			; AH = new cursor position
+	jc	tp9
+	add	al,ah			; AL = new length
+	jc	tp9
+	cmp	al,[bx].INPUTBUF.INP_MAX; is there room (and a RETURN)?
+	cmc
+	jc	tp9			; no
+	lea	di,[bx].LINEBUF
+	stosb				; store the new length
+	push	si
+	push	cx
+	lea	si,[bx].INPUTBUF.INP_DATA
+	mov	cl,[bx].TOKENBUF.TAB_NAME
+	rep	movsb			; copy the characters before the name
+	pop	cx
+	pop	si
+	rep	movsb			; and the new characters
+	mov	cl,[bx].TOKENBUF.TAB_POS
+	lea	si,[bx].INPUTBUF.INP_DATA
+	add	si,cx			; SI -> characters after the cursor
+	mov	cl,dl
+	rep	movsb			; and copy them, too
+	mov	[bx].TOKENBUF.TAB_POS,ah
+	lea	si,[bx].LINEBUF
+	lea	di,[bx].INPUTBUF.INP_CNT
+	mov	cl,[si]
+	inc	cx			; CX = length byte and characters
+	rep	movsb			; copy the new line to INPUTBUF
+	clc
+tp9:	ret
+ENDPROC	tabPut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

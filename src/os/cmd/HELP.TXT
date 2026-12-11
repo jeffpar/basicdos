@@ -432,6 +432,9 @@ Serial port options:
 	Example: MODE COM1:9600,N,8,1
 Parallel port options:
 	LPT*n*:[*cols*][,*lines*] sets a printer's columns and lines per inch
+Sound options:
+	SOUND *frequency*[,*duration*] plays a tone (by default, for about an hour)\
+	SOUND OFF stops any session's sound
 
 [e]MORE [*file*]
 Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), waiting for a key after each screen.
@@ -618,7 +621,7 @@ Options:\
 	~V  Print its drive when loaded; V at the boot message does, too
 
 [b+]SOUND *frequency*,*duration*
-Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone.
+Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone, as does CTRL-C or the end of the session.
 
 [f]SPACE$(*n*)
 Returns a string of *n* spaces.

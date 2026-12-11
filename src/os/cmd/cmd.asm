@@ -401,6 +401,15 @@ ctb1:
 	mov	ah,DOS_HDL_WRITE
 	int	21h
 ctc:	call	cleanUp
+;
+; Turn off our sound, if it's playing (eg, a PLAY note, which stays on until
+; we turn it off; see speakerOn), and forget the SOUND that the next SOUND
+; would wait for (SND_BUSY; see doSound); CLOCK ignores this if another
+; session's sound is playing.
+;
+	sub	dx,dx			; DX = 0 (turn the sound off)
+	DOSUTIL	SOUND,0
+	mov	byte ptr [bx].PLAY_STATE+6,0
 	mov	bp,bx
 	call	freeEnv			; free copyData's or dirSort's block
 	call	restoreMode		; restore the video mode, if necessary

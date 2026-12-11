@@ -34,6 +34,12 @@ RINGBUF		ends
 ; A serial context contains two ring buffers (CT_INPUT and CT_OUTPUT).
 ;
 LINE_MAX	equ	128	; maximum columns saved in CT_LINE
+;
+; The key that gives the focus to a port's next console (see push_input),
+; unless CONFIG.SYS has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
+; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
+;
+SWITCH_KEY	equ	1Ch
 
 CONTEXT		struc
 CT_CARD		dw	?	; 00h: RS232 "card" number (ie, BIOS index)

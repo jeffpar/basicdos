@@ -607,7 +607,7 @@ DEFPROC	doSound,FAR
 	mov	ss:[bx].SND_END,ax
 	mov	byte ptr ss:[bx].SND_BUSY,1
 	pop	dx			; DX = PIT divisor
-ds8:	DOSUTIL	SOUND			; start (or stop) the sound
+ds8:	DOSUTIL	SOUND,0			; start (or stop) the sound
 	LEAVE
 	RETURN
 dsX:	jmp	strIllegal
@@ -657,7 +657,8 @@ ENDPROC	sndWait
 ;
 ; Programs don't use the timer and speaker ports themselves (with IOPL 0,
 ; ring 3 code can't), so the CLOCK driver turns the speaker on, for 65535
-; ticks (about an hour), which is effectively until speakerOff.
+; ticks (about an hour), which is effectively until speakerOff (or a CTRLC,
+; which turns it off too; see ctrlc).
 ;
 ; Inputs:
 ;	AX = PIT divisor
@@ -704,13 +705,13 @@ DEFPROC	speakerOff
 	push	cx
 	push	dx
 	sub	dx,dx			; DX = 0 (turn the sound off)
-	DOSUTIL	SOUND
+	DOSUTIL	SOUND,0
 	pop	dx
 	pop	cx
 	pop	ax
 	ret
 	DEFLBL	spk1,near
-	DOSUTIL	SOUND
+	DOSUTIL	SOUND,0
 	pop	dx
 	pop	cx
 	ret

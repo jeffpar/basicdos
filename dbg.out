@@ -1,11 +1,0 @@
-[Press CTRL-D to enter command mode]
-BASIC-DOS 2.15C
-Diskette loading...
-BASIC-DOS 2.15C
-Copyright (c) PCJS.ORG 1981-2026
-
-BASIC-DOS Command Shell
-
-<A:\>PRINT HISTORY$(2)
-PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;A:\TOOLS"
-<A:\>

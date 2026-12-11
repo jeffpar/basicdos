@@ -15,6 +15,7 @@
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
+	CLKTIMER equ 1
 	DOSFUNC equ 1
 	include	macros.inc
 	include	bios.inc
@@ -1179,6 +1180,47 @@ cf2:	mov	dx,ds:[CT_NEXT]
 	jmp	switch_to
 cf9:	ret
 ENDPROC	close_focus
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; close_sound
+;
+; For ddcon_close: has the CLOCK driver turn off the closing context's sound,
+; if it owns the current one (see CLKX_SOUND), so that a session that ends
+; (eg, with KILL) doesn't leave its sound playing.
+;
+; Inputs:
+;	CX = CONSOLE context (closing)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	ddcon_close
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	close_sound
+	push	es
+	mov	ax,BIOS
+	mov	es,ax
+	ASSUME	ES:BIOS
+	les	bx,[CLOCK_DEVICE]	; ES:BX -> CLOCK driver header
+	ASSUME	ES:NOTHING
+	mov	ax,es
+	test	ax,ax			; is there a CLOCK driver?
+	jz	cso9			; no
+	push	es
+	push	es:[bx + size DDH].CLKX_SOUND
+	mov	bx,sp
+	call	dword ptr ss:[bx]
+	pop	ax
+	pop	ax
+cso9:	pop	es
+	ret
+ENDPROC	close_sound
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
