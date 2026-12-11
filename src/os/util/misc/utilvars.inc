@@ -56,6 +56,7 @@ UTILVARS	struc
 UV_HIN		dw	?	; input handle (initially STDIN)
 UV_INPOS	dw	?	; offset of next byte in UV_INBUF
 UV_INEND	dw	?	; offset of end of data in UV_INBUF
+UV_INEOF	db	?	; non-zero if the input ended (CTRLZ)
 UV_ERR		db	?	; exit code
 UV_COLS		db	?	; MORE: # columns in console
 UV_ROWS		db	?	; MORE: # rows in console

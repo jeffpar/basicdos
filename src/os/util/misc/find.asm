@@ -25,6 +25,11 @@ FINDVARS	struc
 FV_UV		db	size UTILVARS dup (?)
 FV_RE		db	RE_MAX dup (?)	; -R: the compiled RE
 FINDVARS	ends
+;
+; Without -R, the space for the RE holds setSkips' table instead.
+;
+FV_SKIP		equ	FV_RE		; slide for each byte at a window's end
+FV_SHIFT	equ	FV_RE+256	; slide after a failed comparison
 
 CODE    SEGMENT
 
@@ -58,8 +63,10 @@ DEFPROC	main
 	cmp	[bp].UV_STR,0		; was a string specified?
 	je	m7			; no
 	CHKSW	'R'			; is it a regular expression?
-	jz	m0			; no
-	mov	si,[bp].UV_STR
+	jnz	m0r			; yes
+	call	setSkips
+	jmp	short m0
+m0r:	mov	si,[bp].UV_STR
 	mov	bx,si
 	add	bx,[bp].UV_STRLEN
 	mov	byte ptr [bx],0		; null-terminate it
@@ -85,6 +92,64 @@ m8:	call	writeErr
 	mov	[bp].UV_ERR,2
 m9:	jmp	exit
 ENDPROC	main
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setSkips
+;
+; Builds the skip table that matchLine's Boyer-Moore-Horspool search uses.
+; When the byte at the end of a window doesn't end a match, the table says
+; how far the window can slide: the string's length for a byte that isn't
+; in the string, or the distance from the byte's last position in the string
+; to the string's end.  The string's last byte gets 0 (a candidate), and its
+; slide is saved in FV_SHIFT instead.  With -I, the string is converted to
+; upper case, and both cases of each letter get its slide.
+;
+; Inputs:
+;	BP -> FINDVARS
+;
+; Outputs:
+;	FV_SKIP and FV_SHIFT updated
+;
+; Modifies:
+;	AX, BX, CX, SI, DI
+;
+; Called by:
+;	main
+;
+DEFPROC	setSkips
+	lea	di,[bp].FV_SKIP
+	mov	cx,256
+	mov	ax,[bp].UV_STRLEN
+	push	di
+	rep	stosb
+	pop	di
+	mov	si,[bp].UV_STR
+	xchg	cx,ax			; CX = length
+	jcxz	sk9
+	mov	bh,0
+sk1:	lodsb
+	CHKSW	'I'			; ignoring case?
+	jz	sk2			; no
+	call	toUpper
+	mov	[si-1],al
+sk2:	mov	bl,al
+	dec	cx			; CX = slide for this byte
+	jnz	sk3			; it's not the last byte
+	mov	al,[bx+di]
+	mov	[bp].FV_SHIFT,al
+sk3:	mov	[bx+di],cl
+	CHKSW	'I'
+	jz	sk4
+	cmp	bl,'A'			; is it an upper-case letter?
+	jb	sk4			; no
+	cmp	bl,'Z'
+	ja	sk4			; no
+	mov	[bx+di+20h],cl		; so its lower case gets the same slide
+sk4:	inc	cx			; (undo the DEC above)
+	loop	sk1
+sk9:	ret
+ENDPROC	setSkips
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -171,7 +236,10 @@ ENDPROC	findLines
 ; matchLine
 ;
 ; Checks whether a line contains the string (with -I, ignoring case) or, with
-; -R, matches the compiled RE.
+; -R, matches the compiled RE.  The string search is Boyer-Moore-Horspool: a
+; window the string's length slides along the line by the amounts in FV_SKIP
+; (see setSkips) until the byte at its end matches the string's last byte,
+; and only then are the rest of their bytes compared.
 ;
 ; Inputs:
 ;	BP -> UTILVARS
@@ -201,38 +269,48 @@ DEFPROC	matchLine
 	inc	ax			; AL = 1 if it matches, 0 if not
 	ret
 ml0:	push	cx
+	push	dx
 	mov	di,dx
-	mov	bx,[bp].UV_STRLEN
-	sub	cx,bx			; CX = # positions to check, minus 1
-	jb	ml8			; the line is too short
-	inc	cx
-ml1:	mov	si,[bp].UV_STR
+	add	dx,cx			; DX -> end of line
+	mov	cx,[bp].UV_STRLEN
+	jcxz	ml7			; an empty string always matches
+	dec	cx			; CX = length - 1
+	add	di,cx			; DI -> end of the first window
+	lea	bx,[bp].FV_SKIP
+	mov	ah,0
+	jmp	short ml2
+ml1:	add	di,ax			; slide the window
+ml2:	cmp	di,dx			; is the window past the line?
+	jae	ml8			; yes
+	mov	al,[di]
+	xlat				; AL = slide (0 if last byte matches)
+	or	al,al
+	jnz	ml1
 	push	cx
 	push	di
-	mov	cx,bx
-	jcxz	ml7			; an empty string always matches
-ml2:	lodsb
-	mov	ah,[di]
-	inc	di
+	mov	si,di
+	sub	si,cx			; SI -> start of the window
+	mov	di,[bp].UV_STR
 	CHKSW	'I'			; ignoring case?
-	jz	ml3			; no
+	jnz	ml4			; yes
+	repe	cmpsb			; (ZF is set if CX is zero)
+	jmp	short ml6
+ml4:	or	cx,cx			; any more bytes to compare?
+	jz	ml6			; no (and ZF is set)
+ml3:	lodsb
 	call	toUpper
-	xchg	al,ah
-	call	toUpper
-ml3:	cmp	al,ah
-	loope	ml2
+	scasb
+	loope	ml3
+ml6:	pop	di
+	pop	cx
 	je	ml7			; match
-	pop	di
-	pop	cx
-	inc	di			; advance to the next position
-	loop	ml1
+	mov	al,[bp].FV_SHIFT
+	jmp	ml1
 ml8:	mov	al,0
+	db	3Dh			; CMP AX,imm16 skips the next MOV
+ml7:	mov	al,1
+	pop	dx
 	pop	cx
-	ret
-ml7:	pop	di
-	pop	cx
-	pop	cx
-	mov	al,1
 	ret
 ENDPROC	matchLine
 

@@ -28,6 +28,8 @@ When files are specified, the lines from each file follow a line containing its 
 	FIND /C T NAMES.TXT
 	NAMES.TXT: 2
 
+Without `/R`, FIND searches each line with the Boyer-Moore-Horspool algorithm: it compares the line's byte at the end of *string*'s length first, and when that byte can't end a match, skips ahead by up to *string*'s length, so a longer *string* is generally found (or ruled out) faster, and `/I` costs almost nothing extra.
+
 ERRORLEVEL is set to 0 if any lines were displayed (or counted), 1 if none (or after a [usage error](../../#usage-errors), such as a switch that isn't valid or a missing *string*), and 2 if the regular expression is invalid (`Invalid expression`) or a file couldn't be opened (eg, `Unable to find X.TXT`).
 
 Source: [find.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/find.asm)

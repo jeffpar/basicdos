@@ -659,6 +659,7 @@ DEFPROC	openFile
 	jc	openErr
 	mov	[bp].UV_HIN,ax
 	mov	[bp].UV_INEND,0		; and the input buffer is empty
+	mov	[bp].UV_INEOF,0
 	ret
 	DEFLBL	openErr,near
 	mov	si,offset DRIVE_ERR
@@ -707,33 +708,46 @@ DEFPROC	readLine
 	pop	es
 	lea	di,[bp].UV_LINE
 	mov	dx,di
-	mov	cx,LINE_MAX-2
-rl1:	call	getc
+	mov	bx,LINE_MAX-2		; BX = room left in the line
+rl1:	call	getBuf			; SI -> input, CX = # bytes
 	jc	rl7
-	stosb
-	cmp	al,CHR_LINEFEED
-	loopne	rl1
-	je	rl9
-	jmp	short rl8
-rl7:	cmp	di,dx			; any chars at all?
-	stc
-	je	rl10			; no
+	cmp	cx,bx			; is there more input than room?
+	jbe	rl2			; no
+	mov	cx,bx
+rl2:	push	di
+	mov	di,si
+	mov	al,CHR_LINEFEED
+	repne	scasb			; find the end of the line, if any
+	mov	cx,di
+	pop	di
+	sub	cx,si			; CX = # bytes through any LF
+	sub	bx,cx
+	rep	movsb
+	mov	[bp].UV_INPOS,si
+	cmp	[di-1],al		; did the line end?
+	je	rl9			; yes
+	test	bx,bx			; is the line full?
+	jnz	rl1			; no, so get more input
 rl8:	mov	ax,CHR_RETURN OR (CHR_LINEFEED SHL 8)
 	stosw
 rl9:	mov	cx,di
 	sub	cx,dx			; CX = length (and carry is clear)
-rl10:	ret
+	ret
+rl7:	cmp	di,dx			; any chars at all?
+	jne	rl8			; yes
+	stc
+	ret
 ENDPROC	readLine
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; getc
 ;
-; Returns the next byte of input.  CTRLZ marks the end of input, so we don't
-; advance past it, ensuring that every subsequent call also ends.
+; Returns the next byte of input.
 ;
 ; Inputs:
 ;	BP -> UTILVARS
+;	ES = DS
 ;
 ; Outputs:
 ;	If carry clear, AL = next byte
@@ -743,39 +757,80 @@ ENDPROC	readLine
 ;	AX, SI
 ;
 ; Called by:
-;	countFile, main, readLine
+;	countFile, main
 ;
 DEFPROC	getc
 	mov	si,[bp].UV_INPOS
-	cmp	si,[bp].UV_INEND
-	jb	gc1
-	push	bx
+	cmp	[bp].UV_INEND,si	; any bytes left?
+	ja	gc1			; yes (and carry is clear)
 	push	cx
+	call	getBuf
+	pop	cx
+	jc	gc9
+gc1:	lodsb
+	mov	[bp].UV_INPOS,si
+gc9:	ret
+ENDPROC	getc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getBuf
+;
+; Returns the unread input in UV_INBUF, reading more if there's none.  CTRLZ
+; marks the end of input, so data read with one ends there, and UV_INEOF
+; ensures that every subsequent call also ends.  The caller consumes bytes
+; by advancing UV_INPOS.
+;
+; Inputs:
+;	BP -> UTILVARS
+;	ES = DS
+;
+; Outputs:
+;	If carry clear, SI -> next byte, CX = # bytes (non-zero)
+;	If carry set, there's no more input
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	getc, readLine
+;
+DEFPROC	getBuf
+	mov	si,[bp].UV_INPOS
+	mov	cx,[bp].UV_INEND
+	sub	cx,si			; any bytes left?
+	ja	gb9			; yes (and carry is clear)
+	cmp	[bp].UV_INEOF,0		; has the input already ended?
+	stc
+	jne	gb9			; yes
+	push	bx
 	push	dx
+	push	di
 	lea	dx,[bp].UV_INBUF
 	mov	cx,INBUF_LEN
 	mov	bx,[bp].UV_HIN
 	mov	ah,DOS_HDL_READ
 	int	21h
-	jc	gc0
+	jc	gb8
+	xchg	cx,ax			; CX = # bytes read
 	mov	si,dx
-	add	ax,dx
-	mov	[bp].UV_INEND,ax
-	cmp	ax,si			; anything read?
-	jne	gc0			; yes (and carry is clear)
-	stc
-gc0:	pop	dx
-	pop	cx
+	jcxz	gb7			; nothing was read
+	mov	di,dx
+	mov	al,CHR_CTRLZ
+	repne	scasb			; does the data contain CTRLZ?
+	jne	gb6			; no
+	inc	[bp].UV_INEOF		; yes, so the input ends there
+	dec	di
+gb6:	mov	[bp].UV_INEND,di
+	mov	cx,di
+	sub	cx,si			; CX = # bytes (and carry is clear)
+	jnz	gb8
+gb7:	stc
+gb8:	pop	di
+	pop	dx
 	pop	bx
-	jc	gc9
-gc1:	lodsb
-	cmp	al,CHR_CTRLZ		; end of input?
-	stc
-	je	gc9			; yes
-	mov	[bp].UV_INPOS,si
-	clc
-gc9:	ret
-ENDPROC	getc
+gb9:	ret
+ENDPROC	getBuf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
