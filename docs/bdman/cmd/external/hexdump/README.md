@@ -13,7 +13,7 @@ Displays the bytes of *file*, 16 per line, in the same format as [DEBUG](../debu
 - `/S` starts at a decimal *offset* (by default, 0)
 - `/N` displays at most *length* bytes (by default, the rest of the file)
 
-As with DB, lines begin at multiples of 16, so the first and last lines can be partial.  On the [release diskettes](/disks/release/), HEXDUMP.BAS is in Disk 2's EXT\\BAS directory, which isn't in PATH$, so run it by its full name (eg, `B:\EXT\BAS\HEXDUMP`).
+As with DB, lines begin at multiples of 16, so the first and last lines can be partial.  On the [release diskettes](/disks/release/), HEXDUMP.BAS is in Disk 2's EXT\\BAS directory, which Disk 1's CONFIG.SYS adds to PATH$ (as `B:\EXT\BAS`), like the [Demos](/machines/demos/) do.
 
 	HEXDUMP NAMES.TXT /N 24
 	0000:0000 4F 6E 65 0D 0A 54 77 6F-0D 0A 54 77 6F 0D 0A 74  One..Two..Two..t

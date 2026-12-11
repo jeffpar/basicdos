@@ -272,23 +272,27 @@ si3a:	sub	bx,bx
 	call	set_fault		; AX = end of the resident code
 ;
 ; In protected mode, the NE loader is resident, so a "LIBPATH=" line gives it
-; the directory that it loads libraries from (see ne_lib).
+; the directory that it loads libraries from (see ne_lib).  Each line replaces
+; the one before it (find_cfg finds the next one each time), so the last line
+; wins, as it does for a CONFIG.SYS variable (see shell_env).
 ;
 	push	ax
 	cmp	ax,offset lib_path	; is the NE loader resident?
 	jbe	si3c			; no
-	mov	si,offset CFG_LIBPATH
+si3a2:	mov	si,offset CFG_LIBPATH
 	call	find_cfg		; look for "LIBPATH="
 	jc	si3c
 	mov	bx,offset lib_path
 si3b:	mov	al,ss:[di]
 	inc	di
 	cmp	al,' '			; the end of the directory?
-	jbe	si3c			; yes
+	jbe	si3b2			; yes
 	mov	[bx],al
 	inc	bx
 	cmp	bx,offset lib_end	; any more room?
 	jb	si3b			; yes
+si3b2:	mov	byte ptr [bx],0		; end it (a later line may be shorter)
+	jmp	si3a2
 si3c:	pop	ax
 	add	ax,15
 	and	al,0F0h			; AX = DS-relative offset of the table

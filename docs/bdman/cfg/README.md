@@ -220,7 +220,7 @@ Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on th
 
 > LIBPATH=*path*
 
-Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **EXT\\DLL** on the system drive (the drive that BASIC-DOS started from).  The [BASIC-DOS Release](/disks/release/) Disk 1's CONFIG.SYS sets `LIBPATH=B:\EXT\DLL`, since the libraries are on Disk 2, in drive B: (its "Use hard disk" item sets `LIBPATH=C:\EXT\DLL` first, since only the first LIBPATH line counts).  In real mode, where programs can't import from libraries, the line has no effect.
+Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **EXT\\DLL** on the system drive (the drive that BASIC-DOS started from).  If there's more than one LIBPATH line, the last one counts, so a [startup menu](#startup-menus) block can replace an earlier line, as it can a [variable](#variables).  The [BASIC-DOS Release](/disks/release/) Disk 1's CONFIG.SYS sets `LIBPATH=B:\EXT\DLL`, since the libraries are on Disk 2, in drive B:, and its "Use hard disk" item then sets `LIBPATH=C:\EXT\DLL`.  In real mode, where programs can't import from libraries, the line has no effect.
 
 ### MEMSIZE
 
@@ -258,9 +258,10 @@ Sessions are used not only by consoles, but also by [pipes](../intro/#redirectio
 
 Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, COMMAND.COM is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/COMMAND.COM` starts on drive C:), or else on the boot drive.
 
-BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.SYS also sets [PATH$](../cmd/basic/func/#path) on each SHELL line, so that every session can find the programs in the EXT\\CMD and EXT\\BAS directories:
+BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.SYS also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the EXT\\CMD and EXT\\BAS directories:
 
-	SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS":COLOR 7,1:AUTOEXEC.BAT
+	PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
+	SHELL=COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
 
 Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\;C:\EXT\CMD"` makes `SHELL=COMMAND.COM` run C:\COMMAND.COM).
 
@@ -343,7 +344,9 @@ Any other keyword is never met.  An EGA or VGA counts only as itself, so a machi
 
 MS-DOS 6.0's MENUCOLOR, NUMLOCK, and SET lines, its `?` prompts (eg, `DEVICE?=`), and its F5 and F8 keys aren't supported, and there's no CONFIG environment variable; each block's SHELL lines can run their own startup commands instead.  Unrecognized lines are ignored, as always.
 
-For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first:
+For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
+
+	PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
 
 	[MENU]
 	MENUITEM=S80,One 80-column console
@@ -351,16 +354,13 @@ For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configu
 	MENUDEFAULT=S80,10
 
 	[S80]
-	INCLUDE=SHELL
+	SHELL=COMMAND.COM
 
 	[D40]
 	CON=VKD:40,25,1
-	INCLUDE=SHELL
+	SHELL=COMMAND.COM
 	CON=VKD:40,25,1
-	INCLUDE=SHELL
-
-	[SHELL]
-	SHELL=COMMAND.COM PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
+	SHELL=COMMAND.COM
 
 Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.SYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
 

@@ -52,7 +52,7 @@
       "comment": [
         "The demo diskettes have only EXT (CMD, BAS, SYS, and FNT), with no DEMOS or EXT/DLL: the demo pages load release",
         "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.SYS files run demos from there",
-        "(eg, B:\\DEMOS\\HELLO), add B:\\DEMOS and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL.  They leave out",
+        "(eg, B:\\DEMOS\\HELLO), add B:\\EXT\\BAS, B:\\DEMOS, and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL.  They leave out",
         "FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS, and",
         "E100.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
         "and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
@@ -69,8 +69,8 @@
     "BASICDOS-360K-DISK1": {
       "comment": [
         "Release Disk 1 is bootable, with every EXT file but HEXDUMP.BAS, the fonts, and the libraries (EXT/BAS's",
-        "HEXDUMP.BAS, EXT/FNT, and EXT/DLL, on Disk 2, to leave room); its CONFIG.SYS runs the demos from Disk 2 in drive B: (eg, B:\\DEMOS\\PRIMES.BAS), since PATH$",
-        "doesn't include them, and its LIBPATH is B:\\EXT\\DLL.  Its title includes the version, which also lists it",
+        "HEXDUMP.BAS, EXT/FNT, and EXT/DLL, on Disk 2, to leave room); its CONFIG.SYS adds Disk 2's folders in drive B: to PATH$",
+        "(B:\\EXT\\BAS, B:\\DEMOS, and B:\\SAMPLES), and its LIBPATH is B:\\EXT\\DLL.  Its title includes the version, which also lists it",
         "first."
       ],
       "config": "./disks/release/CONFIG.SYS",
@@ -100,11 +100,15 @@
     "BASICDOS-1440K": {
       "comment": [
         "The files of both release diskettes in a 1.44M format, for 3.5-inch drives; Disk 1's CONFIG.SYS uses the",
-        "demos and libraries of Disk 2 in drive B:, which this diskette has itself.  It's only a download, so it has",
-        "no title (an FDC's list doesn't omit diskettes its drives can't read)."
+        "folders of Disk 2 in drive B:, which this diskette has itself, so its copy uses drive A: instead (and drops",
+        "B:\\EXT\\BAS from PATH$).  It's only a download, so it has no title (an FDC's list doesn't omit diskettes its",
+        "drives can't read)."
       ],
       "config": "./disks/release/CONFIG.SYS",
-      "configEdit": [ { "pattern": "\\bB:\\\\(DEMOS|SAMPLES|EXT\\\\DLL)\\b", "flags": "g", "replacement": "A:\\$1" } ],
+      "configEdit": [
+        { "pattern": ";B:\\\\EXT\\\\BAS\\b", "replacement": "" },
+        { "pattern": "\\bB:\\\\(DEMOS|SAMPLES|EXT\\\\DLL)\\b", "flags": "g", "replacement": "A:\\$1" }
+      ],
       "label": "BASIC-DOS",
       "kb": 1440,
       "folders": [ "ext", { "DEMOS": [ "@allDemos" ], "SAMPLES": [ "[SAMPLES]" ] } ],

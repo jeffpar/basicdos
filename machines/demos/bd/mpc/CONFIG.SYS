@@ -2,7 +2,8 @@ REM Wolfenstein 3D, using a shell on the hard disk, in real mode on an 80286
 REM (as MZ programs require), and in protected mode on an 80386, where it
 REM runs in a V86 machine
 LIBPATH=B:\EXT\DLL
-SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN" : WOLF3D
+PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+SHELL=COMMAND.COM WOLF3D
 
 [MENU:386]
 MENUITEM=PM
