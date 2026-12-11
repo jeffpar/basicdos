@@ -1077,28 +1077,30 @@ ENDPROC	getErrorLevel
 ;
 ; setErrorLevel
 ;
-; Sets ERRORLEVEL to the low byte of the value of "END n" (see genEnd).
+; Sets ERRORLEVEL to the low byte of the value of "END n" (see genEnd), and
+; ends the program, by returning to genCode with the SP that the program's
+; code started with (ERR_SP), rather than BP, which isn't the program's in
+; a function block (or in a GOSUB's line, when a function block called it).
 ;
 ; Inputs:
 ;	32-bit value
 ;
 ; Outputs:
-;	None
+;	None (we return to genCode)
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, BX
 ;
 ; Called by:
 ;	genEnd (generated code)
 ;
 DEFPROC	setErrorLevel,FAR
-	ARGVAR	lLevel,dword
-	ENTER
+	mov	bx,sp
+	mov	al,ss:[bx+4]		; AL = low byte of the value
 	mov	bx,ss:[PSP_HEAP]
-	mov	al,byte ptr [lLevel].LW
 	mov	ss:[bx].EXIT_CODE,al
-	LEAVE
-	RETURN
+	mov	sp,ss:[bx].ERR_SP
+	ret
 ENDPROC	setErrorLevel
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

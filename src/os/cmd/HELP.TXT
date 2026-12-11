@@ -124,7 +124,7 @@ Returns the current date as a string in the form MM-DD-YYYY.
 Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
-Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, and needs all of COMMAND (see HELP CORE).
+Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it (its own line numbers are only for its GOTOs), and it needs all of COMMAND (see HELP CORE).
 DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's data segment if omitted); &HB800 (&HB000 on a monochrome console, &HA000 in EGA or VGA graphics) is the console's own screen.
 
 [b]DEFDBL [*letter(s)*]

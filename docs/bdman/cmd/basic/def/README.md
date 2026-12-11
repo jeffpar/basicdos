@@ -42,6 +42,8 @@ A function block ends with its first RETURN statement that isn't part of an IF s
 
 A RETURN inside a FOR or WHILE loop can return early this way, too (eg, `IF A(I) = X THEN RETURN I`).  Parameters can't be assigned new values, and any other variables used in a function block are shared with the rest of the program (like C above), unless they're local.
 
+A function block's line numbers are its own, for GOTOs within the block (a GOTO can't leave the block).  A GOSUB in a function block calls a subroutine in the rest of the program, and its RETURN returns to the function; an END (in the block, or in a subroutine it calls) ends the program.
+
 ### Local Variables
 
 A **LOCAL** statement at the start of a function block declares variables that belong to the function:

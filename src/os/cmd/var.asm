@@ -521,7 +521,8 @@ ENDPROC	restoreChains
 ;	AX
 ;
 ; Called by:
-;	genCommands, genDefFn, genExpr, genMore, genOn, genRedirEnd, genRegion
+;	genCommands, genDefFn, genExpr, genMore, genOn, genRedirEnd, genRegion,
+;	genSubJmp
 ;
 DEFPROC	ensureRoom
 	push	cx

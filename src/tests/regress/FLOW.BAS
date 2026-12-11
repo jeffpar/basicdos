@@ -391,7 +391,7 @@
 3730 E = ERR : RESUME 3712
 3740 E = ERR : RESUME 3714
 3750 DATA 32768, 65535, 98304, 2147483647
-3800 REM RESUME line: in a GOSUB, and without an error
+3800 REM RESUME line
 3810 ON ERROR GOTO 3990
 3820 N = 0 : T = 0 : GOSUB 3985 : T = T + 1
 3830 IF N <> 1 OR T <> 2 THEN PRINT "RESUME line in GOSUB failed:"; N; T : FAILS = FAILS + 1
@@ -402,7 +402,7 @@
 3987 T = T + 1 : RETURN
 3990 N = N + 1 : E = ERR : IF E = 11 THEN RESUME 3987
 3995 RESUME 3850
-4000 REM DEF: a call compiled before a redefinition keeps the old function
+4000 REM DEF redefinition
 4010 DEF RDF(X) = X + 1
 4020 GOSUB 4080
 4030 DEF RDF(X) = X + 2
@@ -425,7 +425,7 @@
 4210 T = T + N
 4220 RETURN 0
 4230 DEF BUMP
-4240 T = T + 100
+4240 R = 0 : GOSUB 3460 : ON R GOSUB 4350 : GOSUB 4350
 4250 RETURN 0
 4260 DEF KEEP$(A$)
 4270 K$ = A$ + "!"
@@ -434,8 +434,9 @@
 4300 H# = X# / 2
 4310 RETURN H#
 4320 T = 0 : ADDT(5) : ADDT(T * 2) : BUMP : KEEP$("OK") : HALF#(5)
-4330 IF T <> 115 OR K$ <> "OK!" OR H# <> 2.5 THEN PRINT "call as command failed:"; T : FAILS = FAILS + 1
+4330 IF T <> 115 OR R <> 1 OR K$ <> "OK!" OR H# <> 2.5 THEN PRINT "call as command failed:"; T : FAILS = FAILS + 1
 4340 RETURN
+4350 T = T + 50 : RETURN
 4400 REM LOCAL
 4410 DEF SUMSQ(N)
 4420 LOCAL I, S

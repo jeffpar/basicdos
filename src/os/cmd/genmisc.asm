@@ -34,7 +34,7 @@ CODE	SEGMENT
 	EXTNEAR	<freeTempVars,rtError>
 	EXTNEAR	<defSeg,defSegBasic,pokeByte,randomize,setScreen,setWidth>
 	EXTNEAR	<swapVars,setPrompt,genReadVars,readData,restoreData>
-	EXTNEAR	<genGoto,ensureRoom,doGosub,compError>
+	EXTNEAR	<genGoto,ensureRoom,doGosub,compError,emitJmp>
 	EXTNEAR	<onError,offError,resumeErr,raiseError>
 	EXTNEAR	<genOnEvent>
 	EXTABS	<TOK_ERROR,TOK_GOTO,TOK_GOSUB,TOK_KEY,TOK_TIMER>
@@ -948,7 +948,11 @@ gon3:	stosw
 	pop	cx
 gon4:	push	cx
 	push	si
-	call	genGoto			; JMP line (always 5 bytes)
+	mov	ax,offset genGoto
+	test	cl,cl			; GOSUB?
+	jz	gon4a			; no
+	mov	ax,offset genSubJmp	; yes (for a function block)
+gon4a:	call	ax			; JMP line (always 5 bytes)
 	pop	si
 	pop	cx
 	jc	gon7
@@ -976,6 +980,59 @@ gon7:	pop	si
 	stc
 	ret
 ENDPROC	genOn
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genSubJmp
+;
+; Generate the JMP to a GOSUB's line in a function block (for genGosub and
+; genOn; elsewhere, genGoto generates it).  A function block's labels are
+; its own (see firstBlock), and only its GOTOs use them, so the line is in
+; the program's code, outside the block: the JMP goes to a stub in the code
+; block of the DEF's line (where genDefFn left it), which the program skips,
+; and the stub jumps to the line (see genGoto), so that, as for any other
+; GOSUB, the line can be generated before or after the stub.
+;
+; Inputs:
+;	BP -> genDefFn's frame
+;	DS:BX -> TOKLETs
+;	ES:DI -> code (or function) block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genGosub (via genUpper), genOn
+;
+DEFPROC	genSubJmp
+	mov	si,ds:[PSP_HEAP]
+	test	[si].GEN_FLAGS,GEN_FRAME; in a function block?
+	jz	gsj8			; no
+	push	es
+	push	di
+	les	di,dword ptr [bp+2]	; ES:DI -> the DEF's code block
+	mov	ax,CODE_ROOM
+	call	ensureRoom
+	jc	gsj1
+	mov	ax,(5 SHL 8) OR OP_JMPS	; JMP $+7 (around the stub)
+	stosw
+	push	di
+	call	genGoto			; the stub (always 5 bytes)
+	pop	ax
+	mov	dx,es			; DX:AX -> stub
+	mov	[bp+2],di		; genDefFn restores ES:DI from here
+	mov	[bp+4],es
+gsj1:	pop	di
+	pop	es
+	jc	gsj9
+	call	emitJmp			; JMP stub
+	clc
+gsj9:	ret
+gsj8:	jmp	genGoto
+ENDPROC	genSubJmp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

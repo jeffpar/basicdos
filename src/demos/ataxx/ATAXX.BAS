@@ -97,7 +97,7 @@
 	' the picked piece (or 0)
 30	M$ = "Your move (Space picks, N new, Q quits)" : GOSUB 700
 35	P = 24 + 11 * CY + CX : HL = 1 : GOSUB 500 : HL = 0 : LOCATE Y, X + IW \ 2
-	K$ = "" : GOSUB 590 : IF D = 0 AND K$ = "" THEN GOTO 35
+	K$ = "" : GOSUB 750 : IF D = 0 AND K$ = "" THEN GOTO 35
 	IF D = 0 THEN GOTO 40
 	GOSUB 500 : X = CX + DX : Y = CY + DY
 	IF X >= 0 AND X < 7 AND Y >= 0 AND Y < 7 THEN CX = X : CY = Y
@@ -299,11 +299,11 @@
 	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
 	' if any: an arrow key is a null and a scan code, or one of the codes
 	' in C$ (from a VT100), and M is followed by two of them (unless MM is
-	' set; see 595)
-590	IF K$ = "" THEN K$ = INPUT$(1)
+	' set; see 755)
+750	IF K$ = "" THEN K$ = INPUT$(1)
 	IF K$ = CHR$(0) THEN K$ = K$ + INPUT$(1)
 	D = INSTR(C$, K$) : IF ASC(K$) = 0 THEN D = INSTR("KPHM", RIGHT$(K$, 1))
-	IF D = 0 AND MM = 0 AND UCASE$(K$) = "M" THEN GOSUB 595
+	IF D = 0 AND MM = 0 AND UCASE$(K$) = "M" THEN GOSUB 755
 	IF D = 0 THEN RETURN
 	DX = ASC(MID$("01120202", D, 1)) - 49
 	DY = ASC(MID$("12010022", D, 1)) - 49
@@ -312,9 +312,9 @@
 	' and add their directions for the move (D), which is 0 if either one
 	' isn't an arrow key (a key that isn't ends it) or they're opposites;
 	' K$ is empty, so the key does nothing else
-595	MM = 1 : ZX = X : ZY = Y : T1$ = M$ : M$ = "Press two arrow keys..." : GOSUB 700
+755	MM = 1 : ZX = X : ZY = Y : T1$ = M$ : M$ = "Press two arrow keys..." : GOSUB 700
 	LOCATE ZY, ZX + IW \ 2
-	K$ = "" : GOSUB 590 : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GOSUB 590
+	K$ = "" : GOSUB 750 : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GOSUB 750
 	MM = 0 : M$ = T1$ : GOSUB 700 : K$ = "" : IF QD = 0 OR D = 0 THEN D = 0 : RETURN
 	D = VAL(MID$("536104728", 3 * SGN(QY + DY) + SGN(QX + DX) + 5, 1)) : RETURN
 990	END 80 ' BERR_USAGE

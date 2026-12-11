@@ -55,7 +55,7 @@ CODE    SEGMENT
 	EXTNEAR	<genCvtType,genTestDouble,genCallCS,genPushVarPtr>
 	EXTNEAR	<genPushImm,genPushImmLong,addVar,getNextSymbol>
 	EXTNEAR	<setVarLong,setVarDouble,forInit,forNext,doGosub,doReturn>
-	EXTNEAR	<ensureRoom,genMore,genEvCheck,blkReturn>
+	EXTNEAR	<ensureRoom,genMore,genEvCheck,blkReturn,genSubJmp,genUpper>
 	EXTNEAR	<compError,compErrLine,getLineNum,setErrorLevel>
 	EXTNEAR	<findCtl,findLabel,pushCtl,removeRef>
 	EXTABS	<TOK_ELSE,TOK_GOTO,TOK_THEN,TOK_TO,TOK_STEP>
@@ -85,7 +85,8 @@ OP_CMP_AX	equ	03Dh		; CMP AX,imm16
 ;	Any
 ;
 ; Called by:
-;	genBlock, genGosub, genOn, genOnEvent, genResume, KEYWORD_TOKENS (GOTO)
+;	genBlock, genGosub (via genUpper), genOn, genOnEvent, genResume,
+;	genSubJmp, KEYWORD_TOKENS (GOTO)
 ;
 DEFPROC	genGoto
 	mov	al,CLS_DEC
@@ -321,11 +322,7 @@ ge1:	jz	ge2			; no value
 	jnc	ge3
 	ret
 ge2:	GENPUSH	0,0			; push 0
-ge3:	GENCALL	setErrorLevel
-	mov	ax,OP_MOV_SP_BP		; same as endProgram (see genCode)
-	stosw
-	mov	al,OP_RETF
-	stosb
+ge3:	GENCALL	setErrorLevel		; (which ends the program)
 	clc
 ge9:	ret
 ENDPROC	genEnd
@@ -743,7 +740,7 @@ ENDPROC	genJmp5
 ;	AX, DI
 ;
 ; Called by:
-;	genGoto, genNext, genRegion, genWend, patchJmp
+;	genGoto, genNext, genRegion, genSubJmp, genWend, patchJmp
 ;
 DEFPROC	emitJmp
 	push	cx
@@ -842,9 +839,12 @@ ENDPROC	patchHere
 ;	jmp	line			; (see genGoto)
 ;    next:
 ;
+; In a function block, the line is outside the block, so genSubJmp (which
+; isn't in the core) generates the JMP.
+;
 ; Inputs:
 ;	DS:BX -> TOKLETs
-;	ES:DI -> code block
+;	ES:DI -> code (or function) block
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error
@@ -861,7 +861,12 @@ DEFPROC	genGosub
 	push	di
 	stosw				; (return offset, patched below)
 	GENCALL	doGosub
-	call	genGoto
+	mov	si,ds:[PSP_HEAP]
+	mov	dx,offset genGoto
+	test	[si].GEN_FLAGS,GEN_FRAME; in a function block?
+	jz	gsb1			; no
+	mov	dx,offset genSubJmp	; yes (see genmisc.asm)
+gsb1:	call	genUpper
 	pop	si
 	jc	gsb9
 	mov	es:[si],di		; return offset

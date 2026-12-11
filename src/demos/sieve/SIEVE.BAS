@@ -19,7 +19,7 @@ REM a fair comparison.
 8 NEXT I
 9 FOR I = 0 TO SIZE
 10 IF FLAGS(I) = 0 THEN 18
-11 PRIME = I+I + 3
+11 PRIME = I + I + 3
 12 K = I + PRIME
 13 IF K > SIZE THEN 17
 14 FLAGS(K) = 0

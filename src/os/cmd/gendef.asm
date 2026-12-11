@@ -91,7 +91,10 @@ DEFPROC	genDefFn
 ; Unlike other "gen" functions, if this function generates anything, it
 ; goes into a new code block, not the current code block, so we save and
 ; restore ES:DI before the ENTER and after LEAVE (since we depend on LEAVE
-; to "CLEANUP" any data left on the stack in the event of an error).
+; to "CLEANUP" any data left on the stack in the event of an error).  The
+; only code a function block adds to the current code block is a stub for
+; each of its GOSUBs, which genSubJmp adds after the saved ES:DI (and then
+; updates them).
 ;
 	mov	es:[BLK_FREE],di
 	push	es

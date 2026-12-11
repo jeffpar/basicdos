@@ -2,6 +2,8 @@
 
 [BROGUE.BAS](BROGUE.BAS) is a dungeon crawl in the spirit of Rogue: levels of rooms joined by hallways, full of stones that roll when they're pushed, monsters to fight, shoot, or crush, and food, armor, and bows to find. Rooms and hallways appear as they're explored, and some are dark. It's a start, to which other elements of Rogue (eg, scrolls and potions) can be added. (The Daleks it used to have are now in [DALEKS](../daleks/), the classic chase in one room.) This file records the rules, how maps are made, how multiplayer works, and an example level. The drawings use the Unicode versions of the PC characters that the game prints.
 
+Most of BROGUE is written as [function blocks](../../../docs/bdman/cmd/basic/def/) with `LOCAL` variables (eg, `MONTURN(MI)` takes a monster's turn, and `SHOOT(X0, Y0, DX, DY)` sends an arrow or fireball), defined before the main program, each before the functions that call it.  Compared to the same program written with `GOSUB` routines and global variables, it plays the same game, runs 4-11% faster, and uses about 4.5K more memory (mostly for the code that passes parameters and sets up each call's local variables).
+
 ## Rules
 
 - A level is 2 to 4 rooms joined in a single path by hallways. The player (`u`) starts on the stairs up (`<`) in the first room, and the stairs down (`>`) are in the last room. Stepping on `>` starts the next level.

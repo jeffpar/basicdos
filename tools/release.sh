@@ -57,12 +57,13 @@ built=
 # gulpfile.js), or any "gulp demos" is running, after giving the watcher a few seconds to see the files that a build
 # just wrote (only if this script just built something, which updateDisks records in $built), so that setMode doesn't
 # swap the build outputs while the last mode's disks are still being updated (eg, between the builds of "mk.sh all").
-# It gives up after 10 minutes.
+# It gives up after 10 minutes.  Only a process whose command line starts with "gulp demos" counts (gulp names its
+# process that way), not one that merely mentions it (eg, a shell running a command that greps for it).
 #
 waitWatch() {
     local n=0
     [ -n "$built" ] && watching && sleep 3
-    while { [ -e tools/pc/disks/watch.busy ] && watching; } || pgrep -f "gulp demos" > /dev/null; do
+    while { [ -e tools/pc/disks/watch.busy ] && watching; } || pgrep -f "^gulp demos" > /dev/null; do
         [ $n -ge 600 ] && break
         sleep 1; n=$((n + 1))
     done
