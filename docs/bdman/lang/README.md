@@ -155,10 +155,11 @@ BASIC-DOS includes many [predefined functions](../cmd/basic/func/), and [DEF](..
 
 	DEF CUBE(X) = X^3
 	DEF HYP(A,B)
+	LOCAL C
 	LET C = A*A + B*B
 	RETURN SQR(C)
 
-Function names don't need to begin with FN.  A function block ends with its first RETURN that isn't after an IF on its line (a RETURN after an IF returns early), and a function used as a command (eg, `BOX(10,3)`) is called and its value discarded, so function blocks can be subroutines with parameters; define them before the lines that call them.
+Function names don't need to begin with FN.  A function block ends with its first RETURN that isn't after an IF on its line (a RETURN after an IF returns early), and a function used as a command (eg, `BOX(10,3)`) is called and its value discarded, so function blocks can be subroutines with parameters; define them before the lines that call them.  [LOCAL](../cmd/basic/def/#local-variables) statements at the start of a block declare variables that belong to the function (like C above), which start as zero each time it's called; all its other variables are shared with the rest of the program.  A function block can also call itself ([recursion](../cmd/basic/def/#recursion)).
 
 ### Control Flow
 
@@ -197,7 +198,8 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - PRINTF, LPRINT, LLIST, the LPOS function, the MID$ statement, and KEY *n*,*string*
 - ON *n* GOTO and GOSUB, and error handling: ON ERROR GOTO, RESUME, ERROR, and the ERR and ERL functions (a runtime error still ends the program with its message)
 - Event trapping: ON KEY, ON TIMER, KEY(*n*) ON, OFF, and STOP, and TIMER ON, OFF, and STOP
-- Less common statements (DEF SEG, POKE, RANDOMIZE, READ, RESTORE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, RND%, SCREEN, SGN, TAB, TIME$, and UCASE$)
+- Function blocks (multi-line DEF functions), although single-line DEF functions are still available
+- Less common statements (DEF SEG, LOCAL, POKE, RANDOMIZE, READ, RESTORE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, RND%, SCREEN, SGN, TAB, TIME$, and UCASE$)
 - The program editing commands AUTO, DELETE, and EDIT (lines can still be entered and deleted by number)
 - The file statements (OPEN, CLOSE, FIELD, GET, PUT, LSET, RSET, IOCTL, and the # forms of INPUT, LINE INPUT, PRINT, and WRITE) and file functions (CVD, CVI, CVL, EOF, INPUT$, IOCTL$, LOC, LOF, MKD$, MKI$, and MKL$)
 - The DOS statement and function

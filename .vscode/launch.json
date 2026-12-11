@@ -65,24 +65,24 @@
       "type": "chrome",
       "request": "launch",
       "name": "BASIC-DOS with a VT100 Terminal",
-      "url": "http://localhost:4040/machines/demos/bd/vt100/xt/?debug=true&speaker=false",
-      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/vt100/xt/?debug=true&speaker=false"],
+      "url": "http://localhost:4040/machines/demos/bd/hd/xt/vt100/?debug=true&speaker=false",
+      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/hd/xt/vt100/?debug=true&speaker=false"],
       "webRoot": "${workspaceFolder}"
     },
     {
       "type": "chrome",
       "request": "launch",
       "name": "BASIC-DOS with a Serial Debugger",
-      "url": "http://localhost:4040/machines/demos/bd/debug/at/?debug=true&speaker=false",
-      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/debug/at/?debug=true&speaker=false"],
+      "url": "http://localhost:4040/machines/demos/bd/hd/at/debug/?debug=true&speaker=false",
+      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/hd/at/debug/?debug=true&speaker=false"],
       "webRoot": "${workspaceFolder}"
     },
     {
       "type": "chrome",
       "request": "launch",
       "name": "BASIC-DOS Protected Mode",
-      "url": "http://localhost:4040/machines/demos/bd/mmu/?debug=true&speaker=false",
-      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/mmu/?debug=true&speaker=false"],
+      "url": "http://localhost:4040/machines/demos/bd/hd/at/?debug=true&speaker=false",
+      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/hd/at/?debug=true&speaker=false"],
       "webRoot": "${workspaceFolder}"
     },
     {

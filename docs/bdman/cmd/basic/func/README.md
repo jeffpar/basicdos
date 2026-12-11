@@ -358,7 +358,7 @@ Compacts string memory and returns the number of bytes available, or if *x* is n
 
 > HISTORY$(*n*)
 
-Returns command *n* of the session's history (1 for the latest command entered at the prompt, 2 for the one before it, and so on), or an empty string if there's no such command (including for *n* = 0); a negative *n* is an "Illegal function call".  The history keeps the latest commands typed at the prompt that fit in 1K, leaving out empty commands and repeats of the latest one (see [Typing Commands](../../../intro/#typing-commands)).  Like [PATH$](#path), it isn't affected when variables are cleared, and each session has its own.  For example, typed at the prompt, this lists the latest 10 commands, oldest first, ending with itself (since it's the latest):
+Returns command *n* of the session's history (1 for the latest command entered at the prompt, 2 for the one before it, and so on), or an empty string if there's no such command (including for *n* = 0); a negative *n* is an "Illegal function call".  The history keeps the latest commands typed at the prompt that fit in 1K (and the session's startup command), leaving out empty commands and repeats of the latest one (see [Typing Commands](../../../intro/#typing-commands)).  Like [PATH$](#path), it isn't affected when variables are cleared, and each session has its own.  For example, typed at the prompt, this lists the latest 10 commands, oldest first, ending with itself (since it's the latest):
 
 	FOR I = 10 TO 1 STEP -1 : PRINT HISTORY$(I) : NEXT
 

@@ -16,13 +16,13 @@
 ;	GOSUB				(genGosub; see doGosub in flow.asm)
 ;	GOTO				(genGoto)
 ;	IF ... THEN|GOTO ... [ELSE ...]	(genIf, including implied GOTOs; see
-;					also: genBlock, genJmp, and genPatch)
+;					also: genBlock)
 ;	RETURN				(genReturn, which returns from a GOSUB,
-;					or from a DEF block; see genFnReturn)
+;					or from a DEF block; see blkReturn)
 ;	WHILE ... WEND			(genWhile and genWend)
 ;
 ; ON ... GOTO/GOSUB, ON ERROR GOTO, and RESUME line are in genmisc.asm (genOn
-; and genResume), outside COMMAND's core.
+; and genResume, with genOn's genJmp and genPatch), outside COMMAND's core.
 ;
 ; Every statement is compiled statically, so FOR, WHILE, and their matching
 ; NEXT and WEND statements are paired up as the code is generated: FOR and
@@ -55,7 +55,7 @@ CODE    SEGMENT
 	EXTNEAR	<genCvtType,genTestDouble,genCallCS,genPushVarPtr>
 	EXTNEAR	<genPushImm,genPushImmLong,addVar,getNextSymbol>
 	EXTNEAR	<setVarLong,setVarDouble,forInit,forNext,doGosub,doReturn>
-	EXTNEAR	<ensureRoom,genMore,genEvCheck,genFnReturn>
+	EXTNEAR	<ensureRoom,genMore,genEvCheck,blkReturn>
 	EXTNEAR	<compError,compErrLine,getLineNum,setErrorLevel>
 	EXTNEAR	<findCtl,findLabel,pushCtl,removeRef>
 	EXTABS	<TOK_ELSE,TOK_GOTO,TOK_THEN,TOK_TO,TOK_STEP>
@@ -262,64 +262,10 @@ ENDPROC	genBlock
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genJmp
-;
-; Generates a near JMP whose target will be patched later (see genPatch).
-;
-; Inputs:
-;	ES:DI -> code block
-;
-; Outputs:
-;	DX = offset of the byte following the JMP
-;
-; Modifies:
-;	AX, DX, DI
-;
-; Called by:
-;	genOn
-;
-DEFPROC	genJmp
-	mov	al,OP_JMP
-	stosb
-	stosw				; (offset to be patched)
-	mov	dx,di
-	ret
-ENDPROC	genJmp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genPatch
-;
-; Patches a JMP (from genJmp) to jump to the next unused location in the
-; code block.
-;
-; Inputs:
-;	ES:DI -> code block
-;	SI = offset returned by genJmp
-;
-; Outputs:
-;	Carry clear
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	genOn
-;
-DEFPROC	genPatch
-	mov	ax,di
-	sub	ax,si			; AX = distance from JMP to here
-	mov	es:[si-2],ax
-	clc
-	ret
-ENDPROC	genPatch
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; genReturn
 ;
 ; Generate code to "RETURN" from a GOSUB, or "RETURN value" from a DEF block
-; (see genFnReturn in gendef.asm).
+; (see blkReturn in genmisc.asm).
 ;
 ; Inputs:
 ;	BX = offset of next TOKLET
@@ -338,7 +284,7 @@ DEFPROC	genReturn
 	mov	si,ds:[PSP_HEAP]
 	test	[si].GEN_FLAGS,GEN_DEF	; in a DEF block?
 	jz	gr1			; no
-	jmp	genFnReturn		; yes
+	jmp	blkReturn		; yes
 gr1:	GENCALL	doReturn		; returning from a GOSUB
 	ret
 ENDPROC	genReturn

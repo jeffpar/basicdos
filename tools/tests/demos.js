@@ -7,7 +7,7 @@
  *
  * usage: tools/tests/demos.js [options] [filter ...]
  *
- *      filter          run only the demos whose path contains a filter (eg, dual mmu/vt100 /386/)
+ *      filter          run only the demos whose path contains a filter (eg, dual hd/at/debug /386/)
  *      --url=URL       site to test (default: http://localhost:4040, the local Jekyll server)
  *      --debug         load each page with "?debug=true", so its machines use the DEBUG disk images in disks/debug
  *                      (see _includes/scripts.html), and fail any page that loads a disk image from disks/current
@@ -79,11 +79,16 @@ const DEMOS = {
     'd40':          () => ({ screen: [HELLO, DIR] }),
     'd80':          () => ({ screen: [HELLO, />[^>]*>/] }),
     'p80':          (hw) => ({ screen: [HELLO, PIPES, PRIMES], cycle: hw == 'pc' }),
+    'd40/debug':    (hw) => ({ ...DEMOS['d40'](hw), debug: 2 }),
+    'd80/debug':    (hw) => ({ ...DEMOS['d80'](hw), debug: 2 }),
+    'p80/debug':    (hw) => ({ ...DEMOS['p80'](hw), debug: 2 }),
     'dual':         () => ({ screen: [PRIMES_RUN, DONKEY], keys: false }),
+    'dual/debug':   () => ({ ...DEMOS['dual'](), debug: 2 }),
     'dual/multi':   () => ({ screen: [HELLO, DIR, PRIMES, PIPES] }),
     'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
+    'serial/debug': () => ({ screen: [HELLO], com: [1], debug: 2 }),
     'parallel':     () => ({ screen: [HELLO] }),
     'hd':           () => ({ screen: [HELLO], claude: true }),
     //
@@ -103,17 +108,17 @@ const DEMOS = {
     'src/demos/other/clock':  () => ({ screen: [/DIGITAL  CLOCK/], keys: false }),
     'src/demos/other/tetris': () => ({ screen: [/\.{10}/], keys: false }),
     'vt100':        () => ({ screen: [HELLO], com: [1] }),
+    'vt100/debug':  () => ({ screen: [HELLO], com: [1], debug: 2 }),
     'cdrom':        (hw) => ({ screen: [HELLO], claude: true, pm: hw != 'at', mouse: true }),
     'cdrom/debug':  () => ({ screen: [HELLO], pm: true, mouse: true, debug: 2 }),
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
-    'wolf3d':       () => ({ screen: [], keys: false, graphics: true, pm: false }),
+    'cdrom/dual/debug': (hw) => ({ ...DEMOS['cdrom/dual'](hw), debug: 2 }),
+    'mpc':          () => ({ screen: [], keys: false, graphics: true, pm: false, mouse: true }),
     'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
+    'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 1 }),
     'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
-    'mmu':          () => ({ screen: [HELLO, PIPES, PRIMES], pm: true }),
-    'mmu/vt100':    () => ({ screen: [HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
-    'mmu/16mb':     () => ({ screen: [HELLO, PIPES, PRIMES], pm: true }),
-    'mmu/16mb/vt100': () => ({ screen: [HELLO, PIPES, PRIMES], pm: true, debug: 2 }),
-    'mmu/vt100/47mb': () => ({ screen: [HELLO], pm: true, debug: 2 })
+    'net/shared/debug': () => ({ screen: [HELLO, WORK], pair: true, debug: 1 }),
+    'hd/at/47mb':   () => ({ screen: [HELLO], pm: true, debug: 2 })
 };
 
 /**
@@ -222,12 +227,42 @@ function getDemos()
         }
     }
     //
-    // The VT100 Terminal demo's pages without the AVO and the pages in other pages' lists of
-    // additional demo configurations aren't in the table.
+    // The pages in other pages' lists of additional demo configurations aren't in the table: the VT100
+    // Console (with and without the AVO), VT100 Debugger, and empty 47Mb hard disk configurations of the Hard Disk
+    // demo, the IBM PC's VT100 Debugger (listed by its Serial Mouse demo), and the CD-ROM and Multimedia PC demos' VT100
+    // Debuggers (which boot the same diskette).
     //
-    for (const hw of ['xt', 'at', '386']) demos.push({ path: `bd/vt100/${hw}/noavo/`, key: 'vt100', hw });
+    for (const hw of ['xt', 'at', '386']) {
+        for (const sub of ['vt100/', 'vt100/noavo/']) demos.push({ path: `bd/hd/${hw}/${sub}`, key: 'vt100', hw });
+        demos.push({ path: `bd/hd/${hw}/debug/`, key: 'debug', hw });
+    }
+    demos.push({ path: 'bd/mouse/pc/debug/', key: 'debug', hw: 'pc' });
+    //
+    // (the VT100 Debugger versions of the other demos' machines, which boot the Serial Debugger diskette, or one of
+    // the diskettes with another demo's own configuration and DEBUG.COM: the 40-Col, 80-Col, and Multiple Pages
+    // demos' (except on the IBM PC's Multiple Pages machine, which has no COM2), the Dual Monitors and CD-ROM with
+    // Dual Monitors demos', and the Serial Console's, VT100 Console's, and Networking demo's)
+    //
+    for (const hw of ['pc', 'xt', 'at', '386']) {
+        for (const demo of ['s80', 'fpu']) demos.push({ path: `bd/${demo}/${hw}/debug/`, key: 'debug', hw });
+        demos.push({ path: `bd/dual/${hw}/debug/`, key: 'dual/debug', hw });
+    }
+    for (const path of ['m64/xt/debug', 'parallel/debug']) demos.push({ path: `bd/${path}/`, key: 'debug', hw: 'xt' });
+    for (const hw of ['at', '386']) demos.push({ path: `bd/cdrom/dual/${hw}/debug/`, key: 'cdrom/dual/debug', hw });
+    for (const hw of ['at', '386']) {
+        for (const demo of ['cdrom', 'mpc']) demos.push({ path: `bd/${demo}/${hw}/debug/`, key: 'cdrom/debug', hw });
+    }
+    for (const hw of ['xt', 'at', '386']) demos.push({ path: `bd/hd/${hw}/vt100/debug/`, key: 'vt100/debug', hw });
+    for (const demo of ['d40', 'd80', 'p80']) {
+        for (const hw of ['pc', 'xt', 'at', '386']) {
+            if (demo != 'p80' || hw != 'pc') demos.push({ path: `bd/${demo}/${hw}/debug/`, key: demo + '/debug', hw });
+        }
+    }
+    for (const hw of ['pc', 'xt', '386']) demos.push({ path: `bd/net/${hw}/debug/`, key: 'net/debug', hw });
+    demos.push({ path: 'bd/net/shared/386/debug/', key: 'net/shared/debug', hw: '386' });
+    demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
     for (const hw of ['pc', 'xt', 'at', '386']) demos.push({ path: `bd/dual/multi/${hw}/`, key: 'dual/multi', hw });
-    for (const path of ['serial', 'parallel', 'mmu/vt100/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
+    for (const path of ['serial', 'parallel', 'hd/at/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
     for (const key of ['net', 'net/shared']) demos.push({ path: `bd/${key}/386/ne2000/`, key, hw: '386' });
     return demos;
 }

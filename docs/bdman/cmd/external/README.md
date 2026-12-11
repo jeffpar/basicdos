@@ -57,7 +57,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
 - NE2000.SYS (in **EXT\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
 - [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
-- OS2-0814.FNT (in **EXT\\SYS**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts are kept with the drivers)
+- OS2-0814.FNT (in **EXT\\FNT**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
 - [PING.BAS](ping/): checks that a host answers on the network, and how quickly
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
 - [SLEEP.COM](sleep/): waits the specified number of seconds

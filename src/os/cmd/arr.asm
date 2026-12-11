@@ -64,7 +64,7 @@ DEFPROC	dimArray,FAR
 dm1:	mov	bl,0			; BL = 0 (use the upper bounds)
 	call	allocArray
 	mov	cl,0			; CL = 0 (no result)
-	jmp	arrReturn
+	jmp	short arrReturn
 ENDPROC	dimArray
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

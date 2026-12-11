@@ -20,15 +20,16 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 {% include machine.html id="ibm5160" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Multiple Video Pages on IBM PC](../pc/)
-- [Multiple Video Pages on IBM PC AT](../at/)
-- [Multiple Video Pages on COMPAQ DeskPro 386](../386/)
-
-Additional IBM PC XT configurations:
-
-- [Parallel Printer on LPT1](../../parallel/)
-- [Serial Console on COM1](../../serial/)
+- [IBM PC with Multiple Video Pages](../pc/)
+- **IBM PC XT with Multiple Video Pages**
+- [IBM PC XT with Multiple Video Pages and VT100 Debugger](debug/)
+- [IBM PC XT with Parallel Printer on LPT1](../../parallel/)
+- [IBM PC XT with Serial Console on COM1](../../serial/)
+- [IBM PC AT with Multiple Video Pages](../at/)
+- [IBM PC AT with Multiple Video Pages and VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages](../386/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="xt" %}

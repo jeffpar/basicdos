@@ -18,10 +18,15 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 2Mb of memory 
 {% include machine.html id="ibm5170" %}
 {% include modem.html id="ibm5170" nic="ne2000" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Networking on IBM PC](../pc/)
-- [Networking on IBM PC XT](../xt/)
-- [Networking on COMPAQ DeskPro 386](../386/)
+- [IBM PC with Networking](../pc/)
+- [IBM PC with Networking and VT100 Debugger](../pc/debug/)
+- [IBM PC XT with Networking](../xt/)
+- [IBM PC XT with Networking and VT100 Debugger](../xt/debug/)
+- **IBM PC AT with Networking**
+- [COMPAQ DeskPro 386 with Networking](../386/)
+- [COMPAQ DeskPro 386 with Networking and VT100 Debugger](../386/debug/)
+- [COMPAQ DeskPro 386 with NE2000 Networking](../386/ne2000/)
 
 {% include_relative _overview.md hw="at" %}

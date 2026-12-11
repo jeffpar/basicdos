@@ -73,7 +73,8 @@ ENDPROC	dblConst
 ;
 ; Reserve an 8-byte slot (initialized to zero) in the code block, and generate
 ; code to push a pointer to it (eg, for the return value of a VAR_DOUBLE
-; function).
+; function).  In a function block, the slot is in the block's frame instead
+; (see genFrameSlot), so the generated code zeroes it.
 ;
 ; Inputs:
 ;	ES:DI -> code block
@@ -88,7 +89,18 @@ ENDPROC	dblConst
 ;	genConstDouble (its genPushSlot entry, via genUpper)
 ;
 DEFPROC	dblPushSlot
-	call	genSlot			; DX = offset of slot
+	mov	al,8
+	call	genFrameSlot		; in a function block's frame?
+	jc	dps1			; no
+	mov	ax,OP_PUSH_ES OR (OP_PUSH_DI SHL 8)
+	stosw				; push ES:DI (the slot)
+	mov	ax,OP_ZERO_AX
+	stosw
+	mov	ax,OP_STOSW OR (OP_STOSW SHL 8)
+	stosw				; and zero it with 4 STOSWs
+	stosw
+	ret
+dps1:	call	genSlot			; DX = offset of slot
 	push	di
 	mov	di,dx
 	sub	ax,ax
@@ -176,7 +188,9 @@ ENDPROC	dblFnCall
 ;
 ; Every call gets its own slot, so a result remains valid until the same code
 ; runs again.  This means that any double result that must outlive the code
-; that produced it (eg, a function's return value) must be copied.
+; that produced it (eg, a function's return value) must be copied.  In a
+; function block, the slot is in the block's frame (see genFrameSlot), so
+; each call of the function (eg, a recursive one) gets its own slots.
 ;
 ; Inputs:
 ;	CX = FPUTBL offset (eg, FPU_ADD)
@@ -199,14 +213,16 @@ DEFPROC	dblCallFPUDst2
 	DEFLBL	dblCallFPUDst,near
 	push	ax
 	mov	al,8
-gcd1:	call	genSlotAL		; DX = offset of result slot
+gcd1:	call	genFrameSlot		; in a function block's frame?
+	jnc	gcd2			; yes
+	call	genSlotAL		; DX = offset of result slot
 	mov	ax,OP_MOV_ES_MEM
 	call	genBlkData		; MOV ES,CS:[CBLK_DATA]
 	mov	al,OP_MOV_DI
 	stosb
 	xchg	ax,dx
 	stosw
-	pop	ax
+gcd2:	pop	ax
 	DEFLBL	dblCallFPU,near
 	push	si
 	push	ds
@@ -255,6 +271,65 @@ DEFPROC	genSlot
 	add	di,ax
 	ret
 ENDPROC	genSlot
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genFrameSlot
+;
+; In a function block (see genFnBlock), reserves a slot of AL bytes in the
+; block's frame, below its locals and earlier slots, by lowering the offset
+; of the frame's LEA SP,[BP-size], and generates code that points ES:DI at
+; it:
+;
+;	PUSH	SS
+;	POP	ES
+;	LEA	DI,[BP-offset]
+;
+; Inputs:
+;	AL = # bytes (eg, 8)
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if not in a function block (AL is
+;	unchanged and nothing is generated)
+;
+; Modifies:
+;	AX, DX, DI
+;
+; Called by:
+;	dblCallFPUDst2, dblPushSlot
+;
+DEFPROC	genFrameSlot
+	push	si
+	mov	si,ds:[PSP_HEAP]
+	test	[si].GEN_FLAGS,GEN_FRAME
+	pop	si
+	stc
+	jz	gfs9			; not in a function block
+	push	di
+	mov	di,size FBLK + 3	; ES:DI -> past PUSH BP and MOV BP,SP
+	IFDEF	MAXDEBUG
+	inc	di			; (and the INT 3 before them)
+	ENDIF
+	cmp	word ptr es:[di],OP_ZERO_AX
+	jne	gfs2			; no locals (see genLocal)
+	inc	di
+gfs1:	inc	di
+	cmp	byte ptr es:[di],OP_PUSH_AX
+	je	gfs1			; skip the locals' PUSHes
+gfs2:	cbw
+	sub	es:[di+2],ax		; lower the LEA's offset
+	mov	dx,es:[di+2]		; DX = the slot's offset
+	pop	di
+	mov	ax,OP_PUSH_SS OR (OP_POP_ES SHL 8)
+	stosw
+	mov	ax,OP_LEA_DI_BP16
+	stosw
+	xchg	ax,dx
+	stosw
+	clc
+gfs9:	ret
+ENDPROC	genFrameSlot
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

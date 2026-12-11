@@ -954,7 +954,7 @@ ENDPROC	keepCode
 DEFPROC	resetVars
 	cmp	[bx].CODE_CACHE,0
 	jne	rsv1
-	jmp	freeAllVars
+	jmp	short freeAllVars
 rsv1:	push	ax
 	push	bx
 	mov	[bx].OPT_BASE,0
@@ -969,7 +969,8 @@ ENDPROC	resetVars
 ;
 ; allocTempVars
 ;
-; Allocates a temp var block and makes it active, returning previous chain.
+; Allocates a temp var block and makes it active, returning previous chain,
+; and sets GEN_TEMPS.
 ;
 ; Inputs:
 ;	None
@@ -981,12 +982,13 @@ ENDPROC	resetVars
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	genDefFn
+;	genDefFn, genLocal
 ;
 DEFPROC	allocTempVars
 	push	di
 	push	es
 	mov	si,ds:[PSP_HEAP]
+	or	[si].GEN_FLAGS,GEN_TEMPS; (see genDefFn)
 	lea	si,[si].VBLKDEF
 ;
 ; If there's no var block yet (see addVar), allocate it first, so that globals
@@ -1020,7 +1022,7 @@ ENDPROC	allocTempVars
 ;	SI
 ;
 ; Called by:
-;	genDefFn
+;	genDefFn, genLocal
 ;
 DEFPROC	updateTempVars
 	push	es
@@ -1035,7 +1037,7 @@ ENDPROC	updateTempVars
 ;
 ; freeTempVars
 ;
-; Frees the first (temp) var block.
+; Frees the first var block, if it's a temp block (see allocTempVars).
 ;
 ; Inputs:
 ;	None
@@ -1050,13 +1052,15 @@ ENDPROC	updateTempVars
 ;	genDefFn
 ;
 DEFPROC	freeTempVars
-	push	es
 	mov	si,ds:[PSP_HEAP]
+	test	[si].GEN_FLAGS,GEN_TEMPS; is there a temp var block?
+	jz	ftv9			; no (carry clear)
+	push	es
 	lea	si,[si].VBLKDEF
 	mov	es,[si].BDEF_NEXT
 	call	freeBlock
 	pop	es
-	ret
+ftv9:	ret
 ENDPROC	freeTempVars
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1193,6 +1197,11 @@ ENDPROC	freeStrSpace
 ; That's 1 word for VAR_PARM, 2 words for VAR_LONG and VAR_STR, 4 words for
 ; VAR_DOUBLE, and (1 + parm count + 2) words for VAR_FUNC.
 ;
+;
+; A VAR_PARM is always added, since a search for VAR_PARM never matches an
+; existing parameter (see findVar), so parameters (and locals) with the same
+; name but different types (eg, A and A$) are separate.
+;
 ; Inputs:
 ;	AH = var type (VAR_*)
 ;	AL = parm count (if AH = VAR_FUNC)
@@ -1200,7 +1209,8 @@ ENDPROC	freeStrSpace
 ;	DS:SI -> variable name
 ;
 ; Outputs:
-;	If carry clear, AH = var type, DX:SI -> var data
+;	If carry clear, AH = var type, DX:SI -> var data (or, for a local, DX
+;	is zero and SI is its offset from BP; see scanVars)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -1258,6 +1268,7 @@ av1:	push	di
 	ja	av2
 	add	dx,dx
 	jmp	short av3
+;
 av1x:
 	IFDEF	DEBUG
 	jmp	av9			; (DPRINTF at av3a is in the way)
@@ -1357,8 +1368,8 @@ ENDPROC	addVar
 ;	AX, DX, SI
 ;
 ; Called by:
-;	addVar, chkStrVar, findArray, genArrayRef, getStrVar, isStrVar,
-;	keepCommon, removeVar
+;	addVar, chkStrVar, findArray, genArrayRef, genLocal, getStrVar,
+;	isStrVar, keepCommon, removeVar
 ;
 DEFPROC	findVar
 	push	es
@@ -1479,16 +1490,20 @@ fv5a:	pop	bx
 	jne	fv8
 	jmp	short fv6
 
-fv7:	cmp	ah,bl			; do the types match?
-	je	fv8			; yes
-	cmp	ah,VAR_FUNC		; function?
-	je	fv8			; yes
-	cmp	ah,VAR_PARM		; parameter?
-	jne	fv6			; no
+;
+; A parameter matches only by its own type, so a search for VAR_PARM (see
+; addVar) never matches an existing one (eg, A when adding A$).
+;
+fv7:	cmp	ah,VAR_PARM		; parameter?
+	jne	fv7a			; no
 	xchg	dx,si
 	cmp	es:[si],bl		; does the parameter type match?
 	xchg	dx,si
+	jmp	short fv7b
+fv7a:	cmp	ah,bl			; do the types match?
 	je	fv8			; yes
+	cmp	ah,VAR_FUNC		; function?
+fv7b:	je	fv8			; yes
 ;
 ; PREDEF_VARS is in order of name length, so once a predefined name is longer,
 ; none of the rest can match, and we move on to the program's variables (fv7
@@ -1648,7 +1663,7 @@ ENDPROC	removeVar
 ;	SI
 ;
 ; Called by:
-;	genDefFn
+;	genDefFn, genLocal
 ;
 DEFPROC	setVar
 	push	ds

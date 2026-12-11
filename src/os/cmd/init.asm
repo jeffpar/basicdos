@@ -17,7 +17,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<ctrlc,bootTime>
+	EXTNEAR	<ctrlc,bootTime,addHist>
 	EXTBYTE	<CMD_PATH,MSG_DRIVE,RES_HEAP>
 	EXTWORD	<CMD_REFS,CODE_DS>
 
@@ -256,6 +256,20 @@ ci9:	mov	al,cl
 	inc	cx			; include the CHR_RETURN
 	rep	movsb			; copy INP_DATA
 	and	[bx].CMD_FLAGS,NOT CMD_NOECHO
+;
+; The startup command is also the first command in the history (UP recalls
+; it), if addHist was loaded, unless COMMAND /C will exit after running it.
+;
+	test	al,al			; is there a startup command?
+	jz	ci9a			; no
+	cmp	word ptr ds:[PSP_CODESIZE],offset DGROUP:CORE_INIT
+	jbe	ci9a			; only the core was loaded
+	test	[bx].CMD_FLAGS,CMD_SINGLE
+	jnz	ci9a			; COMMAND /C
+	push	ax
+	call	addHist
+	pop	ax
+ci9a:
 ;
 ; If our environment has variables to set, main runs a command for each of
 ; them first (see envNext), which then gives it the startup command.

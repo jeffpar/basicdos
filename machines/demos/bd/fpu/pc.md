@@ -17,10 +17,15 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 and an 8087 math
 
 {% include machine.html id="ibm5150" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Coprocessor on IBM PC XT](../xt/)
-- [Coprocessor on IBM PC AT](../at/)
-- [Coprocessor on COMPAQ DeskPro 386](../386/)
+- **IBM PC with Coprocessor**
+- [IBM PC with Coprocessor and VT100 Debugger](debug/)
+- [IBM PC XT with Coprocessor](../xt/)
+- [IBM PC XT with Coprocessor and VT100 Debugger](../xt/debug/)
+- [IBM PC AT with Coprocessor](../at/)
+- [IBM PC AT with Coprocessor and VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with Coprocessor](../386/)
+- [COMPAQ DeskPro 386 with Coprocessor and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="pc" %}

@@ -19,9 +19,16 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
 
-Additional hardware options:
+All related demo options:
 
-- [20Mb Hard Disk on IBM PC AT](../at/)
-- [20Mb Hard Disk on COMPAQ DeskPro 386](../386/)
+- [IBM PC with VT100 Debugger](../../mouse/pc/debug/)
+- **IBM PC XT with 20Mb Hard Disk**
+- [IBM PC XT with VT100 Debugger](debug/)
+- [IBM PC XT with 20Mb Hard Disk and VT100 Console](vt100/)
+- [IBM PC XT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](vt100/debug/)
+- [IBM PC AT with 20Mb Hard Disk](../at/)
+- [IBM PC AT with VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with 20Mb Hard Disk](../386/)
+- [COMPAQ DeskPro 386 with VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="xt" %}

@@ -137,12 +137,15 @@ REM A BAS file writing more than a pipe holds must not wait for the reader
 LS \EXT\CMD | SORT /R > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF L$ <> "WC.COM" THEN PRINT "BAS pipe failed" : FAILS = FAILS + 1
+REM HEXDUMP.BAS isn't on every diskette (eg, the demo diskettes; it's on
+REM release Disk 2), so its tests are skipped where it isn't found
+IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 100
 OPEN "T1.TMP" FOR OUTPUT AS #1 : PRINT #1, "0123456789"; : CLOSE #1
 HEXDUMP T1.TMP /S 2 /N 3 > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF LEFT$(L$, 24) <> "0000:0000       32 33 34" OR MID$(L$, 60, 5) <> "  234" THEN PRINT "HEXDUMP failed" : FAILS = FAILS + 1
 DEL T1.TMP
-TYPE NOFILE.TMP | SORT > E.TMP
+100	TYPE NOFILE.TMP | SORT > E.TMP
 IF ERRORLEVEL = 0 THEN PRINT "deferred error failed" : FAILS = FAILS + 1
 C$ = "deferred error" : M$ = "Unable to find NOFILE.TMP" : GOSUB 900
 REM A BAT or BAS file can't be the target of a pipe
@@ -199,10 +202,11 @@ TYPE T.TMP / > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE / failed" : FAILS = FAILS + 1
 TYPE T.TMP/1 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE /1 failed" : FAILS = FAILS + 1
+IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 110
 HEXDUMP T.TMP /N 1 | MORE > E.TMP
 IF ERRORLEVEL THEN PRINT "BAS switch before pipe failed" : FAILS = FAILS + 1
 C$ = "HEXDUMP | MORE" : M$ = "0000:0000 78" : GOSUB 900
-DIR /W>T1.TMP
+110	DIR /W>T1.TMP
 IF ERRORLEVEL THEN PRINT "DIR /W> failed" : FAILS = FAILS + 1
 DEL T1.TMP
 PRINT "Displayed by :> @1" :> @1

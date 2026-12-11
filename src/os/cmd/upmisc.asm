@@ -1087,7 +1087,8 @@ ENDPROC	swapVars
 ;
 ; swapOwner
 ;
-; Makes the variable at DS:SI the owner of its pool string, if any.
+; Makes the variable at DS:SI the owner of its pool string, if any (or its
+; holder, if the variable is a local; see setStr).
 ;
 ; Inputs:
 ;	DS:SI -> string variable
@@ -1096,7 +1097,7 @@ ENDPROC	swapVars
 ;	None
 ;
 ; Modifies:
-;	DI, ES
+;	AX, CX, DI, ES
 ;
 ; Called by:
 ;	swapVars
@@ -1107,8 +1108,15 @@ DEFPROC	swapOwner
 	jz	so9			; yes
 	cmp	es:[BLK_SIG],SIG_SBLK	; in the pool?
 	jne	so9			; no
-	cmp	byte ptr es:[di-STR_HDR],STR_OWNED
-	jne	so9
+	cmp	byte ptr es:[di-STR_HDR],STR_HELD
+	jb	so9			; not owned or held (see setStr)
+	mov	ax,ss
+	mov	cx,ds
+	cmp	ax,cx			; is the variable a local?
+	mov	al,STR_OWNED
+	jne	so1			; no
+	dec	ax			; yes (AL = STR_HELD)
+so1:	mov	es:[di-STR_HDR],al
 	mov	es:[di-STR_HDR+1],si
 	mov	es:[di-STR_HDR+3],ds
 so9:	ret

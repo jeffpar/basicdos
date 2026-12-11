@@ -3,6 +3,9 @@ layout: page
 title: BASIC-DOS on an IBM PC AT Hard Disk
 permalink: /machines/demos/bd/hd/at/
 redirect_from:
+  - /machines/demos/bd/mmu/
+  - /demos/bd/mmu/
+  - /demos/mmu/
   - /demos/bd/hd/at/
   - /demos/hd/at/
 machines:
@@ -19,9 +22,17 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
 
-Additional hardware options:
+All related demo options:
 
-- [20Mb Hard Disk on IBM PC XT](../xt/)
-- [20Mb Hard Disk on COMPAQ DeskPro 386](../386/)
+- [IBM PC with VT100 Debugger](../../mouse/pc/debug/)
+- [IBM PC XT with 20Mb Hard Disk](../xt/)
+- [IBM PC XT with VT100 Debugger](../xt/debug/)
+- **IBM PC AT with 20Mb Hard Disk**
+- [IBM PC AT with VT100 Debugger](debug/)
+- [IBM PC AT with 20Mb Hard Disk and VT100 Console](vt100/)
+- [IBM PC AT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](vt100/debug/)
+- [IBM PC AT with Empty Hard Disk](47mb/)
+- [COMPAQ DeskPro 386 with 20Mb Hard Disk](../386/)
+- [COMPAQ DeskPro 386 with VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="at" %}

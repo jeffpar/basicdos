@@ -70,7 +70,7 @@
 	END
 40	' Font: a file of 256 characters, each with LOF / 256 lines, goes to
 	' the console (IOCTL &HDE) in records of up to 255 bytes (the most a
-	' string holds); a file name without a path is in EXT\SYS on the system
+	' string holds); a file name without a path is in EXT\FNT on the system
 	' drive, and a name without a path or extension is a font ID (see 42)
 	F$ = ARG$(2)
 	DOS &H3700 : IF LEFT$(F$, 1) = CHR$(DOS(3) AND 255) THEN GOTO 990
@@ -80,7 +80,7 @@
 	IF F$ = "" THEN IOCTL #1, &HDE, 0, 0 : END
 	DOS &H3704 : A = DOS(3) : P$ = CHR$(A AND 255)
 	IF INSTR(F$, ":") OR INSTR(F$, P$) THEN GOTO 41
-	T$ = CHR$(A \ 256) + ":" + P$ + "EXT" + P$ + "SYS" + P$
+	T$ = CHR$(A \ 256) + ":" + P$ + "EXT" + P$ + "FNT" + P$
 	IF INSTR(F$, ".") = 0 THEN U$ = F$ : K = 99 : GOTO 42
 	F$ = T$ + F$
 41	OPEN F$ FOR INPUT AS #2 : L = LOF(2) : CLOSE #2

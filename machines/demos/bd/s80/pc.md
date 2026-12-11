@@ -22,10 +22,15 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 128K of memory,
 
 Use the **MEM** command to display current memory usage.
 
-Additional hardware options:
+All related demo options:
 
-- [Single Console on IBM PC XT](../xt/)
-- [Single Console on IBM PC AT](../at/)
-- [Single Console on COMPAQ DeskPro 386](../386/)
+- **IBM PC with Single Console**
+- [IBM PC with Single Console and VT100 Debugger](debug/)
+- [IBM PC XT with Single Console](../xt/)
+- [IBM PC XT with Single Console and VT100 Debugger](../xt/debug/)
+- [IBM PC AT with Single Console](../at/)
+- [IBM PC AT with Single Console and VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with Single Console](../386/)
+- [COMPAQ DeskPro 386 with Single Console and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="pc" %}

@@ -307,7 +307,7 @@ The key that switches the focus to the port's next console is CTRL-\\ (1Ch), or 
 | BREAK key | | Stops the current program |
 | Bell | CTRL-G | `PRINT CHR$(7)` |
 
-The VT100s in the demos have the Advanced Video Option.  A VT100 without it (see the [VT100 Terminal demo without the AVO](/machines/demos/bd/vt100/xt/noavo/)) has a single character attribute, reverse video or underline, depending on its SET-UP cursor selection, and neither bold nor blink, and only 14 rows in 132-column mode.
+The VT100s in the demos have the Advanced Video Option.  A VT100 without it (see the [VT100 Console demo without the AVO](/machines/demos/bd/hd/xt/vt100/noavo/)) has a single character attribute, reverse video or underline, depending on its SET-UP cursor selection, and neither bold nor blink, and only 14 rows in 132-column mode.
 
 These VT100 features aren't used by the driver, and have no BASIC statement, although a program can send their sequences itself:
 
@@ -346,7 +346,7 @@ These VT100 features aren't used by the driver, and have no BASIC statement, alt
 | CDC | Character | CD-ROM controller: an ATAPI CD-ROM drive on the secondary ATA interface, which CDD reads through it (see [CDD](#cdd)); loaded only if it finds a drive, and it answers no requests |
 | CDD | Block | CD-ROM drive: the disc's volume (ISO 9660 or High Sierra), the drive after the hard disk volumes (see [CDD](#cdd)); loaded only if CDC is |
 
-Drivers that aren't needed (eg, VKD in a configuration that uses only serial consoles) can be omitted with [SKIP=](../../bdman/cfg/#skip).  With 64K of memory or less, the driver initialization code (chk_skip, in devinit.asm) also skips the COM and LPT drivers unless the CONFIG.SYS text names one of their ports (COM1-COM4 or LPT1-LPT4, anywhere), all of a family or none, since each family's first driver holds the code that the others use; and CLOCK, which keeps its timers only for the COM driver, drops them unless COM1 is in the driver list (DD_LIST) when it initializes.
+Drivers that aren't needed (eg, VKD in a configuration that uses only serial consoles) can be omitted with [SKIP=](../../bdman/cfg/#skip).  With 64K of memory or less, the driver initialization code (chk_skip, in devinit.asm) also skips the COM and LPT drivers unless the CONFIG.SYS text names one of their ports (COM1-COM4 or LPT1-LPT4, anywhere), all of a family or none, since each family's first driver holds the code that the others use (for the same reason, ddcom_init and ddlpt_init keep nothing of a later port if the family's first driver wasn't loaded, eg, because of SKIP= or a port the BIOS didn't find); and CLOCK, which keeps its timers only for the COM driver, drops them unless COM1 is in the driver list (DD_LIST) when it initializes.
 
 CON, AUX, and PRN aren't drivers, but names that DOS gives the active session's console, AUX, and PRN devices (see [CON=](../../bdman/cfg/#con), [AUX=](../../bdman/cfg/#aux), and [PRN=](../../bdman/cfg/#prn)); opening one of those names (with or without a colon) shares the session's handle for that device (see [Files](../dos/#files)), and `@`*n* does the same for CON in session *n*.
 

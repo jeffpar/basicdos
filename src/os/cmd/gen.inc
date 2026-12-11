@@ -66,6 +66,19 @@ GENPUSHB macro	val
 	ENDIF
 	endm
 ;
+; DEFFN_VARS defines genDefFn's local variables, for genDefFn and for
+; genFnBlock, which runs in genDefFn's frame.
+;
+DEFFN_VARS macro
+	LOCVAR	segVars,word
+	LOCVAR	fnParms,byte
+	LOCVAR	fnType,byte		;; (word ptr [fnType] = type, # parms)
+	LOCVAR	fnBlock,byte
+	LOCVAR	fnNameLen,word
+	LOCVAR	fnNameOff,word
+	LOCVAR	fnParmOff,word
+	endm
+;
 ; genInit reserves two maps of LBL_MAPLEN bytes at the end of a program's
 ; first code block for addLabel (see lblBit), and then, if genRegion is
 ; loaded, its table of regions (see genrgn.asm): a byte (the number of open

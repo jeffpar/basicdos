@@ -7,11 +7,12 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; readCmd, which the main loop calls to read a command, and HISTORY$.  The
-; history is a block of HIST_SIZE bytes (see HIST_SEG), allocated when the
-; first command is read, with the commands entered at the prompt stored as
-; length-prefixed strings, newest first, followed by a zero length; the oldest
-; commands are dropped to make room for new ones.
+; readCmd, which the main loop calls to read a command, addHist, and
+; HISTORY$.  The history is a block of HIST_SIZE bytes (see HIST_SEG),
+; allocated when the first command is added, with the commands (the startup
+; command, if any, and those entered at the prompt) stored as length-prefixed
+; strings, newest first, followed by a zero length; the oldest commands are
+; dropped to make room for new ones.
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, the main loop calls DOS_TTY_INPUT instead, and
@@ -55,23 +56,11 @@ HIST_SIZE	equ	1024		; size of the history block, in bytes
 ;	main
 ;
 DEFPROC	readCmd
-	mov	ax,[bx].HIST_SEG
-	test	ax,ax			; is there a history block yet?
-	jnz	gl1			; yes
-	push	bx
-	mov	bx,HIST_SIZE / 16
-	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_HIGH
-	int	21h
-	pop	bx
-	jnc	gl0
+	call	histBlock		; is there a history block?
+	jnc	gl1			; yes
 	mov	ah,DOS_TTY_INPUT	; no memory, so no history
 	int	21h
 	ret
-gl0:	mov	[bx].HIST_SEG,ax
-	mov	es,ax
-	mov	byte ptr es:[0],0	; no commands yet
-	push	ss
-	pop	es
 
 gl1:	sub	cx,cx			; CX = entry # (0 for the typed line)
 	mov	al,1			; AL = 1 for editing notifications
@@ -80,7 +69,7 @@ gl2:	lea	dx,[bx].INPUTBUF
 	cmp	al,CHR_CTRLE		; UP?
 	je	gl3			; yes
 	cmp	al,CHR_CTRLX		; DOWN?
-	jne	gl8			; no, so the line was entered
+	jne	gl8			; no, so it was entered (see addHist)
 
 gl3:	test	cx,cx			; is the typed line displayed?
 	jnz	gl4			; no
@@ -125,10 +114,33 @@ gl7:	mov	dx,cx
 	pop	cx
 	mov	al,3			; AL = 3 to display the entry, too
 	jmp	gl2
+ENDPROC	readCmd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; The line was entered, so add it to the history, unless it's empty or the
-; same as the newest command.
+; addHist
 ;
+; Adds the command in INPUTBUF to the history, unless it's empty or the same
+; as the newest command (or there's no memory for the history).  readCmd
+; enters at gl8 when a line is entered, and cmdInit calls us with the startup
+; command.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DS = ES = SS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdInit, readCmd
+;
+DEFPROC	addHist
+	call	histBlock		; is there a history block?
+	jc	gl9			; no
 gl8:	mov	es,[bx].HIST_SEG
 	lea	si,[bx].INPUTBUF.INP_CNT
 	mov	cl,[si]
@@ -182,7 +194,44 @@ gl8b:	push	ds
 gl9:	push	ss
 	pop	es
 	ret
-ENDPROC	readCmd
+ENDPROC	addHist
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; histBlock
+;
+; Allocates the history block (HIST_SEG), if it isn't allocated yet.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DS = ES = SS
+;
+; Outputs:
+;	Carry clear if there's a history block, set if there's no memory
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	addHist, readCmd
+;
+DEFPROC	histBlock
+	mov	ax,[bx].HIST_SEG
+	test	ax,ax			; is there a history block yet?
+	jnz	hb9			; yes (carry clear)
+	push	bx
+	mov	bx,HIST_SIZE / 16
+	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_HIGH
+	int	21h
+	pop	bx
+	jc	hb9
+	mov	[bx].HIST_SEG,ax
+	push	es
+	mov	es,ax
+	mov	byte ptr es:[0],0	; no commands yet (and carry clear)
+	pop	es
+hb9:	ret
+ENDPROC	histBlock
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

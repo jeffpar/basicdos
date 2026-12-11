@@ -20,10 +20,14 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 {% include machine.html id="ibm5170" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Multiple Video Pages on IBM PC](../pc/)
-- [Multiple Video Pages on IBM PC XT](../xt/)
-- [Multiple Video Pages on COMPAQ DeskPro 386](../386/)
+- [IBM PC with Multiple Video Pages](../pc/)
+- [IBM PC XT with Multiple Video Pages](../xt/)
+- [IBM PC XT with Multiple Video Pages and VT100 Debugger](../xt/debug/)
+- **IBM PC AT with Multiple Video Pages**
+- [IBM PC AT with Multiple Video Pages and VT100 Debugger](debug/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages](../386/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="at" %}

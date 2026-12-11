@@ -20,15 +20,17 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 {% include machine.html id="ibm5160" %}
 
-Additional hardware options:
+All related demo options:
 
-- [40-Column Consoles on IBM PC](../pc/)
-- [40-Column Consoles on IBM PC AT](../at/)
-- [40-Column Consoles on COMPAQ DeskPro 386](../386/)
-
-Additional IBM PC XT configurations:
-
-- [Parallel Printer on LPT1](../../parallel/)
-- [Serial Console on COM1](../../serial/)
+- [IBM PC with 40-Column Consoles](../pc/)
+- [IBM PC with 40-Column Consoles and VT100 Debugger](../pc/debug/)
+- **IBM PC XT with 40-Column Consoles**
+- [IBM PC XT with 40-Column Consoles and VT100 Debugger](debug/)
+- [IBM PC XT with Parallel Printer on LPT1](../../parallel/)
+- [IBM PC XT with Serial Console on COM1](../../serial/)
+- [IBM PC AT with 40-Column Consoles](../at/)
+- [IBM PC AT with 40-Column Consoles and VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with 40-Column Consoles](../386/)
+- [COMPAQ DeskPro 386 with 40-Column Consoles and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="xt" %}

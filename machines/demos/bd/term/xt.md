@@ -36,11 +36,12 @@ Type `CLAUDE` to ask Claude questions; the page connects COM2 to Claude, and ask
 
 Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
 
-The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [VT100 Terminal](../../vt100/xt/noavo/) demo also has a VT100 without the AVO.
+The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [Hard Disk](../../hd/xt/) demo's [VT100 Console](../../hd/xt/vt100/noavo/) configuration also has a VT100 without the AVO.
 
-Additional hardware options:
+All related demo options:
 
-- [VT100 Console on IBM PC](../pc/)
-- [VT100 Console on IBM PC AT](../at/)
+- [IBM PC with VT100 Console](../pc/)
+- **IBM PC XT with VT100 Console**
+- [IBM PC AT with VT100 Console](../at/)
 
 {% include_relative _overview.md hw="xt" %}

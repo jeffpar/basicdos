@@ -27,8 +27,11 @@ The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb 
 {% include modem.html id="ibm5170" nic="ne2000" %}
 {% include modem.html id="ibm5170b" nic="ne2000" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Shared Network Drive on COMPAQ DeskPro 386](../386/)
+- **IBM PC AT with Shared Network Drive**
+- [COMPAQ DeskPro 386 with Shared Network Drive](../386/)
+- [COMPAQ DeskPro 386 with Shared Network Drive and VT100 Debugger](../386/debug/)
+- [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../386/ne2000/)
 
 {% include_relative _overview.md hw="at" %}

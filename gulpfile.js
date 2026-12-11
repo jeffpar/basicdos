@@ -36,6 +36,8 @@ function run(cmd)
  *
  * Returns a gulp task function that runs the given task and then fails if the output file wasn't updated,
  * since diskimage.js reports some errors (eg, "file(s) too large") without returning a non-zero exit code.
+ * A failure also names the output file on the console, since the errors of diskimage.js don't name the disk,
+ * and "gulp watch" runs gulp with --silent, which hides the name of the task that failed.
  *
  * @param {function(function(Error=))} task
  * @param {string} outputFile
@@ -49,6 +51,7 @@ function checkOutput(task, outputFile)
             if (!err && !(fs.existsSync(outputFile) && fs.statSync(outputFile).mtimeMs >= msStart)) {
                 err = new Error("unable to update " + outputFile);
             }
+            if (err) console.error("error: unable to update " + outputFile);
             done(err);
         });
     };
@@ -296,7 +299,7 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/CMD"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/DLL"], manifest.DEMOS));
+    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/CMD"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/FNT"], manifest["EXT/DLL"], manifest.DEMOS));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
@@ -388,7 +391,7 @@ function stageDisk(diskName, mode)
     /*
      * The distribution folders get the distribution date, too, once nothing else will be copied into them.
      */
-    for (let folder of ["EXT/CMD", "EXT/BAS", "EXT/SYS", "EXT/DLL", "EXT", "DEMOS", "SAMPLES"]) {
+    for (let folder of ["EXT/CMD", "EXT/BAS", "EXT/SYS", "EXT/FNT", "EXT/DLL", "EXT", "DEMOS", "SAMPLES"]) {
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }

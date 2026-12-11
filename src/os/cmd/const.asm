@@ -261,6 +261,7 @@ KEYWORDS	macro	PASS
 	PASS	LIST,   11, cmdList
 	PASS	LLIST,  12, cmdLlist
 	PASS	LOAD,   22, cmdLoad
+	PASS	LOCAL, 114, genLocal
 	PASS	LOCATE, 64, genLocate
 	PASS	LOG,   107
 	PASS	LPRINT,113, genLprint

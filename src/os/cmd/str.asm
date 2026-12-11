@@ -38,7 +38,8 @@ CODE    SEGMENT
 ; strings (eg, constants and strings owned by other variables) are copied.
 ; A STR_HELD string is a STR_TEMP string passed to a user-defined function,
 ; which must not be freed until the function returns, since the function may
-; use its parameter more than once.
+; use its parameter more than once, or the string of a function's local
+; variable (see setStr), which is on the stack only until the function returns.
 ;
 ; When there's no room at the end of any block, compactStrs moves STR_OWNED
 ; strings down over any free space (updating their owners), frees any STR_TEMP
@@ -536,7 +537,16 @@ ss2:	les	di,[pSource]
 	mov	cl,es:[di-1]
 	rep	movsb			; and the characters
 	pop	di
-ss3:	mov	byte ptr es:[di-STR_HDR],STR_OWNED
+;
+; A local's string (see genLocal) is STR_HELD instead, so compactBlock leaves
+; it alone while the local is on the stack and frees it after that.
+;
+ss3:	mov	ax,ss
+	cmp	ax,[pTargetVar]._SEG	; is the variable a local?
+	mov	al,STR_OWNED
+	jne	ss4			; no
+	dec	ax			; yes (AL = STR_HELD)
+ss4:	mov	es:[di-STR_HDR],al
 	mov	ax,[pTargetVar]._OFF
 	mov	es:[di-STR_HDR+1],ax
 	mov	ax,[pTargetVar]._SEG
@@ -582,7 +592,7 @@ DEFPROC	evalAddStr,FAR
 	jnz	ea1			; no
 	mov	[pA]._OFF,si		; yes, so the result is B
 	mov	[pA]._SEG,ds
-ea0:	jmp	ea9
+ea0:	jmp	short ea9
 ea1:	mov	al,es:[di]
 	mov	ah,0
 	mov	cl,[si]

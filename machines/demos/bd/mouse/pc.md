@@ -20,10 +20,15 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 {% include machine.html id="ibm5150" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Serial Mouse on IBM PC XT](../xt/)
-- [Serial Mouse on IBM PC AT](../at/)
-- [Serial Mouse on COMPAQ DeskPro 386](../386/)
+- **IBM PC with Serial Mouse**
+- [IBM PC with VT100 Debugger](debug/)
+- [IBM PC XT with Serial Mouse](../xt/)
+- [IBM PC XT with VT100 Debugger](../../hd/xt/debug/)
+- [IBM PC AT with Serial Mouse](../at/)
+- [IBM PC AT with VT100 Debugger](../../hd/at/debug/)
+- [COMPAQ DeskPro 386 with Serial Mouse](../386/)
+- [COMPAQ DeskPro 386 with VT100 Debugger](../../hd/386/debug/)
 
 {% include_relative _overview.md hw="pc" %}

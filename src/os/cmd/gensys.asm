@@ -107,47 +107,6 @@ ENDPROC	genKey
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genLongs
-;
-; Generate code to push CL comma-separated (long) expressions, all required,
-; followed by a call to the function in SI (genSound, in snd.asm, uses this).
-;
-; Inputs:
-;	CL = # of expressions
-;	SI = offset of function (in our CODE segment)
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	genDefSeg, genError, genPoke, genSound
-;
-DEFPROC	genLongs
-	push	si			; save the function
-gl1:	push	cx
-	call	genLong
-	pop	cx
-	jc	gl9
-	dec	cl			; any more expressions?
-	jz	gl8			; no
-	cmp	al,','			; yes, so was there a comma?
-	je	gl1			; yes
-	stc
-	jmp	short gl9
-gl8:	pop	cx
-	GENCALL	cx
-	ret
-gl9:	pop	si			; discard the function
-	ret
-ENDPROC	genLongs
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; genLong
 ;
 ; Generate code for a required expression, converted to a long.

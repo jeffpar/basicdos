@@ -378,7 +378,7 @@ cf5f:	call	pipeStages		; CH = commands that follow
 cf5c:	call	cmdStart
 cf5d:	jmp	short cf9
 
-cf5e:	jmp	cf10			; (out of line, for the short jumps)
+cf5e:	jmp	short cf10		; (out of line, for the short jumps)
 ;
 ; Use DOS_UTL_LOAD to load the external program into a background session.
 ;

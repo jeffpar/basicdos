@@ -35,13 +35,6 @@ FS_LIMIT	db	8 dup (?)	; 06h: limit
 FS_STEP		db	8 dup (?)	; 0Eh: step
 FORSLOT		ends
 
-;
-; GOSUB pushes GOSUB_SIG and the return address, and RETURN verifies the
-; signature.  The signature is not a valid segment (see compactBlock).
-;
-GOSUB_SIG	equ	0F00Dh
-GOSUB_MIN	equ	512		; min stack space left after GOSUB
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; forInit
@@ -120,7 +113,7 @@ DEFPROC	forNext,FAR
 	ENTER
 	push	ds
 	les	di,[pNextSlot]
-	lds	si,es:[di].FS_VAR	; DS:SI -> loop variable
+	call	getForVar		; DS:SI -> loop variable
 	cmp	es:[di].FS_TYPE,VAR_DOUBLE
 	je	fn1
 	mov	ax,word ptr es:[di].FS_STEP
@@ -174,7 +167,7 @@ ENDPROC	forNext
 ;
 DEFPROC	forTest
 	push	ds
-	lds	si,es:[di].FS_VAR	; DS:SI -> loop variable
+	call	getForVar		; DS:SI -> loop variable
 	cmp	es:[di].FS_TYPE,VAR_DOUBLE
 	je	ft5
 	mov	ax,[si].LW
@@ -225,6 +218,38 @@ ft9:	cwd				; DX:AX = result
 	pop	ds
 	ret
 ENDPROC	forTest
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getForVar
+;
+; Loads DS:SI with the FORSLOT's loop variable.  A local's segment is zero
+; and its offset is from the function's BP (see scanVars), which our caller's
+; ENTER saved at [BP].
+;
+; Inputs:
+;	ES:DI -> FORSLOT
+;	SS:BP -> caller's frame
+;
+; Outputs:
+;	DS:SI -> loop variable
+;
+; Modifies:
+;	CX, SI, DS
+;
+; Called by:
+;	forNext, forTest
+;
+DEFPROC	getForVar
+	lds	si,es:[di].FS_VAR
+	mov	cx,ds
+	jcxz	gfv1			; a local
+	ret
+gfv1:	push	ss
+	pop	ds
+	add	si,[bp]			; so add the function's BP
+	ret
+ENDPROC	getForVar
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

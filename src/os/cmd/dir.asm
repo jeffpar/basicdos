@@ -1034,7 +1034,7 @@ md1:	push	ax
 	mov	dx,offset VERB_MD
 	je	md7
 	mov	dx,offset VERB_RD
-md7:	jmp	fileError
+md7:	jmp	short fileError
 md8:	jmp	noFile			; report a missing name
 md9:	ret
 ENDPROC	cmdMkdir

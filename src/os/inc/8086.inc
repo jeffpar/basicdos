@@ -66,6 +66,7 @@ OP_CWD		equ	099h
 OP_CALLF	equ	09Ah		; 32-bit absolute address
 OP_PUSHF	equ	09Ch
 OP_POPF		equ	09Dh
+OP_STOSW	equ	0ABh
 OP_LODSW	equ	0ADh
 OP_MOV_AL	equ	0B0h
 OP_MOV_AX	equ	0B8h
@@ -110,3 +111,6 @@ OP_PUSH_MEM	equ	036FFh		; PUSH [nnnn]
 OP_MOV_ES_MEM	equ	0068Eh		; MOV ES,[nnnn]
 OP_PUSH_BP8	equ	076FFh		; PUSH [BP+nn]
 OP_PUSH_BP16	equ	0B6FFh		; PUSH [BP+nnnn]
+OP_LEA_AX_BP8	equ	0468Dh		; LEA AX,[BP+nn]
+OP_LEA_DI_BP16	equ	0BE8Dh		; LEA DI,[BP+nnnn]
+OP_LEA_SP_BP16	equ	0A68Dh		; LEA SP,[BP+nnnn]

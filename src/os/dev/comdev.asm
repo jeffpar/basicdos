@@ -3602,8 +3602,9 @@ INIT	segment para public 'CODE'
 ; ddcom_init
 ;
 ; Driver initialization: an instance whose port the BIOS didn't find keeps
-; nothing (the offset of DDPI_END is zero), and every other instance records
-; its card #, sets its request entry and the addresses of the first
+; nothing (the offset of DDPI_END is zero), nor does any instance after COM1
+; if COM1 wasn't loaded (since they use its code), and every other instance
+; records its card #, sets its request entry and the addresses of the first
 ; instance's ddcom_cmd and ddcom_int (which every instance uses), and
 ; installs its interrupt entry (ddcom_isr).  COM4, the last instance, also
 ; discards the initialization code, and with 64K or less, COM1 ends at
@@ -3640,7 +3641,20 @@ DEFPROC	ddcom_init,far
 	test	dx,dx			; exists?
 	jz	in9			; no
 	mov	[card_num],bx
-	mov	ax,ds:[DDH_NEXT_OFF]	; yes, copy over the driver length
+in2:	mov	ax,0			; this MOV will be modified
+	test	ax,ax			; on the first call to contain the CS
+	jnz	in3			; of the first driver (this is the
+;
+; Every port uses COM1's code, so if COM1 wasn't loaded (eg, SKIP=COM1, or
+; the BIOS found no COM1), no other port is loaded either.
+;
+	test	bx,bx			; COM1?
+	jnz	in9			; no
+	mov	ax,cs			; easiest way to communicate between
+	mov	word ptr ds:[in2+1],ax	; the otherwise insulated drivers)
+in3:	mov	[ddcom_cmdp]._SEG,ax
+	mov	[ddcom_intp]._SEG,ax
+	mov	ax,ds:[DDH_NEXT_OFF]	; copy over the driver length
 ;
 ; With 64K or less, no port can have more than one console (see get_shadow),
 ; so COM1, whose code every port uses, ends where the code for that begins.
@@ -3660,13 +3674,6 @@ in1:	mov	es:[di].DDPI_END._OFF,ax
 
 	mov	[ddcom_cmdp]._OFF,offset DEV:ddcom_cmd
 	mov	[ddcom_intp]._OFF,offset DEV:ddcom_int
-in2:	mov	ax,0			; this MOV will be modified
-	test	ax,ax			; on the first call to contain the CS
-	jnz	in3			; of the first driver (this is the
-	mov	ax,cs			; easiest way to communicate between
-	mov	word ptr ds:[in2+1],ax	; the otherwise insulated drivers)
-in3:	mov	[ddcom_cmdp]._SEG,ax
-	mov	[ddcom_intp]._SEG,ax
 ;
 ; Determine the hardware interrupt vector for port DX
 ;

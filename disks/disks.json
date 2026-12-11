@@ -39,25 +39,26 @@
   },
   "folderSets": {
     "ext": {
-      "comment": "Every EXT file: the assembly language programs, the BASIC utilities, the drivers and fonts, and the libraries.",
+      "comment": "Every EXT file: the assembly language programs, the BASIC utilities, the drivers, the fonts, and the libraries.",
       "folders": {
         "EXT/CMD": [ "[EXT/CMD]" ],
         "EXT/BAS": [ "[EXT/BAS]" ],
         "EXT/SYS": [ "[EXT/SYS]" ],
+        "EXT/FNT": [ "[EXT/FNT]" ],
         "EXT/DLL": [ "[EXT/DLL]" ]
       }
     },
     "demo": {
       "comment": [
-        "The demo diskettes have only EXT (CMD, BAS, and SYS), with no DEMOS or EXT/DLL: the demo pages load release",
+        "The demo diskettes have only EXT (CMD, BAS, SYS, and FNT), with no DEMOS or EXT/DLL: the demo pages load release",
         "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.SYS files run demos from there",
         "(eg, B:\\DEMOS\\HELLO), add B:\\DEMOS and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL.  They leave out",
         "FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS, and",
         "E100.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
-        "and hard disk demo pages have (see _includes/modem.html)."
+        "and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
       ],
       "folders": [ "ext", {
-        "EXT/BAS": [ "[EXT/BAS]", "-FETCH.BAS", "-FTP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
+        "EXT/BAS": [ "[EXT/BAS]", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
         "EXT/SYS": [ "[EXT/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS", "-E100.SYS" ],
         "EXT/DLL": null
       } ]
@@ -67,24 +68,27 @@
   "disks": {
     "BASICDOS-360K-DISK1": {
       "comment": [
-        "Release Disk 1 is bootable, with every EXT file but the libraries (EXT/DLL, on Disk 2, to leave room); its",
-        "CONFIG.SYS runs the demos from Disk 2 in drive B: (eg, B:\\DEMOS\\PRIMES.BAS), since PATH$ doesn't include",
-        "them, and its LIBPATH is B:\\EXT\\DLL.  Its title includes the version, which also lists it first."
+        "Release Disk 1 is bootable, with every EXT file but HEXDUMP.BAS, the fonts, and the libraries (EXT/BAS's",
+        "HEXDUMP.BAS, EXT/FNT, and EXT/DLL, on Disk 2, to leave room); its CONFIG.SYS runs the demos from Disk 2 in drive B: (eg, B:\\DEMOS\\PRIMES.BAS), since PATH$",
+        "doesn't include them, and its LIBPATH is B:\\EXT\\DLL.  Its title includes the version, which also lists it",
+        "first."
       ],
       "config": "./disks/release/CONFIG.SYS",
       "label": "BASIC-DOS",
       "title": "BASIC-DOS {VERSION} (Disk 1)",
-      "folders": [ "ext", { "EXT/DLL": null } ],
+      "folders": [ "ext", { "EXT/BAS": [ "[EXT/BAS]", "-HEXDUMP.BAS" ], "EXT/FNT": null, "EXT/DLL": null } ],
       "img": true,
       "listing": true,
       "final": true
     },
     "BASICDOS-360K-DISK2": {
-      "comment": "Release Disk 2 has the libraries, every demo (except WOLF3D), and the PC DOS 1.00 BASIC samples.",
+      "comment": "Release Disk 2 has HEXDUMP.BAS, the fonts, the libraries, every demo (except WOLF3D), and the PC DOS 1.00 BASIC samples.",
       "label": "BASIC-DOS2",
       "title": "BASIC-DOS {VERSION} (Disk 2)",
       "data": true,
       "folders": {
+        "EXT/BAS": [ "src/os/util/bas/HEXDUMP.BAS" ],
+        "EXT/FNT": [ "[EXT/FNT]" ],
         "EXT/DLL": [ "[EXT/DLL]" ],
         "DEMOS": [ "@allDemos" ],
         "SAMPLES": [ "[SAMPLES]" ]
@@ -111,28 +115,38 @@
     "BASICDOS-360K-D40": { "config": "./machines/demos/bd/d40/CONFIG.SYS", "title": "BASIC-DOS 40-Column Demo" },
     "BASICDOS-360K-D80": { "config": "./machines/demos/bd/d80/CONFIG.SYS", "title": "BASIC-DOS 80-Column Demo" },
     "BASICDOS-360K-P80": { "config": "./machines/demos/bd/p80/CONFIG.SYS", "title": "BASIC-DOS Multi-Page Demo" },
-    "BASICDOS-360K-P80PM": { "config": "./machines/demos/bd/mmu/CONFIG.SYS", "title": "BASIC-DOS Ext. Memory Demo" },
+    "BASICDOS-360K-D40DEBUG": { "config": "./machines/demos/bd/d40/debug/CONFIG.SYS", "title": "BASIC-DOS 40-Column Debugger Demo" },
+    "BASICDOS-360K-D80DEBUG": { "config": "./machines/demos/bd/d80/debug/CONFIG.SYS", "title": "BASIC-DOS 80-Column Debugger Demo" },
+    "BASICDOS-360K-P80DEBUG": { "config": "./machines/demos/bd/p80/debug/CONFIG.SYS", "title": "BASIC-DOS Multi-Page Debugger Demo" },
     "BASICDOS-360K-DUAL": { "config": "./machines/demos/bd/dual/CONFIG.SYS", "title": "BASIC-DOS Dual-Monitor Demo" },
+    "BASICDOS-360K-DUALDEBUG": { "config": "./machines/demos/bd/dual/debug/CONFIG.SYS", "title": "BASIC-DOS Dual-Monitor Debugger Demo", "label": "BD-DUALDBG" },
     "BASICDOS-360K-MULTI": { "config": "./machines/demos/bd/dual/multi/CONFIG.SYS", "title": "BASIC-DOS Multi-Console Demo" },
     "BASICDOS-360K-SERIAL": { "config": "./machines/demos/bd/serial/CONFIG.SYS", "title": "BASIC-DOS HD Serial Port Demo" },
-    "BASICDOS-360K-VT100": { "config": "./machines/demos/bd/vt100/CONFIG.SYS", "title": "BASIC-DOS HD VT100 Demo" },
-    "BASICDOS-360K-DEBUG": { "config": "./machines/demos/bd/debug/CONFIG.SYS", "title": "BASIC-DOS Serial Debugger Demo" },
+    "BASICDOS-360K-VT100": { "config": "./machines/demos/bd/hd/vt100/CONFIG.SYS", "title": "BASIC-DOS HD VT100 Demo" },
+    "BASICDOS-360K-DEBUG": { "config": "./machines/demos/bd/hd/debug/CONFIG.SYS", "title": "BASIC-DOS Serial Debugger Demo" },
+    "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.SYS", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
+    "BASICDOS-360K-VTDEBUG": { "config": "./machines/demos/bd/hd/vt100/debug/CONFIG.SYS", "title": "BASIC-DOS HD VT100 Debugger Demo" },
     "BASICDOS-360K-MOUSE": { "config": "./machines/demos/bd/mouse/CONFIG.SYS", "title": "BASIC-DOS Mouse Demo" },
     "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.SYS", "title": "BASIC-DOS Monochrome Demo", "final": true },
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
-    "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/wolf3d/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
+    "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-NET": {
-      "comment": "The Networking diskette has every EXT file but the libraries and the font (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
+      "comment": "The Networking diskette has every EXT file but FORMAT.BAS, HEXDUMP.BAS, the font, and the libraries (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
       "config": "./machines/demos/bd/net/CONFIG.SYS",
       "title": "BASIC-DOS Networking Demo",
-      "folders": [ "ext", { "EXT/SYS": [ "[EXT/SYS]", "-OS2-0814.FNT" ], "EXT/DLL": null } ]
+      "folders": [ "ext", { "EXT/BAS": [ "[EXT/BAS]", "-FORMAT.BAS", "-HEXDUMP.BAS" ], "EXT/FNT": null, "EXT/DLL": null } ]
     },
-    "BASICDOS-360K-CDDEBUG": { "config": "./machines/demos/bd/cdrom/debug/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Demo" },
+    "BASICDOS-360K-NETDEBUG": {
+      "comment": "The Networking Debugger diskette is the Networking diskette with DEBUG.COM on COM1 (the modem is on COM2).",
+      "config": "./machines/demos/bd/net/debug/CONFIG.SYS",
+      "title": "BASIC-DOS Networking Debugger Demo",
+      "folders": [ "ext", { "EXT/BAS": [ "[EXT/BAS]", "-FORMAT.BAS", "-HEXDUMP.BAS" ], "EXT/FNT": null, "EXT/DLL": null } ]
+    },
     "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },
+    "BASICDOS-360K-CDDUALDEBUG": { "config": "./machines/demos/bd/cdrom/dual/debug/CONFIG.SYS", "title": "BASIC-DOS CD-ROM Dual-Monitor Debugger Demo", "label": "BD-CDUALDBG" },
     "BASICDOS-360K-TERM": { "config": "./machines/demos/bd/term/CONFIG.SYS", "title": "BASIC-DOS Terminal Demo", "final": true },
     "BASICDOS-360K-TERMHD": { "config": "./machines/demos/bd/term/hd/CONFIG.SYS", "title": "BASIC-DOS HD Terminal Demo" },
     "BASICDOS-360K-TERM2": { "config": "./machines/demos/bd/term/dual/CONFIG.SYS", "title": "BASIC-DOS HD Multi-Terminal Demo" },
-    "BASICDOS-360K-MMU": { "config": "./machines/demos/bd/mmu/vt100/CONFIG.SYS", "title": "BASIC-DOS Ext. Memory VT100 Demo" },
     "BASICDOS-360K-TESTS": {
       "comment": [
         "The test programs (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the",
@@ -171,7 +185,7 @@
       "hd": true,
       "config": "./machines/demos/bd/hd/CONFIG.SYS",
       "folders": [ "ext", {
-        "DEMOS": [ "@allDemos", "./machines/demos/bd/wolf3d/WOLF3D.BAT" ],
+        "DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],
         "DEMOS/WOLF3D": [ "[DEMOS/WOLF3D]" ],
         "SAMPLES": [ "[SAMPLES]" ],
         "SRC": "./src/os",

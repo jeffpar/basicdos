@@ -18,10 +18,15 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 {% include machine.html id="ibm5160" %}
 {% include modem.html id="ibm5160" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Networking on IBM PC](../pc/)
-- [Networking on IBM PC AT](../at/)
-- [Networking on COMPAQ DeskPro 386](../386/)
+- [IBM PC with Networking](../pc/)
+- [IBM PC with Networking and VT100 Debugger](../pc/debug/)
+- **IBM PC XT with Networking**
+- [IBM PC XT with Networking and VT100 Debugger](debug/)
+- [IBM PC AT with Networking](../at/)
+- [COMPAQ DeskPro 386 with Networking](../386/)
+- [COMPAQ DeskPro 386 with Networking and VT100 Debugger](../386/debug/)
+- [COMPAQ DeskPro 386 with NE2000 Networking](../386/ne2000/)
 
 {% include_relative _overview.md hw="xt" %}

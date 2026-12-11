@@ -17,10 +17,15 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286 and an 80287 ma
 
 {% include machine.html id="ibm5170" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Coprocessor on IBM PC](../pc/)
-- [Coprocessor on IBM PC XT](../xt/)
-- [Coprocessor on COMPAQ DeskPro 386](../386/)
+- [IBM PC with Coprocessor](../pc/)
+- [IBM PC with Coprocessor and VT100 Debugger](../pc/debug/)
+- [IBM PC XT with Coprocessor](../xt/)
+- [IBM PC XT with Coprocessor and VT100 Debugger](../xt/debug/)
+- **IBM PC AT with Coprocessor**
+- [IBM PC AT with Coprocessor and VT100 Debugger](debug/)
+- [COMPAQ DeskPro 386 with Coprocessor](../386/)
+- [COMPAQ DeskPro 386 with Coprocessor and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="at" %}

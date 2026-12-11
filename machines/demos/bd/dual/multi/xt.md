@@ -22,14 +22,16 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 Use **SHIFT-TAB** to move keyboard focus from one console to the next.
 
-Additional hardware options:
+All related demo options:
 
-- [Dueling Monitors on IBM PC](../pc/)
-- [Dueling Monitors on IBM PC AT](../at/)
-- [Dueling Monitors on COMPAQ DeskPro 386](../386/)
-
-Additional IBM PC XT configurations:
-
-- [Two Consoles on Two Monitors](../../xt/)
+- [IBM PC with Dueling Monitors](../pc/)
+- [IBM PC with Dual Monitors and VT100 Debugger](../../pc/debug/)
+- **IBM PC XT with Dueling Monitors**
+- [IBM PC XT with Dual Monitors](../../xt/)
+- [IBM PC XT with Dual Monitors and VT100 Debugger](../../xt/debug/)
+- [IBM PC AT with Dueling Monitors](../at/)
+- [IBM PC AT with Dual Monitors and VT100 Debugger](../../at/debug/)
+- [COMPAQ DeskPro 386 with Dueling Monitors](../386/)
+- [COMPAQ DeskPro 386 with Dual Monitors and VT100 Debugger](../../386/debug/)
 
 {% include_relative _overview.md hw="xt" %}

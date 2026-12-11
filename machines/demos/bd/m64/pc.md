@@ -24,8 +24,10 @@ The FPU driver also unloads itself on a machine with 64K or less, so there is no
 
 {% include machine.html id="ibm5150" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Monochrome Display on IBM PC XT](../xt/)
+- **IBM PC with Monochrome Display**
+- [IBM PC XT with Monochrome Display](../xt/)
+- [IBM PC XT with Monochrome Display and VT100 Debugger](../xt/debug/)
 
 {% include_relative _overview.md hw="pc" %}

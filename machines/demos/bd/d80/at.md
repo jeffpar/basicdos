@@ -20,10 +20,15 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 {% include machine.html id="ibm5170" %}
 
-Additional hardware options:
+All related demo options:
 
-- [80-Column Consoles on IBM PC](../pc/)
-- [80-Column Consoles on IBM PC XT](../xt/)
-- [80-Column Consoles on COMPAQ DeskPro 386](../386/)
+- [IBM PC with 80-Column Consoles](../pc/)
+- [IBM PC with 80-Column Consoles and VT100 Debugger](../pc/debug/)
+- [IBM PC XT with 80-Column Consoles](../xt/)
+- [IBM PC XT with 80-Column Consoles and VT100 Debugger](../xt/debug/)
+- **IBM PC AT with 80-Column Consoles**
+- [IBM PC AT with 80-Column Consoles and VT100 Debugger](debug/)
+- [COMPAQ DeskPro 386 with 80-Column Consoles](../386/)
+- [COMPAQ DeskPro 386 with 80-Column Consoles and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="at" %}

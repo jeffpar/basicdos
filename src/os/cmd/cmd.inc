@@ -231,6 +231,8 @@ GEN_BATCH	equ	04h		; BAT file
 GEN_ECHO	equ	08h		; initially set if GEN_BATCH
 GEN_DEF		equ	10h		; DEF function in progress
 GEN_DONE	equ	20h		; all code generated (see genMore)
+GEN_TEMPS	equ	40h		; DEF has a temp var block
+GEN_FRAME	equ	80h		; DEF block has a frame (genFnBlock)
 
 ;
 ; Global command flags.  We rely on the entire heap being zeroed
@@ -455,6 +457,14 @@ SIG_CMD		equ	'H'
 ; [heap] equate below assumes that's the end of STACK.
 ;
 	ASSERT	<SIZE CMDHEAP>,EQ,0B90h
+;
+; GOSUB pushes GOSUB_SIG and the return address, and RETURN verifies the
+; signature.  The signature is not a valid segment (see compactBlock).
+; GOSUB must leave at least GOSUB_MIN bytes of STACK, and a function block's
+; call to itself (see callSelf) half that.
+;
+GOSUB_SIG	equ	0F00Dh
+GOSUB_MIN	equ	512		; min stack space left after GOSUB
 
 ;
 ; The initial stack frame created by the main function can also be used to

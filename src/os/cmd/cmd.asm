@@ -727,7 +727,7 @@ pd4g:	mov	[bp].INPUT_SYM,bx	; record the '<' for cleanUpTo
 	pop	bx
 	pop	ax			; restore end of TOKLETs
 	push	ax
-	jmp	pd3			; skip the filename
+	jmp	short pd3		; skip the filename
 
 pd0c:	sub	bx,bx			; BX = 0 again
 
@@ -874,7 +874,7 @@ pd6a:	pop	[bp].SYM_CHAIN		; unlink the record
 	jcxz	pd6b			; no, we must be done (carry unchanged)
 	mov	[si],al			; restore symbol (even after a failure)
 	jnc	pd8
-pd6b:	jmp	pd9
+pd6b:	jmp	short pd9
 
 pd8:	add	bx,size TOKLET
 	mov	ax,bx
@@ -914,7 +914,7 @@ pd9:	mov	ax,0			; (MOV and XCHG leave carry alone)
 	mov	bx,bp
 	call	endPipes
 	stc
-pd9g:	jmp	pd9c
+pd9g:	jmp	short pd9c
 
 pd9e:	test	ax,ax			; is there a deferred command?
 	jz	pd9g			; no (and carry is clear)

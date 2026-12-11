@@ -21,10 +21,14 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory,
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA, No Ports" %}
 
-Additional hardware options:
+All related demo options:
 
-- [Multiple Video Pages on IBM PC XT](../xt/)
-- [Multiple Video Pages on IBM PC AT](../at/)
-- [Multiple Video Pages on COMPAQ DeskPro 386](../386/)
+- **IBM PC with Multiple Video Pages**
+- [IBM PC XT with Multiple Video Pages](../xt/)
+- [IBM PC XT with Multiple Video Pages and VT100 Debugger](../xt/debug/)
+- [IBM PC AT with Multiple Video Pages](../at/)
+- [IBM PC AT with Multiple Video Pages and VT100 Debugger](../at/debug/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages](../386/)
+- [COMPAQ DeskPro 386 with Multiple Video Pages and VT100 Debugger](../386/debug/)
 
 {% include_relative _overview.md hw="pc" %}

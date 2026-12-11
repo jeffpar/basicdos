@@ -103,7 +103,7 @@ ENDPROC	genBeep
 DEFPROC	genSound
 	mov	si,offset doSound
 	mov	cl,2			; CL = # of expressions
-	jmp	genLongs		; (see gensys.asm)
+	jmp	genLongs		; (see genmisc.asm)
 ENDPROC	genSound
 
 SND_END		equ	PLAY_STATE+4	; BIOS tick count when the SOUND ends

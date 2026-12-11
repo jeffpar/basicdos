@@ -64,6 +64,7 @@ CODE    SEGMENT
 	EXTNEAR	<setStr,compactStrs,genArrayRef,checkCtl,genRegion>
 	EXTNEAR	<memError,strPath,setPath,callDOS,rtError,printErr>
 	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong,genFuncExpr>
+	EXTNEAR	<chkLocal>
 	EXTNEAR	<getNextLine,getNextSymbol,getNextToken,peekNextToken>
 	EXTNEAR	<getLineNum,genMidSet,codeSeg,strPrompt,genSetPrompt>
 	EXTNEAR	<printCRLF,isProgram,isStrVar,initRegions>
@@ -1044,8 +1045,9 @@ ENDPROC	genLet
 ; genPushVarPtr
 ;
 ; Generates code to push the far pointer DX:SI to a variable (pushing DS if
-; DX is the first var block; see chkVarSeg).  Its genPushImm entry generates
-; code to push the immediate value in DX.
+; DX is the first var block; see chkVarSeg), or if DX is zero, a local's
+; pointer (SS and BP plus SI; see scanVars and chkLocal).  Its genPushImm entry
+; generates code to push the immediate value in DX.
 ;
 ; Inputs:
 ;	DX:SI = value to push
@@ -1099,7 +1101,8 @@ ENDPROC	genPushVarPtr
 ;
 ; DX:SI points to the variable data, and if DX is the first var block (see
 ; chkVarSeg), then the generated code can assume DS:SI; otherwise, we must
-; generate code to load the segment as well.
+; generate code to load the segment as well.  If DX is zero, SI is a local's
+; offset from BP (see scanVars), so chkLocal generates a pair of PUSHes.
 ;
 ; The generated code will then use a pair of LODSW instructions to load the
 ; variable data into AX:DX and push it on the stack (yes, ordinarily we'd use
@@ -1120,6 +1123,7 @@ ENDPROC	genPushVarPtr
 DEFPROC	genPushVarLong
 	push	ax
 	call	chkVarSeg
+	DEFLBL	gplRet,near		; (see chkLocal)
 	je	gpl1
 	mov	al,OP_MOV_AX
 	stosb
@@ -1154,10 +1158,11 @@ ENDPROC	genPushVarLong
 ; Checks whether DX is the first var block, which the generated code can
 ; access through DS (see genCode).  The first block doesn't exist until the
 ; first var is added (see addVar), so we check the chain itself.
-; While a DEF with parameters is being generated, the first block is a temp
-; block for the parameters (see allocTempVars), so globals don't match, and
+; While a DEF with parameters (or locals) is being generated, the first block
+; is a temp block for them (see allocTempVars), so globals don't match, and
 ; the generated code loads their segment instead, which is slower but still
-; correct (and the parameters themselves are accessed through BP).
+; correct (and the parameters and locals themselves are accessed through BP).
+; A zero DX is a local's, so chkLocal generates the caller's code instead.
 ;
 ; Inputs:
 ;	DX = segment of var data
@@ -1172,7 +1177,10 @@ ENDPROC	genPushVarLong
 ;	genPushVarLong, genPushVarPtr
 ;
 DEFPROC	chkVarSeg
-	push	si
+	test	dx,dx			; a local (see scanVars)?
+	jnz	cvs1			; no
+	jmp	chkLocal		; yes (which won't return here)
+cvs1:	push	si
 	mov	si,ds:[PSP_HEAP]
 	cmp	dx,[si].VBLKDEF.BDEF_NEXT
 	pop	si

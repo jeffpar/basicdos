@@ -193,7 +193,7 @@ lf4:	mov	si,[pLineBuf]		; DS:SI has been adjusted
 	add	cx,ax
 	jcxz	lf4y			; if file is exhausted, we're done
 	jmp	lf3
-lf4x:	jmp	lf10
+lf4x:	jmp	short lf10
 ;
 ; Unless allocText failed, the file has been read, so we shrink its last text
 ; block (ES:DI) to fit (see fitText).  An edit that needs more room splits it

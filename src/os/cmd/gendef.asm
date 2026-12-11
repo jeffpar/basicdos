@@ -43,8 +43,8 @@ CODE    SEGMENT
 	EXTNEAR	<addVar,findVar,genExpr,genCvtType,genCallCS,genPushImm>
 	EXTNEAR	<genPushVarPtr,getNextToken,getNextSymbol,peekNextSymbol>
 	EXTNEAR	<setVar,removeVar,allocTempVars,updateTempVars,freeTempVars>
-	EXTNEAR	<allocFunc,freeFunc,ensureRoom,shrinkBlock,getNextLine>
-	EXTNEAR	<genCommands,genPushBPOffset,genPopBPOffset,setVarDouble>
+	EXTNEAR	<allocFunc,freeFunc,ensureRoom,shrinkBlock,genUpper>
+	EXTNEAR	<genFnBlock,genPushBPOffset,genPopBPOffset,setVarDouble>
 	EXTNEAR	<genLong,clearVars>
 	EXTNEAR	<dimArray,getElemPtr,getElemVal,eraseArray,setOptBase>
 	EXTNEAR	<genPushSlot,genPushLong>
@@ -86,13 +86,7 @@ CODE    SEGMENT
 ;	genDef
 ;
 DEFPROC	genDefFn
-	LOCVAR	segVars,word
-	LOCVAR	fnParms,byte
-	LOCVAR	fnType,byte
-	LOCVAR	fnBlock,byte
-	LOCVAR	fnNameLen,word
-	LOCVAR	fnNameOff,word
-	LOCVAR	fnParmOff,word
+	DEFFN_VARS			; (see gen.inc)
 ;
 ; Unlike other "gen" functions, if this function generates anything, it
 ; goes into a new code block, not the current code block, so we save and
@@ -119,7 +113,6 @@ DEFPROC	genDefFn
 ; we also need the parameter count and the generated code for the expression.
 ;
 	sub	dx,dx
-	mov	[segVars],dx
 	mov	[fnType],ah
 	mov	[fnBlock],1
 	mov	[fnParms],dl
@@ -161,8 +154,8 @@ gd1:	mov	al,CLS_VAR
 	mov	dl,ah
 	and	dl,VAR_TYPE		; DL = parm type
 	mov	ah,VAR_PARM
-	inc	dh
-	jz	gd1x			; too many parameters
+	inc	dh			; (a negative offset is a local's;
+	js	gd1x			; see scanVars), so 127 parms
 	push	dx
 	call	addVar
 	pop	ax
@@ -216,9 +209,9 @@ gd3:	call	allocFunc
 	stosw
 ;
 ; At this point, if we're defining a "function expression", then all we
-; do is call genFnReturn.  Otherwise, if we're defining a "function block",
-; then we must call genCommands and getNextLine in a loop until a RETURN
-; (which also calls genFnReturn) ends the block.
+; do is call genFnReturn.  Otherwise, we're defining a "function block", and
+; genFnBlock (which isn't in the core) generates its lines until a RETURN
+; ends the block.
 ;
 	mov	si,ds:[PSP_HEAP]
 	mov	al,[fnParms]		; set DEF_PARMS in case
@@ -226,33 +219,22 @@ gd3:	call	allocFunc
 	mov	al,[fnType]		; and DEF_TYPE for genFnReturn
 	mov	[si].DEF_TYPE,al
 
+	mov	dx,offset genFnReturn
 	cmp	[fnBlock],0		; function expression?
-	jne	gd3a			; no
-	call	genFnReturn		; yes
+	je	gd3a			; yes
+	mov	dx,offset genFnBlock	; no
+gd3a:	call	genUpper
 	jnc	gd3c
-gd3x:	jmp	gd8
+gd3x:	jmp	short gd8
 
-gd3a:	push	si
-	mov	ax,CODE_ROOM
-	call	ensureRoom		; make sure there's room for a line
-	jc	gd3b
-	call	getNextLine		; function block
-	jc	gd3b			; ran out of lines before RETURN
-	call	genCommands		; generate some code
-gd3b:	pop	si
-	jc	gd3x
-	test	[si].GEN_FLAGS,GEN_DEF	; did a RETURN clear GEN_DEF?
-	jnz	gd3a			; not yet
 gd3c:	call	shrinkBlock
 ;
 ; ES contains the generated code, so we're ready to add the VAR_FUNC now.
 ; But first, call freeTempVars and restore var block to its original state,
-; if we allocated a temp block for parameters.
+; if we (or genFnBlock) allocated a temp block for parameters (or locals).
 ;
-	cmp	[segVars],0
-	je	gd3d
 	call	freeTempVars
-gd3d:	mov	cx,[fnNameLen]
+	mov	cx,[fnNameLen]
 	mov	si,[fnNameOff]		; DS:SI -> function name on stack
 	mov	ah,VAR_FUNC
 	call	removeVar		; remove any existing function var
@@ -292,23 +274,19 @@ gd7:	call	freeFunc		; on error, free the code block in ES
 gd8:	stc
 gd9:	pushf
 	mov	si,ds:[PSP_HEAP]	; the DEF is no longer in progress
-	and	[si].GEN_FLAGS,NOT GEN_DEF
+	and	[si].GEN_FLAGS,NOT (GEN_DEF OR GEN_TEMPS OR GEN_FRAME)
 	popf
 	LEAVE	CLEANUP
 	pop	di
 	pop	es
-	RETURN
+gd9r:	RETURN				; (see genFnReturn)
 ENDPROC	genDefFn
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; genFnReturn
 ;
 ; Generate code for a DEF's expression, or for "RETURN value" in a DEF block
-; (see genReturn), that returns the value, converted to the function's type.
-;
-; A RETURN after an IF on its line (ie, in the IF's THEN or ELSE commands)
-; returns early, and the block goes on; any other RETURN ends the block, by
-; clearing GEN_DEF (see genDefFn).
+; (see blkReturn), that returns the value, converted to the function's type.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -321,15 +299,15 @@ ENDPROC	genDefFn
 ;	Any
 ;
 ; Called by:
-;	genDefFn, genReturn
+;	blkReturn, genDefFn (via genUpper)
 ;
 DEFPROC	genFnReturn
 	call	genExpr
-	jc	gfr9
+	jc	gd9r			; (genDefFn's RET)
 	mov	si,ds:[PSP_HEAP]
 	mov	al,[si].DEF_TYPE
 	call	genCvtType		; convert to the function's type
-	jc	gfr9
+	jc	gd9r
 ;
 ; genExpr generates code that leaves the result on the stack, so to return
 ; it, we must generate code that pops that result into the return variable on
@@ -366,36 +344,16 @@ gfr1:	call	genPopBPOffset
 	inc	cx
 	inc	cx
 	call	genPopBPOffset
+;
+; blkReturn inserts a MOV SP,BP before these 4 bytes in a function block,
+; whose frame may hold locals and double slots (see genFnBlock).
+;
 gfr2:	mov	ax,OP_POP_BP OR (OP_RETF_N SHL 8)
 	stosw
-	sub	cx,8
+	sub	cx,8			; CX = # bytes of parms
 	xchg	ax,cx
 	stosw
-;
-; IF isn't a variable name, so any 2-letter CLS_VAR TOKLET before BX that
-; reads IF (in either case) is an IF keyword.
-;
-	mov	dx,ds:[PSP_HEAP]
-	mov	si,dx
-	add	si,TOKENBUF + TOK_DATA	; SI -> the line's TOKLETs
-gfr3:	cmp	si,bx			; any TOKLETs left before BX?
-	jae	gfr5			; no, so the block ends
-	lodsw
-	xchg	cx,ax			; CX = TOKLET_CLS and TOKLET_LEN
-	lodsw				; AX = TOKLET_OFF
-	cmp	cx,(2 SHL 8) OR CLS_VAR	; a 2-letter identifier?
-	jne	gfr3			; no
-	push	si
-	xchg	si,ax
-	lodsw
-	pop	si
-	and	ax,0DFDFh		; upper-case both letters
-	cmp	ax,'FI'			; IF (little-endian)?
-	jne	gfr3			; no
-	ret				; yes (carry clear), so it goes on
-gfr5:	mov	si,dx
-	and	[si].GEN_FLAGS,NOT GEN_DEF	; (and clears carry)
-gfr9:	ret
+	ret				; (carry clear)
 ENDPROC	genFnReturn
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

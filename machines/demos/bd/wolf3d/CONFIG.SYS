@@ -1,4 +1,0 @@
-REM Wolfenstein 3D in real mode (as MZ programs require), using a shell on the hard disk
-LIBPATH=B:\EXT\DLL
-CPU=8088
-SHELL=C:COMMAND.COM PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN" : WOLF3D

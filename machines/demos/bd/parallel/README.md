@@ -40,12 +40,15 @@ Press any key at the boot message (or wait 2 seconds) to start the diskette, or 
 
 If there's no printer (eg, on a machine without a parallel port), LPRINT, LLIST, and PRINT # to PRN report "Device timeout", as in Microsoft BASIC.
 
-Additional IBM PC XT configurations:
+All related demo options:
 
-- [Two 40-Column Consoles](../d40/xt/)
-- [Two 80-Column Consoles](../d80/xt/)
-- [Multiple Video Pages](../p80/xt/)
-- [Serial Console on COM1](../serial/)
+- **IBM PC XT with Parallel Printer on LPT1**
+- [IBM PC XT with Parallel Printer on LPT1 and VT100 Debugger](debug/)
+- [IBM PC XT with 40-Column Consoles](../d40/xt/)
+- [IBM PC XT with 80-Column Consoles](../d80/xt/)
+- [IBM PC XT with Multiple Video Pages](../p80/xt/)
+- [IBM PC XT with Serial Console on COM1](../serial/)
+- [IBM PC XT with Serial Console on COM1 and VT100 Debugger](../serial/debug/)
 
 ### **CONFIG.SYS** from the BASIC-DOS Single Screen Demo Diskette
 

@@ -9,7 +9,7 @@ The hard disk has the system files and CONFIG.SYS in the root directory, along w
 - **TESTS** contains BENCH.BAS, STRESS.BAT, and REGRESS.BAT, which runs the regression tests in its **REGRESS** subdirectory (eg, DOSTESTS.COM; type `CD \TESTS` and then `REGRESS`); its **MISC** subdirectory has other test programs (eg, GFXTESTS.BAS, and the BAT and EXE versions of PRIMES)
 - **TOOLS\BIN** contains MASM5, MASM, LINK, MAKE, EXE2BIN, and the other tools used to build BASIC-DOS, along with DISKREAD.COM, DISKWRIT.COM, SYMDEB.EXE, and MSBASIC.EXE
 
-CONFIG.SYS sets PATH$ to `C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\TOOLS\BIN`, so programs in those directories can be run from anywhere, and the session's SHELL line runs `HELLO.BAT` to display a colorful greeting.
+CONFIG.SYS sets PATH$ to `C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN`, so programs in those directories (including the PC DOS 1.00 BASIC samples in C:\SAMPLES) can be run from anywhere, and the session's SHELL line runs `HELLO.BAT` to display a colorful greeting.
 
 Type `CLAUDE` to ask Claude questions; the page asks for your Claude API key, or you can add it to the page's address as `#claudekey=` followed by the key (see [CLAUDE](/docs/bdman/cmd/external/claude/)).
 

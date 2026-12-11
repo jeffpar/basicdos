@@ -751,7 +751,8 @@ ENDPROC	findCache
 ;	DS:SI -> variable name
 ;
 ; Outputs:
-;	If carry clear, AH = var type, DX:SI -> var data
+;	If carry clear, AH = var type, DX:SI -> var data (or, for a local, DX
+;	is zero and SI is its offset from BP; see sv7)
 ;
 ; Modifies:
 ;	AX, DX, SI, DI, ES
@@ -828,21 +829,38 @@ sv3:	cmp	dl,es:[di]		; does the first character match?
 	mov	dx,di			; DX -> var data, if so
 	pop	di
 	jne	sv6			; no
+	cmp	ah,VAR_PARM		; parameter (which matches only by
+	je	sv5			; its own type; see findVar)?
 	cmp	ah,bl			; do the types match?
 	je	sv8			; yes
 	cmp	ah,VAR_FUNC		; function?
 	je	sv8			; yes
-	cmp	ah,VAR_PARM		; parameter?
-	jne	sv6			; no
-	xchg	dx,si
+	jmp	short sv6
+sv5:	xchg	dx,si
 	cmp	es:[si],bl		; does the parameter type match?
 	xchg	dx,si
-	je	sv8			; yes
+	je	sv7			; yes
 sv6:	mov	dl,[si]
 	and	dl,0DFh			; DL = first character again
 	jmp	sv2			; and keep looking
+;
+; A local (see genLocal) is a VAR_PARM whose data is its type and a negative
+; offset from BP, which we return as its type, with DX zero and SI the offset
+; (see genPushVarPtr and genPushVarLong).  Since locals exist only if this
+; module is loaded, findVar's own search never finds one.
+;
+sv7:	mov	di,dx
+	cmp	byte ptr es:[di+1],0	; a local (negative offset)?
+	jl	sv9			; yes
 sv8:	mov	si,dx
 	mov	dx,es			; DX:SI -> var data (carry clear)
+	ret
+sv9:	mov	dx,es:[di]		; DL = type, DH = offset
+	mov	al,dh
+	cbw
+	xchg	si,ax			; SI = offset
+	mov	ah,dl			; AH = type
+	sub	dx,dx			; DX = zero (and carry clear)
 	ret
 ENDPROC	scanVars
 

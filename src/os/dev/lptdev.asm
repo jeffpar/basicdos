@@ -259,10 +259,11 @@ INIT	segment para public 'CODE'
 ; ddlpt_init
 ;
 ; Driver initialization: an instance whose port the BIOS didn't find keeps
-; nothing (the offset of DDPI_END is zero), and every other instance records
-; its printer #, and the address of the first instance's ddlpt_cmd, which
-; every instance's requests go to.  LPT3, the last instance, also discards
-; the initialization code.
+; nothing (the offset of DDPI_END is zero), nor does any instance after LPT1
+; if LPT1 wasn't loaded (since they use its code), and every other instance
+; records its printer #, and the address of the first instance's ddlpt_cmd,
+; which every instance's requests go to.  LPT3, the last instance, also
+; discards the initialization code.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -293,7 +294,19 @@ DEFPROC	ddlpt_init,far
 	test	ax,ax			; exists?
 	jz	in9			; no
 	mov	[lpt_num],bx
-	mov	ax,ds:[0].DDH_NEXT_OFF	; yes, copy over the driver length
+in2:	mov	ax,0			; this MOV will be modified
+	test	ax,ax			; on the first call to contain the CS
+	jnz	in3			; of the first driver (this is the
+;
+; Every port uses LPT1's code, so if LPT1 wasn't loaded (eg, SKIP=LPT1, or
+; the BIOS found no LPT1), no other port is loaded either.
+;
+	test	bx,bx			; LPT1?
+	jnz	in9			; no
+	mov	ax,cs			; easiest way to communicate between
+	mov	word ptr ds:[in2+1],ax	; the otherwise insulated drivers)
+in3:	mov	[ddlpt_cmdp]._SEG,ax
+	mov	ax,ds:[0].DDH_NEXT_OFF	; copy over the driver length
 	cmp	bl,2			; LPT3?
 	jne	in1			; no
 	mov	ax,ds:[0].DDH_REQUEST	; use the temporary ddlpt_req offset
@@ -302,12 +315,6 @@ in1:	mov	es:[di].DDPI_END._OFF,ax
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddlpt_req
 
 	mov	[ddlpt_cmdp]._OFF,offset DEV:ddlpt_cmd
-in2:	mov	ax,0			; this MOV will be modified
-	test	ax,ax			; on the first call to contain the CS
-	jnz	in3			; of the first driver (this is the
-	mov	ax,cs			; easiest way to communicate between
-	mov	word ptr ds:[in2+1],ax	; the otherwise insulated drivers)
-in3:	mov	[ddlpt_cmdp]._SEG,ax
 
 in9:	ret
 ENDPROC	ddlpt_init

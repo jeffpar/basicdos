@@ -41,11 +41,12 @@ Wait a few seconds for the BASIC-DOS banner to appear on both VT100s, then click
 
 Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
 
-Both VT100s have DEC's Advanced Video Option (AVO), which gives them bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [VT100 Terminal](../../vt100/at/noavo/) demo also has a VT100 without the AVO.
+Both VT100s have DEC's Advanced Video Option (AVO), which gives them bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [Hard Disk](../../hd/at/) demo's [VT100 Console](../../hd/at/vt100/noavo/) configuration also has a VT100 without the AVO.
 
-Additional hardware options:
+All related demo options:
 
-- [VT100 Console on IBM PC](../pc/)
-- [VT100 Console on IBM PC XT](../xt/)
+- [IBM PC with VT100 Console](../pc/)
+- [IBM PC XT with VT100 Console](../xt/)
+- **IBM PC AT with VT100 Console**
 
 {% include_relative _overview.md hw="at" %}

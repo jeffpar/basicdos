@@ -160,7 +160,7 @@ Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose fi
 - `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
 - `/V` displays the disk's version, size, and drive when it's loaded (eg, `VDISK 2.15 2048Kb virtual disk D:`), followed by a blank line.
 
-Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command).  The [16Mb RAM](/machines/demos/bd/mmu/16mb/) demos load VDISK.SYS with `12288 512 64 /E:8`, for a 12Mb RAM disk in extended memory.
+Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command). 
 
 
 #### NE2000.SYS {#ne2000}
@@ -270,7 +270,7 @@ Everything after the *program* name becomes the program's command tail, which ca
 
 > SKIP=*device*[,*device*]...
 
-Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD,FPU`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  The CPU driver, which manages memory, can't be skipped.
+Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD,FPU`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  Skipping COM1 also skips the other COM ports, since their drivers use its code (as does a COM1 that the BIOS didn't find), and likewise for LPT1 and the other LPT ports.  The CPU driver, which manages memory, can't be skipped.
 
 For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless CONFIG.SYS names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a serial mouse at boot.
 

@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/basic/
 
 BASIC programs can use any BASIC-DOS [command](../) in combination with the BASIC statements described below, along with any of the [BASIC Functions](func/).  See [BASIC-DOS Programming](../../lang/) for an overview of programs, variables, and expressions.
 
-- Variables and types: [CLEAR](#clear), [DEF](def/), [DEFDBL](#defdbl), [DEFINT](#defint), [DEFSTR](#defstr), [DIM](#dim), [ERASE](#erase), [LET](let/), [OPTION BASE](#option-base), [RANDOMIZE](#randomize), [SWAP](#swap)
+- Variables and types: [CLEAR](#clear), [DEF](def/), [DEFDBL](#defdbl), [DEFINT](#defint), [DEFSTR](#defstr), [DIM](#dim), [ERASE](#erase), [LET](let/), [LOCAL](def/#local-variables), [OPTION BASE](#option-base), [RANDOMIZE](#randomize), [SWAP](#swap)
 - Control flow: [CHAIN](#chain), [COMMON](#common), [END](#end), [FOR](#for)/[NEXT](#for), [GOSUB](#gosub), [GOTO](goto/), [IF](if/), [ON](#on), [RETURN](return/), [STOP](#end), [WHILE](#while)/[WEND](#while)
 - Error handling: [ERROR](#error), [ON ERROR](#on-error), [RESUME](#resume)
 - Data: [DATA](#data), [READ](#read), [RESTORE](#restore)

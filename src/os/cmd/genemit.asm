@@ -113,7 +113,7 @@ ENDPROC	genPopBPOffset
 ;	AX, DI
 ;
 ; Called by:
-;	genDefFn, genFuncParm
+;	genFnReturn, genFuncParm
 ;
 DEFPROC	genPushBPOffset
 	cmp	cx,7Fh

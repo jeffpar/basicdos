@@ -41,12 +41,15 @@ Press any key at the boot message (or wait 2 seconds) to start the diskette.  It
 
 Changes to the hard disk are lost when you leave the page.  Use **Save HD** to download a copy as an IMG file.
 
-Additional IBM PC XT configurations:
+All related demo options:
 
-- [Parallel Printer on LPT1](../parallel/)
-- [Two 40-Column Consoles](../d40/xt/)
-- [Two 80-Column Consoles](../d80/xt/)
-- [Multiple Video Pages](../p80/xt/)
+- **IBM PC XT with Serial Console on COM1**
+- [IBM PC XT with Serial Console on COM1 and VT100 Debugger](debug/)
+- [IBM PC XT with 40-Column Consoles](../d40/xt/)
+- [IBM PC XT with 80-Column Consoles](../d80/xt/)
+- [IBM PC XT with Multiple Video Pages](../p80/xt/)
+- [IBM PC XT with Parallel Printer on LPT1](../parallel/)
+- [IBM PC XT with Parallel Printer on LPT1 and VT100 Debugger](../parallel/debug/)
 
 ### CONFIG.SYS from the BASIC-DOS HD Serial Port Demo diskette
 
