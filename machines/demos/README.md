@@ -43,10 +43,10 @@ You can also check this box <label><input type="checkbox" id="bdRelease"> to rep
 |------|--------|-----------|-----------|--------------------|
 | 1. Monochrome | [64K, MDA](bd/m64/pc/) | [640K, MDA](bd/m64/xt/) | | |
 | 2. VT100 Console | [64K, VT100](bd/term/pc/) | [640K, VT100](bd/term/xt/) | [640K, VT100x2](bd/term/at/) | |
-| 3. Color Graphics | [128K, CGA](bd/s80/pc/) | [640K, CGA](bd/s80/xt/) | [640K, CGA](bd/s80/at/) | [1Mb, CGA](bd/s80/386/) |
-| 4. Coprocessor | [128K, CGA, 8087](bd/fpu/pc/) | [640K, CGA, 8087](bd/fpu/xt/) | [640K, CGA, 80287](bd/fpu/at/) | [1Mb, VGA, 80387](bd/fpu/386/) |
-| 5. 40-Col Split Screen | [128K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, VGA](bd/d40/386/) |
-| 6. 80-Col Split Screen | [128K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, VGA](bd/d80/386/) |
+| 3. Color Graphics | [256K, CGA](bd/s80/pc/) | [640K, CGA](bd/s80/xt/) | [640K, CGA](bd/s80/at/) | [1Mb, CGA](bd/s80/386/) |
+| 4. Coprocessor | [256K, CGA, 8087](bd/fpu/pc/) | [640K, CGA, 8087](bd/fpu/xt/) | [640K, CGA, 80287](bd/fpu/at/) | [1Mb, VGA, 80387](bd/fpu/386/) |
+| 5. 40-Col Split Screen | [256K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, VGA](bd/d40/386/) |
+| 6. 80-Col Split Screen | [256K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, VGA](bd/d80/386/) |
 | 7. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, VGA](bd/p80/386/) |
 | 8. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
 | 9. Serial Mouse | [256K, EGA, Mouse](bd/mouse/pc/) | [640K, EGA, Mouse](bd/mouse/xt/) | [640K, EGA, Mouse](bd/mouse/at/) | [1Mb, VGA, Mouse](bd/mouse/386/) |

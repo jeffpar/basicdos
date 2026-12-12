@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/net/pc/debugger/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     debugger: true
     sizeRAM: 640
     autoMount:

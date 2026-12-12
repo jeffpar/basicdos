@@ -15,7 +15,7 @@ machines:
     type: pcx86
     name: IBM PC, 640Kb RAM, Dual Floppy Drives, CGA
     sizeRAM: 640
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     debugger: true
     connection: com1->vt100.serialPort
     autoMount:

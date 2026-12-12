@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/fpu/pc/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb-fpu.json
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb-fpu.json
     debugger: available
     autoMount:
       A: "BASIC-DOS Single Screen Demo"
@@ -13,7 +13,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 and an 8087 math coprocessor, 128K of memory, a Color Display, and two diskette drives.  It boots the BASIC-DOS Single Screen Demo diskette and runs a single 80-column console, with release Disk 2 in drive B:.
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 and an 8087 math coprocessor, 256K of memory, a Color Display, and two diskette drives.  It boots the BASIC-DOS Single Screen Demo diskette and runs a single 80-column console, with release Disk 2 in drive B:.
 
 {% include machine.html id="ibm5150" %}
 

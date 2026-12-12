@@ -8,9 +8,8 @@ redirect_from:
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-dual-128kb.json
+    config: /machines/pcx86/ibm/ibm-5150-dual-256kb.json
     debugger: available
-    sizeRAM: 256
     autoMount:
       A: "BASIC-DOS Multi-Console Demo"
       B:

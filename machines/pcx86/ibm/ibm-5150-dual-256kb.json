@@ -1,14 +1,15 @@
 {
-  "name": "IBM PC, 128Kb RAM, 8087, Dual Floppy Drives, CGA",
+  "name": "IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA",
   "defaults": {
-    "ram": "128K",
-    "fpu": "8087",
+    "ram": "256K",
+    "fpu": "None",
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
     "serial": "COM1, COM2"
   },
   "machine": {
     "type": "pcx86",
+    "class": "dual",
     "name": "PCx86",
     "version": "2.31",
     "factory": "embedPCx86"
@@ -39,19 +40,22 @@
       "file": "/machines/pcx86/roms/PCBIOS-REV3.json5"
     },
     {
-      "id": "videoCGA",
+      "id": "videoMDA",
       "class": "video",
-      "title": "Color Display",
-      "screenWidth": 1280,
-      "screenHeight": 800,
+      "title": "Monochrome Display",
+      "model": "mda",
+      "screenWidth": 1440,
+      "screenHeight": 900,
       "screenColor": "black",
       "charCols": 80,
       "charRows": 25,
-      "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
-      "flicker": 0,
+      "fontROM": "/machines/pcx86/roms/IBM-MDA.json5",
       "overlay": true,
-      "autoLock": true,
-      "touchScreen": "mouse",
+      "style": {
+        "float": "left",
+        "width": "49%",
+        "clear": "none"
+      },
       "controls": [
         {
           "type": "group",
@@ -81,6 +85,42 @@
           "title": "Scroll",
           "style": {
             "padding-left": "8px"
+          }
+        },
+        {
+          "id": "fullScreen",
+          "type": "button",
+          "label": "Full Screen",
+          "style": {
+            "padding-left": "8px",
+            "line-height": "1em"
+          }
+        }
+      ]
+    },
+    {
+      "id": "videoCGA",
+      "class": "video",
+      "title": "Color Display",
+      "model": "cga",
+      "screenWidth": 1280,
+      "screenHeight": 800,
+      "screenColor": "black",
+      "charCols": 80,
+      "charRows": 25,
+      "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
+      "flicker": 0,
+      "overlay": true,
+      "style": {
+        "float": "right",
+        "width": "49%",
+        "clear": "none"
+      },
+      "controls": [
+        {
+          "type": "group",
+          "style": {
+            "float": "right"
           }
         },
         {
@@ -131,9 +171,9 @@
       "class": "chipset",
       "model": 5150,
       "scaleTimers": false,
-      "sw1": "00001001",
-      "sw2": "10111000",
-      "@note": "The above switch settings indicate '128K, 8087, Color Monitor, 2 Floppy Drives'; see 'swdesc' below.",
+      "sw1": "01000001",
+      "sw2": "10011000",
+      "@note": "The above switch settings indicate '256K, No FPU, Monochrome Monitor, 2 Floppy Drives'; see 'swdesc' below.",
       "sound": true,
       "floppies": "",
       "monitor": "",
@@ -168,7 +208,7 @@
               "id": "sw1-2",
               "title": "FPU",
               "label": "2",
-              "value": 0
+              "value": 1
             },
             {
               "id": "sw1-3",
@@ -186,7 +226,7 @@
               "id": "sw1-5",
               "title": "Monitor Type",
               "label": "5",
-              "value": 1
+              "value": 0
             },
             {
               "id": "sw1-6",
@@ -235,7 +275,7 @@
               "id": "sw2-3",
               "title": "Expansion Memory (32K Increments)",
               "label": "3",
-              "value": 1
+              "value": 0
             },
             {
               "id": "sw2-4",
@@ -273,7 +313,7 @@
           "id": "swdesc",
           "type": "description",
           "debug": true,
-          "label": "128K, 8087, Color Monitor, 2 Floppy Drives",
+          "label": "256K, No FPU, Monochrome Monitor, 2 Floppy Drives",
           "style": {
             "position": "relative",
             "left": "0px",

@@ -9,7 +9,7 @@ redirect_from:
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb-fpu.json
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb-fpu.json
     debugger: available
     autoMount:
       A:
@@ -20,7 +20,7 @@ machines:
 
 The current BASIC-DOS release comes on two 360K diskettes (or one 1.44Mb diskette), with everything you need to try BASIC-DOS.
 
-The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 128K of memory, a Color Display, and two diskette drives, with BASIC-DOS Disk 1 in drive A: and BASIC-DOS Disk 2 in drive B:.  The machine boots Disk 1, whose startup menu offers machine-appropriate configuration options.  Once you're at the prompt (eg, `<A:\>`), type **HELP** for a list of commands, and **DIR** to list the files on the diskette.
+The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 8087, 256K of memory, a Color Display, and two diskette drives, with BASIC-DOS Disk 1 in drive A: and BASIC-DOS Disk 2 in drive B:.  The machine boots Disk 1, whose startup menu offers machine-appropriate configuration options.  Once you're at the prompt (eg, `<A:\>`), type **HELP** for a list of commands, and **DIR** to list the files on the diskette.
 
 {% include machine.html id="ibm5150" %}
 

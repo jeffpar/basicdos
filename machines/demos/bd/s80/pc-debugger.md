@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Single Screen Demo"

@@ -13,8 +13,7 @@ machines:
     connection: serialPort->ibm5150.com2
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
-    sizeRAM: 256
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     debugger: available
     connection: com2->vt100.serialPort
     autoMount:
@@ -23,7 +22,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same IBM PC as the [80-Col Split Screen](../) demo, but with 256K of memory instead of 128K (with DEBUG.COM loaded, 128K leaves too little for the demo's consoles), plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS 80-Column Debugger Demo diskette, which runs the demo's two 80-column consoles, one above the other (use **SHIFT-TAB** to toggle focus), and loads DEBUG.COM as a driver on COM2.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
+The machine below is the same IBM PC as the [80-Col Split Screen](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS 80-Column Debugger Demo diskette, which runs the demo's two 80-column consoles, one above the other (use **SHIFT-TAB** to toggle focus), and loads DEBUG.COM as a driver on COM2.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
 
 {% include vt100-demo.html id="ibm5150" %}
 
