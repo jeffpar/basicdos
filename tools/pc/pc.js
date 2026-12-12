@@ -29,7 +29,7 @@ import DiskLib       from "../modules/disklib.js";
 import PCJSLib       from "../modules/pcjslib.js";
 import { node }      from "../modules/nodeapi.js";
 
-await node.import("child_process", "fs", "glob", "json5", "net", "path", "xml2js");
+await node.import("child_process", "fs", "./globlib.js", "json5", "net", "path", "xml2js");
 
 /*
  * Node 25 and up define a localStorage getter that warns ("localStorage is not available because
@@ -468,6 +468,17 @@ export default class PC extends PCJSLib {
              */
             if (module.default && module.default.prototype) {
                 module.default.prototype.print = function print(s, bitsMessage) {
+                    /**
+                     * A component whose output is bound to the "console" (eg, a SerialPort or ParallelPort with
+                     * a "console" binding) prints that output one line at a time, without a linefeed, the way
+                     * console.log() expects.  It's the machine's own output, not a status message, so we display
+                     * it even when the machine was auto-started, and we supply the linefeed.  However, if the port
+                     * is also our own --serial connection, receiveSerial() has already displayed that output.
+                     */
+                    if (!bitsMessage && this.consoleBuffer != null) {
+                        if (this.connection !== pc) printf("%s\n", s);
+                        return;
+                    }
                     if ((pc.debugMode || !pc.autoStart) && !bitsMessage || (bitsMessage || pc.messages) && pc.Component.testBits(pc.messagesFilter, bitsMessage)) {
                         printf(s);
                     }
@@ -1969,8 +1980,8 @@ export default class PC extends PCJSLib {
                 if (sProgram.indexOf('/') < 0 && sProgram.indexOf('\\') < 0) {
                     sProgram = node.path.join(sDir, "**", sProgram);
                 }
-                if (node.glob) {
-                    let aFiles = node.glob.sync(sProgram);
+                if (node.globlib) {
+                    let aFiles = node.globlib.sync(sProgram);
                     if (!aFiles.length) {
                         sCommand = "";
                     } else {
@@ -4020,7 +4031,9 @@ export default class PC extends PCJSLib {
          * --boot can now be used to EITHER select the boot drive OR specify a custom boot sector.
          */
         let boot = PC.removeArg(argv, 'boot', defaults['boot'] || this.bootSelect);
-        if (boot.length <= 1 || boot.length == 2 && boot[1] == ':') {
+        if (boot == 'none') {
+            this.bootSelect = boot;
+        } else if (boot.length <= 1 || boot.length == 2 && boot[1] == ':') {
             this.bootSelect = boot.toUpperCase();
         } else {
             this.bootSector = boot;
