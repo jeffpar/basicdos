@@ -10,14 +10,14 @@ machines:
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
     compiled: true
-    connection: serialPort->ibm5150.com1
+    connection: serialPort->ibm5150.com3
   - id: ibm5150
     type: pcx86
     name: IBM PC, 640Kb RAM, Dual Floppy Drives, CGA
     sizeRAM: 640
     config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     debugger: true
-    connection: com1->vt100.serialPort
+    connection: com3->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Networking Debugger Demo"
       B:

@@ -35,7 +35,7 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 {% capture options %}
 ### Related Demo Options
 
-- [IBM PC with VT100 Debugger](../../../mouse/pc/debug/)
+- [IBM PC with VT100 Debugger](../../../s80/pc/debug/)
 - [IBM PC XT with 20Mb Hard Disk](../../xt/)
 - [IBM PC XT with VT100 Debugger](../../xt/debug/)
 - [IBM PC AT with 20Mb Hard Disk](../)

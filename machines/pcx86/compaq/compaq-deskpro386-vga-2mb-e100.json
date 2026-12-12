@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2",
+    "serial": "COM1, COM2, COM3 (IRQ 5)",
     "sound": "Sound Blaster 2.0",
     "network": "Intel PRO/100 (PCI)",
     "hdc": "20Mb hard disk"
@@ -103,6 +103,12 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 5
     },
     {
       "id": "sb",

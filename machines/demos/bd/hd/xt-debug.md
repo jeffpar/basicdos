@@ -32,7 +32,7 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 {% capture options %}
 ### Related Demo Options
 
-- [IBM PC with VT100 Debugger](../../../mouse/pc/debug/)
+- [IBM PC with VT100 Debugger](../../../s80/pc/debug/)
 - [IBM PC XT with 20Mb Hard Disk](../)
 - **IBM PC XT with VT100 Debugger**
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../vt100/)

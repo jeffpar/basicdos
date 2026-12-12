@@ -1,9 +1,10 @@
 REM Local console, with the serial debugger exclusively on COM2; on a machine
-REM with a hard disk, its folders are in PATH$, too
+REM with a hard disk, its folders are in PATH$, too (HELLO has a full path,
+REM since the 47Mb demo's hard disk is empty, and PATH$ would search it first)
 LIBPATH=B:\EXT\DLL
 DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
 INCLUDE=PATH
-SHELL=COMMAND.COM HELLO
+SHELL=COMMAND.COM B:\DEMOS\HELLO
 [PATH:HD]
 PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
 [PATH]

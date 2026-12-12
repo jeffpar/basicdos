@@ -26,6 +26,7 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 2Mb of memory 
 - [IBM PC XT with Networking](../xt/)
 - [IBM PC XT with Networking and VT100 Debugger](../xt/debug/)
 - **IBM PC AT with Networking**
+- [IBM PC AT with Networking and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with Networking](../386/)
 - [COMPAQ DeskPro 386 with Networking and VT100 Debugger](../386/debug/)
 - [COMPAQ DeskPro 386 with NE2000 Networking](../386/ne2000/)

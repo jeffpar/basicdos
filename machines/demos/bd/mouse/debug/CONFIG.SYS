@@ -1,0 +1,6 @@
+REM Demonstration of a serial mouse, running PAINT.BAS, with the serial
+REM debugger exclusively on COM2 (the mouse is on COM1)
+LIBPATH=B:\EXT\DLL
+DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
+PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
+SHELL=COMMAND.COM PAINT

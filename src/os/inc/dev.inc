@@ -112,13 +112,15 @@ DDPI		ends
 ; it disables the port's UART interrupts (for polling), frees the port's
 ; context (the handle must never be used again, except to keep the port
 ; reserved), and returns its base port OR'ed with COMDBG_* bits (UART base
-; ports are always multiples of 8).
+; ports are always multiples of 8, below 400h), with the port's IRQ in the
+; top 4 bits (eg, 4000h for IRQ4), so the port is DX AND COMDBG_PORT.
 ; These are kept here, rather than in devapi.inc with the other IOCTL_*
 ; values, because COMMAND has no room for them.
 ;
 IOCTL_COMDEBUG	equ	0B1h	; COM: polling mode (DX = port + COMDBG_*)
 COMDBG_XON	equ	02h	; XON/XOFF flow control enabled
 COMDBG_RTS	equ	04h	; RTS/CTS flow control enabled
+COMDBG_PORT	equ	03F8h	; the port's base
 ;
 ; DDINT_UTIL functions, for a driver that doesn't otherwise need DOSFUNC
 ; (the same as DOS_UTL_WAIT, DOS_UTL_LOCK, and DOS_UTL_UNLOCK)

@@ -37,6 +37,7 @@ COM1	DDH	<offset DEV:COM2,,DDATTR_OPEN+DDATTR_CHAR,offset DEV:ddcom_init,,202020
 	DEFWORD	ct_seg,0	; context with focus, if any (see switch_to)
 	DEFWORD	card_num,0	; card number
 	DEFWORD	ddcom_isr,<offset ddcom_int1>; interrupt entry
+	DEFBYTE	irq_num,0	; IRQ (see find_irq)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2831,8 +2832,7 @@ ENDPROC	write_ier
 ; write_irq
 ;
 ; This unmasks (on device open) or masks (on device close) the IRQ associated
-; with the device.  We simplistically decide that it's IRQ4 if the port address
-; is 3F8h and IRQ3 if the port address is 2F8h.
+; with the device (its port's irq_num; see find_irq).
 ;
 ; Inputs:
 ;	AL = 0 to unmask IRQ, non-zero to mask
@@ -2848,11 +2848,15 @@ ENDPROC	write_ier
 ;	ddcom_close, ddcom_open
 ;
 DEFPROC	write_irq
+	push	ds
+	mov	ds,es:[CT_DRV]
+	ASSUME	DS:CODE
+	mov	cl,[irq_num]		; CL = the port's IRQ
+	pop	ds
+	ASSUME	DS:NOTHING
 	mov	dx,es:[CT_PORT]
-	mov	cl,dh			; DH should be either 2 or 3
-	inc	cx
 	mov	ah,1
-	shl	ah,cl			; shift AL (01h) left 3 or 4 bits
+	shl	ah,cl			; AH = its IMR bit
 	test	al,al
 	in	al,21h			; read the PIC's IMR
 	jnz	si8			; jump if masking
@@ -3062,6 +3066,7 @@ COM2	DDH	<COM2_LEN,,DDATTR_CHAR,COM2_INIT,,20202020324D4F43h>
 	DEFWORD	ct_seg2,0
 	DEFWORD	card_num2,0
 	DEFWORD	ddcom_isr2,<offset ddcom_int2>
+	DEFBYTE	irq_num2,0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3135,6 +3140,7 @@ COM3	DDH	<COM3_LEN,,DDATTR_CHAR,COM3_INIT,,20202020334D4F43h>
 	DEFWORD	ct_seg3,0
 	DEFWORD	card_num3,0
 	DEFWORD	ddcom_isr3,<offset ddcom_int3>
+	DEFBYTE	irq_num3,0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3208,6 +3214,7 @@ COM4	DDH	<COM4_LEN,,DDATTR_CHAR,COM4_INIT,,20202020344D4F43h>
 	DEFWORD	ct_seg4,0
 	DEFWORD	card_num4,0
 	DEFWORD	ddcom_isr4,<offset ddcom_int4>
+	DEFBYTE	irq_num4,0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3306,7 +3313,28 @@ DEFPROC	ddcom_init,far
 	and	bx,0003h
 	add	si,bx
 	mov	dx,[si+bx]		; DX = BIOS RS232 port address
-	mov	cx,[MEMORY_SIZE]	; CX = memory size (in K)
+;
+; The IBM ROM BIOS looks only for the first two ports (3F8h and 2F8h), so if
+; it found no COM3 or COM4, look for one at its usual port (3E8h or 2E8h),
+; and record it (or zero) where the BIOS would have.
+;
+	test	dx,dx			; did the BIOS find the port?
+	jnz	in1c			; yes
+	cmp	bl,2			; COM3 or COM4?
+	jb	in1c			; no
+	mov	dx,03E8h		; COM3's usual port
+	je	in1a
+	mov	dh,02h			; COM4's (2E8h)
+in1a:	add	dx,REG_LCR
+	mov	al,LCR_DATA8
+	out	dx,al
+	in	al,dx
+	sub	dx,REG_LCR
+	cmp	al,LCR_DATA8		; did a UART keep the setting?
+	je	in1b			; yes
+	sub	dx,dx			; no
+in1b:	mov	[si+bx],dx
+in1c:	mov	cx,[MEMORY_SIZE]	; CX = memory size (in K)
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:DEV
 	test	dx,dx			; exists?
@@ -3346,18 +3374,72 @@ in1:	mov	es:[di].DDPI_END._OFF,ax
 	mov	[ddcom_cmdp]._OFF,offset DEV:ddcom_cmd
 	mov	[ddcom_intp]._OFF,offset DEV:ddcom_int
 ;
-; Determine the hardware interrupt vector for port DX
+; Find port DX's IRQ, and install our interrupt entry at its vector.
 ;
-	mov	al,INT_HW_COM1
-	cmp	dh,03h
-	je	in4
-	dec	ax
-in4:	mov	cx,[ddcom_isr]		; CX = this port's interrupt entry
+	call	find_irq		; AL = IRQ
+	mov	[irq_num],al
+	add	al,INT_HW_TMR		; AL = vector (IRQ0's is INT_HW_TMR)
+	mov	cx,[ddcom_isr]		; CX = this port's interrupt entry
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
 
 in9:	ret
 ENDPROC	ddcom_init
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; find_irq
+;
+; No BIOS records a port's IRQ, and a third or fourth port has none that's
+; standard, so with interrupts off, have the UART request a transmitter-empty
+; interrupt, and then withdraw it; the request register (IRR) bit of the PIC
+; that goes away is the port's IRQ (only the first PIC's IRQs, 0-7, are
+; found).  Without one, it's IRQ4 for a 3xxh port, and IRQ3 for a 2xxh port.
+;
+; Inputs:
+;	DX = port
+;
+; Outputs:
+;	AL = IRQ
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	ddcom_init
+;
+	ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	find_irq
+	cli
+	mov	al,0Ah			; OCW3: read the IRR
+	out	20h,al
+	add	dx,REG_MCR
+	mov	al,MCR_OUT2		; enable the UART's interrupt output
+	out	dx,al
+	sub	dx,REG_MCR - REG_IER
+	mov	al,IER_THR_EMPTY	; request an interrupt
+	out	dx,al
+	in	al,20h
+	mov	ah,al			; AH = IRR with the request
+	mov	al,0			; withdraw it
+	out	dx,al
+	add	dx,REG_MCR - REG_IER
+	out	dx,al			; (and disable the output again)
+	sub	dx,REG_MCR
+	in	al,20h			; AL = IRR without it
+	sti
+	not	al
+	and	al,ah			; AL = the bit that went away
+	mov	cl,-1
+fq1:	inc	cx
+	shr	al,1
+	jc	fq9			; CL = its IRQ
+	jnz	fq1
+	mov	cl,dh			; no bit, so use the port's
+	inc	cx			; usual IRQ (2xxh -> 3, 3xxh -> 4)
+fq9:	xchg	ax,cx			; AL = IRQ
+	ret
+ENDPROC	find_irq
 
 	DEFLBL	ddcom_init_end
 

@@ -31,6 +31,7 @@ The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb 
 ### Related Demo Options
 
 - **IBM PC AT with Shared Network Drive**
+- [IBM PC AT with Shared Network Drive and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with Shared Network Drive](../386/)
 - [COMPAQ DeskPro 386 with Shared Network Drive and VT100 Debugger](../386/debug/)
 - [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../386/ne2000/)

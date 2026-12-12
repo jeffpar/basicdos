@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC with Debugger on Serial Port
+title: BASIC-DOS on an IBM PC with a Mouse and VT100 Debugger
 permalink: /machines/demos/bd/mouse/pc/debug/
 redirect_from:
   - /machines/demos/bd/debug/pc/
@@ -17,30 +17,32 @@ machines:
     connection: serialPort->ibm5150.com2
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-ega-256kb.json
+    config: /machines/pcx86/ibm/ibm-5150-ega-256kb-mouse.json
     debugger: available
     connection: com2->vt100.serialPort
     autoMount:
-      A: "BASIC-DOS Serial Debugger Demo"
-      B: "BASIC-DOS Tests"
+      A: "BASIC-DOS Mouse Debugger Demo"
+      B:
+        path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, an Enhanced Color Display, and two diskette drives, like the [Serial Mouse](../) demo's machine, but with a DEC VT100 on COM2 instead of the mouse.  It boots the BASIC-DOS Serial Debugger Demo diskette with a local console and a debugger on the VT100, at 9600 baud.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume.
+The machine below is the same IBM PC as the [Serial Mouse](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger (the mouse is on COM1).  It boots the BASIC-DOS Mouse Debugger Demo diskette, which is the Mouse Demo diskette with DEBUG.COM loaded as a driver on COM2, so it runs PAINT.BAS too.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
 
 {% include vt100-demo.html id="ibm5150" %}
-
-See the [VT100 Debugger](../../../hd/xt/debug/) demo on the IBM PC XT for the debugger's commands.
 
 ### Related Demo Options
 
 - [IBM PC with Serial Mouse](../)
-- **IBM PC with VT100 Debugger**
-- [IBM PC XT with VT100 Debugger](../../../hd/xt/debug/)
-- [IBM PC AT with VT100 Debugger](../../../hd/at/debug/)
-- [COMPAQ DeskPro 386 with VT100 Debugger](../../../hd/386/debug/)
+- **IBM PC with Serial Mouse and VT100 Debugger**
+- [IBM PC XT with Serial Mouse](../../xt/)
+- [IBM PC XT with Serial Mouse and VT100 Debugger](../../xt/debug/)
+- [IBM PC AT with Serial Mouse](../../at/)
+- [IBM PC AT with Serial Mouse and VT100 Debugger](../../at/debug/)
+- [COMPAQ DeskPro 386 with Serial Mouse](../../386/)
+- [COMPAQ DeskPro 386 with Serial Mouse and VT100 Debugger](../../386/debug/)
 
-### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo Diskette
+### **CONFIG.SYS** from the BASIC-DOS Mouse Debugger Demo Diskette
 
 ```
-{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}
+{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-MOUSEDEBUG"] }}
 ```

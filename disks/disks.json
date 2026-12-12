@@ -131,6 +131,7 @@
     "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.SYS", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
     "BASICDOS-360K-VTDEBUG": { "config": "./machines/demos/bd/hd/vt100/debug/CONFIG.SYS", "title": "BASIC-DOS HD VT100 Debugger Demo" },
     "BASICDOS-360K-MOUSE": { "config": "./machines/demos/bd/mouse/CONFIG.SYS", "title": "BASIC-DOS Mouse Demo" },
+    "BASICDOS-360K-MOUSEDEBUG": { "config": "./machines/demos/bd/mouse/debug/CONFIG.SYS", "title": "BASIC-DOS Mouse Debugger Demo", "label": "BD-MOUSEDBG" },
     "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.SYS", "title": "BASIC-DOS Monochrome Demo", "final": true },
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
@@ -141,7 +142,7 @@
       "folders": [ "ext", { "EXT/BAS": [ "[EXT/BAS]", "-FORMAT.BAS", "-HEXDUMP.BAS" ], "EXT/FNT": null, "EXT/DLL": null } ]
     },
     "BASICDOS-360K-NETDEBUG": {
-      "comment": "The Networking Debugger diskette is the Networking diskette with DEBUG.COM on COM1 (the modem is on COM2).",
+      "comment": "The Networking Debugger diskette is the Networking diskette with DEBUG.COM on COM3 (the modem is on COM2, and the mouse, if any, on COM1).",
       "config": "./machines/demos/bd/net/debug/CONFIG.SYS",
       "title": "BASIC-DOS Networking Debugger Demo",
       "folders": [ "ext", { "EXT/BAS": [ "[EXT/BAS]", "-FORMAT.BAS", "-HEXDUMP.BAS" ], "EXT/FNT": null, "EXT/DLL": null } ]

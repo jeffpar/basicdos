@@ -10,12 +10,12 @@ machines:
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
     compiled: true
-    connection: serialPort->ibm5160.com1
+    connection: serialPort->ibm5160.com3
   - id: ibm5160
     type: pcx86
     config: /machines/pcx86/ibm/ibm-5160-cga-640kb.json
     debugger: true
-    connection: com1->vt100.serialPort
+    connection: com3->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Networking Debugger Demo"
       B:

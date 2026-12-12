@@ -31,6 +31,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<esc_timer,push_buffer,erase_shadow,peek_buffer,set_rows>
 	EXTNEAR	<write_mcr>
 	EXTWORD	<ct_seg>
+	EXTBYTE	<irq_num>
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; alloc_sys
@@ -421,9 +422,10 @@ dio14:	cmp	cx,TRAP_MAX		; too many keys?
 ; IOCTL_COMDEBUG: the kernel has verified that the caller's handle has
 ; exclusive access (MODE_DENY_RW), so it's the only reference to this context;
 ; disable the UART's interrupts (for polling) and return the port plus any
-; COMDBG_* bits.  The caller does all its own I/O, so free the context, too
-; (it's the port's only one, since the port couldn't be opened that way if it
-; were a console); the open handle still reserves the port (see chk_devopen),
+; COMDBG_* bits, with the port's IRQ in the top 4 bits.  The caller does all
+; its own I/O, so free the context, too (it's the port's only one, since the
+; port couldn't be opened that way if it were a console); the open handle
+; still reserves the port (see chk_devopen),
 ; and with no context, our interrupt handler won't touch the port.
 ;
 ; First, wait for our interrupt handler to transmit anything still buffered
@@ -455,6 +457,10 @@ dio0f:	call	peek_buffer		; anything left to transmit?
 	ASSUME	DS:CODE
 	pop	es
 	pop	dx
+	mov	al,[irq_num]
+	mov	cl,4
+	shl	al,cl
+	or	dh,al			; add the port's IRQ (bits 12-15)
 	mov	[ct_seg],0		; the port has no context now
 	ASSUME	DS:NOTHING
 	mov	es:[di].DDP_CONTEXT,dx	; return result in packet context

@@ -1,7 +1,7 @@
 REM The Networking Demo configuration, with the serial debugger exclusively
-REM on COM1 (since the modem is on COM2)
+REM on COM3 (since the mouse, if any, is on COM1, and the modem is on COM2)
 LIBPATH=B:\EXT\DLL
-DEVICE=EXT\CMD\DEBUG.COM COM1:9600,N,8,1,VT100
+DEVICE=EXT\CMD\DEBUG.COM COM3:9600,N,8,1,VT100
 DEVICE=EXT\SYS\NE2000.SYS
 DEVICE=EXT\SYS\E100.SYS
 DEVICE=EXT\SYS\SMB.SYS

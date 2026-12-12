@@ -22,7 +22,7 @@ Any changes you make to the hard disk are lost when you leave the page, unless y
 {% capture options %}
 ### Related Demo Options
 
-- [IBM PC with VT100 Debugger](../../mouse/pc/debug/)
+- [IBM PC with VT100 Debugger](../../s80/pc/debug/)
 - **IBM PC XT with 20Mb Hard Disk**
 - [IBM PC XT with VT100 Debugger](debug/)
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](vt100/)

@@ -10,12 +10,12 @@ machines:
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
     compiled: true
-    connection: serialPort->deskpro386.com1
+    connection: serialPort->deskpro386.com3
   - id: deskpro386
     type: pcx86
     config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-e100.json
     debugger: true
-    connection: com1->vt100.serialPort
+    connection: com3->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Networking Debugger Demo"
       B:

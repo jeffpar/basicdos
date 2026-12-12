@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2",
+    "serial": "COM1, COM2, COM3 (IRQ 2)",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -109,6 +109,12 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 2
     },
     {
       "id": "fdcNEC",

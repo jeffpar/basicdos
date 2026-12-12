@@ -884,7 +884,7 @@ lu0b:	push	es
 	jc	lu1
 	xchg	bx,ax			; BX = handle
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_COMDEBUG
-	int	21h			; DX = port (plus COMDBG_* bits)
+	int	21h			; DX = port (plus COMDBG_* and IRQ)
 	jnc	lu2
 	push	ax
 	mov	ah,DOS_HDL_CLOSE
@@ -896,7 +896,12 @@ lu1:	call	swap_psp		; (flags preserved)
 	ret
 lu2:	call	swap_psp
 	mov	[com_hdl],bx
-	and	dl,NOT 7
+	mov	al,dh
+	mov	cl,4
+	shr	al,cl
+	add	al,INT_HW_TMR		; AL = the IRQ's vector
+	mov	[com_int],al
+	and	dx,COMDBG_PORT
 	mov	[com_port],dx
 	cmp	[com_rate],0		; set 115200 baud?
 	je	lu3			; no, keep the descriptor's
@@ -914,11 +919,7 @@ lu2:	call	swap_psp
 	out	dx,al
 	sub	dx,REG_LCR
 lu3:	push	dx
-	mov	al,INT_HW_COM1
-	cmp	dh,03h			; port 3xxh?
-	je	lu4			; yes
-	mov	al,INT_HW_COM2
-lu4:	mov	[com_int],al
+	mov	al,[com_int]
 	mov	cx,offset tcp_int
 	mov	dx,cs
 	cli

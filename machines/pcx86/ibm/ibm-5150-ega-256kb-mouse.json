@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2 (serial mouse)"
+    "serial": "COM1 (serial mouse), COM2"
   },
   "machine": {
     "type": "pcx86",
@@ -309,7 +309,7 @@
     {
       "id": "mouse",
       "class": "mouse",
-      "serial": "com2",
+      "serial": "com1",
       "scaleMouse": 0.5
     }
   ]

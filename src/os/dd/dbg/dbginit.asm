@@ -137,11 +137,13 @@ din0e:	mov	ds,cs:[0].DDH_DATA
 	and	al,COMDBG_XON OR COMDBG_RTS
 	mov	[com_flow],al
 	xor	dl,al
-	mov	[com_port],dx
+	mov	ax,dx
+	and	ax,COMDBG_PORT
+	mov	[com_port],ax
 ;
 ; Nothing else can fail, so install the hooks: INT 00h, INT 04h, INT 01h,
-; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (chosen by port,
-; as the COM driver does: IRQ4 for 3xxh, IRQ3 for 2xxh), and then have the UART
+; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (its IRQ, which
+; IOCTL_COMDEBUG returned in DX's top 4 bits), and then have the UART
 ; interrupt us when data (or a BREAK) arrives, and have CPU give us any
 ; fatal exception, too (see CPU_SETFAULT), keeping the previous handler
 ; (DOS's), which gets the exceptions that VT doesn't trap (see dbg_fault).
@@ -160,11 +162,12 @@ din0e:	mov	ds,cs:[0].DDH_DATA
 	mov	al,INT_DOSFUNC
 	call	sv1			; and INT 21h
 	pop	dx
-	mov	al,INT_HW_COM1
-	cmp	dh,03h			; port 3xxh?
-	je	din1			; yes
-	mov	al,INT_HW_COM2
-din1:	push	dx
+	mov	al,dh
+	mov	cl,4
+	shr	al,cl
+	add	al,INT_HW_TMR		; AL = the IRQ's vector
+	and	dx,COMDBG_PORT		; DX = port
+	push	dx
 	mov	cx,offset dbgdev_com
 	mov	dx,cs
 	cli

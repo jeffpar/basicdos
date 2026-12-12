@@ -1,4 +1,4 @@
-These machines have a serial mouse on COM2, which the MOUSE driver finds at boot.  They boot the BASIC-DOS Mouse Demo diskette, whose CONFIG.SYS runs **PAINT.BAS**, which switches the display to SCREEN 2 (640x200) and turns the mouse on with `MOUSE ON`.
+These machines have a serial mouse on COM1, which the MOUSE driver finds at boot.  They boot the BASIC-DOS Mouse Demo diskette, whose CONFIG.SYS runs **PAINT.BAS**, which switches the display to SCREEN 2 (640x200) and turns the mouse on with `MOUSE ON`.
 
 The screen has a banner at the top and a status line at the bottom, and everything between the two lines is a black canvas.  Click the screen to capture the mouse, then hold the left button down to draw with white pixels.  The mouse's X,Y position is always displayed in the lower left corner.
 

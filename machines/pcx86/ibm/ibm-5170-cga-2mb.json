@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2",
+    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)",
     "network": "NE2000",
     "hdc": "20Mb hard disk"
   },
@@ -101,10 +101,16 @@
       "adapter": 2
     },
     {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 5
+    },
+    {
       "id": "ne2000",
       "class": "ne2000",
       "port": "0x300",
-      "irq": 5
+      "irq": 10
     },
     {
       "id": "fdcNEC",

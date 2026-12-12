@@ -86,6 +86,7 @@ const DEMOS = {
     'dual/debug':   () => ({ ...DEMOS['dual'](), debug: 2 }),
     'dual/multi':   () => ({ screen: [HELLO, DIR, PRIMES, PIPES] }),
     'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
+    'mouse/debug':  () => ({ ...DEMOS['mouse'](), debug: 2 }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
     'serial/debug': () => ({ screen: [HELLO], com: [1], debug: 2 }),
@@ -115,9 +116,9 @@ const DEMOS = {
     'cdrom/dual/debug': (hw) => ({ ...DEMOS['cdrom/dual'](hw), debug: 2 }),
     'mpc':          (hw) => ({ screen: [], keys: false, graphics: true, pm: hw != 'at', mouse: true }),
     'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
-    'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 1 }),
+    'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 3 }),
     'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
-    'net/shared/debug': () => ({ screen: [HELLO, WORK], pair: true, debug: 1 }),
+    'net/shared/debug': () => ({ screen: [HELLO, WORK], pair: true, debug: 3 }),
     'hd/at/47mb':   () => ({ screen: [HELLO], pm: true, debug: 2 })
 };
 
@@ -136,7 +137,7 @@ const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTE
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
 const SAVE = 'copy a:config.sys d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
-const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=SHELL[^]*\[SHELL\]/;  // (the file's end, which can't scroll off)
+const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=PATH[^]*\[PATH\]/;  // (the file's end, which can't scroll off)
 const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 //
 // BROGUE leaves its map's seed in SEED$ when it quits, so each machine quits and prints SEED$ to compare their maps.
@@ -233,19 +234,17 @@ function getDemos()
     //
     // The pages in other pages' lists of additional demo configurations aren't in the table: the VT100
     // Console (with and without the AVO), VT100 Debugger, and empty 47Mb hard disk configurations of the Hard Disk
-    // demo, the IBM PC's VT100 Debugger (listed by its Serial Mouse demo), and the CD-ROM and Multimedia PC demos' VT100
-    // Debuggers (which boot the same diskette).
+    // demo, and the CD-ROM and Multimedia PC demos' VT100 Debuggers (which boot the same diskette).
     //
     for (const hw of ['xt', 'at', '386']) {
         for (const sub of ['vt100/', 'vt100/noavo/']) demos.push({ path: `bd/hd/${hw}/${sub}`, key: 'vt100', hw });
         demos.push({ path: `bd/hd/${hw}/debug/`, key: 'debug', hw });
     }
-    demos.push({ path: 'bd/mouse/pc/debug/', key: 'debug', hw: 'pc' });
     //
     // (the VT100 Debugger versions of the other demos' machines, which boot the Serial Debugger diskette, or one of
     // the diskettes with another demo's own configuration and DEBUG.COM: the 40-Col, 80-Col, and Multiple Pages
     // demos' (except on the IBM PC's Multiple Pages machine, which has no COM2), the Dual Monitors and CD-ROM with
-    // Dual Monitors demos', and the Serial Console's, VT100 Console's, and Networking demo's)
+    // Dual Monitors demos', and the Serial Console's, VT100 Console's, Networking, and Serial Mouse demos')
     //
     for (const hw of ['pc', 'xt', 'at', '386']) {
         for (const demo of ['s80', 'fpu']) demos.push({ path: `bd/${demo}/${hw}/debug/`, key: 'debug', hw });
@@ -262,8 +261,11 @@ function getDemos()
             if (demo != 'p80' || hw != 'pc') demos.push({ path: `bd/${demo}/${hw}/debug/`, key: demo + '/debug', hw });
         }
     }
-    for (const hw of ['pc', 'xt', '386']) demos.push({ path: `bd/net/${hw}/debug/`, key: 'net/debug', hw });
-    demos.push({ path: 'bd/net/shared/386/debug/', key: 'net/shared/debug', hw: '386' });
+    for (const hw of ['pc', 'xt', 'at', '386']) {
+        demos.push({ path: `bd/net/${hw}/debug/`, key: 'net/debug', hw });
+        demos.push({ path: `bd/mouse/${hw}/debug/`, key: 'mouse/debug', hw });
+    }
+    for (const hw of ['at', '386']) demos.push({ path: `bd/net/shared/${hw}/debug/`, key: 'net/shared/debug', hw });
     demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
     for (const hw of ['pc', 'xt', 'at', '386']) demos.push({ path: `bd/dual/multi/${hw}/`, key: 'dual/multi', hw });
     for (const path of ['serial', 'parallel', 'hd/at/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
