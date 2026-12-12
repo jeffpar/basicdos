@@ -5,7 +5,7 @@
 /**
  * @define {string}
  */
-const APPVERSION = "2.31";              // this @define is overridden with the version in machines.json
+const APPVERSION = "2.32";              // this @define is overridden with the version in machines.json
 
 /**
  * COMPILED is false by default; overridden with true in the Closure Compiler release.
@@ -6588,6 +6588,7 @@ const X86 = {
         INTR:       0x01,       // h/w interrupt requested
         TRAP:       0x02,       // trap (INT 0x01) requested
         HALT:       0x04,       // halt (HLT) requested
+        RESUME:     0x08,       // RF set; clear it before the next instruction executes (80386 and up)
         DEBUGGER:   0x10        // debugger checks enabled
     },
     /**
@@ -20230,6 +20231,13 @@ class CPUX86 extends CPU {
             this.intFlags |= X86.INTFLAG.TRAP;
             this.opFlags |= X86.OPFLAG.NOINTR;
         }
+
+        /**
+         * RF (which only an 80386 can set, since only it has RF in PS_DIRECT) must be cleared once the next instruction
+         * begins (after any pending interrupt has been delivered, with RF still set in the flags it pushes); stepCPU()
+         * takes care of that when it sees X86.INTFLAG.RESUME.
+         */
+        if (this.regPS & X86.PS.RF) this.intFlags |= X86.INTFLAG.RESUME;
     }
 
     /**
@@ -20238,6 +20246,12 @@ class CPUX86 extends CPU {
      * Any I/O instruction with CPL > IOPL (or in V86-mode, regardless of IOPL) generates a GP_FAULT, unless the
      * current TSS is a 386 TSS whose I/O permission map allows every port involved; an 80286 TSS has no such map.
      * As in opCLI(), there's no need to check for protected-mode, because CPL is always zero in real-mode.
+     *
+     * Like a real 386, we read the I/O permission map base from the TSS on every check, rather than caching it when
+     * the TSS is loaded, because software may change it at any time (eg, CP/M-386 loads TR with a base beyond the TSS
+     * limit, which means "no map", and then changes the base after entering V86-mode; see jeffpar/pcjs#136).  Only the
+     * TSS base, limit, and type are cached (in segTSS), as they are on a real 386.  Any map byte at an offset beyond the
+     * TSS limit (including the entire map if the limit is too small to even contain the base) denies access.
      *
      * @this {CPUX86}
      * @param {number} port (0x0000 to 0xffff)
@@ -20250,14 +20264,17 @@ class CPUX86 extends CPU {
         let bitsPorts = 0;
         if (this.nCPL > this.nIOPL || I386 && (this.regPS & X86.PS.VM)) {
             bitsPorts = ((1 << nPorts) - 1) << (port & 0x7);
-            if (I386 && this.segTSS.addrIOPM) {
-                let offIOPM = port >>> 3;
-                let addrIOPM = this.segTSS.addrIOPM + offIOPM;
-                while (bitsPorts && addrIOPM <= this.segTSS.addrIOPMLimit) {
-                    let bits = this.accessSys(this.getByte, addrIOPM);  // the IOPM is part of the TSS
-                    if (bits & bitsPorts) break;
-                    bitsPorts >>>= 8;
-                    addrIOPM++;
+            let segTSS = this.segTSS;
+            if (I386 && (segTSS.type & ~X86.DESC.ACC.TYPE.TSS_BUSY) == X86.DESC.ACC.TYPE.TSS386) {
+                let limitTSS = segTSS.limit >>> 0;
+                if (limitTSS >= X86.TSS386.TASK_IOPM + 3) {
+                    let offIOPM = this.accessSys(this.getShort, (segTSS.base + X86.TSS386.TASK_IOPM + 2)|0) + (port >>> 3);
+                    while (bitsPorts && offIOPM <= limitTSS) {
+                        let bits = this.accessSys(this.getByte, (segTSS.base + offIOPM)|0);    // the IOPM is part of the TSS
+                        if (bits & bitsPorts) break;
+                        bitsPorts >>>= 8;
+                        offIOPM++;
+                    }
                 }
             }
         }
@@ -22103,6 +22120,15 @@ class CPUX86 extends CPU {
                                 break;
                             }
                         }
+                    }
+                    /**
+                     * Like a real 80386, we clear RF as the next instruction begins, so it doesn't linger in the flags
+                     * pushed by later interrupts (or saved by later task switches).  Any interrupt delivered above still
+                     * pushed RF set, and entering its handler already cleared RF (it'll be set again by IRETD).
+                     */
+                    if (I386 && (this.intFlags & X86.INTFLAG.RESUME)) {
+                        this.regPS &= ~X86.PS.RF;
+                        this.intFlags &= ~X86.INTFLAG.RESUME;
                     }
                     if (this.intFlags & X86.INTFLAG.HALT) {
                         /**
@@ -26392,22 +26418,22 @@ class SegX86 {
             }
             else if (type == X86.DESC.ACC.TYPE.GATE286_INT) {
                 sizeGate = 2;
-                regPSClear = (X86.PS.VM | X86.PS.NT | X86.PS.TF | X86.PS.IF);
+                regPSClear = (X86.PS.RF | X86.PS.VM | X86.PS.NT | X86.PS.TF | X86.PS.IF);
 
             }
             else if (type == X86.DESC.ACC.TYPE.GATE386_INT) {
                 sizeGate = 4;
-                regPSClear = (X86.PS.VM | X86.PS.NT | X86.PS.TF | X86.PS.IF);
+                regPSClear = (X86.PS.RF | X86.PS.VM | X86.PS.NT | X86.PS.TF | X86.PS.IF);
 
             }
             else if (type == X86.DESC.ACC.TYPE.GATE286_TRAP) {
                 sizeGate = 2;
-                regPSClear = (X86.PS.VM | X86.PS.NT | X86.PS.TF);
+                regPSClear = (X86.PS.RF | X86.PS.VM | X86.PS.NT | X86.PS.TF);
 
             }
             else if (type == X86.DESC.ACC.TYPE.GATE386_TRAP) {
                 sizeGate = 4;
-                regPSClear = (X86.PS.VM | X86.PS.NT | X86.PS.TF);
+                regPSClear = (X86.PS.RF | X86.PS.VM | X86.PS.NT | X86.PS.TF);
 
             }
             else if (type == X86.DESC.ACC.TYPE.GATE_TASK) {
@@ -26703,15 +26729,9 @@ class SegX86 {
                 return X86.ADDR_INVALID;
             }
             /**
-             * For more efficient IOPM lookups, we cache the starting linear address in segTSS.addrIOPM, and the
-             * last valid address in segTSS.addrIOPMLimit.  An 80286 TSS has no IOPM, so we clear addrIOPM.  The
-             * limit is the new descriptor's (this.limit still has the previous TSS's until it's updated below).
+             * NOTE: We do NOT cache the I/O permission map base here, because a 386 reads it from the TSS on every
+             * I/O permission check, so software is free to change it after the TSS is loaded (see checkIOPM()).
              */
-            this.addrIOPM = 0;
-            if (typeTSS == X86.DESC.ACC.TYPE.TSS386) {
-                this.addrIOPM = (base + cpu.accessSys(cpu.getShort, base + X86.TSS386.TASK_IOPM + 2)) >>> 0;
-                this.addrIOPMLimit = (base + limit) >>> 0;
-            }
             break;
 
         case SegX86.ID.VER:
@@ -31135,7 +31155,7 @@ X86.helpCALLF = function(off, sel)
 };
 
 /**
- * helpINT(nIDT, nError, nBytes, nCycles)
+ * helpINT(nIDT, nError, nBytes, nCycles, fFault)
  *
  * NOTE: We no longer use setCSIP(), because it always loads the new CS using segCS.load(), which only knows
  * how to load GDT and LDT descriptors, whereas interrupts must use setCS.loadIDT(), which deals exclusively
@@ -31146,14 +31166,21 @@ X86.helpCALLF = function(off, sel)
  * @param {number|null} [nError]
  * @param {number} [nBytes] (size of opcode, if any)
  * @param {number} [nCycles] (in addition to the default of nOpCyclesInt)
+ * @param {boolean} [fFault] (true if delivering a fault, which sets RF in the flags pushed by an 80386)
  */
-X86.helpINT = function(nIDT, nError, nBytes = 0, nCycles = 0)
+X86.helpINT = function(nIDT, nError, nBytes = 0, nCycles = 0, fFault = false)
 {
     /**
      * TODO: We assess the cycle cost up front, because otherwise, if loadIDT() fails, no cost may be assessed.
      */
     this.nStepCycles -= this.cycleCounts.nOpCyclesInt + nCycles;
     let oldPS = this.getPS();
+    /**
+     * When an 80386 delivers a fault, it sets RF in the flags it pushes, so that when the handler returns to
+     * the faulting instruction, an instruction breakpoint on it won't fire again (see jeffpar/pcjs#128).  RF in
+     * the CPU's own flags is cleared on entry to the handler (see the regPSClear values in SegX86.loadDesc8()).
+     */
+    if (I386 && fFault && this.model >= X86.MODEL_80386) oldPS |= X86.PS.RF;
     let oldCS = this.getCS();
     let oldIP = this.getIP();
     let addr = this.segCS.loadIDT(nIDT, nBytes);
@@ -31485,7 +31512,12 @@ X86.helpFault = function(nFault, nError, nCycles, fHalt, fReturn)
     if (fDispatch) {
 
         this.nFault = nFault;
-        X86.helpINT.call(this, nFault, nError, 0, nCycles);
+        /**
+         * Every fault sets RF in the pushed flags, except a debug exception (whose handler is responsible for
+         * setting RF if it wants to resume after an instruction breakpoint), and DF_FAULT and MP_FAULT (vector 9,
+         * the 80386's coprocessor segment overrun), which are aborts.
+         */
+        X86.helpINT.call(this, nFault, nError, 0, nCycles, nFault != X86.EXCEPTION.DB_EXC && nFault != X86.EXCEPTION.DF_FAULT && nFault != X86.EXCEPTION.MP_FAULT);
 
         /**
          * REPeated instructions that rewind regLIP to opLIP used to screw up this dispatch,
@@ -39263,14 +39295,10 @@ X86.opRETF = function()
 X86.opINT3 = function()
 {
     /**
-     * TODO: Consider swapping out this function whenever setProtMode() changes the mode to V86-mode.
-     */
-    if (I386 && (this.regPS & X86.PS.VM) && this.nIOPL < 3) {
-        if (DEBUG) this.printf(MESSAGE.ADDR, "INT 0x03 in v86-mode (IOPL < 3)\n");
-        X86.helpFault.call(this, X86.EXCEPTION.GP_FAULT, 0);
-        return;
-    }
-    /**
+     * Unlike INT n (opINTn), the one-byte INT3 is NOT IOPL-sensitive in V86-mode: it always delivers interrupt 3
+     * through the IDT, subject only to the usual gate checks (eg, the gate's DPL must be 3, since CPL is 3); see the
+     * "Virtual 8086 Mode Exceptions" for INT/INTO in the 80386 Programmer's Reference Manual (and jeffpar/pcjs#131).
+     *
      * Because INT3 is a trap, not a fault, we must use helpTrap() rather than helpFault().  Unfortunately, that
      * means you can't rely on the Debugger logic instead helpFault() to conditionally stop execution on an INT3,
      * so I've changed the Debugger's checkBreakpoint() function to stop execution on INT3 whenever both the
@@ -39315,13 +39343,8 @@ X86.opINTO = function()
 {
     if (this.getOF()) {
         /**
-         * TODO: Consider swapping out this function whenever setProtMode() changes the mode to V86-mode.
+         * Like INT3 (see opINT3), INTO is NOT IOPL-sensitive in V86-mode; only the usual gate checks apply.
          */
-        if (I386 && (this.regPS & X86.PS.VM) && this.nIOPL < 3) {
-            if (DEBUG) this.printf(MESSAGE.ADDR, "INTO in v86-mode (IOPL < 3)\n");
-            X86.helpFault.call(this, X86.EXCEPTION.GP_FAULT, 0);
-            return;
-        }
         X86.helpTrap.call(this, X86.EXCEPTION.OF_TRAP, 1, this.cycleCounts.nOpCyclesIntOD);
         return;
     }
@@ -39941,7 +39964,7 @@ X86.opREPZ = function()
 /**
  * op=0xF4 (HLT)
  *
- * TODO: For X86.MODEL_80286, we let the 80286 and 80287 Programmers Reference Manual speak for itself:
+ * For X86.MODEL_80286, we let the 80286 and 80287 Programmers Reference Manual speak for itself:
  *
  *      HLT (Halt) causes the processor to suspend processing operations pending an interrupt or a system reset.
  *      This trusted instruction provides an alternative to an endless software loop in situations where a program
@@ -39950,7 +39973,8 @@ X86.opREPZ = function()
  *
  *      HLT is a privileged instruction. #GP(O) if the current privilege level is not O.
  *
- * On the 80386, we now throw GP_FAULT when operating in V86 mode, but we still don't check CPL on an 80286.
+ * So on the 80286 and up, HLT generates a GP_FAULT whenever CPL is non-zero, which includes V86-mode (always CPL 3),
+ * regardless of IOPL (see jeffpar/pcjs#127).
  *
  * @this {CPUX86}
  */
