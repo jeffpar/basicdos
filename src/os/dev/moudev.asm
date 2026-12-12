@@ -1946,11 +1946,12 @@ in2:	loop	in1
 in3:	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	[port_base],dx
-	mov	bx,(0EFh SHL 8) OR INT_HW_COM1
-	cmp	dh,03h			; COM1 or COM3 (IRQ4)?
-	je	in4			; yes
-	mov	bx,(0F7h SHL 8) OR INT_HW_COM2
-in4:	cli
+	call	find_irq		; AL = the port's IRQ
+	xchg	cx,ax
+	mov	bx,(0FEh SHL 8) OR INT_HW_TMR
+	rol	bh,cl			; BH = the IRQ's mask bit (clear)
+	add	bl,cl			; BL = its vector
+	cli
 	push	dx
 	mov	al,bl
 	mov	cx,offset ddmou_irq
@@ -2120,6 +2121,9 @@ wt3:	loop	wt1
 wt8:	stc
 wt9:	ret
 ENDPROC	wait_ticks
+
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+	include	findirq.inc
 
 CODE	ends
 

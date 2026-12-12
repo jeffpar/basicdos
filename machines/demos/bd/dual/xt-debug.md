@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/dual/xt/debug/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -22,20 +22,19 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same IBM PC XT as the [Dual Monitors](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Dual-Monitor Debugger Demo diskette, which runs the demo's full-screen consoles on both monitors (PRIMES.BAS on one, and DONKEY.BAS on the other), and loads DEBUG.COM as a driver on COM2.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
+The machine below is the same IBM PC XT as the [Dual Monitors](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Dual-Monitor Debugger Demo diskette, which runs the demo's full-screen consoles on both monitors (PRIMES.BAS on one, and DONKEY.BAS on the other), and loads DEBUG.COM as a driver on COM2.
 
 {% include vt100-demo.html id="ibm5160" %}
+
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
 
 ### Related Demo Options
 
 - [IBM PC with Dual Monitors](../../pc/)
-- [IBM PC with Dual Monitors and VT100 Debugger](../../pc/debug/)
 - [IBM PC XT with Dual Monitors](../)
 - **IBM PC XT with Dual Monitors and VT100 Debugger**
 - [IBM PC AT with Dual Monitors](../../at/)
-- [IBM PC AT with Dual Monitors and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with Dual Monitors](../../386/)
-- [COMPAQ DeskPro 386 with Dual Monitors and VT100 Debugger](../../386/debug/)
 
 ### **CONFIG.SYS** from the BASIC-DOS Dual-Monitor Debugger Demo Diskette
 

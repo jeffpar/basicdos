@@ -1,12 +1,11 @@
 {
-  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, CGA, Serial Mouse, NE2000",
+  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, EGA",
   "defaults": {
-    "ram": "2Mb",
+    "ram": "640K",
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)",
-    "network": "NE2000",
+    "serial": "COM1, COM2",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -17,7 +16,7 @@
   },
   "components": [
     {
-      "id": "pcCGA",
+      "id": "pcEGA",
       "class": "computer",
       "busWidth": 24
     },
@@ -35,19 +34,24 @@
       "alias": "0xff0000"
     },
     {
-      "id": "videoCGA",
+      "id": "romEGA",
+      "class": "rom",
+      "addr": "0xc0000",
+      "size": "0x4000",
+      "file": "/machines/pcx86/ibm/video/ega/1984-09-13/IBM-EGA.json5",
+      "notify": "videoEGA"
+    },
+    {
+      "id": "videoEGA",
       "class": "video",
-      "title": "Color Display",
+      "title": "Enhanced Color Display",
+      "model": "ega",
+      "memory": "0x20000",
+      "switches": "0110",
       "screenWidth": 1280,
-      "screenHeight": 800,
+      "screenHeight": 700,
       "screenColor": "black",
-      "charCols": 80,
-      "charRows": 25,
-      "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
-      "flicker": 0,
       "overlay": true,
-      "autoLock": true,
-      "touchScreen": "mouse",
       "controls": [
         {
           "type": "group",
@@ -99,18 +103,6 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
-    },
-    {
-      "id": "com3",
-      "class": "serial",
-      "adapter": 3,
-      "irq": 5
-    },
-    {
-      "id": "ne2000",
-      "class": "ne2000",
-      "port": "0x300",
-      "irq": 10
     },
     {
       "id": "fdcNEC",
@@ -232,12 +224,6 @@
       ]
     },
     {
-      "id": "ramExt",
-      "class": "ram",
-      "addr": 1048576,
-      "size": 1441792
-    },
-    {
       "id": "cpu286",
       "class": "cpu",
       "model": 80286,
@@ -274,7 +260,7 @@
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",
-      "monitor": "color",
+      "monitor": "ega",
       "dateRTC": ""
     },
     {
@@ -282,12 +268,6 @@
       "class": "parallel",
       "adapter": 2,
       "binding": "print"
-    },
-    {
-      "id": "mouse",
-      "class": "mouse",
-      "serial": "com1",
-      "scaleMouse": 0.5
     }
   ]
 }

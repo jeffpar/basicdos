@@ -1,11 +1,12 @@
 {
-  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, VGA, Serial Mouse",
+  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, EGA, Serial Mouse, Sound Blaster",
   "defaults": {
     "ram": "1Mb",
     "fpu": "None",
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
+    "sound": "Sound Blaster 2.0",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -34,20 +35,22 @@
       "file": "/machines/pcx86/compaq/deskpro386/rom/1988-01-28/1988-01-28.json5"
     },
     {
-      "id": "romVGA",
+      "id": "romEGA",
       "class": "rom",
       "addr": "0xc0000",
-      "size": "0x6000",
-      "file": "/machines/pcx86/ibm/video/vga/1986-10-27/IBM-VGA.json5",
-      "notify": "videoVGA[0x378d,0x3f8d,0x4eba]"
+      "size": "0x4000",
+      "file": "/machines/pcx86/ibm/video/ega/1984-09-13/IBM-EGA.json5",
+      "notify": "videoEGA"
     },
     {
-      "id": "videoVGA",
+      "id": "videoEGA",
       "class": "video",
-      "title": "Color Display",
-      "model": "vga",
+      "title": "Enhanced Color Display",
+      "model": "ega",
+      "memory": "0x20000",
+      "switches": "0110",
       "screenWidth": 1280,
-      "screenHeight": 960,
+      "screenHeight": 700,
       "screenColor": "black",
       "overlay": true,
       "autoLock": true,
@@ -103,6 +106,20 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "sb",
+      "class": "soundblaster",
+      "model": "sb2",
+      "port": "0x220",
+      "irq": 7,
+      "dma": 1
+    },
+    {
+      "id": "ne2000",
+      "class": "ne2000",
+      "port": "0x300",
+      "irq": 5
     },
     {
       "id": "fdcNEC",
@@ -267,7 +284,7 @@
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",
-      "monitor": "vga",
+      "monitor": "ega",
       "dateRTC": ""
     },
     {

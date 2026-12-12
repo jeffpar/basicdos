@@ -12,11 +12,13 @@ machines:
       B: "None"
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 64K of memory, a Monochrome Display, and two diskette drives.  It boots PC DOS 1.00, the first version of DOS (August 1981), whose diskette also has Microsoft's BASIC and BASICA and a few BASIC samples; the machine types today's date at its date prompt, and then you can type `BASICA SAMPLES` for a menu of the samples (those marked Color/Graphics, like DONKEY, need a Color Display, but MUSIC and CALENDAR run on this one).
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 64K of memory, a Monochrome Display, and two diskette drives.  It boots PC DOS 1.00, the first version of DOS (August 1981), whose diskette also has Microsoft's BASIC and BASICA and a few BASIC samples.
 
-BASIC-DOS has text copies of those samples in the **SAMPLES** folder of its release Disk 2 (eg, `B:\SAMPLES\DONKEY.BAS` in the [Single Console](/machines/demos/bd/s80/pc/) demo), which it runs without a separate BASIC interpreter.
+The machine types today's date at its date prompt, and then you can type `BASICA SAMPLES` for a menu of the samples (those marked Color/Graphics, like DONKEY, need a Color Display, but MUSIC and CALENDAR run on this one).
 
 {% include machine.html id="ibm5150" %}
+
+BASIC-DOS has text copies of those samples in the **SAMPLES** folder of its release Disk 2 (eg, `B:\SAMPLES\DONKEY.BAS` in the [Single Console](/machines/demos/bd/s80/pc/) demo), which it runs without a separate BASIC interpreter.
 
 ### Directory of PC DOS 1.00
 

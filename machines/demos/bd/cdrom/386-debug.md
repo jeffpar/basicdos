@@ -7,7 +7,7 @@ redirect_from:
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -24,7 +24,9 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with the hard disk's folders (on drive C:) in PATH$, and the CD-ROM drive is drive D:.  Pressing **Esc** at the boot message boots from the hard disk without the debugger.
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with the hard disk's folders (on drive C:) in PATH$, and the CD-ROM drive is drive D:.
+
+Pressing **Esc** at the boot message boots from the hard disk without the debugger.
 
 {% include vt100-demo.html id="deskpro386" %}
 
@@ -32,7 +34,6 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640
 ### Related Demo Options
 
 - [IBM PC AT with CD-ROM](../../at/)
-- [IBM PC AT with CD-ROM and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with CD-ROM](../)
 - **COMPAQ DeskPro 386 with CD-ROM and VT100 Debugger**
 - [COMPAQ DeskPro 386 with CD-ROM and Dual Monitors](../../dual/386/)

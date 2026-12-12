@@ -52,9 +52,10 @@ const DONKEY = /Press space bar to continue/;
  *      keys        false if the keyboard's console isn't at a prompt (or there's no keyboard console)
  *      cycle       true to press SHIFT-TAB while waiting (for consoles that share one video page)
  *      graphics    true if the demo switches to a graphics mode (eg, from its CONFIG.SYS SHELL line)
- *      mouse       true if the machine's serial mouse must be found: either it's powered on (DTR and RTS raised),
- *                  or BASIC-DOS's MOUSE driver has found it and left it powered off until a program calls INT 33h
- *                  (OUT2 and the receive interrupt enabled on its port)
+ *      mouse       true if the machine must have a serial mouse; any machine with one (as most do) must have it
+ *                  found: either it's powered on (DTR and RTS raised), or BASIC-DOS's MOUSE driver has found it
+ *                  and left it powered off until a program calls INT 33h (OUT2 and the receive interrupt enabled
+ *                  on its port)
  *      pm          true if the demo runs in protected mode (and with paging, on the 386), or false if it
  *                  runs in real mode (default: true on an AT or 386, which run protected mode unless a
  *                  demo's CONFIG.SYS has CPU=8088, and unchecked elsewhere)
@@ -85,8 +86,6 @@ const DEMOS = {
     'dual':         () => ({ screen: [PRIMES_RUN, DONKEY], keys: false }),
     'dual/debug':   () => ({ ...DEMOS['dual'](), debug: 2 }),
     'dual/multi':   () => ({ screen: [HELLO, DIR, PRIMES, PIPES] }),
-    'mouse':        () => ({ screen: [], keys: false, graphics: true, mouse: true }),
-    'mouse/debug':  () => ({ ...DEMOS['mouse'](), debug: 2 }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
     'serial/debug': () => ({ screen: [HELLO], com: [1], debug: 2 }),
@@ -104,6 +103,7 @@ const DEMOS = {
     'src/demos/claude': () => ({ screen: [HELLO], claude: true }),
     'src/demos/daleks': () => ({ screen: [/Reach the way out/], keys: false }),
     'src/demos/dir':    () => ({ screen: [/Directory of C:\\DEMOS[^]*files +\d+ bytes/] }),
+    'src/demos/paint':  () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'src/demos/primes': () => ({ screen: [PRIMES] }),
     'src/demos/sieve':  () => ({ screen: [/1899 +PRIMES/] }),
     'src/demos/other/clock':  () => ({ screen: [/DIGITAL  CLOCK/], keys: false }),
@@ -179,6 +179,7 @@ const HOOKS = `(() => {
         return {
             cycles: cpu.getCycles(), running: cpu.isRunning(), cr0: cpu.regCR0 >>> 0,
             graphics: all('Video').some((v) => !isText(v.nMode)),
+            mice: all('Mouse').length,
             mouse: all('Mouse').some((m) => m.fActive || !!(m.componentDevice && (m.componentDevice.bMCR & 0x08) && (m.componentDevice.bIER & 0x01))),
             typing: kbd? (kbd.sInjectBuffer || '').length : 0,
             screen: text(cpu.bus, 0xB0000, 4000) + text(cpu.bus, 0xB8000, 0x8000),
@@ -244,7 +245,7 @@ function getDemos()
     // (the VT100 Debugger versions of the other demos' machines, which boot the Serial Debugger diskette, or one of
     // the diskettes with another demo's own configuration and DEBUG.COM: the 40-Col, 80-Col, and Multiple Pages
     // demos' (except on the IBM PC's Multiple Pages machine, which has no COM2), the Dual Monitors and CD-ROM with
-    // Dual Monitors demos', and the Serial Console's, VT100 Console's, Networking, and Serial Mouse demos')
+    // Dual Monitors demos', and the Serial Console's, VT100 Console's, and Networking demos')
     //
     for (const hw of ['pc', 'xt', 'at', '386']) {
         for (const demo of ['s80', 'fpu']) demos.push({ path: `bd/${demo}/${hw}/debug/`, key: 'debug', hw });
@@ -263,7 +264,6 @@ function getDemos()
     }
     for (const hw of ['pc', 'xt', 'at', '386']) {
         demos.push({ path: `bd/net/${hw}/debug/`, key: 'net/debug', hw });
-        demos.push({ path: `bd/mouse/${hw}/debug/`, key: 'mouse/debug', hw });
     }
     for (const hw of ['at', '386']) demos.push({ path: `bd/net/shared/${hw}/debug/`, key: 'net/shared/debug', hw });
     demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
@@ -394,9 +394,7 @@ async function runDemo(demo)
         if (spec.graphics) {
             checks.push({ name: 'graphics mode', test: (s) => s.graphics });
         }
-        if (spec.mouse) {
-            checks.push({ name: 'serial mouse', test: (s) => s.mouse });
-        }
+        checks.push({ name: 'serial mouse', test: (s) => s.mouse || (!spec.mouse && !s.mice) });
         const pm = spec.pm ?? ((demo.hw == 'at' || demo.hw == '386') || undefined);
         if (pm !== undefined) {
             const bits = demo.hw == '386'? 0x80000001 : 1;

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS with a Serial Port
+title: BASIC-DOS on an IBM PC XT with a Serial Console
 permalink: /machines/demos/bd/serial/
 redirect_from:
   - /demos/bd/serial/
@@ -17,8 +17,6 @@ machines:
 ---
 
 This IBM PC XT boots the BASIC-DOS HD Serial Port Demo diskette and runs two independent consoles: an 80x25 console on the Color Display and a serial console on COM1 at 9600 baud, with no parity, eight data bits, and one stop bit.  The serial console uses the GENERIC terminal mode for this text pane.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
-
-Click the **Serial Display** pane to the right of the machine and type a command, such as `DIR` or `PRINT "Hello from COM1"`.  Click the Color Display to use the local console, and try commands such as `DIR > COM1:` or `DIR > AUX:`.  Both consoles share the same hard disk.
 
 <style>
 #ibm5160 .pcjs-chassis { display: flow-root; }
@@ -37,19 +35,23 @@ Click the **Serial Display** pane to the right of the machine and type a command
 
 <script src="/assets/js/serial-terminal.js" defer></script>
 
+Click the **Serial Display** pane to the right of the machine and type a command, such as `DIR` or `PRINT "Hello from COM1"`.  Click the Color Display to use the local console, and try commands such as `DIR > COM1:` or `DIR > AUX:`.  Both consoles share the same hard disk.
+
 Its CONFIG.SYS creates both consoles and launches `C:COMMAND.COM` for each.  Each session starts on the drive named in its SHELL line, so both sessions start on C:.  The [hard disk](../hd/xt/) supplies programs and files.
 
 Changes to the hard disk are lost when you leave the page.  Use **Save HD** to download a copy as an IMG file.
 
 ### Related Demo Options
 
-- **IBM PC XT with Serial Console on COM1**
-- [IBM PC XT with Serial Console on COM1 and VT100 Debugger](debug/)
+- **IBM PC XT with Serial Console**
+- [IBM PC XT with Serial Console and VT100 Debugger](debug/)
+- [IBM PC XT with Single Console](../s80/xt/)
+- [IBM PC XT with Coprocessor](../fpu/xt/)
 - [IBM PC XT with 40-Column Consoles](../d40/xt/)
 - [IBM PC XT with 80-Column Consoles](../d80/xt/)
 - [IBM PC XT with Multiple Video Pages](../p80/xt/)
-- [IBM PC XT with Parallel Printer on LPT1](../parallel/)
-- [IBM PC XT with Parallel Printer on LPT1 and VT100 Debugger](../parallel/debug/)
+- [IBM PC XT with Networking](../net/xt/)
+- [IBM PC XT with Parallel Printer](../parallel/)
 
 ### CONFIG.SYS from the BASIC-DOS HD Serial Port Demo diskette
 

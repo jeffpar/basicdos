@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/dual/at/debug/debugger/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html

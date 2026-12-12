@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS with a Serial Port and Debugger
+title: BASIC-DOS on an IBM PC XT with a Serial Console and Debugger
 permalink: /machines/demos/bd/serial/debugger/
 redirect_from:
   - /demos/bd/serial/debugger/

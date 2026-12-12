@@ -17,9 +17,11 @@ machines:
 
 ### Part 6: Performance
 
-The machine below boots the `BASICDOS-360K-S80` diskette, with the `BASICDOS-360K-TESTS` diskette in drive B:, whose **TESTS** directory contains BENCH.BAS, the benchmarks discussed on this page.  Type `B:\TESTS\BENCH` to run the benchmarks with BASIC-DOS, or `B:`, `CD \TESTS`, and then `\TOOLS\MSBASIC BENCH` to run them with GW-BASIC, which is on that diskette, too (type `SYSTEM` to return to BASIC-DOS afterward).  The full set of tests takes a few minutes, and each result is displayed as it completes.
+The machine below boots the `BASICDOS-360K-S80` diskette, with the `BASICDOS-360K-TESTS` diskette in drive B:, whose **TESTS** directory contains BENCH.BAS, the benchmarks discussed on this page.
 
 {% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, CGA" %}
+
+Type `B:\TESTS\BENCH` to run the benchmarks with BASIC-DOS, or `B:`, `CD \TESTS`, and then `\TOOLS\MSBASIC BENCH` to run them with GW-BASIC, which is on that diskette, too (type `SYSTEM` to return to BASIC-DOS afterward).  The full set of tests takes a few minutes, and each result is displayed as it completes.
 
 How does BASIC-DOS compare with the BASIC interpreters that IBM PC users actually had?  To find out, we wrote a set of benchmarks, [BENCH.BAS]({{ site.github.repository_url }}/blob/master/src/tests/BENCH.BAS), that runs unchanged in all three environments:
 

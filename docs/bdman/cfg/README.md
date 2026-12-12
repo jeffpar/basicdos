@@ -342,8 +342,6 @@ A block's name can be followed by a colon and a list of conditions, separated by
 
 Any other keyword is never met.  An EGA or VGA counts only as itself, so a machine with a VGA and an MDA meets VGA and MDA, but not CGA.  Memory is what the ROM BIOS reports, before any [MEMSIZE](#memsize) line.
 
-MS-DOS 6.0's MENUCOLOR, NUMLOCK, and SET lines, its `?` prompts (eg, `DEVICE?=`), and its F5 and F8 keys aren't supported, and there's no CONFIG environment variable; each block's SHELL lines can run their own startup commands instead.  Unrecognized lines are ignored, as always.
-
 For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 
 	PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
@@ -363,6 +361,33 @@ For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configu
 	SHELL=COMMAND.COM
 
 Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.SYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
+
+#### MS-DOS 6 Features Not Supported
+
+These parts of MS-DOS 6's MultiConfig aren't supported (unrecognized lines are ignored, as always):
+
+- **MENUCOLOR** lines: the menu uses the screen's normal colors.
+- **NUMLOCK** lines, which turn NUM LOCK on or off.
+- **SET** lines: use [variables](#variables) (eg, `PATH$="A:\"`) instead, which a block can set for the SHELL lines that follow it.
+- The **CONFIG** environment variable, which MS-DOS sets to the chosen block's name (eg, for `GOTO %CONFIG%` in AUTOEXEC.BAT): each block's SHELL lines can run their own startup commands instead.
+- `?` after a keyword (eg, `DEVICE?=`), which asks whether to carry out that line.
+- The **F5** and **F8** keys, which skip CONFIG.SYS or confirm each line, and the SWITCHES line that controls them.
+- The arrow keys: type an item's number instead (and then press **Enter**).
+- Ignoring case in block names: names must match exactly, so `[menu]` isn't the [MENU] block, and `[common]` isn't a [COMMON] block.
+
+A MENUDEFAULT time of 0 seconds also works differently: MS-DOS chooses the default without displaying the menu, while BASIC-DOS displays the menu briefly and then chooses the default.
+
+#### Features Beyond MS-DOS 6
+
+These parts of BASIC-DOS's startup menus aren't in MS-DOS 6:
+
+- Blocks can have [conditions](#conditions), so a menu displays only the items that the machine's hardware supports.
+- Blocks can share a name, and the first whose conditions are met is used (eg, a different [MENU] block for each kind of machine).
+- A menu with only one item (eg, because the machine meets the conditions of only one item's block) chooses that item without being displayed.
+- A menu block can have INCLUDE lines, so menus can share items.
+- A SUBMENU item's block can also hold configuration lines, which are used by every configuration chosen through that submenu.
+- On a machine without a video adapter, the menu appears on a terminal connected to COM1.
+- MENUDEFAULT allows up to 99 seconds (MS-DOS allows up to 90).
 
 ### Sample Configuration
 

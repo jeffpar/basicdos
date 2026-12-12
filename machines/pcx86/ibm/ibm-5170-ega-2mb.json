@@ -1,11 +1,12 @@
 {
-  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, EGA, Serial Mouse",
+  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, EGA, Serial Mouse, NE2000",
   "defaults": {
-    "ram": "640K",
+    "ram": "2Mb",
     "fpu": "None",
-    "fdc": "2 diskette drives",
+    "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2",
+    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)",
+    "network": "NE2000",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -16,8 +17,9 @@
   },
   "components": [
     {
-      "id": "pcEGA",
-      "class": "computer"
+      "id": "pcCGA",
+      "class": "computer",
+      "busWidth": 24
     },
     {
       "id": "debugger",
@@ -25,26 +27,12 @@
       "debug": true
     },
     {
-      "id": "romBASIC",
-      "class": "rom",
-      "addr": "0xf6000",
-      "size": "0x08000",
-      "alias": null,
-      "file": "/machines/pcx86/roms/BASIC110.json5"
-    },
-    {
       "id": "romBIOS",
       "class": "rom",
-      "addr": "0xfe000",
-      "size": "0x02000",
-      "file": "/machines/pcx86/roms/XTBIOS-REV1.json5"
-    },
-    {
-      "id": "romHDC",
-      "class": "rom",
-      "addr": "0xc8000",
-      "size": "0x02000",
-      "file": "/machines/pcx86/roms/IBM-XEBEC-1982.json5"
+      "addr": "0xf0000",
+      "size": "0x10000",
+      "file": "/machines/pcx86/roms/ATBIOS-REV3.json5",
+      "alias": "0xff0000"
     },
     {
       "id": "romEGA",
@@ -120,6 +108,18 @@
       "adapter": 2
     },
     {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 5
+    },
+    {
+      "id": "ne2000",
+      "class": "ne2000",
+      "port": "0x300",
+      "irq": 10
+    },
+    {
       "id": "fdcNEC",
       "class": "fdc",
       "diskettes": "",
@@ -172,13 +172,13 @@
       ]
     },
     {
-      "id": "hdcXT",
+      "id": "hdcAT",
       "class": "hdc",
-      "type": "PCJS-XT",
+      "type": "AT",
       "drives": [
         {
           "name": "BASICDOS-20MB",
-          "type": 3,
+          "type": 2,
           "path": "/disks/current/BASICDOS-20MB.json"
         }
       ],
@@ -239,9 +239,15 @@
       ]
     },
     {
-      "id": "cpu8088",
+      "id": "ramExt",
+      "class": "ram",
+      "addr": 1048576,
+      "size": 1441792
+    },
+    {
+      "id": "cpu286",
       "class": "cpu",
-      "model": 8088,
+      "model": 80286,
       "autoStart": true,
       "controls": [
         {
@@ -257,7 +263,7 @@
         {
           "id": "setSpeed",
           "type": "button",
-          "label": "4.77Mhz",
+          "label": "6Mhz",
           "style": {
             "padding-right": "8px",
             "padding-bottom": "8px",
@@ -266,18 +272,16 @@
         }
       ]
     },
-    "/machines/pcx86/ibm/keys.json",
+    "/machines/pcx86/ibm/keys-at.json",
     "/machines/pcx86/ibm/panel.json",
     {
       "id": "chipset",
       "class": "chipset",
-      "model": 5160,
+      "model": 5170,
       "scaleTimers": false,
-      "sw1": "01001101",
-      "@note": "The above switch settings indicate '256K (on the system board), No FPU, Enhanced Color Monitor, 2 Floppy Drives'; ramLow sets the total (640K).",
       "sound": true,
-      "floppies": "",
-      "monitor": "",
+      "floppies": "[1200,1440]",
+      "monitor": "ega",
       "dateRTC": ""
     },
     {

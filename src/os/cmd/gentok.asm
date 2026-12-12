@@ -541,7 +541,9 @@ ENDPROC	validateOp
 ; "DIR > NUL:", or "PIPE:name"), or that follows the switch character (eg,
 ; the value of a switch, as in "FORMAT A: /F:720" or "LINK4 X.EXE/ALIGN:16"),
 ; or that is the command itself and only one letter (eg, "A:").  A word that
-; follows a redirection symbol (eg, "DIR >X:PRINT 1") ends at the colon.
+; follows a redirection symbol keeps its colon only if whitespace, the end of
+; the line, or the switch character follows it (eg, the device in "DIR>PRN:"),
+; so "DIR >X:PRINT 1" still ends at the colon.
 ;
 ; Inputs:
 ;	DS:BX -> colon
@@ -574,19 +576,21 @@ cc2:	cmp	si,dx			; at the start of the command?
 	je	cc5			; yes
 	dec	si
 	mov	al,[si]
-	mov	ah,al
-	sub	ah,'0'
-	cmp	ah,10			; a digit?
+	or	al,20h			; (lower-case letters; digits stay)
+	sub	al,'0'
+	cmp	al,10			; a digit?
 	jb	cc2			; yes
-	or	al,20h
-	sub	al,'a'
+	sub	al,'a'-'0'
 	cmp	al,26			; a letter?
 	jb	cc2			; yes
-	lea	ax,[si+1]
-	cmp	ax,bx			; any letters or digits?
+	inc	si
+	cmp	si,bx			; any letters or digits?
 	je	cc8			; no (carry clear)
-	mov	al,[si]
-	cmp	al,' '+1		; is whitespace before them?
+	mov	al,[si-1]
+	cmp	al,'>'			; a redirection symbol before them?
+	jne	cc3			; no
+	mov	al,[bx+1]		; yes, so check what follows the colon
+cc3:	cmp	al,' '+1		; is whitespace (or the end) there?
 	jb	cc8			; yes (carry set)
 	mov	si,ds:[PSP_HEAP]
 	cmp	al,[si].SWITCH_CHAR	; or the switch character?

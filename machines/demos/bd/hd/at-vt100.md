@@ -17,7 +17,7 @@ machines:
     connection: serialPort->ibm5170.com1
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-640kb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-640kb-nomouse.json
     debugger: available
     connection: com1->vt100.serialPort
     autoMount:
@@ -38,13 +38,10 @@ The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, 
 ### Related Demo Options
 
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../../xt/vt100/)
-- [IBM PC XT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../../xt/vt100/debug/)
 - **IBM PC AT with 20Mb Hard Disk and VT100 Console**
 - [IBM PC AT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](debug/)
 - [IBM PC AT with 20Mb Hard Disk](../)
-- [IBM PC AT with VT100 Debugger](../debug/)
 - [IBM PC AT with Empty Hard Disk](../47mb/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Console](../../386/vt100/)
-- [COMPAQ DeskPro 386 with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](../../386/vt100/debug/)
 {% endcapture %}
 {% include_relative _vt100.md hw="at" options=options %}

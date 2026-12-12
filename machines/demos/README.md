@@ -44,18 +44,17 @@ You can also check this box <label><input type="checkbox" id="bdRelease"> to rep
 | 1. Monochrome | [64K, MDA](bd/m64/pc/) | [640K, MDA](bd/m64/xt/) | | |
 | 2. VT100 Console | [64K, VT100](bd/term/pc/) | [640K, VT100](bd/term/xt/) | [640K, VT100x2](bd/term/at/) | |
 | 3. Color Graphics | [256K, CGA](bd/s80/pc/) | [640K, CGA](bd/s80/xt/) | [640K, CGA](bd/s80/at/) | [1Mb, CGA](bd/s80/386/) |
-| 4. Coprocessor | [256K, CGA, 8087](bd/fpu/pc/) | [640K, CGA, 8087](bd/fpu/xt/) | [640K, CGA, 80287](bd/fpu/at/) | [1Mb, VGA, 80387](bd/fpu/386/) |
-| 5. 40-Col Split Screen | [256K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, VGA](bd/d40/386/) |
-| 6. 80-Col Split Screen | [256K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, VGA](bd/d80/386/) |
-| 7. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, VGA](bd/p80/386/) |
+| 4. Coprocessor | [256K, CGA, 8087](bd/fpu/pc/) | [640K, CGA, 8087](bd/fpu/xt/) | [640K, CGA, 80287](bd/fpu/at/) | [1Mb, EGA, 80387](bd/fpu/386/) |
+| 5. 40-Col Split Screen | [256K, CGA](bd/d40/pc/) | [640K, CGA](bd/d40/xt/) | [640K, CGA](bd/d40/at/) | [1Mb, EGA](bd/d40/386/) |
+| 6. 80-Col Split Screen | [256K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, EGA](bd/d80/386/) |
+| 7. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, EGA](bd/p80/386/) |
 | 8. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
-| 9. Serial Mouse | [256K, EGA, Mouse](bd/mouse/pc/) | [640K, EGA, Mouse](bd/mouse/xt/) | [640K, EGA, Mouse](bd/mouse/at/) | [1Mb, VGA, Mouse](bd/mouse/386/) |
-| 10. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
-| 11. CD-ROM | | | [640K, VGA, CD](bd/cdrom/at/) | [2Mb, VGA, CD](bd/cdrom/386/) |
-| 12. CD-ROM Multi-Monitor | | | [640K, MDA, CGA, CD](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD](bd/cdrom/dual/386/) |
-| 13. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, CGA, NE2000](bd/net/at/) | [2Mb, VGA, E100](bd/net/386/) |
-| 14. Shared Network Drive | | | [2 x 2Mb, CGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, E100](bd/net/shared/386/) |
-| 15. Multimedia PC | | | [16Mb, VGA, CD, SB](bd/mpc/at/) | [16Mb, VGA, CD, SB](bd/mpc/386/) |
+| 9. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
+| 10. CD-ROM | | | [640K, VGA, CD](bd/cdrom/at/) | [2Mb, VGA, CD](bd/cdrom/386/) |
+| 11. CD-ROM Multi-Monitor | | | [640K, MDA, CGA, CD](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD](bd/cdrom/dual/386/) |
+| 12. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, EGA, NE2000](bd/net/at/) | [2Mb, VGA, E100](bd/net/386/) |
+| 13. Shared Network Drive | | | [2 x 2Mb, EGA, NE2000](bd/net/shared/at/) | [2 x 2Mb, VGA, E100](bd/net/shared/386/) |
+| 14. Multimedia PC | | | [16Mb, VGA, CD, SB](bd/mpc/at/) | [16Mb, VGA, CD, SB](bd/mpc/386/) |
 
 To compare BASIC-DOS features to other systems, check out these featured [PCjs](https://www.pcjs.org) demos:
 
@@ -74,4 +73,4 @@ In demos with multiple consoles, use **SHIFT-TAB** to toggle keyboard focus betw
 
 Demos also include a `[Debugger]` link to a machine that includes the PCjs debugger, which allows you to debug the entire machine, even machines running DEBUG.COM, in case you need to debug the BASIC-DOS debugger.  Those machines start halted, so press the **Run** button to start them.
 
-Press **CTRL-ALT-/** to show or hide the messages PCjs displays while starting a machine (and any since).  A machine with a serial mouse captures the browser's pointer (when you click its screen) only while a program is using the mouse, from MOUSE ON until MOUSE OFF or the end of the program.
+Press **CTRL-ALT-/** to show or hide the messages PCjs displays while starting a machine (and any since).  Most of the machines have a serial mouse on COM1 (type `PAINT` to draw with it); a machine captures the browser's pointer (when you click its screen) only while a program is using the mouse, from MOUSE ON until MOUSE OFF or the end of the program.

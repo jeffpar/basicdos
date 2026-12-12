@@ -2,10 +2,15 @@
 layout: page
 title: BASIC-DOS on an IBM PC with Single Console and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/s80/pc/debug/debugger/
+redirect_from:
+  - /machines/demos/bd/mouse/pc/debug/debugger/
+  - /machines/demos/bd/debug/pc/debugger/
+  - /demos/bd/debug/pc/debugger/
+  - /demos/debug/pc/debugger/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html

@@ -187,6 +187,9 @@ IF P$ <> "x" THEN PRINT "long switch failed" : FAILS = FAILS + 1
 SLEEP 0 /W>TX:P$ = "y"
 IF P$ <> "y" THEN PRINT "colon after switch failed" : FAILS = FAILS + 1
 DEL TX
+REM A colon that ends the line keeps a redirection's device (not a file)
+SLEEP 0 /W>NUL:
+IF DIR$("NUL") <> "" THEN PRINT "device after > failed" : FAILS = FAILS + 1 : DEL NUL
 REM Invalid switches are syntax errors, in any position, and valid ones work;
 REM a syntax error displays the usage (after the redirections) and sets 1
 OPEN "T.TMP" FOR OUTPUT AS #1 : PRINT #1, "x" : CLOSE #1

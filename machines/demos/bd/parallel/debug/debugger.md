@@ -1,11 +1,11 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC XT with Parallel Printer on LPT1 and VT100 and PCjs Debuggers
+title: BASIC-DOS on an IBM PC XT with Parallel Printer and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/parallel/debug/debugger/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html

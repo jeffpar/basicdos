@@ -15,7 +15,7 @@ machines:
     debugger: available
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, and a 20Mb hard disk.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:) and runs one full-screen 80x25 console.  Unlike the PC and PC XT, the PC AT has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and a serial mouse on COM1.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:) and runs one full-screen 80x25 console.  Unlike the PC and PC XT, the PC AT has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
 
 {% include machine.html id="ibm5170" %}
 {% include modem.html id="ibm5170" %}
@@ -25,15 +25,11 @@ Any changes you make to the hard disk are lost when you leave the page, unless y
 {% capture options %}
 ### Related Demo Options
 
-- [IBM PC with VT100 Debugger](../../s80/pc/debug/)
 - [IBM PC XT with 20Mb Hard Disk](../xt/)
-- [IBM PC XT with VT100 Debugger](../xt/debug/)
 - **IBM PC AT with 20Mb Hard Disk**
 - [IBM PC AT with VT100 Debugger](debug/)
 - [IBM PC AT with 20Mb Hard Disk and VT100 Console](vt100/)
-- [IBM PC AT with 20Mb Hard Disk, VT100 Console, and VT100 Debugger](vt100/debug/)
 - [IBM PC AT with Empty Hard Disk](47mb/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../386/)
-- [COMPAQ DeskPro 386 with VT100 Debugger](../386/debug/)
 {% endcapture %}
 {% include_relative _overview.md hw="at" options=options %}

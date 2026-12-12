@@ -51,9 +51,11 @@
 	COLOR 7, 0, 7 : CLS
 	END
 20	' Serial port: the parity, data bits, and stop bits default to N, 8,
-	' and 1, and a two-digit baud rate is an abbreviation (eg, 96 for 9600)
+	' and 1, and a two-digit baud rate is an abbreviation (eg, 96 for 9600,
+	' or 19 for 19200)
 	R$ = MID$(M$, 6) + ","
 	GOSUB 50 : B$ = I$
+	IF B$ = "19" THEN B$ = "19200"
 	IF B$ = "11" THEN B$ = "110" ELSE IF LEN(B$) = 2 THEN B$ = B$ + "00"
 	GOSUB 50 : P$ = I$ : IF P$ = "" THEN P$ = "N"
 	GOSUB 50 : D$ = I$ : IF D$ = "" THEN D$ = "8"

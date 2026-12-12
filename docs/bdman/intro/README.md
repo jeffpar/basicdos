@@ -66,7 +66,7 @@ A command line can contain more than one command, separated by colons (eg, `CLS:
 
 	FOR I = 1 TO 3:PRINT I;:NEXT
 
-A DOS command (eg, DIR, TYPE, or the name of a program) ends at any colon outside quotes (eg, `DIR *.BAS:PRINT "done"`), except a colon that ends a word of letters and digits, such as a drive letter (eg, `DIR A:`) or a [device name](../cmd/disk/#device-names) (eg, `COPY CON: TEST.TXT` or `DIR > NUL:`), or that follows a switch's letters (eg, `FORMAT A: /F:720`), or separates two digits (eg, `TIME 12:30`).  So a colon that separates commands needs a space before it when the word before it has only letters and digits (eg, `DIR X : PRINT 1`, but `DIR *.BAS:PRINT 1`).
+A DOS command (eg, DIR, TYPE, or the name of a program) ends at any colon outside quotes (eg, `DIR *.BAS:PRINT "done"`), except a colon that ends a word of letters and digits, such as a drive letter (eg, `DIR A:`) or a [device name](../cmd/disk/#device-names) (eg, `COPY CON: TEST.TXT` or `DIR > NUL:`), or that follows a switch's letters (eg, `FORMAT A: /F:720`), or separates two digits (eg, `TIME 12:30`).  After a redirection symbol, the colon stays with the name only if a space or the end of the line follows it (eg, `DIR>PRN:` prints, while `DIR >X:PRINT 1` writes X and then prints 1).  So a colon that separates commands needs a space before it when the word before it has only letters and digits (eg, `DIR X : PRINT 1`, but `DIR *.BAS:PRINT 1`).
 
 As in IBM PC BASIC, [LET](../cmd/basic/let/) is optional for assignments, even at the prompt (eg, `A = 1`).
 

@@ -1,11 +1,11 @@
 {
-  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, CGA",
+  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, CGA, Serial Mouse",
   "defaults": {
     "ram": "1Mb",
     "fpu": "None",
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2",
+    "serial": "COM1 (serial mouse), COM2",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -46,6 +46,8 @@
       "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
       "flicker": 0,
       "overlay": true,
+      "autoLock": true,
+      "touchScreen": "mouse",
       "controls": [
         {
           "type": "group",
@@ -219,6 +221,12 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "mouse",
+      "class": "mouse",
+      "serial": "com1",
+      "scaleMouse": 0.5
     }
   ]
 }

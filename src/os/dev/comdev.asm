@@ -7,6 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
+	BIOSAPI equ 1
 	CLKTIMER equ 1
 	DOSFUNC equ 1
 	include	macros.inc
@@ -1246,44 +1247,44 @@ dco2b:	mov	ds:[CT_SHADOW],ax
 	call	switch_to
 dco2e:	jmp	dco5b
 
-dco2c:	mov	ax,ds:[CT_BAUD]
-	mov	cl,150
-	div	cl
 ;
-; AL is now 64, 32, 16, 8, 4, 2, or 1 for baud rates 9600, 4800, 2400, 1200,
-; 600, 300, or 150.
+; Program the UART ourselves, since the BIOS (INT 14h) can't do it for every
+; port and rate: the PC AT's BIOS ignores ports after COM2, and no BIOS has a
+; rate above 9600.  The divisor latch gets 115200 divided by the baud rate,
+; and then the line control register gets the parity, stop bits, and data
+; bits (which also clears the DLAB).
 ;
-	mov	ah,0
-dco2d:	test	al,al
-	jz	dco3
-	shr	al,1
-	add	ah,20h
-	jnc	dco2d
-;
-; AH should now contain the correct baud rate selection in bits 7-5.  Next,
-; add the appropriate parity, stop length, and data length bits.
-;
-dco3:	mov	al,ds:[CT_PARITY]
+dco2c:	mov	dx,1
+	mov	ax,0C200h		; DX:AX = 115200
+	div	word ptr ds:[CT_BAUD]
+	xchg	cx,ax			; CX = divisor
+	mov	ah,LCR_DATA7
+	mov	al,ds:[CT_PARITY]
 	cmp	al,'O'
 	jne	dco3a
-	or	ah,08h
+	or	ah,LCR_PARITY
 dco3a:	cmp	al,'E'
 	jne	dco3b
-	or	ah,18h
+	or	ah,LCR_PARITY OR LCR_PARITY_EVEN
 dco3b:	cmp	ds:[CT_STOPBITS],2
 	jne	dco3c
-	or	ah,04h
-dco3c:	or	ah,02h
-	cmp	ds:[CT_DATABITS],8
+	or	ah,LCR_STOP
+dco3c:	cmp	ds:[CT_DATABITS],8
 	jne	dco4
-	or	ah,03h
-;
-; Now we can use the BIOS to initialize the card.
-;
-dco4:	mov	dx,ds:[CT_CARD]
+	inc	ah			; (LCR_DATA8)
+dco4:	mov	dx,ds:[CT_PORT]
+	add	dx,REG_LCR
+	mov	al,LCR_DLAB
+	out	dx,al			; select the divisor latch
+	sub	dx,REG_LCR		; DX -> REG_DLL
+	xchg	ax,cx
+	out	dx,al			; set the divisor's LSB
+	inc	dx
 	mov	al,ah
-	mov	ah,0
-	int	INT_COM
+	out	dx,al			; and its MSB
+	add	dx,REG_LCR - 1
+	mov	al,ch
+	out	dx,al			; set the line control
 
 	test	si,si			; verify we have an input buffer
 	jnz	dco5			; we do
@@ -3316,7 +3317,8 @@ DEFPROC	ddcom_init,far
 ;
 ; The IBM ROM BIOS looks only for the first two ports (3F8h and 2F8h), so if
 ; it found no COM3 or COM4, look for one at its usual port (3E8h or 2E8h),
-; and record it (or zero) where the BIOS would have.
+; and record it (or zero) where the BIOS would have, counting any we find in
+; the BIOS's equipment flags, too.
 ;
 	test	dx,dx			; did the BIOS find the port?
 	jnz	in1c			; yes
@@ -3333,7 +3335,9 @@ in1a:	add	dx,REG_LCR
 	cmp	al,LCR_DATA8		; did a UART keep the setting?
 	je	in1b			; yes
 	sub	dx,dx			; no
-in1b:	mov	[si+bx],dx
+	jmp	short in1bb
+in1b:	add	[EQUIP_FLAG],EQ_NUM_RS232 AND -EQ_NUM_RS232
+in1bb:	mov	[si+bx],dx
 in1c:	mov	cx,[MEMORY_SIZE]	; CX = memory size (in K)
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:DEV
@@ -3386,60 +3390,8 @@ in1:	mov	es:[di].DDPI_END._OFF,ax
 in9:	ret
 ENDPROC	ddcom_init
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; find_irq
-;
-; No BIOS records a port's IRQ, and a third or fourth port has none that's
-; standard, so with interrupts off, have the UART request a transmitter-empty
-; interrupt, and then withdraw it; the request register (IRR) bit of the PIC
-; that goes away is the port's IRQ (only the first PIC's IRQs, 0-7, are
-; found).  Without one, it's IRQ4 for a 3xxh port, and IRQ3 for a 2xxh port.
-;
-; Inputs:
-;	DX = port
-;
-; Outputs:
-;	AL = IRQ
-;
-; Modifies:
-;	AX, CX
-;
-; Called by:
-;	ddcom_init
-;
 	ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	find_irq
-	cli
-	mov	al,0Ah			; OCW3: read the IRR
-	out	20h,al
-	add	dx,REG_MCR
-	mov	al,MCR_OUT2		; enable the UART's interrupt output
-	out	dx,al
-	sub	dx,REG_MCR - REG_IER
-	mov	al,IER_THR_EMPTY	; request an interrupt
-	out	dx,al
-	in	al,20h
-	mov	ah,al			; AH = IRR with the request
-	mov	al,0			; withdraw it
-	out	dx,al
-	add	dx,REG_MCR - REG_IER
-	out	dx,al			; (and disable the output again)
-	sub	dx,REG_MCR
-	in	al,20h			; AL = IRR without it
-	sti
-	not	al
-	and	al,ah			; AL = the bit that went away
-	mov	cl,-1
-fq1:	inc	cx
-	shr	al,1
-	jc	fq9			; CL = its IRQ
-	jnz	fq1
-	mov	cl,dh			; no bit, so use the port's
-	inc	cx			; usual IRQ (2xxh -> 3, 3xxh -> 4)
-fq9:	xchg	ax,cx			; AL = IRQ
-	ret
-ENDPROC	find_irq
+	include	findirq.inc
 
 	DEFLBL	ddcom_init_end
 

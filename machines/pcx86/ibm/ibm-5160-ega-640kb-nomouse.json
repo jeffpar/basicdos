@@ -1,9 +1,9 @@
 {
-  "name": "COMPAQ DeskPro 386, 1Mb RAM, 80387, 20Mb Hard Disk, VGA",
+  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, EGA",
   "defaults": {
-    "ram": "1Mb",
-    "fpu": "80387",
-    "fdc": "1.2Mb and 1.44Mb diskette drives",
+    "ram": "640K",
+    "fpu": "None",
+    "fdc": "2 diskette drives",
     "parallel": "LPT1",
     "serial": "COM1, COM2",
     "hdc": "20Mb hard disk"
@@ -16,9 +16,8 @@
   },
   "components": [
     {
-      "id": "deskpro386",
-      "class": "computer",
-      "busWidth": 32
+      "id": "pcEGA",
+      "class": "computer"
     },
     {
       "id": "debugger",
@@ -26,28 +25,44 @@
       "debug": true
     },
     {
+      "id": "romBASIC",
+      "class": "rom",
+      "addr": "0xf6000",
+      "size": "0x08000",
+      "alias": null,
+      "file": "/machines/pcx86/roms/BASIC110.json5"
+    },
+    {
       "id": "romBIOS",
       "class": "rom",
-      "addr": "0xf8000",
-      "size": "0x8000",
-      "alias": "[0xf0000,0xffff0000,0xffff8000]",
-      "file": "/machines/pcx86/compaq/deskpro386/rom/1988-01-28/1988-01-28.json5"
+      "addr": "0xfe000",
+      "size": "0x02000",
+      "file": "/machines/pcx86/roms/XTBIOS-REV1.json5"
     },
     {
-      "id": "romVGA",
+      "id": "romHDC",
+      "class": "rom",
+      "addr": "0xc8000",
+      "size": "0x02000",
+      "file": "/machines/pcx86/roms/IBM-XEBEC-1982.json5"
+    },
+    {
+      "id": "romEGA",
       "class": "rom",
       "addr": "0xc0000",
-      "size": "0x6000",
-      "file": "/machines/pcx86/ibm/video/vga/1986-10-27/IBM-VGA.json5",
-      "notify": "videoVGA[0x378d,0x3f8d,0x4eba]"
+      "size": "0x4000",
+      "file": "/machines/pcx86/ibm/video/ega/1984-09-13/IBM-EGA.json5",
+      "notify": "videoEGA"
     },
     {
-      "id": "videoVGA",
+      "id": "videoEGA",
       "class": "video",
-      "title": "Color Display",
-      "model": "vga",
+      "title": "Enhanced Color Display",
+      "model": "ega",
+      "memory": "0x20000",
+      "switches": "0110",
       "screenWidth": 1280,
-      "screenHeight": 960,
+      "screenHeight": 700,
       "screenColor": "black",
       "overlay": true,
       "controls": [
@@ -155,13 +170,13 @@
       ]
     },
     {
-      "id": "hdcAT",
+      "id": "hdcXT",
       "class": "hdc",
-      "type": "AT",
+      "type": "PCJS-XT",
       "drives": [
         {
           "name": "BASICDOS-20MB",
-          "type": 2,
+          "type": 3,
           "path": "/disks/current/BASICDOS-20MB.json"
         }
       ],
@@ -222,16 +237,9 @@
       ]
     },
     {
-      "id": "ramCPQ",
-      "class": "ram",
-      "addr": "0xfa0000",
-      "size": "0x60000",
-      "comment": "COMPAQ memory at 0xFA0000"
-    },
-    {
-      "id": "cpu386",
+      "id": "cpu8088",
       "class": "cpu",
-      "model": 80386,
+      "model": 8088,
       "autoStart": true,
       "controls": [
         {
@@ -247,7 +255,7 @@
         {
           "id": "setSpeed",
           "type": "button",
-          "label": "16Mhz",
+          "label": "4.77Mhz",
           "style": {
             "padding-right": "8px",
             "padding-bottom": "8px",
@@ -256,21 +264,18 @@
         }
       ]
     },
-    {
-      "id": "fpu387",
-      "class": "fpu",
-      "model": 80387
-    },
-    "/machines/pcx86/ibm/keys-at.json",
+    "/machines/pcx86/ibm/keys.json",
     "/machines/pcx86/ibm/panel.json",
     {
       "id": "chipset",
       "class": "chipset",
-      "model": "deskpro386",
+      "model": 5160,
       "scaleTimers": false,
+      "sw1": "01001101",
+      "@note": "The above switch settings indicate '256K (on the system board), No FPU, Enhanced Color Monitor, 2 Floppy Drives'; ramLow sets the total (640K).",
       "sound": true,
-      "floppies": "[1200,1440]",
-      "monitor": "vga",
+      "floppies": "",
+      "monitor": "",
       "dateRTC": ""
     },
     {

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS with a Parallel Port
+title: BASIC-DOS on an IBM PC XT with a Parallel Printer
 permalink: /machines/demos/bd/parallel/
 redirect_from:
   - /demos/bd/parallel/
@@ -16,8 +16,6 @@ machines:
 ---
 
 This IBM PC XT boots the BASIC-DOS Single Screen Demo diskette and runs a single 80x25 console on the Color Display, with its parallel port (LPT1) connected to the **Printer** pane, which shows everything the machine prints.  BASIC-DOS's printer device, PRN, is LPT1.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
-
-Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `B:\SAMPLES\CALENDAR` (one of the PC DOS 1.00 samples, on release Disk 2 in drive B:) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
 
 <style>
 #ibm5160 .pcjs-chassis { display: flow-root; }
@@ -36,17 +34,21 @@ Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, 
 
 <script src="/assets/js/serial-terminal.js" defer></script>
 
+Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `B:\SAMPLES\CALENDAR` (one of the PC DOS 1.00 samples, on release Disk 2 in drive B:) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
+
 If there's no printer (eg, on a machine without a parallel port), LPRINT, LLIST, and PRINT # to PRN report "Device timeout", as in Microsoft BASIC.
 
 ### Related Demo Options
 
-- **IBM PC XT with Parallel Printer on LPT1**
-- [IBM PC XT with Parallel Printer on LPT1 and VT100 Debugger](debug/)
+- **IBM PC XT with Parallel Printer**
+- [IBM PC XT with Parallel Printer and VT100 Debugger](debug/)
+- [IBM PC XT with Single Console](../s80/xt/)
+- [IBM PC XT with Coprocessor](../fpu/xt/)
 - [IBM PC XT with 40-Column Consoles](../d40/xt/)
 - [IBM PC XT with 80-Column Consoles](../d80/xt/)
 - [IBM PC XT with Multiple Video Pages](../p80/xt/)
-- [IBM PC XT with Serial Console on COM1](../serial/)
-- [IBM PC XT with Serial Console on COM1 and VT100 Debugger](../serial/debug/)
+- [IBM PC XT with Networking](../net/xt/)
+- [IBM PC XT with Serial Console](../serial/)
 
 ### **CONFIG.SYS** from the BASIC-DOS Single Screen Demo Diskette
 

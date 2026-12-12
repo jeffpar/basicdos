@@ -1,11 +1,11 @@
 {
-  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, MDA and CGA",
+  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, MDA and CGA, Serial Mouse",
   "defaults": {
     "ram": "640K",
     "fpu": "None",
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2",
+    "serial": "COM1 (serial mouse), COM2",
     "hdc": "20Mb hard disk"
   },
   "machine": {
@@ -59,6 +59,8 @@
       "charRows": 25,
       "fontROM": "/machines/pcx86/roms/IBM-MDA.json5",
       "overlay": true,
+      "autoLock": true,
+      "touchScreen": "mouse",
       "style": {
         "float": "left",
         "width": "49%",
@@ -119,6 +121,8 @@
       "fontROM": "/machines/pcx86/roms/IBM-CGA.json5",
       "flicker": 0,
       "overlay": true,
+      "autoLock": true,
+      "touchScreen": "mouse",
       "style": {
         "float": "right",
         "width": "49%",
@@ -268,6 +272,12 @@
       "id": "com2",
       "class": "serial",
       "adapter": 2
+    },
+    {
+      "id": "mouse",
+      "class": "mouse",
+      "serial": "com1",
+      "scaleMouse": 0.5
     }
   ]
 }

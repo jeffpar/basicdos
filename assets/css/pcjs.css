@@ -179,6 +179,14 @@
 .pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group {
   display: contents;
 }
+/*
+ * A dissolved box can't clear floats, so its first control clears them instead (eg, when a page sets the
+ * diskette controller's clear, so that its controls start below side-by-side panes).
+ */
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group,
+.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group > :first-child {
+  clear: inherit;
+}
 .pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) .pcjs-control {
   height: 22px;
   padding-bottom: 8px;

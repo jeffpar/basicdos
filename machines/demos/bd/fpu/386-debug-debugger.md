@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/fpu/386/debug/debugger/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -13,7 +13,7 @@ machines:
     connection: serialPort->deskpro386.com2
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb-fpu.json
+    config: /machines/pcx86/compaq/compaq-deskpro386-ega-1mb-fpu.json
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:

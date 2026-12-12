@@ -1,11 +1,11 @@
 {
-  "name": "IBM PC, 256Kb RAM, Dual Floppy Drives, CGA",
+  "name": "IBM PC, 256Kb RAM, Dual Floppy Drives, CGA, Serial Mouse",
   "defaults": {
     "ram": "256K",
     "fpu": "None",
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1, COM2, COM3 (IRQ 5)"
+    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)"
   },
   "machine": {
     "type": "pcx86",
@@ -304,6 +304,12 @@
       "class": "serial",
       "adapter": 3,
       "irq": 5
+    },
+    {
+      "id": "mouse",
+      "class": "mouse",
+      "serial": "com1",
+      "scaleMouse": 0.5
     }
   ]
 }

@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/net/shared/at/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-2mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
     autoMount:
       A: "BASIC-DOS Networking Demo"
       B:
@@ -13,7 +13,7 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
   - id: ibm5170b
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-cga-2mb.json
+    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
     autoMount:
       A: "BASIC-DOS Networking Demo"
       B:
@@ -21,7 +21,9 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
 ---
 
-The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, a Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.  The boot sector displays `Diskette loading...`; press **V** for verbose driver messages, or **?** for the option to skip drivers.
+The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.
+
+The boot sector displays `Diskette loading...`; press **V** for verbose driver messages, or **?** for the option to skip drivers.
 
 {% include pc-pair.html id="ibm5170" id2="ibm5170b" %}
 {% include modem.html id="ibm5170" nic="ne2000" %}
@@ -33,7 +35,6 @@ The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb 
 - **IBM PC AT with Shared Network Drive**
 - [IBM PC AT with Shared Network Drive and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with Shared Network Drive](../386/)
-- [COMPAQ DeskPro 386 with Shared Network Drive and VT100 Debugger](../386/debug/)
 - [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../386/ne2000/)
 {% endcapture %}
 {% include_relative _overview.md hw="at" options=options %}

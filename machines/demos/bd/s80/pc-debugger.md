@@ -5,6 +5,9 @@ permalink: /machines/demos/bd/s80/pc/debugger/
 redirect_from:
   - /demos/bd/s80/pc/debugger/
   - /demos/s80/pc/debugger/
+  - /machines/demos/bd/mouse/pc/debugger/
+  - /demos/bd/mouse/pc/debugger/
+  - /demos/mouse/pc/debugger/
 machines:
   - id: ibm5150
     type: pcx86

@@ -1,9 +1,9 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, EGA, Serial Mouse",
+  "name": "COMPAQ DeskPro 386, 1Mb RAM, 80387, 20Mb Hard Disk, EGA, Serial Mouse",
   "defaults": {
-    "ram": "640K",
-    "fpu": "None",
-    "fdc": "2 1.2Mb diskette drives",
+    "ram": "1Mb",
+    "fpu": "80387",
+    "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
     "hdc": "20Mb hard disk"
@@ -16,9 +16,9 @@
   },
   "components": [
     {
-      "id": "pcEGA",
+      "id": "deskpro386",
       "class": "computer",
-      "busWidth": 24
+      "busWidth": 32
     },
     {
       "id": "debugger",
@@ -28,10 +28,10 @@
     {
       "id": "romBIOS",
       "class": "rom",
-      "addr": "0xf0000",
-      "size": "0x10000",
-      "file": "/machines/pcx86/roms/ATBIOS-REV3.json5",
-      "alias": "0xff0000"
+      "addr": "0xf8000",
+      "size": "0x8000",
+      "alias": "[0xf0000,0xffff0000,0xffff8000]",
+      "file": "/machines/pcx86/compaq/deskpro386/rom/1988-01-28/1988-01-28.json5"
     },
     {
       "id": "romEGA",
@@ -226,9 +226,16 @@
       ]
     },
     {
-      "id": "cpu286",
+      "id": "ramCPQ",
+      "class": "ram",
+      "addr": "0xfa0000",
+      "size": "0x60000",
+      "comment": "COMPAQ memory at 0xFA0000"
+    },
+    {
+      "id": "cpu386",
       "class": "cpu",
-      "model": 80286,
+      "model": 80386,
       "autoStart": true,
       "controls": [
         {
@@ -244,7 +251,7 @@
         {
           "id": "setSpeed",
           "type": "button",
-          "label": "6Mhz",
+          "label": "16Mhz",
           "style": {
             "padding-right": "8px",
             "padding-bottom": "8px",
@@ -253,12 +260,17 @@
         }
       ]
     },
+    {
+      "id": "fpu387",
+      "class": "fpu",
+      "model": 80387
+    },
     "/machines/pcx86/ibm/keys-at.json",
     "/machines/pcx86/ibm/panel.json",
     {
       "id": "chipset",
       "class": "chipset",
-      "model": 5170,
+      "model": "deskpro386",
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",

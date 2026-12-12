@@ -29,6 +29,5 @@ Click the screen to give the game the keyboard.  Press any key to get past the o
 - **Multimedia IBM PC AT**
 - [Multimedia IBM PC AT with VT100 Debugger](debug/)
 - [Multimedia COMPAQ DeskPro 386](../386/)
-- [Multimedia COMPAQ DeskPro 386 with VT100 Debugger](../386/debug/)
 {% endcapture %}
 {% include_relative _overview.md hw="at" options=options %}

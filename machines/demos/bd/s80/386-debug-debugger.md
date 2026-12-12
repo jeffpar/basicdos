@@ -2,10 +2,12 @@
 layout: page
 title: BASIC-DOS on a COMPAQ DeskPro 386 with Single Console and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/s80/386/debug/debugger/
+redirect_from:
+  - /machines/demos/bd/mouse/386/debug/debugger/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html

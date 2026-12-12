@@ -10,7 +10,7 @@ redirect_from:
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -40,7 +40,6 @@ To set up the hard disk, type `FORMAT C: /S`: since the disk has no partition ta
 
 - **IBM PC AT with Empty Hard Disk**
 - [IBM PC AT with 20Mb Hard Disk](../)
-- [IBM PC AT with VT100 Debugger](../debug/)
 
 ### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo Diskette
 

@@ -15,6 +15,7 @@ Each BASIC-DOS software demo runs one of the programs that come with BASIC-DOS, 
 | [CLOCK](other/clock/) | A digital clock in large digits, from 1982 |
 | [DALEKS](daleks/) | The classic chase, in one large room per level, with teleports and sonic screwdrivers |
 | [DIR](dir/) | A DIR command written in BASIC, using the DIR$ function |
+| [PAINT](paint/) | Draws with a serial mouse, using MOUSE ON and the MOUSE function |
 | [PRIMES](primes/) | Prints the primes below a limit, in the style of early BASIC programs |
 | [SIEVE](sieve/) | The Eratosthenes Sieve benchmark from BYTE Magazine, September 1981 |
 | [TETRIS](other/tetris/) | Tetris in GW-BASIC, on a 40-column screen |

@@ -5,19 +5,20 @@ permalink: /machines/demos/dos/2.00/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
-    sizeRAM: 256
+    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
     autoType: $date\r$time\r
     autoMount:
       A: "PC DOS 2.00 (Disk 1)"
       B: "PC DOS 2.00 (Disk 2)"
 ---
 
-The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, a Color Display, and two diskette drives.  It boots PC DOS 2.00 (March 1983), which added subdirectories, installable device drivers (CONFIG.SYS), file handles, I/O redirection, and pipes; Disk 2, in drive B:, has its BASIC samples and other supplemental programs.  The machine types today's date and time at its prompts, and then you can try a pipe (eg, `DIR | SORT`).
+The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 256K of memory, a Color Display, and two diskette drives.  It boots PC DOS 2.00 (March 1983), which added subdirectories, installable device drivers (CONFIG.SYS), file handles, I/O redirection, and pipes; Disk 2, in drive B:, has its BASIC samples and other supplemental programs.
 
-PC DOS 2.00 runs each stage of a pipe one after another, using temporary files, while BASIC-DOS runs them all at once, in sessions of their own, with no temporary files (try the same command in the [Single Console](/machines/demos/bd/s80/pc/) demo).
+The machine types today's date and time at its prompts, and then you can try a pipe (eg, `DIR | SORT`).
 
 {% include machine.html id="ibm5150" %}
+
+PC DOS 2.00 runs each stage of a pipe one after another, using temporary files, while BASIC-DOS runs them all at once, in sessions of their own, with no temporary files (try the same command in the [Single Console](/machines/demos/bd/s80/pc/) demo).
 
 ### Directory of PC DOS 2.00 (Disk 1)
 

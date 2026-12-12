@@ -3391,7 +3391,8 @@ export default class VideoX86 extends Component {
                  * Focusing an element can scroll it into view (eg, after a Full Screen click), which is too
                  * disconcerting, so we restore the page's scroll position afterward.
                  */
-                let x = window.scrollX, y = window.scrollY;
+                let x = window.scrollX;
+                let y = window.scrollY;
                 this.inputScreen.focus();
                 window.scrollTo(x, y);
             }

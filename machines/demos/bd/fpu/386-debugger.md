@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/fpu/386/debugger/
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb-fpu.json
+    config: /machines/pcx86/compaq/compaq-deskpro386-ega-1mb-fpu.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Single Screen Demo"

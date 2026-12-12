@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/net/shared/386/debug/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal (left machine)
+    name: DEC VT100 Debugger Terminal (left machine, COM3)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -30,7 +30,7 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
 ---
 
-The machines below are the same two COMPAQ DeskPro 386s as the [Shared Network Drive](../) demo, plus a DEC VT100 on the left machine's COM3 for BASIC-DOS's own debugger (the modem is on COM2).  The left machine boots the BASIC-DOS Networking Debugger Demo diskette, which is the Networking Demo diskette with DEBUG.COM loaded as a driver on COM3, and the right machine boots the Networking Demo diskette.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the left machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
+The machines below are the same two COMPAQ DeskPro 386s as the [Shared Network Drive](../) demo, plus a DEC VT100 on the left machine's COM3 for BASIC-DOS's own debugger (the modem is on COM2).  The left machine boots the BASIC-DOS Networking Debugger Demo diskette, which is the Networking Demo diskette with DEBUG.COM loaded as a driver on COM3, and the right machine boots the Networking Demo diskette.
 
 {% include pc-pair.html id="deskpro386" id2="deskpro386b" %}
 {% include modem.html id="deskpro386" nic="e100" %}
@@ -38,10 +38,11 @@ The machines below are the same two COMPAQ DeskPro 386s as the [Shared Network D
 
 {% include vt100-demo.html %}
 
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the left machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
+
 ### Related Demo Options
 
 - [IBM PC AT with Shared Network Drive](../../at/)
-- [IBM PC AT with Shared Network Drive and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with Shared Network Drive](../)
 - **COMPAQ DeskPro 386 with Shared Network Drive and VT100 Debugger**
 - [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../ne2000/)

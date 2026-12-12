@@ -2,10 +2,15 @@
 layout: page
 title: BASIC-DOS on an IBM PC with Single Console and VT100 Debugger
 permalink: /machines/demos/bd/s80/pc/debug/
+redirect_from:
+  - /machines/demos/bd/mouse/pc/debug/
+  - /machines/demos/bd/debug/pc/
+  - /demos/bd/debug/pc/
+  - /demos/debug/pc/
 machines:
   - id: vt100
     type: vt100
-    name: DEC VT100 Debugger Terminal
+    name: DEC VT100 Debugger Terminal (COM2)
     config: /machines/dec/vt100/vt100.json
     avo: true
     layout: /_includes/machines/vt100/vt100-display.html
@@ -21,20 +26,19 @@ machines:
       B: "BASIC-DOS Tests"
 ---
 
-The machine below is the same IBM PC as the [Single Console](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which runs one console and loads DEBUG.COM as a driver on COM2.  Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
+The machine below is the same IBM PC as the [Single Console](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which runs one console and loads DEBUG.COM as a driver on COM2.
 
 {% include vt100-demo.html id="ibm5150" %}
+
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).
 
 ### Related Demo Options
 
 - [IBM PC with Single Console](../)
 - **IBM PC with Single Console and VT100 Debugger**
 - [IBM PC XT with Single Console](../../xt/)
-- [IBM PC XT with Single Console and VT100 Debugger](../../xt/debug/)
 - [IBM PC AT with Single Console](../../at/)
-- [IBM PC AT with Single Console and VT100 Debugger](../../at/debug/)
 - [COMPAQ DeskPro 386 with Single Console](../../386/)
-- [COMPAQ DeskPro 386 with Single Console and VT100 Debugger](../../386/debug/)
 
 ### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo Diskette
 

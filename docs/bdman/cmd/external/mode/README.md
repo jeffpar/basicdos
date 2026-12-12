@@ -45,7 +45,7 @@ A file that isn't a font (eg, an empty file, or one whose length isn't a multipl
 
 Sets a serial port's parameters:
 
-- *baud* is the baud rate; two digits abbreviate a rate (eg, 96 for 9600, or 11 for 110)
+- *baud* is the baud rate, from 110 to 19200; two digits abbreviate a rate (eg, 96 for 9600, 19 for 19200, or 11 for 110)
 - *parity* is N, O, or E; the default is N
 - *data* is the number of data bits; the default is 8
 - *stop* is the number of stop bits; the default is 1

@@ -5,6 +5,9 @@ permalink: /machines/demos/bd/s80/386/debugger/
 redirect_from:
   - /demos/bd/s80/386/debugger/
   - /demos/s80/386/debugger/
+  - /machines/demos/bd/mouse/386/debugger/
+  - /demos/bd/mouse/386/debugger/
+  - /demos/mouse/386/debugger/
 machines:
   - id: deskpro386
     type: pcx86

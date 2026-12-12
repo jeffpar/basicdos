@@ -16,9 +16,11 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, and a 20Mb hard disk.  It boots the BASIC-DOS Multi-Page Demo diskette and runs Multiple Video Pages, each on its own page of video memory; use **SHIFT-TAB** to switch between them.   The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
+The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, a 20Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Multi-Page Demo diskette and runs Multiple Video Pages, each on its own page of video memory.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
 {% include machine.html id="ibm5160" %}
+
+Use **SHIFT-TAB** to switch between them.
 
 {% capture options %}
 ### Related Demo Options
@@ -26,11 +28,9 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 - [IBM PC with Multiple Video Pages](../pc/)
 - **IBM PC XT with Multiple Video Pages**
 - [IBM PC XT with Multiple Video Pages and VT100 Debugger](debug/)
-- [IBM PC XT with Parallel Printer on LPT1](../../parallel/)
-- [IBM PC XT with Serial Console on COM1](../../serial/)
+- [IBM PC XT with Parallel Printer](../../parallel/)
+- [IBM PC XT with Serial Console](../../serial/)
 - [IBM PC AT with Multiple Video Pages](../at/)
-- [IBM PC AT with Multiple Video Pages and VT100 Debugger](../at/debug/)
 - [COMPAQ DeskPro 386 with Multiple Video Pages](../386/)
-- [COMPAQ DeskPro 386 with Multiple Video Pages and VT100 Debugger](../386/debug/)
 {% endcapture %}
 {% include_relative _overview.md hw="xt" options=options %}
