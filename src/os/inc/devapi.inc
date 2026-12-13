@@ -164,6 +164,7 @@ MSBAT_RUN	equ	02h	; (AL) run the command
 ; MOUSE services (installed by the MOUSE driver; see moudev.asm)
 ;
 INT_MOUSE	equ	33h	; mouse services
+MOUSE_GETPOS	equ	03h	; get the buttons (BX) and position (CX, DX)
 MOUSE_DISABLE	equ	1Fh	; disable the mouse (powers it off until used)
 MOUSE_EVENT	equ	0BDh	; BASIC-DOS: get the next button event
 

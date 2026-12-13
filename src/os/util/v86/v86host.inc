@@ -29,16 +29,17 @@
 ; at STUB_SEG:vector, so that the machine exits when a program's interrupt
 ; or exception goes to a default handler, except for INT 08h and 1Ch, whose
 ; default handlers are code at STUB_TICK, and INT 33h, whose is the IRET
-; there, which is how programs know that there's no mouse, unless the system
-; has a mouse driver; see mou_vec).
+; there, which is how programs know that there's no mouse, or if the system
+; has a mouse driver, code at STUB_MOUSE; see mou_vec).
 ;
 ; Then a copy of the BIOS data, the 256 bytes at 500h that DOS and its
 ; programs use (eg, BASIC keeps its data segment at 510h), where only DDINT's
 ; entry points are set (to HLTs, too; see bios.inc) and the console's scan
 ; codes (see KQ_HEAD), the vectors' HLTs (and STUB_CTRLC, for the return from
-; a program's CTRLC handler, STUB_TICK, STUB_VIRQ, and STUB_IDLE), and then
-; MCBs, from ARENA_SEG to the end of its memory (V86_PARAS, unless the /M
-; switch gave a size, from V86_MINK to V86_MAXK), for the programs' memory.
+; a program's CTRLC handler, STUB_TICK, STUB_VIRQ, STUB_IDLE, and STUB_MOUSE),
+; and then MCBs, from ARENA_SEG to the end of its memory (V86_PARAS, unless
+; the /M switch gave a size, from V86_MINK to V86_MAXK), for the programs'
+; memory.
 ;
 V86_MINK	equ	4	; least memory a machine can have, in K
 V86_MAXK	equ	640	; and the most
@@ -48,10 +49,11 @@ STUB_CTRLC	equ	0100h	; (at STUB_SEG) a CTRLC handler's return
 STUB_TICK	equ	0101h	; (at STUB_SEG) INT 1Ch, IRET, and IRET
 STUB_VIRQ	equ	0105h	; (at STUB_SEG) an interrupt's return (virq)
 STUB_IDLE	equ	0106h	; (at STUB_SEG) an INT 28h's return (see idle)
+STUB_MOUSE	equ	0107h	; (at STUB_SEG) INT 33h's code (see MOU_STUB)
 IDLE_MS		equ	50	; how long idle sleeps before each INT 28h
 IDLE_FUNCS	= (1 SHL DOS_TTY_ECHO) OR (1 SHL DOS_TTY_IN)
 IDLE_FUNCS	= IDLE_FUNCS OR (1 SHL DOS_TTY_READ) OR (1 SHL DOS_TTY_INPUT)
-ARENA_SEG	equ	0071h	; the first MCB
+ARENA_SEG	equ	0072h	; the first MCB
 ENV_PARAS	equ	40h	; size of the first program's environment
 COM_MAX		equ	0FF00h - 2	; most of a COM program that can load
 FL_RESULTS	equ	FL_CARRY OR FL_ZERO OR FL_SIGN OR FL_OVFL

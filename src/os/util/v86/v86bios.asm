@@ -644,7 +644,8 @@ ENDPROC	int17
 ; Does the mouse function that the machine's program asked for, with the
 ; system's mouse driver (whose functions take and return only registers, in
 ; the same virtual coordinates in every mode), which the machine has only if
-; the system does (see init_mem); do_exit powers the mouse off again.
+; the system does (see init_mem); do_exit powers the mouse off again.  Once
+; the machine has called one, MOUSE_GETPOS doesn't come here (see mou_copy).
 ;
 ; Inputs:
 ;	The machine's registers (AX = function)

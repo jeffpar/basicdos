@@ -370,8 +370,7 @@ dgr5:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	pop	dx
 	clc
 	ret
-dgr8:	stc
-	ret
+dgr8:	jmp	dsp8			; (DDERR_SEEK, like ddcon_setpos)
 ENDPROC	ddcon_getchar
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -58,7 +58,7 @@ IOENT		ends
 	DEFLBL	IO_END,word
 
 PIT_MIN		equ	400h	; smallest timer divisor (about 1165 Hz)
-TICKS_MAX	equ	64	; most ticks that the machine can be owed
+TICKS_MAX	equ	255	; most ticks that the machine can be owed
 VQ_TICKS	equ	16	; most ticks to give it at once (see virq)
 VQ_SNDS		equ	2	; and sound card interrupts
 
@@ -69,12 +69,14 @@ VQ_SNDS		equ	2	; and sound card interrupts
 ; The machine exited after one of the system's interrupts (V86X_TICK), so
 ; unless its interrupts are off, it gets any interrupts of its own that it's
 ; due now (see virq); if they're off, VR_VIP makes it exit again as soon as
-; it turns them on (with VR_VEC = 0), and it gets them then.  After a timer
-; tick (VR_VEC = 08h), the tick count in its BIOS data becomes the system's
-; (rather than counting its own ticks, which it misses while its interrupts
-; are off, or while a DOS call waits), and it's owed as many ticks of its own
-; as its timer would have made since the last one (one, unless a program has
-; set the timer's divisor; see io_pit).
+; it turns them on (with VR_VEC = 0), and it gets them then.  After any of
+; the system's interrupts (not just a timer tick, which can come while it's
+; exited), the tick count in its BIOS data becomes the system's (rather than
+; counting its own ticks, which it misses while its interrupts are off, or
+; while a DOS call waits), and it's owed as many ticks of its own as its
+; timer would have made since the system's count last changed (one for each
+; of the system's, unless a program has set the timer's divisor; see io_pit),
+; so that it catches up.
 ;
 ; A program whose INT 09h handler didn't pass the last interrupt on (see
 ; do_int) doesn't want its keys read, either, so the console's are discarded
@@ -96,28 +98,34 @@ DEFPROC	tick
 	mov	al,byte ptr [VARS+VR_VEC]
 	test	al,al			; did it turn its interrupts on?
 	jz	tk4			; yes
-	cmp	al,INT_HW_TMR		; a timer tick?
-	jne	tk3			; no
 	sub	ax,ax
 	mov	di,BIOS_DATA + offset TIMER_LOW
 	call	seg_ptr			; ES:DI -> the machine's tick count
 	DOSUTIL	GETTIME,1		; DX:AX = BIOS tick count
 	stosw
 	xchg	ax,dx
-	stosw
-	mov	ax,1			; (one tick)
+	stosw				; DX = the count's low word
+	sub	dx,[pit_last]
+	add	[pit_last],dx		; DX = system ticks since the last
+;
+; More than 255 system ticks (eg, before its first tick) count as one.
+;
+	test	dh,dh
+	jz	tk0
+	mov	dx,1
+tk0:	mov	ax,dx			; AX = ticks (one for each)
 	mov	cx,[pit_div]
 	jcxz	tk1			; the timer's divisor is 65536
-	cwd
-	xchg	ax,dx
-	mov	ax,[pit_acc]		; DX:AX = 65536 + what was left over
+	mov	ax,[pit_acc]		; DX:AX = 65536 * those + what was left
 	div	cx			; AX = ticks
 	mov	[pit_acc],dx
-tk1:	add	al,[pit_owed]
-	cmp	al,TICKS_MAX
+tk1:	add	ax,[pit_owed]
+	cmp	ax,TICKS_MAX
 	jbe	tk2
-	mov	al,TICKS_MAX
-tk2:	mov	[pit_owed],al
+	mov	ax,TICKS_MAX
+tk2:	mov	[pit_owed],ax
+	cmp	byte ptr [VARS+VR_VEC],INT_HW_TMR	; a timer tick?
+	jne	tk3			; no
 	cmp	[kbd_sent],0		; did a handler keep an interrupt?
 	je	tk3			; no
 	mov	[kbd_sent],0
@@ -232,12 +240,11 @@ vq2a:	cmp	byte ptr es:[bp+SND_IRQS],0	; any interrupts from it?
 vq2b:	dec	byte ptr es:[bp+SND_IRQS]
 	call	vq_add
 	loop	vq2a
-vq3:	mov	cl,[pit_owed]
-	cmp	cl,VQ_TICKS
+vq3:	mov	cx,[pit_owed]
+	cmp	cx,VQ_TICKS
 	jbe	vq3a
-	mov	cl,VQ_TICKS
-vq3a:	sub	[pit_owed],cl
-	mov	ch,0
+	mov	cx,VQ_TICKS
+vq3a:	sub	[pit_owed],cx
 	jcxz	vq4			; no ticks
 	mov	di,INT_HW_TMR * 4
 vq3b:	call	vq_add
@@ -690,7 +697,8 @@ ENDPROC	io_crtc
 
 	DEFWORD	pit_div,0		; counter 0's divisor (zero = 65536)
 	DEFWORD	pit_acc,0		; what's left of 65536 after each tick
-	DEFBYTE	pit_owed,0		; ticks that the machine is owed
+	DEFWORD	pit_owed,0		; ticks that the machine is owed
+	DEFWORD	pit_last,0		; the system's tick count at the last
 	DEFBYTE	pit_low,0		; the divisor's low byte
 	DEFBYTE	pit_high,0		; nonzero if its high byte is next
 	DEFBYTE	pit_count,0		; what an IN reads

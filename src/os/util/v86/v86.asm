@@ -29,8 +29,9 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<int21,int2b,load_prog,start_prog,mem_init,mem_alloc>
 	EXTNEAR	<term_prog,pft_save,dd_cpu,dd_vec,int10,int16,int17,set_keys>
 	EXTNEAR	<tick,do_io,con_ioctl,con_write,int15,int1a,virq_ret,snd_lend>
-	EXTNEAR	<int33,vid_frame>
+	EXTNEAR	<int33,vid_frame,virq>
 	EXTBYTE	<kbd_sent,key_have,mou_used>
+	EXTWORD	<pit_owed>
 	EXTNEAR	<i21keep,pft_load>
 ;
 ; Only the CPU check (and its message) must run on an 8086; everything after
@@ -47,13 +48,15 @@ CODE    SEGMENT word public 'CODE'
 ; Checks for an 80386 in protected mode, parses our command line (see Usage,
 ; above), finds and opens the program, creates the machine (see init_mem),
 ; loads the program into it, and runs it until its first program ends.
-; Its run entry runs the machine (DOSUTIL MAPSEG with AL = 3) and handles its
-; exit: memory for a page that it touched (see mem_lin), an IN or OUT (see
-; do_io), a timer tick (see tick), an INT (see do_int), or a HLT of ours
-; (eg, a default handler's); anything else goes to its fault entry, which
-; reports it and ends the program (or us, for the first one).  Its reset
-; entry ends every program in the machine (see term_prog), and its do_exit
-; entry ends us, with exit code AL.
+; Its run entry runs the machine (DOSUTIL MAPSEG with AL = 3), after giving
+; it any ticks that it's still owed, if its interrupts are on (see virq), and
+; refreshing its copy of the mouse's state (see mou_copy), and handles its
+; exit: memory for a page that it touched (see mem_lin), an IN or
+; OUT (see do_io), a timer tick (see tick), an INT (see do_int), or a HLT of
+; ours (eg, a default handler's); anything else goes to its fault entry,
+; which reports it and ends the program (or us, for the first one).  Its
+; reset entry ends every program in the machine (see term_prog), and its
+; do_exit entry ends us, with exit code AL.
 ;
 ; Inputs:
 ;	None (our PSP's command tail)
@@ -317,7 +320,22 @@ m5:	push	ds
 	pop	ds
 
 	DEFLBL	run,near
-	mov	[run_sp],sp		; (see v86_ctrlc)
+;
+; Owed ticks go to the machine whenever it runs with its interrupts on, not
+; just after the system's interrupts, which it sees less often the more it
+; exits (eg, to poll the mouse); their handlers run with interrupts off, so
+; this doesn't repeat until they're done.
+;
+	cmp	[pit_owed],0
+	je	run0
+	test	byte ptr [VARS+VR_EFL+1],FL_INTS SHR 8
+	jz	run0
+	mov	bl,1			; (the first interrupt)
+	jmp	virq
+run0:	cmp	[mou_used],0		; has it used the mouse?
+	je	run0a			; no
+	call	mou_copy
+run0a:	mov	[run_sp],sp		; (see v86_ctrlc)
 	mov	bx,[machine]
 	mov	di,offset VARS
 	push	ds
@@ -451,8 +469,8 @@ di7b:	sub	ax,ax
 ; (the system's handler has seen it), but the keys are the program's to read
 ; (see tick).
 ;
-di7c:	cmp	al,INT_MOUSE		; (whose default is a HLT only if
-	jne	di8			; there's a mouse driver; see init_mem)
+di7c:	cmp	al,INT_MOUSE		; (whose default goes to its HLT only
+	jne	di8			; with a mouse driver; see MOU_STUB)
 	jmp	int33
 di8:	cmp	al,INT_HW_KBD
 	jne	di8a
@@ -780,8 +798,8 @@ ENDPROC	idle
 DEFPROC	init_mem
 ;
 ; If the system has a mouse driver, the machine's default INT 33h handler is
-; a HLT (see int33), so that its programs see one; otherwise, it's the IRET
-; at STUB_TICK+3, so that they see none (see mou_vec).
+; MOU_STUB (see mou_copy), so that its programs see one; otherwise, it's the
+; IRET at STUB_TICK+3, so that they see none (see mou_vec).
 ;
 	mov	dx,offset MOUSE_DEV
 	mov	ax,DOS_HDL_OPEN SHL 8	; AL = 0 (read)
@@ -790,7 +808,7 @@ DEFPROC	init_mem
 	xchg	bx,ax
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
-	mov	[mou_vec],INT_MOUSE
+	mov	[mou_vec],STUB_MOUSE
 im0:	push	ds
 	sub	bx,bx
 	DOSUTIL	MAPSEG,0		; AX = selector for low memory
@@ -865,6 +883,10 @@ im1c:	mov	bx,BIOS_DATA + offset CPU_TYPE
 	mov	al,OP_HLT
 	mov	cx,100h + 16
 	rep	stosb			; the HLTs (and STUB_CTRLC)
+	mov	di,(STUB_SEG SHL 4) + STUB_MOUSE
+	mov	si,offset MOU_STUB
+	mov	cx,MOU_LEN
+	rep	movsb
 ;
 ; The default INT 08h handler (at STUB_TICK) does what the ROM's would, other
 ; than the tick count (see tick): an INT 1Ch, whose default handler is the
@@ -921,6 +943,71 @@ im2a:	mov	al,0
 	clc
 im9:	ret
 ENDPROC	init_mem
+
+;
+; MOU_STUB is the machine's default INT 33h handler (at STUB_SEG:STUB_MOUSE,
+; if the system has a mouse driver; see init_mem), whose JE and MOV operands
+; mou_copy sets; any function but MOUSE_GETPOS goes to its HLT (see int33).
+;
+	DEFLBL	MOU_STUB,byte
+	db	3Dh			; CMP AX,MOUSE_GETPOS
+	dw	MOUSE_GETPOS
+	db	74h			; JE MS_GET
+MS_JE	equ	$ - MOU_STUB
+	db	0			; (until mou_copy)
+MS_JMP	equ	$ - MOU_STUB
+	db	0E9h			; JMP INT_MOUSE (its HLT)
+	dw	INT_MOUSE - (STUB_MOUSE + MS_JMP + 3)
+MS_GET	equ	$ - MOU_STUB
+	db	0BBh			; MOV BX,buttons
+MS_BX	equ	$ - MOU_STUB
+	dw	0
+	db	0B9h			; MOV CX,x
+MS_CX	equ	$ - MOU_STUB
+	dw	0
+	db	0BAh			; MOV DX,y
+MS_DX	equ	$ - MOU_STUB
+	dw	0
+	db	OP_IRET
+MOU_LEN	equ	$ - MOU_STUB
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mou_copy
+;
+; Copies the mouse's buttons and position (the system driver's MOUSE_GETPOS)
+; into the machine's default INT 33h handler (see MOU_STUB), which returns
+; them itself for that function, so that a program that polls the mouse
+; doesn't exit every time.  The copy is never stale while the machine runs:
+; the driver changes them only when the mouse interrupts, which makes the
+; machine exit if it was running, and run calls this before it runs again.
+; Until the machine's first INT 33h (see int33), which powers the mouse on,
+; the handler's JE goes nowhere, so that function goes to the HLT, too.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	main (via run)
+;
+DEFPROC	mou_copy
+	mov	ax,MOUSE_GETPOS
+	int	INT_MOUSE		; BX = buttons, CX, DX = position
+	mov	ax,STUB_SEG
+	mov	di,STUB_MOUSE + MS_JE
+	call	seg_ptr			; ES:DI -> the JE's operand
+	mov	byte ptr es:[di],MS_GET - MS_JMP
+	mov	es:[di + MS_BX - MS_JE],bx
+	mov	es:[di + MS_CX - MS_JE],cx
+	mov	es:[di + MS_DX - MS_JE],dx
+	ret
+ENDPROC	mou_copy
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
