@@ -121,7 +121,7 @@ Options:\
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
-Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
+Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
 Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it (its own line numbers are only for its GOTOs), and it needs all of COMMAND (see HELP CORE).
@@ -481,7 +481,7 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 Fills the area around *x*,*y* with the *paint* color (or tile string), up to the *border* color (which defaults to the *paint* color).
 
 [f]PATH$[=*string*]
-Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\CMD") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
+Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\BIN") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
 [f+]PEEK(*offset*)
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.

@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/debug/
 
 > DEBUG [/H] [*program* [*arguments*]]  
 > DEBUG /*command*  
-> DEVICE=EXT\CMD\DEBUG.COM COM*n*:*baud*,*parity*,*databits*,*stopbits*[,*options*] [/H] [/*command*]...
+> DEVICE=EXT\BIN\DEBUG.COM COM*n*:*baud*,*parity*,*databits*,*stopbits*[,*options*] [/H] [/*command*]...
 
 DEBUG.COM is a debugger that can be used in two ways:
 
@@ -19,9 +19,9 @@ Either way, it displays the registers and the next instruction, and then accepts
 
 ### Running DEBUG as a Program
 
-`DEBUG \EXT\CMD\SLEEP.COM 5` loads the program without starting it (the program's name must be a full filename, including its extension, and PATH$ isn't searched), with the rest of the line as its command tail, and displays the registers as of the program's start:
+`DEBUG \EXT\BIN\SLEEP.COM 5` loads the program without starting it (the program's name must be a full filename, including its extension, and PATH$ isn't searched), with the rest of the line as its command tail, and displays the registers as of the program's start:
 
-	DEBUG \EXT\CMD\SLEEP.COM 5
+	DEBUG \EXT\BIN\SLEEP.COM 5
 	AX=0000 BX=0000 CX=0000 DX=0000 SP=055E BP=0000 SI=0000 DI=0000
 	DS=0E2F ES=0E2F SS=0E2F CS=0E2F IP=0100 NV UP EI PL ZR NA PE NC
 	0E2F:0100 BE8100        MOV     SI,0081
@@ -41,14 +41,14 @@ Since the console uses DOS, breakpoints in DOS itself should be set only with th
 
 As a driver, DEBUG.COM is loaded by a [DEVICE](../../../cfg/#device) line in CONFIG.SYS.  Its first argument is the settings of the serial port that the terminal is connected to, using the same format as a COM [CON](../../../cfg/#con):
 
-	DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100
+	DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
 
 The debugger claims the port, so no other program or console can open it.  Once installed, it displays this on the terminal:
 
 	BASIC-DOS Debugger 2.10
 	CTRL-C or BREAK to stop, ? for help
 
-Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
+Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
 
 - `/H` stops the machine after those commands, instead of continuing startup, so that more commands can be typed (G resumes it); the banner is then followed by `Startup stopped by /H, G to continue` (with the current switch character), since the stop is neither a fault nor a failed assertion.  `/H` also makes the debugger stop at a DBGBRK (an INT 3 that DEBUG builds of BASIC-DOS can use to mark a spot); without `/H`, it stops only at its breakpoints, an assertion failure, an exception that VT traps or that would stop the machine, or a CTRL-C (or BREAK)
 - `/G` is ignored

@@ -33,7 +33,7 @@ CODE    SEGMENT
 ;
 ; If the program is COMMAND or V86 (its name includes COMMAND.COM or V86.COM),
 ; append our PATH$ to its name, ahead of any arguments, the way a SHELL line
-; in CONFIG.SYS gives a COMMAND one (eg, COMMAND.COM PATH$="A:\;A:\EXT\CMD":X),
+; in CONFIG.SYS gives a COMMAND one (eg, COMMAND.COM PATH$="A:\;A:\EXT\BIN":X),
 ; since a new session has no environment.
 ;
 ; Inputs:
@@ -69,7 +69,7 @@ ap1:	pop	di
 ;
 ; COMMAND checks for /C only at the start of its tail (see initEnv), so a /C
 ; that starts the arguments goes ahead of PATH$ instead (eg, START COMMAND /C
-; FIBO.BAS runs COMMAND.COM /C PATH$="A:\;A:\EXT\CMD":FIBO.BAS).
+; FIBO.BAS runs COMMAND.COM /C PATH$="A:\;A:\EXT\BIN":FIBO.BAS).
 ;
 ap2:	mov	si,dx
 ap2a:	lodsb
@@ -284,7 +284,7 @@ st1a:	pop	dx
 	jc	st0			; neither
 ;
 ; A BAT or BAS file is run by a new COMMAND, as COMMAND /C would run it (eg,
-; "START FIBO.BAS" runs C:\COMMAND.COM /C PATH$="C:\;C:\EXT\CMD":C:\FIBO.BAS),
+; "START FIBO.BAS" runs C:\COMMAND.COM /C PATH$="C:\;C:\EXT\BIN":C:\FIBO.BAS),
 ; so its name moves to the end of LINEBUF, and COMMAND's path (CMD_PATH, with
 ; the system drive and path char; see buildEnv) takes its place.
 ;

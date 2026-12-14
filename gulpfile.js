@@ -299,7 +299,7 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/CMD"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/FNT"], manifest["EXT/DLL"], manifest.DEMOS));
+    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/BIN"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/FNT"], manifest["EXT/DLL"], manifest.DEMOS));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
@@ -391,7 +391,7 @@ function stageDisk(diskName, mode)
     /*
      * The distribution folders get the distribution date, too, once nothing else will be copied into them.
      */
-    for (let folder of ["EXT/CMD", "EXT/BAS", "EXT/SYS", "EXT/FNT", "EXT/DLL", "EXT", "DEMOS", "SAMPLES"]) {
+    for (let folder of ["EXT/BIN", "EXT/BAS", "EXT/SYS", "EXT/FNT", "EXT/DLL", "EXT", "DEMOS", "SAMPLES"]) {
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }

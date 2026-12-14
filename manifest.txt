@@ -6,7 +6,7 @@
 #
 #   ROOT     the root directory, in order; "CONFIG.SYS" stands for each disk's own
 #            CONFIG.SYS (followed by AUTOEXEC.BAT, if its SHELL lines run one)
-#   EXT/CMD  the external BASIC-DOS commands that are assembly language
+#   EXT/BIN  the external BASIC-DOS commands that are assembly language
 #            programs (including DEBUG.COM, which is also an installable
 #            device driver), and HELP.TXT, which HELP displays (distribution)
 #   EXT/SYS  the installable device drivers, which DEVICE= lines load (eg,
@@ -18,7 +18,9 @@
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   EXT/DLL  the NE libraries (DLL files), which the kernel's NE loader looks
 #            for there, unless a LIBPATH= line in CONFIG.SYS names another
-#            directory (distribution)
+#            directory (distribution) (GFX.DLL, which only SM.EXE uses, is
+#            only where SM.EXE is, since both are works in progress; see
+#            disks/disks.json)
 #   DEMOS    demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
 #            on release Disk 2 and the hard disk; each demo on the Software
@@ -55,7 +57,7 @@
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
 # the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and EXT/CMD, EXT/BAS, and EXT/SYS, BASICDOS-360K-DISK2, Disk 2, with EXT/FNT,
+# and EXT/BIN, EXT/BAS, and EXT/SYS, BASICDOS-360K-DISK2, Disk 2, with EXT/FNT,
 # EXT/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
 # with ROOT and EXT, the BASICDOS-360K-TESTS diskette with EXT/DLL, DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
@@ -74,7 +76,7 @@ src/os/dev/obj/BASDEV.COM
 src/os/dos/obj/BASDOS.COM
 src/os/cmd/obj/COMMAND.COM
 
-[EXT/CMD]
+[EXT/BIN]
 src/os/util/misc/obj/*.COM
 src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
@@ -114,7 +116,6 @@ src/os/fonts/OS2-0814.FNT
 
 [EXT/DLL]
 src/os/dll/os2/obj/DOSCALLS.DLL
-src/os/dll/gfx/obj/GFX.DLL
 src/os/dll/os2/obj/KBDCALLS.DLL
 src/os/dll/os2/obj/MSG.DLL
 src/os/dll/os2/obj/NLS.DLL

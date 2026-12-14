@@ -848,7 +848,7 @@ ENDPROC	freeEnv
 ;
 ; Find the program named at DS:SI, first as specified, and then (if the name
 ; contains no drive or path) in each directory listed in PATH$, separated by
-; semicolons (eg, "A:\;A:\EXT\CMD;A:\DEMOS").  If the name has no extension,
+; semicolons (eg, "A:\;A:\EXT\BIN;A:\DEMOS").  If the name has no extension,
 ; .COM, .EXE, .BAT, and .BAS are tried, in that order, starting with DX (eg,
 ; LOAD starts with .BAT).  A name longer than 64 characters isn't searched.
 ;

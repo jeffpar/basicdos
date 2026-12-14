@@ -6,8 +6,7 @@ REM a hard disk), which NET USE connects to a share on the network (eg, NET USE
 REM D: \\BASICDOS.COM\WORK); an 80286 runs in real mode (the first MODE block
 REM whose condition it meets), so that MZ EXE files run, too (eg, ARC and PKZIP
 REM in C:\TOOLS\BIN), and a machine with a hard disk starts on C:, with its
-REM folders in PATH$ (the first PATH block it meets)
-LIBPATH=B:\EXT\DLL
+REM folders in PATH$ and LIBPATH (the first PATH block it meets)
 DEVICE=EXT\SYS\NE2000.SYS
 DEVICE=EXT\SYS\E100.SYS
 DEVICE=EXT\SYS\SMB.SYS
@@ -19,6 +18,8 @@ CPU=80386
 [MODE:286]
 CPU=8088
 [PATH:HD]
-PATH$="C:\;C:\EXT\CMD;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+LIBPATH=C:\EXT\DLL
+PATH$="C:\;C:\EXT\BIN;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
 [PATH]
-PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
+LIBPATH=B:\EXT\DLL
+PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"

@@ -144,7 +144,7 @@ Loads an installable device driver, passing it any *arguments*.  DEVICE lines ar
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
-BASIC-DOS includes several installable drivers.  Four are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000) and [E100.SYS](#e100), the drivers for NE2000 and Intel PRO/100 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in EXT\\CMD, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\CMD\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+BASIC-DOS includes several installable drivers.  Four are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000) and [E100.SYS](#e100), the drivers for NE2000 and Intel PRO/100 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in EXT\\BIN, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
 
 Another driver, [TCP.SYS](#tcp) (the TCP/IP driver for `TCP:` connections), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs a DEVICE= line only to change its settings.
 
@@ -258,12 +258,12 @@ Sessions are used not only by consoles, but also by [pipes](../intro/#redirectio
 
 Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, COMMAND.COM is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/COMMAND.COM` starts on drive C:), or else on the boot drive.
 
-BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.SYS also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the EXT\\CMD and EXT\\BAS directories:
+BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.SYS also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the EXT\\BIN and EXT\\BAS directories:
 
-	PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
+	PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS"
 	SHELL=COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
 
-Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\;C:\EXT\CMD"` makes `SHELL=COMMAND.COM` run C:\COMMAND.COM).
+Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\;C:\EXT\BIN"` makes `SHELL=COMMAND.COM` run C:\COMMAND.COM).
 
 Everything after the *program* name becomes the program's command tail, which can't exceed 126 characters; a longer SHELL line isn't run (its session reports "SHELL line too long", followed by the start of the line), so put longer startup sequences in a batch file.
 
@@ -297,7 +297,7 @@ A `-` begins a switch only at the start of an argument, so that it can also appe
 
 > *name*$=*value*
 
-Sets a string variable in the sessions of the SHELL lines that follow it.  The setting goes in the environment of each SHELL line's *program*, without the `$` and the quotes (eg, `PATH$="A:\;A:\EXT\CMD"` becomes `PATH=A:\;A:\EXT\CMD`), so it takes no room in the line's command tail, and [COMMAND.COM](../cmd/external/command/#startup-commands) sets the variable before running its startup commands.  For example, after `PATH$="A:\;A:\EXT\CMD"`, the line `SHELL=COMMAND.COM DIR` runs A:COMMAND.COM, which sets PATH$ and then runs DIR.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 16 variables can be set.  With too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.
+Sets a string variable in the sessions of the SHELL lines that follow it.  The setting goes in the environment of each SHELL line's *program*, without the `$` and the quotes (eg, `PATH$="A:\;A:\EXT\BIN"` becomes `PATH=A:\;A:\EXT\BIN`), so it takes no room in the line's command tail, and [COMMAND.COM](../cmd/external/command/#startup-commands) sets the variable before running its startup commands.  For example, after `PATH$="A:\;A:\EXT\BIN"`, the line `SHELL=COMMAND.COM DIR` runs A:COMMAND.COM, which sets PATH$ and then runs DIR.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 16 variables can be set.  With too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.
 
 With [startup menus](#startup-menus), a chosen block can change a variable for the configuration's SHELL lines, as long as the block comes before them in the file; the [BASIC-DOS Release](/disks/release/) diskette's "Use hard disk" item, for example, sets PATH$ to directories on drive C:, so that every SHELL line runs C:COMMAND.COM, with PATH$ on drive C:.
 
@@ -344,7 +344,7 @@ Any other keyword is never met.  An EGA or VGA counts only as itself, so a machi
 
 For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 
-	PATH$="A:\;A:\EXT\CMD;A:\EXT\BAS"
+	PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS"
 
 	[MENU]
 	MENUITEM=S80,One 80-column console

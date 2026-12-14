@@ -291,7 +291,7 @@ ENDPROC	copy_ln
 ;
 ; chk_var
 ;
-; Records a string variable line (eg, PATH$="A:\;A:\EXT\CMD"): a name that
+; Records a string variable line (eg, PATH$="A:\;A:\EXT\BIN"): a name that
 ; ends with "$", followed by "=", at the start of the line.  A variable set
 ; again replaces its earlier setting (once MAX_VARS are set, a new one
 ; replaces the last).

@@ -27,7 +27,7 @@ The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 808
 Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.SYS** in the root directory
-- **EXT\\CMD**, with external BASIC-DOS binary utilities (eg, HELP, VI, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
+- **EXT\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
 - **EXT\\BAS**, with external BASIC-DOS BASIC utilities (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and a few networking utilities)
 - **EXT\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
@@ -39,7 +39,7 @@ Disk 2 contains:
 - **DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
 - **SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
 
-The **PATH$** string variable normally contains **EXT\\CMD** and **EXT\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\DEMOS\PRIMES`).
+The **PATH$** string variable normally contains **EXT\\BIN** and **EXT\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\DEMOS\PRIMES`).
 
 The release diskettes are available as raw images, which you can either copy to physical diskettes or load in most PC emulators:
 

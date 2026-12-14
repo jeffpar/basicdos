@@ -32,7 +32,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  COMMAND.COM is in the root directory of every BASIC-DOS disk, and the rest are in the **EXT** directory (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): the COM files (and HELP.TXT) are in **EXT\\CMD**, the BAS files are in **EXT\\BAS**, and the drivers are in **EXT\\SYS**.
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  COMMAND.COM is in the root directory of every BASIC-DOS disk, and the rest are in the **EXT** directory (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): the COM files (and HELP.TXT) are in **EXT\\BIN**, the BAS files are in **EXT\\BAS**, and the drivers are in **EXT\\SYS**.
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space

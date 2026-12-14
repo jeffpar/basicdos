@@ -4,7 +4,7 @@
     "disks/debug (DEBUG binaries), except those marked final.  manifest.txt lists the files of each section, and here,",
     "each disk lists its folders and the files in each, using these file specs:",
     "",
-    "  [SECTION]    the files of a manifest.txt section (eg, [EXT/CMD])",
+    "  [SECTION]    the files of a manifest.txt section (eg, [EXT/BIN])",
     "  @name        the files of a list below (eg, @allDemos)",
     "  -NAME        leaves out the files (so far) whose names match NAME (eg, -FETCH.BAS)",
     "  IMAGE/PATH   a file (or files) inside a disk image (eg, /harddisks/.../COMPAQ331-WOLF3D.json/WOLF3D/*)",
@@ -41,7 +41,7 @@
     "ext": {
       "comment": "Every EXT file: the assembly language programs, the BASIC utilities, the drivers, the fonts, and the libraries.",
       "folders": {
-        "EXT/CMD": [ "[EXT/CMD]" ],
+        "EXT/BIN": [ "[EXT/BIN]" ],
         "EXT/BAS": [ "[EXT/BAS]" ],
         "EXT/SYS": [ "[EXT/SYS]" ],
         "EXT/FNT": [ "[EXT/FNT]" ],
@@ -50,9 +50,9 @@
     },
     "demo": {
       "comment": [
-        "The demo diskettes have only EXT (CMD, BAS, SYS, and FNT), with no DEMOS or EXT/DLL: the demo pages load release",
+        "The demo diskettes have only EXT (BIN, BAS, SYS, and FNT), with no DEMOS or EXT/DLL: the demo pages load release",
         "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.SYS files run demos from there",
-        "(eg, B:\\DEMOS\\HELLO), add B:\\EXT\\BAS, B:\\DEMOS, and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL.  They leave out",
+        "(eg, B:\\DEMOS\\HELLO), add B:\\EXT\\BAS, B:\\DEMOS, and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\EXT\\DLL (or C:\\EXT\\DLL, if they use the hard disk).  They leave out",
         "FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS, and",
         "E100.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
         "and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
@@ -134,10 +134,18 @@
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-SM": {
-      "comment": "The Session Manager diskette is a demo diskette with SM.EXE, which no other diskette has yet, in EXT/CMD, and no EXT/SYS (its CONFIG.SYS loads no drivers).",
+      "comment": [
+        "The Session Manager diskette is a demo diskette with SM.EXE, which no other diskette has yet (only the hard disk),",
+        "in EXT/BIN, and the libraries in EXT/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it,",
+        "so its CONFIG.SYS has no LIBPATH line), and no EXT/SYS (its CONFIG.SYS loads no drivers)."
+      ],
       "config": "./machines/demos/bd/sm/CONFIG.SYS",
       "title": "BASIC-DOS Session Manager Demo",
-      "folders": [ "demo", { "EXT/CMD": [ "[EXT/CMD]", "src/os/sm/obj/SM.EXE" ], "EXT/SYS": null } ]
+      "folders": [ "demo", {
+        "EXT/BIN": [ "[EXT/BIN]", "src/os/sm/obj/SM.EXE" ],
+        "EXT/SYS": null,
+        "EXT/DLL": [ "[EXT/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
+      } ]
     },
     "BASICDOS-360K-NET": {
       "comment": "The Networking diskette has every EXT file but FORMAT.BAS, HEXDUMP.BAS, the font, and the libraries (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
@@ -177,8 +185,9 @@
     },
     "BASICDOS-20MB": {
       "comment": [
-        "The hard disk has everything, including WOLF3D (with WOLF3D.BAT in DEMOS, which runs the game in DEMOS/WOLF3D),",
-        "SRC (the BASIC-DOS source, with an MK.BAT that builds it on BASIC-DOS), and the build tools.  TOOLS/BIN has the",
+        "The hard disk has everything, including SM.EXE and GFX.DLL (see BASICDOS-360K-SM), WOLF3D (with WOLF3D.BAT in",
+        "DEMOS, which runs the game in DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it on",
+        "BASIC-DOS), and the build tools.  TOOLS/BIN has the",
         "tools in src/tools/dos and src/tools/os2 (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in",
         "src/tools/bd (eg, MASM, MAKE, and LINK4; mk.sh gets the same result from the order of its PATH$), and then the",
         "manifest's TOOLS (eg, MSBASIC); TOOLS itself has only README.TXT.  The C compiler's include files and libraries",
@@ -194,6 +203,8 @@
       "hd": true,
       "config": "./machines/demos/bd/hd/CONFIG.SYS",
       "folders": [ "ext", {
+        "EXT/BIN": [ "[EXT/BIN]", "src/os/sm/obj/SM.EXE" ],
+        "EXT/DLL": [ "[EXT/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
         "DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],
         "DEMOS/WOLF3D": [ "[DEMOS/WOLF3D]" ],
         "SAMPLES": [ "[SAMPLES]" ],
