@@ -1,6 +1,6 @@
 # ATAXX
 
-[ATAXX.BAS](ATAXX.BAS) is a game of infection on a 7x7 board against the computer, like the Palm Pilot's Ataxx.  The board is centered on the console, so it fits any console of 40 or more columns and 24 or more rows (eg, a 40-column PC display or a VT100).
+[ATAXX.BAS](ATAXX.BAS) is a game of infection on a 7x7 board against the computer, like the Palm Pilot's Ataxx.  The board is centered on the console, so it fits any console of 40 or more columns and 24 or more rows (eg, a 40-column PC display or a VT100).  It also fits a console of 30 or more columns and 23 or more rows (eg, a 40-column console with a border): then the score is on the board's top border, without the level, and messages are as wide as the console allows.
 
 ## Rules
 

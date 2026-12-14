@@ -1,0 +1,3 @@
+## BASIC-DOS Graphics Library
+
+This directory contains `GFX.DLL`, the graphical functions that the session manager ([sm](../../sm/)) draws with, in the VGA's 640x480 mode (see `../../inc/sm.inc`): GFXINIT gets the console's video memory selector and loads an 8x8 font (IBM-0808.FNT from the system drive's **EXT\\FNT**, or the VGA ROM's), and GFXFILL, GFXTEXT, and GFXCELLS fill rectangles, draw text, and draw a console's cells.  They're far Pascal functions, and the library's data is `DATA MULTIPLE`, so each session has its own copy (see [NE Libraries](../)).  It's the start of a library of graphical components (eg, rooms, lists of items, and text).

@@ -69,6 +69,7 @@ DOS	segment word public 'CODE'
 	DEFWORD	sprintf_hook,<offset sprintf>	; (see r3_sprintf)
 	EXTNEAR	sfb_nohook
 	DEFWORD	sfb_hook,<offset sfb_nohook>	; (see r3_sfbfree)
+	DEFWORD	end_hook,<offset sfb_nohook>	; (see ne_end)
 
 	DEFBYTE	bpb_total,0		; total number of BPBs
 ;

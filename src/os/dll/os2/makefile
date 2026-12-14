@@ -14,9 +14,10 @@ ASM=MASM5
 #
 # LINK4 builds NE libraries (the DLL files that the NE loader looks for in
 # the system drive's EXT\DLL directory, or the one that LIBPATH= names).
+# These provide OS/2 1.x functions (see OS2.INC).
 #
 LINK4=LINK4
-AFLAGS=/MX /R /D$(REL) /I..\INC
+AFLAGS=/MX /R /D$(REL) /I..\..\INC
 #
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
@@ -29,8 +30,8 @@ LST=NUL
 # The exception is VERSION.INC: only the modules that include it depend on
 # it, so that a new version rebuilds only those.
 #
-OBJ\INCS: ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC ..\INC\MACROS.INC \
-	..\INC\OS2.INC
+OBJ\INCS: ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC ..\..\INC\OS2.INC
 	VER > OBJ\INCS
 
 #

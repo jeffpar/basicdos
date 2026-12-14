@@ -66,6 +66,13 @@ CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddcon_traps)
 ; The only console has no key traps (see ddcon_init), so its context ends here.
 ;
 CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
+;
+; The rectangle of cells that changed since a reader last asked (see
+; mark_dirty and get_cells): empty when its right column is left of its left
+; column.  The only console has none (see con_opt).
+;
+CT_DIRTY	dw	?	; 68h: top left column (LO) and row (HI)
+CT_DIRTY2	dw	?	; 6Ah: bottom right column (LO) and row (HI)
 CONTEXT		ends
 SIG_CT		equ	'C'
 
@@ -83,7 +90,8 @@ ADAPTER_CGA	equ	02h	; CGA (port 3D4h) is present
 ADAPTER_EGA	equ	04h	; and it's an EGA or VGA (see chk_snow)
 
 PAGE_LEN	equ	4000	; bytes of a page that contexts use (80*25*2)
-MAX_PAGES	equ	8	; pages per adapter (see CURSOR_POSN)
+MAX_PAGES	equ	255	; pages per adapter, including virtual pages
+BIOS_PAGES	equ	8	; pages the BIOS knows (see get_bpage)
 
 ;
 ; CRT Controller Registers

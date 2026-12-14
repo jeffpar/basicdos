@@ -588,6 +588,7 @@ LEO_MAPIDX	equ	0Ch	; dword: its first page map entry (from 1)
 LEO_NPAGES	equ	10h	; dword: # of page map entries
 LEO_LEN		equ	18h
 
+NEF_MULTIDATA	equ	0002h	; DGROUP for each session (see ne_inst)
 NEF_PROTMODE	equ	0008h	; protected mode only
 NEF_SELFLOAD	equ	0800h	; self-loading (not supported)
 NEF_ERRORS	equ	2000h	; the linker reported errors

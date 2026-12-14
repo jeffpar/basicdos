@@ -38,7 +38,7 @@
 # Usage: mkdos.sh [FINAL, DEBUG, or ALL] [CLEAN] (in either case; the same
 # modes as mk.sh).  FINAL builds non-debug binaries, DEBUG builds the
 # traditional DEBUG binaries, and ALL (the default) builds DEBUG and then
-# FINAL, so FINAL is the current mode afterward; package.json's "version" sets the
+# FINAL, so FINAL is the current mode afterward; package.json's "version" sets
 # BASIC-DOS version (see tools/release.sh, which updates version.inc).  The C:
 # AUTOEXEC.BAT always runs MKDOS without arguments, so for a FINAL build, we
 # create an MKFINAL file in the source directory (D:\), which tells MKDOS.BAT
@@ -50,18 +50,17 @@
 # build.
 #
 # Use "mkdos.sh final clean" (or "mkdos.sh debug clean", or "mkdos.sh all
-# clean") for a clean build:
-# we create a CLEAN file in the source directory, which tells MKDOS.BAT to run
-# MKCLEAN.BAT first (which deletes CLEAN and all the build outputs).
+# clean") for a clean build: # we create a CLEAN file in the source directory,
+# which tells MKDOS.BAT to run MKCLEAN.BAT first (which deletes CLEAN and all
+# the build outputs).
 #
 # "mkdos.sh masm4 [FINAL or DEBUG]" (FINAL by default) instead checks that
 # everything still assembles with MASM 4.00, whose symbol space is fixed (see
-# AGENTS.md): it
-# copies the source directory to tools/pc/disks/tmp-masm4 and does a clean
-# build there, with each component's MKDOS.BAT running "MAKE /I ASM=MASM", so
-# that the ASM macro overrides the makefile's (ASM=MASM5) and one failure
-# doesn't stop the rest (src, its build outputs, and the disk images
-# aren't touched).  It then lists every module that failed
+# AGENTS.md): it # copies the source directory to tools/pc/disks/tmp-masm4 and
+# does a clean build there, with each component's MKDOS.BAT running
+# "MAKE /I ASM=MASM", so that the ASM macro overrides the makefile's
+# (ASM=MASM5) and one failure doesn't stop the rest (src, its build outputs,
+# and the disk images aren't touched).  It then lists every module that failed
 # to assemble or has less than MINFREE bytes of symbol space free, saves the
 # build's output in tools/pc/disks/masm4.log, and removes the copy, exiting
 # with 1 if any module failed.  It's an occasional check (eg, before a commit),

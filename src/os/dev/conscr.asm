@@ -22,8 +22,9 @@ DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTWORD	<ct_focus>
-	EXTNEAR	<chk_blocked,chk_output,chk_snow,scroll,video_ctx>
+	EXTWORD	<ct_focus,kbd_focus>
+	EXTNEAR	<chk_blocked,chk_output,chk_snow,get_bpage,scroll,video_ctx>
+	EXTNEAR	<mark_cell>
 
 	DEFLBL	DBL_BORDER,word
 	dw	0C9BBh,0BABAh,0C8BCh,0CDCDh
@@ -211,7 +212,7 @@ dcu9:	ret
 ; move back after a destructive backspace (see draw_char).
 ;
 dcs8:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
-	mov	bh,ds:[CT_PAGE]		; BH = display page
+	call	get_bpage		; BH = display page
 	mov	ah,VIDEO_SETCPOS
 	jmp	video_ctx
 ENDPROC	draw_cursor
@@ -301,7 +302,7 @@ ENDPROC	draw_vertpair
 ;	BX
 ;
 ; Called by:
-;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
+;	ddcon_getchar, draw_cursor, get_cells, scroll_buf, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_curpos
@@ -595,8 +596,10 @@ wcp3:	cli
 	mov	al,cl
 	mov	es:[di+bx],ax		; "write" the character and attributes
 	pop	es
-	sti
 	pop	dx
+	DEFLBL	write_mark,near
+	call	mark_cell		; the cell changed (see ddcon_init)
+	sti
 	pop	bx
 	ret
 ;
@@ -611,7 +614,7 @@ wcp8:	push	ax
 	push	dx
 	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	mov	bl,ah			; BL = attributes
-	mov	bh,ds:[CT_PAGE]		; BH = display page
+	call	get_bpage		; BH = display page
 	mov	ah,VIDEO_SETCPOS
 	call	video_ctx
 	mov	al,cl			; AL = character

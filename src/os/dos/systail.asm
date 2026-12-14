@@ -154,6 +154,7 @@ si16c:	mov	es:[def_drive],al
 	push	ax
 	push	dx
 	mov	al,cl			; AL = the loaded session's LDT #
+	mov	dl,cl			; DL = its session #
 	mov	ah,CPU_SETLDT
 	call	far ptr DDINT_CPU	; make its LDT active
 	sub	al,al			; AL = MEMF_* for a DPL 0 data alias
@@ -300,6 +301,7 @@ iv2:
 	cmp	[prog_user],0		; ring 3 programs?
 	je	stt1			; no
 	mov	al,[bx].SCB_LDT		; DS:BX -> the first SCB
+	mov	dl,[bx].SCB_NUM
 	push	ax
 	mov	ah,CPU_SETLDT
 	call	far ptr DDINT_CPU	; load the first session's LDT

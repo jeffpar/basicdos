@@ -17,6 +17,7 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	condev.inc
+	include	sm.inc
 
 DEV	group	CODE,DATA
 
@@ -34,7 +35,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
 	EXTNEAR	<open_nofocus,close_focus,close_sound,show_other,set_font>
-	EXTNEAR	<ddcon_traps>
+	EXTNEAR	<ddcon_traps,ddcon_cells,ddcon_focus,chk_offpage,get_bpage>
 ;
 ; The driver's screen functions (see conscr.asm), linked after this module.
 ;
@@ -61,7 +62,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	dw	ddcon_none,   ddcon_getdim, ddcon_getpos, ddcon_getlen	; D0-D3
 	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, ddcon_getclr	; D4-D7
 	dw	ddcon_setclr, ddcon_setpos, ddcon_getmode,ddcon_setmode	; D8-DB
-	dw	ddcon_getchar,ddcon_setkeys,set_font,ddcon_traps	; DC-DF
+	dw	ddcon_cells,ddcon_focus,set_font,ddcon_traps	; DC-DF
 	DEFABS	IOCTBL_SIZE,<($ - IOCTBL) SHR 1>
 
 	DEFLBL	CON_PARMS,word
@@ -70,6 +71,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 
 	DEFWORD	ct_head,0	; head of context chain
 	DEFWORD	ct_focus,0	; segment of context with focus
+	DEFWORD	kbd_focus,0	; and with the keyboard (see set_kbd)
 	DEFWORD	mode_ctx,0	; context not in its original mode
 	DEFWORD	save_seg,0	; copy of the others' memory (see save_screen)
 	DEFWORD	save_addr,<0,0>	; and its block's address
@@ -83,6 +85,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFBYTE	one_con,0	; non-zero if only one console (see con_opt)
 	DEFBYTE	adapters,0	; video adapters present (see ADAPTER_*)
 	DEFBYTE	mode_hid,0	; FFh if mode_ctx is hidden (see hide_mode)
+	DEFBYTE	vio_ses,0FFh	; session with the video ports (see set_vio)
 	DEFWORD	bios_ctx,0	; context for our own INT 10h call (see scroll)
 	DEFWORD	font_seg,0	; font for EGA/VGA text modes (see set_font)
 	DEFBYTE	font_cell,0	; and its lines per character (0 if none)
@@ -190,6 +193,19 @@ dio1a:	mov	ax,ds
 	jc	dio1b			; yes
 	cmp	bl,IOCTL_SETMODE - (IOCTL_CON - 8)
 	jne	dio3
+;
+; A mode that stays within the context (a virtual mode, or a page of its own
+; that changes in place; see chk_vmode and chk_offpage) needs neither the
+; screen nor focus, so it never waits, even while another context has the
+; screen (eg, a program in a room of the Session Manager, SM.EXE).
+;
+	mov	cx,es:[di].DDPRW_LENGTH	; CL = mode, CH = rows
+	call	chk_vmode		; does the screen's mode change?
+	jnc	dio3			; no
+	DEFLBL	ioctl_offpage,near
+	call	chk_offpage		; can it change in place, off screen?
+	jnc	dio3			; yes (see ddcon_init)
+	mov	ax,ds			; AX = context again
 	call	chk_mode		; does another context have the screen?
 	jnc	dio1d			; no
 dio1b:	push	bx
@@ -199,16 +215,10 @@ dio1b:	push	bx
 dio1c:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
 	ret
 ;
-; A mode change affects the entire screen, so it also waits until the context
-; has focus (see wait_focus).
+; Any other mode change affects the entire screen, so it also waits until the
+; context has focus (see wait_focus).
 ;
-dio1d:	mov	cx,es:[di].DDPRW_LENGTH	; CL = mode, CH = rows
-	call	chk_vmode		; does the screen's mode change?
-	jnc	dio3			; no, so there's no need for focus
-	inc	cl			; (nor does a request of -1 need it,
-	jz	dio3			; which never changes the mode)
-	mov	ax,ds			; AX = context again
-	cli
+dio1d:	cli
 	call	wait_focus
 	sti
 	je	dio3			; no wait was needed
@@ -321,7 +331,10 @@ ENDPROC	ddcon_getpos
 ; Returns the character and attributes at a position in the context (for the
 ; SCREEN function).  A context using INT 10h passthrough (which includes every
 ; graphics mode) reads them with INT 10h, whose graphics mode support matches
-; the pixels against the ROM font, and then restores the cursor.
+; the pixels against the ROM font, and then restores the cursor.  A row of
+; GETCELLS reads the context's cells in bulk instead (see ddcon_cells), except
+; on the only console (see con_opt), which has no cells to read, so the row
+; is outside it.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -336,7 +349,7 @@ ENDPROC	ddcon_getpos
 ;	AX, BX, DX, DI
 ;
 ; Called by:
-;	IOCTBL
+;	IOCTBL, ddcon_cells
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getchar
@@ -360,7 +373,7 @@ DEFPROC	ddcon_getchar
 	clc
 	ret
 dgr5:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
-	mov	bh,ds:[CT_PAGE]		; BH = display page
+	call	get_bpage		; BH = display page
 	mov	ah,VIDEO_SETCPOS
 	call	video_ctx
 	mov	ah,08h			; AL = character, AH = attributes
@@ -1051,12 +1064,12 @@ DEFPROC	ddcon_read
 	mov	cx,es:[di].DDPRW_LENGTH
 	jcxz	dcr8
 ;
-; If the current context doesn't have focus, then we're not going to
+; If the current context doesn't have the keyboard, then we're not going to
 ; bother checking the keyboard buffer.  We still won't block non-blocking
-; requests, but no data will be returned as long as we're out-of-focus.
+; requests, but no data will be returned as long as it doesn't.
 ;
 	mov	dx,es:[di].DDP_CONTEXT
-	cmp	dx,[ct_focus]
+	cmp	dx,[kbd_focus]
 	jne	dcr0
 
 	call	pull_kbd
@@ -1593,6 +1606,7 @@ dco4b:
 	cmp	[ct_focus],0
 	jne	dco5
 	mov	[ct_focus],ds
+	mov	[kbd_focus],ds
 dco5:
 	ASSUME	ES:NOTHING
 	call	draw_border		; draw the context's border, if any
@@ -1679,6 +1693,7 @@ dcc1c:	cmp	[ct_focus],cx		; is there another context?
 	jne	dcc2			; yes, and it has focus
 	sub	ax,ax
 	mov	[ct_focus],ax		; no, so none has focus
+	mov	[kbd_focus],ax
 ;
 ; Remove the context from our chain.
 ;
@@ -1867,7 +1882,7 @@ ENDPROC	ddcon_none
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_inflush
 	mov	ax,es:[di].DDP_CONTEXT
-	cmp	ax,[ct_focus]		; does the context have focus?
+	cmp	ax,[kbd_focus]		; does the context have the keyboard?
 	jne	dif9			; no
 	push	ds
 	mov	ax,BIOS
@@ -1971,10 +1986,11 @@ DEFPROC	ddcon_int10,far
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 ;
-; BASIC-DOS programs have no reason to call INT 10h, and the BIOS knows only
-; about the screen (eg, it can't draw on a virtual page, and its cursor calls
-; change the cursor that's displayed), so a session whose context doesn't
-; have focus waits here until it does (see wait_focus).  Our own calls on
+; BASIC-DOS programs have no reason to call INT 10h (and at ring 3, they
+; can't), and the BIOS knows only about the screen (eg, it can't draw on a
+; virtual page, and its cursor calls change the cursor that's displayed), so
+; a session whose context doesn't have focus waits here until it does (see
+; wait_focus).  Our own calls on
 ; behalf of a context (bios_ctx) and calls made while the BIOS is locked (eg,
 ; by the BIOS itself, in the middle of another INT 10h) never wait.  If the
 ; wait is interrupted (eg, by KILL), we return without calling the BIOS.
@@ -1983,6 +1999,13 @@ DEFPROC	ddcon_int10,far
 	jne	i10v			; yes
 	cmp	[bios_lock],0		; is the BIOS locked?
 	jne	i10v			; yes
+;
+; Getting the mode only reads the context's BIOS data (see update_biosdata),
+; so it never waits either (eg, MOUSE asking for the mode of a session whose
+; console is hidden; see get_mode in moudev.asm).
+;
+	cmp	ah,VIDEO_GETMODE	; getting the mode?
+	je	i10v			; yes
 i10u:	call	get_sesctx		; is the session's context ours?
 	jz	i10v			; no
 	call	wait_focus

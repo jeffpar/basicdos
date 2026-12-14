@@ -13,30 +13,39 @@
 	' between them, and the same one twice moves that way.  . waits, R
 	' starts the level over, and Q quits.
 	'
-	' The map (M$) is drawn as in BROGUE.BAS, on rows 2-23, with a cell
-	' every other column (every X is a column).  R makes the level again
-	' from its seed (SEED), with the screwdrivers you came with (SK).
+	' The map (M$) is drawn as in BROGUE.BAS, on every row but the first
+	' and the last two (rows 2-23 of a 25-row console), with a cell every
+	' other column (every X is a column).  The room fits the console's SW
+	' columns and SH rows, and on one narrower than 80 columns, the top row
+	' has just the message, and the level moves to the bottom row, with the
+	' keys.  R makes the level again from its seed (SEED), with the
+	' screwdrivers you came with (SK).
 	'
 	DEFINT A-Z
-	DIM M$(23), KX(110), KY(110), KR(110)
+	IF ARG$(1) <> "" THEN GOTO 990
+	DOS &H44D1, 1 : SW = DOS(3) AND 255 : SH = DOS(3) \ 256
+	IF SW < 20 OR SH < 12 THEN PRINT "DALEKS needs 20 columns and 12 rows" : END 1
+	DIM M$(SH), KX(110), KY(110), KR(110)
 	DEF FNR(N) = RND% MOD N
 	H$ = CHR$(196) : V$ = CHR$(179)
-	B$ = SPACE$(81) : C$ = CHR$(19) + CHR$(24) + CHR$(5) + CHR$(4)
+	B$ = SPACE$(SW + 1) : C$ = CHR$(19) + CHR$(24) + CHR$(5) + CHR$(4)
 	F$ = "" : FOR I = 1 TO 40 : F$ = F$ + ". " : NEXT
 	' The corners on either side of a door, for each wall (W is 1-4 for
 	' the left, bottom, top, and right walls, like the moves)
 	Q$ = CHR$(217) + CHR$(191) + CHR$(191) + CHR$(218)
 	Q$ = Q$ + CHR$(217) + CHR$(192) + CHR$(192) + CHR$(218)
-	IF ARG$(1) <> "" THEN GOTO 990
 	L = 1 : SK = 1
 5	RANDOMIZE : SEED = RND%
-	' Make a room of RH rows (18-22, walls included) by RW cells (within 2
-	' of RH), in the middle of the screen, with the entrance (EX,EY) in
-	' wall WA and the way out (LX,LY) in the opposite wall
+	' Make a room of RH rows (18-22, walls included, but no more than the
+	' map's MH rows) by RW cells (within 2 of RH, but no more than the CW
+	' cells across the map), in the middle of the map, with the entrance
+	' (EX,EY) in wall WA and the way out (LX,LY) in the opposite wall
 10	RANDOMIZE SEED : SD = SK : CLS
-	FOR Y = 0 TO 23 : M$(Y) = B$ : NEXT
-	RH = 18 + FNR(5) : RW = RH - 2 + FNR(5)
-	X1 = 1 + 2 * ((40 - RW) \ 2) : Y1 = 1 + (22 - RH) \ 2
+	FOR Y = 0 TO SH : M$(Y) = B$ : NEXT
+	MH = SH - 3 : CW = SW \ 2
+	RH = 18 + FNR(5) : IF RH > MH THEN RH = MH
+	RW = RH - 2 + FNR(5) : IF RW > CW THEN RW = CW
+	X1 = 1 + 2 * ((CW - RW) \ 2) : Y1 = 1 + (MH - RH) \ 2
 	X2 = X1 + 2 * RW - 2 : Y2 = Y1 + RH - 1
 	T$ = STRING$(2 * RW - 3, H$)
 	MID$(M$(Y1), X1) = CHR$(218) + T$ + CHR$(191)
@@ -57,10 +66,11 @@
 	NK = NK + 1 : KX(NK) = X : KY(NK) = Y : KR(NK) = 1
 	MID$(M$(Y), X, 1) = "D"
 30	NEXT
-	FOR Y = Y1 TO Y2 : LOCATE Y + 1, 1 : PRINT LEFT$(M$(Y), 80); : NEXT
+	FOR Y = Y1 TO Y2 : LOCATE Y + 1, 1 : PRINT LEFT$(M$(Y), SW); : NEXT
 	' Teleports use the tick count, so they're different every time
 	RANDOMIZE
 	M1$ = "Reach the way out before a Dalek reaches you"
+	IF SW < 80 THEN M1$ = "Reach the way out before a Dalek does"
 	PX = EX : PY = EY : GOSUB 500
 	' Each move (D is 1-8, as in BROGUE.BAS; see 590) must be to a floor
 	' cell or a door; the cursor stays on the player.
@@ -119,6 +129,7 @@
 	NEXT
 	IF E = 0 THEN GOTO 50
 	M1$ = "EXTERMINATED!  R retries the level, N starts over, Q quits"
+	IF SW < 80 THEN M1$ = "EXTERMINATED!  Retry R  New N  Quit Q"
 	GOSUB 500 : SOUND 100, 9
 87	K$ = UCASE$(INPUT$(1)) : IF K$ = CHR$(0) THEN K$ = INPUT$(1) : GOTO 87
 	IF K$ = "R" THEN GOTO 10
@@ -144,11 +155,18 @@
 	MID$(M$(Y - 1), X, 1) = K$ : MID$(M$(Y + 1), X, 1) = T$
 	RETURN
 	' Display the name, message (M1$), and level on the top row, and the
-	' keys on the bottom row
-500	T$ = "Level" + STR$(L)
-	LOCATE 1, 1 : PRINT LEFT$("DALEKS   " + M1$ + B$, 79 - LEN(T$)) + T$;
-	T$ = "Move: arrows, M  Wait: .  Teleport: T  Zap: Z (" + MID$(STR$(SD), 2)
-	LOCATE 24, 1 : PRINT T$ + " left)  Retry: R  Quit: Q  ";
+	' keys on the bottom row (or on a narrower console, see 510)
+500	T$ = "Level" + STR$(L) : Z$ = MID$(STR$(SD), 2)
+	IF SW < 80 THEN GOTO 510
+	LOCATE 1, 1 : PRINT LEFT$("DALEKS   " + M1$ + B$, SW - 1 - LEN(T$)) + T$;
+	T$ = "Move: arrows, M  Wait: .  Teleport: T  Zap: Z (" + Z$
+	LOCATE SH - 1, 1 : PRINT T$ + " left)  Retry: R  Quit: Q  ";
+	RETURN
+	' Display just the message on the top row, and the level, the
+	' screwdrivers left, and the keys on the bottom row
+510	LOCATE 1, 1 : PRINT LEFT$(M1$ + B$, SW - 1);
+	T$ = T$ + "  Zaps: " + Z$ + "  Keys: M . T Z R Q" + B$
+	LOCATE SH - 1, 1 : PRINT LEFT$(T$, SW - 1);
 	RETURN
 	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
 	' if any: an arrow key is a null and a scan code, or one of the codes

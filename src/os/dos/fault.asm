@@ -31,9 +31,10 @@ DOS	segment word public 'CODE'
 ; In protected mode, CPU gives us any exception that it can't handle (unless
 ; it occurred in CPU), and a debugger passes on the ones it doesn't trap (eg,
 ; DEBUG.COM, unless its VT command traps the vector).  If it occurred in the
-; current program's own code (including any block of code that it owns), we
-; report it and end the program, as dos_dverr does (or for a session's last
-; program, such as its shell, signal a CTRLC; see psp_term).
+; current program's own code (including any block of code that it owns, and
+; at ring 3, any code at all, such as a shared library's), we report it and
+; end the program, as dos_dverr does (or for a session's last program, such
+; as its shell, signal a CTRLC; see psp_term).
 ;
 ; With programs at ring 3, a protection fault in the kernel while it's working
 ; for a program (usually a bad pointer that the program gave it) ends the
@@ -97,6 +98,8 @@ df0b:	pop	bx
 	jmp	short df1
 df0c:	cmp	es:[PSP_START]._SEG,ax	; is it the program's code?
 	je	df1			; yes
+	test	al,3			; ring 3 code (eg, a library's)?
+	jnz	df1			; yes, so it's the program's, too
 ;
 ; It's also the program's own code if it's in a block that the program owns
 ; (eg, one of COMMAND's code blocks), which CPU finds from the selector (a
@@ -135,13 +138,57 @@ df0:	add	sp,size PMB
 ; A not-present LDT selector is a driver's that it took away for now (see
 ; SELID_WAIT), so the session waits for it (see sel_wait), unless it can't.
 ;
-df1:	cmp	word ptr ss:[bx+10],0Bh	; #NP (and not a halt)?
+df1:	cmp	word ptr cs:[scb_locked],-1	; can the session wait?
+	jne	df1a			; no (a lock or an interrupt)
+	mov	ax,ss:[bx+10]		; AX = vector (and any FAULT_HALTED)
+	cmp	ax,0Dh			; #GP?
+	je	df1b			; yes
+	cmp	ax,0Bh			; #NP?
 	jne	df1a			; no
 	test	byte ptr ss:[bx+12],4	; for an LDT selector?
 	jz	df1a			; no
-	cmp	word ptr cs:[scb_locked],-1	; can the session wait?
-	jne	df1a			; no (a lock or an interrupt)
-	jmp	sel_wait
+df1w:	jmp	sel_wait
+;
+; A video port (3C0h-3DFh) that IN or OUT used with DX is one the console
+; driver may be holding for the session (see SETLDT_VIDEO), while its console
+; is hidden, so it waits for that, too (sel_wait takes error code 0 to mean
+; the ports).
+;
+df1b:	cmp	word ptr ss:[bx+12],0	; error code 0?
+	jne	df1a			; no
+	push	dx
+	sub	dx,3C0h
+	cmp	dx,20h			; a video port?
+	jae	df1d			; no
+	push	ds
+	push	si
+	lds	si,ss:[bx+14]		; DS:SI -> the faulting instruction
+	cld				; (IRET restores the program's DF)
+df1c:	lodsb
+	cmp	al,66h			; an operand size prefix?
+	je	df1c			; yes
+	cmp	al,0F3h			; or a REP prefix?
+	je	df1c			; yes
+	pop	si
+	pop	ds
+	and	al,0FCh
+	cmp	al,6Ch			; INS or OUTS (6Ch-6Fh)?
+	je	df1e			; yes
+	cmp	al,0ECh			; or IN or OUT with DX (ECh-EFh)?
+	jne	df1d			; no
+df1e:	push	cx
+	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_VIDEO
+	mov	dl,VIO_QUERY
+	call	far ptr DDINT_CPU	; DL = session # they're held for
+	pop	cx
+	push	bx
+	mov	bx,cs:[scb_active]
+	cmp	dl,cs:[bx].SCB_NUM	; this one?
+	pop	bx
+	pop	dx
+	je	df1w			; yes
+	db	0A8h			; (TEST AL,imm8 skips the next POP)
+df1d:	pop	dx
 ;
 ; With programs at ring 3, r3_end does the rest.  Otherwise, as in dos_dverr,
 ; the values to print (the vector, error code, and address) are already on the
@@ -179,7 +226,8 @@ ENDPROC	dos_fault
 ; call, we wait for the selector's wait ID (see SELID_WAIT), and then return
 ; to the instruction, to try again.  The fault's return address, vector, and
 ; error code are where REG_FRAME's workspace goes, so the error code is in
-; TMP_ES.
+; TMP_ES.  An error code of 0 is a video port's (see dos_fault), whose wait
+; ID is SELID_WAIT:session # instead (see SETLDT_VIDEO).
 ;
 ; Inputs:
 ;	SS:SP -> ES, BX, AX, return address, vector, error code, and the
@@ -217,11 +265,14 @@ DEFPROC	sel_wait,DOS
 	ASSUME	DS:DOS
 	mov	bx,[scb_active]
 	inc	[bx].SCB_INDOS
-	mov	ax,[bp].TMP_ES		; AX = the selector
+	mov	ax,[bp].TMP_ES		; AX = the selector (or 0, the ports)
 	shr	ax,3			; AL = its LDT index (and AH = 0)
-	mov	ah,[bx].SCB_LDT
+	jc	sw1			; (carry is the selector's TI bit)
+	mov	al,[bx].SCB_NUM		; AX = the session # (see SETLDT_VIDEO)
+	jmp	short sw2
+sw1:	mov	ah,[bx].SCB_LDT
 	or	ah,80h			; AX = its ID (see CPU_MAP)
-	xchg	di,ax
+sw2:	xchg	di,ax
 	mov	dx,SELID_WAIT		; DX:DI = its wait ID
 	call	scb_wait
 	jnc	sw9

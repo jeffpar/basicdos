@@ -28496,12 +28496,13 @@ X86.fnLAR = function(dst, src)
      * Currently, segVER.load() will return an error only if the selector is beyond the bounds of the
      * descriptor table or the descriptor is not for a segment.
      *
-     * TODO: This instruction's 80286 documentation does not discuss conforming code segments; determine
-     * if we need a special check for them.
+     * As with LSL, a conforming code segment is visible at any privilege level, so neither CPL nor RPL
+     * is checked against its DPL.
      */
     this.clearZF();
     if (this.segVER.load(src) !== X86.ADDR_INVALID) {
-        if (this.segVER.dpl >= this.nCPL && this.segVER.dpl >= (src & X86.SEL.RPL)) {
+        let fConforming = ((this.segVER.acc & X86.DESC.ACC.TYPE.CODE_CONFORMING) == X86.DESC.ACC.TYPE.CODE_CONFORMING);
+        if (fConforming || this.segVER.dpl >= this.nCPL && this.segVER.dpl >= (src & X86.SEL.RPL)) {
             this.setZF();
             dst = this.segVER.acc & ~X86.DESC.ACC.BASE1623;
             if (this.sizeData > 2) {
@@ -28788,7 +28789,7 @@ X86.fnLSL = function(dst, src)
      */
     if ((src & (X86.SEL.MASK | X86.SEL.LDT)) && this.segVER.load(src) !== X86.ADDR_INVALID) {
         let fConforming = ((this.segVER.acc & X86.DESC.ACC.TYPE.CODE_CONFORMING) == X86.DESC.ACC.TYPE.CODE_CONFORMING);
-        if ((fConforming || this.segVER.dpl >= this.nCPL) && this.segVER.dpl >= (src & X86.SEL.RPL)) {
+        if (fConforming || this.segVER.dpl >= this.nCPL && this.segVER.dpl >= (src & X86.SEL.RPL)) {
             this.setZF();
             return this.segVER.limit;
         }
@@ -41828,7 +41829,7 @@ X86.opMOVZXb = function()
         this.regEBX = (this.regEBX & ~this.maskData) | (this.regEBX & 0xff);
         break;
     case 0x4:
-        this.regESP = (this.regESP & ~this.maskData) | ((this.regEAX >> 8) & 0xff);
+        this.setSP((this.getSP() & ~this.maskData) | ((this.regEAX >> 8) & 0xff));
         this.regEAX = this.regXX;
         break;
     case 0x5:
@@ -41872,7 +41873,12 @@ X86.opMOVZXw = function()
         this.regEBX = (this.regEBX & 0xffff);
         break;
     case 0x4:
-        this.regESP = (this.regESP & 0xffff);
+        /**
+         * ESP must be updated with setSP(), not by modifying regESP directly, because regLSP (the linear stack
+         * pointer that all stack operations use) must stay in sync; eg, Windows 95 uses "MOVZX ESP,SP" after loading
+         * SS with a 16-bit stack alias, and leaving the high word of ESP in regLSP would add the SS base twice.
+         */
+        this.setSP(this.getSP() & 0xffff);
         break;
     case 0x5:
         this.regEBP = (this.regEBP & 0xffff);
@@ -41959,7 +41965,7 @@ X86.opMOVSXb = function()
         this.regEBX = (this.regEBX & ~this.maskData) | ((((this.regEBX & 0xff) << 24) >> 24) & this.maskData);
         break;
     case 0x4:
-        this.regESP = (this.regESP & ~this.maskData) | (((this.regEAX << 16) >> 24) & this.maskData);
+        this.setSP((this.getSP() & ~this.maskData) | (((this.regEAX << 16) >> 24) & this.maskData));
         this.regEAX = this.regXX;
         break;
     case 0x5:
@@ -42003,7 +42009,7 @@ X86.opMOVSXw = function()
         this.regEBX = ((this.regEBX << 16) >> 16);
         break;
     case 0x4:
-        this.regESP = ((this.regESP << 16) >> 16);
+        this.setSP((this.getSP() << 16) >> 16);
         break;
     case 0x5:
         this.regEBP = ((this.regEBP << 16) >> 16);
@@ -57349,6 +57355,17 @@ class VideoX86 extends Component {
                 this.onLongTouch = function onLongTouch() {
                     video.startLongTouch();
                 };
+
+                /**
+                 * nTouches is the most fingers touching the screen at once since the current touch sequence began
+                 * (ie, since the first finger came down), so that when the last finger is lifted, we know whether it
+                 * was a two-finger tap, which we treat as a click of the simulated mouse's secondary (right) button,
+                 * as long as the finger identified by idTouch didn't move far from xTouchFirst and yTouchFirst.
+                 */
+                this.nTouches = 0;
+                this.idTouch = -1;
+                this.xTouchFirst = this.yTouchFirst = 0;
+                this.fTouchMoved = false;
             }
         }
     }
@@ -57516,14 +57533,42 @@ class VideoX86 extends Component {
                 let fTouchDefault = this.fTouchDefault;
                 let timeDelta = event.timeStamp - this.timeTouch;
 
+                /**
+                 * nFingers is the number of fingers still touching the screen; a touch sequence begins when every finger
+                 * touching the screen is a new one (ie, when all of them are in changedTouches), and ends when nFingers
+                 * drops to zero.  The mouse events used to simulate touch events (see MAXDEBUG above) have no touch lists,
+                 * so they're treated as one finger.
+                 *
+                 * @name Event
+                 * @property {Array} touches
+                 * @property {Array} changedTouches
+                 */
+                let nFingers = event.touches? event.touches.length : (fStart === false? 0 : 1);
+                let fNewTouch = !event.touches || nFingers == event.changedTouches.length;
+
+                if (this.hLongTouch != null) {
+                    clearTimeout(this.hLongTouch);
+                    this.hLongTouch = null;
+                }
+
                 if (fStart === true) {
-                    this.fTouchDefault = (timeDelta > 500);
-                    this.timeTouch = event.timeStamp;
-                    this.hLongTouch = setTimeout(this.onLongTouch, 500);
-                } else {
-                    if (this.hLongTouch != null) {
-                        clearTimeout(this.hLongTouch);
-                        this.hLongTouch = null;
+                    if (fNewTouch) {
+                        this.fTouchDefault = (timeDelta > 500);
+                        this.timeTouch = event.timeStamp;
+                        this.nTouches = 0;
+                        this.fTouchMoved = false;
+                    } else {
+                        /**
+                         * Another finger joining the sequence must not perform its default action (eg, a pinch-zoom).
+                         */
+                        this.fTouchDefault = fTouchDefault = false;
+                    }
+                    if (this.nTouches < nFingers) this.nTouches = nFingers;
+                    /**
+                     * Only a single finger held in place can become a "long touch" (ie, a press of the primary button).
+                     */
+                    if (this.nTouches == 1) {
+                        this.hLongTouch = setTimeout(this.onLongTouch, 500);
                     }
                 }
 
@@ -57535,6 +57580,46 @@ class VideoX86 extends Component {
 
                 if (!fTouchDefault) {
                     event.preventDefault();
+                }
+
+                /**
+                 * Touch sequences with more than one finger never move the mouse (otherwise, whenever one of the fingers
+                 * is lifted, the next finger in targetTouches would make the mouse jump to it).  If it was a two-finger
+                 * "tap" (using a more generous limit than a one-finger tap, since two fingers rarely land and lift at
+                 * exactly the same time), then we click the secondary (right) button once the last finger is lifted.
+                 */
+                if (this.nTouches > 1) {
+                    /**
+                     * A two-finger "swipe" isn't a tap, no matter how quick it is, so we note where one of the fingers
+                     * was when the last finger came down, and if that finger moves more than a few pixels, there will
+                     * be no click.
+                     */
+                    if (fStart === true) {
+                        let touch = event.touches[0];
+                        this.idTouch = touch.identifier;
+                        this.xTouchFirst = touch.pageX;
+                        this.yTouchFirst = touch.pageY;
+                    }
+                    else if (fStart === undefined) {
+                        for (let i = 0; i < event.touches.length; i++) {
+                            let touch = event.touches[i];
+                            if (touch.identifier == this.idTouch) {
+                                if (Math.abs(touch.pageX - this.xTouchFirst) > 10 || Math.abs(touch.pageY - this.yTouchFirst) > 10) {
+                                    this.fTouchMoved = true;
+                                }
+                                break;
+                            }
+                        }
+                    }
+                    else if (!nFingers) {
+                        if (!this.endLongTouch() && this.nTouches == 2 && !this.fTouchMoved && timeDelta < 300) {
+                            this.mouse.clickMouse(Mouse.BUTTON.RIGHT, true);
+                            this.mouse.clickMouse(Mouse.BUTTON.RIGHT, false);
+                        }
+                        this.nTouches = 0;
+                    }
+                    this.xTouch = this.yTouch = -1;
+                    return;
                 }
 
                 if (fStart === false) {

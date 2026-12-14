@@ -24,14 +24,17 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	condev.inc
+	include	sm.inc
 
 DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
 	EXTBYTE	<adapters,bios_lock,max_cols,max_rows,req_switch,shown_page>
+	EXTBYTE	<mode_hid,vio_ses>
 	EXTBYTE	<one_con>
-	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,mode_ctx,save_seg>
+	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,kbd_focus,mode_ctx>
+	EXTWORD	<save_seg>
 	EXTWORD	<IOCTBL>
 	extrn	ddcon_int09:far
 	extrn	ddcon_int10:far
@@ -44,6 +47,8 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<copy_addr,get_frame,get_place,get_start,get_text>
 	EXTNEAR	<mode_switch,restore_screen,show_ctx,show_cursor,show_page>
 	EXTNEAR	<slot_addr,unlock_bios,update_biosdata>
+	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage>
+	EXTNEAR	<ddcon_getchar,ddcon_setkeys>
 	EXTLONG	<kbd_int,video_int,wait_ptr>
 
 kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
@@ -84,7 +89,7 @@ DEFPROC	kbd_scan
 	ASSUME	DS:CODE
 	mov	[kbd_tail],bx
 	ASSUME	DS:NOTHING
-	mov	bx,[ct_focus]
+	mov	bx,[kbd_focus]
 	test	bx,bx
 	jz	ks9
 	mov	ds,bx
@@ -143,7 +148,7 @@ DEFPROC	kbd_now
 	cli
 	cld
 	rep	movsb
-	cmp	ax,[ct_focus]		; does the context have focus?
+	cmp	ax,[kbd_focus]		; does the context have the keyboard?
 	je	ku8			; yes
 	mov	ax,es:[di - size KB_BUFFER - 4]
 	mov	es:[di - size KB_BUFFER - 2],ax	; BUFFER_TAIL = BUFFER_HEAD
@@ -284,6 +289,76 @@ ENDPROC	ddcon_traps
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ddcon_focus (IOCTL_SETKEYS)
+;
+; Gives the context the keyboard for CL = SETKEYS_FOCUS (falling into
+; set_kbd), and leaves any other IOCTL_SETKEYS to ddcon_setkeys.  The only
+; console (see con_opt) always has the keyboard, so ddcon_init points IOCTBL
+; at ddcon_setkeys instead.
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = IOCTL_SETKEYS bits (see ddcon_setkeys)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear, unless ddcon_setkeys sets it
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_focus
+	test	cl,SETKEYS_FOCUS	; giving the context the keyboard?
+	jnz	dfc1			; yes
+	jmp	ddcon_setkeys
+dfc1:	mov	ax,ds
+ENDPROC	ddcon_focus			; fall into set_kbd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_kbd
+;
+; Gives a context the keyboard without the screen (for the session manager,
+; which keeps the screen while the session that it shows gets the keys; see
+; IOCTL_SETKEYS), or gives it back to the context on the screen (ct_focus).
+; The context with the keyboard gets the hotkeys, too (eg, CTRLC), except
+; the switch hotkey, which gives the keyboard back (see switch_focus); a
+; focus switch moves the keyboard with the screen.
+;
+; Inputs:
+;	AX = context
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	close_focus, ddcon_focus, switch_focus
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_kbd
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	xchg	ax,[kbd_focus]		; AX = context that had it
+	ASSUME	DS:NOTHING
+	mov	ds,ax
+	call	kbd_update		; (it has no keys now)
+	mov	ds,[kbd_focus]
+	call	kbd_update		; (and it has the BIOS's)
+	pop	ds
+	clc
+	ret
+ENDPROC	set_kbd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; switch_focus
 ;
 ; Switch focus to the next console context in our chain.
@@ -309,6 +384,13 @@ ENDPROC	ddcon_traps
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	switch_focus
+;
+; While another context has the keyboard (see set_kbd), the context on the
+; screen gets it back instead.
+;
+	mov	ax,[ct_focus]
+	cmp	ax,[kbd_focus]		; does another have the keyboard?
+	jne	set_kbd			; yes
 ;
 ; If bios_lock is set, then the switch must be deferred until the lock
 ; is released.  It may well be that there's no context to switch TO, but
@@ -356,9 +438,12 @@ sf2:	call	mode_switch		; can the switch happen?
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE
 	xchg	cx,[ct_focus]
+	mov	ax,[ct_focus]
+	xchg	ax,[kbd_focus]		; (the keyboard goes with the focus)
 	ASSUME	ES:NOTHING
-	mov	ds,cx
+	mov	ds,ax
 	call	kbd_update		; (it has no keys now)
+	mov	ds,cx
 	call	draw_border		; redraw the border and hide
 	call	chk_owner		; the cursor of the outgoing context
 	jc	sf3			; (unless a program has the registers)
@@ -368,13 +453,13 @@ sf3:	mov	ds,[ct_focus]
 	call	show_page		; display the page, redraw the border,
 	call	draw_border		; and show the cursor of the incoming
 	call	chk_owner		; context
-	jc	sf7
+	jc	sf6
 	call	show_cursor
 ;
 ; End the wait of every session that was waiting for this context to have
-; focus (see wait_focus).
+; focus (see wait_focus), even if a program has the registers.
 ;
-	mov	dx,ds
+sf6:	mov	dx,ds
 	mov	di,1			; DX:DI = wait ID
 sf7:	mov	ah,DOS_UTL_ENDWAIT
 	call	far ptr DDINT_UTIL
@@ -644,7 +729,13 @@ swp4:	test	bx,bx
 	jmp	short swp6
 swp5:	cmp	es:[CTO_PAGE],cl	; on the displayed page?
 	jne	swp6			; no
-	mov	es:[CT_SCREEN]._SEG,si	; yes, so it's in the buffer now
+;
+; The context that has the screen stays, since its screen isn't the page:
+; it's hidden (see hide_mode and hide_vga), or else nothing could be swapped.
+;
+	cmp	bx,[mode_ctx]		; is it that context?
+	je	swp6			; yes
+	mov	es:[CT_SCREEN]._SEG,si	; no, so it's in the buffer now
 	sub	es:[CT_SCREEN]._OFF,di
 	mov	es:[CT_PAGE],ch
 	mov	es:[CTO_PAGE],ch
@@ -753,6 +844,7 @@ ENDPROC	get_vbuf
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	release_now
+	call	set_vio			; (the ports, if lent, come back)
 	call	restore_screen		; (if save_screen saved anything)
 	push	ds
 	mov	ax,ds:[CT_PORT]		; AX = adapter port
@@ -1030,7 +1122,11 @@ ENDPROC	find_page
 ; again, before any virtual page that would need a buffer.  So does a context
 ; whose adapter's next position is on a page that no context uses any more
 ; (eg, after a half-width START console closes, the next one starts at the
-; left again, rather than beside where it was).
+; left again, rather than beside where it was).  While another context has
+; the adapter's screen to itself (mode_ctx, shown; eg, the session manager in
+; a graphics mode), a new context goes on a virtual page, whose buffer it can
+; use right away, rather than on a page of the adapter's memory, where its
+; output would wait.
 ;
 ; Inputs:
 ;	BH = CTSTAT bits, SI = con_place index
@@ -1049,13 +1145,29 @@ ENDPROC	find_page
 DEFPROC	next_page
 	mov	al,bh
 	and	al,CTSTAT_ADAPTER	; AL = adapter bit
+	mov	ah,0			; AH = first page it can use
+	cmp	[mode_ctx],0		; does a context have a screen?
+	je	np0b			; no
+	cmp	[mode_hid],ah		; and is it shown?
+	jne	np0b			; no
+	mov	es,[mode_ctx]
+	mov	ah,es:[CT_STATUS]
+	and	ah,CTSTAT_ADAPTER
+	cmp	ah,al			; on this adapter?
+	mov	ah,0
+	jne	np0b			; no
+	mov	ah,byte ptr con_place[si+3]	; yes, so a virtual page
+np0b:	cmp	byte ptr con_place[si+2],ah	; next position before it?
+	jb	np0			; yes
 	cmp	word ptr con_place[si],0	; at the top left of a page?
 	je	np0				; yes
+	push	ax
 	mov	ah,byte ptr con_place[si+2]	; AH = its page
 	call	find_page		; is a context still on it?
+	pop	ax
 	jnc	np9			; yes (and carry is clear)
-	mov	word ptr con_place[si],0	; no, so start at a top left
-np0:	mov	ah,-1
+np0:	mov	word ptr con_place[si],0	; start at a top left
+	dec	ah
 np1:	inc	ah
 	cmp	ah,MAX_PAGES		; any page left?
 	cmc
@@ -1175,9 +1287,13 @@ cf2:	mov	dx,ds:[CT_NEXT]
 	jnz	cf1
 	pop	ds
 	cmp	[ct_focus],cx		; does this context have focus?
-	jne	cf9			; no
+	jne	cf8			; no
 	xchg	bx,ax			; BX = parent, if any
 	jmp	switch_to
+cf8:	cmp	[kbd_focus],cx		; does it have the keyboard?
+	jne	cf9			; no
+	mov	ax,[ct_focus]		; yes, so give it back
+	jmp	set_kbd
 cf9:	ret
 ENDPROC	close_focus
 
@@ -1277,6 +1393,390 @@ ENDPROC	show_other
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ddcon_cells (IOCTL_GETCHAR)
+;
+; Reads the context's cells in bulk for a row of GETCELLS (see get_cells,
+; which follows), and leaves any other IOCTL_GETCHAR to ddcon_getchar.  The
+; only console (see con_opt) has no cells to read, so ddcon_init points
+; IOCTBL at ddcon_getchar instead.
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = col (or for GETCELLS, see get_cells), CH = row or GETCELLS
+;	DX = length of the buffer (GETCELLS only)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	See ddcon_getchar or get_cells
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_cells
+	cmp	ch,GETCELLS		; reading cells in bulk?
+	je	get_cells		; yes
+	jmp	ddcon_getchar
+ENDPROC	ddcon_cells
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_cells (IOCTL_GETCHAR with CH = GETCELLS)
+;
+; Copies a context's cells to the caller's buffer in bulk (for the session
+; manager, which opens the console of a session, eg, "@2"): a CELLS header,
+; with the context's dimensions, the rectangle of cells that changed since
+; the last call (see mark_dirty), and whether the context has the keyboard
+; (see set_kbd), followed by the context's cells, a row of its columns at a
+; time, of which only those in the rectangle are copied.  CL = 1 makes the
+; rectangle the entire context.  A context using INT 10h passthrough (which
+; includes every graphics mode) has no cells.
+;
+; Inputs:
+;	ES:DI -> DDPRW (DDPRW_ADDR -> buffer)
+;	CL = 0 for the cells that changed, 1 for every cell
+;	DX = length of the buffer
+;	DS = CONSOLE context
+;
+; Outputs:
+;	If carry clear, DX = cursor position (see CT_CURPOS); carry set if the
+;	context has no cells or the buffer is too small for them
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	ddcon_cells
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_cells
+	test	ds:[CT_STATUS],CTSTAT_INT10
+	jz	gcl1			; the context has cells
+gcl0:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKCMD
+	stc
+	ret
+gcl1:	mov	ax,ds:[CT_CONDIM]
+	add	ax,0101h		; AL = columns, AH = rows
+	mov	bl,al
+	mov	bh,0
+	add	bx,bx			; BX = bytes per row in the buffer
+	mul	ah
+	add	ax,ax
+	add	ax,size CELLS		; AX = bytes the buffer needs
+	cmp	ax,dx			; does it have them?
+	ja	gcl0			; no
+	push	si
+	push	bp
+	mov	bp,bx			; BP = bytes per row in the buffer
+	les	di,es:[di].DDPRW_ADDR	; ES:DI -> buffer
+	mov	ax,ds:[CT_CONDIM]
+	stosw				; CELLS_DIM
+	mov	bx,-1
+	sub	dx,dx
+	cli				; (see mark_dirty)
+	xchg	bx,ds:[CT_DIRTY]	; BX = top left of the changed cells
+	xchg	dx,ds:[CT_DIRTY2]	; DX = bottom right (and none now)
+	sti
+	dec	cl			; every cell?
+	jnz	gcl2			; no
+	sub	bx,bx
+	mov	dx,ax			; yes
+;
+; After a mode change, the rectangle can extend past the context.
+;
+gcl2:	cmp	dl,al			; past the last column?
+	jbe	gcl3			; no
+	mov	dl,al
+gcl3:	cmp	dh,ah			; past the last row?
+	jbe	gcl4			; no
+	mov	dh,ah
+gcl4:	mov	ax,bx
+	stosw				; CELLS_TL
+	mov	ax,dx
+	stosw				; CELLS_BR
+	mov	ax,ds
+	sub	ax,[kbd_focus]
+	cmp	ax,1			; does it have the keyboard?
+	sbb	ax,ax
+	neg	ax			; AX = 1 if so, 0 if not
+	stosw				; CELLS_KBD
+	sub	dl,bl			; DL = columns - 1
+	jb	gcl7			; (no cells changed)
+	sub	dh,bh			; DH = rows - 1
+	jb	gcl7
+	push	dx
+	mov	dx,bx
+	call	get_curpos		; BX = offset of the top left
+	mov	si,bx
+	mov	ax,bp
+	shr	ax,1			; AX = columns
+	mul	dh
+	add	al,dl
+	adc	ah,0
+	add	ax,ax
+	add	di,ax			; DI -> its cell in the buffer
+	pop	dx
+	mov	bl,ds:[CT_COLS].LB	; (the columns of the context's mode)
+	mov	bh,0
+	add	bx,bx			; BX = bytes per row in the context
+	mov	ch,0
+gcl5:	mov	cl,dl
+	inc	cx			; CX = columns to copy
+	push	si
+	push	di
+	push	ds
+	cli				; (see write_curpos)
+	add	si,ds:[CT_SCREEN]._OFF
+	mov	ds,ds:[CT_SCREEN]._SEG
+	rep	movsw
+	sti
+	pop	ds
+	pop	di
+	pop	si
+	add	si,bx
+	add	di,bp
+	dec	dh
+	jns	gcl5
+gcl7:	mov	dx,ds:[CT_CURPOS]	; DX = cursor position
+	clc
+	pop	bp
+	pop	si
+	ret
+ENDPROC	get_cells
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mark_scr
+;
+; Adds a rectangle in the screen's rows and columns (eg, from scroll) to the
+; rectangle of the context's cells that changed (see mark_dirty), and the
+; mark_cell entry adds one cell, in the context's.  The only console (see
+; con_opt) has no such rectangle, so ddcon_init skips their calls (see
+; scroll_mark and write_mark) instead.
+;
+; Inputs:
+;	CH,CL = row,col of top left (mark_scr only)
+;	DH,DL = row,col of bottom right (or of the cell)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	scroll, write_curpos (mark_cell)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	mark_scr
+	push	cx
+	push	dx
+	sub	cx,ds:[CT_CONPOS]	; (in the context's rows and columns)
+	sub	dx,ds:[CT_CONPOS]
+	jmp	short mks1
+	DEFLBL	mark_cell,near
+	push	cx
+	push	dx
+	mov	cx,dx			; (one cell)
+mks1:	call	mark_dirty
+	pop	dx
+	pop	cx
+	ret
+ENDPROC	mark_scr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mark_dirty
+;
+; Adds a rectangle of the context's cells to the rectangle that changed (see
+; get_cells), with interrupts off, since get_cells can empty it at any time
+; from another session.
+;
+; Inputs:
+;	CH,CL = row,col of top left
+;	DH,DL = row,col of bottom right
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	mark_scr
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	mark_dirty
+	pushf
+	cli
+	cmp	cl,ds:[CT_DIRTY].LB	; left of the rectangle?
+	jae	mkd1			; no
+	mov	ds:[CT_DIRTY].LB,cl
+mkd1:	cmp	ch,ds:[CT_DIRTY].HB	; above it?
+	jae	mkd2			; no
+	mov	ds:[CT_DIRTY].HB,ch
+mkd2:	cmp	dl,ds:[CT_DIRTY2].LB	; right of it?
+	jbe	mkd3			; no
+	mov	ds:[CT_DIRTY2].LB,dl
+mkd3:	cmp	dh,ds:[CT_DIRTY2].HB	; below it?
+	jbe	mkd4			; no
+	mov	ds:[CT_DIRTY2].HB,dh
+mkd4:	popf
+	ret
+ENDPROC	mark_dirty
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; wait_now
+;
+; The rest of wait_focus, for a context without focus (so never the only
+; console; see con_opt).
+;
+; Inputs:
+;	AX = CONSOLE context
+;	Interrupts off
+;
+; Outputs:
+;	As for wait_focus
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	wait_focus
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	wait_now
+	cmp	ax,[mode_ctx]		; is it blocking the others?
+	jne	wn1			; no
+	call	chk_blocked		; yes, unless it's hidden
+	jnc	wn9
+wn1:	push	dx
+	push	di
+	mov	dx,ax
+	mov	di,1			; DX:DI = wait ID
+	mov	ah,DOS_UTL_WAIT		; (int_util preserves all but carry,
+	call	far ptr DDINT_UTIL	; so ZF is still clear)
+	mov	ax,dx
+	pop	di
+	pop	dx
+wn9:	ret
+ENDPROC	wait_now
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; block_now
+;
+; The rest of update_mode's blocking of the other contexts, for more than one
+; console: it lends the active session the video ports, if any (see
+; lend_vio), and updates the other contexts' video memory selectors (see
+; update_slots).
+;
+; Inputs:
+;	DS = CONSOLE context (mode_ctx)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	update_mode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	block_now
+	mov	dl,0FEh			; (the active session)
+	call	lend_vio
+	push	bx
+	call	update_slots
+	pop	bx
+	ret
+ENDPROC	block_now
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_vio
+;
+; Lends the video ports (see SETLDT_VIDEO) to the session of the context
+; that has the screen (mode_ctx) while it's shown in one of an EGA or VGA's
+; graphics modes (0Dh-13h), whose programs set the adapter's registers
+; themselves (as a V86 machine's do; see CPU_V86), and takes them back
+; otherwise.  The session is the one that set the mode (see block_now,
+; which uses the lend_vio entry with DL = FEh),
+; which vio_ses remembers for when the context is shown again (see
+; shown_mode).  While the context is hidden, they're held for that session
+; (VIO_HELD), so a program of its that uses one waits until they're lent
+; again, or taken back (see dos_fault).
+;
+; Inputs:
+;	DL = session # (lend_vio only)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	block_now (lend_vio), release_now, shown_mode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_vio
+	push	dx
+	mov	dl,cs:[vio_ses]
+	jmp	short sv0
+	DEFLBL	lend_vio,near
+	push	dx
+sv0:	push	cx
+	push	di
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	ax,[mode_ctx]
+	test	ax,ax			; does any context have the screen?
+	jz	sv1			; no
+	push	ds
+	mov	ds,ax
+	cmp	ds:[CT_MODE],0Dh	; in one of the EGA or VGA's modes?
+	pop	ds
+	jb	sv1			; no
+	cmp	[mode_hid],0		; is it hidden?
+	je	sv2			; no
+	or	dl,VIO_HELD		; yes, so hold them for the session
+	db	0B9h			; (MOV CX,imm16 skips the next MOV)
+sv1:	mov	dl,0FFh			; no session gets the ports
+sv2:	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_VIDEO
+	call	far ptr DDINT_CPU	; DL = the session # (or FFh)
+	test	dl,VIO_HELD		; held (or lent to none, if FFh)?
+	jz	sv3			; no
+	cmp	dl,0FFh			; lent to none?
+	jne	sv9			; no, held
+sv3:	xchg	dl,[vio_ses]		; remember to whom (DL = before)
+;
+; Whoever they were held for can stop waiting (and try again).
+;
+	mov	dh,0
+	mov	di,dx
+	mov	dx,SELID_WAIT		; DX:DI = the wait ID for its ports
+sv8:	mov	ah,DOS_UTL_ENDWAIT
+	call	far ptr DDINT_UTIL	; end each wait for them
+	jnc	sv8
+sv9:	pop	ds
+	ASSUME	DS:NOTHING
+	pop	di
+	pop	cx
+	pop	dx
+	ret
+ENDPROC	set_vio
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; ddcon_init
 ;
 ; Driver initialization.
@@ -1311,6 +1811,16 @@ DEFPROC	ddcon_init,far
 	inc	[one_con]		; one console only (see con_opt)
 	mov	IOCTBL[(IOCTL_SETFONT - (IOCTL_CON - 8)) * 2],offset ddcon_none
 	mov	IOCTBL[(IOCTL_TRAPKEYS - (IOCTL_CON-8)) * 2],offset ddcon_none
+;
+; Nor is there room for what only the Session Manager uses (see mark_scr,
+; chk_offpage, ddcon_cells, and ddcon_focus): calls to it are skipped, and
+; its IOCTLs go straight to their usual handlers.
+;
+	mov	word ptr [scroll_mark],01EBh	; (JMP $+3 over the CALL)
+	mov	word ptr [write_mark],01EBh
+	mov	word ptr [ioctl_offpage],03EBh	; (and the JNC after it)
+	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddcon_getchar
+	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddcon_setkeys
 ddn0:
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_req
 ;

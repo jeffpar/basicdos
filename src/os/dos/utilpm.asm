@@ -21,6 +21,7 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	v86.inc
+	include	sm.inc
 
 DOS	segment word public 'CODE'
 
@@ -346,7 +347,13 @@ DEFPROC	r3_ioctl,DOS
 	jmp	short rh7
 ri1:	mov	cx,[bp].REG_CX		; CX = # of bytes, for most of them
 	sub	bx,bx			; BX = 0 (it will write the data)
-	cmp	al,IOCTL_GETPART
+	cmp	al,IOCTL_GETCHAR
+	jne	ri1a
+	cmp	ch,GETCELLS		; reading cells in bulk?
+	jne	ri8			; no, so it doesn't use the data
+	mov	cx,[bp].REG_DX		; yes, CX = length of the buffer
+	jmp	short ri2
+ri1a:	cmp	al,IOCTL_GETPART
 	je	ri2
 	cmp	al,IOCTL_GETFPU
 	jne	ri0

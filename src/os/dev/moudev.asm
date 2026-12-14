@@ -11,13 +11,15 @@
 ; a minimal INT 33h interface (functions 00h-08h, 0Bh, 10h, and 1Fh), plus
 ; one BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
 ; pointer is drawn only in MDA and CGA modes (an inverted character cell in
-; text modes 0-3 and 7, and an arrow in graphics modes 4-6).  If no mouse
+; text modes 0-3 and 7, and an arrow in graphics modes 4-6), and in VGA mode
+; 12h (an arrow, drawn a plane at a time; see ptr_update).  If no mouse
 ; responds at boot, the driver isn't installed (and uses no memory).  A
 ; mouse that does respond stays powered off until a program calls INT 33h,
 ; and function 1Fh (MOUSE_DISABLE) powers it off again (see ddmou_int33).
 ;
 ; Like Microsoft's driver, positions are "virtual" coordinates (640x200 in
-; every mode), with one mickey per horizontal pixel and two per vertical one.
+; every mode except 12h, which is 640x480), with one mickey per horizontal
+; pixel and two per vertical one.
 ;
 ; Anything a program draws on top of the pointer is preserved when the
 ; pointer moves, because only the bits the pointer actually changed (and
@@ -45,6 +47,7 @@ VT_NONE		equ	0	; unsupported video mode (no pointer)
 VT_TEXT		equ	1	; text modes 0-3 and 7
 VT_CGA2		equ	2	; graphics modes 4 and 5 (2 bits per pixel)
 VT_CGA1		equ	3	; graphics mode 6 (1 bit per pixel)
+VT_VGA		equ	4	; graphics mode 12h (1 bit per pixel per plane)
 
 QUEUE_MAX	equ	8	; events in queue (must be a power of two)
 EVENT_SIZE	equ	6	; event code, buttons, x, and y
@@ -66,6 +69,14 @@ ROW_BYTES	equ	3	; video bytes saved per pointer row
 	db	0FCh,58h, 0DEh,0Ch, 9Eh,0Ch, 0Ch,00h	; (etc)
 	DEFLBL	SHAPE_END,byte
 SHAPE_ROWS	equ	(SHAPE_END - SHAPE) SHR 1
+;
+; The graphics controller registers that pu_vga changes, and their values:
+; enable set/reset (none), data rotate (none, replace), read map select (set
+; for each plane), mode (write mode 0, read mode 0), and bit mask (every bit).
+;
+	DEFLBL	VGA_REGS,byte
+	db	1,0, 3,0, 4,0, 5,0, 8,0FFh
+VGA_NREGS	equ	($ - VGA_REGS) SHR 1
 SAVE_LEN	equ	SHAPE_ROWS * ROW_BYTES
 ;
 ; DEFBYTE can't take an expression for its repeat count, so these do.
@@ -73,7 +84,8 @@ SAVE_LEN	equ	SHAPE_ROWS * ROW_BYTES
 QBUF_LEN	equ	QUEUE_MAX * EVENT_SIZE
 MASK_LEN	equ	ROW_BYTES * 2
 SBUF_LEN	equ	SAVE_LEN * 2	; size of each half of sav_buf
-SBUF2_LEN	equ	SBUF_LEN * 2
+SBUF2_LEN	equ	SBUF_LEN * 2	; size of sav_buf for one plane
+SBUF8_LEN	equ	SBUF2_LEN * 4	; (and for all of a VGA's)
 
 UPD_ERASE	equ	01h	; ptr_update operations
 UPD_DRAW	equ	02h
@@ -104,6 +116,7 @@ MICK_LEN	equ	14		; words that m_reset zeroes
 	DEFWORD	old_y,0
 	DEFWORD	port_base,0	; base port of the mouse's COM port
 	DEFWORD	vid_seg,0B800h	; video memory segment
+	DEFWORD	vid_rows,200	; screen rows in graphics modes (pixels)
 	DEFWORD	old_buf,0	; sav_buf half used by the drawn pointer
 	DEFWORD	new_buf,0	; sav_buf half used by the new pointer
 	DEFWORD	pd_y,0		; pu_draw's screen row
@@ -136,7 +149,6 @@ MICK_LEN	equ	14		; words that m_reset zeroes
 	DEFBYTE	q_tail,0	; next event to add
 	DEFBYTE	q_buf,0,QBUF_LEN
 	DEFBYTE	row_mask,0,MASK_LEN
-	DEFBYTE	sav_buf,0,SBUF2_LEN
 	DEFBYTE	ers_buf,0,SAVE_LEN
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -271,8 +283,8 @@ ENDPROC	ddmou_int33
 ;
 ; Hides the pointer, centers it, resets the limits and the counts (see
 ; m_btninfo and m_mickeys), empties the event queue, and determines the
-; video mode.  Its m_none entry (for the unsupported
-; functions in MOU_TBL) just returns.
+; video mode, whose rows set the vertical limit (and center).  Its m_none
+; entry (for the unsupported functions in MOU_TBL) just returns.
 ;
 ; Inputs:
 ;	DS = CS
@@ -309,6 +321,11 @@ DEFPROC	m_reset
 	mov	[q_head],al
 	popf
 	call	get_mode
+	mov	ax,[vid_rows]
+	mov	[cur_y2],ax		; (two mickeys per row)
+	add	ax,ax
+	dec	ax
+	mov	[max_y2],ax
 	pop	es
 	pop	di
 	pop	si
@@ -765,7 +782,8 @@ ENDPROC	ddmou_int10
 ;
 ; Checks whether the characters that INT 10h function 09h or 0Ah will write
 ; (CX of them, at the page 0 cursor position) overlap the drawn pointer, in a
-; graphics mode, where each character cell is 8x8 pixels.
+; CGA graphics mode, where each character cell is 8x8 pixels (mode 12h's
+; cells are taller, so they're always treated as overlapping).
 ;
 ; Inputs:
 ;	CX = character count
@@ -783,6 +801,8 @@ ENDPROC	ddmou_int10
 DEFPROC	chk_cell
 	cmp	[vid_type],VT_CGA2	; graphics mode?
 	jb	cc8			; no
+	cmp	[vid_type],VT_VGA	; with 8x8 cells?
+	je	cc8			; no
 	cmp	[drawn],0		; is the pointer drawn?
 	je	cc9			; no (carry is clear)
 	push	ax
@@ -1309,7 +1329,8 @@ ENDPROC	ptr_erase
 ;
 ; Outputs:
 ;	drawn updated (and if UPD_DRAW, old_x, old_y, old_buf, and old_xb
-;	through old_addr = the new pointer's)
+;	through old_addr = the new pointer's), unless the VGA isn't showing
+;	the screen (see pu_vga)
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI, BP, ES
@@ -1351,31 +1372,18 @@ pu1:	pop	dx
 	call	pu_text
 pu1a:	jmp	pu8
 ;
-; In graphics modes, compute everything, and then copy it to the screen.
+; In graphics modes, compute everything, and then copy it to the screen (a
+; plane at a time in mode 12h, unless the VGA isn't showing the screen, in
+; which case nothing changes).
 ;
-pu2:	test	al,UPD_ERASE
-	jz	pu3
-	call	pu_erase
+pu2:	cmp	[vid_type],VT_VGA
+	jne	pu3
+	call	pu_vga
+	jnc	pu8
 	pop	dx
 	pop	cx
-	push	cx
-	push	dx
-pu3:	test	[upd_ops],UPD_DRAW
-	jz	pu4
-	call	pu_draw
-	mov	si,[new_buf]
-	add	si,SAVE_LEN		; SI -> the new pointer's bytes
-	mov	bx,offset new_addr
-	mov	ax,[new_n]
-	mov	dx,[new_rows]
-	call	pu_blit
-pu4:	test	[upd_ops],UPD_ERASE
-	jz	pu8
-	mov	si,offset ers_buf	; SI -> old pointer's restored bytes
-	mov	bx,offset old_addr
-	mov	ax,[old_n]
-	mov	dx,[old_rows]
-	call	pu_blit
+	ret
+pu3:	call	pu_gfx
 
 pu8:	pop	dx
 	pop	cx
@@ -1397,6 +1405,171 @@ pu9:	ret
 ENDPROC	ptr_update
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pu_gfx
+;
+; Computes the old pointer's restored bytes and the new pointer's bytes (see
+; pu_erase and pu_draw), and copies them to the screen, new pointer first.
+;
+; Inputs:
+;	CX, DX = new position, if UPD_DRAW
+;	DS = CS, ES = video memory
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ptr_update, pu_vga
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	pu_gfx
+	push	cx
+	push	dx
+	test	[upd_ops],UPD_ERASE
+	jz	pg1
+	call	pu_erase
+pg1:	pop	dx
+	pop	cx
+	test	[upd_ops],UPD_DRAW
+	jz	pg2
+	call	pu_draw
+	mov	si,[new_buf]
+	add	si,SAVE_LEN		; SI -> the new pointer's bytes
+	mov	bx,offset new_addr
+	mov	ax,[new_n]
+	mov	dx,[new_rows]
+	call	pu_blit
+pg2:	test	[upd_ops],UPD_ERASE
+	jz	pg9
+	mov	si,offset ers_buf	; SI -> old pointer's restored bytes
+	mov	bx,offset old_addr
+	mov	ax,[old_n]
+	mov	dx,[old_rows]
+	jmp	pu_blit
+pg9:	ret
+ENDPROC	pu_gfx
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pu_vga
+;
+; Calls pu_gfx for each of a VGA's four planes (in mode 12h), with its
+; registers set to read and write only that plane, and with that plane's own
+; sav_buf halves (the pointer is black where it covers a pixel, and white
+; where it's white, so every plane gets the same bits).  The pointer moves at
+; interrupt time, so a program may be drawing meanwhile: we save every
+; register we change (and the indexes), and then restore them.
+;
+; The VGA may not be showing the screen that get_mode found (eg, another
+; console has it now), so unless the VGA is in a graphics mode with its memory
+; at A0000h, nothing is drawn or erased.
+;
+; Inputs:
+;	CX, DX = new position, if UPD_DRAW
+;	DS = CS, ES = video memory (and interrupts disabled)
+;
+; Outputs:
+;	Carry clear if the planes were updated, set if not
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ptr_update
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	pu_vga
+	push	cx
+	push	dx
+	mov	bp,sp			; BP -> the new position
+	mov	dx,3C4h			; DX = sequencer index
+	in	al,dx
+	push	ax			; save the index
+	mov	al,2
+	out	dx,al
+	inc	dx
+	in	al,dx
+	push	ax			; and the map mask
+	mov	dl,0CEh			; DX = graphics controller index
+	in	al,dx
+	push	ax			; save the index
+	mov	al,6
+	out	dx,al
+	inc	dx
+	in	al,dx			; AL = miscellaneous register
+	dec	dx
+	and	al,0Dh
+	cmp	al,05h			; graphics mode, with memory at A0000h?
+	stc
+	jne	pv7			; no
+	mov	si,offset VGA_REGS
+	mov	cx,VGA_NREGS
+pv1:	lodsw				; AL = register, AH = its new value
+	xchg	bx,ax
+	mov	al,bl
+	out	dx,al
+	inc	dx
+	in	al,dx
+	dec	dx
+	mov	ah,al
+	mov	al,bl
+	push	ax			; save its old value
+	xchg	ax,bx
+	out	dx,ax			; and set its new value
+	loop	pv1
+	mov	bl,3			; BL = plane
+pv2:	mov	al,4			; read map select
+	mov	ah,bl
+	out	dx,ax
+	mov	dl,0C4h
+	mov	cl,bl
+	mov	ah,1
+	shl	ah,cl
+	mov	al,2			; map mask
+	out	dx,ax
+	mov	dl,0CEh
+	mov	al,SBUF2_LEN
+	mul	bl			; AX = the plane's sav_buf offset
+	add	[old_buf],ax
+	add	[new_buf],ax
+	push	ax
+	push	bx
+	push	dx
+	push	bp
+	mov	cx,[bp+2]
+	mov	dx,[bp]
+	call	pu_gfx
+	pop	bp
+	pop	dx
+	pop	bx
+	pop	ax
+	sub	[old_buf],ax
+	sub	[new_buf],ax
+	dec	bl
+	jns	pv2
+	mov	cx,VGA_NREGS
+pv6:	pop	ax
+	out	dx,ax			; restore each register
+	loop	pv6
+	clc
+pv7:	pop	ax
+	out	dx,al			; restore the index
+	mov	dl,0C4h
+	pop	ax
+	mov	ah,al
+	mov	al,2
+	out	dx,ax			; restore the map mask
+	pop	ax
+	out	dx,al			; and the index
+	pop	dx
+	pop	cx
+	ret
+ENDPROC	pu_vga
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; pu_erase
 ;
@@ -1478,8 +1651,8 @@ ENDPROC	pu_erase
 DEFPROC	pu_draw
 	mov	[pd_y],dx
 	mov	bl,cl			; BL = pixel shift, CX = byte offset
-	cmp	[vid_type],VT_CGA1
-	je	pd1
+	cmp	[vid_type],VT_CGA1	; 1 bit per pixel (or per plane)?
+	jae	pd1			; yes
 	and	bl,3			; 2 bits per pixel
 	shl	bl,1
 	shr	cx,1
@@ -1499,7 +1672,7 @@ pd2:	shr	cx,1
 	jbe	pd3
 	mov	ax,ROW_BYTES
 pd3:	mov	[new_n],ax
-	mov	ax,200
+	mov	ax,[vid_rows]
 	sub	ax,dx
 	cmp	ax,SHAPE_ROWS		; how many rows are on the screen?
 	jbe	pd4
@@ -1523,13 +1696,19 @@ pd5a:	mov	si,bx
 	mov	dx,[pd_y]
 	add	dx,[pd_r]		; DX = screen row
 	mov	ax,dx
-	shr	ax,1
-	mov	cl,80
-	mul	cl
-	test	dl,1			; odd row?
-	jz	pd6			; no
-	add	ah,20h			; yes, so add 2000h
-pd6:	add	ax,[new_xb]
+	sub	bp,bp			; BP = 0 (the row's bank)
+	cmp	[vid_type],VT_VGA	; are the rows interleaved?
+	je	pd6			; no
+	shr	ax,1			; yes, and odd rows start at 2000h
+	jnc	pd6
+	mov	bp,2000h
+pd6:	mov	cl,4
+	shl	ax,cl
+	add	bp,ax
+	shl	ax,1
+	shl	ax,1
+	add	ax,bp			; AX = offset of the row
+	add	ax,[new_xb]
 	mov	new_addr[bx],ax
 	xchg	di,ax			; DI -> 1st byte
 	mov	bp,-1			; BP = -1 if no overlap
@@ -1745,8 +1924,8 @@ DEFPROC	pr_mask
 	ret
 pm1:	mov	ah,al
 	mov	al,0
-	cmp	[vid_type],VT_CGA1
-	je	pm3
+	cmp	[vid_type],VT_CGA1	; 1 bit per pixel (or per plane)?
+	jae	pm3			; yes
 	mov	dl,ah
 	mov	cx,8
 pm2:	shl	dl,1			; double each bit
@@ -1852,13 +2031,15 @@ ENDPROC	get_pos
 ;
 ; Determines the video mode (using INT 10h function 0Fh, which the VKD
 ; driver answers for the caller's session), and the corresponding pointer
-; type, video memory segment, and text column width.
+; type, video memory segment, rows, and text column width.  A different type
+; means a different screen (eg, another console's), so no pointer is drawn.
 ;
 ; Inputs:
 ;	DS = CS
 ;
 ; Outputs:
-;	vid_type, vid_seg, and vid_shift set
+;	vid_type, vid_seg, vid_rows, and vid_shift set (and drawn zeroed if
+;	vid_type changed)
 ;
 ; Modifies:
 ;	None
@@ -1889,9 +2070,21 @@ gm1:	cmp	al,4			; text mode?
 	jb	gm3
 	je	gm2
 	mov	bl,VT_NONE - 1		; unsupported mode
+	cmp	al,12h			; VGA 640x480?
+	jne	gm2			; no
+	mov	bl,VT_VGA - 1
+	mov	dh,0A0h
 gm2:	inc	bx
-gm3:	mov	[vid_type],bl
+gm3:	cmp	[vid_type],bl		; a different type?
+	je	gm3a			; no
+	mov	[drawn],0		; yes, so no pointer is drawn
+gm3a:	mov	[vid_type],bl
 	mov	[vid_seg],dx
+	mov	dx,200			; DX = rows (in pixels)
+	cmp	bl,VT_VGA
+	jne	gm3b
+	mov	dx,480
+gm3b:	mov	[vid_rows],dx
 	mov	al,3			; 8 virtual pixels per column
 	cmp	ah,40			; 40 columns?
 	ja	gm4			; no
@@ -1924,6 +2117,11 @@ ENDPROC	get_mode
 ; Called by:
 ;	MOUSE (DDH_REQUEST, for DDC_INIT)
 ;
+;
+; sav_buf overlays this init code, which is discarded once it returns, so the
+; buffer's bytes don't take up room in MOUDEV.COM (DDPI_END includes them).
+;
+	DEFLBL	sav_buf,byte
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddmou_init,far
 	push	bx
@@ -1983,7 +2181,7 @@ in3:	mov	ds,cs:[0].DDH_DATA
 	call	get_mode
 	pop	es
 	pop	bx
-	mov	es:[bx].DDPI_END._OFF,offset ddmou_init
+	mov	es:[bx].DDPI_END._OFF,offset ddmou_init + SBUF8_LEN
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddmou_req
 	ret
 

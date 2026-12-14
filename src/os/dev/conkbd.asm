@@ -22,15 +22,17 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	condev.inc
+	include	sm.inc
 
 DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
 	EXTBYTE	<one_con>
-	EXTWORD	<ct_focus>
+	EXTWORD	<kbd_focus>
 	EXTLONG	<kbd_int,wait_ptr>
-	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus,trap_key>
+	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus>
+	EXTNEAR	<trap_key>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -85,7 +87,7 @@ i08:	mov	ah,al			; AH = scan code
 ;
 i08a:	cmp	ax,SCAN_DEL SHL 8 OR CTL_SHIFT OR ALT_SHIFT	; CTRL-ALT-DEL?
 	jne	i09			; no
-	mov	cx,[ct_focus]		; CX = context
+	mov	cx,[kbd_focus]		; CX = context
 	jcxz	i09
 	push	dx
 	mov	dx,CHR_CTRLD		; DL = char code, DH = scan code
@@ -114,7 +116,7 @@ i09d:	push	ax
 	push	ds
 	push	es
 
-	mov	cx,[ct_focus]		; CX = context
+	mov	cx,[kbd_focus]		; CX = context
 	call	chk_opt			; one console only?
 	jc	i09d1			; yes
 	call	trap_key		; no (see con_opt)
@@ -490,7 +492,7 @@ DEFPROC	ddcon_instat
 	mov	dl,ds:[CT_SCAN]
 	mov	dh,0			; DX = nonzero if a scan code waits
 	mov	ax,ds
-	xor	ax,[ct_focus]		; does the context have focus?
+	xor	ax,[kbd_focus]		; does the context have the keyboard?
 	jnz	di9			; no (carry clear)
 	push	ds
 	mov	ax,BIOS
@@ -522,10 +524,16 @@ ENDPROC	ddcon_instat
 ; Only raw keys mode is needed for the only console (see con_opt), so the
 ; rest is in set_bios.
 ;
+; CL = SETKEYS_FOCUS changes nothing else, but gives the context the keyboard
+; (for the session manager, which keeps the screen; see set_kbd), or with
+; the context on the screen, takes it back; ddcon_focus does that, except for
+; the only console (see con_opt), which always has the keyboard.
+;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CL bit 0 = 1 for raw keys, 0 for normal keys
 ;	CL bit 1 = 1 for BIOS data to update (DX = selector), 0 for none
+;	CL bit 2 = 1 for the keyboard (SETKEYS_FOCUS), and nothing else
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -535,10 +543,12 @@ ENDPROC	ddcon_instat
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	IOCTBL
+;	IOCTBL, ddcon_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setkeys
+	test	cl,SETKEYS_FOCUS	; giving the only console the keyboard?
+	jnz	dsk6			; yes, and it has it (see ddcon_focus)
 	mov	ds:[CT_SCAN],0
 	and	ds:[CT_STATUS],NOT CTSTAT_RAWKEYS
 	test	cl,1			; raw keys requested?
@@ -578,7 +588,8 @@ ENDPROC	ddcon_setkeys
 ;	None (the flags are preserved, too)
 ;
 ; Called by:
-;	ddcon_inflush, ddcon_int09, ddcon_read, set_bios, switch_focus
+;	ddcon_inflush, ddcon_int09, ddcon_read, set_bios, set_kbd,
+;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	kbd_update

@@ -54,6 +54,7 @@ VIDEO_SCROLLDN	equ	07h	; scroll down (same inputs as VIDEO_SCROLL)
 VIDEO_WRITECA	equ	09h	; AL=char, BL=attr, BH=display page, CX=count
 VIDEO_SETPAL	equ	0Bh	; BH=0: BL=background, BH=1: BL=palette
 VIDEO_TTYOUT	equ	0Eh	; AL=char, BH=display page
+VIDEO_GETMODE	equ	0Fh	; returns AL=mode, AH=columns, BH=display page
 VIDEO_FONT	equ	1100h	; ES:BP=font, CX=chars, DX=1st, BH=height, BL=0
 VIDEO_FONT8X8	equ	1112h	; BL=0: load 8x8 font, set rows (EGA and VGA)
 VIDEO_GETFONT	equ	1130h	; returns CX=char height, DL=rows-1 (EGA, VGA)

@@ -28,11 +28,13 @@ DOS	segment word public 'CODE'
 	EXTWORD	<dos_seg>
 	EXTBYTE	<prog_user,r3_stubs>
 	EXTWORD	<dos_code,mcb_limit,sprintf_hook,r3_code,r3_vsel,r3_ksel>
+	EXTWORD	<end_hook>
 	EXTWORD	<FUNCTBL,UTILTBL>
 	EXTLONG	<err_stack>
 	EXTABS	<FUNCTBL_SIZE,UTILTBL_SIZE>
 	EXTNEAR	<sysinit_start,dos_fault,fcb_code,func_none,chk_devlist>
 	EXTNEAR	<ms_parent,get_fatent,sfb_rdfat,utl_alias,utl_mapseg>
+	EXTNEAR	<ne_end>
 	EXTNEAR	<sfb_nodev,sfb_opret,sfb_clfat,write_fat,hdl_tmfat,sfb_crfat>
 	EXTNEAR	<dsk_mkdir,dsk_rmdir,dsk_delete,dsk_attr,dsk_rename>
 	EXTNEAR	<r3_sprintf>
@@ -276,6 +278,7 @@ sf0b:
 	pop	es
 	ret
 sf0:	mov	[UTILTBL + DOS_UTL_ALIAS * 2],offset utl_alias
+	mov	[end_hook],offset ne_end	; (see psp_term)
 	mov	[UTILTBL + DOS_UTL_MAPSEG * 2],offset utl_mapseg
 	xchg	cx,ax
 	mov	dx,cs:[dos_code]	; DX:CX -> dos_fault

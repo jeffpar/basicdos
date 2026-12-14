@@ -122,6 +122,7 @@ DEFPROC	r3_setldt,DOS
 	push	cx
 	push	dx
 	mov	al,[bx].SCB_LDT
+	mov	dl,[bx].SCB_NUM
 	mov	ah,CPU_SETLDT
 	call	far ptr DDINT_CPU
 	pop	dx

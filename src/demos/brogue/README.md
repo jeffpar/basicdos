@@ -56,7 +56,7 @@ Most of BROGUE is written as [function blocks](../../../docs/bdman/cmd/basic/def
 
 A VT100 console shows the same line-drawing characters, with a checkerboard for the bricks.
 
-Each cell of the map is every other column of the screen (1, 3, ..., 79), so a cell is about as wide as it is tall, and a diagonal move looks diagonal. The columns between cells are blank, except inside a wall or a row of bricks, so floor looks like `. . . .`.
+Each cell of the map is every other column of the screen (1, 3, ..., 79), so a cell is about as wide as it is tall, and a diagonal move looks diagonal.  The map is 80 columns by 22 rows, with the message row above it and the status row below it.  On a smaller console (down to 36 columns and 20 rows, eg, a 40x25 room of the [Session Manager](/machines/demos/bd/sm/)), the map scrolls to keep you in view, and the help is wrapped to fit; on one smaller than that, BROGUE says so and ends. The columns between cells are blank, except inside a wall or a row of bricks, so floor looks like `. . . .`.
 
 A door is a gap in a wall with a corner on either side, turned outward. A hallway is drawn as two walls that join those corners, with nothing inside. The stairs sit in a wall with no corners, and the only way off the stairs up is into the room. Blank cells outside the walls can't be reached.
 

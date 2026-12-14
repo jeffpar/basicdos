@@ -115,8 +115,7 @@ EOF
                 cp -R $fpe $tmp || exit 1
                 dll="DLLTESTS passed"
                 case $name in
-                    *386) args="compaq386 $tmp --ram=2M"; cpu="CPU type 3 (hardware 3)"; v86="V86TESTS passed"
-                          cp src/os/util/v86/obj/V86.COM $tmp/EXT/CMD || exit 1 ;;   # (prep.sh leaves it off fpe)
+                    *386) args="compaq386 $tmp --ram=2M"; cpu="CPU type 3 (hardware 3)"; v86="V86TESTS passed" ;;
                     *)    args="ibm5170 $tmp --ram=2M"; cpu="CPU type 2 (hardware 2)" ;;
                 esac
                 if [ $name = pm ] || [ $name = 386 ]; then

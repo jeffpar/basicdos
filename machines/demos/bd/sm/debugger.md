@@ -1,0 +1,18 @@
+---
+layout: page
+title: BASIC-DOS Session Manager on a COMPAQ DeskPro 386 with Debugger
+permalink: /machines/demos/bd/sm/debugger/
+redirect_from: /demos/bd/sm/debugger/
+machines:
+  - id: deskpro386
+    type: pcx86
+    config: /machines/pcx86/compaq/compaq-deskpro386-vga-4mb.json
+    debugger: true
+    drives: '[{name:"BASICDOS-20MB",type:2,path:"/disks/current/BASICDOS-20MB.json"}]'
+    autoMount:
+      A: "BASIC-DOS Session Manager Demo"
+      B:
+        path: /disks/current/BASICDOS-360K-DISK2.json
+---
+
+{% include machine.html id="deskpro386" %}

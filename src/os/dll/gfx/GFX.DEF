@@ -1,0 +1,21 @@
+;
+; BASIC-DOS Graphics Components Library: module definitions for LINK4, which
+; builds GFX.DLL as an NE library (see DOSCALLS.DEF).  DATA MULTIPLE gives
+; each session its own copy of the library's data (its console's video
+; memory selector and font), and every program shares its code.
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+LIBRARY	GFX
+PROTMODE
+CODE	FIXED
+DATA	MULTIPLE FIXED
+EXPORTS
+	GFXINIT			@1
+	GFXFILL			@2
+	GFXTEXT			@3
+	GFXCELLS		@4

@@ -22,12 +22,12 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data,call5_gate>
 	EXTBYTE	<scb_locked,prog_user,load_user>
-	EXTWORD	<mcb_limit,scb_active,load_reserve>
+	EXTWORD	<mcb_limit,scb_active,load_reserve,end_hook>
 	EXTLONG	<scb_table,sfb_table>
 	EXTNEAR	<sfh_add_ref,pfh_close,sfh_close,sfb_close,reset_keys>
 	EXTNEAR	<mcb_getsize,mcb_free_all,mcb_findpsp,scb_endio>
 	EXTNEAR	<mem_alias,mem_pmode,load_ne,r3_start,r3_resume>
-	EXTNEAR	<r3_setldt,r3_endvec,r3_share,get_scb,mcb_findsize>
+	EXTNEAR	<r3_setldt,r3_share,get_scb,mcb_findsize>
 	EXTNEAR	<dos_check,dos_leave,dos_leave2,dos_ctrlc,dos_error>
 	EXTNEAR	<mcb_setname,mcb_setenv,scb_getnum,scb_release,scb_close>
 	EXTNEAR	<msc_sigctrlc,msc_retctrlc,scb_abort,scb_yield>
@@ -106,10 +106,8 @@ pt0:	cmp	ah,EXTYPE_ERROR		; an error ABORT?
 ; Close process file handles.
 ;
 pt1:	push	ax			; save exit code/type on stack
-	cmp	[prog_user],0		; ring 3 programs?
-	je	pt1z			; no
-	call	r3_endvec		; free the program's RVECs (see RVEC)
-pt1z:	cmp	es:[PSP_RAWKEYS],0	; did the program leave raw keys on?
+	call	[end_hook]		; (in protected mode, ne_end)
+	cmp	es:[PSP_RAWKEYS],0	; did the program leave raw keys on?
 	je	pt1a			; no
 	call	reset_keys		; yes, so turn them off
 pt1a:	call	psp_close		; close all the process file handles

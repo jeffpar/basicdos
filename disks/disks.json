@@ -133,6 +133,12 @@
     "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.SYS", "title": "BASIC-DOS Monochrome Demo", "final": true },
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.SYS", "title": "BASIC-DOS HD Real Mode Demo" },
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.SYS", "title": "BASIC-DOS Wolf3D Demo" },
+    "BASICDOS-360K-SM": {
+      "comment": "The Session Manager diskette is a demo diskette with SM.EXE, which no other diskette has yet, in EXT/CMD, and no EXT/SYS (its CONFIG.SYS loads no drivers).",
+      "config": "./machines/demos/bd/sm/CONFIG.SYS",
+      "title": "BASIC-DOS Session Manager Demo",
+      "folders": [ "demo", { "EXT/CMD": [ "[EXT/CMD]", "src/os/sm/obj/SM.EXE" ], "EXT/SYS": null } ]
+    },
     "BASICDOS-360K-NET": {
       "comment": "The Networking diskette has every EXT file but FORMAT.BAS, HEXDUMP.BAS, the font, and the libraries (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
       "config": "./machines/demos/bd/net/CONFIG.SYS",

@@ -504,11 +504,12 @@ ENDPROC	ddcpu_realloc
 ; selectors (see pm_map); the arena isn't checked or changed.  In real mode,
 ; the memory must be below 1Mb, at a paragraph boundary, and AX is its
 ; segment.  With MEMF_REMAP (protected mode only), it changes the memory that
-; a selector from CPU_MAP with MEMF_LDT maps, in any LDT (see pm_remap).
+; a selector from CPU_MAP with MEMF_LDT maps, in any LDT (see pm_remap), and
+; with MEMF_TILE (likewise), it maps a tile in the active LDT (see pm_tile).
 ;
 ; Inputs:
 ;	AL = MEMF_* flags, DX:CX = address, SI:DI = length
-;	BX = selector ID (with MEMF_REMAP)
+;	BX = selector ID (with MEMF_REMAP), or tile selector (with MEMF_TILE)
 ;
 ; Outputs:
 ;	Carry clear if successful: AX = selector, CX = # of selectors, and with
@@ -524,12 +525,15 @@ ENDPROC	ddcpu_realloc
 DEFPROC	ddcpu_map
 	test	al,MEMF_REMAP		; change a selector instead?
 	jnz	cm5			; yes
-	mov	bx,si
-	or	bx,di			; is the length zero?
+	mov	bp,si
+	or	bp,di			; is the length zero?
 	jz	cm9			; yes
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
 	jz	cm1
-	jmp	pm_map
+	test	al,MEMF_TILE		; a tile?
+	jz	cm0			; no
+	jmp	pm_tile
+cm0:	jmp	pm_map
 cm1:	call	addr_seg		; AX = segment
 	jc	cm9
 	mov	cx,1
@@ -611,12 +615,16 @@ cl3:	sub	bp,bp			; BP = 0 (no block to share)
 	mov	bp,dx			; BP = selector of the block to share
 	mov	al,MEMF_CODE
 ;
-; A block's code alias (just MEMF_CODE, for the block's own selector) is
-; created only once, and kept in its PMB (see pmb_free), with the same DPL
-; as the block's selector (eg, DPL 3 for a ring 3 program's block).
+; A block's code alias (just MEMF_CODE, and perhaps MEMF_CONFORM, for the
+; block's own selector) is created only once, and kept in its PMB (see
+; pmb_free), with the same DPL as the block's selector (eg, DPL 3 for a ring
+; 3 program's block, or DPL 0 and conforming for a library's; see ne_sel).
 ;
-cl2:	cmp	al,MEMF_CODE		; just a code alias?
+cl2:	mov	ah,al
+	and	ah,NOT MEMF_CONFORM
+	cmp	ah,MEMF_CODE		; just a code alias (or conforming)?
 	jne	cl0b			; no
+	mov	di,ax			; DI = flags
 	push	bx
 	mov	cx,bx
 	mov	dx,-1			; DX:CX = block with selector BX
@@ -631,7 +639,7 @@ cl2:	cmp	al,MEMF_CODE		; just a code alias?
 	push	bx
 	xchg	bx,ax			; BX = selector to alias
 	call	sel_desc		; SI -> its descriptor
-	mov	al,MEMF_CODE
+	mov	ax,di			; AL = MEMF_CODE (and any MEMF_CONFORM)
 	test	ds:[si].DESC_ACC,ACC_DPL3	; a DPL 3 block (MEMF_USER)?
 	jz	cl0c			; no
 	or	al,MEMF_USER		; yes, so its alias is DPL 3 too
@@ -667,7 +675,7 @@ cl8:	jmp	cpu_inval
 cl0a:	test	bp,bp			; (only a block can share another's)
 	jnz	cl8
 	xchg	bx,ax			; BX = selector to alias again
-	mov	al,MEMF_CODE
+	mov	ax,di			; AL = MEMF_CODE (and any MEMF_CONFORM)
 cl0b:	jmp	pm_alias
 ENDPROC	ddcpu_alias
 
@@ -1155,11 +1163,21 @@ ENDPROC	ddcpu_setfault
 ; (sessions can share one), and makes it active whenever the session runs.  In
 ; real mode there are no LDTs, so there's nothing to do.
 ;
+; On an 80386, AL = SETLDT_VIDEO lends the video ports (IOMAP_VIDEO) to
+; session DL instead (the active session if DL is FEh, or none if FFh), for
+; the console driver whose context in one of an EGA or VGA's graphics modes
+; has the screen, so that its programs can set the adapter's registers;
+; their bits in the TSS's I/O permission bitmap are clear only while that
+; session runs.  While the context is hidden, they're held for the session
+; (VIO_HELD), which DOS asks about (VIO_QUERY) when its programs fault on one.
+;
 ; Inputs:
-;	AL = LDT #
+;	AL = LDT #, DL = session #
+;	or AL = SETLDT_VIDEO, DL = session # (and any VIO_HELD), FEh (active),
+;	FFh (none), or VIO_QUERY
 ;
 ; Outputs:
-;	Carry clear
+;	Carry clear (and for SETLDT_VIDEO, DL = session #, or FFh)
 ;
 ; Modifies:
 ;	AX, CX, DX (and BX, which cpu_entry restores)
@@ -1170,15 +1188,46 @@ ENDPROC	ddcpu_setfault
 DEFPROC	ddcpu_setldt
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM	; protected mode?
 	jz	stl9			; no, so nothing to do
+	inc	dx			; DL = session # + 1 (or 0)
+	cmp	al,SETLDT_VIDEO		; lending the video ports?
+	je	stl1			; yes
 	mov	ds:[SYS_VARS].SV_LDTNUM,al	; (see enc_owner)
+	mov	ds:[SYS_VARS].SV_SESNUM,dl
 	mov	bl,al
 	mov	bh,0
 	add	bx,bx			; BX = LDT # * 2
 	mov	ax,ds:[SYS_VARS+SV_LDTS+bx]	; AX = the LDT's offset
 	mov	cx,ds:[SYS_VARS+SV_LDTTOP+bx]	; CX = where it ends
 	call	ldt_load
+	mov	dl,ds:[SYS_VARS].SV_VIOSES
+stl1:	cmp	dl,VIO_QUERY+1		; a query?
+	je	stl3			; yes
+	cmp	dl,0FFh			; the active session?
+	jne	stl1a			; no
+	mov	dl,ds:[SYS_VARS].SV_SESNUM
+stl1a:	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
+	jb	stl9			; no
+	mov	ds:[SYS_VARS].SV_VIOSES,dl
+	cmp	dl,1			; lent to no session?
+	sbb	al,al			; AL = FFh if so (or 0)
+	cmp	dl,ds:[SYS_VARS].SV_SESNUM	; lent to this one?
+	je	stl2			; yes
+	mov	al,-1
+stl2:	cbw
+	db	66h,98h			; CWDE
+	db	66h			; (MOV [...],EAX)
+	mov	ds:[SYS_IOMAP+IOMAP_VIDEO],ax
+	dec	dx			; DL = session # (or FFh)
 stl9:	clc
 	ret
+;
+; SV_VIOSES is a held session's # + 1 + VIO_HELD (session #s are below 7Fh).
+;
+stl3:	mov	dl,ds:[SYS_VARS].SV_VIOSES
+	sub	dl,VIO_HELD+1		; held for a session?
+	jnc	stl9			; yes (DL = its #)
+	mov	dl,0FFh
+	jmp	stl9
 ENDPROC	ddcpu_setldt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2586,6 +2635,211 @@ ENDPROC	pm_remap
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; pm_tile (CPU_MAP with MEMF_TILE)
+;
+; Maps a tile (see MEMF_TILE) in the active LDT.  BX = 0 reserves a new one,
+; at the first index that isn't a tile and that no LDT uses, whose descriptor
+; becomes ACC_TILE in every LDT that has it (and in any LDT that grows to have
+; it; see ldt_grow), so that it can't be allocated or loaded; BX = a tile
+; selector maps a reserved tile that the active LDT doesn't map yet.
+;
+; Inputs:
+;	AL = MEMF_* flags, BX = tile selector (or 0), DX:CX = address,
+;	SI:DI = length (64K or less)
+;
+; Outputs:
+;	Carry clear if successful: AX = selector
+;	Carry set if error: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	ddcpu_map
+;
+DEFPROC	pm_tile
+	push	si
+	push	di			; save the length
+	push	dx
+	push	cx			; and the address
+	push	ax			; and the flags
+	test	bx,bx			; a new tile?
+	jnz	pt3			; no
+	mov	bl,SEL_TI		; BX = the first LDT selector
+pt1:	call	tile_bit		; is it a tile already?
+	jnz	pt2			; yes
+	sub	ax,ax			; AL = AH = 0 (free)
+	call	tile_mark		; CX = # of LDTs that use it
+	jcxz	pt2a			; none, so it's ours
+pt2:	add	bx,size DESC
+	cmp	bx,LDT_LIMIT * (size DESC)
+	jb	pt1
+	jmp	short pt8
+pt2a:	call	tile_bit		; DS:SI -> its byte, DL = its bit
+	or	ds:[si],dl		; reserve it
+	mov	ah,ACC_TILE		; (AL is still 0)
+	call	tile_mark		; and mark it in every LDT that has it
+	jmp	short pt4
+pt3:	test	bl,SEL_TI		; an LDT selector?
+	jz	pt9			; no
+	cmp	bx,LDT_LIMIT * (size DESC)
+	jae	pt9
+	call	tile_bit		; is it a tile?
+	jz	pt9			; no
+;
+; The active LDT must have the descriptor (ldt_grow marks it), and it must be
+; unmapped there.
+;
+pt4:	mov	cx,bx
+	shr	cx,3
+	inc	cx			; CX = # of descriptors needed
+	call	ldt_num			; DX = # of descriptors
+	sub	cx,dx			; does the LDT have it?
+	jbe	pt5			; yes
+	call	ldt_grow		; no, so add CX more
+	jc	pt7
+pt5:	mov	di,bx
+	and	di,NOT 7
+	add	di,ds:[SYS_VARS].SV_LDT	; DI -> its descriptor
+	cmp	ds:[di].DESC_ACC,ACC_TILE	; unmapped?
+	jne	pt9			; no
+	pop	ax			; AL = flags
+	call	acc_flags		; AH = access rights
+	mov	ds:[di].DESC_ACC,ah
+	mov	ax,bx
+	and	al,NOT 3		; AX = selector (RPL 0)
+	mov	bx,di			; BX -> DESC
+	pop	bp
+	pop	dx			; DX:BP = address
+	pop	di
+	pop	si			; SI:DI = length
+	push	ax
+	mov	cx,1
+	call	desc_fill
+	pop	ax			; (and carry is clear)
+	ret
+pt7:	call	tile_free		; (frees a new tile that no LDT maps)
+pt8:	mov	ax,ERR_NOMEMORY
+	jmp	short pt9a
+pt9:	mov	ax,ERR_INVALID
+pt9a:	add	sp,10
+	stc
+	ret
+ENDPROC	pm_tile
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tile_bit
+;
+; Finds an LDT selector's bit in SV_TILES, which is set if it's a tile.
+;
+; Inputs:
+;	BX = LDT selector
+;
+; Outputs:
+;	DS:SI -> its byte in SV_TILES, DL = its bit, ZF clear if it's a tile
+;
+; Modifies:
+;	DL, SI
+;
+; Called by:
+;	ldt_grow, pm_tile, pm_unmap, tile_free
+;
+DEFPROC	tile_bit
+	push	cx
+	mov	si,bx
+	shr	si,3			; SI = its index
+	mov	cx,si
+	and	cl,7
+	mov	dl,1
+	shl	dl,cl			; DL = its bit
+	shr	si,3
+	add	si,SYS_VARS + SV_TILES	; SI -> its byte
+	pop	cx
+	test	ds:[si],dl
+	ret
+ENDPROC	tile_bit
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tile_mark
+;
+; In every LDT that has the descriptor of LDT selector BX, replaces its access
+; byte with AH if it's AL, and counts the LDTs where it isn't.
+;
+; Inputs:
+;	AL = access byte to replace, AH = its replacement, BX = LDT selector
+;
+; Outputs:
+;	CX = # of LDTs that have the descriptor, with an access byte other
+;	than AL
+;
+; Modifies:
+;	CX, DX, DI
+;
+; Called by:
+;	pm_tile, tile_free
+;
+DEFPROC	tile_mark
+	push	bx
+	push	si
+	and	bx,NOT 7		; BX = the descriptor's offset
+	sub	cx,cx
+	mov	si,SYS_VARS + SV_LDTTOP	; SI -> where LDT 0 ends
+	mov	dx,LDT_SESSIONS
+tm1:	mov	di,ds:[si+2]		; DI -> the LDT (see SV_LDTS)
+	add	di,bx			; DI -> its descriptor
+	cmp	di,ds:[si]		; is it in the LDT?
+	jae	tm3			; no
+	cmp	ds:[di].DESC_ACC,al
+	je	tm2
+	inc	cx
+	jmp	short tm3
+tm2:	mov	ds:[di].DESC_ACC,ah
+tm3:	inc	si
+	inc	si			; SI -> where the next LDT ends
+	dec	dx
+	jnz	tm1
+	pop	si
+	pop	bx
+	ret
+ENDPROC	tile_mark
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tile_free
+;
+; Frees a tile (see MEMF_TILE) if no LDT maps it: every LDT's descriptor is
+; free again, and so is its bit in SV_TILES.
+;
+; Inputs:
+;	BX = tile selector
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	pm_tile, pm_unmap
+;
+DEFPROC	tile_free
+	mov	ax,(ACC_TILE SHL 8) OR ACC_TILE
+	call	tile_mark		; CX = # of LDTs that map it
+	jcxz	tq1			; none
+	clc
+	ret
+tq1:	mov	ah,ch			; AL = ACC_TILE, AH = 0 (free)
+	call	tile_mark
+	call	tile_bit
+	not	dl
+	and	ds:[si],dl		; (and carry is clear)
+	ret
+ENDPROC	tile_free
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; id_desc
 ;
 ; Finds the descriptor of an LDT selector from its ID (see enc_owner), in any
@@ -2671,8 +2925,24 @@ cu1:	mov	dx,bx
 cu2:	mov	si,dx
 	call	ldt_num			; DX = # of descriptors
 	cmp	si,dx			; or beyond the LDT
+	ja	cu8
+;
+; A tile's descriptor isn't freed, but marked unmapped (see MEMF_TILE), and
+; the tile itself is freed once no LDT maps it.
+;
+	call	tile_bit		; is it a tile?
+	jz	cu4			; no
+	dec	cx			; just the one?
+	jnz	cu8			; no
+	mov	di,bx
+	and	di,NOT 7
+	add	di,ds:[SYS_VARS].SV_LDT	; DI -> its descriptor
+	cmp	ds:[di].DESC_ACC,ACC_TILE	; is it mapped?
+	je	cu8			; no
+	mov	ds:[di].DESC_ACC,ACC_TILE
+	jmp	tile_free
 cu3:	ja	cu8
-	call	desc_free
+cu4:	call	desc_free
 	clc
 	ret
 cu8:	mov	ax,ERR_INVALID
@@ -2906,6 +3176,21 @@ lg3:	xchg	bx,ax			; BX = LDT # * 2
 	mov	ax,ds:[SYS_VARS+SV_LDTS+bx]
 	mov	cx,dx
 	call	ldt_load
+;
+; Any of its new descriptors that's a tile is marked as one (see pm_tile).
+;
+	call	ldt_num
+	mov	cx,dx			; CX = # of descriptors
+	sub	bx,bx
+	mov	di,ds:[SYS_VARS].SV_LDT	; DI -> the first
+lg2a:	call	tile_bit		; is it a tile?
+	jz	lg2b			; no
+	cmp	ds:[di].DESC_ACC,0	; free?
+	jne	lg2b			; no
+	mov	ds:[di].DESC_ACC,ACC_TILE
+lg2b:	add	bx,size DESC
+	add	di,size DESC
+	loop	lg2a
 	popf
 	clc
 	jmp	short lg9
@@ -3105,19 +3390,8 @@ da8:	test	al,MEMF_LDT		; can its table grow?
 	jnc	da0			; yes, so look again
 da8a:	stc
 	ret
-da5:	mov	ah,ACC_DATA
-	test	al,MEMF_CODE
-	jz	da6
-	mov	ah,al
-	and	ah,MEMF_CONFORM		; conforming code? (the same bit)
-	or	ah,ACC_CODE
-da6:	test	al,MEMF_RDONLY
-	jz	da6a
-	and	ah,NOT ACC_RW		; read-only data (or execute-only code)
-da6a:	test	al,MEMF_USER
-	jz	da6b
-	or	ah,ACC_DPL3
-da6b:	mov	bx,di
+da5:	call	acc_flags		; AH = access rights
+	mov	bx,di
 	push	cx
 da7:	mov	ds:[di].DESC_ACC,ah
 	add	di,size DESC
@@ -3132,6 +3406,40 @@ da9:	sub	ax,ds:[SYS_VARS].SV_LDT	; LDT selector = offset within its LDT
 	or	al,SEL_TI		; + TI (the offset is 8-aligned)
 	ret
 ENDPROC	desc_alloc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; acc_flags
+;
+; Returns the access rights for a descriptor with the MEMF_* flags in AL.
+;
+; Inputs:
+;	AL = MEMF_* flags
+;
+; Outputs:
+;	AH = access rights (ACC_*)
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	desc_alloc, pm_tile
+;
+DEFPROC	acc_flags
+	mov	ah,ACC_DATA
+	test	al,MEMF_CODE
+	jz	af1
+	mov	ah,al
+	and	ah,MEMF_CONFORM		; conforming code? (the same bit)
+	or	ah,ACC_CODE
+af1:	test	al,MEMF_RDONLY
+	jz	af2
+	and	ah,NOT ACC_RW		; read-only data (or execute-only code)
+af2:	test	al,MEMF_USER
+	jz	af9
+	or	ah,ACC_DPL3
+af9:	ret
+ENDPROC	acc_flags
 	ASSERT	MEMF_CONFORM,EQ,ACC_CONFORM
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

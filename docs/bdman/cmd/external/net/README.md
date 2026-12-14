@@ -33,13 +33,13 @@ The server is reached through the same TCP driver as [FETCH](../fetch/#the-netwo
 	Gateway     10.0.2.2
 	Name server 10.0.2.3
 	Adapter     00:00:E8:50:43:4A
-	              Received      Sent    Errors
-	Ethernet            15        19         0
-	IP                  12        16         0
-	ICMP                 7         8         0
-	UDP                  2         2         0
-	TCP                  3         6         0
-	ARP                  3         3
+	           Received      Sent    Errors
+	Ethernet         15        19         0
+	IP               12        16         0
+	ICMP              7         8         0
+	UDP               2         2         0
+	TCP               3         6         0
+	ARP               3         3
 	Ethernet: 0 collisions, 0 missed, 0 overflows, 0 bad frames
 	Errors: 0 send errors, 0 CRC errors, 0 alignment errors
 	IP: 0 not ours, 0 fragments, 0 other protocols, 0 resends

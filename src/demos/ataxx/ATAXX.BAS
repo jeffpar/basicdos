@@ -26,10 +26,14 @@
 	' centered on the console, whose size IOCTL &HD1 gives, with the score
 	' on the row above it and messages on the row below it, so it fits on
 	' any console of 40 or more columns and 24 or more rows (eg, a
-	' 40-column PC display or a VT100).  The board's lines are the PC's
-	' line-drawing characters, which a VT100 displays with its own, along
-	' with the computer's pieces (double lines on a PC), and it displays
-	' the solid blocks of your pieces as checkerboards.
+	' 40-column PC display or a VT100).  It also fits on a console of 30
+	' or more columns and 23 or more rows (eg, a 40-column console with a
+	' border): with 23 rows, the score is on the board's top border,
+	' without the level, and messages are as wide as the console allows.
+	' The board's lines are the PC's line-drawing characters, which a
+	' VT100 displays with its own, along with the computer's pieces
+	' (double lines on a PC), and it displays the solid blocks of your
+	' pieces as checkerboards.
 	'
 	' The board (B) has 11 rows of 11, so that every cell has 2 more around
 	' it in every direction: P = 11 * (row + 2) + column + 2 (Q lists the
@@ -51,13 +55,15 @@
 	DATA -24, -23, -22, -21, -20, -13, -9, -2, 2, 9, 13, 20, 21, 22, 23, 24
 	FOR I = 1 TO 49 : Q(I) = 24 + 11 * ((I - 1) \ 7) + (I - 1) MOD 7 : NEXT
 	' Center the board (its top left corner is at row R0, column C0) and
-	' the messages (39 columns, from column MC) on the console; with 80 or
-	' more columns, whose characters are half as wide, the inside of a cell
-	' is 5 columns wide instead of 3 (IW), and a cell is CW columns
+	' the messages (MW columns, 39 or as many as fit, from column MC) on
+	' the console; with 80 or more columns, whose characters are half as
+	' wide, the inside of a cell is 5 columns wide instead of 3 (IW), and a
+	' cell is CW columns
 	DOS &H44D1, 1 : W = DOS(3) AND 255 : H = DOS(3) \ 256
-	IF W < 40 OR H < 24 THEN PRINT "ATAXX needs 40 columns and 24 rows" : END 1
-	IW = 3 - 2 * (W >= 80) : CW = IW + 1
-	C0 = (W - 7 * CW - 1) \ 2 + 1 : R0 = (H - 24) \ 2 + 2 : MC = (W - 39) \ 2 + 1
+	IF W < 30 OR H < 23 THEN PRINT "ATAXX needs 30 columns and 23 rows" : END 1
+	IW = 3 - 2 * (W >= 80) : CW = IW + 1 : MW = 39 : IF W <= MW THEN MW = W - 1
+	C0 = (W - 7 * CW - 1) \ 2 + 1 : R0 = (H - 24) \ 2 + 2 : MC = (W - MW) \ 2 + 1
+	IF H < 24 THEN R0 = 1
 	' The top and bottom rows of each kind of cell (K): empty, yours, the
 	' computer's, and empty cells that the picked piece can grow into (3)
 	' or jump to (4), and their colors (PC)
@@ -95,7 +101,9 @@
 	IF S = 32 THEN GOTO 60
 	' Your move: the cursor (CX,CY) is the highlighted cell P, and SL is
 	' the picked piece (or 0)
-30	M$ = "Your move (Space picks, N new, Q quits)" : GOSUB 700
+30	M$ = "Your move (Space picks, N new, Q quits)"
+	IF MW < 39 THEN M$ = "Your move: Space picks, N new, Q quit"
+	GOSUB 700
 35	P = 24 + 11 * CY + CX : HL = 1 : GOSUB 500 : HL = 0 : LOCATE Y, X + IW \ 2
 	K$ = "" : GOSUB 750 : IF D = 0 AND K$ = "" THEN GOTO 35
 	IF D = 0 THEN GOTO 40
@@ -285,16 +293,22 @@
 	NEXT
 605	NEXT
 	T$ = "You" + STR$(C1) + "    Level" + STR$(LV) + "    Computer" + STR$(C2)
-	Y = R0 - 1 : GOTO 705
+	Y = R0 - 1 : IF Y THEN GOTO 705
+	' With no row above the board, the score goes on its top border
+	T$ = " You" + STR$(C1) + "   Computer" + STR$(C2) + " "
+	LOCATE R0, C0 : PRINT FR$(0); : LOCATE R0, C0 + (7 * CW + 1 - LEN(T$)) \ 2
+	PRINT T$; : RETURN
 	' The computer has only jumps that take nothing: choose one
 650	FOR I = 1 TO 49 : T = Q(I) : IF B(T) THEN GOTO 655
 	FOR J = 9 TO 24 : IF B(T + N(J)) = 32 THEN BT = T : BS = T + N(J)
 	NEXT
 655	NEXT
 	RETURN
-	' Display message M$ below the board (or T$ on row Y), centered
+	' Display message M$ below the board (or T$ on row Y), centered (or cut
+	' short, if it's wider than the messages)
 700	Y = R0 + 22 : T$ = M$
-705	LOCATE Y, MC : PRINT LEFT$(SPACE$((39 - LEN(T$)) \ 2) + T$ + SPACE$(39), 39);
+705	MZ = (MW - LEN(T$)) \ 2 : IF MZ < 0 THEN MZ = 0
+	LOCATE Y, MC : PRINT LEFT$(SPACE$(MZ) + T$ + SPACE$(MW), MW);
 	RETURN
 	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
 	' if any: an arrow key is a null and a scan code, or one of the codes

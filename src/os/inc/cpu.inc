@@ -69,15 +69,29 @@ CPU_RWMEM	equ	0Eh	; AL = ADDR_*, BX:SI = address, CX, ES:DI
 CPU_SYSREGS	equ	0Fh	; ES:DI -> 16-byte buffer (GDTR, IDTR, ...)
 CPU_SETFAULT	equ	10h	; DX:CX = fault handler (0:0 for none)
 CPU_SETSTACK	equ	11h	; DX:CX = ring 0 stack (SS:SP)
-CPU_SETLDT	equ	12h	; AL = LDT # (for a session; see SCB_LDT)
+CPU_SETLDT	equ	12h	; AL = LDT # (see SCB_LDT), DL = session #
 CPU_V86		equ	13h	; AL = 0-9 (see v86.inc)
 CPU_MAXFUNC	equ	13h
+;
+; CPU_SETLDT with AL = SETLDT_VIDEO lends the video ports to session DL (the
+; active session if FEh, or none if FFh), on an 80386 in protected mode, and
+; returns DL = that session #.  A session # with VIO_HELD lends them to no
+; session, but holds them for that one, whose programs then wait for them
+; (at wait ID SELID_WAIT:session #) instead of faulting; DL = VIO_QUERY
+; changes nothing, and returns DL = the session # they're held for, or FFh.
+;
+SETLDT_VIDEO	equ	0FFh
+VIO_HELD	equ	80h
+VIO_QUERY	equ	0FDh
 
 ;
 ; CPU_ALIAS with just MEMF_CODE, for the selector that CPU_ALLOC returned for a
 ; block, returns that block's code alias, which the 80386 driver creates only
 ; once (keeping it in PMB_CODE) and frees with the block, so it must not be
-; freed with CPU_UNMAP (in real mode, a segment is its own alias).
+; freed with CPU_UNMAP (in real mode, a segment is its own alias).  The alias
+; has the DPL of the block's selector, and with MEMF_CONFORM as well, it's
+; conforming code (eg, a shared library's code, which programs at any ring
+; can call, but only the kernel can write).
 ;
 ; With MEMF_SHARE as well (protected mode only), the block's code alias maps
 ; the memory of another block instead, whose own selector is in DX: code that
@@ -255,6 +269,17 @@ CPUF_HWTYPE	equ	0C0h	; CPU_HWTYPE (in bits 6-7)
 ; can call, and which runs at the caller's ring (eg, FPU's functions, which
 ; the kernel calls at ring 0 and programs at ring 3).
 ;
+; CPU_MAP with MEMF_TILE (protected mode only) maps a tile: an LDT index that
+; is reserved in every LDT, so that its selector can name memory of each
+; LDT's own (eg, a shared library's data for each session, which the
+; library's shared code names by that one selector; see ne_inst).  BX = 0
+; reserves a new tile, at an index that's free in every LDT, and BX = a tile
+; selector maps one that's reserved but not mapped in the active LDT; either
+; way, AX returns the tile's selector, mapping DX:CX in the active LDT.  An
+; LDT whose tile isn't mapped has a descriptor that can't be loaded or
+; allocated (ACC_TILE).  CPU_UNMAP of a tile selector unmaps it in the
+; active LDT, and once no LDT maps it, frees the tile.
+;
 MEMF_LDT	equ	01h	; LDT selector(s) (otherwise GDT)
 MEMF_CODE	equ	02h	; code (execute/read), not data (read/write)
 MEMF_NONE	equ	04h	; CPU_ALLOC only: no selector (AX = 0)
@@ -264,6 +289,7 @@ MEMF_USER	equ	10h	; DPL 3, for programs (otherwise DPL 0)
 MEMF_LOW	equ	20h	; CPU_ALLOC only: below 1Mb (eg, for real mode)
 MEMF_SHARE	equ	20h	; CPU_ALIAS only: alias block DX's memory
 MEMF_HIGH	equ	40h	; CPU_ALLOC only: from the top
+MEMF_TILE	equ	40h	; CPU_MAP only: map tile BX (0 = a new one)
 MEMF_AT		equ	80h	; CPU_ALLOC only: at address DX:CX
 MEMF_REMAP	equ	80h	; CPU_MAP only: change selector ID BX
 

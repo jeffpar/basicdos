@@ -1,6 +1,6 @@
 # DALEKS
 
-[DALEKS.BAS](DALEKS.BAS) is the classic chase, in one large room per level, in the same style as [BROGUE](../brogue/) (which it used to be a part of).  It needs an 80-column display or a VT100.
+[DALEKS.BAS](DALEKS.BAS) is the classic chase, in one large room per level, in the same style as [BROGUE](../brogue/) (which it used to be a part of).  The room fits the console, which needs 20 or more columns and 12 or more rows; on one narrower than 80 columns, the top row shows just the message, and the level moves to the bottom row, with the keys.
 
 ## Rules
 

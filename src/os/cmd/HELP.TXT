@@ -8,7 +8,7 @@ Returns argument *n* of the command line that ran the current BAS or BAT file (0
 Returns the character code (0-255) of the first character of *string*, which can't be empty.
 
 [e]ATAXX [*level*]
-Plays Ataxx against the computer, from DEMOS on a console of 40 or more columns.  Moving a piece next to it grows a new one, moving it 2 cells jumps it, and either way, the computer's pieces next to it become yours; whoever has more pieces at the end wins.  *level* (1-4, default 2) sets how many moves ahead the computer looks.
+Plays Ataxx against the computer, from DEMOS on a console of 30 or more columns and 23 or more rows.  Moving a piece next to it grows a new one, moving it 2 cells jumps it, and either way, the computer's pieces next to it become yours; whoever has more pieces at the end wins.  *level* (1-4, default 2) sets how many moves ahead the computer looks.
 
 [f]ATN(*x*)
 Returns the arctangent of *x*, in radians.
@@ -28,7 +28,7 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
 [e]BROGUE [~M] [*seed* [*level*]]
-Plays a dungeon game, from DEMOS on an 80-column console: reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
+Plays a dungeon game, from DEMOS on a console of 36 or more columns and 20 or more rows (the map scrolls on one narrower than 80 columns or shorter than 25 rows): reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
 Options:\
 	~M  Play with other players (with no monsters or items)
 
@@ -107,7 +107,7 @@ Returns the integer stored in the first 2 bytes of *string* by MKI$ (-32768 to 3
 Returns the integer stored in the first 4 bytes of *string* by MKL$.
 
 [e]DALEKS
-Plays a chase game, from DEMOS on an 80-column console: reach the door across each room before a Dalek (D) reaches you (u).  Daleks that run into each other, or into scrap (#), become scrap.
+Plays a chase game, from DEMOS on a console of 20 or more columns and 12 or more rows, which the room fits: reach the door across each room before a Dalek (D) reaches you (u).  Daleks that run into each other, or into scrap (#), become scrap.
 
 [b]DATA *item*[,*item*]...
 Defines numbers or strings for READ to assign to variables, in the order they appear in the program.
@@ -278,7 +278,7 @@ Categories:\
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
-Prints the bytes of *file* in hex and as characters, 16 per line.  On the release diskettes, HEXDUMP is on Disk 2 (B:\EXT\BAS\HEXDUMP).
+Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2 (B:\EXT\BAS\HEXDUMP).
 Options:\
 	~S *offset*  Start at *offset*\
 	~N *length*  Print *length* bytes

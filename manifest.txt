@@ -109,13 +109,15 @@ src/os/dd/ne2000/obj/NE2000.SYS
 src/os/dd/e100/obj/E100.SYS
 
 [EXT/FNT]
+src/os/fonts/IBM-0808.FNT
 src/os/fonts/OS2-0814.FNT
 
 [EXT/DLL]
-src/os/dll/obj/DOSCALLS.DLL
-src/os/dll/obj/KBDCALLS.DLL
-src/os/dll/obj/MSG.DLL
-src/os/dll/obj/NLS.DLL
+src/os/dll/os2/obj/DOSCALLS.DLL
+src/os/dll/gfx/obj/GFX.DLL
+src/os/dll/os2/obj/KBDCALLS.DLL
+src/os/dll/os2/obj/MSG.DLL
+src/os/dll/os2/obj/NLS.DLL
 
 [DEMOS]
 src/demos/*/*.BA?

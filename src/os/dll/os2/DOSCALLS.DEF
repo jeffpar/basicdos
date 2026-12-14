@@ -2,8 +2,8 @@
 ; BASIC-DOS DOSCALLS Library: module definitions for LINK4, which builds
 ; DOSCALLS.DLL as an NE library (see the DLL makefile).  PROTMODE and FIXED
 ; segments are what the NE loader requires (as for a program; see
-; TESTS\MISC\PRIMES.DEF), and DATA SINGLE is the library's one data segment
-; (of which every program that loads the library has its own copy).  Each
+; TESTS\MISC\PRIMES.DEF), and DATA MULTIPLE gives each session its own copy
+; of the library's one data segment (every program shares its code).  Each
 ; function is exported at its OS/2 ordinal.
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
@@ -15,7 +15,7 @@
 LIBRARY	DOSCALLS
 PROTMODE
 CODE	FIXED
-DATA	SINGLE FIXED
+DATA	MULTIPLE FIXED
 EXPORTS
 	DOSEXIT			@5
 	DOSSETSIGHANDLER	@14

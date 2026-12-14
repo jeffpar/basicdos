@@ -174,13 +174,16 @@ IF ERRORLEVEL <> 77 THEN PRINT "VOL invalid drive failed" : FAILS = FAILS + 1
 C$ = "VOL Z:" : M$ = "Invalid drive" : GOSUB 900
 TIME /D > E.TMP
 C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
+REM HELP.TXT isn't on the fpe test floppy (see prep.sh), so the tests of
+REM HELP, and of the usage lines it displays, are skipped where it isn't found
+IF NOT EXISTS("\EXT\CMD\HELP.TXT") THEN GOTO 110
 HELP SQR > E.TMP
 C$ = "HELP SQR" : M$ = "Returns the square root" : GOSUB 900
 HELP > E.TMP
 IF ERRORLEVEL THEN PRINT "HELP failed" : FAILS = FAILS + 1
 C$ = "HELP" : M$ = "Prints help for" : GOSUB 900
 REM A colon after a switch of any length doesn't end the command, unlike others
-P$ = "x"
+110	P$ = "x"
 SLEEP 0 /ALIGN:P$ = "y"
 SLEEP 0/ALIGN:P$ = "y"
 IF P$ <> "x" THEN PRINT "long switch failed" : FAILS = FAILS + 1
@@ -205,11 +208,11 @@ TYPE T.TMP / > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE / failed" : FAILS = FAILS + 1
 TYPE T.TMP/1 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE /1 failed" : FAILS = FAILS + 1
-IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 110
+IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 120
 HEXDUMP T.TMP /N 1 | MORE > E.TMP
 IF ERRORLEVEL THEN PRINT "BAS switch before pipe failed" : FAILS = FAILS + 1
 C$ = "HEXDUMP | MORE" : M$ = "0000:0000 78" : GOSUB 900
-110	DIR /W>T1.TMP
+120	DIR /W>T1.TMP
 IF ERRORLEVEL THEN PRINT "DIR /W> failed" : FAILS = FAILS + 1
 DEL T1.TMP
 PRINT "Displayed by :> @1" :> @1
@@ -275,11 +278,12 @@ OPEN "T2.BAT" FOR OUTPUT AS #1 : PRINT #1, "TYPE /Z" : PRINT #1, "FIND /Z x"
 PRINT #1, "HELP /U VOL" : CLOSE #1
 T2 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "usage ERRORLEVEL failed" : FAILS = FAILS + 1
+IF NOT EXISTS("\EXT\CMD\HELP.TXT") THEN GOTO 130
 C$ = "TYPE /Z" : M$ = "Usage: TYPE" : GOSUB 900
 C$ = "TYPE /Z help" : M$ = "contents of the specified" : GOSUB 900
 C$ = "FIND /Z" : M$ = "Usage: FIND" : GOSUB 900
 C$ = "HELP /U" : M$ = "Usage: HELP" : GOSUB 900
-DEL T2.BAT
+130	DEL T2.BAT
 REM END sets ERRORLEVEL (0 by default), and falling off the end leaves it alone
 OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "IF 1 THEN END 7 ELSE PRINT 1" : CLOSE #1
 T1

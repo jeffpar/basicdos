@@ -77,15 +77,16 @@
 	E = CVL(MID$(S$, 17, 4)) OR CVI(MID$(S$, 21, 2))
 	IF E = 0 THEN PRINTF USING F$; "Adapter"; "none (serial link)" : GOTO 510
 	PRINTF USING F$; "Adapter"; HX$(17) + ":" + HX$(18) + ":" + HX$(19) + ":" + HX$(20) + ":" + HX$(21) + ":" + HX$(22)
-510	F$ = "%-12s%10d%10d%10d"
+	' The counts' table fits a 40-column console
+510	F$ = "%-9s%10d%10d%10d"
 	PRINT
-	PRINTF USING "%-12s%10s%10s%10s"; ""; "Received"; "Sent"; "Errors"
+	PRINTF USING "%-9s%10s%10s%10s"; ""; "Received"; "Sent"; "Errors"
 	IF E THEN PRINTF USING F$; "Ethernet"; U(23); U(25); U(27) + U(31) + U(33)
 	PRINTF USING F$; "IP"; U(41); U(43); U(45)
 	PRINTF USING F$; "ICMP"; U(55); U(57); U(59)
 	PRINTF USING F$; "UDP"; U(67); U(69); U(71)
 	PRINTF USING F$; "TCP"; U(73); U(75); U(77)
-	PRINTF USING "%-12s%10d%10d"; "ARP"; U(83); U(85)
+	PRINTF USING "%-9s%10d%10d"; "ARP"; U(83); U(85)
 	PRINT
 	IF E THEN PRINTF USING "Ethernet: %d collisions, %d missed, %d overflows, %d bad frames%nErrors: %d send errors, %d CRC errors, %d alignment errors"; U(29); U(35); U(37); U(39); U(27); U(33); U(31)
 	PRINTF USING "IP: %d not ours, %d fragments, %d other protocols, %d resends"; U(47); U(49); U(51); U(53)

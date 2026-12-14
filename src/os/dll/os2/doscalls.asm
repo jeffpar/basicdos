@@ -38,8 +38,9 @@
 
 	.286p
 ;
-; The library's data: every program that loads the library has its own copy
-; (see load_ne), so this is the program's signal handler and action.
+; The library's data: each session has its own copy (see ne_inst), so this is
+; the signal handler and action of the session's program (programs that run
+; at the same time in one session, eg, in a pipeline, share them).
 ;
 _DATA	segment word public 'DATA'
 sigfn	dd	0		; the program's CTRL-C signal handler

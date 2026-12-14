@@ -37,7 +37,11 @@
 	' replaced at the prompt first).
 	'
 	' The map (M$) is on rows 2-23, between the message row and the status
-	' row, so it fits a VT100 as well as a video display.  A cell is every
+	' row, so it fits a VT100 as well as a video display.  On a console
+	' too small for all of it (SW columns and SH rows, which IOCTL &HD1
+	' gets), the rows between those two show the part of the map that's
+	' VW columns by VH rows from (VX,VY), and it scrolls when the player
+	' comes near its edge (see FOLLOW).  A cell is every
 	' other column (1, 3, ..., 79), so it's about as wide as it is tall;
 	' every X here is a column, and a move across is 2 columns.  Walls (H$,
 	' V$, and the corners) and bricks (P$) are the PC's line-drawing
@@ -82,7 +86,7 @@
 	'
 	DEFINT A-Z
 	DIM M$(23), DK$(23), X1(4), Y1(4), X2(4), Y2(4), RC(4), HX(4), HY(4)
-	DIM EX(4), EY(4), LX(4), LY(4), OX(32), OY(32)
+	DIM EX(4), EY(4), LX(4), LY(4), OX(32), OY(32), HL$(30)
 	' Monster n (of MK, up to 16) is type MT(n) (1-4, for the letters in
 	' MC$), at (MX,MY) on a cell (MU) of floor or blank, from room MR, and
 	' it has MH strength left; it's awake if MW is set, and dead if MX is 0
@@ -118,13 +122,22 @@
 	DEF MSG(T$)
 	M1$ = M1$ + T$ + "  "
 	RETURN 0
+	' Display T$ at column X of map row Y, or the part of it that's in
+	' view (see FOLLOW)
+	DEF SHOWAT(X, Y, T$)
+	LOCAL C, S$
+	IF Y <= VY OR Y > VY + VH THEN RETURN 0
+	C = X - VX : S$ = T$ : IF C < 1 THEN S$ = MID$(S$, 2 - C) : C = 1
+	IF C > VW OR S$ = "" THEN RETURN 0
+	LOCATE Y + 1 - VY, C : PRINT LEFT$(S$, VW - C + 1);
+	RETURN 0
 	' Display cell (X,Y), or a blank if it's hidden (see HC$) and isn't
 	' next to the player
 	DEF CELL(X, Y)
 	LOCAL O$
 	O$ = MID$(M$(Y), X, 1)
 	IF INSTR(HC$, MID$(DK$(Y), X, 1)) AND (ABS(X - PX) > 2 OR ABS(Y - PY) > 1) THEN O$ = " "
-	LOCATE Y + 1, X : PRINT O$;
+	SHOWAT(X, Y, O$)
 	RETURN 0
 	' Display the cells around (U,V) again, if any of them are hidden,
 	' along with the columns between them (where a wall continues)
@@ -144,7 +157,7 @@
 	FOR Y = 1 TO 22 : X = INSTR(DK$(Y), Z$)
 	WHILE X : K = X + 1
 	WHILE MID$(DK$(Y), K, 1) = Z$ : K = K + 1 : WEND
-	LOCATE Y + 1, X : PRINT MID$(M$(Y), X, K - X); : X = INSTR(K, DK$(Y), Z$)
+	SHOWAT(X, Y, MID$(M$(Y), X, K - X)) : X = INSTR(K, DK$(Y), Z$)
 	WEND
 	NEXT
 	RETURN 0
@@ -167,12 +180,12 @@
 	' change (LT$ and LB$)
 	DEF SHOWSTAT
 	LOCAL T$
-	T$ = LEFT$(M1$ + B$, 71) + RIGHT$(" Level" + STR$(L), 8)
+	T$ = LEFT$(M1$ + SPACE$(SW), SW - 9) + RIGHT$(" Level" + STR$(L), 8)
 	IF T$ <> LT$ THEN LT$ = T$ : LOCATE 1, 1 : PRINT T$;
 	T$ = "Str" + STR$(ST) + "(20)" : IF AR THEN T$ = T$ + "  Armor" + STR$(AR)
 	IF BW THEN T$ = T$ + "  Arrows" + STR$(AW)
-	T$ = LEFT$(T$ + B$, 79 - LEN(M2$)) + M2$
-	IF T$ <> LB$ THEN LB$ = T$ : LOCATE 24, 1 : PRINT T$;
+	T$ = LEFT$(T$ + SPACE$(SW), SW - 1 - LEN(M2$)) + M2$
+	IF T$ <> LB$ THEN LB$ = T$ : LOCATE SH - 1, 1 : PRINT T$;
 	RETURN 0
 	' Get a key (K$, unless we have one) and its move (D, and DX and DY),
 	' if any: an arrow key is a null and a scan code, or one of the codes
@@ -189,7 +202,8 @@
 	D = INSTR(C$, K$) : IF ASC(K$) = 0 THEN D = INSTR("KPHM", RIGHT$(K$, 1))
 	IF D THEN GOTO 110
 	IF MM OR UCASE$(K$) <> "M" THEN RETURN 0
-	MM = 1 : M3$ = M2$ : M2$ = "Press two arrow keys..." : SHOWSTAT : LOCATE PY + 1, PX
+	MM = 1 : M3$ = M2$ : M2$ = "Press two arrow keys..." : SHOWSTAT
+	LOCATE PY + 1 - VY, PX - VX
 	K$ = "" : GETKEY : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GETKEY
 	MM = 0 : M2$ = M3$ : K$ = "" : IF QD = 0 OR D = 0 THEN D = 0 : RETURN 0
 	D = VAL(MID$("536104728", 3 * SGN(QY + DY) + SGN(QX + DX) + 5, 1))
@@ -234,7 +248,7 @@
 	X = X + DX : Y = Y + DY : IF X = PX AND Y = PY THEN HITME(HD) : RETURN 0
 	T$ = MID$(M$(Y), X, 1) : IF INSTR(MC$, T$) THEN HITM(FINDM(X, Y), HD) : RETURN 0
 	IF T$ <> "." AND T$ <> " " THEN RETURN 0
-	LOCATE Y + 1, X : PRINT PC$; : SOUND 32767, 1 : CELL(X, Y)
+	SHOWAT(X, Y, PC$) : SOUND 32767, 1 : CELL(X, Y)
 	WEND
 	RETURN 0
 	' Roll the stone at (X0,Y0) in the push's direction (DX,DY) a cell at
@@ -304,29 +318,66 @@
 	TN = TN + 1 : REGION
 	FOR MI = 1 TO MK : MONTURN(MI) : NEXT
 	RETURN 0
-	' Display the map, except for the hidden cells, and the cells next to
-	' the player
+	' Display the map's rows in view, except for the hidden cells, and the
+	' cells next to the player
 	DEF REDRAW
-	LOCAL X, Y, T$
-	FOR Y = 1 TO 22 : T$ = M$(Y)
+	LOCAL X, Y, Z, T$
+	Z = VY + VH : IF Z > 22 THEN Z = 22
+	FOR Y = VY + 1 TO Z : T$ = M$(Y)
 	FOR X = 1 TO 80 : IF INSTR(HC$, MID$(DK$(Y), X, 1)) THEN MID$(T$, X, 1) = " "
 	NEXT
-	IF T$ <> B$ THEN LOCATE Y + 1, 1 : PRINT LEFT$(T$, 80);
+	IF T$ <> B$ THEN LOCATE Y + 1 - VY, 1 : PRINT MID$(T$, VX + 1, VW);
 	NEXT
 	NEARBY(PX, PY)
 	RETURN 0
 	' Clear the map rows (VIEW PRINT lets CLS clear only those)
 	DEF CLRMAP
-	VIEW PRINT 2 TO 23 : CLS : VIEW PRINT
+	VIEW PRINT 2 TO SH - 2 : CLS : VIEW PRINT
+	RETURN 0
+	' Keep the player in view: when it comes within 4 cells of the view's
+	' left or right edge, or 2 rows of its top or bottom, center the view
+	' on it (VX stays even, so cells stay in odd columns), as far as the
+	' map allows, and display the map again
+	DEF FOLLOW
+	LOCAL X, Y
+	X = VX : Y = VY
+	IF PX - VX < 9 OR PX - VX > VW - 8 THEN X = 2 * ((PX - VW \ 2) \ 2)
+	IF PY - VY < 3 OR PY - VY > VH - 2 THEN Y = PY - VH \ 2
+	IF X > 80 - VW THEN X = 80 - VW
+	IF Y > 22 - VH THEN Y = 22 - VH
+	IF X < 0 THEN X = 0
+	IF Y < 0 THEN Y = 0
+	IF X = VX AND Y = VY THEN RETURN 0
+	VX = X : VY = Y : CLRMAP : REDRAW
 	RETURN 0
 	' Display the keys and symbols (DATA) in a box in the middle of the
-	' map rows, until a key is pressed, and then the map again
+	' map rows, until a key is pressed, and then the map again.  On a
+	' console of fewer than 64 columns, the box is narrower, and a line
+	' too long for it continues on the next (indented, after a key; a line
+	' of symbols breaks only before one), and if they don't all fit in the
+	' map rows, the blank lines go (SK).
 	DEF SHOWHELP
-	LOCAL I, Y, T$
-	CLRMAP : RESTORE : Y = 4
-	LOCATE Y, 10 : PRINT CHR$(218) + STRING$(60, H$) + CHR$(191);
-	FOR I = 1 TO 14 : READ T$ : Y = Y + 1 : LOCATE Y, 10 : PRINT V$ + LEFT$("  " + T$ + B$, 60) + V$; : NEXT
-	LOCATE Y + 1, 10 : PRINT CHR$(192) + STRING$(60, H$) + CHR$(217);
+	LOCAL I, J, K, N, NB, SK, X, Y, HB, TW, T$
+	HB = 62 : IF HB > SW - 2 THEN HB = SW - 2
+	TW = HB - 4 : N = 0 : NB = 0 : RESTORE
+	FOR I = 1 TO 14 : READ T$ : NB = NB - (T$ = "")
+	IF I = 14 THEN T$ = SPACE$((TW - LEN(T$)) \ 2) + T$
+	K = 8 : IF MID$(T$, 2, 1) = ":" THEN K = 0
+	WHILE LEN(T$) > TW : J = TW + 1
+	WHILE MID$(T$, J, 1) <> " " OR (K = 0 AND MID$(T$, J + 2, 1) <> ":") : J = J - 1 : WEND
+	N = N + 1 : HL$(N) = LEFT$(T$, J - 1) : T$ = SPACE$(K) + MID$(T$, J + 1)
+	WEND
+	N = N + 1 : HL$(N) = T$
+	NEXT
+	IF N + 2 > VH THEN SK = 1 : N = N - NB
+	IF N + 2 > VH THEN N = VH - 2
+	CLRMAP : X = (SW - HB) \ 2 + 1 : Y = 2 + (VH - N - 2) \ 2
+	LOCATE Y, X : PRINT CHR$(218) + STRING$(HB - 2, H$) + CHR$(191);
+	J = 0 : I = 0
+	WHILE J < N : I = I + 1 : T$ = HL$(I)
+	IF T$ <> "" OR SK = 0 THEN J = J + 1 : LOCATE Y + J, X : PRINT V$ + LEFT$("  " + T$ + SPACE$(HB), HB - 2) + V$;
+	WEND
+	LOCATE Y + N + 1, X : PRINT CHR$(192) + STRING$(HB - 2, H$) + CHR$(217);
 	K$ = "" : MM = 1 : GETKEY : MM = 0 : CLRMAP : REDRAW
 	RETURN 0
 	' Make a door in wall W of room R, 2 or more cells from its corners,
@@ -449,6 +500,12 @@
 1010	J = J + 1 : A$ = ARG$(J)
 	WEND
 	IF L < 1 THEN L = 1
+	' The console's size (IOCTL &HD1) sets the view of the map (VW by VH,
+	' see FOLLOW), which needs 36 or more columns and 20 or more rows, and
+	' below 80 columns, the hint on the status row is shorter
+	DOS &H44D1, 1 : SW = DOS(3) AND 255 : SH = DOS(3) \ 256
+	IF SW < 36 OR SH < 20 THEN PRINT "BROGUE needs 36 columns and 20 rows" : END 1
+	VW = SW : VH = SH - 3 : IF SW < 80 THEN HP$ = "?: Help"
 	' In multiplayer, open the pipe that every BROGUE /M shares (#2), get
 	' our session number (SN), and ask who's there (see 2600); a reply
 	' within 2 seconds gives the map to play (see 2100).  On the network,
@@ -570,8 +627,9 @@
 	' another BROGUE (an empty K$; see 2000) displays them again, and R
 	' gets the stones from any other BROGUE on the map (ZA; see 2300).
 1400	IF E THEN GOTO 1500
-	SHOWSTAT : IF MP THEN GOSUB 2500
-	LOCATE PY + 1, PX : PRINT MID$("uU", 1 - (AR > 0), 1); : LOCATE PY + 1, PX
+	FOLLOW : SHOWSTAT : IF MP THEN GOSUB 2500
+	LOCATE PY + 1 - VY, PX - VX : PRINT MID$("uU", 1 - (AR > 0), 1);
+	LOCATE PY + 1 - VY, PX - VX
 	K$ = "" : IF MP THEN GOSUB 2000 : IF K$ = "" THEN GOTO 1400
 	GETKEY : IF D THEN M1$ = "" : GOTO 1410
 	K$ = UCASE$(K$)
@@ -609,7 +667,7 @@
 	' of a monster's strength
 1440	M1$ = "" : T$ = "You have no bow." : IF BW THEN T$ = "You have no arrows."
 	IF AW = 0 THEN MSG(T$) : GOTO 1400
-	M2$ = "Fire which way?" : SHOWSTAT : LOCATE PY + 1, PX
+	M2$ = "Fire which way?" : SHOWSTAT : LOCATE PY + 1 - VY, PX - VX
 	K$ = "" : GETKEY : M2$ = HP$ : IF D = 0 THEN GOTO 1400
 	AW = AW - 1 : PC$ = MID$("-||-\//\", D, 1) : HD = 2 + FNR(3)
 	SHOOT(PX, PY, DX, DY)
@@ -703,7 +761,7 @@
 	RETURN
 	' Display the other players on our map, except where a stone is
 2500	FOR I = 1 TO 32 : X = OX(I) : Y = OY(I) : IF X = 0 THEN GOTO 2510
-	IF MID$(M$(Y), X, 1) <> "O" THEN LOCATE Y + 1, X : PRINT MID$(N$, I, 1);
+	IF MID$(M$(Y), X, 1) <> "O" THEN SHOWAT(X, Y, MID$(N$, I, 1))
 2510	NEXT
 	RETURN
 	' Ask the other BROGUEs who's there (they'll all reply), or send our
@@ -757,5 +815,5 @@
 	DATA "%: Food         ]: Armor        ): Bow and arrows"
 	DATA "<: Stairs Up    >: Stairs Down"
 	DATA ""
-	DATA "               Press any key to continue"
+	DATA "Press any key to continue"
 9990	END 80 ' BERR_USAGE

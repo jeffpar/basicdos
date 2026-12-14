@@ -28,13 +28,13 @@ DEV	group	CODE
 CODE	segment byte public 'CODE'
 
 	EXTBYTE	<adapters,bios_lock,max_cols,req_switch,shown_page>
-	EXTBYTE	<one_con,mode_hid,font_cell>
+	EXTBYTE	<one_con,mode_hid,font_cell,vio_ses>
 	EXTWORD	<bios_ctx,con_place,ct_focus,ct_head,mode_ctx>
 	EXTWORD	<save_seg,save_addr,vga_addr,vga_state,font_seg>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
 	EXTNEAR	<write_crtc16,write_crtc8,ddcon_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
-	EXTNEAR	<wake_ctxs>
+	EXTNEAR	<block_now,mark_scr,set_vio,wait_now,wake_ctxs>
 	EXTLONG	<video_int>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -81,7 +81,10 @@ scr0a:	cmp	al,ds:[CT_CONDIM].HB
 	mov	al,0			; zero tells BIOS to clear all lines
 scr1:	add	cx,ds:[CT_SCRMIN]	; CH = row, CL = col of upper left
 	add	dx,ds:[CT_SCRMAX]	; DH = row, DL = col of lower right
-scr2:	mov	bh,ds:[CT_COLOR].LB	; BH = fill attributes
+scr2:
+	DEFLBL	scroll_mark,near
+	call	mark_scr		; those cells change (see ddcon_init)
+	mov	bh,ds:[CT_COLOR].LB	; BH = fill attributes
 ;
 ; An MDA underlines a space whose attributes are 01h (or 09h, etc), so if
 ; those are the current attributes (eg, after COLOR 1 or COLOR 9), the new
@@ -177,7 +180,8 @@ ENDPROC	video_ctx
 ; the others (mode_ctx), which owns the screen whether it has focus or not
 ; (unless it's hidden; see hide_mode).
 ; The wait ID is the context segment with an offset of 1 (which no packet
-; has); switch_focus ends the wait.
+; has); switch_focus ends the wait.  The only console (see con_opt) always
+; has focus, so the rest is in wait_now.
 ;
 ; Inputs:
 ;	AX = CONSOLE context
@@ -197,21 +201,9 @@ ENDPROC	video_ctx
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_focus
 	cmp	ax,[ct_focus]		; does the context have focus?
-	je	wf9			; yes
-	cmp	ax,[mode_ctx]		; is it blocking the others?
 	jne	wf1			; no
-	call	chk_blocked		; yes, unless it's hidden
-	jnc	wf9
-wf1:	push	dx
-	push	di
-	mov	dx,ax
-	mov	di,1			; DX:DI = wait ID
-	mov	ah,DOS_UTL_WAIT		; (int_util preserves all but carry,
-	call	far ptr DDINT_UTIL	; so ZF is still clear)
-	mov	ax,dx
-	pop	di
-	pop	dx
-wf9:	ret
+	ret				; yes (ZF set, carry clear)
+wf1:	jmp	wait_now		; (see con_opt)
 ENDPROC	wait_focus
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -684,7 +676,9 @@ DEFPROC	update_biosdata
 ; To the BIOS, the context's page is the active page (eg, so that a BIOS
 ; scroll affects that page), whether or not it's displayed (see show_page).
 ;
-	mov	al,ds:[CT_PAGE]
+	push	bx
+	call	get_bpage		; BH = page to the BIOS
+	mov	al,bh
 	xchg	[ACTIVE_PAGE],al
 	mov	ds:[CTS_PAGE],al
 
@@ -692,8 +686,7 @@ DEFPROC	update_biosdata
 	xchg	[CRT_START],ax
 	mov	ds:[CTS_START],ax
 
-	push	bx
-	mov	bl,ds:[CT_PAGE]
+	mov	bl,bh
 	mov	bh,0
 	add	bx,bx			; BX = page's index in CURSOR_POSN
 	mov	ax,ds:[CT_CURPOS]	; AX = cursor pos within context
@@ -865,9 +858,7 @@ um5:	test	si,si			; was the mode set in place?
 	ASSUME	ES:NOTHING
 	call	chk_opt			; one console only?
 	jc	um7			; yes, so there are no others
-	push	bx
-	call	update_slots		; (and their video memory selectors)
-	pop	bx
+	call	block_now		; (see con_opt)
 	jmp	short um7
 um6:	mov	ax,ds
 	cmp	ax,[mode_ctx]		; was this context blocking the others?
@@ -1081,6 +1072,38 @@ ENDPROC	chk_vpage
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; get_bpage
+;
+; Returns the context's page as the BIOS knows it.  The BIOS keeps a cursor
+; position for each of BIOS_PAGES pages (CURSOR_POSN), but a virtual page can
+; be any page up to MAX_PAGES, so the BIOS gets one of its own pages instead
+; (BIOS_PAGES is a power of 2).  A virtual page's context never has the BIOS
+; draw on that page, since its screen is in a buffer, so sharing that page's
+; cursor position with another context does no harm; update_biosdata sets it
+; before each BIOS call anyway.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	BH = page
+;
+; Modifies:
+;	BH
+;
+; Called by:
+;	ddcon_getchar, draw_cursor, update_biosdata, update_context,
+;	write_curpos
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_bpage
+	mov	bh,ds:[CT_PAGE]
+	and	bh,BIOS_PAGES - 1
+	ret
+ENDPROC	get_bpage
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_frame
 ;
 ; Returns the segment of the video memory of the context's adapter (B000h for
@@ -1158,7 +1181,8 @@ DEFPROC	update_context
 	; mov	ds:[CT_CURTYPE],ax	; update_curtype explains why
 
 	push	bx
-	mov	bl,ds:[CT_PAGE]
+	call	get_bpage		; BH = page to the BIOS
+	mov	bl,bh
 	mov	bh,0
 	add	bx,bx			; BX = page's index in CURSOR_POSN
 	mov	ax,CURSOR_POSN[bx]
@@ -1582,18 +1606,11 @@ ENDPROC	set_hwmode
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_pmode
 	mov	al,[bp+4]		; AL = mode requested
-	cmp	al,MODE_CO80+1		; a text mode (0-3)?
-	jae	spm8			; no
-	cmp	ds:[CT_ROWS],0		; with the usual 25 rows?
-	jne	spm8			; no
-	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
-	jne	spm8			; the context shares its page
-	cmp	ds:[CT_PORT].LB,0B4h	; monochrome adapter?
-	je	spm8			; yes
-	push	si
+	call	chk_pmode		; can it change in place?
+	jnc	spm0			; yes
+	ret
+spm0:	push	si
 	mov	si,ds			; SI != 0 (see update_mode)
-	cmp	si,[mode_ctx]		; does it have the entire screen?
-	je	spm7			; yes
 	push	bx
 	push	cx
 	push	dx
@@ -1613,9 +1630,6 @@ spm6:	pop	dx
 	pop	bx
 	pop	si
 	clc
-	ret
-spm7:	pop	si
-spm8:	stc
 	ret
 ;
 ; update_mode does the rest, so we enter it (at um0c) with the registers that
@@ -1637,6 +1651,64 @@ spm2:	mov	ds:[CT_COLS].LB,cl
 	mov	ah,ds:[CTO_PAGE]	; AH = the context's own page
 	jmp	um0c
 ENDPROC	set_pmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_offpage
+;
+; Checks whether a context on a virtual page can change to the mode requested
+; in place (see set_pmode), which then needs neither the screen nor focus,
+; and neither does a request of -1, which never changes the mode.  chk_pmode
+; checks just the mode (in AL), for set_pmode.  The only console (see
+; con_opt) is never on a virtual page, so ddcon_init skips its call there
+; (see ioctl_offpage).
+;
+; Inputs:
+;	CL = video mode requested (AL for chk_pmode)
+;	CH = rows requested (chk_offpage only)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if the mode can be set in place; otherwise, carry set
+;
+; Modifies:
+;	AL (chk_offpage only)
+;
+; Called by:
+;	ddcon_ioctl (chk_offpage), set_pmode (chk_pmode)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_offpage
+	cmp	cl,-1			; a request of -1?
+	je	cpm7			; yes (it never changes the mode)
+	call	chk_vpage		; is it on a virtual page?
+	cmc
+	jc	cpm9			; no
+	mov	al,cl
+	cmp	ch,25			; the usual 25 rows?
+	je	chk_pmode		; yes
+	cmp	ch,1			; or rows omitted (0)?
+	cmc				; (carry set if not)
+	jc	cpm9
+	DEFLBL	chk_pmode,near
+	cmp	al,MODE_CO80+1		; a text mode (0-3)?
+	jae	cpm8			; no
+	cmp	ds:[CT_ROWS],0		; with the usual 25 rows?
+	jne	cpm8			; no
+	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
+	jne	cpm8			; the context shares its page
+	cmp	ds:[CT_PORT].LB,0B4h	; monochrome adapter?
+	je	cpm8			; yes
+	push	ax
+	mov	ax,ds
+	cmp	ax,[mode_ctx]		; does it have the entire screen?
+	pop	ax
+	je	cpm8			; yes
+cpm7:	clc
+	ret
+cpm8:	stc
+cpm9:	ret
+ENDPROC	chk_offpage
 
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1854,7 +1926,7 @@ ENDPROC	move_ctxs
 ;	AX, SI, DI
 ;
 ; Called by:
-;	save_ctx, save_screen
+;	mode_switch, save_ctx, save_screen
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	copy_alloc
@@ -1952,6 +2024,11 @@ ENDPROC	save_ctx
 ; again (see show_mode and show_vga).  If there's no buffer to hide it in
 ; (see copy_alloc and vga_alloc), the switch can't happen.
 ;
+; The buffer for the other contexts' memory (save_seg) exists only if one of
+; them was in the adapter's memory when the context took the screen (see
+; save_screen); if none was (eg, the session manager, started alone), the
+; buffer is allocated now, as blank cells, which the adapter's memory gets.
+;
 ; Inputs:
 ;	CX = context to switch to
 ;
@@ -1994,16 +2071,25 @@ msw2:	call	chk_blocked		; is it hidden already?
 	mov	ax,es:[CT_PORT]
 	cmp	ax,ds:[CT_PORT]		; is the other context on its adapter?
 	jne	msw7			; no
-	cmp	[save_seg],0		; can it be hidden?
-	stc
-	je	msw8			; no
+	cmp	[save_seg],0		; is there a copy of the others?
+	jne	msw2b			; yes
+	call	copy_alloc		; AX = the copy, DI = its length
+	jc	msw8			; (no memory, so it can't be hidden)
+	push	cx
+	mov	es,ax
+	mov	cx,di
+	shr	cx,1
+	mov	ax,0720h
+	sub	di,di
+	rep	stosw			; blank cells
+	pop	cx
 ;
 ; A context in one of an EGA or VGA's graphics modes (0Dh-13h) has more
 ; memory than the buffer holds, and its programs set the adapter's registers
 ; themselves (see CPU_V86), so it's hidden by saving all of its state (see
 ; hide_vga), which only a VGA in protected mode can do.
 ;
-	cmp	ds:[CT_MODE],0Dh
+msw2b:	cmp	ds:[CT_MODE],0Dh
 	jb	msw2a
 	call	hide_vga
 	jc	msw8
@@ -2069,6 +2155,7 @@ DEFPROC	hide_mode
 	call	get_place		; BX = con_place index
 	mov	shown_page[bx+1],cl	; (the mode being displayed)
 	ASSUME	ES:NOTHING
+	call	set_vio			; (whose ports it has while it's shown)
 	jmp	wake_ctxs		; (and their video memory selectors)
 ENDPROC	hide_mode
 

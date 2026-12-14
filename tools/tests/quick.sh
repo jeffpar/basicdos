@@ -6,7 +6,8 @@
 # functions), HARDERR (INT 24h hard error handling, using the empty drive B:; its ABORT test ends it with exit code 255),
 # and PRINTF,
 # and then quits; it then boots a test floppy
-# on a machine with an 8087 (like ./boot.sh fpu), and runs FPUTESTS, VARS, and STRFUN.
+# on a machine with an 8087 (like ./boot.sh fpu), and runs FPUTESTS, VARS, STRFUN, and CMDS (again, for the HELP tests
+# that the first floppy skips, since it has no HELP.TXT; see prep.sh).
 # Finally, it boots a hard disk with both floppy drives empty (like ./boot.sh hd),
 # and runs HARDERR from C:\TESTS\REGRESS to check hard disk data and metadata recovery.
 # IOERR checks BASIC file errors and VI save failures on both disk types.
@@ -74,12 +75,12 @@ run() {
     tail -c +$((off + 1)) "$log"
 }
 run ibm5160 src/configs/console/serial/fpe "VER;MEM;${m}FPUTESTS;$ok;${m}DOSTESTS;$ok;${m}BUFTESTS;${m}CPUTESTS;$ok;${m}R3TESTS;$ok;${m}DLLTESTS;$ok;${m}STRFUN;${m}STRPOOL;${m}ARRAYS;${m}FLOW;${m}EXPRERR;${m}CMDS;${m}VARS;${m}FILEIO;${m}RUNFILE;${m}PRTUSING;${m}MOVES;${m}ATTRS;${m}FCBTESTS;$ok;${m}HARDERR;$abort;${m}IOERR.COM;$ok;${m}PRINTF;$ok;SLEEP 1;QUIT" --system=bd --version=2 --floppy --serial --normalize --nosync
-run ibm5160 src/configs/console/serial/fpu "VER;MEM;${m}FPUTESTS;$ok;${m}VARS;${m}STRFUN;SLEEP 1;QUIT" --fpu --system=bd --version=2 --floppy --serial --normalize --nosync
+run ibm5160 src/configs/console/serial/fpu "VER;MEM;${m}FPUTESTS;$ok;${m}VARS;${m}STRFUN;${m}CMDS;SLEEP 1;QUIT" --fpu --system=bd --version=2 --floppy --serial --normalize --nosync
 run ibm5160 src/configs/console/serial/hd "VER;CD TESTS\REGRESS;HARDERR;$abort;IOERR.COM;$ok;SLEEP 1;QUIT" --system=bd --version=2 --target=10M --serial --normalize --nosync
 if grep -q "Assertion failure" "$log" || grep -q "quick.sh: stopped" "$log" ||
    grep -q "Floating-point .*installed" "$log" || grep -q "failed" "$log" || grep -q "EXITBAD" "$log" || [ "$(grep -c "EXITOK" "$log")" -lt 10 ] ||
    [ "$(grep -c "STRFUN passed" "$log")" -lt 2 ] || ! grep -q "STRPOOL passed" "$log" ||
-   ! grep -q "ARRAYS passed" "$log" || ! grep -q "FLOW passed" "$log" || ! grep -q "EXPRERR passed" "$log" || ! grep -q "CMDS passed" "$log" ||
+   ! grep -q "ARRAYS passed" "$log" || ! grep -q "FLOW passed" "$log" || ! grep -q "EXPRERR passed" "$log" || [ "$(grep -c "CMDS passed" "$log")" -lt 2 ] ||
    [ "$(grep -c "VARS passed" "$log")" -lt 2 ] ||
    ! grep -Fq 'I% = -2147483647' "$log" || ! grep -Fq 'I# = 1.25' "$log" ||
    ! grep -Fq 'S$ = "hello"' "$log" || ! grep -Fq 'E$ = ""' "$log" ||

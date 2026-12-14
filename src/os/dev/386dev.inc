@@ -49,7 +49,9 @@ ENDIF
 ; as on an 80286, except while a V86 machine runs: then the bits of any
 ; ports that a driver lent it are clear (see v86_ports), and while it has
 ; the EGA or VGA's graphics memory, the video ports' bits (IOMAP_VIDEO), so
-; that the machine's code can use them (see v86_resume).  The bitmap ends
+; that the machine's code can use them (see v86_resume); the video ports'
+; bits are also clear while a session that they're lent to runs (see
+; CPU_SETLDT).  The bitmap ends
 ; with the byte after the video ports', and it follows the GDT's last
 ; identity selector, since no selector may reach it: a descriptor there
 ; would be present, with DPL 3.  SV_TSSSP0 is the offset of SP0 (2, or ESP0
@@ -137,6 +139,9 @@ SV_LDTTOP	dw	?	; the end of LDT 0 (see ldt_grow)
 SV_LDTS		dw	LDT_SESSIONS dup (?) ; each LDT's offset
 SV_PMBHIT	dw	?	; last PMB found, from SYS_PMBS (see pmb_find)
 SV_MCR3		dd	?	; 80386: interrupted machine's CR3 (v86_leave)
+SV_SESNUM	db	?	; active session # + 1 (see CPU_SETLDT)
+SV_VIOSES	db	?	; 80386: session # + 1 with the video ports
+SV_TILES	db	LDT_LIMIT/8 dup (?) ; reserved LDT indexes (MEMF_TILE)
 SYSVARS		ends
 SV_LDTLOW	equ	SV_LDTS + (LDT_SESSIONS - 1) * 2 ; (the lowest LDT)
 	ASSERT	<SYS_VARS + size SYSVARS>,LE,SYS_GDT
@@ -161,6 +166,7 @@ ACC_CONFORM	equ	04h	; conforming code (added to ACC_CODE)
 ACC_PRESENT	equ	80h	; present (in every ACC_* value but ACC_DPL3)
 ACC_DPL3	equ	60h	; DPL 3 (added to another ACC_* value)
 ACC_LDT		equ	82h	; present, LDT
+ACC_TILE	equ	80h	; an unmapped tile (an invalid system type)
 ACC_CALLGATE	equ	84h	; present, DPL 0, 80286 call gate
 ACC_INTGATE	equ	86h	; present, DPL 0, 80286 interrupt gate
 ACC_TSS		equ	81h	; present, DPL 0, available 80286 TSS
