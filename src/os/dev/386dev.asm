@@ -3721,6 +3721,18 @@ dp1:	mov	ax,[bp+18]
 	mov	[bp+14],ax		; and DS
 	mov	ax,BIOS
 	mov	es,ax
+	ASSUME	ES:BIOS
+;
+; The ROM's PS/2 mouse code loads DS from EBDA_SEG, so if that's a segment
+; (it may be LPT4's port or zero instead), it becomes a selector, too.
+;
+	mov	ax,[EBDA_SEG]
+	cmp	ah,80h			; a segment in conventional memory?
+	jb	dp1a			; no
+	call	seg_sel
+	jc	dp0
+	mov	[EBDA_SEG],ax
+dp1a:	ASSUME	ES:NOTHING
 	mov	di,offset DDINT_CPU + DDINT_BIAS
 	mov	ax,offset DEV:cpu_entry
 	call	set_ddint

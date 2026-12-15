@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2",
+    "serial": "COM1, COM2",
     "sound": "Sound Blaster 2.0",
     "hdc": "20Mb hard disk",
     "mouse": "PS/2 mouse port"
@@ -307,6 +307,7 @@
       "id": "chipset",
       "class": "chipset",
       "model": "deskpro386",
+      "auxiliary": true,
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",
@@ -322,13 +323,8 @@
     {
       "id": "mouse",
       "class": "mouse",
-      "serial": "com1",
+      "type": "ps2",
       "scaleMouse": 0.5
-    },
-    {
-      "id": "mousePS2",
-      "class": "mouse",
-      "type": "ps2"
     }
   ]
 }

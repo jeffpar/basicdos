@@ -238,7 +238,7 @@ The processor's exceptions differ in where the saved CS:IP points: a fault (eg, 
 
 The drivers and the kernel (everything that runs at ring 0) are the same code in either mode, so they follow these rules:
 
-1. **Low memory through segment 40h**: the ROM BIOS data area and BASIC-DOS's low memory (CPU_TYPE, the DDINT entry points, and the diskette parameter table) are addressed through segment 40h, which in protected mode is a selector with the same base.
+1. **Low memory through segment 40h**: the ROM BIOS data area and BASIC-DOS's low memory (CPU_TYPE, the DDINT entry points, and the diskette parameter table) are addressed through segment 40h, which in protected mode is a selector with the same base.  If the BIOS has an extended data area (whose segment is the word at 40:0Eh), CPU_PMODE replaces that segment with a selector for it, because the BIOS's PS/2 mouse functions (INT 15h, AH = C2h) and IRQ 12 handler load it into DS.
 2. **Interrupt vectors through DDINT_GETVEC and DDINT_SETVEC**, which pass vectors in DX:CX rather than in segment registers (see [Device Drivers](../dev/)), since segment 0 is the null selector in protected mode.  Only the boot code and devinit, which run first, use segment 0.
 3. **DDINT entry points through segment 50h** (eg, DDINT_SETVEC is 0050:003Ah), which in protected mode is a code selector with the same base, so the addresses are the same in either mode.
 4. **No writes through CS**: a protected-mode code segment can't be written, so code that writes to its own memory uses DS, ES, or SS holding its own data segment (or selector); a driver gets its own from DDH_DATA (see [Device Drivers](../dev/)), whose code selector (CS) and data selector are separate selectors for the same memory in protected mode.

@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Serial Mouse Device Driver
+; BASIC-DOS Mouse Device Driver
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -7,15 +7,16 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; MOUSE supports a Microsoft-compatible serial mouse on any COM port, with
-; a minimal INT 33h interface (functions 00h-08h, 0Bh, 10h, and 1Fh), plus
-; one BASIC-DOS function (MOUSE_EVENT) that returns queued button events.  The
-; pointer is drawn only in MDA and CGA modes (an inverted character cell in
-; text modes 0-3 and 7, and an arrow in graphics modes 4-6), and in VGA mode
-; 12h (an arrow, drawn a plane at a time; see ptr_update).  If no mouse
-; responds at boot, the driver isn't installed (and uses no memory).  A
-; mouse that does respond stays powered off until a program calls INT 33h,
-; and function 1Fh (MOUSE_DISABLE) powers it off again (see ddmou_int33).
+; MOUSE supports a PS/2 mouse through the BIOS, or a Microsoft-compatible
+; serial mouse on any COM port, with a minimal INT 33h interface (functions
+; 00h-08h, 0Bh, 10h, and 1Fh), plus one BASIC-DOS function (MOUSE_EVENT) that
+; returns queued button events.  The pointer is drawn only in MDA and CGA
+; modes (an inverted character cell in text modes 0-3 and 7, and an arrow in
+; graphics modes 4-6), and in VGA mode 12h (an arrow, drawn a plane at a time;
+; see ptr_update).  If no mouse responds at boot, the driver isn't installed
+; (and uses no memory).  A mouse that does respond stays off until a program
+; calls INT 33h, and function 1Fh (MOUSE_DISABLE) turns it off again (see
+; ddmou_int33).
 ;
 ; Like Microsoft's driver, positions are "virtual" coordinates (640x200 in
 ; every mode except 12h, which is 640x480), with one mickey per horizontal
@@ -28,6 +29,8 @@
 ; (eg, scrolls, graphics text output, and mode changes), except for graphics
 ; text output that doesn't overlap the pointer (see chk_cell).
 ;
+	BIOSAPI equ 1
+
 	include	macros.inc
 	include	bios.inc
 	include	dev.inc
@@ -142,6 +145,7 @@ MICK_LEN	equ	14		; words that m_reset zeroes
 	DEFBYTE	pr_sh,0		; pixel shift within the pointer's 1st byte
 	DEFBYTE	upd_ops,0	; UPD_* operations (see ptr_update)
 	DEFBYTE	buttons,0	; button state (bit 0 left, bit 1 right)
+	DEFBYTE	ps2_on,0	; 1 if the PS/2 mouse is enabled
 	DEFBYTE	pkt_cnt,0	; bytes of the current packet received
 	DEFBYTE	pkt_b1,0	; 1st byte of the current packet
 	DEFBYTE	pkt_b2,0	; 2nd byte of the current packet
@@ -184,9 +188,12 @@ ENDPROC	ddmou_req
 ; also powers the mouse on (ddmou_init leaves it off), except MOUSE_DISABLE
 ; (function 1Fh), which powers it off, so the mouse reports nothing (and in
 ; PCjs, doesn't capture the browser's pointer) unless a program is using it.
-; Powering it on resets it, so it sends an "M", which ddmou_irq treats as an
-; incomplete packet.  Unlike Microsoft's, MOUSE_DISABLE returns only AX (1Fh),
-; since this driver can't be removed, and it doesn't hide the pointer.
+; Powering a serial mouse on resets it, so it sends an "M", which ddmou_irq
+; treats as an incomplete packet.  A PS/2 mouse is enabled or disabled only
+; when that changes (see ps2_on), because the BIOS function is slow, and it
+; discards any movement (and partial packet) that the mouse hasn't reported.
+; Unlike Microsoft's, MOUSE_DISABLE returns only AX (1Fh), since this driver
+; can't be removed, and it doesn't hide the pointer.
 ;
 ; Inputs:
 ;	AX = function (see MOU_TBL and MOUSE_EVENT)
@@ -209,13 +216,27 @@ DEFPROC	ddmou_int33,far
 	ASSUME	DS:CODE
 	push	ax
 	push	dx
+	push	bx
 	mov	dx,[port_base]
+	test	dx,dx			; a serial mouse?
+	jz	mi0			; no, use the PS/2 BIOS
 	add	dx,REG_MCR
 	cmp	ax,MOUSE_DISABLE	; disabling the mouse?
 	mov	al,MCR_DTR OR MCR_RTS OR MCR_OUT2
 	jne	mi1			; no, so power it on
 	mov	al,MCR_OUT2		; yes, so power it off
 mi1:	out	dx,al
+	jmp	short mi2
+mi0:	mov	bh,1			; enable the PS/2 mouse
+	cmp	ax,MOUSE_DISABLE	; unless it's being disabled
+	jne	mi0a
+	dec	bh
+mi0a:	cmp	bh,[ps2_on]		; is it already?
+	je	mi2			; yes
+	mov	[ps2_on],bh
+	mov	ax,CAS_MOUSE_ENABLE
+	int	INT_CASSETTE
+mi2:	pop	bx
 	pop	dx
 	pop	ax
 	cmp	ax,MOUSE_EVENT
@@ -910,46 +931,21 @@ irq2:	cmp	[pkt_cnt],2		; is this the 3rd byte?
 	and	ah,0C0h
 	or	al,ah
 	cbw
-	add	[cur_y2],ax		; add the y delta
-	add	[mick_y],ax
+	xchg	dx,ax			; DX = y delta
 	mov	al,bl
 	mov	cl,6
 	shl	al,cl
 	or	al,[pkt_b2]
-	cbw
-	add	[cur_x],ax		; add the x delta
-	add	[mick_x],ax
-	push	bx
-	call	do_move			; clamp the position, move the pointer
-	mov	es,cs:[0].DDH_DATA
-	pop	bx
-;
-; Update the buttons, and queue an event for each button that changed.
-;
-	sub	ax,ax
+	cbw				; AX = x delta
+	sub	cx,cx			; CL = button state
 	test	bl,20h			; left button down?
 	jz	irq3			; no
-	inc	ax
+	inc	cx
 irq3:	test	bl,10h			; right button down?
 	jz	irq4			; no
-	or	al,2
-irq4:	xchg	[buttons],al
-	xor	al,[buttons]		; AL = buttons that changed
-	mov	ah,[buttons]		; AH = new button state
-	mov	cl,1			; CL = event code for 1st button
-irq5:	shr	al,1			; did this button change?
-	jnc	irq7			; no
-	push	ax
-	mov	al,cl
-	test	ah,1			; is it down now?
-	jnz	irq6			; yes
-	inc	ax			; no, so it's a release event
-irq6:	call	add_event
-	pop	ax
-irq7:	shr	ah,1
-	add	cl,2
-	cmp	cl,5
-	jb	irq5
+	or	cl,2
+irq4:	mov	bl,cl
+	call	mouse_packet
 irq8:	mov	al,20h			; EOI the interrupt
 	out	20h,al
 	pop	es
@@ -963,6 +959,119 @@ irq8:	mov	al,20h			; EOI the interrupt
 	pop	ax
 	iret
 ENDPROC	ddmou_irq
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddmou_ps2 (PS/2 BIOS packet handler)
+;
+; Receives the three bytes of a PS/2 packet from the BIOS.  Its x and y
+; sign bits are separate from the data bytes, and positive PS/2 y movement
+; is upward, so y is negated for the driver's downward-positive coordinates.
+;
+; Inputs:
+;	Stacked AX = status, BX = x, CX = y, DX = zero
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	The BIOS's IRQ12 handler (installed by ddmou_init)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddmou_ps2,far
+	push	bp
+	mov	bp,sp
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	ds
+	push	es
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	es,cs:[0].DDH_DATA
+	cld
+	mov	bl,byte ptr [bp+12]	; BL = packet status
+	sub	ax,ax
+	mov	al,byte ptr [bp+10]	; AX = unsigned x byte
+	test	bl,10h			; negative x?
+	jz	ps1
+	dec	ah			; yes, extend its separate sign
+ps1:	sub	dx,dx
+	mov	dl,byte ptr [bp+8]	; DX = unsigned y byte
+	test	bl,20h			; negative y?
+	jz	ps2
+	dec	dh			; yes, extend its separate sign
+ps2:	neg	dx			; make downward movement positive
+	and	bl,3			; BL = button state
+	call	mouse_packet
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	pop	bp
+	ret
+ENDPROC	ddmou_ps2
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mouse_packet
+;
+; Adds a mouse packet's deltas to the position, moves the pointer, and queues
+; an event for each button that changed.
+;
+; Inputs:
+;	AX = x delta, DX = y delta, BL = buttons
+;	DS = ES = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	ddmou_irq, ddmou_ps2
+;
+	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:NOTHING
+DEFPROC	mouse_packet
+	add	[cur_x],ax
+	add	[mick_x],ax
+	add	[cur_y2],dx
+	add	[mick_y],dx
+	push	bx
+	call	do_move			; clamp the position, move the pointer
+	mov	es,cs:[0].DDH_DATA
+	pop	bx
+	mov	al,bl
+	xchg	[buttons],al
+	xor	al,[buttons]		; AL = buttons that changed
+	mov	ah,[buttons]		; AH = new button state
+	mov	cl,1			; CL = event code for 1st button
+mp1:	shr	al,1			; did this button change?
+	jnc	mp3			; no
+	push	ax
+	mov	al,cl
+	test	ah,1			; is it down now?
+	jnz	mp2			; yes
+	inc	ax			; no, so it's a release event
+mp2:	call	add_event
+	pop	ax
+mp3:	shr	ah,1
+	add	cl,2
+	cmp	cl,5
+	jb	mp1
+	ret
+ENDPROC	mouse_packet
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -983,7 +1092,7 @@ ENDPROC	ddmou_irq
 ;	AX, DX, DI
 ;
 ; Called by:
-;	ddmou_irq
+;	mouse_packet
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:NOTHING
 DEFPROC	add_event
@@ -2100,10 +2209,12 @@ ENDPROC	get_mode
 ;
 ; ddmou_init
 ;
-; Driver initialization.  Looks for a serial mouse on each COM port, and if
-; one responds, installs the hardware interrupt, INT 33h, and INT 10h
-; handlers, and powers the mouse off until it's used (see ddmou_int33);
-; otherwise, DDPI_END remains zero, so the driver isn't installed.
+; Driver initialization.  Looks first for a PS/2 mouse through the BIOS, then
+; for a serial mouse on each COM port.  If one responds, installs INT 33h and
+; INT 10h handlers, plus the serial mouse's hardware interrupt or the PS/2
+; BIOS packet handler, and turns the mouse off until it's used (see
+; ddmou_int33); otherwise, DDPI_END remains zero, so the driver isn't
+; installed.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -2126,7 +2237,20 @@ ENDPROC	get_mode
 DEFPROC	ddmou_init,far
 	push	bx
 	push	es
-	mov	ax,BIOS
+	mov	ax,CAS_MOUSE_INIT
+	mov	bh,3			; request three-byte PS/2 packets
+	int	INT_CASSETTE
+	jc	in0			; the BIOS found no PS/2 mouse
+	push	cs
+	pop	es
+	mov	bx,offset ddmou_ps2
+	mov	ax,CAS_MOUSE_HANDLER
+	int	INT_CASSETTE
+	jc	in0			; the BIOS has no packet handler
+	sub	dx,dx			; zero port means PS/2
+	jmp	short in3
+
+in0:	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS
 	sti
@@ -2144,18 +2268,21 @@ in2:	loop	in1
 in3:	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	[port_base],dx
+	cli
+	push	dx
+	test	dx,dx			; a PS/2 mouse?
+	jz	in4			; yes, its BIOS handler is installed
 	call	find_irq		; AL = the port's IRQ
 	xchg	cx,ax
 	mov	bx,(0FEh SHL 8) OR INT_HW_TMR
 	rol	bh,cl			; BH = the IRQ's mask bit (clear)
 	add	bl,cl			; BL = its vector
-	cli
-	push	dx
 	mov	al,bl
 	mov	cx,offset ddmou_irq
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
-	mov	al,INT_MOUSE
+
+in4:	mov	al,INT_MOUSE
 	mov	cx,offset ddmou_int33
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
@@ -2166,6 +2293,8 @@ in3:	mov	ds,cs:[0].DDH_DATA
 	mov	[int10_ptr]._OFF,cx
 	mov	[int10_ptr]._SEG,dx
 	pop	dx
+	test	dx,dx			; a PS/2 mouse?
+	jz	in5			; yes, no UART or PIC setup
 	inc	dx			; DX -> IER
 	mov	al,01h			; enable RBR (data received) interrupts
 	out	dx,al
@@ -2177,7 +2306,7 @@ in3:	mov	ds,cs:[0].DDH_DATA
 	in	al,21h
 	and	al,bh			; unmask the IRQ
 	out	21h,al
-	sti
+in5:	sti
 	call	get_mode
 	pop	es
 	pop	bx

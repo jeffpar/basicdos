@@ -108,6 +108,13 @@ COM_9600N81	equ	0E3h	; COM_INIT AL: 9600 baud, N, 8, 1
 ;
 CAS_GETEXTMEM	equ	88h	; returns AX = Kb of extended memory
 CASERR_BADFUNC	equ	86h	; AH (with carry) for an unsupported function
+
+;
+; INT_CASSETTE PS/2 pointing-device functions (BH = parameter)
+;
+CAS_MOUSE_ENABLE equ	0C200h	; BH = 0 to disable, 1 to enable
+CAS_MOUSE_INIT	equ	0C205h	; BH = packet size
+CAS_MOUSE_HANDLER equ	0C207h	; ES:BX -> packet handler
 	ENDIF	; BIOSAPI
 
 	IFDEF	BIOSKEY
@@ -254,6 +261,7 @@ BIOS_DATA	equ	400h
 BIOS		segment at 40h
 RS232_BASE	dw	4 DUP(?); 400h: ADDRESSES OF RS232 ADAPTERS
 PRINTER_BASE	dw	4 DUP(?); 408h: ADDRESSES OF PRINTERS
+EBDA_SEG	equ	PRINTER_BASE+6	; 40Eh: EXTENDED BIOS DATA AREA SEGMENT
 EQUIP_FLAG	dw	?	; 410h: INSTALLED HARDWARE
 ;
 ; EQUIP_FLAG bits

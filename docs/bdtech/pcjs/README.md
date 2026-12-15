@@ -104,7 +104,7 @@ A machine on a page can have an `autoType` string (eg, `DATE\rTIME\rDIR\r` on th
 
 ### Mouse Pointer {#mouse}
 
-The MOUSE driver turns a serial mouse's power off (DTR and RTS off) when no program is using it, and back on with any INT 33h call other than function 1Fh (see [MOUSE](../dev/#mouse)).  PCjs's serial mouse treats power off as "done", and releases the browser's pointer if it locked it; it captures the pointer again only when the mouse is powered on.  This is ordinary hardware behavior, so any mouse driver that does the same gets it, but BASIC-DOS is why PCjs has it: without it, the pointer would stay captured after a program that used the mouse ended.
+The MOUSE driver turns a serial mouse's power (DTR and RTS) or a PS/2 mouse's reporting off when no program is using it, and back on with any INT 33h call other than function 1Fh (see [MOUSE](../dev/#mouse)).  PCjs treats that as "done" and releases the browser's pointer if it locked it; it captures the pointer again only when the mouse is enabled.  This is ordinary hardware behavior, so any mouse driver that does the same gets it, but BASIC-DOS is why PCjs has it: without it, the pointer would stay captured after a program that used the mouse ended.  A DeskPro 386's emulated 8042 has an auxiliary port whether or not a PS/2 mouse component is connected, so its POST still completes with the mouse unplugged.
 
 ### Memory Arena {#debugger}
 
