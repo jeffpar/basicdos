@@ -1,6 +1,0 @@
-REM 64K demonstration with one console (and one session for a pipe)
-REM FPU (at 64K) and drivers for missing hardware skip themselves
-LIBPATH=B:\EXT\DLL
-BUFFERS=2
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
-SHELL=COMMAND.COM

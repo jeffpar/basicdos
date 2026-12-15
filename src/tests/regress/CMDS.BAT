@@ -15,12 +15,12 @@ PRINT;"A";:PRINT ,"B",,"C" :> T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 T$ = CHR$(9) : IF L$ <> "A"+T$+"B"+T$+T$+"C" THEN PRINT "PRINT separators failed" : FAILS = FAILS + 1
 SOUND 440,1
-DIR \EXT\BIN\TR.COM > T.TMP
+DIR \BD\BIN\TR.COM > T.TMP
 TYPE T.TMP | TR a-z A-Z > E.TMP
 C$ = "TYPE | TR" : M$ = "1 FILES" : GOSUB 900
-DIR \EXT\BIN\TR.COM | TR a-z A-Z > E.TMP
+DIR \BD\BIN\TR.COM | TR a-z A-Z > E.TMP
 C$ = "DIR | TR" : M$ = "1 FILES" : GOSUB 900
-DIR \EXT\BIN\TR.COM | MORE > E.TMP
+DIR \BD\BIN\TR.COM | MORE > E.TMP
 C$ = "DIR | MORE" : M$ = "TR       COM" : GOSUB 900
 DEL T.TMP
 PRINT "hello,  world" :> T.TMP
@@ -84,7 +84,7 @@ IF VAL(L$) <> 1 THEN PRINT "redirection string failed" : FAILS = FAILS + 1
 DEL "T1.TMP" + F$ > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "DEL expression failed" : FAILS = FAILS + 1
 DEL T?.TMP
-DIR /W \EXT\BIN\T*.COM > T.TMP
+DIR /W \BD\BIN\T*.COM > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1
 FOR I = 1 TO 4 : LINE INPUT #1, L$ : NEXT : CLOSE #1
 IF LEFT$(L$, 22) <> "TEE.COM         TR.COM" THEN PRINT "DIR /W failed" : FAILS = FAILS + 1
@@ -98,7 +98,7 @@ OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF L$ <> "\TOOLS\" THEN PRINT "LS failed" : FAILS = FAILS + 1
 REM DIR /T sorts newest first, /Z largest first, /N by name, and /R
 REM reverses any of them (and does nothing alone: Z2 is first in the directory)
-COPY \EXT\BIN\TR.COM Z2.TMP > E.TMP
+COPY \BD\BIN\TR.COM Z2.TMP > E.TMP
 PRINT 1 :> Z1.TMP
 R$ = ""
 DIR /T Z?.TMP > T.TMP
@@ -134,12 +134,12 @@ IF ERRORLEVEL <> 1 THEN PRINT "DIR /T /Z failed" : FAILS = FAILS + 1
 DIR /N /T > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "DIR /N /T failed" : FAILS = FAILS + 1
 REM A BAS file writing more than a pipe holds must not wait for the reader
-LS \EXT\BIN | SORT /R > T.TMP
+LS \BD\BIN | SORT /R > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
 IF L$ <> "WC.COM" THEN PRINT "BAS pipe failed" : FAILS = FAILS + 1
 REM HEXDUMP.BAS isn't on every diskette (eg, the demo diskettes; it's on
 REM release Disk 2), so its tests are skipped where it isn't found
-IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 100
+IF NOT EXISTS("\BD\BAS\HEXDUMP.BAS") THEN GOTO 100
 OPEN "T1.TMP" FOR OUTPUT AS #1 : PRINT #1, "0123456789"; : CLOSE #1
 HEXDUMP T1.TMP /S 2 /N 3 > T.TMP
 OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE #1
@@ -152,16 +152,16 @@ REM A BAT or BAS file can't be the target of a pipe
 VER | LS
 IF ERRORLEVEL = 0 THEN PRINT "BAS pipe target failed" : FAILS = FAILS + 1
 DEL T.TMP
-P$ = "paths":\EXT\BIN\SLEEP.COM 0
+P$ = "paths":\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "absolute command failed" : FAILS = FAILS + 1
-\EXT\BIN\SLEEP.COM 0
+\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "leading path command failed" : FAILS = FAILS + 1
-EXT\BIN\SLEEP.COM 0
+BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "relative command failed" : FAILS = FAILS + 1
 REM Drive prefix immediately after a statement separator (dual-session startup)
-P$ = "drive":A: :\EXT\BIN\SLEEP.COM 0
+P$ = "drive":A: :\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "compound drive command failed" : FAILS = FAILS + 1
-A:\EXT\BIN\SLEEP.COM 0
+A:\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "drive path command failed" : FAILS = FAILS + 1
 SLEEP 0
 IF ERRORLEVEL THEN PRINT "bare command failed" : FAILS = FAILS + 1
@@ -176,7 +176,7 @@ TIME /D > E.TMP
 C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
 REM HELP.TXT isn't on the fpe test floppy (see prep.sh), so the tests of
 REM HELP, and of the usage lines it displays, are skipped where it isn't found
-IF NOT EXISTS("\EXT\BIN\HELP.TXT") THEN GOTO 110
+IF NOT EXISTS("\BD\BIN\HELP.TXT") THEN GOTO 110
 HELP SQR > E.TMP
 C$ = "HELP SQR" : M$ = "Returns the square root" : GOSUB 900
 HELP > E.TMP
@@ -208,7 +208,7 @@ TYPE T.TMP / > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE / failed" : FAILS = FAILS + 1
 TYPE T.TMP/1 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TYPE /1 failed" : FAILS = FAILS + 1
-IF NOT EXISTS("\EXT\BAS\HEXDUMP.BAS") THEN GOTO 120
+IF NOT EXISTS("\BD\BAS\HEXDUMP.BAS") THEN GOTO 120
 HEXDUMP T.TMP /N 1 | MORE > E.TMP
 IF ERRORLEVEL THEN PRINT "BAS switch before pipe failed" : FAILS = FAILS + 1
 C$ = "HEXDUMP | MORE" : M$ = "0000:0000 78" : GOSUB 900
@@ -256,7 +256,7 @@ DEL T1.TMP
 COPY T.TMP /B T1.TMP
 IF NOT EXISTS("T1.TMP") THEN PRINT "COPY middle /B failed" : FAILS = FAILS + 1
 DEL T1.TMP
-COPY \EXT\BIN\SLEEP.COM /B
+COPY \BD\BIN\SLEEP.COM /B
 IF NOT EXISTS("SLEEP.COM") THEN PRINT "COPY trailing /B failed" : FAILS = FAILS + 1
 DEL SLEEP.COM
 FIND /Z x T.TMP
@@ -278,7 +278,7 @@ OPEN "T2.BAT" FOR OUTPUT AS #1 : PRINT #1, "TYPE /Z" : PRINT #1, "FIND /Z x"
 PRINT #1, "HELP /U VOL" : CLOSE #1
 T2 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "usage ERRORLEVEL failed" : FAILS = FAILS + 1
-IF NOT EXISTS("\EXT\BIN\HELP.TXT") THEN GOTO 130
+IF NOT EXISTS("\BD\BIN\HELP.TXT") THEN GOTO 130
 C$ = "TYPE /Z" : M$ = "Usage: TYPE" : GOSUB 900
 C$ = "TYPE /Z help" : M$ = "contents of the specified" : GOSUB 900
 C$ = "FIND /Z" : M$ = "Usage: FIND" : GOSUB 900

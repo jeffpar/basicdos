@@ -32,6 +32,7 @@ FL_TRAP		equ	0100h
 FL_INTS		equ	0200h
 FL_DOWN		equ	0400h
 FL_OVFL		equ	0800h
+FL_IOPL		equ	3000h	; I/O privilege level (0-3)
 ;
 ; FL_DEFAULT is a new program's FLAGS; an 8086 always pushes FLAGS with bits
 ; 12-15 set, but in protected mode, popping them would set IOPL and NT (and

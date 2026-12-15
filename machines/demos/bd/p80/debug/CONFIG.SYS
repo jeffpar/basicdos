@@ -1,8 +1,0 @@
-REM Demonstration of Multiple Video Pages, on video pages 0, 1, and 2, with
-REM the serial debugger exclusively on COM2
-LIBPATH=B:\EXT\DLL
-DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
-SHELL=COMMAND.COM HELLO
-SHELL=COMMAND.COM PIPES
-SHELL=COMMAND.COM PRIMES

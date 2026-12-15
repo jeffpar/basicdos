@@ -434,9 +434,9 @@ ENDPROC	ne_load
 ; Replaces a module reference with the record of the library that it names
 ; (see NEMOD), which the program joins as a user, if it's loaded already (see
 ; ne_join), or otherwise, loads.  A library is a file with the module's name
-; and a DLL extension, in the directory that a "LIBPATH=" line in CONFIG.SYS
-; names (lib_path, which sysinit sets), or by default, EXT\DLL on the system
-; drive (see def_drive; eg, DOSCALLS is C:\EXT\DLL\DOSCALLS.DLL), that's
+; and a DLL extension, in the directory that a "LIBPATH=" line in CONFIG.BD
+; names (lib_path, which sysinit sets), or by default, BD\DLL on the system
+; drive (see def_drive; eg, DOSCALLS is C:\BD\DLL\DOSCALLS.DLL), that's
 ; marked NEF_PROTMODE and NEF_LIBRARY and has only FIXED segments.  Any
 ; failure continues at ne_err or ne_fail (see load_ne).
 ;
@@ -556,7 +556,7 @@ nb3b:	pop	ds
 	mov	ax,'LL'
 	stosw
 	sub	ax,ax
-	stosb				; (eg, "C:\EXT\DLL\DOSCALLS.DLL")
+	stosb				; (eg, "C:\BD\DLL\DOSCALLS.DLL")
 	push	ds
 	push	es
 	pop	ds			; DS = library's record
@@ -622,7 +622,7 @@ ENDPROC	ne_lib
 	db	31 dup (0)
 	DEFLBL	lib_end,byte
 	db	0
-LIB_DIR	db	"\EXT\DLL",0
+LIB_DIR	db	"\BD\DLL",0
 ne_mods	dw	0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -789,8 +789,9 @@ ENDPROC	ne_join
 ; Removes a program from the users of every library it uses (when it ends, or
 ; fails to load); its session's copy of a library's DGROUP is freed with its
 ; last user in the session (see ne_inst), and a library with no users is
-; freed, with every block its record owns.  The session must be the active
-; one (its LDT is the one with its copies).
+; freed, with every block its record owns, and its functions' call gates (see
+; ne_imp).  The session must be the active one (its LDT is the one with its
+; copies).
 ;
 ; Inputs:
 ;	AX = program's ID
@@ -851,6 +852,34 @@ nd3:	cmp	es:[NM_NUSERS],0	; any users left?
 	mov	[bx],cx			; take the record out of the list
 	push	ax
 	push	bx
+	push	ds
+	push	es
+	pop	ds
+	mov	si,ds:[NEBUF].NE_ENTTAB	; DS:SI -> entry table
+	mov	di,si
+	add	di,ds:[NEBUF].NE_ENTLEN	; DI -> end of entry table
+nd4:	cmp	si,di			; any more bundles?
+	jae	nd7			; no
+	lodsw				; AL = # of ordinals, AH = their type
+	mov	cl,al
+	mov	ch,0
+	jcxz	nd7			; no more bundles
+	test	ah,ah			; are the ordinals unused?
+	jz	nd4			; yes
+	cmp	ah,0FFh			; moveable entries?
+	je	nd7			; yes (a library has none; see ne_lib)
+nd5:	test	byte ptr [si],NEEF_GATE	; does this one have a gate?
+	jz	nd6			; no
+	push	cx
+	mov	bx,[si+1]
+	mov	cx,1
+	mov	ah,CPU_UNMAP
+	call	far ptr DDINT_CPU	; free it
+	pop	cx
+nd6:	add	si,3
+	loop	nd5
+	jmp	nd4
+nd7:	pop	ds
 	mov	bx,es			; BX = the record
 	push	ds
 	pop	es
@@ -1333,7 +1362,11 @@ ENDPROC	ne_fix
 ; Returns the address of the library function that a relocation record
 ; refers to: the record has a module reference # (ne_lib has replaced that
 ; reference with the library's block) and the function's ordinal, which the
-; library's entry table must list as an exported entry.
+; library's entry table must list as an exported entry.  A function in an
+; IOPL segment whose code runs at ring 2 (see ne_sel) gets a call gate, which
+; copies the entry's NEEF_WORDS parameter words to the session's ring 2 stack
+; (see MEMF_GATE); its selector replaces the entry's offset (NEEF_GATE), for
+; any other program that imports it, until ne_drop frees the library.
 ;
 ; Inputs:
 ;	DS:SI -> record (DS = module's block)
@@ -1390,10 +1423,27 @@ ni2:	test	ah,ah			; is the ordinal unused?
 	jae	ni8			; no
 	test	byte ptr [si],NEEF_EXPORTED
 	jz	ni8			; it isn't exported
+	test	byte ptr [si],NEEF_GATE	; is there a gate already?
+	jnz	ni3			; yes
 	mov	dx,[si+1]		; DX = offset
 	mov	al,ah
 	mov	ah,0			; AX = segment #
 	call	ne_sel			; AX = selector
+	jc	ni9
+	test	al,1			; RPL 3?
+	jnz	ni9			; yes (and carry is clear)
+	test	al,2			; RPL 2 (code at ring 2), not 0?
+	jz	ni9			; no (and carry is clear)
+	xchg	bx,ax			; BX:DX = the function
+	mov	cl,[si]
+	shr	cl,3			; CL = NEEF_WORDS
+	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_GATE OR MEMF_USER
+	call	far ptr DDINT_CPU	; AX = its gate
+	jc	ni9
+	mov	[si+1],ax
+	or	byte ptr [si],NEEF_GATE
+ni3:	mov	ax,[si+1]		; AX = gate
+	sub	dx,dx			; DX = 0 (and carry is clear)
 	jmp	short ni9
 ni8:	stc
 ni9:	pop	ds
@@ -1455,6 +1505,8 @@ ENDPROC	ne_read
 ; conforming GDT alias that programs at any ring can call (see ne_alloc),
 ; which CPU keeps with the block (see CPU_ALIAS), with RPL 3 if programs run
 ; at ring 3 (so that a program that starts there runs at ring 3; see ne_os2).
+; With programs at ring 3, an IOPL segment's alias is DPL 2 instead (see
+; MEMF_RING2), with RPL 2, which programs call through gates (see ne_imp).
 ;
 ; Inputs:
 ;	AX = segment #
@@ -1486,11 +1538,22 @@ ns1:	push	bx
 	push	dx
 	xchg	bx,ax			; BX = selector
 	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_CODE OR MEMF_CONFORM
+	mov	dx,3			; DX = RPL 3 (with ring 3 programs)
+	cmp	cs:[prog_user],0	; ring 3 programs?
+	je	ns2			; no
+	mov	cx,[di].NES_FLAGS
+	and	cx,NESF_DPL
+	cmp	cx,NESF_IOPL		; an IOPL segment?
+	jne	ns2			; no
+	dec	dx			; DX = RPL 2
+	mov	al,MEMF_CODE OR MEMF_RING2
+ns2:	push	dx
 	call	far ptr DDINT_CPU	; AX = its code alias
+	pop	dx
 	jc	ns8
 	cmp	cs:[prog_user],0	; ring 3 programs?
 	je	ns8			; no (and carry is clear)
-	or	al,3			; yes, so RPL 3
+	or	ax,dx			; yes, so RPL 3 (or 2)
 ns8:	pop	dx
 	pop	cx
 	pop	bx

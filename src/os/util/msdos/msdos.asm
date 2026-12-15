@@ -200,16 +200,21 @@ m4:	DOSUTIL	GETCSN			; CL = our session
 	int	21h
 ;
 ; Run COMMAND, with a copy of our environment, the command tail, and FCBs
-; that EXEC builds from it (EPB_FCB1 offset -1).  It's in the root of the
-; system drive (as COMMAND's own COMSPEC says), which we use rather than
-; COMSPEC, since a V86 machine that START runs has no environment.
+; that EXEC builds from it (EPB_FCB1 offset -1).  It's in the BD\BIN folder
+; of the system drive (as COMMAND's own COMSPEC says), which we use rather
+; than COMSPEC, since a V86 machine that START runs has no environment.
 ;
 m5:	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
 	mov	bx,offset CMD_PATH
 	mov	[bx],dh
-	mov	[bx+2],dl
-	xchg	dx,bx			; DS:DX -> COMMAND's name
+m5a:	inc	bx
+	cmp	byte ptr [bx],CHR_BSLASH	; a path separator?
+	jne	m5b				; no
+	mov	[bx],dl				; yes, so use the path char
+m5b:	cmp	byte ptr [bx],0
+	jne	m5a
+	mov	dx,offset CMD_PATH	; DS:DX -> COMMAND's name
 	mov	bx,offset dos_epb	; ES:BX -> EPB
 	push	ds
 	pop	es

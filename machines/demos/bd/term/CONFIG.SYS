@@ -1,8 +1,0 @@
-REM 64K demonstration with no video: one console on a VT100 connected to COM1
-REM FPU (at 64K) and drivers for missing hardware skip themselves
-LIBPATH=B:\EXT\DLL
-SKIP=VKD
-BUFFERS=2
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
-CON=COM1:9600,N,8,1,VT100
-SHELL=COMMAND.COM

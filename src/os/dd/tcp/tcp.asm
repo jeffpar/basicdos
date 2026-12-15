@@ -21,9 +21,9 @@
 ; as it does for a serial port (eg, so a game can check for messages
 ; between keystrokes), and the end of the data is a read fault.
 ;
-; The first open of TCP: loads the driver (EXT\SYS\TCP.SYS on the system
+; The first open of TCP: loads the driver (BD\SYS\TCP.SYS on the system
 ; drive; see dev_auto in devload.asm), or a DEVICE= line can, with a port
-; descriptor (eg, "DEVICE=EXT\SYS\TCP.SYS COM1:9600,N,8,1"); by default, it's
+; descriptor (eg, "DEVICE=BD\SYS\TCP.SYS COM1:9600,N,8,1"); by default, it's
 ; COM2 at 115200 baud.  While any connection is open, the driver takes over
 ; the port, like the debugger (see link_up), and sends and receives IP
 ; packets as SLIP frames (RFC 1055); when the last one closes, it gives the

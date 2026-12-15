@@ -769,24 +769,20 @@ DEFPROC	buildEnv
 	mov	[bp].EXECDATA.EPB_ENVSEG,ax
 be0:	mov	es,ax
 	sub	di,di			; ES:DI -> environment
-	mov	si,offset ENV_VARS
-	call	be2			; copy "COMSPEC="
-	push	si
-	mov	si,offset CMD_PATH
-	call	be2			; copy COMMAND's path
-	stosb				; and null-terminate it
 ;
 ; A copy that shares a code block can't update CMD_PATH (see main), so every
-; copy updates the environment's path instead (which follows "COMSPEC=").
+; copy gives COMSPEC (which precedes CMD_PATH) the system drive and path char.
 ;
 	push	dx
 	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
-	mov	es:[8],dh
-	mov	es:[10],dl
-	pop	dx
-	pop	si
+	mov	si,offset CMD_PATH - 8	; SI -> "COMSPEC="
+	call	be2			; copy it and COMMAND's path
+	stosb				; and null-terminate them
+	mov	es:[8],dh		; (after "COMSPEC=")
+	mov	si,offset ENV_PATH
 	call	be2			; copy "PATH="
+	pop	dx
 	lea	si,[bp].PATH_BUF+1
 be1:	lods	byte ptr ss:[si]	; copy PATH$ (and its null)
 	stosb
@@ -798,15 +794,23 @@ be9:	pop	es
 	pop	si
 	pop	ax
 	ret
+;
+; envCopy copies the string at CS:SI to ES:DI (without its null), with DL
+; replacing each backslash (eg, the path char in COMMAND's path).
+;
+	DEFLBL	envCopy,near
 be2:	lods	byte ptr cs:[si]
 	test	al,al
 	jz	be3
-	stosb
+	cmp	al,'\'			; a path separator?
+	jne	be2a			; no
+	mov	al,dl			; yes, so use DL
+be2a:	stosb
 	jmp	be2
 be3:	ret
 ENDPROC	buildEnv
 
-ENV_VARS	db	"COMSPEC=",0,"PATH=",0
+ENV_PATH	db	"PATH=",0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -848,7 +852,7 @@ ENDPROC	freeEnv
 ;
 ; Find the program named at DS:SI, first as specified, and then (if the name
 ; contains no drive or path) in each directory listed in PATH$, separated by
-; semicolons (eg, "A:\;A:\EXT\BIN;A:\DEMOS").  If the name has no extension,
+; semicolons (eg, "A:\BD\BIN;A:\DEMOS").  If the name has no extension,
 ; .COM, .EXE, .BAT, and .BAS are tried, in that order, starting with DX (eg,
 ; LOAD starts with .BAT).  A name longer than 64 characters isn't searched.
 ;

@@ -1,5 +1,0 @@
-REM Demonstration of a single-console configuration
-LIBPATH=B:\EXT\DLL
-SESSIONS=3
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
-SHELL=COMMAND.COM HELLO

@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The code for V86 machines (CPU_V86; see v86.inc), which is linked after
-; 386dev.asm and before 386init.asm, so that CPU keeps it only when it uses
+; 386int.asm and before 386init.asm, so that CPU keeps it only when it uses
 ; the 80386's features (see cpu_len), the only time CPU_V86 can call it (see
 ; ddcpu_v86).
 ;

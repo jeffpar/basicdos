@@ -8,8 +8,9 @@
 #
 # pc.js builds a bootable BASIC-DOS hard disk (C:) directly from src,
 # using the system files from the previous build (os/*/OBJ, so run mkdos.sh at
-# least once first), and src/configs/mk/CONFIG.SYS (--config; a serial
-# console, with PATH$ set to C:\, C:\TOOLS\BD, and C:\TOOLS\DOS, so a tool in
+# least once first), and src/configs/mk/CONFIG.BD (--config; a serial
+# console, with PATH$ set to C:\, C:\BD\BIN (where pc.js puts COMMAND.COM and
+# its helpers, eg, QUIT.COM), C:\TOOLS\BD, and C:\TOOLS\DOS, so a tool in
 # src/tools/bd overrides its counterpart in src/tools/dos, as on a BASIC-DOS
 # disk).
 #
@@ -73,7 +74,7 @@ build() {
     #
     chk=";IF ERRORLEVEL THEN END 1"
     tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
-        --sys=bd:2 --config=$src/configs/mk/CONFIG.SYS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
+        --sys=bd:2 --config=$src/configs/mk/CONFIG.BD --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
 }
 for mode in $modes; do
     build $mode || exit

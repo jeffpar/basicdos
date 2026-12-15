@@ -4,20 +4,21 @@
 # Each [section] lists the files (relative to the repository root, with optional
 # wildcards) that belong in the corresponding folder of a BASIC-DOS disk:
 #
-#   ROOT     the root directory, in order; "CONFIG.SYS" stands for each disk's own
-#            CONFIG.SYS (followed by AUTOEXEC.BAT, if its SHELL lines run one)
-#   EXT/BIN  the external BASIC-DOS commands that are assembly language
-#            programs (including DEBUG.COM, which is also an installable
-#            device driver), and HELP.TXT, which HELP displays (distribution)
-#   EXT/SYS  the installable device drivers, which DEVICE= lines load (eg,
+#   ROOT     the root directory, in order; "CONFIG.BD" stands for each disk's own
+#            CONFIG.BD (followed by AUTOEXEC.BAT, if its SHELL lines run one)
+#   BD/BIN   COMMAND.COM (first, which the disks list first, too), the
+#            external BASIC-DOS commands that are assembly language programs
+#            (including DEBUG.COM, which is also an installable device
+#            driver), and HELP.TXT, which HELP displays (distribution)
+#   BD/SYS   the installable device drivers, which DEVICE= lines load (eg,
 #            VDISK.SYS, NE2000.SYS, and E100.SYS), or which the kernel
 #            loads the first time their device is opened (eg, TCP.SYS for
 #            "TCP:") (distribution)
-#   EXT/FNT  the fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
-#   EXT/BAS  the external BASIC-DOS commands that are BASIC programs (eg,
+#   BD/FNT   the fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
+#   BD/BAS   the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
-#   EXT/DLL  the NE libraries (DLL files), which the kernel's NE loader looks
-#            for there, unless a LIBPATH= line in CONFIG.SYS names another
+#   BD/DLL   the NE libraries (DLL files), which the kernel's NE loader looks
+#            for there, unless a LIBPATH= line in CONFIG.BD names another
 #            directory (distribution) (GFX.DLL, which only SM.EXE uses, is
 #            only where SM.EXE is, since both are works in progress; see
 #            disks/disks.json)
@@ -57,26 +58,26 @@
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
 # the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and EXT/BIN, EXT/BAS, and EXT/SYS, BASICDOS-360K-DISK2, Disk 2, with EXT/FNT,
-# EXT/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
-# with ROOT and EXT, the BASICDOS-360K-TESTS diskette with EXT/DLL, DEMOS,
+# and BD/BIN, BD/BAS, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with BD/FNT,
+# BD/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# with ROOT and BD, the BASICDOS-360K-TESTS diskette with BD/DLL, DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, DEMOS/WOLF3D, and WOLF3D.BAT
 # in DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
 # files and libraries in TOOLS/INCLUDE and TOOLS/LIB, and the C startup,
 # floating-point, STUB, and BDC sources in TOOLS/CRT, FP, STUB, and BDC, and
-# C demos in TOOLS/DEMOS).  tools/tests/prep.sh copies the EXT folders
-# into each test configuration's EXT folder, DEMOS and TESTS into its TESTS
+# C demos in TOOLS/DEMOS).  tools/tests/prep.sh copies the BD folders
+# into each test configuration's BD folder, DEMOS and TESTS into its TESTS
 # folder, TESTS/REGRESS and TESTS/MISC into its TESTS\REGRESS and TESTS\MISC
 # folders, and TOOLS into TOOLS.
 #
 [ROOT]
-CONFIG.SYS
+CONFIG.BD
 src/os/dev/obj/BASDEV.COM
 src/os/dos/obj/BASDOS.COM
-src/os/cmd/obj/COMMAND.COM
 
-[EXT/BIN]
+[BD/BIN]
+src/os/cmd/obj/COMMAND.COM
 src/os/util/misc/obj/*.COM
 src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
@@ -84,7 +85,7 @@ src/os/util/v86/obj/V86.COM
 src/os/dd/dbg/obj/DEBUG.COM
 src/os/cmd/HELP.TXT
 
-[EXT/BAS]
+[BD/BAS]
 src/os/util/bas/ATTRIB.BAS
 src/os/util/bas/CHKDSK.BAS
 src/os/util/bas/COMP.BAS
@@ -103,18 +104,18 @@ src/os/util/bas/TREE.BAS
 src/os/util/bas/VOL.BAS
 src/os/util/bas/WEB.BAS
 
-[EXT/SYS]
+[BD/SYS]
 src/os/dd/vdisk/obj/VDISK.SYS
 src/os/dd/tcp/obj/TCP.SYS
 src/os/dd/smb/obj/SMB.SYS
 src/os/dd/ne2000/obj/NE2000.SYS
 src/os/dd/e100/obj/E100.SYS
 
-[EXT/FNT]
+[BD/FNT]
 src/os/fonts/IBM-0808.FNT
 src/os/fonts/OS2-0814.FNT
 
-[EXT/DLL]
+[BD/DLL]
 src/os/dll/os2/obj/DOSCALLS.DLL
 src/os/dll/os2/obj/KBDCALLS.DLL
 src/os/dll/os2/obj/MSG.DLL

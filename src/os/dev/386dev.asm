@@ -10,7 +10,7 @@
 ; This is the first built-in driver, and the first of two CPU drivers (see
 ; cpu.inc); it stores the processor type in CPU_HWTYPE and CPU_TYPE, and on
 ; an 80286 or later, unless real mode is requested (by an R at the boot
-; message, or a "CPU=8088" line in CONFIG.SYS without a P at the boot message),
+; message, or a "CPU=8088" line in CONFIG.BD without a P at the boot message),
 ; with at least 256K of conventional memory (after any "MEMSIZE=" line), it
 ; enables A20, builds its PMB table, GDT, IDT, LDT, and TSS in the system
 ; area (the last whole 64K of conventional memory), checks that it can switch
@@ -34,7 +34,6 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	386dev.inc
-FL_RESULTS	equ	FL_CARRY OR FL_ZERO OR FL_SIGN OR FL_OVFL
 ;
 ; A bit for each function that can take long enough to need interrupts on (see
 ; cpu_entry): GETINFO, ALLOC, FREE, MAP, QUERY, ALIAS, REALLOC, SETBLK, and
@@ -48,11 +47,13 @@ CODE	segment para public 'CODE'
 ;
 ; Only ddcpu_req and the start of ddcpu_init (see 386init.asm) run on an 8086
 ; (and use only 8086 instructions); everything else runs on an 80286 or
-; later, and 386v86.asm's code, which is linked between ours and the
-; initialization's, only on an 80386.
+; later, including 386int.asm's interrupt and exception handling, which is
+; linked after ours, and 386v86.asm's code, which is linked between that and
+; the initialization's, only on an 80386.
 ;
 	EXTERNS	<ddcpu_init>,far
-	EXTNEAR	<v86_func,v86_info,v86_irqret,v86_free,v86_syspf>
+	EXTNEAR	<v86_func,v86_info,v86_irqret,v86_free,pic_init>
+	EXTERNS	<pm_getvec,pm_setvec>,far
 
 	.286p
 
@@ -575,15 +576,17 @@ ENDPROC	ddcpu_unmap
 ; ddcpu_alias (CPU_ALIAS)
 ;
 ; Creates a selector for the same memory as an existing one, with the access
-; rights that the MEMF_* flags select (see pm_alias); in real mode, a segment
-; is its own alias.
+; rights that the MEMF_* flags select (see pm_alias), or with MEMF_GATE, a
+; call gate (see pm_gate); in real mode, a segment is its own alias.
 ;
 ; Inputs:
 ;	AL = MEMF_* flags, BX = selector (or segment) to alias
 ;	DX = selector of the block to share (with MEMF_SHARE)
+;	DX = offset, CL = parameter words (with MEMF_GATE)
 ;
 ; Outputs:
-;	Carry clear if successful: AX = selector, DX:CX = base address
+;	Carry clear if successful: AX = selector, DX:CX = base address (except
+;	with MEMF_GATE)
 ;	Carry set if error: AX = error code
 ;
 ; Modifies:
@@ -608,21 +611,30 @@ DEFPROC	ddcpu_alias
 ; With MEMF_SHARE, the block's code alias maps the memory of the block whose
 ; own selector is DX, instead of its own.
 ;
-cl3:	sub	bp,bp			; BP = 0 (no block to share)
+cl3:	test	al,MEMF_GATE		; a call gate?
+	jz	cl3a			; no
+	jmp	pm_gate
+cl3a:	sub	bp,bp			; BP = 0 (no block to share)
 	test	al,MEMF_SHARE
 	jz	cl2
 	and	dl,NOT 3
 	mov	bp,dx			; BP = selector of the block to share
 	mov	al,MEMF_CODE
 ;
-; A block's code alias (just MEMF_CODE, and perhaps MEMF_CONFORM, for the
-; block's own selector) is created only once, and kept in its PMB (see
-; pmb_free), with the same DPL as the block's selector (eg, DPL 3 for a ring
-; 3 program's block, or DPL 0 and conforming for a library's; see ne_sel).
+; A block's code alias (just MEMF_CODE, and perhaps MEMF_CONFORM or
+; MEMF_RING2, for the block's own selector) is created only once, and kept in
+; its PMB (see pmb_free), with the same DPL as the block's selector (eg, DPL 3
+; for a ring 3 program's block, or DPL 0 and conforming for a library's; see
+; ne_sel), unless it's DPL 2 (eg, an IOPL segment's), which needs ring 2
+; stacks (see r2_stacks).
 ;
-cl2:	mov	ah,al
-	and	ah,NOT MEMF_CONFORM
-	cmp	ah,MEMF_CODE		; just a code alias (or conforming)?
+cl2:	test	al,MEMF_RING2		; a DPL 2 alias?
+	jz	cl2a			; no
+	call	r2_stacks
+	jc	cl9
+cl2a:	mov	ah,al
+	and	ah,NOT (MEMF_CONFORM OR MEMF_RING2)
+	cmp	ah,MEMF_CODE		; just a code alias (or one of those)?
 	jne	cl0b			; no
 	mov	di,ax			; DI = flags
 	push	bx
@@ -639,7 +651,7 @@ cl2:	mov	ah,al
 	push	bx
 	xchg	bx,ax			; BX = selector to alias
 	call	sel_desc		; SI -> its descriptor
-	mov	ax,di			; AL = MEMF_CODE (and any MEMF_CONFORM)
+	mov	ax,di			; AL = MEMF_CODE (and those flags)
 	test	ds:[si].DESC_ACC,ACC_DPL3	; a DPL 3 block (MEMF_USER)?
 	jz	cl0c			; no
 	or	al,MEMF_USER		; yes, so its alias is DPL 3 too
@@ -675,7 +687,7 @@ cl8:	jmp	cpu_inval
 cl0a:	test	bp,bp			; (only a block can share another's)
 	jnz	cl8
 	xchg	bx,ax			; BX = selector to alias again
-	mov	ax,di			; AL = MEMF_CODE (and any MEMF_CONFORM)
+	mov	ax,di			; AL = MEMF_CODE (and those flags)
 cl0b:	jmp	pm_alias
 ENDPROC	ddcpu_alias
 
@@ -1125,7 +1137,8 @@ ENDPROC	ddcpu_sysregs
 ;
 ; Sets the fault handler (see to_fault), returning the previous one.  Its
 ; ddcpu_setstack entry (CPU_SETSTACK) sets the ring 0 stack for interrupts
-; from ring 3 (see SYS_TSS) instead, returning the previous stack.
+; from ring 3 (see SYS_TSS) instead, returning the previous stack, and on an
+; 80286, takes IOPL away from the frame at its top (see iopl_off).
 ;
 ; Inputs:
 ;	DX:CX = fault handler (0:0 for none; see to_fault), or the ring 0
@@ -1143,15 +1156,64 @@ ENDPROC	ddcpu_sysregs
 DEFPROC	ddcpu_setfault
 	mov	bx,SYS_VARS + SV_FAULT
 	mov	si,2			; SI = offset of the segment (._SEG)
-	jmp	short sf1
-	DEFLBL	ddcpu_setstack,near
-	mov	si,ds:[SYS_VARS].SV_TSSSP0
-	lea	bx,[si+SYS_TSS]		; (on an 80386, ESP0 bits 31-16 stay 0)
 sf1:	xchg	cx,ds:[bx]
 	xchg	dx,ds:[bx+si]
 	clc
 	ret
-ENDPROC	ddcpu_setfault
+	DEFLBL	ddcpu_setstack,near
+	mov	si,ds:[SYS_VARS].SV_TSSSP0
+	lea	bx,[si+SYS_TSS]		; (on an 80386, ESP0 bits 31-16 stay 0)
+	call	sf1
+ENDPROC	ddcpu_setfault			; fall into iopl_off
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; iopl_off
+;
+; An 80286 has no I/O permission bitmap, so ring 2 code (eg, an IOPL
+; segment's; see ne_sel) gets IOPL 2 while its session has the video ports
+; (see exc_common); this takes it away from the frame at the top of the ring 0
+; stack (SS0:SP0), unless the active session has them.  It's an outer ring's
+; frame only if its CS is a present ring 2 or 3 code selector.
+;
+; Inputs:
+;	DS = SEL_SYS
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	BX, SI
+;
+; Called by:
+;	ddcpu_setldt, ddcpu_setstack
+;
+DEFPROC	iopl_off
+	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
+	jae	io9			; yes
+	mov	bl,ds:[SYS_VARS].SV_VIOSES
+	cmp	bl,ds:[SYS_VARS].SV_SESNUM	; does this session have them?
+	je	io9			; yes
+	push	es
+	push	ax
+	les	bx,dword ptr ds:[SYS_TSS+2]	; ES:BX -> SS0:SP0 (80286)
+	mov	si,es
+	verw	si			; is there a ring 0 stack?
+	jnz	io8			; no
+	mov	si,es:[bx-8]		; SI = the frame's CS (if any)
+	test	si,2			; RPL 2 or 3?
+	jz	io8			; no
+	lar	ax,si
+	jnz	io8
+	and	ah,ACC_PRESENT OR ACC_SEG OR 08h
+	cmp	ah,ACC_PRESENT OR ACC_SEG OR 08h	; present code?
+	jne	io8			; no
+	and	byte ptr es:[bx-5],NOT (FL_IOPL SHR 8)	; IOPL 0
+io8:	pop	ax
+	pop	es
+io9:	clc
+	ret
+ENDPROC	iopl_off
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1160,16 +1222,18 @@ ENDPROC	ddcpu_setfault
 ; Makes LDT # AL the active one, so that its selectors (MEMF_LDT) are the ones
 ; the descriptor helpers allocate and resolve (see SV_LDT), and the LDTR's
 ; descriptor (SEL_LDTD) is repointed at it.  DOS assigns each session an LDT
-; (sessions can share one), and makes it active whenever the session runs.  In
-; real mode there are no LDTs, so there's nothing to do.
+; (sessions can share one), and makes it active whenever the session runs,
+; which also makes its ring 2 stack the TSS's (SP2; see r2_stacks).  In real
+; mode there are no LDTs, so there's nothing to do.
 ;
-; On an 80386, AL = SETLDT_VIDEO lends the video ports (IOMAP_VIDEO) to
-; session DL instead (the active session if DL is FEh, or none if FFh), for
-; the console driver whose context in one of an EGA or VGA's graphics modes
-; has the screen, so that its programs can set the adapter's registers;
-; their bits in the TSS's I/O permission bitmap are clear only while that
-; session runs.  While the context is hidden, they're held for the session
-; (VIO_HELD), which DOS asks about (VIO_QUERY) when its programs fault on one.
+; AL = SETLDT_VIDEO lends the video ports to session DL instead (the active
+; session if DL is FEh, or none if FFh), for the console driver whose context
+; in one of an EGA or VGA's graphics modes has the screen, so that its
+; programs can set the adapter's registers: on an 80386, their bits in the
+; TSS's I/O permission bitmap (IOMAP_VIDEO) are clear only while that
+; session runs, and on an 80286, its ring 2 code gets IOPL 2 (see iopl_off).
+; While the context is hidden, they're held for the session (VIO_HELD),
+; which DOS asks about (VIO_QUERY) when its programs fault on one.
 ;
 ; Inputs:
 ;	AL = LDT #, DL = session #
@@ -1180,7 +1244,7 @@ ENDPROC	ddcpu_setfault
 ;	Carry clear (and for SETLDT_VIDEO, DL = session #, or FFh)
 ;
 ; Modifies:
-;	AX, CX, DX (and BX, which cpu_entry restores)
+;	AX, CX, DX (and BX and SI, which cpu_entry restores)
 ;
 ; Called by:
 ;	CPU_FUNCS
@@ -1193,6 +1257,13 @@ DEFPROC	ddcpu_setldt
 	je	stl1			; yes
 	mov	ds:[SYS_VARS].SV_LDTNUM,al	; (see enc_owner)
 	mov	ds:[SYS_VARS].SV_SESNUM,dl
+	mov	si,ds:[SYS_VARS].SV_TSSSP0
+	mov	cx,si
+	shl	si,2
+	add	si,cx			; SI = SP2's offset in the TSS
+	mov	ch,dl
+	mov	cl,0			; CX = SV_SESNUM * R2_STACK
+	mov	ds:[SYS_TSS+si],cx
 	mov	bl,al
 	mov	bh,0
 	add	bx,bx			; BX = LDT # * 2
@@ -1205,9 +1276,9 @@ stl1:	cmp	dl,VIO_QUERY+1		; a query?
 	cmp	dl,0FFh			; the active session?
 	jne	stl1a			; no
 	mov	dl,ds:[SYS_VARS].SV_SESNUM
-stl1a:	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
-	jb	stl9			; no
-	mov	ds:[SYS_VARS].SV_VIOSES,dl
+stl1a:	mov	ds:[SYS_VARS].SV_VIOSES,dl
+	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
+	jb	stl4			; no
 	cmp	dl,1			; lent to no session?
 	sbb	al,al			; AL = FFh if so (or 0)
 	cmp	dl,ds:[SYS_VARS].SV_SESNUM	; lent to this one?
@@ -1217,9 +1288,11 @@ stl2:	cbw
 	db	66h,98h			; CWDE
 	db	66h			; (MOV [...],EAX)
 	mov	ds:[SYS_IOMAP+IOMAP_VIDEO],ax
-	dec	dx			; DL = session # (or FFh)
+stl5:	dec	dx			; DL = session # (or FFh)
 stl9:	clc
 	ret
+stl4:	call	iopl_off
+	jmp	stl5
 ;
 ; SV_VIOSES is a held session's # + 1 + VIO_HELD (session #s are below 7Fh).
 ;
@@ -1229,6 +1302,7 @@ stl3:	mov	dl,ds:[SYS_VARS].SV_VIOSES
 	mov	dl,0FFh
 	jmp	stl9
 ENDPROC	ddcpu_setldt
+	ASSERT	R2_STACK,EQ,256
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2955,7 +3029,8 @@ ENDPROC	pm_unmap
 ; pm_alias (CPU_ALIAS in protected mode)
 ;
 ; Creates a selector with the same base, limit, and extended byte as BX's, and
-; the access rights that the MEMF_* flags select (see desc_alloc).
+; the access rights that the MEMF_* flags select (see desc_alloc), or with
+; MEMF_RING2, DPL 2.
 ;
 ; Inputs:
 ;	AL = MEMF_* flags, BX = selector to alias
@@ -2975,10 +3050,14 @@ DEFPROC	pm_alias
 	call	sel_desc		; is BX's descriptor in use?
 	jc	ci9
 	push	bx
+	push	ax
 	mov	cx,1
 	call	desc_alloc		; AX = selector, BX -> DESC
+	pop	cx
 	pop	si			; SI = BX
 	jc	ci8
+	and	cl,MEMF_RING2
+	or	ds:[bx].DESC_ACC,cl	; (ACC_DPL2, with MEMF_RING2)
 	xchg	bx,si			; (allocating can move an LDT)
 	push	ax
 	push	si
@@ -2998,6 +3077,104 @@ DEFPROC	pm_alias
 ci8:	mov	ax,ERR_NOMEMORY
 ci9:	ret
 ENDPROC	pm_alias
+	ASSERT	MEMF_RING2,EQ,ACC_DPL2
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pm_gate (CPU_ALIAS with MEMF_GATE)
+;
+; Creates a GDT call gate to BX:DX (eg, an IOPL segment's function, whose
+; code alias has DPL 2; see ne_imp), which copies CL parameter words to the
+; stack of the code's ring, with DPL 3 if MEMF_USER is set.
+;
+; Inputs:
+;	AL = MEMF_* flags, BX:DX = target, CL = # of parameter words
+;
+; Outputs:
+;	Carry clear if successful: AX = selector
+;	Carry set if error: AX = ERR_NOMEMORY
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcpu_alias
+;
+DEFPROC	pm_gate
+	push	bx
+	push	dx
+	push	cx
+	and	al,MEMF_USER		; (a GDT descriptor, with any DPL 3)
+	mov	cx,1
+	call	desc_alloc		; AX = selector, BX -> DESC
+	pop	cx
+	pop	dx
+	pop	si			; SI = target selector
+	jc	ci8
+	mov	ds:[bx].DESC_LIMIT,dx	; (a gate's offset)
+	mov	ds:[bx].DESC_BASE,si	; (and selector)
+	and	cl,1Fh
+	mov	ds:[bx].DESC_BASE16,cl	; (and parameter count)
+	and	ds:[bx].DESC_ACC,ACC_DPL3
+	or	ds:[bx].DESC_ACC,ACC_CALLGATE	; (and carry is clear)
+	ret
+ENDPROC	pm_gate
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; r2_stacks
+;
+; Before the first DPL 2 code alias (see MEMF_RING2), allocates the ring 2
+; stacks: R2_STACK bytes for each session, in a block of the system's, whose
+; selector, with DPL 2, becomes the TSS's SS2.  SP2 is the active session's
+; (see CPU_SETLDT), so a session that switches while one of its programs is
+; at ring 2 keeps its own stack.
+;
+; Inputs:
+;	DS = SEL_SYS
+;
+; Outputs:
+;	Carry clear if successful, set if not (AX = error code)
+;
+; Modifies:
+;	CX, DX, SI, DI (and AX, if carry is set)
+;
+; Called by:
+;	ddcpu_alias
+;
+DEFPROC	r2_stacks
+	push	bx
+	push	bp
+	mov	bx,ds:[SYS_VARS].SV_TSSSP0
+	mov	si,bx
+	shl	bx,2
+	add	bx,si			; BX = SP2's offset in the TSS
+	cmp	word ptr ds:[SYS_TSS+bx+si],0	; is there an SS2?
+	jne	r2s9			; yes (and carry is clear)
+	push	ax
+	push	bx
+	mov	al,MEMF_HIGH
+	mov	bx,MCBOWNER_SYSTEM
+	sub	si,si
+	mov	di,LDT_SESSIONS * R2_STACK
+	call	ddcpu_alloc		; AX = selector
+	pop	bx
+	jc	r2s8
+	or	ax,2			; (RPL 2)
+	mov	si,ds:[SYS_VARS].SV_TSSSP0
+	mov	ds:[SYS_TSS+bx+si],ax	; SS2
+	and	al,NOT 3
+	add	ax,SYS_GDT
+	xchg	si,ax			; SI -> its descriptor
+	or	ds:[si].DESC_ACC,ACC_DPL2
+	pop	ax
+	clc
+r2s9:	pop	bp
+	pop	bx
+	ret
+r2s8:	pop	bx			; (discard the saved AX)
+	jmp	r2s9
+ENDPROC	r2_stacks
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3725,669 +3902,6 @@ ss9:	pop	dx
 	ret
 ENDPROC	seg_sel
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pic_init
-;
-; Initializes the master PIC with a new vector base, keeping its mask.
-;
-; Inputs:
-;	AH = vector base
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AL
-;
-; Called by:
-;	pm_pmode
-;
-DEFPROC	pic_init
-	in	al,21h
-	push	ax			; save the mask (ICW1 clears it)
-	mov	al,11h			; ICW1: edge-triggered, cascade, ICW4
-	out	20h,al
-	mov	al,ah
-	out	21h,al			; ICW2: vector base
-	mov	al,04h
-	out	21h,al			; ICW3: slave on IRQ 2
-	mov	al,01h
-	out	21h,al			; ICW4: 8086 mode
-	pop	ax
-	out	21h,al			; restore the mask
-	ret
-ENDPROC	pic_init
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; Protected-mode interrupts
-;
-; The IDT's default gates (see idt_default) send exceptions to exc_stubs,
-; hardware interrupts (at 70h-7Fh, since the master PIC moves from 08h to 78h)
-; to irq_stubs, and software interrupts to sw_int, which "reflect" each one to
-; its real-mode vector's handler, if that's in the ROM, whose segments are
-; identity code selectors (eg, F000h), at ring 0.  A driver's handler, which
-; pm_setvec puts in the vector's gate, is called directly.
-;
-; Exception stubs for vectors 00h-0Fh (the IDT sends 03h-04h to sw_int
-; instead); each one loads AL with its vector.
-;
-	DEFLBL	exc_stubs,near
-	IRP	v,<0,1,2,3,4,5,6,7,8,9,0Ah,0Bh,0Ch,0Dh,0Eh,0Fh>
-	pusha
-	mov	al,v
-	jmp	short exc_common
-	ENDM
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; exc_common
-;
-; Vector 05h is also the BIOS's print screen interrupt, and 08h-0Fh are also
-; IRQ 0-7 vectors in real mode, so if the frame (taken as having no error
-; code) returns to ring 0 just past an INT for this vector (eg, the BIOS's
-; IRQ 9 handler does INT 0Ah), we treat it as a software interrupt (see
-; sw_int).  A general protection fault with a zero error code in the ROM,
-; while DS (or ES) holds a null selector, is retried with SEL_LOW (base 0),
-; because the BIOS loads DS with 0 to address the vectors; any other
-; exception is fatal.
-;
-; Inputs:
-;	AL = vector
-;	PUSHA frame on the stack, followed by the error code (if any)
-;
-; Outputs:
-;	None (it returns from the exception, or calls cpu_fatal)
-;
-; Modifies:
-;	None (except DS or ES, for a fault that's retried)
-;
-; Called by:
-;	exc_stubs
-;
-DEFPROC	exc_common
-	mov	bp,sp
-	mov	ah,al			; AH = vector
-	mov	cx,[bp+18]		; CX = CS (if there's no error code)
-;
-; Only ring 0 can issue an INT that comes here (gate 00h is DPL 3, but DOS
-; takes that vector before any ring 3 code runs), so a nonzero RPL means an
-; exception (eg, BOUND, even after an instruction that ends in CD 05).
-;
-	test	cl,3			; is it a ring 0 CS?
-	jnz	ex1			; no
-	verr	cx			; is it readable?
-	jnz	ex1			; no
-	lsl	dx,cx			; DX = its limit
-	mov	si,[bp+16]		; SI = IP (if there's no error code)
-	cmp	si,2
-	jb	ex1
-	dec	si
-	cmp	si,dx			; is SI within the limit?
-	ja	ex1			; no
-	push	ds
-	mov	ds,cx
-	mov	al,OP_INT
-	cmp	[si-1],ax		; is there an INT for this vector?
-	pop	ds
-	jne	ex1			; no
-	popa
-	jmp	sw_int			; yes
-ex1:	lea	si,[bp+16]		; SS:SI -> IP and CS
-	sub	bx,bx			; BX = error code (if none)
-	mov	cl,ah
-	mov	dx,1
-	shl	dx,cl
-	test	dx,7D00h		; error code? (08h and 0Ah-0Eh)
-	jz	ex8			; no
-	mov	bx,ss:[si]		; BX = error code
-	inc	si
-	inc	si			; SS:SI -> IP and CS
-;
-; A page fault (which only an 80386 has) in a V86 machine's window is how
-; its memory gets its pages (see v86_syspf), and then the instruction runs
-; again; any other one is fatal.
-;
-	cmp	ah,INT_PF		; a page fault?
-	jne	ex1a			; no
-	call	v86_syspf		; did the page get its memory?
-	jnc	ex3			; yes
-ex1a:	cmp	ah,0Dh			; general protection fault
-	jne	ex8
-	test	bx,bx			; with a zero error code
-	jnz	ex8
-	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
-	jb	ex8			; no
-	mov	cx,SEL_LOW
-	mov	dx,ds
-	cmp	dx,4			; is DS a null selector?
-	jae	ex2			; no
-	mov	ds,cx
-	jmp	short ex3
-ex2:	mov	dx,es
-	cmp	dx,4			; is ES a null selector?
-	jae	ex8			; no
-	mov	es,cx
-ex3:	popa
-	add	sp,2			; discard the error code
-	iret
-ex8:	mov	cx,bx			; CX = error code
-	mov	al,0
-	call	to_fault		; (unless there's a fault handler)
-	jmp	cpu_fatal
-ENDPROC	exc_common
-;
-; Hardware interrupt stubs for vectors 70h-7Fh; each one makes room for a far
-; address and loads AL with its IRQ's real-mode vector.
-;
-	DEFLBL	irq_stubs,near
-	IRP	v,<70h,71h,72h,73h,74h,75h,76h,77h,8,9,0Ah,0Bh,0Ch,0Dh,0Eh,0Fh>
-	push	ax
-	push	ax
-	pusha
-	mov	al,v
-	jmp	short irq_common
-	ENDM
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; irq_common
-;
-; Reflects a hardware interrupt (from a default gate) to its real-mode
-; vector's handler, if that's in the ROM, by "returning" to it with the
-; interrupt's own frame on the stack, so that it returns directly to the
-; interrupted code; otherwise, we just end the interrupt.
-;
-; Inputs:
-;	AL = real-mode vector
-;	PUSHA frame on the stack, followed by room for a far address
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	irq_stubs
-;
-DEFPROC	irq_common
-	mov	bp,sp
-	call	rm_vector		; DX:CX = handler (if in the ROM)
-	jc	ic8
-	mov	[bp+16],cx
-	mov	[bp+18],dx
-	popa
-	db	OP_RETF			; "return" to the handler
-ic8:	mov	al,20h			; EOI both PICs
-	out	0A0h,al
-	out	20h,al
-	popa
-	add	sp,4
-	iret
-ENDPROC	irq_common
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; sw_int
-;
-; Reflects a software interrupt (from a default gate) to its handler (see
-; get_vec), getting the vector from the caller's INT instruction.  The
-; handler is entered with interrupts disabled and an interrupt frame that
-; returns to si_ret, which copies its result flags (CF, ZF, SF, and OF) to the
-; caller's.  Callers handle any BIOS quirks with selectors (eg, INT 13h's
-; buffers; see pm_rw in the FDD driver).  An interrupt with no handler is
-; fatal.
-;
-; The stack above the PUSHA frame holds the handler's address (BP+16), its
-; frame (BP+20), and the caller's frame (BP+26).
-;
-; Inputs:
-;	The handler's inputs, and the caller's interrupt frame
-;
-; Outputs:
-;	As the handler returns them (see si_ret)
-;
-; Modifies:
-;	As the handler does
-;
-; Called by:
-;	exc_common, idt_default (sets its default gates)
-;
-DEFPROC	sw_int
-	sub	sp,10
-	pusha
-	mov	bp,sp
-	push	ds
-	lds	si,dword ptr [bp+26]	; DS:SI -> caller's next instruction
-	mov	ax,[si-2]
-	mov	cl,[si-1]
-	pop	ds
-	mov	bx,2			; BX = length of the INT
-	cmp	al,OP_INT		; INT n?
-	je	si1			; yes (AH = n)
-	mov	ah,INT_BP
-	dec	bx
-	cmp	cl,OP_INT03		; INT3?
-	je	si1			; yes
-	mov	ah,0FFh			; no, so the vector is unknown
-	dec	bx
-	jmp	short si8
-si1:	mov	al,ah
-	call	get_vec			; DX:CX = handler
-	test	dx,dx			; is there one?
-	jz	si8			; no
-	mov	[bp+16],cx
-	mov	[bp+18],dx
-	mov	word ptr [bp+20],offset DEV:si_ret
-	mov	word ptr [bp+22],SEL_CPUCODE
-	mov	cx,[bp+30]
-	mov	[bp+24],cx		; the caller's flags
-	popa
-	db	OP_RETF			; "return" to the handler
-si8:	sub	[bp+26],bx		; back the caller's IP up to the INT
-	mov	cx,[bp+14]		; CX = caller's AX
-	lea	si,[bp+26]		; SS:SI -> caller's IP and CS
-	mov	al,0
-	call	to_fault		; (unless there's a fault handler)
-	jmp	cpu_fatal
-ENDPROC	sw_int
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; si_ret
-;
-; A software interrupt's handler returns here (see sw_int), with the caller's
-; frame on the stack.
-;
-; Inputs:
-;	The handler's flags, and the caller's interrupt frame on the stack
-;
-; Outputs:
-;	The caller's CF, ZF, SF, and OF set from the handler's
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	sw_int (its handler's return address)
-;
-DEFPROC	si_ret
-	push	bp
-	mov	bp,sp
-	pushf				; [bp-2] = handler's flags
-	push	ax
-	mov	ax,[bp-2]
-	and	ax,FL_RESULTS
-	and	word ptr [bp+6],NOT FL_RESULTS
-	or	[bp+6],ax		; update the caller's flags
-	pop	ax
-	mov	sp,bp
-	pop	bp
-	iret
-ENDPROC	si_ret
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pm_getvec (DDINT_GETVEC in protected mode)
-;
-; Returns a vector: its IDT gate (for vectors 08h-0Fh, the gates for IRQs
-; 0-7, at 78h-7Fh), unless the gate is one of our defaults, in which case it's
-; the real-mode vector, if that's in the ROM, or 0:0 if not (see get_vec).
-;
-; Inputs:
-;	AL = vector #
-;
-; Outputs:
-;	DX:CX = vector
-;
-; Modifies:
-;	CX, DX
-;
-; Called by:
-;	pm_pmode (installs it at DDINT_GETVEC)
-;
-DEFPROC	pm_getvec,far
-	call	get_vec
-	ret
-ENDPROC	pm_getvec
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pm_setvec (DDINT_SETVEC in protected mode)
-;
-; Sets a vector (see pm_getvec), returning the previous one: it replaces its
-; gate's selector and offset, keeping its DPL (see idt_default): 3 for INT 0
-; and the software interrupts that ring 3 code may issue (eg, INT 21h), and 0
-; for everything else, which it may not.
-;
-; Inputs:
-;	AL = vector #, DX:CX = new vector
-;
-; Outputs:
-;	DX:CX = the previous vector
-;
-; Modifies:
-;	CX, DX
-;
-; Called by:
-;	pm_pmode (installs it at DDINT_SETVEC)
-;
-DEFPROC	pm_setvec,far
-	pushf
-	cli
-	push	bx
-	push	ds
-	push	dx
-	push	cx
-	call	get_vec			; DX:CX = previous vector
-	call	idt_gate		; DS:BX -> gate
-	pop	[bx].DESC_LIMIT		; new offset
-	pop	[bx].DESC_BASE		; and selector
-	pop	ds
-	pop	bx
-	popf
-	ret
-ENDPROC	pm_setvec
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; get_vec
-;
-; Returns a vector, as pm_getvec does.
-;
-; Inputs:
-;	AL = vector #
-;
-; Outputs:
-;	DX:CX = vector (see pm_getvec); carry set if 0:0
-;
-; Modifies:
-;	CX, DX
-;
-; Called by:
-;	pm_getvec, pm_setvec, sw_int
-;
-DEFPROC	get_vec
-	push	bx
-	push	ds
-	call	idt_gate		; DS:BX -> gate
-	mov	cx,[bx].DESC_LIMIT	; CX = offset
-	mov	dx,[bx].DESC_BASE	; DX = selector
-	pop	ds
-	pop	bx
-	cmp	dx,SEL_CPUCODE		; is it one of our default gates?
-	je	rm_vector		; yes
-	clc
-	ret
-ENDPROC	get_vec
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; rm_vector
-;
-; Returns a vector's real-mode handler, if it's in the ROM.
-;
-; Inputs:
-;	AL = vector #
-;
-; Outputs:
-;	DX:CX = real-mode vector, if its segment is an identity code selector
-;	(ie, the handler is in the ROM); otherwise, 0:0 and carry set
-;
-; Modifies:
-;	CX, DX
-;
-; Called by:
-;	get_vec, irq_common
-;
-DEFPROC	rm_vector
-	push	ds
-	push	bx
-	mov	bx,SEL_LOW
-	mov	ds,bx
-	mov	bl,al
-	mov	bh,0
-	shl	bx,2
-	mov	cx,[bx]._OFF
-	mov	dx,[bx]._SEG
-	pop	bx
-	pop	ds
-	cmp	dx,SEL_ROM		; is the handler in the ROM
-	jb	rv8
-	test	dx,SEL_IDSTEP - 1	; at an identity selector?
-	jz	rv9			; yes (and carry is clear)
-rv8:	sub	cx,cx
-	sub	dx,dx
-	stc
-rv9:	ret
-ENDPROC	rm_vector
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; idt_gate
-;
-; Returns the address of a vector's gate in the protected-mode IDT.
-;
-; Inputs:
-;	AL = vector #
-;
-; Outputs:
-;	DS:BX -> the vector's gate in the protected-mode IDT
-;
-; Modifies:
-;	BX, DS
-;
-; Called by:
-;	get_vec, pm_setvec
-;
-DEFPROC	idt_gate
-	mov	bx,SEL_SYS
-	mov	ds,bx
-	mov	bl,al
-	mov	bh,0
-	cmp	bl,8			; vectors 08h-0Fh are IRQs 0-7,
-	jb	ig1
-	cmp	bl,10h			; whose gates are at 78h-7Fh
-	jae	ig1
-	add	bl,70h
-ig1:	shl	bx,3
-	add	bx,SYS_PIDT
-	ret
-ENDPROC	idt_gate
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; to_fault
-;
-; Gives a fatal exception to the fault handler (see CPU_SETFAULT), if there
-; is one, unless the exception occurred in CPU or in the handler's own code
-; segment.  The stack below the faulting instruction's frame is rebuilt as the
-; PUSHA frame, the handler's address, our return address (tf_ret, where a
-; handler that declines the exception returns, or for cpu_fatal's offer of
-; the halt, cpu_halt), the vector, and the error code, and then the
-; registers are restored and we "return" to the handler.
-;
-; Inputs:
-;	AH = vector, AL = 0 (or FAULT_HALTED, from cpu_fatal), CX = error code
-;	SS:BP -> PUSHA frame (at or above SI-26)
-;	SS:SI -> IP, CS, and FLAGS of the faulting instruction
-;	DS and ES as they were
-;
-; Outputs:
-;	Returns only if there's no handler (or it can't be used)
-;
-; Modifies:
-;	BX, DX, DI
-;
-; Called by:
-;	cpu_fatal, exc_common, sw_int
-;
-DEFPROC	to_fault
-	push	ds
-	mov	dx,SEL_SYS
-	mov	ds,dx
-	mov	dx,ds:[SYS_VARS].SV_FAULT._SEG
-	pop	ds
-	test	dx,dx			; is there a handler?
-	jz	tf9			; no
-	mov	bx,ss:[si+2]		; BX = faulting CS
-	cmp	bx,dx			; is it the handler's?
-	je	tf9			; yes
-	cmp	bx,SEL_CPUCODE		; or ours?
-	je	tf9			; yes
-	lea	bx,[si-28]		; BX -> new PUSHA frame (< BP)
-	sub	di,di
-tf1:	mov	dx,[bp+di]
-	mov	ss:[bx+di],dx
-	inc	di
-	inc	di
-	cmp	di,16
-	jb	tf1
-	mov	sp,bx
-	mov	ss:[si-2],cx		; error code
-	xchg	al,ah
-	mov	ss:[si-4],ax		; vector (and FAULT_HALTED, if set)
-	mov	dx,offset DEV:tf_ret
-	test	ah,ah			; is it cpu_fatal's offer?
-	jz	tf2			; no
-	mov	dx,offset DEV:cpu_halt
-tf2:	mov	ss:[si-8],dx
-	mov	ss:[si-6],cs		; our return address
-	push	ds
-	mov	dx,SEL_SYS
-	mov	ds,dx
-	mov	dx,ds:[SYS_VARS].SV_FAULT._OFF
-	mov	ss:[si-12],dx
-	mov	dx,ds:[SYS_VARS].SV_FAULT._SEG
-	mov	ss:[si-10],dx
-	pop	ds
-	popa
-	db	OP_RETF			; "return" to the handler
-tf9:	ret
-;
-; A handler that declines the exception returns here, with the registers as
-; they were, and SS:SP -> the vector, the error code, and the faulting
-; instruction's frame.
-;
-	DEFLBL	tf_ret,near
-	pusha				; (for cpu_fatal's offer)
-	mov	bp,sp
-	mov	ah,[bp+16]		; AH = vector
-	mov	cx,[bp+18]		; CX = error code
-	lea	si,[bp+20]		; SS:SI -> IP, CS, and FLAGS
-ENDPROC	to_fault			; fall into cpu_fatal
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cpu_fatal
-;
-; Reports an exception (or an interrupt that has no handler) with the BIOS,
-; as "CPU fault vv (EC=xxxx) at cccc:iiii", where EC is the error code,
-; followed by "System halted", and then offers the halt to the fault handler
-; (see to_fault), with FAULT_HALTED in the vector's high byte, so that a
-; debugger can keep control; if the handler declines it (or there's none, or
-; it can't be used), we stop the machine for good, at the cpu_halt entry
-; (where a handler that declines it returns).
-;
-; Inputs:
-;	AH = vector (0FFh for an unknown software interrupt)
-;	CX = error code (or the caller's AX, for a software interrupt)
-;	SS:BP -> PUSHA frame (see to_fault)
-;	SS:SI -> IP, CS, and FLAGS
-;	DS and ES as they were
-;
-; Outputs:
-;	None (it never returns)
-;
-; Modifies:
-;	None (it never returns)
-;
-; Called by:
-;	exc_common, sw_int, to_fault (falls into it, and makes cpu_halt a
-;	handler's return address)
-;
-DEFPROC	cpu_fatal
-	push	si
-	push	bp
-	push	word ptr ss:[si]	; IP
-	push	word ptr ss:[si+2]	; CS
-	push	cx
-	push	ax			; AH = vector
-	mov	bp,sp			; BP -> vector, error code, CS, and IP
-	mov	si,offset DEV:fatal_fields
-	sub	di,di
-cft1:	lods	byte ptr cs:[si]
-	cmp	al,4			; a field's # of digits (or the end)?
-	ja	cft2			; no, a character
-	cbw
-	xchg	cx,ax			; CX = # of digits
-	jcxz	cft8			; the end
-	mov	ax,[bp+di]
-	call	pr_hex
-	inc	di
-	inc	di
-	jmp	cft1
-cft2:	call	pr_char
-	jmp	cft1
-cft8:	pop	ax			; AH = vector
-	pop	cx			; CX = error code
-	add	sp,4
-	pop	bp
-	pop	si
-	mov	al,FAULT_HALTED
-	call	to_fault		; (unless there's a fault handler)
-	DEFLBL	cpu_halt,near
-	HALT_FATAL
-ENDPROC	cpu_fatal
-;
-; Each field is a # of digits (4, or 2 for the vector, in AH); 0 ends them.
-;
-	DEFLBL	fatal_fields,byte
-	db	"CPU fault ",2," (EC=",4,") at ",4,":",4,13,10
-	db	"System halted",13,10,0
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pr_hex
-;
-; Prints the high CX digits of AX (in hex) with the BIOS.  Its pr_char entry
-; prints the character in AL.
-;
-; Inputs:
-;	AX = value, CX = # of digits (or for pr_char, AL = character)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX
-;
-; Called by:
-;	cpu_fatal (also via pr_char)
-;
-DEFPROC	pr_hex
-ph1:	rol	ax,4
-	push	ax
-	and	al,0Fh
-	add	al,90h			; convert the low nibble to hex
-	daa
-	adc	al,40h
-	daa
-	call	pr_char
-	pop	ax
-	loop	ph1
-	ret
-	DEFLBL	pr_char,near
-	mov	ah,VIDEO_TTYOUT
-	mov	bh,0
-	int	INT_VIDEO
-	ret
-ENDPROC	pr_hex
-
-	ASSERT	<offset exc_common - offset exc_stubs>,EQ,<16 * 5>
-	ASSERT	<offset irq_common - offset irq_stubs>,EQ,<16 * 7>
 CODE	ends
 
 DATA	segment para public 'DATA'

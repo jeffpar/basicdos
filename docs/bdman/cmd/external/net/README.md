@@ -9,7 +9,7 @@ permalink: /docs/bdman/cmd/external/net/
 > NET USE [*drive*: \\\\*host*\\*share* \| *drive*: /D]  
 > NET STAT
 
-Connects the network drive to a shared directory (a *share*) on a server, or disconnects it.  The network drive is the drive that [SMB.SYS](../../../cfg/#smb) adds when CONFIG.SYS loads it (the drive after the others, eg, D: on a machine with drives A: through C:), and it isn't ready until NET USE connects it.  For example:
+Connects the network drive to a shared directory (a *share*) on a server, or disconnects it.  The network drive is the drive that [SMB.SYS](../../../cfg/#smb) adds when CONFIG.BD loads it (the drive after the others, eg, D: on a machine with drives A: through C:), and it isn't ready until NET USE connects it.  For example:
 
 	NET USE D: \\BASICDOS.COM\WORK
 	NET USE
@@ -33,20 +33,20 @@ The server is reached through the same TCP driver as [FETCH](../fetch/#the-netwo
 	Gateway     10.0.2.2
 	Name server 10.0.2.3
 	Adapter     00:00:E8:50:43:4A
-	           Received      Sent    Errors
-	Ethernet         15        19         0
-	IP               12        16         0
-	ICMP              7         8         0
-	UDP               2         2         0
-	TCP               3         6         0
-	ARP               3         3
-	Ethernet: 0 collisions, 0 missed, 0 overflows, 0 bad frames
-	Errors: 0 send errors, 0 CRC errors, 0 alignment errors
+	      Received      Sent    Errors
+	ETH         15        19         0
+	IP          12        16         0
+	ICMP         7         8         0
+	UDP          2         2         0
+	TCP          3         6         0
+	ARP          3         3
+	ETH: 0 collisions, 0 missed, 0 overflows, 0 bad frames
+	ERR: 0 send errors, 0 CRC errors, 0 alignment errors
 	IP: 0 not ours, 0 fragments, 0 other protocols, 0 resends
 	ICMP: 1 unreachable, 0 time exceeded, 0 other
 	TCP: 0 resets, 1 dropped (no connection, or out of order)
 
-- **Ethernet**: frames, and the adapter's counts of collisions, frames it missed (no room in its buffer), receive buffer overflows (whose frames are lost), and frames whose header in the buffer wasn't valid.  Its **Errors** line counts frames it couldn't send (eg, too many collisions), and frames received with a bad CRC or alignment (often a bad cable or connection).  An error counts only frames that weren't received or sent, so the error column is the sum of the send errors, CRC errors, and alignment errors.
+- **ETH** (Ethernet): frames, and the adapter's counts of collisions, frames it missed (no room in its buffer), receive buffer overflows (whose frames are lost), and frames whose header in the buffer wasn't valid.  Its **ERR** line counts frames it couldn't send (eg, too many collisions), and frames received with a bad CRC or alignment (often a bad cable or connection).  An error counts only frames that weren't received or sent, so the error column is the sum of the send errors, CRC errors, and alignment errors.
 - **IP**: packets, and the errors: packets that were too short or had a bad checksum.  The packets dropped are those not addressed to the PC, fragments (TCP.SYS doesn't reassemble them, so the other end must send packets that fit in a frame), and other protocols; resends are TCP segments and other packets that TCP.SYS sent again after getting no answer.
 - **ICMP**, **UDP**, and **TCP**: each protocol's packets, and those with a bad checksum or length.  ICMP messages include echo requests (which TCP.SYS answers) and replies (see [PING](../ping/)), unreachable messages (a host, protocol, or port that can't be reached; for a connection's port or protocol, its OPEN or READ fails), time exceeded (a packet that was routed too far), and any other message.  TCP's resets are connections that the other end refused or ended, and dropped segments are those for no open connection, or not the next ones expected (the other end resends them).
 - **ARP**: requests and replies (see [TCP.SYS](../../../cfg/#tcp)).

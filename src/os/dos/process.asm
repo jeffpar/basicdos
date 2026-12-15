@@ -26,7 +26,7 @@ DOS	segment word public 'CODE'
 	EXTLONG	<scb_table,sfb_table>
 	EXTNEAR	<sfh_add_ref,pfh_close,sfh_close,sfb_close,reset_keys>
 	EXTNEAR	<mcb_getsize,mcb_free_all,mcb_findpsp,scb_endio>
-	EXTNEAR	<mem_alias,mem_pmode,load_ne,r3_start,r3_resume>
+	EXTNEAR	<mem_alias,mem_pmode,load_ne,r3_start,r3_resume,seg_addr>
 	EXTNEAR	<r3_setldt,r3_share,get_scb,mcb_findsize>
 	EXTNEAR	<dos_check,dos_leave,dos_leave2,dos_ctrlc,dos_error>
 	EXTNEAR	<mcb_setname,mcb_setenv,scb_getnum,scb_release,scb_close>
@@ -1178,10 +1178,7 @@ lp6g:	push	es:[EXE_START_SEG]
 ; stack ends up smaller than 25K, it fails with "Insufficient stack space").
 ;
 lp6h:	mov	bx,di			; BX = maximum
-	cmp	bx,si
-	jae	lp6i
-	mov	bx,si			; BX = larger of maximum and minimum
-lp6i:	mov	cx,[bp].TMP_DX
+	mov	cx,[bp].TMP_DX
 	sub	cx,dx			; CX = paras available beyond base
 	push	si
 	push	dx
@@ -1211,7 +1208,15 @@ lp6j2:	add	si,size SCB
 lp6k:	cmp	bx,si
 	jae	lp6l
 	mov	bx,si			; but never less than the minimum
+;
+; A minimum that can never be met (eg, FFFFh in the MZ stub that LINK4 gives
+; an NE program with no STUB) mustn't wrap around to a small size, so DX
+; becomes FFFFh, which lp8 can't allocate, as DOS reports a program too big
+; to fit in memory.
+;
 lp6l:	add	dx,bx			; DX = base + additional
+	sbb	cx,cx			; did it overflow?
+	or	dx,cx			; if so, DX = FFFFh
 
 	mov	ds,ax			; DS = PSP segment
 	add	ax,10h			; AX = EXE base segment (again)
@@ -2002,7 +2007,10 @@ ENDPROC	psp_init
 ; CTRL-ALT-DEL, or G in DEBUG without a program), any vector it left pointing
 ; into its memory is restored to the value that sysinit saved in ivt_save.
 ; MSDOS.COM's INT 21h and 2Fh hooks (21h and 2Fh are in the list, too) are
-; always restored here.
+; always restored here.  A vector points into the memory if its segment's
+; address does (in protected mode, segments are selectors, whose numbers say
+; nothing about where they are; eg, the RVEC that a ring 3 parent's INT 21h
+; hook is in; see seg_addr).
 ;
 ; Inputs:
 ;	ES = PSP of the terminating program
@@ -2024,27 +2032,40 @@ DEFPROC	psp_restvec,DOS
 	push	dx
 	push	si
 	push	di
-	mov	dx,es			; DX = start of the program's memory
+	push	bp
+	mov	dx,es			; DX = the program's PSP
 	call	mcb_getsize		; AX = size, in paragraphs
 	jc	prv9
-	add	ax,dx
-	xchg	di,ax			; DI = end of the program's memory
-	mov	bx,dx			; BX = start of the program's memory
+	xchg	bp,ax			; BP = size
+	call	seg_addr		; DX:CX = the program's address
+	jc	prv9
+	mov	di,cx
+	mov	bx,dx			; BX:DI = the program's address
 	mov	si,offset ivt_save	; SI -> vector #s and saved vectors
 prv1:	lodsb				; AL = vector #
 	test	al,al			; end of the list (-1)?
 	js	prv9			; yes
 	call	far ptr DDINT_GETVEC	; DX:CX = vector
-	cmp	dx,bx			; does it point into the program?
-	jb	prv2			; no
-	cmp	dx,di
+	call	seg_addr		; DX:CX = its segment's address
+	jc	prv2
+	sub	cx,di
+	sbb	dx,bx			; DX:CX = its offset in the program
+	cmp	dx,16			; less than 1Mb (and not negative)?
+	jae	prv2			; no
+	mov	ah,4
+prv1a:	shr	dx,1
+	rcr	cx,1
+	dec	ah
+	jnz	prv1a			; CX = its offset, in paragraphs
+	cmp	cx,bp			; does it point into the program?
 	jae	prv2			; no
 	mov	cx,[si]._OFF
 	mov	dx,[si]._SEG
 	call	far ptr DDINT_SETVEC	; yes, so restore the saved vector
 prv2:	add	si,4
 	jmp	prv1
-prv9:	pop	di
+prv9:	pop	bp
+	pop	di
 	pop	si
 	pop	dx
 	pop	cx

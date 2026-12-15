@@ -8,14 +8,15 @@
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * SM.EXE shows every session as a room in a blueprint of a house (see
- * INC\SM.H for the layout), in the VGA's mode 12h, on an 80386 in protected
- * mode.  This first version draws the rooms from the sessions that DOS
- * reports (DOS_UTL_QRYSCB), keeping each room in its cell while its session
- * lasts, and lets the mouse or the arrow keys select a room, whose details
- * it shows, along with its console in the window (see view_open).  Clicking
- * a room, or Enter, enters it: its console gets the keyboard, while the
- * manager keeps the screen and the mouse (see enter), until the switch
- * hotkey (SHIFT-TAB) gives the keyboard back, or another room is entered.
+ * INC\SM.H for the layout), in the VGA's mode 12h, in protected mode (on
+ * an 80286 or later).  This first version draws the rooms from the sessions
+ * that DOS reports (DOS_UTL_QRYSCB), keeping each room in its cell while its
+ * session lasts, and lets the mouse or the arrow keys select a room, whose
+ * details it shows, along with its console in the window (see view_open).
+ * Clicking a room, or Enter, enters it: its console gets the keyboard,
+ * while the manager keeps the screen and the mouse (see enter), until the
+ * switch hotkey (SHIFT-TAB) gives the keyboard back, or another room is
+ * entered.
  * Entering an empty room drafts a new one: it offers 3 programs from PATH,
  * and starts the one chosen in a new session, whose room it is (see
  * draft_open).  Esc exits, back to the console's original mode, unless the
@@ -611,10 +612,10 @@ main()
     int tick, last = -1;
 
     mode = sm_getmode(0);       /* (the mode is in the low byte) */
-    if (sm_sysinfo(&si) || si.cputype < CPUTYPE_80386 ||
-        !(si.cpuflags & CPUF_PM) || mode == -1 || sm_setmode(SM_MODE) ||
+    sm_sysinfo(&si);            /* (PMSTUB runs in real mode instead) */
+    if (mode == -1 || sm_setmode(SM_MODE) ||
         (sm_getmode(0) & 0xFF) != SM_MODE) {
-        printf("SM requires an 80386 in protected mode, and a VGA\n");
+        printf("This program requires a VGA\n");
         return 1;
     }
     mode &= 0xFF;

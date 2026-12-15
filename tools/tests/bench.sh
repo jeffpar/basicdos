@@ -24,7 +24,7 @@ for f in $src/tests/BENCH.BAS $src/msbasic/OBJ/MSBASIC.EXE; do
 done
 rm -rf "$out/bd"
 mkdir -p "$out/bd/TESTS" "$out/pc"
-cp machines/demos/bd/s80/CONFIG.SYS "$out/bd/"
+cp machines/demos/bd/s80/CONFIG.BD "$out/bd/"
 cp $src/tests/BENCH.BAS "$out/bd/TESTS/"
 cp $src/tests/BENCH.BAS $src/msbasic/OBJ/MSBASIC.EXE "$out/pc/"
 if [ ! -f "$out/pc/BASICA.COM" ]; then

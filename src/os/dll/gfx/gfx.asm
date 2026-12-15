@@ -20,11 +20,12 @@
 ; them, and it returns its result (if any) in AX, preserving BP, SI, DI, DS,
 ; and ES, as Microsoft C requires.  Drawing uses the graphics controller's
 ; ports, which CPU$ lends to the session whose console has the screen in one
-; of the EGA or VGA's graphics modes (see SETLDT_VIDEO), through the
-; console's video memory selector (see IOCTL_GETMODE).  Every drawing
-; function writes with set/reset enabled for all four planes, so a write's
-; data doesn't matter: a read-modify-write (OR) loads the latches, and the
-; bit mask register picks the pixels that get the set/reset color.
+; of the EGA or VGA's graphics modes (see SETLDT_VIDEO), and which the
+; drawing functions use at ring 2 (see IOPL_TEXT), and the console's video
+; memory selector (see IOCTL_GETMODE).  Every drawing function writes with
+; set/reset enabled for all four planes, so a write's data doesn't matter: a
+; read-modify-write (OR) loads the latches, and the bit mask register picks
+; the pixels that get the set/reset color.
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -40,7 +41,7 @@ fnt_sel	dw	0		; the 8x8 font (see GFXINIT)
 fnt_off	dw	0
 FONT_AB	db	30h,78h,0CCh,0CCh,0FCh,0CCh,0CCh,00h	; "A" in the 8x8 font
 	db	0FCh,66h,66h,7Ch,66h,66h,0FCh,00h	; and "B"
-FNT_PATH db	"?:\EXT\FNT\IBM-0808.FNT",0	; (the system drive's)
+FNT_PATH db	"?:\BD\FNT\IBM-0808.FNT",0	; (the system drive's)
 _DATA	ends
 _BSS	segment word public 'BSS'
 fnt_buf	db	FNT_LEN dup(?)	; the font, if FNT_PATH has it
@@ -58,7 +59,7 @@ CODE	segment word public 'CODE'
 ;
 ; Gets the video memory selector of STDOUT's console (in the mode that it's
 ; in now, which must be SM_MODE) and an 8x8 font: IBM-0808.FNT in the system
-; drive's EXT\FNT folder (FNT_PATH), where BASIC-DOS keeps its fonts, or else
+; drive's BD\FNT folder (FNT_PATH), where BASIC-DOS keeps its fonts, or else
 ; the VGA's own, which is in its ROM: ring 3 can't ask the BIOS where (INT
 ; 10h function 1130h), so we look for the glyphs of "A" and "B" (FONT_AB) in
 ; a read-only selector for the ROM (see DOS_UTL_MAPSEG), and the font is 41h
@@ -140,6 +141,22 @@ gi9:	pop	es
 	pop	si
 	ret
 ENDPROC	GFXINIT
+
+CODE	ends
+
+;
+; The drawing functions are in a segment of their own, which GFX.DEF marks
+; IOPL: with ring 3 programs, it runs at ring 2, where it can use the video
+; ports while they're lent to its session, and programs call it through call
+; gates (see ne_imp), each of which copies the parameter words that GFX.DEF
+; gives its function onto the session's ring 2 stack.  Nothing here may call
+; DOS, which ring 2 can't, and any pointer a program passes is used only to
+; read, with the caller's RPL (ARPL), so that a program can't read ring 2's
+; memory through it.
+;
+IOPL_TEXT segment word public 'CODE'
+
+	ASSUME	CS:IOPL_TEXT, DS:DGROUP, ES:NOTHING, SS:NOTHING
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -305,6 +322,8 @@ ENDPROC	set_color
 DEFPROC	GFXTEXT,FAR
 	push	bp
 	mov	bp,sp
+	mov	ax,[bp+4]		; AX = the caller's CS
+	arpl	word ptr [bp+12],ax	; (s gets the caller's RPL)
 	push	si
 	push	di
 	push	ds
@@ -411,6 +430,8 @@ ENDPROC	GFXTEXT
 DEFPROC	GFXCELLS,FAR
 	push	bp
 	mov	bp,sp
+	mov	ax,[bp+4]		; AX = the caller's CS
+	arpl	word ptr [bp+10],ax	; (cells gets the caller's RPL)
 	push	si
 	push	di
 	push	ds
@@ -487,6 +508,6 @@ gc9:	lea	sp,[bp-8]
 	ret	10
 ENDPROC	GFXCELLS
 
-CODE	ends
+IOPL_TEXT ends
 
 	end

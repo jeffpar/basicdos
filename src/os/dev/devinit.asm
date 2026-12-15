@@ -98,6 +98,7 @@ DEFPROC	devinit,far
 	mov	[HOT_KEY],al		; and no HOTKEY setting (see sysinit)
 	pop	ds
 	ASSUME	DS:NOTHING
+	call	pc_boot			; boot PCBOOT.BIN instead, if asked
 ;
 ; To honor any "SKIP=" line, we need CFG_FILE now, so we load it just beyond
 ; this code, using the boot code's read_file function; once CPU is loaded,
@@ -421,6 +422,101 @@ i9c:	mov	es,cs:[dv_data]
 	DEFLBL	dv_jump,near		; (a breakpoint here precedes sysinit)
 	jmp	far ptr DDINT_CPU
 ENDPROC	devinit
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pc_boot
+;
+; If ESC was pressed at a hard disk's boot message (the boot code saves it in
+; BOOT_KEY only then), and the root directory of the boot volume has a
+; PCBOOT.BIN file whose first sector ends with a boot signature (eg, the
+; volume's original boot sector, which SYS /D saves), we copy that sector to
+; BOOT_SECTOR and jump to it, with DL = the boot drive, as if the ROM had
+; loaded it.  BOOT_KEY is cleared first, since sysinit (which normally clears
+; it) won't run.
+;
+; The sector is read into the buffer that CFG_FILE is read into later, rather
+; than into BOOT_SECTOR, where the drivers are, since we still need them if
+; we return.  devinit calls this once DDINT_ENTER's stub is set (which
+; boot_call relies on), and before anything else changes.
+;
+; Inputs:
+;	DS = ES = 0
+;	DS:SI -> boot BPB
+;
+; Outputs:
+;	None (it returns only if there's no PCBOOT.BIN to boot)
+;
+; Modifies:
+;	AX, CX, DX, BP
+;
+; Called by:
+;	devinit
+;
+DEFPROC	pc_boot
+	cmp	byte ptr ds:[BOOT_KEY+BIOS_DATA],CHR_ESCAPE
+	jne	pb9			; ESC wasn't pressed
+	push	di
+	push	es
+	push	cs
+	pop	es
+	ASSUME	ES:DEV
+	mov	dx,[si].BPB_LBAROOT	; DX = root directory LBA
+pb1:	cmp	dx,[si].BPB_LBADATA	; past the end of the root directory?
+	jae	pb8			; yes
+	mov	ax,dx
+	mov	di,offset mc_end	; ES:DI -> buffer
+	lea	bp,[si+BOOT_RDSECT]
+	call	boot_call		; read the root directory sector
+	jc	pb8
+	inc	dx			; DX = next LBA
+pb2:	cmp	byte ptr es:[di],0	; end of the directory?
+	je	pb8			; yes
+	push	si
+	push	di
+	mov	si,offset pcb_file
+	mov	cx,size DIR_NAME
+	repe	cmps byte ptr cs:[si],es:[di]
+	pop	di
+	pop	si
+	je	pb3			; found it
+	add	di,size DIRENT
+	cmp	di,offset mc_end + 512	; end of the sector?
+	jb	pb2			; no
+	jmp	pb1
+pb3:	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
+	lea	bp,[si+BOOT_GETLBA]
+	call	boot_call		; AX = LBA (carry set if no cluster)
+	jc	pb8
+	mov	di,offset mc_end
+	lea	bp,[si+BOOT_RDSECT]
+	call	boot_call		; read PCBOOT.BIN's first sector
+	jc	pb8
+	cmp	word ptr es:[di+510],0AA55h
+	jne	pb8			; it has no boot signature
+	sub	ax,ax
+	mov	ds:[BOOT_KEY+BIOS_DATA],ax
+	mov	al,ds:[CRT_MODE+BIOS_DATA]
+	int	INT_VIDEO		; AH = 00h (SET MODE) clears the screen
+	mov	dl,[si].BPB_DRIVE	; DL = boot drive
+	push	ds
+	pop	es
+	ASSUME	ES:NOTHING
+	push	cs
+	pop	ds
+	mov	si,di			; DS:SI -> PCBOOT.BIN's first sector
+	mov	di,BOOT_SECTOR		; ES:DI -> BOOT_SECTOR
+	push	es
+	push	di			; far "return" address -> BOOT_SECTOR
+	mov	cx,256
+	rep	movsw
+	push	es
+	pop	ds			; DS = ES = 0
+	db	OP_RETF			; "jump" to the sector
+pb8:	pop	es
+	pop	di
+pb9:	ret
+ENDPROC	pc_boot
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -828,29 +924,33 @@ ENDPROC	claim
 ;
 ; "Calls" the boot code's read_file, in segment 0, which returns with a near
 ; RET, so we give it a near return address that holds a RETF (the second
-; byte of DDINT_ENTER's stub).
+; byte of DDINT_ENTER's stub).  Its boot_call entry calls the boot code
+; function at BP the same way (eg, read_sector; see pc_boot).
 ;
 ; Inputs:
 ;	DS:BX -> file's DIR info, DS:SI -> BPB (DS = 0), ES:DI -> buffer
+;	BP = offset of the boot code function (boot_call), and its inputs
 ;
 ; Outputs:
-;	ES:DI -> end of the file's data
+;	ES:DI -> end of the file's data (or as for the boot code function)
 ;
 ; Modifies:
-;	AX, CX, DX, BP, DI
+;	AX, CX, DX, BP, DI (or CX, and as for the boot code function)
 ;
 ; Called by:
-;	devinit, load_dos
+;	devinit, load_dos, pc_boot (via boot_call)
 ;
 DEFPROC	rd_file
+	mov	bp,cs:[rd_addr]
+	DEFLBL	boot_call,near
 	push	cs
-	mov	ax,offset rf9
-	push	ax			; far return address -> rf9
-	mov	ax,offset DDINT_ENTER + 1 + DDINT_BIAS + BIOS_DATA
-	push	ax			; near return address -> RETF
+	mov	cx,offset rf9
+	push	cx			; far return address -> rf9
+	mov	cx,offset DDINT_ENTER + 1 + DDINT_BIAS + BIOS_DATA
+	push	cx			; near return address -> RETF
 	push	ds			; DS = segment of boot code (zero)
-	push	cs:[rd_addr]
-	db	OP_RETF			; "call" read_file
+	push	bp
+	db	OP_RETF			; "call" the boot code
 rf9:	ret
 ENDPROC	rd_file
 
@@ -898,7 +998,7 @@ ENDPROC	find_skip
 ; Checks the driver's name against the "SKIP=" lists (eg, "SKIP=VKD,FPU"),
 ; each of which is a list of driver names separated by commas.
 ;
-; With 64K or less, the COM and LPT drivers are also skipped unless CONFIG.SYS
+; With 64K or less, the COM and LPT drivers are also skipped unless CONFIG.BD
 ; names one of their ports (eg, CON=COM1:9600,N,8,1, AUX=COM1, or PRN=LPT1),
 ; since COM1 alone would leave too little memory for COMMAND.COM.  Each
 ; family's first driver has the code that the others use, so the drivers of a
@@ -1010,6 +1110,8 @@ ENDPROC	chk_skip
 	DEFWORD	dv_data,0		; our data segment (or selector)
 	DEFWORD	drv_addr,0		; drivers' block (see chk_cpu)
 	DEFWORD	dos_end,0		; offset of the end of DOS_FILE
+
+pcb_file	db	"PCBOOT  BIN"		; see pc_boot
 
 mv_pkt	MOVEPKT	<0,0,0>			; for moving drivers
 dos_pkt	MOVEPKT	<0,0,0>			; for moving DOS_FILE (see i9)

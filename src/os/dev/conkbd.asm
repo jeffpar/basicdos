@@ -223,7 +223,7 @@ ENDPROC	ddcon_int09
 ;
 ; This function also includes some internal hotkey checks; eg, CTRLS for
 ; toggling the console's PAUSE state, CTRL-NUMLOCK for setting it, and
-; SHIFT-TAB (or CONFIG.SYS's HOTKEY setting, if any; see HOT_KEY) for toggling
+; SHIFT-TAB (or CONFIG.BD's HOTKEY setting, if any; see HOT_KEY) for toggling
 ; focus between consoles; internal hotkeys do not generate system HOTKEY
 ; notifications.
 ;

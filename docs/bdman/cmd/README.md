@@ -17,7 +17,7 @@ BASIC-DOS has a single command shell for both DOS commands (eg, DIR) and BASIC s
 
 In the descriptions that follow, *italics* indicate values that you supply, brackets (`[` `]`) indicate optional items, a vertical bar (`|`) separates alternatives, and `...` means that the item before it can be repeated.  A statement with more than one form shows each form on a line of its own.  A file number is written #*n*: in OPEN, CLOSE, FIELD, GET, PUT, IOCTL, and INPUT$, the # is optional, and as in Microsoft BASIC, the space before a # is optional, too (eg, `PRINT#1,X`).
 
-As in MS-DOS, a DOS command typed as one word with a path (eg, `CD\`, `CD\EXT`, or `DIR\EXT`) doesn't need a space before the path.  Unlike MS-DOS, however, a command followed by a path that begins with `.` (eg, `CD..`) still needs a space (eg, `CD ..`).
+As in MS-DOS, a DOS command typed as one word with a path (eg, `CD\`, `CD\BD`, or `DIR\BD`) doesn't need a space before the path.  Unlike MS-DOS, however, a command followed by a path that begins with `.` (eg, `CD..`) still needs a space (eg, `CD ..`).
 
 To see how to use any command, type [HELP](external/help/) followed by its name.
 
@@ -91,7 +91,7 @@ See [BASIC Functions](basic/func/) for the list of functions and predefined cons
 
 The following commands, statements, and functions from PC DOS and IBM PC BASIC aren't supported yet:
 
-- PC DOS commands: DISKCOMP and PRINT (background printing); the other PC DOS 1.00 utilities (eg, CHKDSK, DISKCOPY, FORMAT, and SYS) are BASIC programs in the EXT\\BAS directory (see [External Commands](external/))
+- PC DOS commands: DISKCOMP and PRINT (background printing); the other PC DOS 1.00 utilities (eg, CHKDSK, DISKCOPY, FORMAT, and SYS) are BASIC programs in the BD\\BAS directory (see [External Commands](external/))
 - BASIC statements: BLOAD, BSAVE, CALL, CHAIN's DELETE option, CONT, DEF USR, OUT, PCOPY, RUN *line* (and RUN's R option), TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
 - BASIC functions: INP, STICK, STRIG, USR, VARPTR, and VARPTR$
 

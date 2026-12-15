@@ -75,9 +75,8 @@ DEFPROC	cmdInit
 	mov	word ptr ds:[PSP_CODESIZE],offset DGROUP:CORE_INIT
 ci1:	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
-	mov	[CMD_PATH],dh		; COMMAND.COM is in its root (see
-	mov	[MSG_DRIVE],dh		; buildEnv, which every copy uses)
-	mov	[CMD_PATH+2],dl
+	mov	[CMD_PATH],dh		; COMMAND.COM is in its BD\BIN folder
+	mov	[MSG_DRIVE],dh		; (see buildEnv, which every copy uses)
 	ASSUME	DS:DATA
 ci2:	mov	cx,cs:[CODE_DS]
 	jcxz	ci3			; no copy owns the code (see above)
@@ -228,7 +227,7 @@ ci7:
 ; explicitly provided; there is no support for a global AUTOEXEC.BAT, since
 ; 1) it's likely each session will want its own startup command(s), and 2)
 ; it's easy enough to specify the name of any desired BAT file on any or all
-; of the SHELL= lines in CONFIG.SYS.
+; of the SHELL= lines in CONFIG.BD.
 ;
 ; If a tail exists, we copy it (with its length byte and CHR_RETURN) into
 ; INPUTBUF, and then jump into the command-processing code below.  It isn't
@@ -285,7 +284,7 @@ ENDPROC	cmdInit
 ; initEnv
 ;
 ; Sets PATH$ from our own environment's PATH, if any (eg, when MAKE runs
-; "COMMAND /C", or from CONFIG.SYS; see shell_env), and checks the command
+; "COMMAND /C", or from CONFIG.BD; see shell_env), and checks the command
 ; tail for /C, which runs the rest of the tail as a command and then exits.
 ;
 ; Every other variable in the environment, except COMSPEC (our own path),

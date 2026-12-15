@@ -274,7 +274,7 @@ si3a:	sub	bx,bx
 ; In protected mode, the NE loader is resident, so a "LIBPATH=" line gives it
 ; the directory that it loads libraries from (see ne_lib).  Each line replaces
 ; the one before it (find_cfg finds the next one each time), so the last line
-; wins, as it does for a CONFIG.SYS variable (see shell_env).
+; wins, as it does for a CONFIG.BD variable (see shell_env).
 ;
 	push	ax
 	cmp	ax,offset lib_path	; is the NE loader resident?

@@ -1,6 +1,0 @@
-REM No video: one console on a VT100 connected to COM1, with its shell on the hard disk
-LIBPATH=C:\EXT\DLL
-SKIP=VKD
-PATH$="C:\;C:\EXT\BIN;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
-CON=COM1:9600,N,8,1,VT100
-SHELL=COMMAND.COM HELLO

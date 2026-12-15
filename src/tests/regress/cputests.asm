@@ -22,7 +22,7 @@
 ; if every check passes, or 1 if any fails.
 ;
 ; CPU is for the kernel and drivers (DDINT_CPU is DPL 0), so at ring 3 (the
-; default in protected mode; see RING= in CONFIG.SYS), we print "CPUTESTS
+; default in protected mode; see RING= in CONFIG.BD), we print "CPUTESTS
 ; skipped" and exit with code 0, rather than fault.
 ;
 	DOSPSP equ 1

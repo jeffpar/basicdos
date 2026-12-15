@@ -612,6 +612,8 @@ NESF_DATA	equ	0001h	; data segment (otherwise code)
 NESF_ITERATED	equ	0008h	; iterated data (not supported)
 NESF_MOVEABLE	equ	0010h	; moveable (not supported)
 NESF_RELOCS	equ	0100h	; relocation records follow the data
+NESF_DPL	equ	0C00h	; the segment's DPL (in bits 11-10)
+NESF_IOPL	equ	0800h	; NESF_DPL of an IOPL segment (see ne_sel)
 
 ;
 ; NE Relocation Record: a target (for an internal reference, a segment #
@@ -646,6 +648,8 @@ NERF_ORDINAL	equ	01h	; target type for a function's ordinal
 NERF_ADDITIVE	equ	04h	; add the target offset to the source
 
 NEEF_EXPORTED	equ	01h	; entry table flag: the entry is exported
+NEEF_GATE	equ	04h	; in memory: the offset is a call gate (see ne_imp)
+NEEF_WORDS	equ	0F8h	; parameter words to copy to an IOPL segment
 	ENDIF	; DOSNE
 
 	ENDIF	; DOSPSP

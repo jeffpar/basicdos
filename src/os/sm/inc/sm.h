@@ -78,14 +78,11 @@ struct sysinfo {
     unsigned files;             /* FILES= */
     unsigned sessions;          /* SESSIONS= */
     unsigned char cputype;      /* CPUTYPE_* (3 for an 80386) */
-    unsigned char cpuflags;     /* CPUF_* (CPUF_PM set in protected mode) */
+    unsigned char cpuflags;     /* CPUF_* (bit 0 set in protected mode) */
     unsigned char hotkey;
     unsigned char reserved;
     unsigned sfbrefs;
 };
-
-#define CPUTYPE_80386   3
-#define CPUF_PM         0x01
 
 /*
  * A console's cells, as IOCTL_GETCHAR with CH = GETCELLS reads them (see

@@ -1,17 +1,18 @@
 	' SYS.BAS: transfers the system files to a drive, making it bootable
 	'
-	'   SYS drive: [/N]
+	'   SYS drive: [/D] [/N]
 	'
-	' Copies BASDEV.COM, BASDOS.COM, and COMMAND.COM from the root
-	' directory of the system drive (V$, which COMMAND.COM was loaded from)
-	' to the root directory of drive D$ (replacing any copies already
-	' there), makes them read-only (and BASDEV and BASDOS hidden system
-	' files, too), and then gives D$'s boot sector the system drive's boot
-	' code, keeping D$'s BPB (its disk parameters).  The boot code follows
-	' the system files' FAT chains, so they can be anywhere on D$.  /N
-	' removes the boot message and its wait, and without /N, they're
-	' restored.  Options start with the switch char (W$), which is "/"
-	' unless CONFIG.SYS changes it (eg, to "-").
+	' Copies BASDEV.COM and BASDOS.COM to the root of drive D$, and
+	' COMMAND.COM to D$'s BD\BIN, from the same places on the system drive
+	' (V$, which COMMAND.COM was loaded from), replacing any copies there,
+	' makes them read-only (BASDEV and BASDOS hidden system files, too),
+	' and gives D$'s boot sector V$'s boot code, keeping D$'s BPB.  The
+	' boot code follows the system files' FAT chains, so they can be
+	' anywhere on D$.  /N removes the boot message and its wait (without
+	' /N, they're restored).  /D first saves D$'s boot sector as
+	' PCBOOT.BIN, which BASIC-DOS boots instead when ESC is pressed at a
+	' hard disk's boot message (see pc_boot in devinit.asm).  Options
+	' start with the switch char (W$), "/" unless CONFIG.BD changes it.
 	'
 	' The BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on, so they're
@@ -23,11 +24,13 @@
 	Y$ = CHR$(13) + CHR$(10) : Z$ = CHR$(0) + CHR$(1)
 	D$ = "" : C$ = Y$ : I = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
-	IF A$ = W$ + "N" THEN C$ = Z$ : GOTO 5
+	IF A$ = W$ + "N" THEN C$ = Z$ : GOTO 10
+	' X is 1 once /D is given, so a second /D is an error
+	IF A$ = W$ + "D" AND X = 0 THEN X = 1 : GOTO 10
 	' Any other option, or a second drive (or anything else), is an error
 	IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" OR D$ <> "" THEN GOTO 990
 	D$ = A$
-5	I = I + 1 : A$ = UCASE$(ARG$(I))
+10	I = I + 1 : A$ = UCASE$(ARG$(I))
 	WEND
 	IF D$ = "" THEN GOTO 990
 	' DOS function &H3704 returns the system drive (DH) and path char (DL)
@@ -65,14 +68,36 @@
 	M$ = CHR$(13) + "Diskette loading..."
 	IF ASC(MID$(T$, 22)) = &HF8 THEN M$ = "Hard disk loading..."
 	MID$(B2$, P + LEN(K$) + 2) = M$
+	' With /D, save D$'s boot sector (read first, since D$ can't be open
+	' while the file is) as PCBOOT.BIN, a read-only hidden system file,
+	' unless it's our boot code (with BASDEV.COM's name), which would
+	' replace the sector saved before
+	IF X = 0 THEN GOTO 20
+	IF INSTR(T$, "BASDEV  COM") THEN PRINT "Drive "; D$; " already has BASIC-DOS boot code" : END 1
+	DIM X$(4)
+	OPEN D$ AS #1 LEN = 128 : FIELD #1, 128 AS R$
+	FOR I = 1 TO 4 : GET #1, I : X$(I) = R$ : NEXT
+	CLOSE #1
+	F$ = D$ + PC$ + "PCBOOT.BIN"
+	IF EXISTS(F$) THEN DOS &H4301, 0, 0, F$
+	OPEN F$ AS #1 LEN = 128 : FIELD #1, 128 AS R$
+	FOR I = 1 TO 4 : LSET R$ = X$(I) : PUT #1, I : NEXT
+	CLOSE #1
+	DOS &H4301, 0, 7, F$
+	' Create D$'s BD\BIN folder (G$) for COMMAND.COM, if needed
+20	G$ = D$ + PC$ + "BD" : IF NOT EXISTS(G$) THEN DOS &H3900, 0, 0, G$
+	G$ = G$ + PC$ + "BIN" : IF NOT EXISTS(G$) THEN DOS &H3900, 0, 0, G$
+	G$ = MID$(G$, 3) + PC$ : H$ = PC$
 	' Copy each system file (first clearing the attributes of any copy
 	' that's already there, so it can be replaced), and set its attributes
-	' (DOS function &H4301: 1 = read-only, 2 = hidden, 4 = system)
+	' (DOS function &H4301: 1 = read-only, 2 = hidden, 4 = system); H$ is
+	' the file's folder
 	FOR I = 1 TO 3
 	READ N$, A
-	F$ = D$ + PC$ + N$ : S$ = V$ + PC$ + N$ : Q$ = D$ + PC$
+	IF I = 3 THEN H$ = G$
+	F$ = D$ + H$ + N$ : S$ = V$ + H$ + N$
 	IF EXISTS(F$) THEN DOS &H4301, 0, 0, F$
-	COPY S$ Q$
+	COPY S$ F$
 	IF ERRORLEVEL THEN PRINT "Unable to copy "; N$ : END 1
 	DOS &H4301, 0, A, F$
 	NEXT

@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The code for a port with more than one console (and some of comdev.asm's,
-; which has no room for more symbols), which is linked after comdev.asm (so
-; it's part of COM1's driver, whose code every port uses).
+; which has no room for more symbols), which is linked after comdev.asm and
+; comio.asm (so it's part of COM1's driver, whose code every port uses).
 ;
 	BIOSKEY equ 1
 	CLKTIMER equ 1

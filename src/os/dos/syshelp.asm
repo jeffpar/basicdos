@@ -129,7 +129,7 @@ ENDPROC	init_table
 ;
 ; open_dev
 ;
-; Opens the device in a CONFIG.SYS setting (eg, "PRN=LPT2"), or if there's
+; Opens the device in a CONFIG.BD setting (eg, "PRN=LPT2"), or if there's
 ; no such setting, the default device.  If the device can't be opened, the
 ; session has no such device (SFH_NODEV), which is reported for a setting
 ; but not for a default (eg, LPT1 on a machine without a parallel port).

@@ -1,6 +1,0 @@
-REM Demonstration of the Session Manager (SM.EXE), which takes the screen in
-REM the VGA's 640x480 graphics mode and shows the other sessions as rooms
-FILES=64
-SESSIONS=32
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;B:\EXT\BAS;B:\DEMOS;B:\SAMPLES"
-SHELL=A:\EXT\BIN\SM.EXE

@@ -16,7 +16,7 @@
 # assembles 80386 code, which MASM 4.00 can't, and LINK386 links it; LINK386
 # warns that there's no automatic data segment, which a flat program doesn't
 # need.  LINK386 is an OS/2 program, which BASIC-DOS runs only in protected
-# mode (with the libraries in EXT\DLL).
+# mode (with the libraries in BD\DLL).
 #
 # FIND16.EXE is a 16-bit OS/2 1.x program (see FIND16.DEF), which also runs
 # on OS/2: MASM5 assembles it twice, first with STUB defined, which LINK

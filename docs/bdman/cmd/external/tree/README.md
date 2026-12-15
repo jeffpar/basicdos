@@ -18,10 +18,12 @@ If there are no subdirectories, TREE displays `No subdirectories exist`.
 	TREE C:\ /A
 	Directory PATH listing for Volume BD-20MB
 	C:\
-	+---EXT
+	+---BD
 	|   +---BAS
-	|   +---CMD
-	|   \---DLL
+	|   +---BIN
+	|   +---DLL
+	|   +---FNT
+	|   \---SYS
 	+---DEMOS
 	|   \---WOLF3D
 	+---SRC

@@ -16,9 +16,9 @@ When BASIC-DOS starts, it automatically allocates enough memory for:
 
 and it creates a single 80-column, 25-row console, running COMMAND.COM.
 
-Those settings, along with others, can be changed through entries in a special file named **CONFIG.SYS** on your BASIC-DOS startup diskette.  Each entry is a line of the form *KEYWORD*=*value*.  Lines that don't begin with a recognized keyword (eg, lines beginning with REM) are ignored.
+Those settings, along with others, can be changed through entries in a special file named **CONFIG.BD** on your BASIC-DOS startup diskette.  Each entry is a line of the form *KEYWORD*=*value*.  Lines that don't begin with a recognized keyword (eg, lines beginning with REM) are ignored.
 
-For example, if the following lines appear in **CONFIG.SYS**:
+For example, if the following lines appear in **CONFIG.BD**:
 
 	FILES=30
 	SESSIONS=8
@@ -49,7 +49,7 @@ The recognized keywords are:
 - [SWITCHAR](#switchar)
 - *name*$ (see [Variables](#variables))
 
-One CONFIG.SYS can also hold several configurations, and offer a menu of them when BASIC-DOS starts (see [Startup Menus](#startup-menus)).
+One CONFIG.BD can also hold several configurations, and offer a menu of them when BASIC-DOS starts (see [Startup Menus](#startup-menus)).
 
 ### AUX
 
@@ -113,14 +113,14 @@ Two consoles side by side, each 40 columns wide with a border:
 
 	SESSIONS=4
 	CON=VKD:40,25,1
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 	CON=VKD:40,25,1
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 
 Two full-screen consoles on a CGA, each on its own page:
 
-	SHELL=COMMAND.COM
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 
 The same lines on an MDA put the second console on a virtual page.
 
@@ -140,17 +140,17 @@ On an 80286 or later processor, BASIC-DOS runs in protected mode by default, and
 
 > DEVICE=*filename* [*arguments*]
 
-Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing CONFIG.SYS.  Pressing `?` there does the same, and also steps through CONFIG.SYS before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
+Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing CONFIG.BD.  Pressing `?` there does the same, and also steps through CONFIG.BD before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
-BASIC-DOS includes several installable drivers.  Four are in the EXT\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000) and [E100.SYS](#e100), the drivers for NE2000 and Intel PRO/100 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in EXT\\BIN, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+BASIC-DOS includes several installable drivers.  Four are in the BD\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000) and [E100.SYS](#e100), the drivers for NE2000 and Intel PRO/100 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in BD\\BIN, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
 
-Another driver, [TCP.SYS](#tcp) (the TCP/IP driver for `TCP:` connections), is also in EXT\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs a DEVICE= line only to change its settings.
+Another driver, [TCP.SYS](#tcp) (the TCP/IP driver for `TCP:` connections), is also in BD\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs a DEVICE= line only to change its settings.
 
 #### VDISK.SYS {#vdisk}
 
-> DEVICE=EXT\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]] [/V]
+> DEVICE=BD\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]] [/V]
 
 Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.
 
@@ -160,24 +160,24 @@ Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose fi
 - `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
 - `/V` displays the disk's version, size, and drive when it's loaded (eg, `VDISK 2.15 2048Kb virtual disk D:`), followed by a blank line.
 
-Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=EXT\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command). 
+Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=BD\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command). 
 
 
 #### NE2000.SYS {#ne2000}
 
-> DEVICE=EXT\\SYS\\NE2000.SYS [*port*] [/V]
+> DEVICE=BD\\SYS\\NE2000.SYS [*port*] [/V]
 
-Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=EXT\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `NE2000 2.15 port 300h address 00:00:E8:50:43:4A`), followed by a blank line, which is the first thing to check on a real adapter: an address that's all zeros, all FFh, or different each time means the port is wrong or the adapter isn't working.  If the driver isn't loaded, /V displays why instead (eg, `NE2000 not installed - no adapter at 300h`, or `memory test failed at 300h`).  Any other argument is an error: the driver displays `NE2000 not installed - syntax error`, and isn't loaded.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](#tcp) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The adapter receives the frames addressed to it, and broadcasts (which TCP.SYS needs for ARP and DHCP).  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.  [NET STAT](../cmd/external/net/#stat) displays the adapter's counters, including frames received with CRC or alignment errors, frames it missed, and collisions, which point to a cabling problem.
+Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=BD\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same CONFIG.BD works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `NE2000 2.15 port 300h address 00:00:E8:50:43:4A`), followed by a blank line, which is the first thing to check on a real adapter: an address that's all zeros, all FFh, or different each time means the port is wrong or the adapter isn't working.  If the driver isn't loaded, /V displays why instead (eg, `NE2000 not installed - no adapter at 300h`, or `memory test failed at 300h`).  Any other argument is an error: the driver displays `NE2000 not installed - syntax error`, and isn't loaded.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](#tcp) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The adapter receives the frames addressed to it, and broadcasts (which TCP.SYS needs for ARP and DHCP).  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.  [NET STAT](../cmd/external/net/#stat) displays the adapter's counters, including frames received with CRC or alignment errors, frames it missed, and collisions, which point to a cabling problem.
 
 #### E100.SYS {#e100}
 
-> DEVICE=EXT\\SYS\\E100.SYS [/V]
+> DEVICE=BD\\SYS\\E100.SYS [/V]
 
-Loads the driver for an Intel EtherExpress PRO/100 Ethernet adapter (an 82557, 82558, or 82559, including the PRO/100+ and PRO/100 S, or an 82559ER or an ICH2's 82562), on an 80386 or later with a PCI bus.  The driver finds the adapter itself (on any of the first 16 PCI buses), so it has no *port* argument, and like [NE2000.SYS](#ne2000), if there's no adapter, the driver isn't loaded (and nothing is displayed), so the same CONFIG.SYS works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `E100 2.15 port C000h address 00:A0:C9:50:43:4A`), followed by a blank line, or why it isn't loaded: `no adapter`, `insufficient memory` (the driver needs about 14K below 1Mb, for the adapter's frames), or `adapter not responding` (the adapter didn't finish its setup); any other argument is a syntax error.  The adapter reads and writes that memory itself (it's a bus master), and the driver works in real mode and in protected mode.  It's a device named ETH:, which [TCP.SYS](#tcp) finds and uses the same way, and [NET STAT](../cmd/external/net/#stat) displays its counters.  The driver doesn't use the adapter's interrupt, and it uses the adapter's I/O ports, not its memory-mapped ones.
+Loads the driver for an Intel EtherExpress PRO/100 Ethernet adapter (an 82557, 82558, or 82559, including the PRO/100+ and PRO/100 S, or an 82559ER or an ICH2's 82562), on an 80386 or later with a PCI bus.  The driver finds the adapter itself (on any of the first 16 PCI buses), so it has no *port* argument, and like [NE2000.SYS](#ne2000), if there's no adapter, the driver isn't loaded (and nothing is displayed), so the same CONFIG.BD works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `E100 2.15 port C000h address 00:A0:C9:50:43:4A`), followed by a blank line, or why it isn't loaded: `no adapter`, `insufficient memory` (the driver needs about 14K below 1Mb, for the adapter's frames), or `adapter not responding` (the adapter didn't finish its setup); any other argument is a syntax error.  The adapter reads and writes that memory itself (it's a bus master), and the driver works in real mode and in protected mode.  It's a device named ETH:, which [TCP.SYS](#tcp) finds and uses the same way, and [NET STAT](../cmd/external/net/#stat) displays its counters.  The driver doesn't use the adapter's interrupt, and it uses the adapter's I/O ports, not its memory-mapped ones.
 
 #### TCP.SYS {#tcp}
 
-> DEVICE=EXT\\SYS\\TCP.SYS [*settings*] [/I:*address*[/*bits*]] [/G:*address*] [/D:*address*]
+> DEVICE=BD\\SYS\\TCP.SYS [*settings*] [/I:*address*[/*bits*]] [/G:*address*] [/D:*address*]
 
 Loads TCP.SYS, the TCP/IP driver for `TCP:` connections (see [FETCH](../cmd/external/fetch/#the-network)), at startup.  BASIC-DOS also loads it the first time a program opens `TCP:` (with no arguments), so a DEVICE= line is needed only to give it arguments:
 
@@ -187,8 +187,8 @@ Loads TCP.SYS, the TCP/IP driver for `TCP:` connections (see [FETCH](../cmd/exte
 
 If NE2000.SYS or E100.SYS was loaded first, TCP.SYS uses the adapter instead of a serial port, and unless `/I:` gives the PC's address, the first connection gets the address, mask, gateway, and name server from the network's DHCP server (keeping any that `/G:` or `/D:` gave), and keeps them until the system restarts (it doesn't renew them).  With `/I:`, or without an adapter, any address that isn't given is the PCjs network gateway's: the PC is 10.0.2.15 (with a mask of 255.255.255.0), the gateway is 10.0.2.2, and the name server is 10.0.2.3.  For example, on a home network whose router is 192.168.1.1:
 
-    DEVICE=EXT\SYS\NE2000.SYS
-    DEVICE=EXT\SYS\TCP.SYS /I:192.168.1.50 /G:192.168.1.1 /D:192.168.1.1
+    DEVICE=BD\SYS\NE2000.SYS
+    DEVICE=BD\SYS\TCP.SYS /I:192.168.1.50 /G:192.168.1.1 /D:192.168.1.1
 
 Any other argument (eg, another switch, or an address that isn't 4 numbers from 0 to 255) is an error: the driver displays `TCP not installed - syntax error`, and isn't loaded.
 
@@ -196,7 +196,7 @@ TCP.SYS answers ICMP echo requests (pings) to its address while a program is usi
 
 #### SMB.SYS {#smb}
 
-> DEVICE=EXT\\SYS\\SMB.SYS [/V]
+> DEVICE=BD\\SYS\\SMB.SYS [/V]
 
 Adds a network drive: a drive whose files are a shared directory on a server, which [NET USE](../cmd/external/net/) connects it to (eg, `NET USE D: \\BASICDOS.COM\WORK`).  The drive is the next one (eg, D: on a machine with drives A: through C:), and it isn't ready until it's connected.  With /V, SMB.SYS displays its version and drive when it's loaded (eg, `SMB 2.15 network drive D:`), followed by a blank line; without /V, it displays nothing, unless no drive letters are left, in which case it isn't installed, and with or without /V, it displays the same line, followed by `SMB not installed - no drive available` and a blank line.  The drive reaches its server through the TCP driver (see [FETCH](../cmd/external/fetch/#the-network)), which NET USE loads if it isn't loaded already, and the server must speak the SMB protocol's original "core" dialect, as the BASIC-DOS network's gateway does (see [SMB Server](../cmd/external/net/#smb-server)).
 
@@ -220,7 +220,7 @@ Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on th
 
 > LIBPATH=*path*
 
-Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **EXT\\DLL** on the system drive (the drive that BASIC-DOS started from).  If there's more than one LIBPATH line, the last one counts, so a [startup menu](#startup-menus) block can replace an earlier line, as it can a [variable](#variables).  The [BASIC-DOS Release](/disks/release/) Disk 1's CONFIG.SYS sets `LIBPATH=B:\EXT\DLL`, since the libraries are on Disk 2, in drive B:, and its "Use hard disk" item then sets `LIBPATH=C:\EXT\DLL`.  In real mode, where programs can't import from libraries, the line has no effect.
+Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **BD\\DLL** on the system drive (the drive that BASIC-DOS started from).  If there's more than one LIBPATH line, the last one counts, so a [startup menu](#startup-menus) block can replace an earlier line, as it can a [variable](#variables).  The [BASIC-DOS Release](/disks/release/) Disk 1's CONFIG.BD sets `LIBPATH=B:\BD\DLL`, since the libraries are on Disk 2, in drive B:, and its "Use hard disk" item then sets `LIBPATH=C:\BD\DLL`.  In real mode, where programs can't import from libraries, the line has no effect.
 
 ### MEMSIZE
 
@@ -256,14 +256,14 @@ Sessions are used not only by consoles, but also by [pipes](../intro/#redirectio
 
 > SHELL=*program* [*command*[:*command*]...]
 
-Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, COMMAND.COM is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/COMMAND.COM` starts on drive C:), or else on the boot drive.
+Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, `\BD\BIN\COMMAND.COM` is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/BD/BIN/COMMAND.COM` starts on drive C:), or else on the boot drive.
 
-BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.SYS also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the EXT\\BIN and EXT\\BAS directories:
+BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.BD also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the BD\\BIN and BD\\BAS directories:
 
-	PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS"
-	SHELL=COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
+	PATH$="A:\BD\BIN;A:\BD\BAS"
+	SHELL=BD\BIN\COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
 
-Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\;C:\EXT\BIN"` makes `SHELL=COMMAND.COM` run C:\COMMAND.COM).
+Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\BD\BIN"` makes `SHELL=BD\BIN\COMMAND.COM` run C:\COMMAND.COM).
 
 Everything after the *program* name becomes the program's command tail, which can't exceed 126 characters; a longer SHELL line isn't run (its session reports "SHELL line too long", followed by the start of the line), so put longer startup sequences in a batch file.
 
@@ -273,13 +273,13 @@ Everything after the *program* name becomes the program's command tail, which ca
 
 Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD,FPU`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  Skipping COM1 also skips the other COM ports, since their drivers use its code (as does a COM1 that the BIOS didn't find), and likewise for LPT1 and the other LPT ports.  The CPU driver, which manages memory, can't be skipped.
 
-For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless CONFIG.SYS names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a serial mouse at boot.
+For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless CONFIG.BD names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a serial mouse at boot.
 
 ### PATHCHAR
 
 > PATHCHAR=*char*
 
-Changes the character that separates directory names in paths from `\` (the default, as in PC DOS) to `/` (eg, `PATHCHAR=/`, so that `CD /EXT` is used instead of `CD \EXT`).  Only `\` and `/` are allowed; any other character is ignored.  Either way, DOS functions accept both characters in the paths that programs give them, as PC DOS does (eg, MS Library's `C:\MSLIB/BOOKVIRT.MEM`); it's commands that use the path character, since the other one may be the switch character.
+Changes the character that separates directory names in paths from `\` (the default, as in PC DOS) to `/` (eg, `PATHCHAR=/`, so that `CD /BD` is used instead of `CD \BD`).  Only `\` and `/` are allowed; any other character is ignored.  Either way, DOS functions accept both characters in the paths that programs give them, as PC DOS does (eg, MS Library's `C:\MSLIB/BOOKVIRT.MEM`); it's commands that use the path character, since the other one may be the switch character.
 
 Since the path character can't also be the switch character (which introduces command options), `PATHCHAR=/` also changes the switch character from `/` (the default, as in PC DOS) to `-` (eg, `TIME -P` instead of `TIME /P`).  Both characters remain fixed after boot.
 
@@ -297,7 +297,7 @@ A `-` begins a switch only at the start of an argument, so that it can also appe
 
 > *name*$=*value*
 
-Sets a string variable in the sessions of the SHELL lines that follow it.  The setting goes in the environment of each SHELL line's *program*, without the `$` and the quotes (eg, `PATH$="A:\;A:\EXT\BIN"` becomes `PATH=A:\;A:\EXT\BIN`), so it takes no room in the line's command tail, and [COMMAND.COM](../cmd/external/command/#startup-commands) sets the variable before running its startup commands.  For example, after `PATH$="A:\;A:\EXT\BIN"`, the line `SHELL=COMMAND.COM DIR` runs A:COMMAND.COM, which sets PATH$ and then runs DIR.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 16 variables can be set.  With too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.
+Sets a string variable in the sessions of the SHELL lines that follow it.  The setting goes in the environment of each SHELL line's *program*, without the `$` and the quotes (eg, `PATH$="A:\BD\BIN"` becomes `PATH=A:\BD\BIN`), so it takes no room in the line's command tail, and [COMMAND.COM](../cmd/external/command/#startup-commands) sets the variable before running its startup commands.  For example, after `PATH$="A:\BD\BIN"`, the line `SHELL=BD\BIN\COMMAND.COM DIR` runs A:COMMAND.COM, which sets PATH$ and then runs DIR.  If PATH$ is a string that starts with a drive (as it does here), a SHELL line whose *program* has no drive gets that drive, so its session starts there.  Setting a variable again replaces its setting for the SHELL lines after it, and up to 16 variables can be set.  With too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.
 
 With [startup menus](#startup-menus), a chosen block can change a variable for the configuration's SHELL lines, as long as the block comes before them in the file; the [BASIC-DOS Release](/disks/release/) diskette's "Use hard disk" item, for example, sets PATH$ to directories on drive C:, so that every SHELL line runs C:COMMAND.COM, with PATH$ on drive C:.
 
@@ -309,7 +309,7 @@ With [startup menus](#startup-menus), a chosen block can change a variable for t
 > MENUDEFAULT=*name*[,*seconds*]  
 > INCLUDE=*name*
 
-As with MS-DOS 6.0's MultiConfig, a CONFIG.SYS can be divided into blocks, each starting with a line that has the block's name in brackets (eg, `[D40]`) and ending at the next block or the end of the file.  When BASIC-DOS starts, it displays a menu of the items in the [MENU] block, and then uses only these lines, in the order they appear in the file:
+As with MS-DOS 6.0's MultiConfig, a CONFIG.BD can be divided into blocks, each starting with a line that has the block's name in brackets (eg, `[D40]`) and ending at the next block or the end of the file.  When BASIC-DOS starts, it displays a menu of the items in the [MENU] block, and then uses only these lines, in the order they appear in the file:
 
 - the lines before the first block
 - every [COMMON] block
@@ -342,9 +342,9 @@ A block's name can be followed by a colon and a list of conditions, separated by
 
 Any other keyword is never met.  An EGA or VGA counts only as itself, so a machine with a VGA and an MDA meets VGA and MDA, but not CGA.  Memory is what the ROM BIOS reports, before any [MEMSIZE](#memsize) line.
 
-For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
+For example, this CONFIG.BD offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 
-	PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS"
+	PATH$="A:\BD\BIN;A:\BD\BAS"
 
 	[MENU]
 	MENUITEM=S80,One 80-column console
@@ -352,15 +352,15 @@ For example, this CONFIG.SYS offers two of the [Demos](/machines/demos/) configu
 	MENUDEFAULT=S80,10
 
 	[S80]
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 
 	[D40]
 	CON=VKD:40,25,1
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 	CON=VKD:40,25,1
-	SHELL=COMMAND.COM
+	SHELL=BD\BIN\COMMAND.COM
 
-Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.SYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
+Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.BD is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
 
 #### MS-DOS 6 Features Not Supported
 
@@ -371,7 +371,7 @@ These parts of MS-DOS 6's MultiConfig aren't supported (unrecognized lines are i
 - **SET** lines: use [variables](#variables) (eg, `PATH$="A:\"`) instead, which a block can set for the SHELL lines that follow it.
 - The **CONFIG** environment variable, which MS-DOS sets to the chosen block's name (eg, for `GOTO %CONFIG%` in AUTOEXEC.BAT): each block's SHELL lines can run their own startup commands instead.
 - `?` after a keyword (eg, `DEVICE?=`), which asks whether to carry out that line.
-- The **F5** and **F8** keys, which skip CONFIG.SYS or confirm each line, and the SWITCHES line that controls them.
+- The **F5** and **F8** keys, which skip CONFIG.BD or confirm each line, and the SWITCHES line that controls them.
 - The arrow keys: type an item's number instead (and then press **Enter**).
 - Ignoring case in block names: names must match exactly, so `[menu]` isn't the [MENU] block, and `[common]` isn't a [COMMON] block.
 
@@ -391,13 +391,13 @@ These parts of BASIC-DOS's startup menus aren't in MS-DOS 6:
 
 ### Sample Configuration
 
-This CONFIG.SYS runs a single console on a terminal connected to COM1, without loading the VKD driver:
+This CONFIG.BD runs a single console on a terminal connected to COM1, without loading the VKD driver:
 
 	REM Demonstration of a single-console configuration
 	SKIP=VKD
 	SESSIONS=3
 	CON=COM1:9600,N,8,1
-	SHELL=COMMAND.COM AUTOEXEC.BAT
+	SHELL=BD\BIN\COMMAND.COM AUTOEXEC.BAT
 
 The Terminal Only demo uses a similar configuration on a 64K [IBM PC](/machines/demos/bd/term/pc/) with no video adapter, where a VT100 on COM1 is the only console, and on a 640K [IBM PC XT](/machines/demos/bd/term/xt/), whose shell starts on its 20Mb hard disk.
 

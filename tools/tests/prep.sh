@@ -3,23 +3,23 @@
 # Copies the BASIC-DOS test binaries and batch files into the specified configuration folder
 # (eg, src/configs/console/serial/fpe) before boot.sh (in the repository root) or another script in tools/tests boots it.
 #
-# The files come from manifest.txt (nothing from ROOT, since pc.js adds the system files, and each configuration
-# has its own CONFIG.SYS and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from EXT/BIN in EXT\BIN, BASIC utilities from EXT/BAS in EXT\BAS, drivers from EXT/SYS in EXT\SYS, fonts from EXT/FNT in EXT\FNT, the libraries from EXT/DLL in EXT\DLL, the DEMOS and TESTS
+# The files come from manifest.txt (nothing from ROOT or BD/BIN's COMMAND.COM, since pc.js adds the system files, and each configuration
+# has its own CONFIG.BD and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the DEMOS and TESTS
 # files together in TESTS (only TESTS on a diskette; see below),
 # the TESTS/REGRESS files (the regression tests) in TESTS\REGRESS, the TESTS/MISC files (other test programs) in
-# TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's CONFIG.SYS sets PATH$ to all of
-# them except TESTS and its subfolders (eg, "A:\;A:\EXT\BIN;A:\EXT\BAS;A:\TOOLS"); the tests are run by path or after CD \TESTS
+# TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's CONFIG.BD sets PATH$ to all of
+# them except TESTS and its subfolders (eg, "A:\BD\BIN;A:\BD\BAS;A:\TOOLS"); the tests are run by path or after CD \TESTS
 # (or CD \TESTS\REGRESS), and those in TESTS\REGRESS by REGRESS.BAT (in TESTS), too.  There's no SAMPLES folder, since only the release diskettes
 # and the hard disk (see disks/disks.json) include the PC DOS BASIC samples.
 #
-# Only CONFIG.SYS and AUTOEXEC.BAT are tracked in those folders (see src/configs/.gitignore);
+# Only CONFIG.BD and AUTOEXEC.BAT are tracked in those folders (see src/configs/.gitignore);
 # everything else is copied here, so build the sources first (see mk.sh) to make sure the copies are current.
 #
 root=$(cd "$(dirname "$0")/../.." && pwd)
 src="$root/src"
 dir="$1"
-if [ ! -f "$dir/CONFIG.SYS" ]; then
-    echo "usage: $0 [configuration folder containing CONFIG.SYS]" >&2
+if [ ! -f "$dir/CONFIG.BD" ]; then
+    echo "usage: $0 [configuration folder containing CONFIG.BD]" >&2
     exit 1
 fi
 #
@@ -33,22 +33,22 @@ manifest() {
         echo "$root"/$f
     done
 }
-files_bin=($(manifest EXT/BIN))
-files_bas=($(manifest EXT/BAS))
-files_sys=($(manifest EXT/SYS))
-files_fnt=($(manifest EXT/FNT))
-files_dll=($(manifest EXT/DLL))
+files_bin=($(manifest BD/BIN | grep -v '/COMMAND\.COM$'))
+files_bas=($(manifest BD/BAS))
+files_sys=($(manifest BD/SYS))
+files_fnt=($(manifest BD/FNT))
+files_dll=($(manifest BD/DLL))
 files_tests=($(manifest DEMOS) $(manifest TESTS))
 files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
-# A diskette configuration (whose PATH$ is on A:) leaves out the EXT/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), EXT/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, and E100.SYS, which only the network utilities use), EXT/FNT's fonts (which only MODE uses), EXT/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# A diskette configuration (whose PATH$ is on A:) leaves out the BD/BAS utilities that work on entire volumes (CHKDSK,
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, and E100.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
 # hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, PRIMES.BAT, PRIMES.EXE, and CDTESTS.BAS, which needs a CD-ROM
 # drive; bench.sh copies its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
-# and HARDERR; use the hd configuration for them.  It also has only one of the EXT\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
+# and HARDERR; use the hd configuration for them.  It also has only one of the BD\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
 #
-if grep -q 'PATH\$="A:' "$dir/CONFIG.SYS"; then
+if grep -q 'PATH\$="A:' "$dir/CONFIG.BD"; then
     files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|HEXDUMP|LABEL|MODE|NET|PING|SYS|TERM|WEB)\.BAS$'))
     files_sys=()
     files_fnt=()
@@ -64,7 +64,7 @@ fi
 # on the fpu configuration, too.
 #
 if [ "$(basename "$dir")" = fpe ]; then
-    files_bin=($(manifest EXT/BIN | grep -v -E '/(DEBUG\.COM|HELP\.TXT)$'))
+    files_bin=($(manifest BD/BIN | grep -v -E '/(COMMAND\.COM|DEBUG\.COM|HELP\.TXT)$'))
 fi
 #
 # MSBASIC.EXE isn't needed in a test configuration (bench.sh copies its own), and leaving it out keeps enough free
@@ -72,13 +72,13 @@ fi
 # diskette configuration leaves it out too, to keep enough free space for HARDERR, which extends a file to 12288 bytes.
 #
 files_tools=($(manifest TOOLS | grep -v '/MSBASIC\.EXE$'))
-if grep -q 'PATH\$="A:' "$dir/CONFIG.SYS"; then
+if grep -q 'PATH\$="A:' "$dir/CONFIG.BD"; then
     files_tools=($(printf '%s\n' "${files_tools[@]}" | grep -v '/SYMDEB\.EXE$'))
 fi
 #
 # copy [subfolder] [files...]
 #
-# Older versions of this script copied everything into the root (including HELP.TXT, which is now in EXT), so we
+# Older versions of this script copied everything into the root (including HELP.TXT, which is now in BD), so we
 # also remove any root copy of a file that now belongs in a subfolder.
 #
 copy() {
@@ -95,16 +95,16 @@ copy() {
     done
 }
 #
-# Older versions of this script also used BASIC, BIN (now EXT), and SAMPLES folders, so remove those copies; EXT,
-# TESTS, and TOOLS are recreated, since older versions put the test programs (and the tools) in other folders, and EXT
+# Older versions of this script also used BASIC, BIN, EXT (now BD), and SAMPLES folders, so remove those copies; BD,
+# TESTS, and TOOLS are recreated, since older versions put the test programs (and the tools) in other folders, and BD
 # may hold utilities that this configuration leaves out.
 #
-rm -rf "${dir:?}/BASIC" "${dir:?}/BIN" "${dir:?}/SAMPLES" "${dir:?}/EXT" "${dir:?}/TESTS" "${dir:?}/TOOLS"
-copy EXT/BIN "${files_bin[@]}"
-copy EXT/BAS "${files_bas[@]}"
-[ ${#files_sys[@]} -gt 0 ] && copy EXT/SYS "${files_sys[@]}"
-[ ${#files_fnt[@]} -gt 0 ] && copy EXT/FNT "${files_fnt[@]}"
-copy EXT/DLL "${files_dll[@]}"
+rm -rf "${dir:?}/BASIC" "${dir:?}/BIN" "${dir:?}/EXT" "${dir:?}/SAMPLES" "${dir:?}/BD" "${dir:?}/TESTS" "${dir:?}/TOOLS"
+copy BD/BIN "${files_bin[@]}"
+copy BD/BAS "${files_bas[@]}"
+[ ${#files_sys[@]} -gt 0 ] && copy BD/SYS "${files_sys[@]}"
+[ ${#files_fnt[@]} -gt 0 ] && copy BD/FNT "${files_fnt[@]}"
+copy BD/DLL "${files_dll[@]}"
 copy TESTS "${files_tests[@]}"
 copy TESTS/REGRESS "${files_regress[@]}"
 copy TESTS/MISC "${files_misc[@]}"

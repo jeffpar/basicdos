@@ -609,7 +609,7 @@ ENDPROC	chkColon
 ; splitCmd
 ;
 ; Like MS-DOS, if a command is one word consisting of a DOS command followed by
-; PATHCHAR (eg, "CD\" or "DIR\EXT"), split it into two words (eg, "CD" and
+; PATHCHAR (eg, "CD\" or "DIR\BD"), split it into two words (eg, "CD" and
 ; "\").  A word that begins with PATHCHAR (eg, "\DOS\EDIT") or with something
 ; other than a DOS command (eg, "TOOLS\MASM") is left alone.
 ;

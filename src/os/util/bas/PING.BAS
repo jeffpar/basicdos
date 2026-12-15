@@ -2,7 +2,7 @@
 	'
 	'   PING [/N:count] host
 	'
-	' Opens TCP:host:PING (see TCP.SYS, which BASIC-DOS loads from EXT\SYS
+	' Opens TCP:host:PING (see TCP.SYS, which BASIC-DOS loads from BD\SYS
 	' the first time it's opened), whose writes send ICMP echo requests
 	' (with D$ as their data), and whose reads return the data of the echo
 	' replies; it never waits, so LOC(1) is the number of bytes received,

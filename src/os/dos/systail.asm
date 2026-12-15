@@ -388,7 +388,7 @@ ENDPROC	set_ddint
 
 CFG_SHELL	db	6,"SHELL="
 CLK_DEVICE	db	"CLOCK:",0
-SHELL_FILE	db	"COMMAND.COM",0	; default SHELL file
+SHELL_FILE	db	"\BD\BIN\COMMAND.COM",0	; default SHELL file
 HALTED		db	13,10,"System halted",13,10,'$'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -484,7 +484,7 @@ ENDPROC	next_line
 ;
 ; shell_env
 ;
-; Gives a SHELL the variables that CONFIG.SYS set before its line, which
+; Gives a SHELL the variables that CONFIG.BD set before its line, which
 ; multi_cfg puts on the lines after it, as environment strings that start
 ; with "$" (eg, "$PATH=A:\"), in an environment block of their own (env_seg),
 ; after freeing the previous SHELL's.  The SHELL gets a copy of the block (see

@@ -21,7 +21,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<getToken,findProgram,chkString,copyArgsTo,openError>
-	EXTNEAR	<usageError>
+	EXTNEAR	<usageError,envCopy>
 	EXTBYTE	<CMD_PATH>
 	EXTSTR	<COM_EXT,EXE_EXT,BAT_EXT,BAS_EXT>
 
@@ -33,7 +33,7 @@ CODE    SEGMENT
 ;
 ; If the program is COMMAND or V86 (its name includes COMMAND.COM or V86.COM),
 ; append our PATH$ to its name, ahead of any arguments, the way a SHELL line
-; in CONFIG.SYS gives a COMMAND one (eg, COMMAND.COM PATH$="A:\;A:\EXT\BIN":X),
+; in CONFIG.BD gives a COMMAND one (eg, BD\BIN\COMMAND.COM PATH$="A:\":X),
 ; since a new session has no environment.
 ;
 ; Inputs:
@@ -55,7 +55,7 @@ CODE    SEGMENT
 DEFPROC	addPath
 	push	dx
 	push	di
-	mov	dx,offset CMD_PATH+3	; DX -> "COMMAND.COM"
+	mov	dx,offset CMD_PATH+10	; DX -> "COMMAND.COM"
 	call	chkString		; is the program COMMAND?
 	sbb	cx,cx			; (CX = 0 if so)
 	jnc	ap1			; yes
@@ -69,7 +69,7 @@ ap1:	pop	di
 ;
 ; COMMAND checks for /C only at the start of its tail (see initEnv), so a /C
 ; that starts the arguments goes ahead of PATH$ instead (eg, START COMMAND /C
-; FIBO.BAS runs COMMAND.COM /C PATH$="A:\;A:\EXT\BIN":FIBO.BAS).
+; FIBO.BAS runs COMMAND.COM /C PATH$="A:\BD\BIN":FIBO.BAS).
 ;
 ap2:	mov	si,dx
 ap2a:	lodsb
@@ -124,7 +124,7 @@ ENDPROC	addPath
 ; port, if the terminal has a console (see ddcom_open), or else with its
 ; settings, if any, as the port's first console.  It takes the focus,
 ; unless /B (background) is given.  Our switches come before the program (any
-; after it are its own; see cmdDOS).  Like a session from CONFIG.SYS, it
+; after it are its own; see cmdDOS).  Like a session from CONFIG.BD, it
 ; has its own LDT (see DOS_UTL_LOAD), but its program can end (eg, COMMAND's
 ; EXIT), which closes the session and its console, and the focus goes back to
 ; the console that had it.  On success with /B, we display the new session's
@@ -284,7 +284,7 @@ st1a:	pop	dx
 	jc	st0			; neither
 ;
 ; A BAT or BAS file is run by a new COMMAND, as COMMAND /C would run it (eg,
-; "START FIBO.BAS" runs C:\COMMAND.COM /C PATH$="C:\;C:\EXT\BIN":C:\FIBO.BAS),
+; "START FIBO.BAS" runs C:\BD\BIN\COMMAND.COM /C PATH$="C:\":C:\FIBO.BAS),
 ; so its name moves to the end of LINEBUF, and COMMAND's path (CMD_PATH, with
 ; the system drive and path char; see buildEnv) takes its place.
 ;
@@ -301,18 +301,15 @@ st1a:	pop	dx
 	push	di			; save the name's new address
 	inc	si			; SI -> LINEBUF
 	mov	di,si
-	push	si
-	mov	si,offset CMD_PATH
-st1b:	lods	byte ptr cs:[si]	; copy COMMAND's path
-	stosb
-	test	al,al
-	jnz	st1b
-	pop	si			; SI -> LINEBUF
 	push	dx
+	push	si
 	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
-	mov	[si],dh
-	mov	[si+2],dl
+	mov	si,offset CMD_PATH
+	call	envCopy			; copy COMMAND's path
+	stosb				; and null-terminate it
+	pop	si			; SI -> LINEBUF
+	mov	[si],dh			; with the system drive
 	pop	dx
 	pop	cx			; CX -> the BAT or BAS file's name
 	jmp	short st2

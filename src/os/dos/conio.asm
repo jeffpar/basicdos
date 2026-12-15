@@ -26,6 +26,14 @@ DOS	segment word public 'CODE'
 	EXTWORD	<FUNCTBL>
 
 	ASSUME	CS:DOS, DS:DOS, ES:DOS, SS:NOTHING
+;
+; An EDIT_KEYS entry (defined before read_line uses it, since MASM 4.00 has a
+; phase error with forward references to its size and fields).
+;
+EDITKEY		struc
+EK_KEY		db	?		; control character
+EK_FUNC		dw	?		; its handler
+EDITKEY		ends
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1479,11 +1487,6 @@ rl10:	mov	ah,bl			; AH = cursor position
 	pop	bx
 	jmp	rl8a
 ENDPROC	read_line
-
-EDITKEY		struc
-EK_KEY		db	?		; control character
-EK_FUNC		dw	?		; its handler
-EDITKEY		ends
 
 	DEFLBL	EDIT_KEYS,byte		; control keys that edit (see rl3)
 	EDITKEY	<CHR_DEL,con_del>

@@ -36,7 +36,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [Multimedia COMPAQ DeskPro 386](../)
 - **Multimedia COMPAQ DeskPro 386 with VT100 Debugger**
 
-### **CONFIG.SYS** from the BASIC-DOS Serial Debugger Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

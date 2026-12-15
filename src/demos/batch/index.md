@@ -8,7 +8,7 @@ machines:
     autoType: PIPES\r
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, and a 20Mb hard disk.  It boots BASIC-DOS from the hard disk, whose CONFIG.SYS runs [HELLO.BAT](HELLO.BAT), and then runs [PIPES.BAT](PIPES.BAT).  Type `HELLO` or `PIPES` to run them again.
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, an Enhanced Color Display, and a 20Mb hard disk.  It boots BASIC-DOS from the hard disk, whose CONFIG.BD runs [HELLO.BAT](HELLO.BAT), and then runs [PIPES.BAT](PIPES.BAT).  Type `HELLO` or `PIPES` to run them again.
 
 {% include machine.html id="ibm5170" %}
 

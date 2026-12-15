@@ -65,7 +65,7 @@ mybpb:		BPB	<,512,1,1,2,64,320,MEDIA_160K,1,8,1,0,0,0,8,3,7>
 ;
 DEV_FILE	db	"BASDEV  COM"
 DOS_FILE	db	"BASDOS  COM"
-CFG_FILE	db	"CONFIG  SYS",-1
+CFG_FILE	db	"CONFIG  BD ",-1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -268,11 +268,12 @@ DEFPROC	main,far			; now at BOOT_SECTOR_LO
 ;
 ; Wait for a key; ESC boots from the hard disk (if there is one, and we didn't
 ; boot from it), and any other key continues booting from this disk, and is
-; saved in BOOT_KEY for later use (eg, by CPU).  The byte after the string we
-; just printed is the number of ticks to wait (see product), and a timeout also
-; continues booting from this disk.  In PCjs machines running faster than
-; normal, the ticks run faster too (so the ROM POST tests don't fail), so the
-; timeout will be shorter.
+; saved in BOOT_KEY for later use (eg, by CPU, or for ESC on a hard disk, by
+; devinit, which boots the volume's PCBOOT.BIN instead, if there is one).  The
+; byte after the string we just printed is the number of ticks to wait (see
+; product), and a timeout also continues booting from this disk.  In PCjs
+; machines running faster than normal, the ticks run faster too (so the ROM
+; POST tests don't fail), so the timeout will be shorter.
 ;
 	mov	dh,[si]			; DH = number of ticks to wait
 	add	dh,byte ptr ds:[TIMER_LOW+BIOS_DATA]
@@ -287,8 +288,10 @@ m8:	mov	ah,KBD_CHECK
 m9:	mov	ah,KBD_READ
 	int	INT_KBD			; AL = char code, AH = scan code
 	cmp	al,CHR_ESCAPE		; escape key?
-	je	hard			; yes, try booting from the hard disk
-	mov	ds:[BOOT_KEY+BIOS_DATA],ax ; save boot key
+	jne	m9a			; no
+	test	dl,dl			; booting from a hard disk?
+	jns	hard			; no, so try booting from one
+m9a:	mov	ds:[BOOT_KEY+BIOS_DATA],ax ; save boot key
 m10:	mov	si,offset crlf
 	call	print
 ;
@@ -330,12 +333,11 @@ boot_error label near
 hltmsg:	call	print
 	jmp	$			; "halt"
 ;
-; ESC was pressed, so if there's a hard disk, and we didn't boot from it (DL is
-; still the boot drive), boot from the hard disk instead.
+; ESC was pressed, and we didn't boot from a hard disk, so if there is one,
+; boot from it instead.  ESC isn't saved, since it would otherwise remain in
+; BOOT_KEY for the hard disk's boot code.
 ;
-hard:	test	dl,dl			; hard drive?
-	jl	m10			; yes
-	mov	ah,HDC_GETPARMS		; get hard drive parameters
+hard:	mov	ah,HDC_GETPARMS		; get hard drive parameters
 	mov	dl,80h			;
 	int	INT_FDC			;
 	jc	m10			; jump if call failed
@@ -452,6 +454,8 @@ errmsg2		db	"System file(s) missing, halted",0
 
 	ASSERT 	<offset PART1_END - offset start>,LE,510
 	ASSERT	<offset CFG_FILE - offset PART1_COPY>,EQ,BOOT_CFGFILE
+	ASSERT	<offset get_lba - offset PART1_COPY>,EQ,BOOT_GETLBA
+	ASSERT	<offset read_sector - offset PART1_COPY>,EQ,BOOT_RDSECT
 ;
 ; SYS looks for the version number, and the CR,LF after it, in its second
 ; 255-byte record.

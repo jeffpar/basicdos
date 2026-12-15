@@ -24,7 +24,7 @@ File names follow PC DOS conventions: an optional drive letter and colon (eg, `B
 
 A file name can also be preceded by a path of directory names, each followed by the path character (`\` by default, or `/` when [PATHCHAR](../../cfg/#pathchar) is `/`).  A path that begins with the path character starts at the root directory (eg, `TYPE \SUBDIR\INSIDE.TXT`); otherwise, it starts at the drive's current directory (see [CD](#cd)), which the prompt displays (eg, `<C:\SUBDIR>`).  A directory name of `.` refers to the same directory, and `..` refers to the parent directory (eg, `TYPE ..\HELLO.TXT`).  Each session has its own current directory for every drive.
 
-DOS commands and external programs can use paths at the prompt and in BAT or BAS files (eg, `DIR \EXT` or `\EXT\BIN\SLEEP 1`), including after a colon that separates commands.  In BASIC file statements such as OPEN, supply a path as a quoted string or string variable.
+DOS commands and external programs can use paths at the prompt and in BAT or BAS files (eg, `DIR \BD` or `\BD\BIN\SLEEP 1`), including after a colon that separates commands.  In BASIC file statements such as OPEN, supply a path as a quoted string or string variable.
 
 A file name (or path, or filespec) can also be quoted or a string variable, whose value is used (eg, `F$ = "PRIMES.BAS"` and then `TYPE F$`, or `COPY CON: NAME$`), but not an expression.  An empty string variable is the same as no file name (eg, `DIR E$` lists all files when `E$` is empty), and a file name that looks like a string variable must be quoted (eg, `TYPE "TEST$"`).  See [Command Arguments](../../lang/#command-arguments) for the details, and for how BASIC file statements (eg, OPEN) and external commands differ.
 
@@ -32,7 +32,7 @@ REN renames or moves a file or directory on the same drive.
 
 ### Device Names {#device-names}
 
-A device name ends with a colon (eg, `CON:`, `PRN:`, `AUX:`, `COM1:`, `LPT1:`, or `NUL:`), and can be used in place of a file name (eg, `COPY CON: TEST.TXT`, `COPY TEST.TXT NUL:`, or `DIR > NUL:`).  Without the colon, it's an ordinary file name (eg, `DIR > NUL` creates a file named NUL), so a file can never be mistaken for a device, or a device for a file.  Only CONFIG.SYS settings (eg, `AUX=COM1`) and a session's console (eg, `> @2`) need no colon.
+A device name ends with a colon (eg, `CON:`, `PRN:`, `AUX:`, `COM1:`, `LPT1:`, or `NUL:`), and can be used in place of a file name (eg, `COPY CON: TEST.TXT`, `COPY TEST.TXT NUL:`, or `DIR > NUL:`).  Without the colon, it's an ordinary file name (eg, `DIR > NUL` creates a file named NUL), so a file can never be mistaken for a device, or a device for a file.  Only CONFIG.BD settings (eg, `AUX=COM1`) and a session's console (eg, `> @2`) need no colon.
 
 A device that doesn't read or write data is an error when it's used that way: eg, `COPY TEST.TXT CLOCK:` displays "Unable to write file", and `TYPE CLOCK:` displays "Unable to read file".  A disk drive's device (FDD:, HDD:, or CDD:) can't be opened at all (eg, `COPY TEST.TXT FDD:` displays "Unable to open FDD:"), since its drives are used by their letters (eg, `A:`).  NUL: accepts all output and returns no input, and `PIPE:` is the device that each `|` in a command line uses: every open of `PIPE:` makes a new pipe, which no other program can open, so a write to one that nothing reads waits once its 128-byte buffer is full, until CTRL-C ends it (to share a pipe, use a named pipe, `PIPE:`*name*; see [OPEN](../basic/#open)).
 
@@ -76,7 +76,7 @@ Displays a directory listing of all files matching the given *filespec* (or all 
 
 Files with the hidden attribute (eg, BASDEV.COM and BASDOS.COM) are listed only with `/A`, with an asterisk after the name (eg, `BASDEV   COM*`).  Unlike PC DOS, DIR lists system files that aren't hidden; see [ATTRIB](../external/attrib/).  `/S` lists the matching files in every subdirectory, too (in hidden subdirectories only with `/A`): each directory with matches gets its own `Directory of` line and totals, and the bytes free are displayed at the end.
 
-`/W` lists only the names, each in a 16-character column, with as many columns as the console has room for (5 on an 80-column screen, or 2 on a 40-column screen).  Unlike PC DOS, each name is shown with its period (eg, `HELP.TXT`), and a subdirectory's name is followed by the path character (eg, `EXT\`) instead of `<DIR>`, even if the subdirectory is hidden; a hidden file's name is followed by an asterisk (eg, `BASDOS.COM*`).  For a Unix-style listing, see [LS](../external/ls/).
+`/W` lists only the names, each in a 16-character column, with as many columns as the console has room for (5 on an 80-column screen, or 2 on a 40-column screen).  Unlike PC DOS, each name is shown with its period (eg, `HELP.TXT`), and a subdirectory's name is followed by the path character (eg, `BD\`) instead of `<DIR>`, even if the subdirectory is hidden; a hidden file's name is followed by an asterisk (eg, `BASDOS.COM*`).  For a Unix-style listing, see [LS](../external/ls/).
 
 `/F` lists only the full name of each matching file and subdirectory (eg, `C:\DEMOS\DALEKS.BAS`), one per line, with no volume label, `Directory of` line, totals, or bytes free, and without the `.` and `..` entries, so the output can be used by other commands (eg, `DIR /F /S *.BAS > FILES.TXT`).  It works with `/A`, `/S`, and the sort options, but not with `/W`.  An empty root directory lists nothing.
 
@@ -88,7 +88,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`
 	DIR /S *.BAS
 	DIR /T /R *.BAS
 	DIR /F /S \*.BAT
-	DIR /W \EXT\BIN
+	DIR /W \BD\BIN
 
 ### LOAD
 

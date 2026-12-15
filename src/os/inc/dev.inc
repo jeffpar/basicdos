@@ -88,7 +88,7 @@ DDERR_NOTREADY	equ	80h	; Drive not ready (aka timeout)
 ; Device driver packet for the INIT command
 ;
 ; For built-in drivers, DDPI_BUFPTR is a scratch buffer, and DDP_PTR points to
-; the CONFIG.SYS text (null-terminated, and empty if there's no CONFIG.SYS);
+; the CONFIG.BD text (null-terminated, and empty if there's no CONFIG.BD);
 ; for DEVICE= drivers (single-header .SYS files with a DDH at offset 0),
 ; DDPI_BUFPTR points to the ASCIIZ arguments, and DDPI_END must be returned
 ; in the driver's own segment; a block driver gets the drive # of its first

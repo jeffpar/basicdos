@@ -9,7 +9,7 @@
 ;
 ; E100.SYS is a character driver named ETH for an Intel EtherExpress PRO/100
 ; (an 82557, 82558, or 82559 PCI Ethernet adapter), which a DEVICE= line in
-; CONFIG.SYS loads, optionally with /V to report the adapter's port and
+; CONFIG.BD loads, optionally with /V to report the adapter's port and
 ; address (or why the driver isn't installed).  It finds the adapter on a
 ; PCI bus (with configuration mechanism #1, so it needs an 80386 or later),
 ; and uses its I/O ports (BAR 1).  The adapter is a bus master: it reads its

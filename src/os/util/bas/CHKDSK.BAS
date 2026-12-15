@@ -7,7 +7,7 @@
 	' don't match the file's size, or that contain invalid clusters, and
 	' finally, lost clusters (in use, but in no chain).  CHKDSK only
 	' reports these problems; it doesn't fix them (there's no /F).  Options
-	' start with the switch char (W$), which is "/" unless CONFIG.SYS
+	' start with the switch char (W$), which is "/" unless CONFIG.BD
 	' changes it (eg, to "-").
 	'
 	' The volume is read directly: first with 32-byte records, for the boot

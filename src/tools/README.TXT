@@ -176,7 +176,7 @@ passes in the current directory and then in PATH.
 On BASIC-DOS, they run in protected mode as the OS/2 programs that they are
 (so their banners have no "BD"): the NE loader starts each with OS/2's
 registers, and the OS/2 functions that they import are in the libraries in
-EXT\DLL (DOSCALLS.DLL, KBDCALLS.DLL, MSG.DLL, and NLS.DLL; see the BASIC-DOS
+BD\DLL (DOSCALLS.DLL, KBDCALLS.DLL, MSG.DLL, and NLS.DLL; see the BASIC-DOS
 technical reference).
 
 The include files are in TOOLS\INCLUDE\386 (and its SYS folder), and LIBC.LIB
@@ -313,4 +313,4 @@ gateway first), with a startup file (eg, SLIP.NET) like this:
 and then "NET SLIP.NET" and, at its "net>" prompt, "ftp ftp.bitsavers.org".
 Its FTP client uses active (PORT) data connections, which the server
 supports.  That has been tried on an 80386 in real mode (CPU=8088 in
-CONFIG.SYS).
+CONFIG.BD).

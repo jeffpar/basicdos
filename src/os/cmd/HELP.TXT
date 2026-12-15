@@ -28,7 +28,7 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
 [e]BROGUE [~M] [*seed* [*level*]]
-Plays a dungeon game, from DEMOS on a console of 36 or more columns and 20 or more rows (the map scrolls on one narrower than 80 columns or shorter than 25 rows): reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
+Plays a dungeon game, from DEMOS on a console of 36 or more columns and 20 or more rows: reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
 Options:\
 	~M  Play with other players (with no monsters or items)
 
@@ -121,10 +121,10 @@ Options:\
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
-Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
+Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
-Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it (its own line numbers are only for its GOTOs), and it needs all of COMMAND (see HELP CORE).
+Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it, and it needs all of COMMAND (see HELP CORE).
 DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's data segment if omitted); &HB800 (&HB000 on a monochrome console, &HA000 in EGA or VGA graphics) is the console's own screen.
 
 [b]DEFDBL [*letter(s)*]
@@ -172,7 +172,7 @@ Returns register AX (*n* = 0), BX (1), CX (2), or DX (3), as DOS returned it to 
 Draws lines from the last point, using these commands: U, D, L, R, E, F, G, and H [*n*] (move up, down, left, right, or diagonally), M *x*,*y* (move to *x*,*y*, or relative with + or -), B (prefix: move without drawing), N (prefix: draw without moving), C *n* (color), S *n* (scale), A *n* (angle 0-3), TA *n* (angle in degrees), P *paint*,*border* (paint), and X*variable*; (draw a string variable's commands).  Any number can be =*variable*; (eg, "M=X;,=Y;").
 
 [e]E100.SYS [~V]
-The driver for an Intel PRO/100 network adapter on a PCI bus, which a CONFIG.SYS line like DEVICE=EXT\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+The driver for an Intel PRO/100 network adapter on a PCI bus, which a CONFIG.BD line like DEVICE=BD\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
 
@@ -207,7 +207,7 @@ Constant equal to the exit code of the last program run (or the value given by E
 Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not (eg, IF NOT EXISTS("OBJ") THEN MD OBJ).
 
 [c]EXIT
-Exits the command shell, returning to the program that ran it, or if there's none, closing its session.  A shell that CONFIG.SYS starts ignores EXIT.
+Exits the command shell, returning to the program that ran it, or if there's none, closing its session.  A shell that CONFIG.BD starts ignores EXIT.
 
 [f]EXP(*x*)
 Returns e (2.71828...) raised to the power of *x*.
@@ -278,7 +278,7 @@ Categories:\
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
-Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2 (B:\EXT\BAS\HEXDUMP).
+Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2 (B:\BD\BAS\HEXDUMP).
 Options:\
 	~S *offset*  Start at *offset*\
 	~N *length*  Print *length* bytes
@@ -328,7 +328,7 @@ CTRL-S or CTRL-NUM LOCK pauses a console's output, and any other key continues i
 CTRL-BREAK or CTRL-ALT-DELETE ends a program (MSBASIC handles CTRL-BREAK itself), and KILL ends sessions or restarts the system.
 
 [c]KILL *session*|~A
-Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.SYS started it, whose shell returns to its prompt instead.  KILL ~A restarts the system.
+Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.BD started it, whose shell returns to its prompt instead.  KILL ~A restarts the system.
 
 [e]LABEL [*drive*:][*label*]
 Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.
@@ -433,7 +433,7 @@ Serial port options:
 Parallel port options:
 	LPT*n*:[*cols*][,*lines*] sets a printer's columns and lines per inch
 Sound options:
-	SOUND *frequency*[,*duration*] plays a tone (by default, for about an hour)\
+	SOUND *frequency*[,*duration*] plays a tone\
 	SOUND OFF stops any session's sound
 
 [e]MORE [*file*]
@@ -448,7 +448,7 @@ Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left re
 Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, for Borland C programs, and MSCDEX's functions, for CD-ROM programs).  A *version* (eg, 3.30) is the DOS version that programs get, as with SETVER.  BAT files run as DOS runs them (eg, with %1-%9, %name%, FOR, and CALL).  In protected mode, it runs in a V86 machine on a console of its own, which needs an 80386.
 
 [e]NE2000.SYS [*port*] [~V]
-The driver for an NE2000 network adapter, which a CONFIG.SYS line like DEVICE=EXT\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+The driver for an NE2000 network adapter, which a CONFIG.BD line like DEVICE=BD\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
 
@@ -481,7 +481,7 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 Fills the area around *x*,*y* with the *paint* color (or tile string), up to the *border* color (which defaults to the *paint* color).
 
 [f]PATH$[=*string*]
-Contains directories separated by semicolons (eg, PATH$ = "A:\;A:\EXT\BIN") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
+Contains directories separated by semicolons (eg, PATH$ = "A:\BD\BIN;A:\BD\BAS") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
 [f+]PEEK(*offset*)
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
@@ -616,7 +616,7 @@ Options:\
 	~+*n*  Sort from column *n*
 
 [e]SMB.SYS [~V]
-The network drive driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
+The network drive driver, which a CONFIG.BD line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
 Options:\
 	~V  Print its drive when loaded; V at the boot message does, too
 
@@ -650,9 +650,10 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 [b+]SWAP *variable1*,*variable2*
 Exchanges the values of two variables (or array elements) of the same type.
 
-[e]SYS *drive*: [~N]
+[e]SYS *drive*: [~D] [~N]
 Copies the system files from the system drive (the drive COMMAND.COM was loaded from) to *drive* and makes it bootable, without reformatting it.
 Options:\
+	~D  Save *drive*'s boot sector as PCBOOT.BIN first; ESC at a hard disk's boot message boots it instead
 	~N  Remove the boot message
 
 [f+]TAB(*n*)
@@ -662,7 +663,7 @@ Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
 Returns the tangent of *x*, where *x* is in radians.
 
 [e]TCP.SYS [*settings*] [~I:*address*[/*bits*]] [~G:*address*] [~D:*address*]
-The TCP/IP driver for TCP: connections (see FETCH), loaded the first time a program opens TCP:, or with arguments by a CONFIG.SYS line like DEVICE=EXT\SYS\TCP.SYS.  It uses a network adapter (see NE2000.SYS), with DHCP for any address not given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
+The TCP/IP driver for TCP: connections (see FETCH), loaded the first time a program opens TCP:, or with arguments by a CONFIG.BD line like DEVICE=BD\SYS\TCP.SYS.  It uses a network adapter (see NE2000.SYS), with DHCP for any address not given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
 Options:\
 	~I  The PC's address (and the network's prefix length, 24 by default)
 	~G  The gateway's address
@@ -728,7 +729,7 @@ Options:\
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
 [e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]] [~V]
-A RAM disk driver, which a CONFIG.SYS line like DEVICE=EXT\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
+A RAM disk driver, which a CONFIG.BD line like DEVICE=BD\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
 Options:\
 	~E[:*max*]  Use extended memory\
 	~V        Print size and drive; V at the boot message does, too

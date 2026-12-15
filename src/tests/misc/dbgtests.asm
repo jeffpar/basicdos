@@ -132,7 +132,7 @@ DEFPROC	check_port
 	mov	bx,ax
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
-	PRINTF	<"DBGTESTS requires DEVICE=DEBUG.COM COM2:... in CONFIG.SYS",13,10>
+	PRINTF	<"DBGTESTS requires DEVICE=DEBUG.COM COM2:... in CONFIG.BD",13,10>
 	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
 	int	21h
 cp1:	CHECK	ax,ERR_SHARE

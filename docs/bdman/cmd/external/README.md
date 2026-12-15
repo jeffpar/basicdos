@@ -32,7 +32,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  COMMAND.COM is in the root directory of every BASIC-DOS disk, and the rest are in the **EXT** directory (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): the COM files (and HELP.TXT) are in **EXT\\BIN**, the BAS files are in **EXT\\BAS**, and the drivers are in **EXT\\SYS**.
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
@@ -41,8 +41,8 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [COMP.BAS](comp/): compares files
 - [DEBUG.COM](debug/): a debugger, which runs as a program or as a device driver
 - [DISKCOPY.BAS](diskcopy/): copies a diskette
-- DOSCALLS.DLL (in **EXT\\DLL**): a library of OS/2 functions for protected-mode programs that import them (not a command; libraries have a directory of their own, which [LIBPATH](../../cfg/#libpath) can change; see [Loading Programs](../../../bdtech/mmu/#exec))
-- E100.SYS (in **EXT\\SYS**): the driver for an Intel PRO/100 network adapter, which a [DEVICE=](../../cfg/#e100) line loads (not a command)
+- DOSCALLS.DLL (in **BD\\DLL**): a library of OS/2 functions for protected-mode programs that import them (not a command; libraries have a directory of their own, which [LIBPATH](../../cfg/#libpath) can change; see [Loading Programs](../../../bdtech/mmu/#exec))
+- E100.SYS (in **BD\\SYS**): the driver for an Intel PRO/100 network adapter, which a [DEVICE=](../../cfg/#e100) line loads (not a command)
 - [FETCH.BAS](fetch/): displays a web page, from the BASIC-DOS network
 - [FIND.COM](find/): a filter that displays the lines containing a string or matching a regular expression
 - [FORMAT.BAS](format/): formats a diskette or hard disk volume
@@ -55,23 +55,23 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [MODE.BAS](mode/): sets the display, a serial port, or a printer
 - [MORE.COM](more/): a filter that displays its input one screen at a time
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
-- NE2000.SYS (in **EXT\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
+- NE2000.SYS (in **BD\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
 - [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
-- OS2-0814.FNT (in **EXT\\FNT**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
+- OS2-0814.FNT (in **BD\\FNT**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
 - [PING.BAS](ping/): checks that a host answers on the network, and how quickly
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
 - [SLEEP.COM](sleep/): waits the specified number of seconds
-- SMB.SYS (in **EXT\\SYS**): the network drive driver, which a [DEVICE=](../../cfg/#smb) line loads (not a command; see [NET](net/))
+- SMB.SYS (in **BD\\SYS**): the network drive driver, which a [DEVICE=](../../cfg/#smb) line loads (not a command; see [NET](net/))
 - [SORT.COM](sort/): a filter that sorts lines
 - [SYS.BAS](sys/): makes a disk bootable
-- TCP.SYS (in **EXT\\SYS**): the TCP/IP driver for network connections (`TCP:`), which BASIC-DOS loads the first time a program opens one (not a command; see [FETCH](fetch/#the-network)), which FETCH and WEB use
+- TCP.SYS (in **BD\\SYS**): the TCP/IP driver for network connections (`TCP:`), which BASIC-DOS loads the first time a program opens one (not a command; see [FETCH](fetch/#the-network)), which FETCH and WEB use
 - [TEE.COM](tee/): a filter that copies its input to a file, too
 - [TERM.BAS](term/): a terminal program for a serial port, such as COM2's modem, which in PCjs can also reach Telnet hosts (eg, bulletin board systems)
 - [TR.COM](tr/): a filter that replaces or deletes characters
 - [TREE.BAS](tree/): displays a directory tree
 - [UNIQ.COM](uniq/): a filter that removes repeated lines
 - [V86.COM](v86/): runs a real-mode program in a V86 machine
-- VDISK.SYS (in **EXT\\SYS**): a RAM disk driver, which a [DEVICE=](../../cfg/#vdisk) line loads (not a command)
+- VDISK.SYS (in **BD\\SYS**): a RAM disk driver, which a [DEVICE=](../../cfg/#vdisk) line loads (not a command)
 - [VI.COM](vi/): a full-screen text editor
 - [VOL.BAS](vol/): displays a volume label
 - [WC.COM](wc/): a filter that counts lines, words, and bytes

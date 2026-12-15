@@ -4,7 +4,7 @@
 	'
 	' Sends an HTTP/1.0 GET request for the path (default "/") to the host
 	' (at port 80 by default) through the TCP device (see TCP.SYS, which
-	' BASIC-DOS loads from EXT\SYS the first time it's opened), and
+	' BASIC-DOS loads from BD\SYS the first time it's opened), and
 	' displays the response's body, or with /H, the entire response (its
 	' status line and headers, too).  Options start with the switch char
 	' (W$).

@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; In protected mode, unless a "RING=0" line in CONFIG.SYS keeps them at ring 0
+; In protected mode, unless a "RING=0" line in CONFIG.BD keeps them at ring 0
 ; (see set_fault), every session's first program (eg, COMMAND.COM) and the
 ; programs that EXEC starts run at ring 3 (see r3_load, r3_start, and
 ; prog_user), with DPL 3 selectors (see mem_alloc).  This module, like
@@ -546,7 +546,7 @@ ENDPROC	r3_error
 ;
 DEFPROC	r3_ctrlc,DOS
 	and	[bx].SCB_STATUS,NOT SCSTAT_FAULT
-	test	byte ptr [bp].REG_CS,3	; a ring 3 caller?
+	test	byte ptr [bp].REG_CS,1	; a ring 3 caller (not 0 or 2)?
 	jz	rt8			; no
 	mov	ax,[bp].REG_WS.JMP_CS
 	mov	cx,[bp].REG_WS.JMP_IP
@@ -1080,7 +1080,7 @@ DEFPROC	r3_reflect,DOS
 	push	ax
 	mov	si,[bp+2]
 	sub	si,RV_VEC		; SI -> the RVEC (from past RV_CALL)
-	test	byte ptr [bp+6],3	; from ring 3?
+	test	byte ptr [bp+6],1	; from ring 3 (not 0 or 2)?
 	jz	rr8			; no
 	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS

@@ -33,7 +33,7 @@ PRTUSING
 RUNFILE
 ATTRS
 REM CMDS and MOVES expect to run in the root of the boot drive (CMDS also
-REM runs A:\EXT\BIN\SLEEP.COM), so CMDS is skipped unless this is drive A:
+REM runs A:\BD\BIN\SLEEP.COM), so CMDS is skipped unless this is drive A:
 IF D$ <> "A" THEN PRINT "CMDS skipped (run it from A:\)" : GOTO 10
 CD \
 \TESTS\REGRESS\CMDS

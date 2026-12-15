@@ -5,7 +5,7 @@
 	' Each directory's subdirectories are listed below it (after its files,
 	' for /F), connected by line-drawing characters, or ASCII ones for /A.
 	' Without a path, TREE starts with the current directory.  Options
-	' start with the switch char (W$), which is "/" unless CONFIG.SYS
+	' start with the switch char (W$), which is "/" unless CONFIG.BD
 	' changes it (eg, to "-").
 	'
 	' Since BASIC has no local variables, each level of the tree being

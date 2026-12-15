@@ -1,7 +1,0 @@
-REM Demonstration of a single-console configuration
-SKIP=VKD
-BUFFERS=4
-SESSIONS=3
-CON=COM1:9600,N,8,1
-PATH$="A:\;A:\EXT\BIN;A:\EXT\BAS;A:\TOOLS"
-SHELL=COMMAND.COM /Q

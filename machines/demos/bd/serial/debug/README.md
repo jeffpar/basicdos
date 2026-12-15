@@ -48,7 +48,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC XT with Networking](../../net/xt/)
 - [IBM PC XT with Parallel Printer](../../parallel/)
 
-### **CONFIG.SYS** from the BASIC-DOS HD Serial Port Debugger Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS HD Serial Port Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-SERDEBUG"] }}

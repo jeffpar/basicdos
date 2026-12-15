@@ -10,7 +10,7 @@ Each machine boots the BASIC-DOS Networking Demo diskette, with release Disk 2 i
 - **Compare statistics**: `NET STAT` on each machine prints its network settings (each has its own address) and counts of what each layer (eg, IP and TCP) has received, sent, and found errors in
 - **Play BROGUE together**: `B:\DEMOS\BROGUE /M:BASICDOS.COM` on both machines puts both players on the same map, where each one sees the other as a number (see [Playing BROGUE](/docs/bdman/intro/#playing-brogue))
 
-### **CONFIG.SYS** from the BASIC-DOS Networking Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS Networking Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-NET"] }}

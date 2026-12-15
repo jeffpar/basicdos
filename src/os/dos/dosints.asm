@@ -112,7 +112,7 @@ de1:	push	ax			; (room for the handler's return
 	mov	bx,[scb_active]
 	cmp	[prog_user],0		; ring 3 programs?
 	je	de4			; no
-	test	byte ptr [bp+20],3	; from ring 3?
+	test	byte ptr [bp+20],1	; from ring 3 (not 0 or 2; see ne_sel)?
 	jz	de8			; no
 	jmp	r3_signal
 de4:	push	word ptr [bx].SCB_CTRLC._OFF

@@ -8,20 +8,20 @@ permalink: /docs/bdman/cmd/external/debug/
 
 > DEBUG [/H] [*program* [*arguments*]]  
 > DEBUG /*command*  
-> DEVICE=EXT\BIN\DEBUG.COM COM*n*:*baud*,*parity*,*databits*,*stopbits*[,*options*] [/H] [/*command*]...
+> DEVICE=BD\BIN\DEBUG.COM COM*n*:*baud*,*parity*,*databits*,*stopbits*[,*options*] [/H] [/*command*]...
 
 DEBUG.COM is a debugger that can be used in two ways:
 
 - [As a program](#running-debug-as-a-program), run from the prompt, it debugs a program that it loads, using the session's console
-- [As a device driver](#loading-debug-as-a-driver), loaded by a line in CONFIG.SYS, it debugs the whole system (other drivers, BASIC-DOS itself, and the programs in every session), using a terminal connected to a serial port
+- [As a device driver](#loading-debug-as-a-driver), loaded by a line in CONFIG.BD, it debugs the whole system (other drivers, BASIC-DOS itself, and the programs in every session), using a terminal connected to a serial port
 
 Either way, it displays the registers and the next instruction, and then accepts [commands](#commands) at a prompt that shows the current session's number (in hex, as [DL](#dl) lists it), bracketed by the processor's mode, as the [command prompt](../../../intro/) is: eg, `<1>` in real mode, `[1]` in protected mode, or `(1)` in V86 mode (eg, when DEBUG runs in a [V86](../v86/) machine, or the driver has stopped one).  As a program, the session is DEBUG's own; as a driver, it's the session that was running when the machine stopped (and there's no number before the first session starts, eg, at a `/H` stop).
 
 ### Running DEBUG as a Program
 
-`DEBUG \EXT\BIN\SLEEP.COM 5` loads the program without starting it (the program's name must be a full filename, including its extension, and PATH$ isn't searched), with the rest of the line as its command tail, and displays the registers as of the program's start:
+`DEBUG \BD\BIN\SLEEP.COM 5` loads the program without starting it (the program's name must be a full filename, including its extension, and PATH$ isn't searched), with the rest of the line as its command tail, and displays the registers as of the program's start:
 
-	DEBUG \EXT\BIN\SLEEP.COM 5
+	DEBUG \BD\BIN\SLEEP.COM 5
 	AX=0000 BX=0000 CX=0000 DX=0000 SP=055E BP=0000 SI=0000 DI=0000
 	DS=0E2F ES=0E2F SS=0E2F CS=0E2F IP=0100 NV UP EI PL ZR NA PE NC
 	0E2F:0100 BE8100        MOV     SI,0081
@@ -39,16 +39,16 @@ Since the console uses DOS, breakpoints in DOS itself should be set only with th
 
 ### Loading DEBUG as a Driver
 
-As a driver, DEBUG.COM is loaded by a [DEVICE](../../../cfg/#device) line in CONFIG.SYS.  Its first argument is the settings of the serial port that the terminal is connected to, using the same format as a COM [CON](../../../cfg/#con):
+As a driver, DEBUG.COM is loaded by a [DEVICE](../../../cfg/#device) line in CONFIG.BD.  Its first argument is the settings of the serial port that the terminal is connected to, using the same format as a COM [CON](../../../cfg/#con):
 
-	DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
+	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
 
 The debugger claims the port, so no other program or console can open it.  Once installed, it displays this on the terminal:
 
 	BASIC-DOS Debugger 2.10
 	CTRL-C or BREAK to stop, ? for help
 
-Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
+Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
 
 - `/H` stops the machine after those commands, instead of continuing startup, so that more commands can be typed (G resumes it); the banner is then followed by `Startup stopped by /H, G to continue` (with the current switch character), since the stop is neither a fault nor a failed assertion.  `/H` also makes the debugger stop at a DBGBRK (an INT 3 that DEBUG builds of BASIC-DOS can use to mark a spot); without `/H`, it stops only at its breakpoints, an assertion failure, an exception that VT traps or that would stop the machine, or a CTRL-C (or BREAK)
 - `/G` is ignored
@@ -192,7 +192,7 @@ Displays the entries of the IDT that are in use, or just the one for *vector*, a
 
 > DL [*session* [*selector*]]
 
-Without arguments, lists each session with a program: its number, its program, and its console in brackets (eg, `*01 COMMAND  [VKD]`), with `*` beside each session whose LDT is the active one, if it has any entries.  These are the same session numbers that [START](../../system/#start) displays (and [KILL](../../system/#kill) uses), starting at 1, but in hex, as all of DEBUG's numbers are (eg, 0A for KILL's session 10).  A session that CONFIG.SYS started (eg, a SHELL) has an LDT of its own, whose number is 1 less than the session's, and is the number in a [DM](#dm) owner (eg, 8000 for the first session's COMMAND.COM), and a session that a program started (eg, the next program in a pipeline) shares that program's LDT.
+Without arguments, lists each session with a program: its number, its program, and its console in brackets (eg, `*01 COMMAND  [VKD]`), with `*` beside each session whose LDT is the active one, if it has any entries.  These are the same session numbers that [START](../../system/#start) displays (and [KILL](../../system/#kill) uses), starting at 1, but in hex, as all of DEBUG's numbers are (eg, 0A for KILL's session 10).  A session that CONFIG.BD started (eg, a SHELL) has an LDT of its own, whose number is 1 less than the session's, and is the number in a [DM](#dm) owner (eg, 8000 for the first session's COMMAND.COM), and a session that a program started (eg, the next program in a pipeline) shares that program's LDT.
 
 Otherwise, displays the entries of a session's LDT that are in use, or just the one for *selector*, as [DG](#dg) does (*session* is in hex).  An LDT holds the selectors of the ring 3 programs in the sessions that share it, and of their consoles' video memory, so with `RING=0`, where every program runs at ring 0, only the first LDT has entries, if any.  A number from 1 to 20 (hex) that isn't in the list displays nothing, and any other number displays `?`.
 
@@ -402,7 +402,7 @@ A software interrupt function that VT traps doesn't stop the machine: the driver
 
 `VT 1302` and `VT 1303` report INT 13h's functions 02h and 03h, disk reads and writes, with the drive, the number of sectors, the cylinder, head, and sector, and the address of the buffer (eg, `V1302: Disk 00 reading 09 sectors at 0008:01:01 into 0D19:3300` or `V1303: Disk 00 writing 01 sectors at 0000:00:06 from 0A88:0010`).  In protected mode, the address is the one that BASIC-DOS gives the ROM, which isn't the program's own (eg, `0040:3AFE` for a diskette).
 
-INT 21h's file functions are reported as shown below (eg, `V213D: DOS Open "A:\CONFIG.SYS"`).  Names are in quotes, and an FCB's name is shown with its drive, unless that's the default drive (eg, `"A:FOO.TXT"`), for an extended FCB, too.  A name is empty if its address isn't valid, and a name that would reach column 68 is cut off, so that a report fits on one line.  Reports include the calls that BASIC-DOS itself makes (eg, opening a program to load it), which can repeat a name.  While any INT 21h function is trapped, every DOS call is slower, until VC clears the trap.
+INT 21h's file functions are reported as shown below (eg, `V213D: DOS Open "A:\CONFIG.BD"`).  Names are in quotes, and an FCB's name is shown with its drive, unless that's the default drive (eg, `"A:FOO.TXT"`), for an extended FCB, too.  A name is empty if its address isn't valid, and a name that would reach column 68 is cut off, so that a report fits on one line.  Reports include the calls that BASIC-DOS itself makes (eg, opening a program to load it), which can repeat a name.  While any INT 21h function is trapped, every DOS call is slower, until VC clears the trap.
 
 | Number | Report (values in hex) |
 |--------|------------------------|
@@ -434,7 +434,7 @@ Interrupts are disabled while a report is sent, so a slow terminal can make the 
 
 ### Ring 3 {#ring-3}
 
-In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.SYS has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, LN, VC, VL, or VT, and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
+In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, LN, VC, VL, or VT, and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
 
 Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), and [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm)
 

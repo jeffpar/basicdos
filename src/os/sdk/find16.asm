@@ -15,7 +15,7 @@
 ; which assembles it with MASM 5.10B and links it with LINK4 (see FIND16.DEF)
 ; as an OS/2 1.x program: an NE file that imports OS/2's DOSCALLS functions
 ; and issues no interrupts, so the same file runs on OS/2 and, in protected
-; mode, on BASIC-DOS, whose DOSCALLS.DLL (in EXT\DLL) turns each function into
+; mode, on BASIC-DOS, whose DOSCALLS.DLL (in BD\DLL) turns each function into
 ; DOS calls.  In real mode, and on any other DOS, the file runs its stub
 ; instead (this file assembled with STUB defined), which only says so.
 ;

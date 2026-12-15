@@ -890,7 +890,7 @@ DEFPROC	ddclk_init,far
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddclk_req
 ;
 ; Only the COM driver uses our timers (see CLKX), so without it (eg, with no
-; COM ports, or at 64K, none that CONFIG.SYS names; see chk_skip), the
+; COM ports, or at 64K, none that CONFIG.BD names; see chk_skip), the
 ; resident code ends at clk_timers instead, and the interrupt handler's call
 ; to run_timers becomes a jump over it (JMP $+3, written through DDH_DATA).
 ; The drivers before us are in DD_LIST, and COM1 is the first COM driver.

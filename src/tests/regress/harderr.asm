@@ -78,7 +78,7 @@ CODE    SEGMENT
 ; The BIOS hook counts these writes and reports success without writing
 ; the disk, so the volume's contents are preserved.
 ;
-; A program running at ring 3 (see RING= in CONFIG.SYS) can't hook INT 13h,
+; A program running at ring 3 (see RING= in CONFIG.BD) can't hook INT 13h,
 ; since FDD issues INT 13h at ring 0, so it skips the tests that need the
 ; hook.
 ;

@@ -38,7 +38,7 @@ Use **SHIFT-TAB** to toggle focus.  Wait for the debugger's startup message on t
 - [IBM PC AT with 80-Column Consoles](../../at/)
 - [COMPAQ DeskPro 386 with 80-Column Consoles](../../386/)
 
-### **CONFIG.SYS** from the BASIC-DOS 80-Column Debugger Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS 80-Column Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-D80DEBUG"] }}

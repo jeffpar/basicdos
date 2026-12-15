@@ -44,7 +44,7 @@ Wait for the debugger's startup message on the debugger VT100 (on the right), th
 - **COMPAQ DeskPro 386 with 20Mb Hard Disk, VT100 Console, and VT100 Debugger**
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../../)
 
-### **CONFIG.SYS** from the BASIC-DOS HD VT100 Debugger Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS HD VT100 Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-VTDEBUG"] }}

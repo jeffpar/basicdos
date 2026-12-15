@@ -2,15 +2,15 @@
 	'
 	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8]
 	'
-	' /S copies the system files (from the root of the system drive), and
-	' makes them read-only files (and BASDEV.COM and BASDOS.COM hidden
-	' system files, too), and /V gives the volume a label (asking for it,
-	' unless it's given as /V:label).  A diskette's size is 360 (360K), 720
-	' (720K), or 1200 (1.2M), with /F:size, or by default, the drive's own
-	' size (on a PC or XT, whose BIOS doesn't report it, 360K); with 360K,
-	' /1 formats one side, and /8 formats 8 sectors per track (for PC DOS
-	' 1.x).  Options start with the switch char (W$), which is "/" unless
-	' CONFIG.SYS changes it (eg, to "-").
+	' /S copies the system files from the system drive (COMMAND.COM to a
+	' new BD\BIN folder) and makes them read-only (BASDEV.COM and
+	' BASDOS.COM hidden system files, too), and /V gives the volume a
+	' label (asked for, unless given as /V:label).  A diskette's size is
+	' 360, 720, or 1200 (K), with /F:size, or by default, the drive's own
+	' (360K on a PC or XT, whose BIOS doesn't report it); with 360K, /1
+	' formats one side, and /8 formats 8 sectors per track (for PC DOS
+	' 1.x).  Options start with the switch char (W$), "/" unless CONFIG.BD
+	' changes it.
 	'
 	' The drive's volume is opened for writing (an unformatted diskette or
 	' a new hard disk has "unknown media", but can still be opened), and
@@ -18,11 +18,7 @@
 	' after it's given the new diskette's BPB (IOCTL &HF1); then the boot
 	' sector (copied from the system drive, with the new BPB), the FATs,
 	' and the root directory are written to the volume as one stream of
-	' bytes.  Cluster and root directory sizes follow the PC DOS 2.x rules,
-	' with 12-bit FATs, except that 1.2M diskettes get the PC DOS 3.x
-	' layout, and a hard disk volume of more than 32680 sectors gets a
-	' 16-bit FAT (as PC DOS 3.x did), since a 12-bit FAT can't hold more
-	' than 4084 clusters.
+	' bytes (see 50 for the cluster and root directory sizes).
 	'
 	' A hard disk's partition table is displayed first (IOCTL$ &HF3): if it
 	' has FAT volumes, one of them is formatted (as above, without track
@@ -166,13 +162,19 @@
 	' (rounded up to clusters) to U, and report the space on the volume
 	ON ERROR GOTO 0
 	SC = 0 : IF S = 0 THEN GOTO 85
+	' COMMAND.COM goes in a new BD\BIN folder (H$); G$ is each file's
+	' folder, and U starts with the folders' clusters
+	H$ = D$ + PC$ + "BD" : DOS &H3900, 0, 0, H$
+	H$ = H$ + PC$ + "BIN" : DOS &H3900, 0, 0, H$
+	H$ = MID$(H$, 3) + PC$ : G$ = PC$ : U = 2 * K * 512
 	RESTORE
 	FOR I = 1 TO 3
 	READ N$, A
-	F$ = V$ + PC$ + N$
-	COPY F$ D$
+	IF I = 3 THEN G$ = H$
+	F$ = V$ + G$ + N$ : Q$ = D$ + G$ + N$
+	COPY F$ Q$
 	IF ERRORLEVEL THEN PRINT "Unable to copy "; F$ : GOTO 85
-	DOS &H4301, 0, A, D$ + N$ : SC = SC + 1
+	DOS &H4301, 0, A, Q$ : SC = SC + 1
 	OPEN F$ FOR INPUT AS #2
 	L = LOF(2) + K * 512 - 1
 	U = U + L - L MOD (K * 512)

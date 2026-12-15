@@ -3,8 +3,8 @@
 
 {% if include.hw == "xt" %}The hard disk's **SAMPLES** directory contains text copies of the BASIC samples from the IBM PC DOS 1.00 diskette (eg, DONKEY.BAS), but most of them use graphics{% else %}DONKEY.BAS, the BASIC game from the IBM PC DOS 1.00 diskette, uses graphics{% endif %}, so try the [Color Graphics](../../s80/{{ include.hw }}/) machine demo instead.
 
-### **CONFIG.SYS** from the BASIC-DOS {% if include.hw == "xt" %}HD Real Mode{% else %}Monochrome Demo{% endif %} Diskette
+### **CONFIG.BD** from the BASIC-DOS {% if include.hw == "xt" %}HD Real Mode{% else %}Monochrome Demo{% endif %} Diskette
 
 ```
-{% if include.hw == "xt" %}{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-REAL"] }}{% else %}{% include_relative CONFIG.SYS %}{% endif %}
+{% if include.hw == "xt" %}{{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-REAL"] }}{% else %}{% include_relative CONFIG.BD %}{% endif %}
 ```

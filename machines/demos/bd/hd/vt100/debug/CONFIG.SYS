@@ -1,8 +1,0 @@
-REM Local display and VT100 terminal, with shells on the hard disk, and the
-REM serial debugger exclusively on COM2
-LIBPATH=C:\EXT\DLL
-DEVICE=EXT\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
-PATH$="C:\;C:\EXT\BIN;C:\EXT\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
-SHELL=COMMAND.COM HELLO
-CON=COM1:9600,N,8,1,VT100
-SHELL=COMMAND.COM

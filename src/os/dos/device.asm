@@ -40,7 +40,7 @@ DOS	segment word public 'CODE'
 ; never the name of a file.  The exceptions are an FCB name (which can't
 ; contain a colon) and the name from a program that isn't a BASIC-DOS program
 ; (ie, without COMDATA, and so without a PSP_HEAP) or from no program at all
-; (eg, sysinit, for CONFIG.SYS devices): as in DOS, those names can omit the
+; (eg, sysinit, for CONFIG.BD devices): as in DOS, those names can omit the
 ; colon (eg, "NUL"), except for the BASIC-DOS devices (see DDATTR_COLON).
 ;
 ; CON, AUX, and PRN aren't drivers, but names for the active session's

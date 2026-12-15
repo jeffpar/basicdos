@@ -85,7 +85,7 @@ ENDPROC	cnt_devices
 ;
 ; load_devices
 ;
-; Load the driver in every "DEVICE=" setting, in CONFIG.SYS order.  Unlike
+; Load the driver in every "DEVICE=" setting, in CONFIG.BD order.  Unlike
 ; the BASDEV drivers, these are single-header device files (with no
 ; relocations), starting with a DDH whose REQUEST handler also handles
 ; DDC_INIT; DDH_NEXT_OFF must be FFFFh, or a JMP SHORT in a dual-mode .COM
@@ -98,7 +98,7 @@ ENDPROC	cnt_devices
 ; any failure is reported.
 ;
 ; A V (or "?") at the boot message sets every driver's DDPI_VERBOSE, so that
-; it acts as if it had a /V argument (a "?" also steps through CONFIG.SYS's
+; it acts as if it had a /V argument (a "?" also steps through CONFIG.BD's
 ; lines before they're used; see multi_cfg).
 ;
 ; Inputs:

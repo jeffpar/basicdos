@@ -9,16 +9,16 @@ permalink: /docs/bdtech/arch/
 
 ### Components
 
-BASIC-DOS consists of a boot sector and three files, which must be in the root directory of the startup diskette:
+BASIC-DOS consists of a boot sector and three files: BASDEV.COM and BASDOS.COM, which must be in the root directory of the startup diskette, and COMMAND.COM, which is in its BD\\BIN directory (so the root has nothing that another DOS's files would collide with; see [SYS /D](../../bdman/cmd/external/sys/#dual-booting)):
 
 | File | Contents |
 |------|----------|
 | (boot sector) | Loads the other files and starts the drivers |
 | BASDEV.COM | Built-in device drivers, followed by their initialization code (devinit) |
 | BASDOS.COM | The DOS kernel, followed by its initialization code (sysinit) |
-| COMMAND.COM | The BASIC-DOS Command Shell (the default SHELL) |
+| BD\\BIN\\COMMAND.COM | The BASIC-DOS Command Shell (the default SHELL) |
 
-The startup diskette may also contain CONFIG.SYS (see [Configuring BASIC-DOS](../../bdman/cfg/)) and an EXT directory with the external utilities (in its BIN and BAS subdirectories), drivers (SYS), fonts (FNT), and libraries (DLL), including HELP.COM and HELP.TXT (see [HELP](../../bdman/cmd/external/help/)), which reads HELP.TXT from the EXT\\BIN directory of the drive that COMMAND.COM was loaded from.
+The startup diskette may also contain CONFIG.BD (see [Configuring BASIC-DOS](../../bdman/cfg/)) and a BD directory with the external utilities (in its BIN and BAS subdirectories), drivers (SYS), fonts (FNT), and libraries (DLL), including HELP.COM and HELP.TXT (see [HELP](../../bdman/cmd/external/help/)), which reads HELP.TXT from the BD\\BIN directory of the drive that COMMAND.COM was loaded from.
 
 Unlike PC DOS, there is no separate BIOS-level file (IO.SYS or IBMBIO.COM); BASIC-DOS relies on the ROM BIOS for low-level services, and its device drivers fill the role of IBMBIO.COM.  The initialization code at the end of BASDEV.COM and BASDOS.COM is discarded once it's done, and its memory is reused.
 
@@ -26,10 +26,10 @@ Unlike PC DOS, there is no separate BIOS-level file (IO.SYS or IBMBIO.COM); BASI
 
 The boot sector runs in two parts:
 
-1. Part 1 copies the BIOS diskette parameter table (DPT) to low memory (522h) so its values can be tuned, and moves the boot sector to low memory (560h).  It displays "Diskette loading..." (or "Hard disk loading...", which [SYS](../../bdman/cmd/external/sys/), [FORMAT](../../bdman/cmd/external/format/), and pc.js give a hard disk volume's boot sector, replacing the 20 characters after the version number) and waits for a key (or at most 2 seconds), unless [SYS /N](../../bdman/cmd/external/sys/) removed the message, which leaves only a one-tick wait.  The key pressed is saved in BOOT_KEY (52Dh).  It then finds BASDEV.COM, BASDOS.COM, and CONFIG.SYS in the root directory.
+1. Part 1 copies the BIOS diskette parameter table (DPT) to low memory (522h) so its values can be tuned, and moves the boot sector to low memory (560h).  It displays "Diskette loading..." (or "Hard disk loading...", which [SYS](../../bdman/cmd/external/sys/), [FORMAT](../../bdman/cmd/external/format/), and pc.js give a hard disk volume's boot sector, replacing the 20 characters after the version number) and waits for a key (or at most 2 seconds), unless [SYS /N](../../bdman/cmd/external/sys/) removed the message, which leaves only a one-tick wait.  The key pressed is saved in BOOT_KEY (52Dh).  It then finds BASDEV.COM, BASDOS.COM, and CONFIG.BD in the root directory.
 2. Part 2 loads BASDEV.COM at BIOS_END (970h), hops over its driver headers to find the devinit code that follows them, and jumps to it, passing it the address of the boot code's function for reading a file.
 
-Devinit reads CONFIG.SYS (to honor any SKIP= line), and if it's divided into blocks, keeps only the lines of the configuration chosen from its [startup menu](../../bdman/cfg/#startup-menus) (see multi_cfg in multicfg.asm, which follows devinit_end; CONFIG.SYS is read after that code, the lines kept are written after CONFIG.SYS, and devinit copies them to devinit_end, over multi_cfg, so the menu takes no memory once it has run, and everything after it, including sysinit, sees only those lines; a block's [conditions](../../bdman/cfg/#conditions) are checked against what multi_cfg finds before any driver initializes: the memory sizes and serial ports from the ROM BIOS, the processor from which FLAGS bits it can change, as CPU does, and the adapters as VKD finds them).  It then chains the driver headers together, and sends each driver a DDC_INIT request, starting with CPU (two drivers, the first of which records the processor type, and one of which stays, to manage all memory; see [Protected Mode](../mmu/)), which can't be skipped; each driver reports how much memory it needs, so the drivers end up packed together, and skipped drivers take no memory.  As soon as CPU is initialized, devinit claims the memory it's using from CPU (the drivers, and its own code, CONFIG.SYS data, and scratch buffer).  Then it loads BASDOS.COM into a block at the top of conventional memory, followed by a copy of the CONFIG.SYS data; the block is a whole number of sectors long, so that it starts on a sector boundary, and no sector read into it crosses a 64K DMA boundary.  In protected mode, devinit loads it right away, since it can still use the boot code only in real mode; in real mode, it waits until the last driver is initialized and moves its own code down to the end of the drivers first, so that memory freed by drivers that unloaded or shrank is available (which matters with 64K).  When the last driver is initialized, devinit frees its blocks, allocates the first free block (right after the drivers) for BASDOS.COM, and has CPU move it there and "return" to sysinit, which also takes the memory for its tables and its initialization code from CPU, and gets a segment (or selector) for each disk buffer from CPU.  The first CPU driver also applies any MEMSIZE= line, by lowering the BIOS's memory size.
+Devinit reads CONFIG.BD (to honor any SKIP= line), and if it's divided into blocks, keeps only the lines of the configuration chosen from its [startup menu](../../bdman/cfg/#startup-menus) (see multi_cfg in multicfg.asm, which follows devinit_end; CONFIG.BD is read after that code, the lines kept are written after CONFIG.BD, and devinit copies them to devinit_end, over multi_cfg, so the menu takes no memory once it has run, and everything after it, including sysinit, sees only those lines; a block's [conditions](../../bdman/cfg/#conditions) are checked against what multi_cfg finds before any driver initializes: the memory sizes and serial ports from the ROM BIOS, the processor from which FLAGS bits it can change, as CPU does, and the adapters as VKD finds them).  It then chains the driver headers together, and sends each driver a DDC_INIT request, starting with CPU (two drivers, the first of which records the processor type, and one of which stays, to manage all memory; see [Protected Mode](../mmu/)), which can't be skipped; each driver reports how much memory it needs, so the drivers end up packed together, and skipped drivers take no memory.  As soon as CPU is initialized, devinit claims the memory it's using from CPU (the drivers, and its own code, CONFIG.BD data, and scratch buffer).  Then it loads BASDOS.COM into a block at the top of conventional memory, followed by a copy of the CONFIG.BD data; the block is a whole number of sectors long, so that it starts on a sector boundary, and no sector read into it crosses a 64K DMA boundary.  In protected mode, devinit loads it right away, since it can still use the boot code only in real mode; in real mode, it waits until the last driver is initialized and moves its own code down to the end of the drivers first, so that memory freed by drivers that unloaded or shrank is available (which matters with 64K).  When the last driver is initialized, devinit frees its blocks, allocates the first free block (right after the drivers) for BASDOS.COM, and has CPU move it there and "return" to sysinit, which also takes the memory for its tables and its initialization code from CPU, and gets a segment (or selector) for each disk buffer from CPU.  The first CPU driver also applies any MEMSIZE= line, by lowering the BIOS's memory size.
 
 Sysinit then:
 
@@ -41,7 +41,7 @@ Sysinit then:
 - Opens the console for each additional SHELL= line (its CON= line, or VKD:80,25)
 - Opens the DEBUG device (the [DEBUG.COM](../dev/) driver), if installed, for DPRINTF messages, and obtains the FPU function table (FPUTBL), if the FPU driver is present
 - Revectors the DDINT_ENTER, DDINT_LEAVE, and DDINT_UTIL entry points (53Fh-54Dh) used by driver interrupt handlers
-- Prints the startup banner, and for each SHELL= line (or the default, COMMAND.COM), loads the program into the next session with DOS_UTL_LOAD and starts it with DOS_UTL_START
+- Prints the startup banner, and for each SHELL= line (or the default, \\BD\\BIN\\COMMAND.COM), loads the program into the next session with DOS_UTL_LOAD and starts it with DOS_UTL_START
 
 Successive loads of the same program (eg, COMMAND.COM in several sessions) are served from a cached copy of the file, so the disk is read only once.
 
@@ -51,11 +51,11 @@ The key pressed at the boot message is saved in BOOT_KEY (52Dh).  These keys hav
 
 | Key | Effect |
 | --- | --- |
-| **Esc** | Boots from the hard disk instead, if there is one and the boot disk isn't it (it isn't saved) |
+| **Esc** | On a diskette, boots from the hard disk instead, if there is one (it isn't saved); on a hard disk, makes devinit's pc_boot copy the first sector of the volume's PCBOOT.BIN (see [SYS /D](../../bdman/cmd/external/sys/#dual-booting)) to 7C00h, clear BOOT_KEY, and jump to it, with DL = the boot drive, if the sector ends with a boot signature |
 | **P** | Runs in protected mode, overriding any [CPU=8088](../../bdman/cfg/#cpu) line |
 | **R** | Runs in real mode, like `CPU=8088` |
 | **V** | Sets DDPI_VERBOSE for every [DEVICE=](../../bdman/cfg/#device) driver, which acts as if it had /V (see [Device Drivers](../dev/)) |
-| `?` | Acts like **V**, and steps through CONFIG.SYS: multi_cfg displays each line that it keeps (except empty lines and REM lines) followed by `? `, and **N** drops the line, so nothing that runs later (BASDEV's drivers, sysinit, or the DEVICE= drivers) sees it |
+| `?` | Acts like **V**, and steps through CONFIG.BD: multi_cfg displays each line that it keeps (except empty lines and REM lines) followed by `? `, and **N** drops the line, so nothing that runs later (BASDEV's drivers, sysinit, or the DEVICE= drivers) sees it |
 | `-` | Makes `-` the switch character, like [SWITCHAR=-](../../bdman/cfg/#switchar) |
 
 ### Debug Messages

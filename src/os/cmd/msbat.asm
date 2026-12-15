@@ -15,7 +15,7 @@
 ; MSBAT_NEXT in devapi.inc).
 ;
 ; Before that, at startup, envNext gives main a command for each variable in
-; our environment (eg, from CONFIG.SYS; see initEnv).
+; our environment (eg, from CONFIG.BD; see initEnv).
 ;
 ; This module is linked after INIT.OBJ, so it's outside COMMAND's core (see
 ; CMD.LRF): if only the core was loaded, BAT files are always BASIC-DOS

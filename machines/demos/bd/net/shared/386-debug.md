@@ -47,7 +47,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - **COMPAQ DeskPro 386 with Shared Network Drive and VT100 Debugger**
 - [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../ne2000/)
 
-### **CONFIG.SYS** from the BASIC-DOS Networking Debugger Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS Networking Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-NETDEBUG"] }}

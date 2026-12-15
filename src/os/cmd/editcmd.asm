@@ -612,7 +612,7 @@ SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad
 ; Displays the usage of a command with a usage error (see cmdUsage) by
 ; running "HELP name", which displays the command's help (starting with its
 ; usage line), where name is the command's name without any path or extension
-; (eg, LS for A:\EXT\BAS\LS.BAS), or if HELP can't display it, "Syntax error".
+; (eg, LS for A:\BD\BAS\LS.BAS), or if HELP can't display it, "Syntax error".
 ;
 ; Inputs:
 ;	DS:SI -> command (may be preceded by whitespace)

@@ -7,9 +7,9 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage (in CONFIG.SYS):
+; Usage (in CONFIG.BD):
 ;
-;	DEVICE=EXT\SYS\SMB.SYS [/V]
+;	DEVICE=BD\SYS\SMB.SYS [/V]
 ;
 ; SMB.SYS is a block driver named SMB whose one drive (the drive after the
 ; others; see load_devices) is a network drive: a share on a server that

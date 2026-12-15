@@ -4,13 +4,13 @@
 #
 # Builds and boots BASIC-DOS with one of the configurations in src/configs/console, after
 # tools/tests/prep.sh copies the test binaries into it.  Any additional arguments are passed to pc.js
-# (eg, --halt, or a list of commands to run, such as "VER;MEM", which pc.js adds to CONFIG.SYS's SHELL
+# (eg, --halt, or a list of commands to run, such as "VER;MEM", which pc.js adds to CONFIG.BD's SHELL
 # line, or if they don't fit, to AUTOEXEC.BAT).  Changes to the boot disk are NOT saved back to the
 # config folder (--nosync).
 #
 # The machine is a 2Mb IBM PC AT (ibm5170 with --ram=2M, which pc.js splits into 640K of conventional memory and 1408K
 # of extended memory, unless another --ram is given), whose real-time clock sets the date and time.  No
-# configuration's CONFIG.SYS has a "CPU=8088" line, so BASIC-DOS runs in protected mode, the default on an 80286 or
+# configuration's CONFIG.BD has a "CPU=8088" line, so BASIC-DOS runs in protected mode, the default on an 80286 or
 # later (press R at the boot message for real mode, or see tools/tests/mmutest.sh's real machine).
 #
 #   fpe     floppy, console on COM1, no FPU (the default)

@@ -74,11 +74,13 @@ CPU_V86		equ	13h	; AL = 0-9 (see v86.inc)
 CPU_MAXFUNC	equ	13h
 ;
 ; CPU_SETLDT with AL = SETLDT_VIDEO lends the video ports to session DL (the
-; active session if FEh, or none if FFh), on an 80386 in protected mode, and
-; returns DL = that session #.  A session # with VIO_HELD lends them to no
-; session, but holds them for that one, whose programs then wait for them
-; (at wait ID SELID_WAIT:session #) instead of faulting; DL = VIO_QUERY
-; changes nothing, and returns DL = the session # they're held for, or FFh.
+; active session if FEh, or none if FFh), in protected mode, and returns DL =
+; that session #: on an 80386, its programs can use them, and on an 80286,
+; only its ring 2 code can (see exc_common).  A session # with VIO_HELD
+; lends them to no session, but holds them for that one, whose programs then
+; wait for them (at wait ID SELID_WAIT:session #) instead of faulting; DL =
+; VIO_QUERY changes nothing, and returns DL = the session # they're held for,
+; or FFh.
 ;
 SETLDT_VIDEO	equ	0FFh
 VIO_HELD	equ	80h
@@ -98,6 +100,14 @@ VIO_QUERY	equ	0FDh
 ; several programs share (see load_program), which each of them can execute and
 ; read but not write.  PMB_SHARE records the block that's shared, and when the
 ; last block that shares it is freed, so is it.
+;
+; With MEMF_RING2 instead (protected mode only), the block's code alias is
+; non-conforming, with DPL 2 (eg, an IOPL segment's; see ne_sel), and the
+; first such alias gives each session a ring 2 stack, which a call gate to
+; ring 2 switches to (the TSS's SS2:SP2; see CPU_SETLDT).  CPU_ALIAS with
+; MEMF_GATE (protected mode only, and MEMF_USER for DPL 3) creates a call
+; gate to BX:DX instead, which copies CL parameter words, and returns only
+; its selector (AX); CPU_UNMAP frees it.
 ;
 ; CPU_SETBLK sets a block's owner (BX, which must be non-zero), its type (AL =
 ; MCBTYPE_*), and its name (8 characters at ES:SI, or SI = 0 for none), for
@@ -289,9 +299,11 @@ MEMF_USER	equ	10h	; DPL 3, for programs (otherwise DPL 0)
 MEMF_LOW	equ	20h	; CPU_ALLOC only: below 1Mb (eg, for real mode)
 MEMF_SHARE	equ	20h	; CPU_ALIAS only: alias block DX's memory
 MEMF_HIGH	equ	40h	; CPU_ALLOC only: from the top
+MEMF_RING2	equ	40h	; CPU_ALIAS only: DPL 2 (non-conforming code)
 MEMF_TILE	equ	40h	; CPU_MAP only: map tile BX (0 = a new one)
 MEMF_AT		equ	80h	; CPU_ALLOC only: at address DX:CX
 MEMF_REMAP	equ	80h	; CPU_MAP only: change selector ID BX
+MEMF_GATE	equ	80h	; CPU_ALIAS only: call gate to BX:DX
 
 ;
 ; The vectors that are free for ring 3 programs to issue and hook.

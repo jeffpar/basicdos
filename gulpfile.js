@@ -59,8 +59,8 @@ function checkOutput(task, outputFile)
 
 /*
  * The disks are defined in disks/disks.json (see its comments for their properties and file specs), and their files
- * come from manifest.txt, which lists the files of each section (eg, ROOT, the EXT folders, DEMOS, SAMPLES, and
- * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own CONFIG.SYS and
+ * come from manifest.txt, which lists the files of each section (eg, ROOT, the BD folders, DEMOS, SAMPLES, and
+ * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own CONFIG.BD and
  * AUTOEXEC.BAT, if any) before its folders, and a disk with a title is listed under that title in the diskette list of
  * every machine's FDC (see writeDiskettes()).
  *
@@ -82,7 +82,7 @@ function checkOutput(task, outputFile)
  * need FINAL binaries), which are only in disks/current.  "gulp demos" (which mk.sh and mkdos.sh run after a build)
  * updates the set of the current build mode (the mode of the last mkdos.sh or mk.sh build, which tools/pc/disks/mkmode
  * records), and "gulp build" updates both.  A diskette whose mode isn't the current one gets that mode's saved binaries
- * (see SAVED), so any change to a diskette's files (eg, its CONFIG.SYS) updates it in both sets ("gulp watch" updates
+ * (see SAVED), so any change to a diskette's files (eg, its CONFIG.BD) updates it in both sets ("gulp watch" updates
  * the disks of both sets that a changed file is on); the hard disk, whose system files pc.js adds from src itself (and
  * whose SRC has the current mode's OBJ folders), is updated only by a build of its mode.
  */
@@ -95,7 +95,7 @@ const SRC = "./src";
 const [MAJOR, MINOR, REV] = JSON.parse(fs.readFileSync("./package.json", "utf8")).version.split(".").map(Number);
 const VERSION = MAJOR + "." + String(MINOR).padStart(2, "0") + (REV ? String.fromCharCode(64 + REV) : "");
 /*
- * The distribution files (the root files, the files that the manifest lists in the EXT folders, and every file copied
+ * The distribution files (the root files, the files that the manifest lists in the BD folders, and every file copied
  * into DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
  * that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every disk, and so is every disk's volume
  * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own dates (see
@@ -128,11 +128,14 @@ const SETS = { FINAL: "./disks/current", DEBUG: "./disks/debug" };
 const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
- * On every bootable disk, BASDEV.COM and BASDOS.COM are read-only hidden system files, and COMMAND.COM is a
- * read-only file (not a system file, so COPY *.* copies it, as in PC DOS);
- * diskimage.js sets them with --attr, and pc.js (for hard disks) uses the "attrs" in tools/pc/pc.json5.
+ * On every bootable disk, BASDEV.COM and BASDOS.COM are read-only hidden system files in the root, and COMMAND.COM is
+ * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) that comes first in BD\BIN (which leaves
+ * the root for another DOS's COMMAND.COM; see SYS /D), and BD\BIN comes first in BD, so its files (which a floppy
+ * boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js sets them with --attr and --order,
+ * and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.
  */
-const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,COMMAND.COM:R";
+const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
+const SYSORDER = "BD/BIN,BD/BIN/COMMAND.COM";
 const manifest = {};
 let section;
 for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
@@ -243,7 +246,7 @@ const disks = loadDisks(DISKS);
 /**
  * diskConfig(disk)
  *
- * Returns the text of a disk's CONFIG.SYS: its "config" file, changed by its "configEdit" function, if any.
+ * Returns the text of a disk's CONFIG.BD: its "config" file, changed by its "configEdit" function, if any.
  *
  * @param {Object} disk
  * @returns {string}
@@ -299,7 +302,7 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["EXT/BIN"], manifest["EXT/BAS"], manifest["EXT/SYS"], manifest["EXT/FNT"], manifest["EXT/DLL"], manifest.DEMOS));
+    let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest.DEMOS));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
@@ -324,13 +327,13 @@ function stageDisk(diskName, mode)
         }
     };
     for (let file of disk.data? [] : manifest.ROOT) {
-        if (file != "CONFIG.SYS") {
+        if (file != "CONFIG.BD") {
             if (!disk.hd) copyFiles([file], dirStage);
             continue;
         }
-        copyFiles([disk.config], dirStage, "CONFIG.SYS", true);
+        copyFiles([disk.config], dirStage, "CONFIG.BD", true);
         if (disk.configEdit) {
-            let config = path.join(dirStage, "CONFIG.SYS");
+            let config = path.join(dirStage, "CONFIG.BD");
             fs.writeFileSync(config, diskConfig(disk));
             fs.utimesSync(config, DIST_DATE, DIST_DATE);
         }
@@ -391,7 +394,7 @@ function stageDisk(diskName, mode)
     /*
      * The distribution folders get the distribution date, too, once nothing else will be copied into them.
      */
-    for (let folder of ["EXT/BIN", "EXT/BAS", "EXT/SYS", "EXT/FNT", "EXT/DLL", "EXT", "DEMOS", "SAMPLES"]) {
+    for (let folder of ["BD/BIN", "BD/BAS", "BD/SYS", "BD/FNT", "BD/DLL", "BD", "DEMOS", "SAMPLES"]) {
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }
@@ -429,13 +432,13 @@ function buildDisk(diskName, mode, diskImage)
         let cmd;
         if (disks[diskName].hd) {
             //
-            // pc.js adds the system files (and CONFIG.SYS) itself, so it dates them (see DIST_TIME).
+            // pc.js adds the system files (and CONFIG.BD) itself, so it dates them (see DIST_TIME).
             //
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
                   " --order=" + entries.map(entry => path.basename(entry)).join(",") + " --save=" + diskNew;
         } else {
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files " + entries.join(",") +
-                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS) +
+                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS + " --order=" + SYSORDER) +
                   " --output " + diskNew +
                   " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" + DIQUIET;
         }
@@ -503,7 +506,7 @@ function writeListing(diskName, diskImage)
  *      (or its name, if it has none), which a page on a developer server uses when its URL has "?debug=true" (see
  *      _includes/scripts.html), as does tools/tests/demos.js
  *
- *      "@configs": maps each disk's name to its CONFIG.SYS, for the pages whose machines boot a disk whose CONFIG.SYS
+ *      "@configs": maps each disk's name to its CONFIG.BD, for the pages whose machines boot a disk whose CONFIG.BD
  *      is in another folder (eg, {{ site.data.pcx86.diskettes.basic-dos["@configs"].BASICDOS-20MB }}), since
  *      include_relative can't reach another folder
  *
@@ -545,7 +548,7 @@ function diskSources(diskName, mode)
     let disk = disks[diskName];
     let sources = [disk.config, disk.autoexec];
     if (!disk.data && !disk.hd) {
-        sources.push(...manifest.ROOT.filter(file => file != "CONFIG.SYS"), SRC + "/os/boot/obj/BOOT1.COM");
+        sources.push(...manifest.ROOT.filter(file => file != "CONFIG.BD"), SRC + "/os/boot/obj/BOOT1.COM");
     }
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
@@ -609,7 +612,7 @@ if (process.env["BD_CHANGED"]) {
 
 /*
  * "gulp build" (or simply "gulp") rebuilds every disk on demand, and "gulp watch" rebuilds the disks that a file is
- * on whenever the file changes (eg, a BAS file in DEMOS, a CONFIG.SYS, or the binaries of a new build), 2 seconds
+ * on whenever the file changes (eg, a BAS file in DEMOS, a CONFIG.BD, or the binaries of a new build), 2 seconds
  * after the last change.  Each update is a separate "gulp demos", so that it uses the current manifest, build mode,
  * and version, and if files change during an update, another one follows it.  An update waits while the build mode is
  * SWITCHING, and if the mode changes during an update (whose disks then may not have been updated), every disk of both

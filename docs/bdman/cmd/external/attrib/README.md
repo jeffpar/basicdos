@@ -25,7 +25,7 @@ Attributes given with `+` are set, and those given with `-` are cleared; if the 
 	     SHR     BASDEV.COM
 	     SHR     BASDOS.COM
 	     S R     COMMAND.COM
-	  A          CONFIG.SYS
+	  A          CONFIG.BD
 	ATTRIB -R COMMAND.COM
 
 If no file matches, ATTRIB displays `Unable to find` and the *filespec*, or if its drive doesn't exist, `Invalid drive`.  A `+` or `-` by itself, or followed by anything other than these attributes, is a [usage error](../../#usage-errors), as is a switch or a second *filespec*.

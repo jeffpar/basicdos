@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Definitions for the OS/2 1.x functions that the libraries in EXT\DLL (eg,
+; Definitions for the OS/2 1.x functions that the libraries in BD\DLL (eg,
 ; DOSCALLS.DLL) provide, for those libraries and for the programs that call
 ; them (eg, SRC\SDK's FIND16).  It needs macros.inc, but no other file.
 ;

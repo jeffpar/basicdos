@@ -15,7 +15,7 @@ machines:
 
 The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.
 
-The boot sector displays `Diskette loading...`; press **V** for verbose driver messages, or **?** for the option to skip drivers.
+The boot sector displays `Diskette loading...`; press **P** for protected-mode, **R** for real-mode (the default in this case), **V** for verbose driver messages, or **?** for the option to skip drivers.
 
 {% include machine.html id="ibm5170" %}
 {% include modem.html id="ibm5170" nic="ne2000" %}

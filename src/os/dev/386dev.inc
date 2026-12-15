@@ -41,22 +41,25 @@ ENDIF
 	endm
 ;
 ; The TSS is only for its ring 0 stack (SS0:SP0; see CPU_SETSTACK), which the
-; processor switches to when an interrupt takes ring 3 code to ring 0; we
-; never switch tasks, so the rest of it stays zero.  It has room for the
-; 80386 format, which we use on an 80386 (see SV_TYPE), with an I/O
-; permission bitmap (at SYS_IOMAP, which its limit extends to) whose bits
-; are all set, so that every I/O instruction at ring 3 (with IOPL 0) faults,
-; as on an 80286, except while a V86 machine runs: then the bits of any
-; ports that a driver lent it are clear (see v86_ports), and while it has
+; processor switches to when an interrupt takes ring 3 code to ring 0, and
+; its ring 2 stack (SS2:SP2; see r2_stacks), which a call gate to ring 2
+; switches to; we never switch tasks, so the rest of it stays zero.  It has
+; room for the 80386 format, which we use on an 80386 (see SV_TYPE), with an
+; I/O permission bitmap (at SYS_IOMAP, which its limit extends to) whose bits
+; are all set, so that every I/O instruction at ring 2 or 3 (with IOPL 0)
+; faults, as on an 80286, except while a V86 machine runs: then the bits of
+; any ports that a driver lent it are clear (see v86_ports), and while it has
 ; the EGA or VGA's graphics memory, the video ports' bits (IOMAP_VIDEO), so
 ; that the machine's code can use them (see v86_resume); the video ports'
 ; bits are also clear while a session that they're lent to runs (see
-; CPU_SETLDT).  The bitmap ends
-; with the byte after the video ports', and it follows the GDT's last
-; identity selector, since no selector may reach it: a descriptor there
-; would be present, with DPL 3.  SV_TSSSP0 is the offset of SP0 (2, or ESP0
-; at 4), which is also how much further SS0 is (at 4 or 8).
+; CPU_SETLDT).  The bitmap ends with the byte after the video ports', and it
+; follows the GDT's last identity selector, since no selector may reach it: a
+; descriptor there would be present, with DPL 3.  SV_TSSSP0 is the offset of
+; SP0 (2, or ESP0 at 4), which is also how much further SS0 is (at 4 or 8);
+; SP2 is at 5 times that offset, and SS2 at 6 times.  Each session's ring 2
+; stack is R2_STACK bytes, so SP2 is the session # + 1 (SV_SESNUM) times that.
 ;
+R2_STACK	equ	256
 SYS_TSS		equ	SYS_PIDT + IDT_MAX * 8
 TSS_IOMAP	equ	66h	; 80386: I/O map base
 TSS_LEN		equ	104	; (an 80286 TSS needs only 44)
@@ -81,7 +84,9 @@ SEL_VIDEO	equ	0A000h	; first identity selector (data)
 ; of 5 mod 8.  The IDT's are its gates' own access bytes (system descriptors,
 ; which can't be loaded as segments), and the TSS's first is the high byte of
 ; SS0 (a GDT selector) on an 80286, or of SP0 on an 80386 (whose ring 0
-; stacks end at MAX_SESSIONS * R3_STACK_SIZE or below), so it's 80h or less.
+; stacks end at MAX_SESSIONS * R3_STACK_SIZE or below), so it's 80h or less;
+; its others are zero, except the high byte of SS2 (a GDT selector) on an
+; 80286, or of SP2 (LDT_SESSIONS * R2_STACK or less) on an 80386.
 ; The PMBs and LDTs must start at an offset of 6 mod 8 (and everything in them
 ; moves by multiples of 8), which puts those access bytes on byte 7 of every
 ; 8 bytes of a table: the top of a descriptor's base; and in a PMB, the top
@@ -140,7 +145,7 @@ SV_LDTS		dw	LDT_SESSIONS dup (?) ; each LDT's offset
 SV_PMBHIT	dw	?	; last PMB found, from SYS_PMBS (see pmb_find)
 SV_MCR3		dd	?	; 80386: interrupted machine's CR3 (v86_leave)
 SV_SESNUM	db	?	; active session # + 1 (see CPU_SETLDT)
-SV_VIOSES	db	?	; 80386: session # + 1 with the video ports
+SV_VIOSES	db	?	; session # + 1 with the video ports
 SV_TILES	db	LDT_LIMIT/8 dup (?) ; reserved LDT indexes (MEMF_TILE)
 SYSVARS		ends
 SV_LDTLOW	equ	SV_LDTS + (LDT_SESSIONS - 1) * 2 ; (the lowest LDT)
@@ -165,6 +170,7 @@ ACC_SEG		equ	10h	; code or data (not a system descriptor)
 ACC_CONFORM	equ	04h	; conforming code (added to ACC_CODE)
 ACC_PRESENT	equ	80h	; present (in every ACC_* value but ACC_DPL3)
 ACC_DPL3	equ	60h	; DPL 3 (added to another ACC_* value)
+ACC_DPL2	equ	40h	; DPL 2 (added to another ACC_* value)
 ACC_LDT		equ	82h	; present, LDT
 ACC_TILE	equ	80h	; an unmapped tile (an invalid system type)
 ACC_CALLGATE	equ	84h	; present, DPL 0, 80286 call gate

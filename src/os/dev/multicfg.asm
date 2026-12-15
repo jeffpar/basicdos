@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS MultiConfig (CONFIG.SYS blocks and startup menus)
+; BASIC-DOS MultiConfig (CONFIG.BD blocks and startup menus)
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -291,7 +291,7 @@ ENDPROC	copy_ln
 ;
 ; chk_var
 ;
-; Records a string variable line (eg, PATH$="A:\;A:\EXT\BIN"): a name that
+; Records a string variable line (eg, PATH$="A:\BD\BIN"): a name that
 ; ends with "$", followed by "=", at the start of the line.  A variable set
 ; again replaces its earlier setting (once MAX_VARS are set, a new one
 ; replaces the last).
@@ -385,8 +385,8 @@ ENDPROC	find_var
 ; with "$" (eg, PATH$="A:\" becomes $PATH=A:\), which sysinit gives the SHELL
 ; (see shell_env).  If PATH$ starts with a drive and the program doesn't, the
 ; program gets that drive, and PATH$'s path character, if it has one there
-; and the program doesn't (eg, A:\COMMAND.COM), so the program doesn't depend
-; on the drive's current directory.
+; and the program doesn't (eg, A:\BD\BIN\COMMAND.COM), so the program
+; doesn't depend on the drive's current directory.
 ;
 ; Inputs:
 ;	SI -> what follows "SHELL=", DI -> where to copy it

@@ -13,7 +13,7 @@
 	' the rest of the file); as in DEBUG, lines begin at multiples of their
 	' size, so the first and last can be partial.
 	' Options start with the switch char (W$), which is "/" unless
-	' CONFIG.SYS changes it (eg, to "-").
+	' CONFIG.BD changes it (eg, to "-").
 	'
 	' The file (P$) is read as 128-byte random access records (R$), so a
 	' line never spans two records.  Each line is a PRINTF of the address

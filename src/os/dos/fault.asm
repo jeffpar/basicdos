@@ -98,7 +98,7 @@ df0b:	pop	bx
 	jmp	short df1
 df0c:	cmp	es:[PSP_START]._SEG,ax	; is it the program's code?
 	je	df1			; yes
-	test	al,3			; ring 3 code (eg, a library's)?
+	test	al,3			; ring 2 or 3 code (eg, a library's)?
 	jnz	df1			; yes, so it's the program's, too
 ;
 ; It's also the program's own code if it's in a block that the program owns

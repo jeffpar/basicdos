@@ -23,7 +23,7 @@
 #   tools   the "r3" machine with a hard disk, where MAKE rebuilds PRIMES.EXE and SLEEP.COM with the protected-mode build
 #           tools in src/tools/bd (see tools/misc/mkne.js), which must match the binaries of the last build, runs EXEMOD
 #           and MAPSYM, which must succeed, and builds MEM32.EXE, FIND16.EXE, and FIND32.EXE with src/os/sdk's MK.BAT and makefile (MASM5, LINK386 and
-#           CL386, which are OS/2 programs that use the libraries in EXT\DLL, and LINK4), and runs FIND16 (an OS/2 program, too; the 32-bit
+#           CL386, which are OS/2 programs that use the libraries in BD\DLL, and LINK4), and runs FIND16 (an OS/2 program, too; the 32-bit
 #           programs need an 80386)
 #
 # By default, it runs all nine.  Every machine except "8088" boots a modified copy of the configuration, in
@@ -46,12 +46,12 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
         8088)   args="ibm5160 $fpe"; cpu="CPU type 0 (hardware 0)" ;;
         real)   rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                echo CPU=8088 >> $tmp/CONFIG.SYS
+                echo CPU=8088 >> $tmp/CONFIG.BD
                 args="ibm5170 $tmp --ram=2M"; cpu="CPU type 0 (hardware 2)" ;;
         multi)  rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                grep -v "^SKIP=" $fpe/CONFIG.SYS > $tmp/CONFIG.SYS
-                echo SHELL=COMMAND.COM >> $tmp/CONFIG.SYS
+                grep -v "^SKIP=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
+                echo 'SHELL=BD\BIN\COMMAND.COM' >> $tmp/CONFIG.BD
                 tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;MEM;\TESTS\REGRESS\R3TESTS;$ok;SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "R3TESTS passed" "$log" || ! grep -q "EXITOK" "$log"; then
                     failed="$failed $name"
@@ -59,9 +59,9 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 continue ;;
         pool)   rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                grep -v "^SESSIONS=" $fpe/CONFIG.SYS > $tmp/CONFIG.SYS
-                printf 'CPU=80286\nSESSIONS=9\n' >> $tmp/CONFIG.SYS
-                tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE CONFIG.SYS | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+                grep -v "^SESSIONS=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
+                printf 'CPU=80286\nSESSIONS=9\n' >> $tmp/CONFIG.BD
+                tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE CONFIG.BD | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "MEMTESTS passed" "$log" || ! grep -q "MEMTESTS pool full" "$log" || grep -q "CPU fault" "$log" ||
                    grep -q "MEMTESTS failed" "$log" || ! grep -q "^CPU=80286" "$log"; then
                     failed="$failed $name"
@@ -70,7 +70,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
         tools)  rm -rf $tmp
                 src=src
                 mkdir -p $tmp/MT/MISC/OBJ $tmp/MT/OBJ $tmp/OS/INC $tmp/TOOLS || exit 1
-                printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\;C:\\EXT\\BIN;C:\\EXT\\BAS;C:\\TOOLS"\nSHELL=COMMAND.COM\n' > $tmp/CONFIG.SYS
+                printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\BD\\BIN;C:\\BD\\BAS;C:\\TOOLS"\nSHELL=BD\\BIN\\COMMAND.COM\n' > $tmp/CONFIG.BD
                 tools/tests/prep.sh $tmp || exit 1
                 cp $src/tools/dos/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/*.E* $src/tools/os2/*.MSG $tmp/TOOLS/ && cp $src/tools/bd/*.EXE $tmp/TOOLS/ || exit 1
                 cp $src/os/inc/*.inc $tmp/OS/INC/ && cp $src/tests/misc/primes.asm $src/tests/misc/PRIMES.DEF $tmp/MT/MISC/ &&
@@ -105,7 +105,7 @@ EOF
                    ! grep -q "Utility  Version 4.00BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
                    [ "$(grep -c "^EXITOK" "$log")" -ne 2 ] || grep -q "EXITBAD" "$log" || grep -q "CPU fault" "$log" ||
                    [ "$(grep -c "Files compare ok" "$log")" -ne 2 ] || ! grep -q "Linker  Version 1.01.015" "$log" ||
-                   ! grep -q "^M\.SYM " "$log" || ! grep -q "^MEM32\.EXE " "$log" || ! grep -q "^FIND32\.EXE " "$log" || ! grep -q "^MEM32\.DEF: 1" "$log" ||
+                   ! grep -q "^M  *SYM " "$log" || ! grep -q "^MEM32  *EXE " "$log" || ! grep -q "^FIND32  *EXE " "$log" || ! grep -q "^MEM32\.DEF: 1" "$log" ||
                    ! grep -q "386 C Compiler" "$log"; then
                     failed="$failed $name"
                 fi
@@ -119,7 +119,7 @@ EOF
                     *)    args="ibm5170 $tmp --ram=2M"; cpu="CPU type 2 (hardware 2)" ;;
                 esac
                 if [ $name = pm ] || [ $name = 386 ]; then
-                    echo RING=0 >> $tmp/CONFIG.SYS
+                    echo RING=0 >> $tmp/CONFIG.BD
                     above="BUFTESTS block above 1Mb"
                 else
                     cpu="CPUTESTS skipped"; meta="HARDERR hook tests skipped"; seek=$meta; r3t="R3TESTS passed"

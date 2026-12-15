@@ -79,6 +79,8 @@ The cost is memory when it's short: a converted C program's data segment is alwa
 - Real mode uses the program's protected-mode layout, including any fixed 64K segment (eg, EXE2BIN's file buffer), rather than sizing itself to the memory available.
 - After linking, the file needs the extra `mkne.js` step, since LINK4's `STUB` statement can't set the header that the stub needs.
 
+A program that can't run in real mode (eg, `SM.EXE`, which imports GFX.DLL, and which the NE loader stub can't load) names `PMSTUB.EXE` (`src/os/sm/pmstub.asm`) in its `STUB` statement instead, which only says that the program requires BASIC-DOS running in protected mode, and ends with exit code 1.  Without a `STUB` statement, LINK4's MZ header asks for more memory than DOS can give, so DOS reports that there isn't enough memory.
+
 ### Advantages {#advantages}
 
 - **A simple programming model.**  A program has no mode to enter, no environment to detect, and no extender to ship.  Beyond DOS's usual functions, it needs only DOS_UTL_ALIAS and DOS_UTL_MAPSEG for selectors, and usually neither.

@@ -1,9 +1,9 @@
-# Only each configuration's CONFIG.SYS and AUTOEXEC.BAT are tracked; everything else
+# Only each configuration's CONFIG.BD and AUTOEXEC.BAT are tracked; everything else
 # (eg, test binaries and batch files) is copied in by tools/tests/prep.sh, except
 # this folder's README.md.
 *
 !*/
 !.gitignore
-!CONFIG.SYS
+!CONFIG.BD
 !AUTOEXEC.BAT
 !/README.md

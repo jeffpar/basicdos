@@ -13,7 +13,7 @@
 ASM=MASM5
 #
 # LINK4 builds NE libraries (the DLL files that the NE loader looks for in
-# the system drive's EXT\DLL directory, or the one that LIBPATH= names).
+# the system drive's BD\DLL directory, or the one that LIBPATH= names).
 # These provide OS/2 1.x functions (see OS2.INC).
 #
 LINK4=LINK4

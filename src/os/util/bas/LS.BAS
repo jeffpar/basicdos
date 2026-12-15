@@ -8,7 +8,7 @@
 	' /L is a long listing, /A includes hidden files and names beginning
 	' with ".", /T and /Z sort by time and size, /R reverses the order, and
 	' /S lists subdirectories, too, as DIR's options do.  Options start
-	' with the switch char (S$), which is "/" unless CONFIG.SYS changes it
+	' with the switch char (S$), which is "/" unless CONFIG.BD changes it
 	' (eg, to "-"), and like DIR's, they can be upper or lower case.
 	'
 	' A listing's entries (DIR$ strings, with names as displayed) are in

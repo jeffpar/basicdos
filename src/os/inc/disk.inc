@@ -20,10 +20,13 @@ MEDIA_HARD	equ	0F8h
 BOOT_BPB	equ	3		; BPB offset within boot sector
 
 ;
-; Boot code offset that devinit relies on (verified by boot.asm), so that it
-; can find the DIR info of the files it loads with the boot code's read_file.
+; Boot code offsets that devinit relies on (verified by boot.asm), so that it
+; can find the DIR info of the files it loads with the boot code's read_file,
+; and call the boot code's get_lba and read_sector (see pc_boot).
 ;
 BOOT_CFGFILE	equ	3Eh		; CFG_FILE offset in the BPB+file copy
+BOOT_GETLBA	equ	69h		; get_lba offset in the BPB+file copy
+BOOT_RDSECT	equ	79h		; read_sector offset (likewise)
 
 ;
 ; The venerable BIOS Parameter Block (BPB).

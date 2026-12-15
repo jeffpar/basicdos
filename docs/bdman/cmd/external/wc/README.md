@@ -18,9 +18,9 @@ Without any of them, all three are displayed.  Lines are counted by their line f
 
 `/B` counts only BASIC code, along with any of the other switches (eg, `WC /B /L *.BAS` counts lines of code).  A line is counted only if it contains something besides whitespace, a line number, and a comment (`REM` or `'`), and only its words and bytes up to the comment are counted, without trailing spaces or colons (but with its CR and LF).  A comment is a `'` anywhere outside quotes, or `REM` at the start of a statement (after the line number or a colon).  `/B` works with any text file (eg, BAT files, which also use `REM`), although in other kinds of files, it could mistake other uses of `'` for comments.
 
-	WC NAMES.TXT CONFIG.SYS
+	WC NAMES.TXT CONFIG.BD
 	       5       6      33 NAMES.TXT
-	       6       7     103 CONFIG.SYS
+	       6       7     103 CONFIG.BD
 	      11      13     136 total
 	WC /L NAMES.TXT
 	       5 NAMES.TXT

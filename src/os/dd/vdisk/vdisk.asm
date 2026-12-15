@@ -7,9 +7,9 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage (in CONFIG.SYS):
+; Usage (in CONFIG.BD):
 ;
-;	DEVICE=EXT\SYS\VDISK.SYS [bbb] [sss] [ddd] [/E[:m]] [/V]
+;	DEVICE=BD\SYS\VDISK.SYS [bbb] [sss] [ddd] [/E[:m]] [/V]
 ;
 ; As with PC DOS's VDISK, each DEVICE= line makes a RAM disk of bbb K (64 by
 ; default) in conventional memory, leaving at least 64K free, or with /E, in

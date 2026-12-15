@@ -8,18 +8,18 @@ permalink: /docs/bdman/cmd/external/command/
 
 **COMMAND.COM** is the BASIC-DOS Command Shell.  Unlike other operating systems, which have a *Command Interpreter* for running operating system commands and a *BASIC Interpreter* for running BASIC language programs, BASIC-DOS provides a unified command shell.
 
-Each console runs its own copy of COMMAND.COM, as specified by a [SHELL=](../../../cfg/#shell) line in CONFIG.SYS.  Copies share the same code, so each additional console needs only a small amount of additional memory.
+Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the boot disk, by default), as specified by a [SHELL=](../../../cfg/#shell) line in CONFIG.BD.  Copies share the same code, so each additional console needs only a small amount of additional memory.
 
 ### Startup Commands
 
 > COMMAND [/Q] [*command*[:*command*]...]  
 > COMMAND /C *command*
 
-Any commands following COMMAND are run when it starts (eg, `SHELL=COMMAND.COM AUTOEXEC.BAT`).  There is no automatic AUTOEXEC.BAT; each session's startup commands must be given explicitly.
+Any commands following COMMAND are run when it starts (eg, `SHELL=BD\BIN\COMMAND.COM AUTOEXEC.BAT`).  There is no automatic AUTOEXEC.BAT; each session's startup commands must be given explicitly.
 
-Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that CONFIG.SYS sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
+Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that CONFIG.BD sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
 
-On a machine with no real-time clock (eg, an IBM PC or PC XT), the first [SHELL=](../../../cfg/#shell) program prompts for the date and time before running its startup commands, as PC DOS does at boot (press Enter to keep each value).  In PCjs, a PC or PC XT gets the host's date and time when it boots, so there are no prompts, unless a letter was pressed at the boot message (see [Starting BASIC-DOS](../../../intro/)).  `/Q`, which must come before any commands, skips the prompts (eg, `SHELL=COMMAND.COM /Q PATH$="A:\"`).
+On a machine with no real-time clock (eg, an IBM PC or PC XT), the first [SHELL=](../../../cfg/#shell) program prompts for the date and time before running its startup commands, as PC DOS does at boot (press Enter to keep each value).  In PCjs, a PC or PC XT gets the host's date and time when it boots, so there are no prompts, unless a letter was pressed at the boot message (see [Starting BASIC-DOS](../../../intro/)).  `/Q`, which must come before any commands, skips the prompts (eg, `SHELL=BD\BIN\COMMAND.COM /Q PATH$="A:\"`).
 
 `/C` runs *command*, without displaying a banner, and then exits, with ERRORLEVEL as its exit code (eg, `COMMAND /C PRINT 1+2`), unless it's a session's [SHELL=](../../../cfg/#shell) program, which displays the prompt instead (see [EXIT](../../system/#exit)).  It's how the C runtime's system() function runs a command, so a program like MAKE can tell when one fails.  Unlike other switches, it can start with `/` even if [SWITCHAR](../../../cfg/#switchar) has changed the switch character.
 

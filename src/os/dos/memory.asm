@@ -735,7 +735,7 @@ ENDPROC	mem_alias
 ;	CX, DX
 ;
 ; Called by:
-;	load_program, psp_create, utl_restart
+;	load_program, psp_create, seg_addr, utl_restart
 ;
 DEFPROC	mem_pmode,DOS
 	push	ax
@@ -745,6 +745,42 @@ DEFPROC	mem_pmode,DOS
 	pop	ax
 	ret
 ENDPROC	mem_pmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; seg_addr
+;
+; Returns the address of a segment, or in protected mode, of a selector's
+; base (CPU_SEGINFO with ADDR_SEL).
+;
+; Inputs:
+;	DX = segment (or selector)
+;
+; Outputs:
+;	Carry clear if successful: DX:CX = address
+;	Carry set if it isn't a present selector
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	psp_restvec
+;
+DEFPROC	seg_addr,DOS
+	push	ax
+	push	bx
+	push	si
+	mov	bx,dx
+	mov	ax,CPU_SEGINFO SHL 8	; AL = 0 (a real-mode segment)
+	call	mem_pmode		; protected mode?
+	jnc	sa1			; no
+	mov	al,ADDR_SEL		; yes, so it's a selector
+sa1:	call	far ptr DDINT_CPU	; DX:CX = its address
+	pop	si
+	pop	bx
+	pop	ax
+	ret
+ENDPROC	seg_addr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -1,0 +1,5 @@
+REM Real mode (eg, for MZ programs like WOLF3D.EXE), using a shell on the hard disk
+LIBPATH=C:\BD\DLL
+CPU=8088
+PATH$="C:\BD\BIN;C:\BD\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+SHELL=BD\BIN\COMMAND.COM HELLO

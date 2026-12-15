@@ -1,0 +1,25 @@
+REM Demonstration of networking: NE2000.SYS drives an NE2000 network adapter,
+REM and E100.SYS an Intel PRO/100, if the machine has one (or else isn't
+REM installed), and TCP.SYS uses the adapter, or else the modem on COM2;
+REM SMB.SYS adds a network drive (the next drive letter: C: on a PC, or D: with
+REM a hard disk), which NET USE connects to a share on the network (eg, NET USE
+REM D: \\BASICDOS.COM\WORK); an 80286 runs in real mode (the first MODE block
+REM whose condition it meets), so that MZ EXE files run, too (eg, ARC and PKZIP
+REM in C:\TOOLS\BIN), and a machine with a hard disk starts on C:, with its
+REM folders in PATH$ and LIBPATH (the first PATH block it meets)
+DEVICE=BD\SYS\NE2000.SYS
+DEVICE=BD\SYS\E100.SYS
+DEVICE=BD\SYS\SMB.SYS
+INCLUDE=MODE
+INCLUDE=PATH
+SHELL=BD\BIN\COMMAND.COM HELLO
+[MODE:386]
+CPU=80386
+[MODE:286]
+CPU=8088
+[PATH:HD]
+LIBPATH=C:\BD\DLL
+PATH$="C:\BD\BIN;C:\BD\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+[PATH]
+LIBPATH=B:\BD\DLL
+PATH$="A:\BD\BIN;A:\BD\BAS;B:\BD\BAS;B:\DEMOS;B:\SAMPLES"

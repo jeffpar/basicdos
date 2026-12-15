@@ -25,15 +25,15 @@ DOS	segment word public 'CODE'
 
 ;
 ; Opening a device name that no driver has (eg, "TCP:basicdos.com:80") loads
-; the device's driver from the system drive's EXT\SYS directory (eg, TCP.SYS),
+; the device's driver from the system drive's BD\SYS directory (eg, TCP.SYS),
 ; if there is one, and it stays loaded.  A machine with 64K or less doesn't
 ; keep this module, which follows fsd.asm (see basdos.lrf), and set_fault
 ; makes sfb_open's jump to it fall through instead.  sysinit's load_devices
 ; (in drvinit.asm, which loads the DEVICE= drivers) can't share this code,
 ; because sysinit puts its tables where this module was on such a machine.
 ;
-	DEFBYTE	DEV_DIR,<"\EXT\SYS\">
-	DEFBYTE	dev_path,0,24		; eg, "C:\EXT\SYS\TCP.SYS"
+	DEFBYTE	DEV_DIR,<"\BD\SYS\">
+	DEFBYTE	dev_path,0,24		; eg, "C:\BD\SYS\TCP.SYS"
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -113,7 +113,7 @@ da4:	stosb
 	stosw
 	mov	ax,'SY'
 	stosw
-	mov	[di],ch			; (eg, "C:\EXT\SYS\TCP.SYS")
+	mov	[di],ch			; (eg, "C:\BD\SYS\TCP.SYS")
 	mov	dx,offset dev_path
 	mov	bx,[scb_active]
 	sub	ax,ax
