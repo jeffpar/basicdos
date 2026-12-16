@@ -456,15 +456,22 @@ tzg:	mov	bx,ds:[PSP_ERROR]._SEG	; BX = the kernel's selector
 ;
 ; An IOCTL's data must be in our memory, before a driver can use it.
 ;
-tzh:	mov	bx,1
+tzo:	mov	al,IOCTL_RCVCDATA
+	jmp	short tzh1
+tzp:	mov	al,IOCTL_SETFONT
+	jmp	short tzh1
+tzh:	mov	al,IOCTL_GETLEN
+tzh1:	mov	ah,DOS_HDL_IOCTL
+	push	ax
+	mov	bx,1
 	call	alloc
+	pop	ax
 	push	es
 	pop	ds
 	mov	si,15
 	mov	bx,STDOUT
 	mov	cx,200
 	sub	dx,dx
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETLEN
 	int	21h
 	jmp	bad
 ;
@@ -637,10 +644,10 @@ tzn10:
 
 tests	dw	ta,tb,tc,td,te,tf,tg,th,ti,tj,tk,tl,tm
 	dw	tn,to,tp,tq,tr,ts,tt,tu,tv,tw,tx,ty,tz,tza,tzb,tzc
-	dw	tzd,tze,tzf,tzg,tzh,tzi,tzj,tzk,tzl,tzm,tzn,0
+	dw	tzd,tze,tzf,tzg,tzh,tzi,tzj,tzk,tzl,tzm,tzn,tzo,tzp,0
 results	db	0,0,0,0,F,0,0,F,F,F,F,F,0
 	db	F,F,F,F,F,F,0,0,0,0,0,0,0,0,F,F
-	db	0,F,0,0,F,0,0,0,0,0,0
+	db	0,F,0,0,F,0,0,0,0,0,0,F,F
 
 progname db	"A:\TESTS\REGRESS\R3TESTS.COM",0
 tail	db	2," A",13

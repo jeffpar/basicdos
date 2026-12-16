@@ -28,11 +28,14 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<find_ct,get_ip,get_num,get_ticks,go_back,in_flight,poll_tick>
-	EXTNEAR	<resend_due,rx_free,rx_window,st_group,wait_start,wait_tick>
+	EXTNEAR	<resend_due,rx_free,rx_window,send_back,st_group,wait_start>
+	EXTNEAR	<wait_tick>
 	EXTBYTE	<ARP_HDR,BCAST,DNS_IP,GW_IP,MY_IP,NET_MASK,arp_ip,arp_mac>
-	EXTBYTE	<arp_ok,com_int,com_rate,dns_state,rx_esc,rx_ready,st_ip>
-	EXTWORD	<com_hdl,com_port,dns_id,ip_id,next_port,rx_len,st_arp_in>
-	EXTWORD	<st_arp_out,st_tcp_drop,st_tcp_reset,sys_psp,tcp_list>
+	EXTBYTE	<arp_ok,com_int,com_rate,dns_state,nb_host,rx_esc,rx_ready>
+	EXTBYTE	<st_ip>
+	EXTWORD	<com_hdl,com_port,dns_id,dns_port,ip_id,next_port,rx_len>
+	EXTWORD	<st_arp_in,st_arp_out,st_tcp_drop,st_tcp_reset,sys_psp>
+	EXTWORD	<tcp_list>
 	EXTLONG	<data_ptr,dns_addr,eth_addr,eth_done,eth_read,eth_recv>
 	EXTLONG	<eth_send,old_int>
 	extrn	tcp_req:far
@@ -78,9 +81,11 @@ MODEM_WAIT	equ	4	; ticks to wait for a modem to answer
 ;
 ; udp_in
 ;
-; The only UDP packets we expect are DHCP replies (see dhcp) and the answer
-; to our DNS query (see dns_lookup), from which we take the address from the
-; first answer if it's type A.
+; The only UDP packets we expect are DHCP replies (see dhcp), other hosts'
+; queries for a NetBIOS name (see nb_query), and the answer to our DNS query
+; (see dns_lookup), from which we take the address from the
+; first answer if it's type A, or type NB (a NetBIOS name's, which follows 2
+; bytes of flags, in an answer that doesn't repeat the question).
 ;
 ; A DHCP reply (with our ID, which is the last 4 bytes of our Ethernet
 ; address) has options that we gather in DH_GOT (only the first 4 bytes of
@@ -106,12 +111,16 @@ DEFPROC	udp_in
 	ASSUME	DS:CODE
 	cmp	word ptr [si+2],DH_CPORT ; to the DHCP client?
 	je	ud0			; yes
-	cmp	[dns_state],DNS_WAIT	; waiting for an answer?
+	cmp	word ptr [si+2],NB_PORT	; to the NetBIOS name port?
+	jne	ud0a			; no
+	test	byte ptr [si+8+2],0F8h	; a query (not an answer, for example)?
+	jnz	ud0a			; no
+	jmp	nb_query
+ud0a:	cmp	[dns_state],DNS_WAIT	; waiting for an answer?
 	jne	ui9			; no
-	cmp	word ptr [si],DNS_SPORT	; from the name server?
+	mov	ax,[dns_port]
+	cmp	[si],ax			; from a name server?
 	jne	ui9			; no
-	cmp	word ptr [si+2],DNS_LPORT
-	jne	ui9
 	add	si,8			; SI -> DNS header
 	mov	ax,[dns_id]
 	cmp	[si],ax			; our query's answer?
@@ -121,15 +130,22 @@ DEFPROC	udp_in
 	jnz	ui9			; yes
 	cmp	word ptr [si+6],0	; any answers?
 	je	ui9			; no
-	add	si,12			; SI -> the question
+	cmp	word ptr [si+4],0	; a question?
+	lea	si,[si+12]		; SI -> the question or 1st answer
+	je	ui1			; no
 	call	skip_name
 	add	si,4			; skip its type and class
-	call	skip_name		; SI -> the 1st answer's type
-	cmp	word ptr [si],0100h	; type A?
+ui1:	call	skip_name		; SI -> the 1st answer's type
+	cmp	word ptr [si],2000h	; type NB?
+	lodsw
+	je	ui2			; yes (its address is 2 bytes further)
+	dec	si
+	dec	si
+	cmp	ax,0100h		; type A?
 	jne	ui9			; no
 	cmp	word ptr [si+8],0400h	; with a 4-byte address?
 	jne	ui9			; no
-	mov	ax,[si+10]
+ui2:	mov	ax,[si+10]
 	mov	word ptr [dns_addr],ax
 	mov	ax,[si+12]
 	mov	word ptr [dns_addr+2],ax
@@ -222,6 +238,91 @@ ENDPROC	udp_in
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; nb_query
+;
+; Answers a NetBIOS name query (RFC 1002) for our name (nb_host, whatever the
+; type in its 16th byte, since a client may ask for a workstation's or a file
+; server's), if any context is for the NetBIOS session port (listening or
+; not); any other name gets no answer.  The answer is the query with other
+; flags and counts, and 12 more bytes: a TTL, a length, flags (zero, for a
+; unique name), and our address.  It has no checksum (RFC 768).
+;
+; Inputs:
+;	DS = our data
+;	DS:SI -> UDP header, CX = its length (with its data)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	udp_in
+;
+DEFPROC	nb_query
+	ASSUME	DS:CODE
+	cmp	cx,NB_QLEN		; long enough?
+	jb	nq9			; no
+	mov	bx,[tcp_list]
+nq1:	test	bx,bx			; any more contexts?
+	jz	nq9			; no
+	mov	es,bx
+	mov	bx,es:[CT_NEXT]
+	cmp	es:[CT_LPORT],NB_SPORT
+	jne	nq1
+	push	ds
+	pop	es
+	ASSUME	ES:CODE
+	push	si
+	add	si,8 + 12		; SI -> the question's name
+	mov	di,offset nb_host
+	mov	cx,NB_CMP
+	repe	cmpsb
+	pop	si
+	jne	nq9			; it's not ours
+	cmp	word ptr [si+NB_QLEN-4],2000h ; type NB?
+	jne	nq9			; no
+	mov	ax,[si+2]
+	xchg	ax,[si]			; swap the ports
+	mov	[si+2],ax
+	mov	word ptr [si+4],NB_ALEN SHL 8
+	lea	di,[si+6]
+	sub	ax,ax
+	stosw				; no checksum
+	inc	di
+	inc	di			; (the same ID)
+	mov	al,85h
+	stosw				; an answer, without an error
+	mov	al,ah
+	stosw				; no questions
+	inc	ah
+	stosw				; one answer
+	dec	ah
+	stosw				; no other records
+	stosw
+	add	di,NB_NAME + 1 + 4	; (the same name, type, and class)
+	stosw
+	mov	ah,60
+	stosw				; TTL (60 seconds)
+	mov	ah,6
+	stosw				; 6 more bytes
+	mov	ah,al
+	stosw				; flags
+	push	si
+	mov	si,offset MY_IP
+	movsw
+	movsw
+	pop	si
+	mov	cx,NB_ALEN
+	mov	al,PROTO_UDP
+	jmp	send_back
+nq9:	ret
+	ASSUME	ES:NOTHING
+ENDPROC	nb_query
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; skip_name
 ;
 ; Skips a DNS name (labels ending with a null, or with a pointer).
@@ -257,7 +358,10 @@ ENDPROC	skip_name
 ;
 ; Finds the TCP segment's connection, and acts on it: RST ends it, SYN+ACK
 ; completes it, and its data (if it's the next we expect) and FIN go to the
-; context, as much as there's room for, which we acknowledge.
+; context, as much as there's room for, which we acknowledge.  A SYN that
+; isn't for any connection begins one for a context that's listening at its
+; port, if any (see tcp_open), and an acknowledgment of our SYN+ACK completes
+; it; if its sender ends it first (RST), the context listens again.
 ;
 ; Inputs:
 ;	DS = our data
@@ -282,10 +386,29 @@ DEFPROC	tcp_in
 	mov	bl,[si+13]		; BL = flags
 	test	bl,TCP_RST		; reset?
 	jz	ti6			; no
-	mov	es:[CT_STATE],TS_RESET
 	inc	[st_tcp_reset]
+	cmp	es:[CT_STATE],TS_SYNRCVD
+	mov	es:[CT_STATE],TS_RESET
+	jne	ti9
+	inc	es:[CT_STATE]		; (TS_LISTEN)
+	mov	es:[CT_RPORT],0
 ti9:	ret
-ti9a:	inc	[st_tcp_drop]
+ti9a:	mov	bl,[si+13]
+	and	bl,TCP_SYN + TCP_ACK + TCP_RST
+	cmp	bl,TCP_SYN		; a new connection?
+	jne	ti9d			; no
+	mov	bx,[tcp_list]
+ti9b:	test	bx,bx			; any more contexts?
+	jz	ti9d			; no
+	mov	es,bx
+	cmp	es:[CT_STATE],TS_LISTEN
+	jne	ti9c
+	cmp	ax,es:[CT_LPORT]	; listening at its port?
+	jne	ti9c			; no
+	jmp	ti5
+ti9c:	mov	bx,es:[CT_NEXT]
+	jmp	ti9b
+ti9d:	inc	[st_tcp_drop]
 	ret
 ;
 ; An acknowledgment of bytes that we've sent (at most CT_SNDMAX) updates
@@ -323,14 +446,25 @@ ti6b:	mov	dx,[si+4]
 	xchg	dh,dl
 	mov	ax,[si+6]
 	xchg	ah,al			; DX:AX = sequence number
+	cmp	es:[CT_STATE],TS_SYNRCVD
+	je	ti6c
 	cmp	es:[CT_STATE],TS_SYNSENT
 	jne	ti7
 	and	bl,TCP_SYN + TCP_ACK
 	cmp	bl,TCP_SYN + TCP_ACK	; the answer to our SYN?
-	jne	ti9			; no
+	jne	ti7r			; no
 	mov	es:[CT_STATE],TS_OPEN
 	mov	cx,1			; (SYN counts as a byte)
 	jmp	short ti7c
+ti6c:	test	bl,TCP_SYN		; did it resend its SYN?
+	jz	ti6d			; no
+	jmp	ti5a			; yes, so resend ours
+ti6d:	push	ax
+	call	in_flight		; has it acknowledged ours?
+	pop	ax
+	jnz	ti7r			; no
+	mov	es:[CT_STATE],TS_OPEN
+	jmp	short ti7
 ti7r:	ret
 ;
 ; Find the data, and unless the segment has neither data nor FIN (eg, it's
@@ -378,6 +512,32 @@ ti7c:	add	ax,cx
 ti7x:	inc	[st_tcp_drop]
 ti8:	mov	al,TCP_ACK
 	jmp	send_ctl
+;
+; Begin the connection: its next hop is whichever host sent this frame.
+;
+ti5:	mov	es:[CT_STATE],TS_SYNRCVD
+	mov	es:[CT_RPORT],dx
+	mov	ax,[di]
+	mov	word ptr es:[CT_RIP],ax
+	mov	ax,[di+2]
+	mov	word ptr es:[CT_RIP+2],ax
+	mov	dx,[si+4]
+	xchg	dh,dl
+	mov	ax,[si+6]
+	xchg	ah,al			; DX:AX = sequence number
+	add	ax,1			; (SYN counts as a byte)
+	adc	dx,0
+	mov	es:[CT_RCVNXT].LW,ax
+	mov	es:[CT_RCVNXT].HW,dx
+	mov	ax,es:[CT_TAIL]
+	mov	es:[CT_HEAD],ax		; (no data yet)
+	mov	si,offset rx_hdr + 6
+	call	set_mac			; set CT_MAC
+	call	wait_start		; AX = tick count
+	mov	es:[CT_SNDUNA].HW,ax
+	mov	es:[CT_SNDUNA].LW,ax
+ti5a:	mov	ah,TCP_SYN + TCP_ACK
+	jmp	send_syn
 ENDPROC	tcp_in
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -413,6 +573,40 @@ ENDPROC	put_ring
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; send_syn
+;
+; Sends (or resends) a connection's first segment, at CT_SNDUNA.
+;
+; Inputs:
+;	AH = flags (TCP_SYN, and TCP_ACK if it's an answer)
+;	DS = our data
+;	ES = context
+;
+; Outputs:
+;	CT_SNDNXT and CT_SNDMAX updated (SYN counts as a byte)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	tcp_in, tcp_open
+;
+DEFPROC	send_syn
+	ASSUME	DS:CODE
+	push	ax
+	call	go_back			; SNDNXT = SNDUNA
+	pop	ax
+	mov	al,ah
+	call	send_ctl
+	add	es:[CT_SNDNXT].LW,1
+	adc	es:[CT_SNDNXT].HW,0
+	mov	ax,es:[CT_SNDNXT].LW
+	mov	es:[CT_SNDMAX],ax
+	ret
+ENDPROC	send_syn
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; send_ctl
 ;
 ; Sends a segment without data (eg, SYN, ACK, or FIN).
@@ -430,7 +624,7 @@ ENDPROC	put_ring
 ;
 ; Called by:
 ;	dhcp (via send_frame), dns_lookup (via send_frame), icmp_in (via
-;	send_eth or send_frame), pull_ring, tcp_close, tcp_in, tcp_open,
+;	send_eth or send_frame), pull_ring, send_syn, tcp_close, tcp_in,
 ;	tcp_write (via send_tcp)
 ;
 DEFPROC	send_ctl
@@ -559,7 +753,8 @@ ENDPROC	send_ctl
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	dns_lookup, tcp_open
+;	dns_lookup (also calls set_mac, with DS:SI -> CT_MAC's new address),
+;	tcp_open
 ;
 DEFPROC	arp_resolve
 	ASSUME	DS:CODE
@@ -596,6 +791,7 @@ ar4:	call	poll_tick
 	jc	ar3			; yes
 	jmp	ar4
 ar8:	mov	si,offset arp_mac
+	DEFLBL	set_mac,near
 	mov	di,offset CT_MAC
 	mov	cx,3
 	rep	movsw			; (carry clear)

@@ -41,6 +41,7 @@
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	getArgs
+	include	chkdos.inc
 	mov	ax,DOS_MSC_GETSWC
 	int	21h			; DL = switch char
 	mov	si,PSP_CMDTAIL+1

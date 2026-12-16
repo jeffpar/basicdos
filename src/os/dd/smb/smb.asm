@@ -9,17 +9,21 @@
 ;
 ; Usage (in CONFIG.BD):
 ;
-;	DEVICE=BD\SYS\SMB.SYS [/V]
+;	DEVICE=BD\SYS\SMB.SYS [/N] [/V]
 ;
 ; SMB.SYS is a block driver named SMB whose one drive (the drive after the
 ; others; see load_devices) is a network drive: a share on a server that
-; speaks SMB's original "core" dialect ("PC NETWORK PROGRAM 1.0"), which it
-; reaches through the TCP driver (see TCP.SYS) at port 445.  Opening the
-; driver by name connects the drive ("SMB:E:\\host\share"), disconnects it
-; ("SMB:E:"), or reports its connection (reading "SMB:" returns a line like
+; speaks SMB's original "core" dialect ("PC NETWORK PROGRAM 1.0") or LAN
+; Manager's ("LANMAN1.0", whose only differences for us are how a connection
+; begins, with a user and an encrypted password; see lan_connect), which it
+; reaches through the TCP driver (see TCP.SYS) at port 445, or with /N, in a
+; NetBIOS session at port 139 (see NB_REQ).  Opening the driver by name
+; connects the drive ("SMB:E:\\host\share", and then if the server needs
+; them, a blank, a user, a tab, and a password), disconnects it ("SMB:E:"), or
+; reports its connection (reading "SMB:" returns a line like
 ; "E: \\HOST\SHARE"); NET USE does all three.  A connection needs TCP.SYS
-; loaded already (NET opens a TCP connection to the server first), and it
-; replaces the drive's current connection, if no file on it is open.
+; loaded already (NET opens "TCP:" first), and it replaces the drive's
+; current connection, if no file on it is open.
 ;
 ; The drive's volume has no FAT (BPB_FATS is zero), so the kernel asks us for
 ; its DIRENTs (DDC_FINDENT), and since we have DDATTR_OPEN, to change it
@@ -52,10 +56,14 @@ CODE	segment word public 'CODE'
 SMB DDH <-1,-1,DDATTR_COLON+DDATTR_OPEN,offset smb_init,0,2020202020424D53h>
 
 NB_LEN		equ	4	; a message's session header (0, then length)
+NB_REQUEST	equ	81h	; its 1st byte for a session request,
+NB_ACCEPT	equ	82h	; a positive response,
+NB_KEEPALIVE	equ	85h	; and a keepalive (which has only a header)
 SH_CMD		equ	4	; offsets in the SMB header: command
 SH_CLASS	equ	5	; error class (0 if none)
 SH_CODE		equ	7	; error code
 SH_TID		equ	24	; tree ID (from TREECONNECT)
+SH_UID		equ	28	; user ID (from SESSSETUP)
 SH_WC		equ	32	; word count (after the 32-byte header)
 RX_WORDS	equ	NB_LEN + SH_WC + 1 ; offset of a message's 1st word
 
@@ -71,10 +79,16 @@ SC_READ	equ	0Ah
 SC_WRITE	equ	0Bh
 SC_TCON	equ	70h	; TREECONNECT
 SC_NEGOTIATE	equ	72h
+SC_SESSSETUP	equ	73h	; SESSION SETUP ANDX (LANMAN's login)
+SC_TCONX	equ	75h	; TREE CONNECT ANDX (LANMAN's TREECONNECT)
 SC_DISKINFO	equ	80h
 SC_SEARCH	equ	81h
 
 ERRSRV		equ	2	; the error class whose codes aren't DOS's
+ERR_INVNETNAME	equ	6	; its code for no such share
+ERR_BADNETNAME	equ	67	; and the DOS class's code
+SEC_USER	equ	01h	; a server's security: users have passwords
+SEC_ENCRYPT	equ	02h	; (not shares), and they're encrypted
 SA_FILES	equ	06h	; search attributes: hidden and system files
 SA_ALL		equ	16h	; (and directories)
 
@@ -119,6 +133,9 @@ SENTRY		ends
 	DEFWORD	tcp_conn,0		; TCP's context (0 if not connected)
 	DEFLONG	tcp_entry,0		; TCP's request handler
 	DEFWORD	smb_chunk,0		; most data bytes in a READ or WRITE
+	DEFBYTE	sec_mode,0		; SEC_*
+	DEFWORD	pw_ptr,0		; the password (see smb_connect)
+	DEFWORD	pw_len,0		; and its length (with its null)
 	DEFWORD	q_pos,0			; position in the connection's line
 	DEFLONG	req_pkt,0		; the current request's packet
 	DEFLONG	x_ptr,0			; data to send or receive
@@ -145,6 +162,7 @@ KEY_LEN		equ	2 + size DIR_NAME + 1
 ;
 conn_beg	equ	$
 smb_tid		dw	0		; the share's tree ID
+smb_uid		dw	0		; our user ID (zero for the core)
 fid_tbl		dw	FID_MAX dup (0)	; FIDs of open files (0 if free)
 fk_tbl		db	FID_MAX * size FKEY dup (0) ; and their keys
 sr_key		db	KEY_LEN dup (0)	; the key of the search in sr_buf
@@ -155,7 +173,10 @@ dir_tbl		db	DT_MAX * size DTE dup (0)
 conn_end	equ	$
 
 sr_buf		db	SR_MAX * size SENTRY dup (0)
-lk_buf		db	size SENTRY dup (0) ; a search for one name
+LM_KEY		equ	sr_buf		; lm_resp's work area (see lmresp.inc)
+
+lk_buf		db	size SENTRY dup (0) ; a search for one name (and for
+					; smb_connect, a user and password)
 tcp_pkt		db	size DDPRW dup (0)
 unc		db	UNC_MAX dup (0)	; the share's name (eg, "\\HOST\SHARE")
 tx_buf		db	TX_MAX dup (0)	; a message to send
@@ -182,11 +203,25 @@ FO_TABLE	db	DOS_DSK_MKDIR,SC_MKDIR,0,0
 FO_END		equ	$
 
 DIALECT		db	2,"PC NETWORK PROGRAM 1.0",0
+		db	2,"LANMAN1.0",0
 DIALECT_LEN	equ	$ - DIALECT
-TCON_TAIL	db	4,0,4,"A:",0	; (no password, and a disk share)
-TCON_LEN	equ	$ - TCON_TAIL
-PORT_STR	db	":445",0
+DISK_STR	db	"A:",0		; (a disk share)
+GUEST_STR	db	"GUEST",0	; (the user, if none is given)
+PORT_STR	db	":445",0	; (":139" with /N; see smb_init)
 PORT_LEN	equ	$ - PORT_STR
+;
+; The request that begins a NetBIOS session (with /N), whose names (see
+; nb_name) are the server's (which smb_open sets) and ours ("BASICDOS").
+; Before port 445, SMB's messages needed a session, and it's their only
+; difference (RFC 1001 and 1002).  A server with a name that has a dot (a DNS
+; name or an address) is ANY_SERVER, which NT 4.0 and Samba accept as theirs;
+; older servers accept only their own.
+;
+NB_REQ		db	NB_REQUEST,0,0,NB_REQ_LEN - NB_LEN
+nb_server	db	34 dup (0)
+		db	32,"ECEBFDEJEDEEEPFDCACACACACACACAAA",0
+NB_REQ_LEN	equ	$ - NB_REQ
+ANY_SERVER	db	"*SMBSERVER\"
 ;
 ; Days before each month (in a year that isn't a leap year)
 ;
@@ -341,7 +376,10 @@ sb1:	inc	cl
 	shl	dx,cl
 	mov	es:[di].BPB_CLUSBYTES,dx
 	lodsw
-	mov	es:[di].BPB_FREECLNS,ax
+	cmp	ax,-1			; as many free units as it can report?
+	cmc
+	sbb	ax,0			; yes, so report 1 less (to the kernel,
+	mov	es:[di].BPB_FREECLNS,ax	; -1 is unknown, and it reads the FAT)
 	mov	es:[di].BPB_MEDIA,MEDIA_HARD
 	mov	al,[smb_drive]
 	mov	es:[di].BPB_DRIVE,al
@@ -574,7 +612,8 @@ ENDPROC	smb_rw
 ; Opens the device: "SMB:" to read the connection's line (see q_read),
 ; "SMB:E:" (with our drive's letter) to end the drive's connection, or
 ; "SMB:E:\\host\share" to connect the drive to a share (see smb_connect).
-; A connection can't end or change while a file on the drive is open.
+; A connection can't end or change while a file on the drive is open.  After
+; the share, there can be a blank and a user, and then a tab and a password.
 ;
 ; Inputs:
 ;	DS = our data
@@ -615,7 +654,7 @@ so1:	lodsb
 	mov	cx,FID_MAX
 	sub	ax,ax
 	repe	scasw			; are any files open?
-	mov	ax,ERR_ACCDENIED
+	mov	ax,ERR_SHARE
 	jne	so7			; yes
 	lodsb
 	cmp	al,' '			; is that all?
@@ -648,12 +687,8 @@ so2:	mov	ah,al
 so3:	lodsb
 	cmp	al,' '			; the end?
 	jbe	so4			; yes
-	cmp	al,'a'
-	jb	so3a
-	cmp	al,'z'
-	ja	so3a
-	sub	al,20h
-so3a:	stosb
+	call	up_case
+	stosb
 	cmp	al,'\'			; the share's backslash?
 	jne	so3b			; no
 	test	dx,dx			; a second one?
@@ -661,7 +696,27 @@ so3a:	stosb
 	mov	dx,di
 so3b:	loop	so3
 	jmp	short so6		; too long
-so4:	mov	al,0
+so4:	mov	ah,al
+	mov	al,0
+	stosb
+;
+; Copy the user and password (either of which may be missing) to lk_buf, each
+; with a null.
+;
+	mov	di,offset lk_buf
+	mov	cx,size SENTRY - 1
+	test	ah,ah			; is that all?
+	jz	so4c			; yes
+so4a:	lodsb
+	test	al,al			; the end?
+	jz	so4c			; yes
+	cmp	al,CHR_TAB
+	jne	so4b
+	mov	al,0
+so4b:	stosb
+	loop	so4a
+	jmp	so6			; too long
+so4c:	stosb
 	stosb
 	push	es
 	pop	ds
@@ -674,8 +729,9 @@ so4:	mov	al,0
 	cmp	bx,offset tx_buf + 64 + 3 ; an empty host?
 	jbe	so6			; yes
 ;
-; Make "TCP:host:445" in tx_buf, end the current connection (if any), and
-; make the new one.
+; Make "TCP:host:445" in tx_buf, and connect to it.  With /N, it's
+; "TCP:host:139", and the host is its encoded NetBIOS name if it has no dot
+; (see dns_lookup in tcp.asm).
 ;
 	mov	di,offset tx_buf
 	mov	ax,'CT'
@@ -686,14 +742,29 @@ so4:	mov	al,0
 	mov	cx,bx
 	sub	cx,si
 	dec	cx			; CX = length of host
-	rep	movsb
+	cmp	[PORT_STR+3],'9'	; with /N?
+	jne	so5			; no
+	push	cx
+	push	si
+	push	di
+	mov	di,si
+	mov	al,'.'
+	repne	scasb			; a dot in the host?
+	pushf
+	jne	so5a			; no
+	mov	si,offset ANY_SERVER
+so5a:	mov	di,offset nb_server
+	call	nb_name
+	popf
+	pop	di
+	pop	si
+	pop	cx
+	je	so5			; yes
+	mov	si,offset nb_server	; no, so use the encoded name
+	mov	cl,33
+so5:	rep	movsb
 	mov	si,offset PORT_STR
 	mov	cl,PORT_LEN
-	rep	movsb
-	call	smb_drop
-	mov	si,offset tx_buf + 64
-	mov	di,offset unc
-	mov	cx,UNC_MAX
 	rep	movsb
 	jmp	smb_connect
 ENDPROC	smb_open
@@ -725,17 +796,22 @@ ENDPROC	smb_close
 ;
 ; smb_connect
 ;
-; Connects to the server (through TCP, which must be loaded), negotiates the
-; core dialect, and connects to the share (TREECONNECT), which gives us its
-; tree ID and largest message.  Any failure ends the connection.
+; Connects to the server (through TCP, which must be loaded), begins a NetBIOS
+; session (with /N), negotiates a dialect, and connects to the share, which
+; gives us its tree ID: with TREECONNECT (which also gives us its largest
+; message) for the core dialect, or else see lan_connect.  The core dialect
+; has no users, and doesn't encrypt a share's password.  The current
+; connection (if any) ends once the server answers, and any failure after that
+; ends the new one.
 ;
 ; Inputs:
 ;	DS = our data
 ;	tx_buf = TCP descriptor (eg, "TCP:host:445")
-;	unc = share's name (eg, "\\HOST\SHARE")
+;	tx_buf+64 = share's name (eg, "\\HOST\SHARE")
+;	lk_buf = user and password (each null-terminated)
 ;
 ; Outputs:
-;	If carry clear, connected (and smb_new set)
+;	If carry clear, connected (and smb_new and unc set)
 ;	Otherwise, AX = error code (a DOS error code)
 ;
 ; Modifies:
@@ -771,32 +847,70 @@ sc1a:	les	di,es:[di]
 	mov	si,offset tx_buf	; DX:SI -> descriptor
 	sub	cx,cx
 	call	tcp_call		; AX = context
-	jc	sc9
-	mov	[tcp_conn],ax
-	mov	ax,SC_NEGOTIATE
+	jnc	sc1b
+	cmp	al,ERR_NOFILE		; no such host?
+	je	sc1d			; yes
+	mov	al,ERR_NOTREADY		; no, it refused or didn't answer
+sc1d:	stc
+	ret
+sc1b:	push	ax
+	call	smb_drop
+	pop	[tcp_conn]
+	push	ds
+	pop	es
+	mov	si,offset tx_buf + 64
+	mov	di,offset unc
+	mov	cx,UNC_MAX
+	rep	movsb
+	cmp	[PORT_STR+3],'9'	; with /N?
+	jne	sc1c			; no
+	mov	cx,NB_REQ_LEN
+	mov	si,offset NB_REQ
+	mov	ah,DDC_WRITE
+	call	tcp_call
+	jc	sc1e
+	call	get_head
+	jc	sc1e
+	cmp	al,NB_ACCEPT		; did it accept the session?
+	je	sc1c			; yes
+sc1e:	mov	ax,ERR_NOTREADY
+	jmp	sc8
+sc1c:	mov	ax,SC_NEGOTIATE
 	call	start_msg
 	call	begin_bytes
 	mov	si,offset DIALECT
 	mov	cx,DIALECT_LEN
 	rep	movsb
 	call	transact
-	jc	sc8
+	jc	sc1e
+	push	ds
+	pop	es
+	mov	di,offset lk_buf
+	mov	cx,size SENTRY
+	mov	al,0
+	repne	scasb			; find the password
+	mov	[pw_ptr],di
+	mov	bx,di
+	repne	scasb			; and its end
+	sub	di,bx
+	mov	[pw_len],di
+	cmp	word ptr [rx_buf + RX_WORDS],1 ; which dialect?
+	jb	sc2			; the core
 	mov	ax,ERR_GENFAIL
-	cmp	word ptr [rx_buf + RX_WORDS],0 ; our dialect?
-	jne	sc8			; no
-	mov	ax,SC_TCON
+	ja	sc8			; neither
+	call	lan_connect		; LANMAN
+	jnc	sc4			; AX = tree ID
+	jmp	short sc7
+sc2:	mov	ax,SC_TCON
 	call	start_msg
 	call	begin_bytes
-	mov	al,4
-	stosb
 	mov	si,offset unc
-sc2:	lodsb
-	stosb
-	test	al,al
-	jnz	sc2
-	mov	si,offset TCON_TAIL
-	mov	cl,TCON_LEN
-	rep	movsb
+	call	put_block
+	mov	si,[pw_ptr]
+	call	put_block
+	mov	si,offset DISK_STR
+	call	put_block
+	sub	cx,cx
 	call	transact
 	jc	sc7
 	mov	si,offset rx_buf + RX_WORDS
@@ -804,18 +918,180 @@ sc2:	lodsb
 	sub	ax,64			; (room for the header)
 	mov	[smb_chunk],ax
 	lodsw
-	mov	[smb_tid],ax
-	mov	[smb_new],1		; (and carry is clear)
+sc4:	mov	[smb_tid],ax
+	mov	[smb_new],1
+	clc
 	ret
-sc7:	cmp	[tcp_conn],0		; did the connection fail?
-	je	sc9			; yes (AX = ERR_NOTREADY)
-	mov	ax,ERR_NOPATH		; no, there's no such share
+sc7:	cmp	[tcp_conn],1		; did the connection fail?
+	jb	sc9			; yes (AX = ERR_NOTREADY)
+	cmp	ax,ERR_NOPATH		; no, so is there no such share?
+	jbe	sc7a			; yes
+	mov	al,[rx_buf + NB_LEN + SH_CODE]
+	cmp	al,ERR_INVNETNAME
+	je	sc7a			; yes
+	cmp	al,ERR_BADNETNAME
+	je	sc7a			; yes
+	mov	ax,ERR_ACCDENIED	; no, so it needs another password
+	jmp	short sc8
+sc7a:	mov	ax,ERR_NOPATH
 sc8:	push	ax
 	call	smb_drop
 	pop	ax
 	stc
 sc9:	ret
 ENDPROC	smb_connect
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; lan_connect
+;
+; The rest of smb_connect, for a server that speaks LANMAN 1.0: logs in (with
+; the user and password in lk_buf), and connects to the share.  The server
+; wants the password in one request or the other: either it has users (who
+; log in with their own passwords) or its shares have passwords.
+;
+; Inputs:
+;	DS = ES = our data
+;	rx_buf and tx_buf = NEGOTIATE reply (its words, and the challenge)
+;
+; Outputs:
+;	If carry clear, smb_chunk and smb_uid set, and AX = tree ID
+;	Otherwise, a request failed (see transact), and if it was the login,
+;	rx_buf's SH_CODE is ERR_ACCDENIED
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	smb_connect
+;
+DEFPROC	lan_connect
+	ASSUMES	<DS,CODE>,<ES,CODE>
+	mov	al,[rx_buf + RX_WORDS + 2]
+	mov	[sec_mode],al
+	mov	ax,word ptr [rx_buf + RX_WORDS + 4]
+	mov	[smb_chunk],ax		; the server's largest message
+	test	[sec_mode],SEC_ENCRYPT	; must the password be encrypted?
+	jz	lc1			; no
+	cmp	[pw_len],1		; is there one?
+	je	lc1			; no
+	mov	si,offset tx_buf	; SI -> challenge
+	mov	bx,[pw_ptr]
+	call	lm_resp
+	mov	[pw_ptr],offset LM_OUT
+	mov	[pw_len],LM_LEN
+lc1:	mov	ax,(10 SHL 8) OR SC_SESSSETUP
+	call	start_msg
+	mov	byte ptr [di],0FFh	; (no request follows this one)
+	mov	ax,[smb_chunk]
+	mov	[di+4],ax		; our largest message (the same)
+	mov	byte ptr [di+6],1	; one request at a time
+	lea	bx,[di+14]
+	mov	al,SEC_USER		; (the password goes here for a user)
+	call	put_pw
+	mov	si,offset lk_buf
+	cmp	byte ptr [si],0		; a user?
+	jne	lc2			; yes
+	mov	si,offset GUEST_STR
+lc2:	call	put_str
+	sub	ax,ax
+	stosw				; (no domain, or names for our system
+	stosb				; or software)
+	call	transact
+	mov	byte ptr [rx_buf + NB_LEN + SH_CODE],ERR_ACCDENIED
+	jc	lc9			; (a login fails for only one reason)
+	mov	ax,word ptr [rx_buf + NB_LEN + SH_UID]
+	mov	[smb_uid],ax
+	mov	ax,(4 SHL 8) OR SC_TCONX
+	call	start_msg
+	mov	byte ptr [di],0FFh
+	lea	bx,[di+6]
+	mov	al,0			; (or here for a share)
+	call	put_pw
+	mov	si,offset unc
+	call	put_str
+	mov	si,offset DISK_STR
+	call	put_str
+	call	transact
+	jc	lc9
+	sub	[smb_chunk],64		; (room for the header)
+	mov	ax,word ptr [rx_buf + NB_LEN + SH_TID]
+	clc
+lc9:	ret
+ENDPROC	lan_connect
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_pw
+;
+; Begins a LANMAN request's bytes with the password, if this is the request
+; that the server wants it in, and otherwise with an empty one (a null).
+;
+; Inputs:
+;	AL = SEC_USER for the login's request, or 0 for the share's
+;	BX -> the request's word for the password's length
+;	DS = ES = our data
+;
+; Outputs:
+;	DI -> the byte after the password, CX = 0
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	lan_connect
+;
+DEFPROC	put_pw
+	ASSUMES	<DS,CODE>,<ES,CODE>
+	mov	si,[pw_ptr]
+	mov	cx,[pw_len]
+	xor	al,[sec_mode]
+	test	al,SEC_USER		; is this the request?
+	jz	pp1			; yes
+	mov	si,offset DISK_STR + 2	; no, so just a null
+	mov	cx,1
+pp1:	mov	[bx],cx
+	call	begin_bytes
+	rep	movsb
+	ret
+ENDPROC	put_pw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_block and put_str
+;
+; put_str adds a null-terminated string to a request, and put_block adds a
+; core request's string, which follows a byte with its type (4).
+;
+; Inputs:
+;	DS:SI -> string
+;	ES:DI -> request's next byte
+;
+; Outputs:
+;	SI and DI advanced past the null
+;
+; Modifies:
+;	AX, SI, DI
+;
+; Called by:
+;	lan_connect, smb_connect (via put_block)
+;
+DEFPROC	put_block
+	mov	al,4
+	stosb
+	DEFLBL	put_str,near
+ps1:	lodsb
+	stosb
+	test	al,al
+	jnz	ps1
+	ret
+ENDPROC	put_block
+
+;
+; A password's encryption (lm_resp), and up_case.  Its work area is sr_buf,
+; which is free, since a new connection has no searches yet.
+;
+	include	lmresp.inc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -908,11 +1184,23 @@ sf1:	call	get_ent			; ES = our data
 	jc	sf9
 	test	ax,ax
 	jz	sf8
+;
+; For the ".." of a directory in the root, Samba returns the name ".", so use
+; the name we asked for instead.
+;
 	mov	si,offset lk_buf
-	call	conv_ent
+	mov	ax,word ptr [ent.DIR_NAME]
+	cmp	al,'.'			; "." or ".."?
+	jne	sf2			; no
+	mov	word ptr [si].SE_NAME,ax
+sf2:	call	conv_ent
+	jc	sf8			; it doesn't have the attributes
 	call	file_num		; DX = the file's number
 	jmp	short sf7a
 sf7:	call	conv_ent
+	jnc	sf7a
+	inc	dx			; it doesn't have the attributes
+	jmp	short sf5
 sf7a:	call	put_ent
 	les	bx,[req_pkt]
 	mov	es:[bx].DDP_CONTEXT,dx
@@ -1046,14 +1334,17 @@ ENDPROC	search
 ; conv_ent
 ;
 ; Converts a SEARCH entry to a DIRENT (in ent), whose DIR_CLN, for a
-; directory, is its directory # (see dt_get).
+; directory, is its directory # (see dt_get).  The server includes entries
+; with the attributes in ent, but without DIRATTR_SEARCH (see get_dirent in
+; the kernel), an entry must have one of them (eg, be a directory).
 ;
 ; Inputs:
 ;	SI -> SENTRY
 ;	DS = ES = our data
 ;
 ; Outputs:
-;	ent = DIRENT
+;	If carry clear, ent = DIRENT
+;	Otherwise, the entry doesn't match (and ent is unchanged)
 ;
 ; Modifies:
 ;	AX, BX, CX, SI, DI
@@ -1063,7 +1354,13 @@ ENDPROC	search
 ;
 DEFPROC	conv_ent
 	ASSUMES	<DS,CODE>,<ES,CODE>
-	mov	di,offset ent
+	mov	al,[ent.DIR_ATTR]
+	test	al,al			; DOS search rules (DIRATTR_SEARCH), or
+	jle	cv0			; no attributes?  yes
+	test	al,[si].SE_ATTR		; does it have one of them?
+	stc
+	jz	cv9			; no
+cv0:	mov	di,offset ent
 	mov	cx,size DIR_NAME
 	mov	al,' '
 	rep	stosb
@@ -1097,9 +1394,10 @@ cv3:	pop	si
 	mov	ax,word ptr [si].SE_FSIZE+2
 	mov	word ptr [ent.DIR_SIZE+2],ax
 	test	[ent.DIR_ATTR],DIRATTR_SUBDIR
-	jz	cv9
+	jz	cv8
 	call	dt_get
 	mov	[ent.DIR_CLN],ax
+cv8:	clc
 cv9:	ret
 ENDPROC	conv_ent
 
@@ -1829,7 +2127,8 @@ ENDPROC	need_conn
 ; start_msg
 ;
 ; Starts a message in tx_buf: its session header, its SMB header (with the
-; command and our tree ID), and its word count, with every word zero.
+; command, and our tree and user IDs), and its word count, with every word
+; zero.
 ;
 ; Inputs:
 ;	AL = command
@@ -1867,6 +2166,8 @@ DEFPROC	start_msg
 	mov	[di+SH_WC],ah
 	mov	cx,[smb_tid]
 	mov	[di+SH_TID],cx
+	mov	cx,[smb_uid]
+	mov	[di+SH_UID],cx
 	mov	di,offset tx_buf + RX_WORDS
 	pop	cx
 	pop	ax
@@ -2002,9 +2303,10 @@ ENDPROC	transact
 ;
 DEFPROC	get_reply
 	ASSUME	DS:CODE
-	mov	cx,RX_WORDS
-	mov	si,offset rx_buf
-	mov	dx,ds
+	call	get_head		; DX = DS
+	jc	gr9
+	mov	cx,SH_WC + 1
+	mov	si,offset rx_buf + NB_LEN
 	mov	ah,DDC_READ
 	call	tcp_call
 	jc	gr9
@@ -2053,6 +2355,84 @@ gr2:	mov	cx,TX_MAX
 gr3:	xchg	ax,bx			; (and carry is clear)
 	ret
 ENDPROC	get_reply
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_head
+;
+; Receives a message's session header (in rx_buf), skipping any keepalives
+; that the server sent while the connection was idle.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	If carry clear, AL = the header's 1st byte, DX = DS
+;	Otherwise, the connection failed
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	get_reply, smb_connect
+;
+DEFPROC	get_head
+	ASSUME	DS:CODE
+	mov	cx,NB_LEN
+	mov	si,offset rx_buf
+	mov	dx,ds
+gh1:	mov	ah,DDC_READ
+	call	tcp_call
+	jc	gh9
+	mov	al,[rx_buf]
+	cmp	al,NB_KEEPALIVE
+	je	gh1
+	clc
+gh9:	ret
+ENDPROC	get_head
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; nb_name
+;
+; Encodes a server's NetBIOS name as a DNS name with one label: its length
+; (32), two letters for each of the name's 16 bytes ('A' plus each half), and
+; a null.  The 16 bytes are the name, blank-padded to 15, and its type (20h,
+; a file server).
+;
+; Inputs:
+;	DS:SI -> name (ending with a backslash)
+;	ES:DI -> 34 bytes for it
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	smb_open
+;
+DEFPROC	nb_name
+	mov	al,32
+	stosb
+	mov	cx,16
+nn1:	lodsb
+	cmp	al,'\'			; the end of the name?
+	je	nn2			; yes
+	cmp	cl,1			; no room but for the type?
+	jne	nn3			; no
+nn2:	dec	si
+	mov	al,' '			; a blank (which is also the type)
+nn3:	db	0D4h,10h		; AAM 16 (AH = AL / 16, AL = the rest)
+	xchg	ah,al
+	add	ax,'AA'
+	stosw
+	loop	nn1
+	mov	al,0
+	stosb
+	ret
+ENDPROC	nb_name
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2106,8 +2486,8 @@ ENDPROC	rx_part				; (falls into tcp_call)
 ;	AX
 ;
 ; Called by:
-;	get_reply, rx_part (via rp9, also falls into it), smb_connect,
-;	smb_drop, transact
+;	get_head, get_reply, rx_part (via rp9, also falls into it),
+;	smb_connect, smb_drop, transact
 ;
 DEFPROC	tcp_call
 	ASSUME	DS:CODE
@@ -2166,7 +2546,8 @@ ENDPROC	tcp_call
 ; Saves our drive # and installs smb_req, if there's a drive left for us (see
 ; load_devices), and with /V (or DDPI_VERBOSE, from a V boot key), reports the
 ; drive; if there isn't one (so that DOS discards the driver), it reports
-; that, with or without /V.  Any other argument is ignored.
+; that, with or without /V.  With /N, connections use port 139 (see NB_REQ).
+; Any other argument is ignored.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
@@ -2183,6 +2564,7 @@ ENDPROC	tcp_call
 DEFPROC	smb_init,far
 	mov	ax,DOS_MSC_GETSWC
 	int	21h			; DL = switch char
+	mov	dh,0			; DH = nonzero for /N
 	lds	si,es:[bx].DDPI_BUFPTR	; DS:SI -> arguments
 	ASSUME	DS:NOTHING
 	sub	cx,cx
@@ -2195,7 +2577,10 @@ si1a:	test	al,al			; end of the arguments?
 	lodsb
 	mov	ah,al
 	or	al,20h
-	cmp	al,'v'			; /V?
+	cmp	al,'n'			; /N?
+	jne	si1c			; no
+	mov	dh,al
+si1c:	cmp	al,'v'			; /V?
 	jne	si1b			; no
 	inc	cx
 si1b:	mov	al,ah
@@ -2203,7 +2588,11 @@ si1b:	mov	al,ah
 si2:	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	word ptr ds:[DDH_REQUEST],offset smb_req
-	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
+	test	dh,dh			; /N?
+	jz	si3			; no
+	mov	word ptr [PORT_STR+1],'31'
+	mov	[PORT_STR+3],'9'
+si3:	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
 	mov	es:[bx].DDPI_END._OFF,offset resident_end
 	mov	es:[bx].DDPI_END._SEG,cs
 	mov	al,es:[bx].DDPI_DRIVE

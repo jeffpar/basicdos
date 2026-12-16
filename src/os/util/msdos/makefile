@@ -24,7 +24,7 @@ LST=NUL
 # any include file changes (MAKE has no pseudo-targets, and MS-DOS's COPY
 # would keep the old file's time).
 #
-OBJ\INCS: MSDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
+OBJ\INCS: MSDOS.INC ..\..\INC\CHKDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
 	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC \
 	..\..\INC\PARSER.INC
 	VER > OBJ\INCS

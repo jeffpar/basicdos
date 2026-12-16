@@ -6,7 +6,7 @@ permalink: /docs/bdman/cmd/external/net/
 
 {% include header.html %}
 
-> NET USE [*drive*: \\\\*host*\\*share* \| *drive*: /D]  
+> NET USE [*drive*: \\\\*host*\\*share* [*password* \| \*] [/U:*user*] \| *drive*: /D]  
 > NET STAT
 
 Connects the network drive to a shared directory (a *share*) on a server, or disconnects it.  The network drive is the drive that [SMB.SYS](../../../cfg/#smb) adds when CONFIG.BD loads it (the drive after the others, eg, D: on a machine with drives A: through C:), and it isn't ready until NET USE connects it.  For example:
@@ -18,11 +18,27 @@ Connects the network drive to a shared directory (a *share*) on a server, or dis
 
 - `NET USE` alone displays the network drive and its connection, or just the drive (eg, `D:`) when it isn't connected.
 - `NET USE` *drive*: \\\\*host*\\*share* connects the drive to *share* on *host*, replacing any connection it had.
+- `NET USE` *drive*: \\\\*host*\\*share* *password* `/U:`*user* connects it with a password and a user name, if the server needs them (see [Passwords](#passwords)).
 - `NET USE` *drive*: `/D` disconnects the drive.
 
 Once connected, the drive works like any other: DIR, CD, MD, RD, COPY, REN, DEL, ATTRIB, and programs can find, create, open, read, and write its files.  The server keeps the files, so it decides what's allowed (eg, a file that the server can't change is read-only).
 
-The server is reached through the same TCP driver as [FETCH](../fetch/#the-network), so *host* is a host name or an address on the BASIC-DOS network, and the server must speak the SMB protocol's original "core" dialect, on port 445; current Windows and Samba servers no longer do, but the network's gateway has an SMB server of its own (see [SMB Server](#smb-server)).
+The server is reached through the same TCP driver as [FETCH](../fetch/#the-network), so *host* is a host name or an address on the BASIC-DOS network, and the server must speak one of the SMB protocol's two oldest dialects, the original "core" dialect or LANMAN 1.0, on port 445, or with SMB.SYS's [/N switch](../../../cfg/#smb), on port 139, where *host* can also be the server's NetBIOS name (eg, `NET USE D: \\SERVER\WORK`).  The network's gateway has an SMB server of its own (see [SMB Server](#smb-server)), another BASIC-DOS computer can run [SERVER](../server/), and a Samba server can be set to allow LANMAN 1.0 (see [Samba](#samba)); current Windows servers speak neither.
+
+### Passwords {#passwords}
+
+A server has either users, who each log in with their own password, or shares that each have a password, so a connection may need a user name and password, only a password, or nothing at all.  The password follows the share, and /U: gives the user name:
+
+	NET USE D: \\SERVER\WORK SECRET /U:PAT
+
+With `*` instead of a password, NET asks for it, without displaying what's typed:
+
+	NET USE D: \\SERVER\WORK * /U:PAT
+	Password:
+
+A user name or password can have up to 20 characters, and neither can contain a blank (though a password typed at the prompt can).  Without /U:, the user is GUEST, if the server has users.
+
+If the server asks for encryption, the password is never sent: the server sends a random challenge, and gets back the challenge encrypted with the password.  That method, which is LAN Manager's, uses only a password's first 14 characters, ignores their case, and can be broken easily today, so don't use a password that matters anywhere else.  A server that doesn't ask for encryption (eg, any that speaks only the core dialect) gets the password as it was typed.
 
 ### Statistics {#stat}
 
@@ -55,7 +71,7 @@ The counters are 16-bit numbers, which start over at 0 after 65535.  On a serial
 
 ### SMB Server
 
-The gateway's SMB server answers at basicdos.com (and any other of its own host names), and its shares are directories that the gateway was given.  With pc.js, the gateway's `--share=`*name*`=`*directory* option shares a directory of the host computer as *name* (separate several shares with commas; without *name*`=`, a share is named after its directory), for anyone to read and write:
+The gateway's SMB server answers at basicdos.com (and any other of its own host names), and with SMB.SYS /N, also by its NetBIOS name, BASICDOS, and its shares are directories that the gateway was given.  With pc.js, the gateway's `--share=`*name*`=`*directory* option shares a directory of the host computer as *name* (separate several shares with commas; without *name*`=`, a share is named after its directory), for anyone to read and write:
 
 	pc.js ibm5160 --com2="node tools/net/gateway.js --share=WORK=/home/user/dos"
 
@@ -63,13 +79,25 @@ Only the names that are valid DOS names (8 characters and an extension of up to 
 
 On this site's demo pages that have a network (eg, [Networking](/machines/demos/bd/net/pc/)), the server has two shares: WORK, whose files (up to 8Mb) are kept in your browser, so they're still there the next time you open any of those pages, and GAMES, whose folders are disks from the PCjs diskette library (CASTLE, with Castle Adventure, and MORIA, with Moria); a game can save its files there, but they last only as long as the page.  Every machine on a page connects to the same server, so on the [Shared Network Drive](/machines/demos/bd/net/shared/at/) demo, two machines side by side can use each other's files.
 
+### Samba {#samba}
+
+Samba refuses the core dialect, and by default it also refuses LANMAN 1.0 and its passwords.  These lines in the [global] section of a server's smb.conf allow them (for every client, so use them only on a network that you trust):
+
+	server min protocol = LANMAN1
+	lanman auth = yes
+	ntlm auth = ntlmv1-permitted
+
+A user's password must be set (with `smbpasswd`) after `lanman auth` is, since Samba keeps the form of it that LANMAN 1.0 uses only then.  A share that allows guests (`guest ok = yes`) needs no password if `map to guest = Bad User` is also set.  This was tested with Samba 4.25.
+
+Samba makes up a short name for any file whose name isn't a valid DOS name (eg, `LO7JQ0~4.TXT`).
+
 ### Limits
 
 Each file system request is a message to the server and a reply, so the drive is much slower than a local one, and while a request waits for the server, every session waits.  A connection can have 15 files open at once, and the drive keeps track of up to 32 subdirectories that it has seen (eg, listed by DIR, or named in a path); one seen past that limit appears empty (and can't be changed) until the drive is connected again.  FCBs can open, read, and write files on the drive, but not create, delete, or rename them, and the drive can't be opened as a volume (eg, by [CHKDSK](../chkdsk/) or [FORMAT](../format/)).
 
 ### Errors
 
-If SMB.SYS isn't loaded, NET displays `SMB.SYS not installed`, and if NET STAT can't load TCP.SYS, it displays `Unable to find TCP.SYS` (ERRORLEVEL 53) or `Unable to load TCP.SYS`.  If *host* can't be found, NET displays `Unable to find` *host* (ERRORLEVEL 53), and if it refuses the connection or doesn't answer, `Unable to connect to` *host* (ERRORLEVEL 70 or 71).  If the server has no such share, NET displays `Unable to find` \\\\*host*\\*share* (ERRORLEVEL 75).  A *drive* that isn't the network drive is `Invalid drive` (ERRORLEVEL 77), and a drive with open files can't be connected again or disconnected: `Files are open on` *drive* (ERRORLEVEL 70).  Any other failure is `Unable to connect` *drive*.  An unknown switch, a missing or extra operand, or a share name without two backslashes, a host, a backslash, and a name is a [usage error](../../#usage-errors).
+If SMB.SYS isn't loaded, NET displays `SMB.SYS not installed`, and if it can't load TCP.SYS, it displays `Unable to find TCP.SYS` (ERRORLEVEL 53) or `Unable to load TCP.SYS`.  If *host* can't be found, NET displays `Unable to find` *host* (ERRORLEVEL 53), and if it refuses the connection or doesn't answer, `Unable to connect to` *host* (ERRORLEVEL 71); either way, the drive keeps any connection it had.  If the server has no such share, NET displays `Unable to find` \\\\*host*\\*share* (ERRORLEVEL 75), and if it refuses the password (or a missing one), or doesn't let the user use the share, `Access denied to` \\\\*host*\\*share* (ERRORLEVEL 70); either way, the drive is left disconnected.  A *drive* that isn't the network drive is `Invalid drive` (ERRORLEVEL 77), and a drive with open files can't be connected again or disconnected: `Files are open on` *drive* (ERRORLEVEL 70).  Any other failure is `Unable to connect` *drive*.  An unknown switch, a missing or extra operand, a user name or password that's too long, or a share name without two backslashes, a host, a backslash, and a name is a [usage error](../../#usage-errors).
 
 A request that fails on the drive itself, because it isn't connected or the connection was lost, is a `Not ready` error, which (as for a diskette drive without a diskette) asks `Abort, Retry, Fail?`.
 

@@ -14,4 +14,4 @@ If *seconds* is missing, or negative, it's a [usage error](../../#usage-errors).
 
 Source: [sleep.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/sleep.asm)
 
-{% include footer.html prev="SED:../sed/" next="SORT:../sort/" %}
+{% include footer.html prev="SERVER:../server/" next="SORT:../sort/" %}

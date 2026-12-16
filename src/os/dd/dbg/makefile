@@ -26,11 +26,11 @@ LST=NUL
 # The exception is VERSION.INC: only the modules that include it depend on
 # it, so that a new version rebuilds only those.
 #
-OBJ\INCS: ..\..\INC\8086.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
-	..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC \
-	..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC \
-	..\..\INC\MACROS.INC ..\..\INC\PARSER.INC ..\..\INC\UART.INC \
-	..\..\INC\UTIL.INC ..\..\INC\V86.INC
+OBJ\INCS: ..\..\INC\8086.INC ..\..\INC\BIOS.INC ..\..\INC\CHKDOS.INC \
+	..\..\INC\CPU.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DISK.INC ..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\FPU.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC \
+	..\..\INC\UART.INC ..\..\INC\UTIL.INC ..\..\INC\V86.INC
 	VER > OBJ\INCS
 
 OBJ\DBGDEV.OBJ: DBGDEV.ASM OBJ\INCS

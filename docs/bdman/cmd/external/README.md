@@ -19,6 +19,8 @@ A command's arguments are passed as typed, except that an argument that's a stri
 
 Many COM and EXE programs written for PC DOS 1.x and 2.x will work, as long as they don't rely on features that BASIC-DOS doesn't support (eg, TSR functions that allow a program to terminate-and-stay-resident).  One key difference is that BASIC-DOS does not give COM programs all available memory.  BASIC-DOS COM programs can specify a memory size, and non-BASIC-DOS programs only receive a portion of what's available.
 
+BASIC-DOS's own COM programs, including COMMAND.COM, run only on BASIC-DOS.  On any other DOS (eg, on a hard disk that [dual boots](sys/#dual-booting)), they print `BASIC-DOS required` and end with exit code 1.
+
 Also, when an executable runs, [COMMAND.COM](command/) tries to release most of its own memory if no other session is using it, in which case the `MEM` command will report more memory available for EXEC vs. BASIC operations.
 
 ### BASIC Programs
@@ -32,7 +34,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE, and VOL are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
@@ -59,7 +61,9 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
 - OS2-0814.FNT (in **BD\\FNT**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
 - [PING.BAS](ping/): checks that a host answers on the network, and how quickly
+- RTL8139.SYS (in **BD\\SYS**): the driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+), which a [DEVICE=](../../cfg/#rtl8139) line loads (not a command)
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
+- [SERVER.COM](server/): shares directories with other computers on the network
 - [SLEEP.COM](sleep/): waits the specified number of seconds
 - SMB.SYS (in **BD\\SYS**): the network drive driver, which a [DEVICE=](../../cfg/#smb) line loads (not a command; see [NET](net/))
 - [SORT.COM](sort/): a filter that sorts lines

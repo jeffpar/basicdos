@@ -28,12 +28,12 @@ Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.BD** in the root directory
 - **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
-- **BD\\BAS**, with external BASIC-DOS BASIC utilities (eg, ATTRIB, CHKDSK, FORMAT, LS, MODE, and a few networking utilities)
+- **BD\\BAS**, with external BASIC-DOS BASIC utilities (eg, ATTRIB, CHKDSK, FORMAT, MODE, SYS, and a few networking utilities)
 - **BD\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
 Disk 2 contains:
 
-- **BD\\BAS**, with HEXDUMP.BAS, which displays a file in hexadecimal
+- **BD\\BAS**, with more BASIC utilities (COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE, and VOL), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
 - **BD\\FNT**, with fonts that MODE FONT loads (eg, OS2-0814.FNT, the font of OS/2 2.0's windowed sessions)
 - **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.BD)
 - **DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
@@ -59,7 +59,7 @@ The release diskettes are available as raw images, which you can either copy to 
 
 ### **CONFIG.BD** from BASIC-DOS Disk 1
 
-Its [startup menus](/docs/bdman/cfg/#startup-menus) offer most of the [Demos](/machines/demos/) configurations: on an 80286 or later, protected or real mode first, and then each configuration whose block's conditions the machine meets (eg, `[DUAL:MDA+CGA+256K]` only with both an MDA and a CGA, and at least 256K of memory).  On a machine without a video adapter, the menus are on a VT100 connected to COM1.  Their demos, and the libraries (LIBPATH), are on Disk 2 in drive B: (the 1.44M diskette's copy uses drive A: instead).
+Its [startup menus](/docs/bdman/cfg/#startup-menus) offer most of the [Demos](/machines/demos/) configurations, without their demo programs, which are on Disk 2: on an 80286 or later, real mode (the default) or protected mode first, and then each configuration whose block's conditions the machine meets (eg, `[DUAL:MDA+CGA+256K]` only with both an MDA and a CGA, and at least 256K of memory).  On a machine without a video adapter, the menus are on a VT100 connected to COM1.  The menus wait until you choose an item, or press **Enter** for the default.  The 1.44M diskette has the demos and libraries, too, so its own CONFIG.BD runs demos in most of those configurations, and adds one for PAINT.
 
 ```
 {% include_relative CONFIG.BD %}

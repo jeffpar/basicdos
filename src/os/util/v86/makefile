@@ -27,9 +27,9 @@ LST=NUL
 # it, so that a new version rebuilds only those.
 #
 OBJ\INCS: V86HOST.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
-	..\..\INC\CPU.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
-	..\..\INC\FPU.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC \
-	..\..\INC\SND.INC ..\..\INC\V86.INC
+	..\..\INC\CHKDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC ..\..\INC\MACROS.INC \
+	..\..\INC\PARSER.INC ..\..\INC\SND.INC ..\..\INC\V86.INC
 	VER > OBJ\INCS
 
 #

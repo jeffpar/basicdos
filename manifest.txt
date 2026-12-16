@@ -11,9 +11,9 @@
 #            (including DEBUG.COM, which is also an installable device
 #            driver), and HELP.TXT, which HELP displays (distribution)
 #   BD/SYS   the installable device drivers, which DEVICE= lines load (eg,
-#            VDISK.SYS, NE2000.SYS, and E100.SYS), or which the kernel
-#            loads the first time their device is opened (eg, TCP.SYS for
-#            "TCP:") (distribution)
+#            VDISK.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS), or which
+#            the kernel loads the first time their device is opened (eg,
+#            TCP.SYS for "TCP:") (distribution)
 #   BD/FNT   the fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
 #   BD/BAS   the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
@@ -58,8 +58,8 @@
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
 # the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and BD/BIN, BD/BAS, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with BD/FNT,
-# BD/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# and BD/BIN, most of BD/BAS, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with the
+# rest of BD/BAS, BD/FNT, BD/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
 # with ROOT and BD, the BASICDOS-360K-TESTS diskette with BD/DLL, DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, DEMOS/WOLF3D, and WOLF3D.BAT
@@ -82,6 +82,7 @@ src/os/util/misc/obj/*.COM
 src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
+src/os/util/server/obj/SERVER.COM
 src/os/dd/dbg/obj/DEBUG.COM
 src/os/cmd/HELP.TXT
 
@@ -110,6 +111,7 @@ src/os/dd/tcp/obj/TCP.SYS
 src/os/dd/smb/obj/SMB.SYS
 src/os/dd/ne2000/obj/NE2000.SYS
 src/os/dd/e100/obj/E100.SYS
+src/os/dd/rtl8139/obj/RTL8139.SYS
 
 [BD/FNT]
 src/os/fonts/IBM-0808.FNT

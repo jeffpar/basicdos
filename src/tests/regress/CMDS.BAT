@@ -238,13 +238,14 @@ C$ = "KILL 1 2" : M$ = "Invalid session" : GOSUB 900
 KILL 0 > E.TMP
 IF ERRORLEVEL = 0 THEN PRINT "KILL 0 failed" : FAILS = FAILS + 1
 C$ = "KILL 0" : M$ = "Invalid session" : GOSUB 900
-KILL /A 1 > E.TMP
-IF ERRORLEVEL = 0 THEN PRINT "KILL /A 1 failed" : FAILS = FAILS + 1
-C$ = "KILL /A 1" : M$ = "Invalid session" : GOSUB 900
 KILL /Z > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "KILL /Z failed" : FAILS = FAILS + 1
 KILL > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "KILL failed" : FAILS = FAILS + 1
+START /R X > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "START /R X failed" : FAILS = FAILS + 1
+START /B /R > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "START /B /R failed" : FAILS = FAILS + 1
 START > E.TMP
 IF ERRORLEVEL THEN PRINT "START failed" : FAILS = FAILS + 1
 REM The list names the BAS or BAT file a session is running (CMDS, even though

@@ -3,8 +3,8 @@
  * @copyright © 2026 Jeff Parsons
  * @license MIT <https://www.pcjs.org/LICENSE.txt>
  *
- * The gateway's SMB server (TCP port 445 on SERVER_IP, with SMB's 4-byte message lengths instead of NetBIOS sessions)
- * speaks the original "core" dialect of SMB ("PC NETWORK PROGRAM 1.0"), whose requests are a close match for DOS's
+ * The gateway's SMB server (TCP port 445 on SERVER_IP, with SMB's 4-byte message lengths instead of NetBIOS sessions,
+ * or port 139, where a NetBIOS session request must come first, for SMB.SYS /N) speaks the original "core" dialect of SMB ("PC NETWORK PROGRAM 1.0"), whose requests are a close match for DOS's
  * own functions (eg, a WRITE of zero bytes sets a file's size), with 8.3 names, DOS attributes, and DOS times and dates
  * in directory searches.  BASIC-DOS's SMB.SYS is its client (see src/os/dd/smb), and every share is open to anyone.
  *
@@ -30,9 +30,14 @@
  */
 
 export const SMB_PORT = 445;
+export const NETBIOS_PORT = 139;        // the port of SMB in NetBIOS sessions (RFC 1001 and 1002)
 export const SMB_DIALECT = "PC NETWORK PROGRAM 1.0";
 
 const MAX_BUFFER = 16384;               // the largest message we accept (and READ data we send, less overhead)
+const NB_MESSAGE = 0x00, NB_REQUEST = 0x81, NB_ACCEPT = 0x82, NB_REJECT = 0x83, NB_KEEPALIVE = 0x85;
+const NB_NOTPRESENT = 0x82;             // the error code of a session request for a name that isn't ours
+const NB_FILESERVER = 0x20;             // the last byte of a file server's NetBIOS name
+const ANY_SERVER = "*SMBSERVER";        // the name that stands for any server's
 const MAX_FIDS = 64;                    // open files per session
 
 const CMD = {
@@ -130,6 +135,37 @@ const get32 = (b, i) => (get16(b, i) | (get16(b, i + 2) << 16)) >>> 0;
 const put16 = (b, i, v) => { b[i] = v & 0xff; b[i + 1] = (v >> 8) & 0xff; };
 const put32 = (b, i, v) => { put16(b, i, v & 0xffff); put16(b, i + 2, (v >>> 16) & 0xffff); };
 
+/**
+ * getNetBIOSName(label)
+ *
+ * Decodes a NetBIOS name, whose 16 bytes (15 characters, blank-padded, and a type) are encoded as 32 letters.
+ *
+ * @param {string} label
+ * @returns {Object|null} ({name, type}, or null if the label isn't an encoded name)
+ */
+export function getNetBIOSName(label)
+{
+    if (!/^[A-P]{32}$/i.test(label)) return null;
+    let codes = [];
+    for (let i = 0; i < 32; i += 2) {
+        codes.push(parseInt(label[i], 36) - 10 << 4 | parseInt(label[i + 1], 36) - 10);
+    }
+    return {name: String.fromCharCode(...codes.slice(0, 15)).trimEnd(), type: codes[15]};
+}
+
+/**
+ * isServerName(label, hosts)
+ *
+ * @param {string} label (an encoded NetBIOS name)
+ * @param {Array.<string>} hosts (the server's host names; the first part of each is also a NetBIOS name)
+ * @returns {boolean} true if the name is the file server's
+ */
+export function isServerName(label, hosts)
+{
+    let nb = getNetBIOSName(label);
+    return !!nb && nb.type == NB_FILESERVER && hosts.some((host) => host.split(".")[0].slice(0, 15).toUpperCase() == nb.name);
+}
+
 export class SMBSession {
     /**
      * constructor(gateway, conn, shares)
@@ -143,6 +179,7 @@ export class SMBSession {
     {
         this.gateway = gateway;
         this.conn = conn;
+        this.waiting = conn.dport == NETBIOS_PORT;  // true until a NetBIOS session begins
         this.shares = new Map(Object.entries(shares).map(([name, share]) => [name.toUpperCase(), share]));
         this.trees = new Map();         // shares by TID
         this.nextTID = 1;
@@ -156,7 +193,7 @@ export class SMBSession {
      * receive(data)
      *
      * Collects the connection's bytes into messages (each with a 4-byte header whose last 3 bytes are its length),
-     * and answers each one.
+     * and answers each one.  On NETBIOS_PORT, the first must be a session request, for one of the server's names.
      *
      * @this {SMBSession}
      * @param {Uint8Array} data
@@ -165,6 +202,7 @@ export class SMBSession {
     {
         for (let b of data) this.input.push(b);
         while (this.input.length >= 4) {
+            let type = this.input[0];
             let len = (this.input[1] << 16) | (this.input[2] << 8) | this.input[3];
             if (len > MAX_BUFFER + 1024) {
                 this.gateway.trace("SMB message too long (" + len + ")");
@@ -174,11 +212,39 @@ export class SMBSession {
             if (this.input.length < 4 + len) break;
             let msg = Uint8Array.from(this.input.slice(4, 4 + len));
             this.input.splice(0, 4 + len);
-            if (this.input.length && this.input[0] != 0) this.input = [];
+            if (type == NB_KEEPALIVE) continue;
+            if (this.waiting) {
+                this.begin(type, msg);
+                continue;
+            }
+            if (type != NB_MESSAGE) {
+                this.input = [];
+                return;
+            }
             if (len >= 33 && msg[0] == 0xFF && msg[1] == 0x53 && msg[2] == 0x4D && msg[3] == 0x42) {
                 this.queue = this.queue.then(() => this.answer(msg));
             }
         }
+    }
+
+    /**
+     * begin(type, msg)
+     *
+     * Answers a NetBIOS session request, whose data is the server's name and the client's, each encoded as a DNS
+     * name (see getNetBIOSName).  Like an older server's, our name must match (or be ANY_SERVER).
+     *
+     * @this {SMBSession}
+     * @param {number} type
+     * @param {Uint8Array} msg
+     */
+    begin(type, msg)
+    {
+        let label = msg[0] == 32? String.fromCharCode(...msg.subarray(1, 33)) : "";
+        let nb = getNetBIOSName(label);
+        this.waiting = type != NB_REQUEST || !nb || nb.name != ANY_SERVER && !isServerName(label, this.gateway.hosts);
+        this.gateway.trace("NetBIOS session with " + (nb? nb.name : "?") + (this.waiting? " refused" : ""));
+        this.conn.out.push(...(this.waiting? [NB_REJECT, 0, 0, 1, NB_NOTPRESENT] : [NB_ACCEPT, 0, 0, 0]));
+        this.gateway.pump(this.conn);
     }
 
     /**

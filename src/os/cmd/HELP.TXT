@@ -77,13 +77,13 @@ Options:\
 Lists the variables (and with (), arrays) that CHAIN passes to the next program.  It must come before the CHAIN.
 
 [e]COMP *file1* *file2*
-Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.
+Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
 [c]COPY *input* [*output*]
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, and DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options, KILL, and START (except START ~R) may be unavailable.  This affects the following features:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -161,7 +161,7 @@ Options:\
 Returns the first file or directory matching *filespec* (or with no *filespec*, the next match), or an empty string if there are no more.  For a match F$, ASC(F$) is its attributes, CVI(MID$(F$,2)) its time, CVI(MID$(F$,4)) its date, CVL(MID$(F$,6)) its size, and MID$(F$,10) its name.
 
 [e]DISKCOPY [*drive1*: [*drive2*:]]
-Copies the diskette in *drive1* (or the current drive) to the diskette in *drive2* (or *drive1*, asking for each diskette in turn), formatting it as it goes.
+Copies the diskette in *drive1* (or the current drive) to the diskette in *drive2* (or *drive1*, asking for each diskette in turn), formatting it as it goes.  On the release diskettes, DISKCOPY is on Disk 2.
 
 [b+]DOS *ax*[,*bx*[,*cx*[,*dx*|*string*]]]
 Calls DOS (INT 21h) with the values in registers AX, BX, CX, and DX (omitted values are zero), or with DS:DX pointing to *string* (eg, DOS &H4301,0,1,F$ makes file F$ read-only).  A DOS error is a runtime error.
@@ -278,7 +278,7 @@ Categories:\
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
-Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2 (B:\BD\BAS\HEXDUMP).
+Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2.
 Options:\
 	~S *offset*  Start at *offset*\
 	~N *length*  Print *length* bytes
@@ -325,13 +325,13 @@ DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
 At the prompt, Up and Down recall older and newer commands (that begin with any characters typed first).
 CTRL-S or CTRL-NUM LOCK pauses a console's output, and any other key continues it.
-CTRL-BREAK or CTRL-ALT-DELETE ends a program (MSBASIC handles CTRL-BREAK itself), and KILL ends sessions or restarts the system.
+CTRL-BREAK or CTRL-ALT-DELETE ends a program (MSBASIC handles CTRL-BREAK itself), KILL ends sessions, and START ~R restarts the system.
 
-[c]KILL *session*|~A
-Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.BD started it, whose shell returns to its prompt instead.  KILL ~A restarts the system.
+[c+]KILL *session*
+Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.BD started it, whose shell returns to its prompt instead.
 
 [e]LABEL [*drive*:][*label*]
-Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.
+Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  On the release diskettes, LABEL is on Disk 2.
 
 [f+]LCASE$(*string*)
 Returns *string* with all upper-case letters converted to lower-case.
@@ -382,7 +382,7 @@ Returns the printer's current column, starting at 1 (*n* is ignored).
 Prints like PRINT, but to the printer (PRN, normally LPT1).
 
 [e]LS [~1ALRSTZ] [*filespec*]...
-Lists the files matching each *filespec*, and then the files in each directory (or the current directory), sorted by name, in columns.
+Lists the files matching each *filespec*, and then the files in each directory (or the current directory), sorted by name, in columns.  On the release diskettes, LS is on Disk 2.
 Options:\
 	~1  List one name per line\
 	~A  List hidden files\
@@ -452,10 +452,11 @@ The driver for an NE2000 network adapter, which a CONFIG.BD line like DEVICE=BD\
 Options:\
 	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
 
-[e]NET USE [*drive*: \\*host*\*share*|*drive*: ~D] or NET STAT
-Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.
+[e]NET USE [*drive*: \\*host*\*share* [*password*|*] [~U:*user*]|*drive*: ~D] or NET STAT
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.
 Options:\
 	~D  Disconnect the drive
+	~U:*user*  Log in as *user*
 
 [b]NEW
 Erases the loaded program, functions, and variables (not allowed in a program).
@@ -472,7 +473,7 @@ ON ERROR GOTO *label* goes to the label when a runtime error occurs (see ERR and
 ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
 [b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
-Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:*host*:*port*[,NOWAIT]", a network connection; see FETCH).
+Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:[*host*]:*port*[,NOWAIT]", a network connection, which another computer makes if there's no *host*; see FETCH).
 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
@@ -583,6 +584,11 @@ Returns a random integer between 0 and MAXINT, inclusive.  If *n* is negative, i
 [b+]RSET *variable$*=*string*
 Same as LSET, but right-justified.
 
+[e]RTL8139.SYS [~V]
+The driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+) on a PCI bus, which a CONFIG.BD line like DEVICE=BD\SYS\RTL8139.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+Options:\
+	~V  Print the adapter's port and address (or why it isn't loaded); V at the boot message does, too
+
 [b]RUN [*file*]
 Runs the loaded BAS or BAT program, or loads BAS *file* (searching PATH$ if necessary) and runs it, clearing variables and closing files.  In a program, RUN restarts it, and RUN *file* replaces it (as CHAIN does).
 
@@ -600,6 +606,12 @@ Options:\
 	~I  Ignore case\
 	~N  Don't print each line
 
+[e]SERVER *path*[=*name*][,*password*]... [~N[:*name*]] [~R]
+Shares directories (or drives) with other computers on the network (see FETCH), until CTRL-C ends it, eg, SERVER C:\WORK, which another BASIC-DOS computer connects to with NET USE.  A share's name is *name*, or the last name in *path*.  Anyone on the network can use a share without a *password* (up to 14 characters, whose case doesn't matter).
+Options:\
+	~N  Use port 139 (for clients that need NetBIOS, eg, SMB.SYS ~N), and answer to *name* (up to 15 characters), or BASICDOS
+	~R  Share for reading only
+
 [f+]SGN(*x*)
 Returns -1 if *x* is negative, 0 if *x* is zero, or 1 if *x* is positive.
 
@@ -615,9 +627,10 @@ Options:\
 	~R   Reverse the order\
 	~+*n*  Sort from column *n*
 
-[e]SMB.SYS [~V]
-The network drive driver, which a CONFIG.BD line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol, through the network (see FETCH).
+[e]SMB.SYS [~N] [~V]
+The network drive driver, which a CONFIG.BD line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol or LANMAN 1.0, through the network (see FETCH).
 Options:\
+	~N  Connect as older servers do (eg, Windows 95), using the server's NetBIOS name
 	~V  Print its drive when loaded; V at the boot message does, too
 
 [b+]SOUND *frequency*,*duration*
@@ -632,11 +645,12 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 [f]SQR(*x*)
 Returns the square root of *x*, which must not be negative.
 
-[c+]START [~A:*adapter*[,*settings*]] [~B] [*program* [*arguments*]]
-Runs *program* (a BAT or BAS file with COMMAND /C) in a new session, on a new console that gets the focus (press Shift-Tab, or CTRL-\ on a terminal, to switch consoles); both close when the program ends.  ~A puts it on another monitor or terminal, with a video console's columns, rows, and border (eg, ~A:CGA,40,12), or a new terminal's CON= settings (eg, ~A:COM2,9600,N,8,1).  START alone lists the active sessions.
+[c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]] or START ~R
+Runs *program* in a new console session.  Use ~A to specify a different monitor (eg, ~A:CGA,40,12) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can pass to KILL to terminate a session.
 Options:\
-	~A:*adapter*  MDA, CGA, or COMn\
-	~B  Start in the background (and print the session's number)
+	~A:*adapter* (MDA, CGA, or COMn)\
+	~B  Start in the background (and print the session's number)\
+	~R  Restart the system
 
 [b]STOP [*n*]
 Same as END.
@@ -650,11 +664,11 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 [b+]SWAP *variable1*,*variable2*
 Exchanges the values of two variables (or array elements) of the same type.
 
-[e]SYS *drive*: [~D] [~N]
-Copies the system files from the system drive (the drive COMMAND.COM was loaded from) to *drive* and makes it bootable, without reformatting it.
+[e]SYS *drive*: [~D]
+Copies the startup files from the system drive to *drive* and makes it bootable; *drive* must already be formatted.
 Options:\
-	~D  Save *drive*'s boot sector as PCBOOT.BIN first; ESC at a hard disk's boot message boots it instead
-	~N  Remove the boot message
+	~D  Save *drive*'s original boot sector, enabling dual-boot
+To use the dual-boot feature, press Esc at the "loading..." prompt.
 
 [f+]TAB(*n*)
 Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
@@ -698,7 +712,7 @@ Options:\
 	~S  Squeeze repeated characters
 
 [e]TREE [*drive*:][*path*] [~F] [~A]
-Prints the directories below *path* (or the current directory) as a tree.
+Prints the directories below *path* (or the current directory) as a tree.  On the release diskettes, TREE is on Disk 2.
 Options:\
 	~F  List files also\
 	~A  Use ASCII characters
@@ -747,7 +761,7 @@ Limits drawing in a graphics mode to a viewport (relative to it, unless SCREEN i
 VIEW PRINT limits scrolling to rows *top* through *bottom*, or alone, restores every row.
 
 [e]VOL [*drive*:]
-Prints the volume label of *drive* (or the current drive).
+Prints the volume label of *drive* (or the current drive).  On the release diskettes, VOL is on Disk 2.
 
 [e]WC [~B] [~L] [~W] [~C] [*file*]...
 Prints the number of lines, words, and bytes of input (or of each matching *file*).

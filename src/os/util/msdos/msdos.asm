@@ -96,6 +96,7 @@ CODE    SEGMENT word public 'CODE'
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
+	include	chkdos.inc
 ;
 ; COMMAND's command tail starts with "/C " (see below), or in protected mode,
 ; with "/C START V86 MSDOS ", which needs an 80386 (for V86 mode).

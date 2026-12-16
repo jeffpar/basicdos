@@ -24,8 +24,8 @@ LST=NUL
 # changes, so that the module is rebuilt then, too.
 #
 OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
-	..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC \
-	..\..\INC\VERSION.INC
+	..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC ..\..\INC\LMRESP.INC \
+	..\..\INC\MACROS.INC ..\..\INC\VERSION.INC
 	VER > OBJ\INCS
 
 OBJ\SMB.OBJ: SMB.ASM OBJ\INCS

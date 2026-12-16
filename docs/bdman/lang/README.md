@@ -208,6 +208,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - LIST VARS
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
 - DIR's `/N`, `/R`, `/S`, `/T`, and `/Z` options
+- KILL, and every form of START except `START /R`
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
 
 Everything else, including INPUT and LINE INPUT from the keyboard and WRITE to the screen, is still available.  `HELP CORE` lists the same keywords (HELP.TXT marks each one with a "+" after its category tag).

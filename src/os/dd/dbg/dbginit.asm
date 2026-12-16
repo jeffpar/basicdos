@@ -648,6 +648,7 @@ ENDPROC	swap_vecs
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	com_main,far
+	include	chkdos.inc
 	mov	bp,cs			; BP = our PSP's code segment
 	call	com_sels		; AX = code, DX = data (PSP:0100h)
 	push	ax

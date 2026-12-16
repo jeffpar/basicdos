@@ -15,7 +15,7 @@ On a console narrower than the 75 columns those lines need (eg, a 40-column disp
 - `/S` starts at a decimal *offset* (by default, 0)
 - `/N` displays at most *length* bytes (by default, the rest of the file)
 
-As with DB, lines begin at multiples of their size, so the first and last lines can be partial.  On the [release diskettes](/disks/release/), HEXDUMP.BAS is in Disk 2's BD\\BAS directory, which Disk 1's CONFIG.BD adds to PATH$ (as `B:\BD\BAS`), like the [Demos](/machines/demos/) do.
+As with DB, lines begin at multiples of their size, so the first and last lines can be partial.  On the [release diskettes](/disks/release/), HEXDUMP.BAS is in Disk 2's BD\\BAS directory, so with Disk 2 in drive B:, run `B:\BD\BAS\HEXDUMP`.
 
 	HEXDUMP NAMES.TXT /N 24
 	0000:0000 4F 6E 65 0D 0A 54 77 6F-0D 0A 54 77 6F 0D 0A 74  One..Two..Two..t

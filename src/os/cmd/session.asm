@@ -7,14 +7,16 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; KILL, which ends a session or restarts the system.
+; KILL, which ends a session.
+;
+; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM).
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<askSure,getToken,usageError>
+	EXTNEAR	<getToken,usageError>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -25,8 +27,7 @@ CODE    SEGMENT
 ; KILL *n* ends session *n* (a number from START's list; see listSessions),
 ; by aborting each of its programs, as CTRL-ALT-DEL
 ; does on its console, which also stops a program that never calls DOS, and
-; then closing the session (see scb_end).  KILL /A restarts the system (all
-; sessions, hence the switch), after asking first.
+; then closing the session (see scb_end).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -42,16 +43,7 @@ CODE    SEGMENT
 ;
 DEFPROC	cmdKill
 	mov	dl,[bx].CMD_ARG
-	TESTSW	<'A'>			; /A?
-	jz	kl1			; no
-	call	getToken		; any argument?
-	jnc	kl7			; yes, and /A doesn't take one
-	call	askSure
-	jnz	kl9			; no (and carry is clear)
-	DOSUTIL	RESTART			; this shouldn't return
-	ret				; but just in case...
-
-kl1:	call	getToken		; DS:SI -> argument, CX = length
+	call	getToken		; DS:SI -> argument, CX = length
 	jnc	kl2
 	jmp	usageError		; there's no session number
 kl2:	push	si

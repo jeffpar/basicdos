@@ -43,7 +43,7 @@ files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
 # A diskette configuration (whose PATH$ is on A:) leaves out the BD/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, and E100.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses) and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses), SERVER.COM (which needs a network), and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
 # hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, PRIMES.BAT, PRIMES.EXE, and CDTESTS.BAS, which needs a CD-ROM
 # drive; bench.sh copies its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
 # and HARDERR; use the hd configuration for them.  It also has only one of the BD\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
@@ -52,7 +52,7 @@ if grep -q 'PATH\$="A:' "$dir/CONFIG.BD"; then
     files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|HEXDUMP|LABEL|MODE|NET|PING|SYS|TERM|WEB)\.BAS$'))
     files_sys=()
     files_fnt=()
-    files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(DEBUG\.COM|V86\.COM)$'))
+    files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(DEBUG\.COM|SERVER\.COM|V86\.COM)$'))
     files_dll=($(printf '%s\n' "${files_dll[@]}" | grep -E '/DOSCALLS\.DLL$'))
     files_tests=($(manifest TESTS | grep -v -E '/(BENCH\.BAS|STRESS\.BAT)$'))
     files_misc=($(printf '%s\n' "${files_misc[@]}" | grep -v -E '/((CDTESTS|GFXTESTS|MICRO)\.BAS|PRIMES\.(BAT|EXE))$'))
@@ -64,7 +64,7 @@ fi
 # on the fpu configuration, too.
 #
 if [ "$(basename "$dir")" = fpe ]; then
-    files_bin=($(manifest BD/BIN | grep -v -E '/(COMMAND\.COM|DEBUG\.COM|HELP\.TXT)$'))
+    files_bin=($(manifest BD/BIN | grep -v -E '/(COMMAND\.COM|DEBUG\.COM|HELP\.TXT|SERVER\.COM)$'))
 fi
 #
 # MSBASIC.EXE isn't needed in a test configuration (bench.sh copies its own), and leaving it out keeps enough free

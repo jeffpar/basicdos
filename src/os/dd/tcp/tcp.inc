@@ -40,12 +40,20 @@ TS_SYNSENT	equ	0	; SYN sent (waiting for SYN+ACK)
 TS_OPEN		equ	1	; connected
 TS_CLOSED	equ	2	; the other end has closed (FIN received)
 TS_RESET	equ	3	; the other end has reset (RST received)
+TS_LISTEN	equ	4	; waiting for the other end's SYN (no host)
+TS_SYNRCVD	equ	5	; SYN+ACK sent (waiting for ACK)
 
 DNS_WAIT	equ	1	; waiting for a DNS answer (see dns_state)
 DNS_NONE	equ	2	; the name wasn't found
 DNS_FOUND	equ	3	; the name's address is in dns_addr
 DNS_LPORT	equ	1D04h	; our DNS port (1053, as a network-order word)
 DNS_SPORT	equ	3500h	; the name server's port (53, network order)
+NB_PORT		equ	8900h	; the NetBIOS name port (137, network order)
+NB_SPORT	equ	8B00h	; the NetBIOS session port (139, network order)
+NB_NAME		equ	33	; an encoded name: its length (32), and letters
+NB_CMP		equ	31	; what we compare (all but its type's letters)
+NB_QLEN		equ	8 + 12 + NB_NAME + 1 + 4 ; a name query's UDP length
+NB_ALEN		equ	NB_QLEN + 12	; and its answer's (see nb_query)
 
 DH_DISCOVER	equ	1	; DHCP messages (and dh_type values)
 DH_OFFER	equ	2
@@ -73,7 +81,7 @@ CT_TAIL		dw	?	; 16h: offset of the next byte to write
 CT_WIN		dw	?	; 18h: window last advertised
 CT_TIME		dw	?	; 1Ah: tick count when a wait began
 CT_PKT		dd	?	; 1Ch: the current request's packet
-CT_MODE		dw	?	; 20h: nonzero for NOWAIT (see tcp_ioctl)
+CT_MODE		dw	?	; 20h: NOWAIT (see tcp_ioctl; -1 if listening)
 CT_SNDUNA	dd	?	; 22h: first sequence number not acknowledged
 CT_SNDMAX	dw	?	; 26h: low word of the highest one sent, plus 1
 CT_SNDWND	dw	?	; 28h: the other end's window

@@ -36,14 +36,18 @@
  *      --share=n=dir   share directory dir as n (eg, WORK=tools/pc/disks/tmp-share; separate several with commas,
  *                      and a share without "n=" is named after its directory), or if dir is a PCjs disk image
  *                      (a .json file), share its files (changes are kept in memory, not in the image)
+ *      --listen=h:p    connect whoever connects to the host's port h (on its loopback address, or if the option is
+ *                      "address:h:p", that address, eg, 0.0.0.0 for any) to the PC's port p (eg, 4450:445 for a
+ *                      server on BASIC-DOS, SERVER.COM; separate several with commas)
  *      --log=file      append a log of connections, requests, and errors to file
  *      --ethernet      the frames are Ethernet frames (from an NE2000) instead of IP packets
  */
 
 import fs from "fs";
+import net from "net";
 import path from "path";
 import { fileURLToPath } from "url";
-import { NetGateway, PipeHub, contentType, getWayback } from "../../assets/js/net-gateway.js";
+import { NetGateway, PC_IP, PipeHub, SERVER_IP, contentType, getWayback } from "../../assets/js/net-gateway.js";
 import { getRemote } from "../../assets/js/net-ftp.js";
 import { DiskShare, dosName } from "../../assets/js/net-smb.js";
 
@@ -254,6 +258,56 @@ let gateway = new NetGateway({
     ethernet: !!args.ethernet,
     log: typeof args.log == "string"? (s) => fs.appendFileSync(args.log, new Date().toISOString() + " " + s + "\n") : null
 });
+
+const BACKLOG = 64 * 1024;      // bytes for the PC past which we stop reading a socket for a while
+let nextPort = 1024;
+
+/**
+ * forward(socket, port)
+ *
+ * Connects a socket to one of the PC's ports (see --listen).
+ *
+ * @param {net.Socket} socket
+ * @param {number} port
+ */
+function forward(socket, port)
+{
+    let conn = gateway.connect(PC_IP, port, SERVER_IP, nextPort);
+    if (++nextPort > 4999) nextPort = 1024;
+    conn.pipe = {
+        receive: (data) => socket.write(Buffer.from(data)),
+        close: () => socket.end()
+    };
+    conn.refill = function() {
+        if (socket.isPaused() && conn.out.length - conn.una < BACKLOG) socket.resume();
+    };
+    socket.on("data", function(data) {
+        for (let b of data) conn.out.push(b);
+        if (conn.out.length - conn.una >= BACKLOG) socket.pause();
+        gateway.pump(conn);
+    });
+    socket.on("end", function() {
+        conn.finQueued = true;
+        gateway.pump(conn);
+    });
+    socket.on("error", () => gateway.abort(conn));
+}
+
+if (typeof args.listen == "string") {
+    for (let spec of args.listen.split(",")) {
+        let match = spec.match(/^(?:(.*):)?(\d+):(\d+)$/);
+        if (!match) {
+            process.stderr.write("gateway.js: invalid --listen: " + spec + "\n");
+            process.exit(1);
+        }
+        let server = net.createServer({allowHalfOpen: true}, (socket) => forward(socket, +match[3]));
+        server.on("error", function(err) {
+            process.stderr.write("gateway.js: " + err.message + "\n");
+            process.exit(1);
+        });
+        server.listen(+match[2], match[1] || "127.0.0.1");
+    }
+}
 
 process.stdin.on("data", (data) => gateway.receive(data));
 process.stdin.on("end", () => process.exit(0));

@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; START, which runs a program in a new session, on a new console, or lists
-; the sessions.
+; the sessions (START /R, which restarts the system, is in the core; see
+; cmdRestart).
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, cmdDOS refuses START with "Not enough memory" (see
@@ -142,7 +143,7 @@ ENDPROC	addPath
 ;	Any
 ;
 ; Called by:
-;	startV86 (via st1), KEYWORD_TOKENS (START)
+;	cmdRestart (via genUpper), startV86 (via st1)
 ;
 DEFPROC	cmdStartSes
 	push	bp
@@ -162,11 +163,11 @@ ss1:	cmp	dl,[bx].CMD_ARG		; any more switches?
 	DOSUTIL	STRUPR			; (so the adapter's name is upper-case)
 	inc	si			; (skip the switch char)
 	lodsw				; AL = its letter, AH = what follows
-	cmp	al,'B'			; /B?
+	cmp	cx,2			; just one letter?
 	jne	ss2			; no
-	cmp	cx,2			; with nothing after it?
+	cmp	al,'B'			; /B?
 	je	ss4			; yes
-	jmp	short ss9
+	jmp	short ss9		; (/R is valid only alone)
 ss2:	cmp	ax,(':' SHL 8) OR 'A'	; /A:?
 	jne	ss9			; no
 	sub	cx,3			; CX = the value's length

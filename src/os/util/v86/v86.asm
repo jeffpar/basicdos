@@ -76,6 +76,7 @@ CODE    SEGMENT word public 'CODE'
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
+	include	chkdos.inc
 	sub	sp,size SYSINFO
 	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
 	mov	cl,-1

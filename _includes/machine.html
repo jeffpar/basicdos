@@ -24,15 +24,18 @@ replaces "ia:".
 {%- assign cdrom_ia = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/" -%}
 {%- assign machine_debugger = nil -%}
 {%- assign machine_page_name = nil -%}
+{%- assign machine_page_floppies = nil -%}
 {%- assign machine_does_not_exist = true -%}
 {%- comment -%}
 A page's machine "name" (eg, "DEC VT100 Debugger Terminal") is the heading above the machine, in place of the name
-in its configuration file.
+in its configuration file, and its "floppies" (eg, "[1440,1440]") are its diskette drives' sizes, in place of the
+chipset's.
 {%- endcomment -%}
 {%- for candidate in page.machines -%}
   {%- if candidate.id == machine_id -%}
     {%- assign machine = candidate -%}
     {%- if candidate.name -%}{%- assign machine_page_name = candidate.name -%}{%- endif -%}
+    {%- if candidate.floppies -%}{%- assign machine_page_floppies = candidate.floppies -%}{%- endif -%}
     {%- if candidate.type -%}{%- assign machine_type = candidate.type -%}{%- endif -%}
     {%- if candidate.config -%}{%- assign machine_config = candidate.config -%}{%- endif -%}
     {%- if candidate.layout -%}{%- assign machine_layout = candidate.layout | replace: "/_includes/", "" | replace: ".html", "" -%}{%- endif -%}
@@ -151,7 +154,7 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
         {%- capture component_config -%}{ {{ default_config }},autoPower:{{ component.autoPower | default: "true" }},busWidth:{{ component.busWidth | default: "0" }} }{%- endcapture -%}
       {%- endif -%}
     {%- elsif component.class == "chipset" -%}
-      {%- capture component_config -%}{ {{ default_config }},model:'{{ component.model }}',auxiliary:{{ component.auxiliary | default: "false" }},scaleTimers:{{ component.scaleTimers | default: "false" }},sw1:'{{ machine_component.sw1 | default: component.sw1 }}',sw2:'{{ machine_component.sw2 | default: component.sw2 }}',sound:{{ component.sound | default: "true" }},floppies:'{{ component.floppies }}',monitor:'{{ component.monitor }}',dateRTC:'{{ component.dateRTC }}' }{%- endcapture -%}
+      {%- capture component_config -%}{ {{ default_config }},model:'{{ component.model }}',auxiliary:{{ component.auxiliary | default: "false" }},scaleTimers:{{ component.scaleTimers | default: "false" }},sw1:'{{ machine_component.sw1 | default: component.sw1 }}',sw2:'{{ machine_component.sw2 | default: component.sw2 }}',sound:{{ component.sound | default: "true" }},floppies:'{{ machine_page_floppies | default: component.floppies }}',monitor:'{{ component.monitor }}',dateRTC:'{{ component.dateRTC }}' }{%- endcapture -%}
     {%- elsif component.class == "cpu" -%}
       {%- capture component_config -%}{ {{ default_config }},model:'{{ component.model }}',stepping:'{{ component.stepping }}',fpu:{{ component.fpu | default: "0" }},cycles:{{ component.cycles | default: "0" }},multiplier:{{ component.multiplier | default: "1" }},autoStart:{{ component.autoStart | default: "undefined" }},addrReset:{{ component.addrReset | default: "0" }} }{%- endcapture -%}
     {%- elsif component.class == "debugger" -%}
@@ -190,6 +193,8 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
       {%- capture component_config -%}{ {{ default_config }} }{%- endcapture -%}
     {%- elsif component.class == "e100" -%}
       {%- capture component_config -%}{ {{ default_config }},port:{{ component.port | default: "0xC000" }},irq:{{ component.irq | default: "11" }},mac:'{{ component.mac }}' }{%- endcapture -%}
+    {%- elsif component.class == "rtl8139" -%}
+      {%- capture component_config -%}{ {{ default_config }},port:{{ component.port | default: "0xD000" }},irq:{{ component.irq | default: "10" }},mac:'{{ component.mac }}' }{%- endcapture -%}
     {%- elsif component.class == "video" -%}
       {%- capture component_class %} pcjs-screen{%- endcapture -%}
       {%- capture component_config -%}{ {{ default_config }},model:'{{ machine_component.model | default: component.model }}',memory:'{{ machine_component.memory | default: component.memory }}',screenWidth:{{ component.screenWidth | default: "640" }},screenHeight:{{ component.screenHeight | default: "400" }},screenColor:'{{ component.screenColor }}',fontROM:'{{ component.fontROM }}',fontColor:'{{ component.fontColor }}',charCols:{{ component.charCols | default: 80 }},charRows:{{ component.charRows | default: 25 }},touchScreen:'{{ component.touchScreen }}',scale:{{ component.scale | default: false }},switches:'{{ component.switches }}',autoLock:{{ component.autoLock | default: false }},aspectRatio:{{ component.aspectRatio | default: 0 }},smoothing:{{ component.smoothing | default: "null" }},flicker:{{ component.flicker | default: 1.0 }} }{%- endcapture -%}

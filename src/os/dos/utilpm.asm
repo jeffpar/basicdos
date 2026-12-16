@@ -344,7 +344,9 @@ DEFPROC	r3_ioctl,DOS
 	call	r3_pfhok		; may it use the handle?
 	jnc	ri1			; yes
 	popa
-	jmp	short rh7
+	jmp	rh7
+ri8:	popa
+ri9:	jmp	hdl_ioctl
 ri1:	mov	cx,[bp].REG_CX		; CX = # of bytes, for most of them
 	sub	bx,bx			; BX = 0 (it will write the data)
 	cmp	al,IOCTL_GETCHAR
@@ -353,7 +355,9 @@ ri1:	mov	cx,[bp].REG_CX		; CX = # of bytes, for most of them
 	jne	ri8			; no, so it doesn't use the data
 	mov	cx,[bp].REG_DX		; yes, CX = length of the buffer
 	jmp	short ri2
-ri1a:	cmp	al,IOCTL_GETPART
+ri1a:	cmp	al,IOCTL_RCVCDATA
+	je	ri2
+	cmp	al,IOCTL_GETPART
 	je	ri2
 	cmp	al,IOCTL_GETFPU
 	jne	ri0
@@ -368,7 +372,11 @@ ri0a:	cmp	al,IOCTL_SETPARMS
 	je	ri2
 	cmp	al,IOCTL_SETPART
 	je	ri2
-	cmp	al,IOCTL_GETLEN
+	cmp	al,IOCTL_SETFONT
+	jne	ri0b
+	jcxz	ri8			; (the adapter's own font has no data)
+	jmp	short ri2
+ri0b:	cmp	al,IOCTL_GETLEN
 	jne	ri8			; it doesn't use the data
 	mov	ch,0			; (just CL)
 ri2:	cmp	cx,1
@@ -382,8 +390,6 @@ ri2:	cmp	cx,1
 ri3:	call	r3_chkrd		; can it read the data?
 ri4:	jnc	ri8			; yes
 	jmp	r3_gpcall
-ri8:	popa
-ri9:	jmp	hdl_ioctl
 ENDPROC	r3_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -58,6 +58,7 @@ HELP_TEXTLEN	equ	256
 ;	DOS (runs the program)
 ;
 DEFPROC	main
+	include	chkdos.inc
 ;
 ; Get the console width (80 if STDOUT doesn't support GETDIM), and the switch
 ; and path chars, which the help text uses (see printChars).

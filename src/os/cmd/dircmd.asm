@@ -10,7 +10,8 @@
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
 ; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and
 ; the options that aren't part of the core (/F, /N, /R, /S, /T, and /Z) are
-; in diropt.asm.
+; in diropt.asm.  (START /R, cmdRestart, is here only because dir.asm is out
+; of symbol space.)
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
@@ -26,6 +27,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
 	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs>
+	EXTNEAR	<askSure,cmdStartSes,getToken>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
 
@@ -537,6 +539,48 @@ sn1:	mov	ax,cx			; AX = complete filename length
 ;
 	ret
 ENDPROC	splitName
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmdRestart
+;
+; START /R restarts the system, after asking first.  It's the only form of
+; START in the core, so that a machine with little memory can be restarted;
+; anything else (including /R with another switch or a program, which is an
+; error) is up to cmdStartSes, if it's loaded.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DI -> TOKENBUF
+;	DS:SI -> program name, if any (with length CX)
+;
+; Outputs:
+;	Carry set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (START)
+;
+DEFPROC	cmdRestart
+	TESTSW	<'R'>			; /R?
+	jz	re8			; no
+	mov	dx,2
+	cmp	[bx].CMD_ARG,dl		; is it the only switch?
+	jne	re8			; no
+	cmp	[di].TOK_DATA[size TOKLET].TOKLET_LEN,dl
+	jne	re8			; no (it has more than one letter)
+	call	getToken		; any program?
+	jnc	re8			; yes
+	PRINTF	<"This command will restart the system",13,10>
+	call	askSure
+	jnz	re9			; no (and carry is clear)
+	DOSUTIL	RESTART			; this shouldn't return
+re8:	mov	dx,offset cmdStartSes
+	jmp	genUpper
+re9:	ret
+ENDPROC	cmdRestart
 
 CODE	ENDS
 

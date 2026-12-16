@@ -82,6 +82,7 @@ CODE    SEGMENT
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
+	include	chkdos.inc
 	mov	bp,ds:[PSP_HEAP]	; BP -> TRVARS
 	lea	ax,[bp].TV_TABLES+255
 	mov	al,0

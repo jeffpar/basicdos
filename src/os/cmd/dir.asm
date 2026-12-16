@@ -231,7 +231,7 @@ ENDPROC	cmdDel
 ;	AX
 ;
 ; Called by:
-;	cmdDel, cmdKill
+;	cmdDel, cmdRestart
 ;
 DEFPROC	askSure
 as1:	PRINTF	<"Are you sure (Y/N)? ">

@@ -44,6 +44,7 @@ CODE    SEGMENT
 ;
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
+	include	chkdos.inc
 	mov	si,PSP_CMDTAIL+1
 s1:	lodsb
 	cmp	al,' '			; skip leading whitespace

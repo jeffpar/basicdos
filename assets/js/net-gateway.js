@@ -8,8 +8,9 @@
  *
  *      SERVER_IP (10.0.2.2)    a web server (TCP port 80) whose pages come from getPage(), an echo server
  *                              (TCP port 7, which tests use), ping (ICMP echo), and with the shares option, an SMB
- *                              file server (TCP port 445; see net-smb.js), and with the pipes option, a pipe
- *                              server (TCP port 5150; see PipeHub)
+ *                              file server (TCP port 445, and in NetBIOS sessions, port 139; see net-smb.js),
+ *                              whose NetBIOS name (eg, BASICDOS) it answers broadcast queries for (UDP port 137),
+ *                              and with the pipes option, a pipe server (TCP port 5150; see PipeHub)
  *      DNS_IP (10.0.2.3)       a name server (UDP port 53) that resolves each of the gateway's host names
  *                              (eg, basicdos.com) to SERVER_IP, and with web mapping, every other name, too
  *                              (otherwise, any other name gets "no such name"), except ftpHost (see FTP_IP)
@@ -38,12 +39,13 @@
 
 import { connectLine } from "./serial-line.js";
 import { FTPSession, FTP_HOST, FTP_SITE, getRemote } from "./net-ftp.js";
-import { BrowserShare, DiskShare, MountShare, SMBSession, SMB_PORT } from "./net-smb.js";
+import { BrowserShare, DiskShare, MountShare, SMBSession, NETBIOS_PORT, SMB_PORT, isServerName } from "./net-smb.js";
 
 export const SERVER_IP = [10, 0, 2, 2];
 export const DNS_IP = [10, 0, 2, 3];
 export const PC_IP = [10, 0, 2, 15];    // the address that DHCP gives the PC (TCP.SYS's default, too)
 export const FTP_IP = [10, 0, 2, 4];
+const BROADCAST_IP = [10, 0, 2, 255];
 export const HOSTS = ["basicdos.com", "www.basicdos.com"];
 export const NET_NUMBER = "555-0100";   // the gateway's number on a modem (see connectPage and TCP.SYS)
 export const GATEWAY_MAC = [0x02, 0x50, 0x43, 0x4A, 0x00, 0x02];    // a locally administered Ethernet address
@@ -60,7 +62,8 @@ const FIN = 0x01, SYN = 0x02, RST = 0x04, PSH = 0x08, ACK = 0x10;
 const RTO = 1000;                       // initial retransmission timeout (ms)
 const RTO_MAX = 8000;
 const TRIES = 8;                        // retransmissions before a connection is dropped
-const PORT_ECHO = 7, PORT_FTP = 21, PORT_HTTP = 80;
+const PORT_ECHO = 7, PORT_FTP = 21, PORT_HTTP = 80, PORT_DNS = 53, PORT_NBNS = 137;
+const TYPE_A = 1, TYPE_NB = 32;         // DNS query types: a host name's address, and a NetBIOS name's
 export const PIPE_PORT = 5150;          // the pipe server's port (see PipeHub)
 const PIPE_NAME_MAX = 80;               // longest pipe name (its first line)
 const PIPE_MSG_MAX = 127;               // longest message (as for BASIC-DOS's named pipes; see pipedev.asm)
@@ -410,6 +413,10 @@ export class NetGateway {
      * SERVER_IP if it's one of the gateway's hosts (or with web mapping, any other name), and "no such name"
      * otherwise.
      *
+     * With shares, a query for the SMB server's NetBIOS name (eg, BASICDOS; see isServerName), which is a DNS query
+     * of type NB, broadcast to port 137, gets SERVER_IP, in the format of RFC 1002 (without the question, and with 2
+     * bytes of flags before the address); one for any other name gets no answer, since no one has that name.
+     *
      * @this {NetGateway}
      * @param {Array.<number>} src
      * @param {Array.<number>} dst
@@ -421,7 +428,10 @@ export class NetGateway {
             this.receiveDHCP(data);
             return;
         }
-        if (data.length < 8 || !sameIP(dst, 0, DNS_IP) || get16(data, 2) != 53) return;
+        if (data.length < 8) return;
+        let port = get16(data, 2);
+        let netbios = !!this.shares && port == PORT_NBNS && sameIP(dst, 0, BROADCAST_IP);
+        if (!netbios && (!sameIP(dst, 0, DNS_IP) || port != PORT_DNS)) return;
         let length = get16(data, 4);
         if (length < 8 + 12 || length > data.length) return;
         if (get16(data, 6) && checksum(data, 0, length, pseudoSum(src, dst, PROTO_UDP, length))) {
@@ -441,9 +451,27 @@ export class NetGateway {
         let end = i + 5;                // end of the question (its null, type, and class)
         let name = labels.join(".").toLowerCase();
         let type = get16(q, i + 1), cls = get16(q, i + 3);
+        if (netbios) {
+            let found = type == TYPE_NB && cls == 1 && isServerName(name, this.hosts);
+            this.trace("NetBIOS name " + name + (found? " found" : " not found"));
+            if (!found) return;
+            let n = end - 16;           // length of the question's name
+            let a = new Uint8Array(12 + n + 16);
+            a.set(q.subarray(0, 2));
+            put16(a, 2, 0x8500);        // a response, authoritative, with the query's RD bit
+            put16(a, 6, 1);             // ANCOUNT
+            a.set(q.subarray(12, 12 + n), 12);
+            put16(a, 12 + n, TYPE_NB);
+            put16(a, 14 + n, 1);        // class IN
+            put32(a, 16 + n, 60);       // TTL
+            put16(a, 20 + n, 6);        // (and then 2 bytes of flags: a unique name)
+            a.set(SERVER_IP, 24 + n);
+            this.sendUDP(SERVER_IP, src, PORT_NBNS, get16(data, 0), a);
+            return;
+        }
         let ftp = !!this.getFile && name == this.ftpHost;
         let known = ftp || !!this.getWeb || this.hosts.includes(name);
-        let found = known && type == 1 && cls == 1;
+        let found = known && type == TYPE_A && cls == 1;
         let a = new Uint8Array(end + (found? 16 : 0));
         a.set(q.subarray(0, end));
         a[2] = 0x84 | (q[2] & 0x01);    // a response, authoritative, with the query's RD bit
@@ -460,13 +488,28 @@ export class NetGateway {
             a.set(ftp? FTP_IP : SERVER_IP, end + 12);
         }
         this.trace("DNS " + name + (found? " found" : " not found"));
-        let u = new Uint8Array(8 + a.length);
-        put16(u, 0, 53);
-        put16(u, 2, get16(data, 0));
+        this.sendUDP(dst, src, PORT_DNS, get16(data, 0), a);
+    }
+
+    /**
+     * sendUDP(src, dst, sport, dport, data)
+     *
+     * @this {NetGateway}
+     * @param {Array.<number>} src
+     * @param {Array.<number>} dst
+     * @param {number} sport
+     * @param {number} dport
+     * @param {Uint8Array} data
+     */
+    sendUDP(src, dst, sport, dport, data)
+    {
+        let u = new Uint8Array(8 + data.length);
+        put16(u, 0, sport);
+        put16(u, 2, dport);
         put16(u, 4, u.length);
-        u.set(a, 8);
-        put16(u, 6, checksum(u, 0, u.length, pseudoSum(dst, src, PROTO_UDP, u.length)) || 0xffff);
-        this.sendIP(dst, src, PROTO_UDP, u);
+        u.set(data, 8);
+        put16(u, 6, checksum(u, 0, u.length, pseudoSum(src, dst, PROTO_UDP, u.length)) || 0xffff);
+        this.sendIP(src, dst, PROTO_UDP, u);
     }
 
     /**
@@ -563,7 +606,7 @@ export class NetGateway {
                 return;
             }
             let ftp = !!this.getFile && sameIP(dst, 0, FTP_IP) && (dport == PORT_FTP || this.passive.has(dport));
-            let smb = !!this.shares && sameIP(dst, 0, SERVER_IP) && dport == SMB_PORT;
+            let smb = !!this.shares && sameIP(dst, 0, SERVER_IP) && (dport == SMB_PORT || dport == NETBIOS_PORT);
             let pipe = !!this.pipes && sameIP(dst, 0, SERVER_IP) && dport == PIPE_PORT;
             if (!ftp && !smb && !pipe && (!sameIP(dst, 0, SERVER_IP) || dport != PORT_HTTP && dport != PORT_ECHO)) {
                 this.trace("refused " + key);

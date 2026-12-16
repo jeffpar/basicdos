@@ -46,6 +46,7 @@ CODE    SEGMENT
 ;	main
 ;
 DEFPROC	cmdInit
+	include	chkdos.inc
 ;
 ; If we're the copy that owns the shared code (ie, the code is in our memory
 ; block), the loader has already put our heap and stack in RES_HEAP (see
@@ -93,14 +94,7 @@ ci3:
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDIM
 	mov	bx,STDOUT
 	int	21h
-	jnc	ci4			; carry clear if BASIC-DOS
-
-;	mov	dx,offset WRONG_OS
-;	mov	ah,DOS_TTY_PRINT	; use DOS_TTY_PRINT instead of PRINTF
-;	int	21h			; since PC DOS wouldn't understand that
-;	ret
-;	DEFSTR	WRONG_OS,<"BASIC-DOS required",13,10,'$'>
-
+	jnc	ci4
 	mov	dx,(25 SHL 8) OR 80	; STDOUT doesn't support GETDIM; use 80x25
 
 ci4:	mov	bx,ds:[PSP_HEAP]

@@ -21,6 +21,13 @@
 ; as it does for a serial port (eg, so a game can check for messages
 ; between keystrokes), and the end of the data is a read fault.
 ;
+; A descriptor without a host (eg, "TCP::445") waits for another host to
+; connect to that port of ours, however long that takes, so a server opens
+; one for each connection.  With NOWAIT (eg, "TCP::445,NOWAIT"), neither the
+; open nor IOCTL_INSTATUS waits at all, so that a program can serve several
+; connections (sleeping between checks of them); until a host connects, zero
+; bytes are waiting, and a write fails.
+;
 ; The first open of TCP: loads the driver (BD\SYS\TCP.SYS on the system
 ; drive; see dev_auto in devload.asm), or a DEVICE= line can, with a port
 ; descriptor (eg, "DEVICE=BD\SYS\TCP.SYS COM1:9600,N,8,1"); by default, it's
@@ -81,7 +88,8 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<arp_resolve,eth_poll,ip_hdr,link_idle,link_up,pseudo,put_ring>
-	EXTNEAR	<send_ctl,send_eth,send_frame,send_tcp,sum16,tcp_in,udp_in>
+	EXTNEAR	<send_ctl,send_eth,send_frame,send_syn,send_tcp,set_mac,sum16>
+	EXTNEAR	<tcp_in,udp_in>
 	EXTBYTE	<my_mac,rx_buf,rx_hdr,tx_buf,tx_mac>
 	extrn	tcp_init:far
 
@@ -110,7 +118,9 @@ TCP	DDH	<-1,-1,DDATTR_COLON+DDATTR_CHAR,offset tcp_init,0,2020202020504354h>
 	DEFBYTE	rx_ready,0		; nonzero when rx_buf holds a frame
 	DEFBYTE	dns_state,0		; DNS_* (zero if no lookup is active)
 	DEFWORD	dns_id,0		; the lookup's DNS ID
-	DEFLONG	dns_addr,0		; the address found (network order)
+	DEFWORD	dns_port,0		; and port (DNS_SPORT or NB_PORT)
+	DEFLONG	dns_addr,0		; the server's address, and then the
+					; address found (network order)
 	DEFLONG	data_ptr,0		; data that send_tcp sends
 
 ;
@@ -130,6 +140,7 @@ arp_ip		db	4 dup (0)	; the next hop that arp_mac is for
 arp_mac		db	6 dup (0)	; its Ethernet address (if arp_ok)
 arp_ok		db	0		; nonzero if arp_mac is valid
 ARP_HDR		db	0,1,8,0,6,4	; Ethernet, IP, and their lengths
+nb_host		db	NB_NAME + 1 dup (0) ; our encoded NetBIOS name, if any
 NOWAIT_OPT	db	",NOWAIT",0	; a descriptor option (see get_addr)
 PING_OPT	db	"PING",0	; the echo request port (see get_addr)
 ;
@@ -163,7 +174,7 @@ NS_LEN		equ	16 + 6 + size ETHS + NS_COUNT * 2 ; (see tcp_stat)
 ; The data above that tcpnet.asm uses.
 ;
 	public	ARP_HDR,BCAST,DNS_IP,GW_IP,MY_IP,NET_MASK,arp_ip,arp_mac,arp_ok
-	public	st_arp_in,st_arp_out,st_ip,st_tcp_drop,st_tcp_reset
+	public	nb_host,st_arp_in,st_arp_out,st_ip,st_tcp_drop,st_tcp_reset
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -241,8 +252,10 @@ ENDPROC	tcp_req
 ; tcp_open
 ;
 ; Makes a connection's context, finds its address (see get_addr), sends SYN,
-; and waits for the SYN+ACK that completes the connection.  "TCP:" alone
-; makes no connection: its handle can only get statistics (see tcp_stat).
+; and waits for the SYN+ACK that completes the connection.  Without a host,
+; it waits for another host's connection instead (unless NOWAIT).  "TCP:"
+; alone makes no connection: its handle can only get statistics (see
+; tcp_stat).
 ;
 ; Inputs:
 ;	DS = our data
@@ -310,6 +323,8 @@ to0:	mov	es,ax
 	call	get_addr		; set CT_RIP and CT_RPORT
 	jc	to0a			; (AX = error)
 	ASSUME	DS:CODE
+	cmp	es:[CT_STATE],TS_LISTEN	; no host?
+	je	to9			; yes
 	mov	ax,word ptr es:[CT_RIP]
 	mov	dx,word ptr es:[CT_RIP+2]
 	call	arp_resolve		; set CT_MAC
@@ -327,21 +342,14 @@ to0b:
 	call	wait_start		; AX = tick count
 	mov	es:[CT_SNDUNA].HW,ax
 	mov	es:[CT_SNDUNA].LW,ax
-	mov	ax,es
-	xchg	ax,[tcp_list]
-	mov	es:[CT_NEXT],ax
+	call	ct_link
 	cmp	es:[CT_RPORT],0		; for echo requests (see ping_write)?
 	jne	to1			; no
 	mov	es:[CT_STATE],TS_OPEN
 	mov	es:[CT_WIN],RING_SIZE	; (so pull_ring never sends an ACK)
 	jmp	short to3
-to1:	call	go_back			; SNDNXT = SNDUNA (our SYN's)
-	mov	al,TCP_SYN
-	call	send_ctl
-	add	es:[CT_SNDNXT].LW,1
-	adc	es:[CT_SNDNXT].HW,0
-	mov	ax,es:[CT_SNDNXT].LW
-	mov	es:[CT_SNDMAX],ax
+to1:	mov	ah,TCP_SYN
+	call	send_syn
 to2:	call	poll_tick
 	jc	to6			; timed out (AX = ERR_NOTREADY)
 	cmp	es:[CT_STATE],TS_SYNSENT ; still waiting?
@@ -349,6 +357,26 @@ to2:	call	poll_tick
 	call	resend_due		; time to resend SYN?
 	jc	to1			; yes
 	jmp	to2
+;
+; Without a host, listen at the port: tcp_in completes the connection (and
+; sets the rest of the context).
+;
+to9:	sub	ax,ax
+	xchg	ax,es:[CT_RPORT]
+	mov	es:[CT_LPORT],ax
+	cmp	ax,1			; port 0 (PING)?
+	mov	ax,ERR_NOPATH
+	jb	to0a			; yes
+	call	ct_link
+	neg	es:[CT_MODE]		; NOWAIT?
+	jc	to3			; yes
+to9a:	call	poll_rx
+	cmp	es:[CT_STATE],TS_LISTEN	; connected?
+	jb	to3			; yes
+	call	wait_rx
+	jnc	to9a
+	mov	ax,ERR_NOTREADY		; (interrupted)
+	jmp	short to6
 to3:	mov	ax,ERR_ACCDENIED
 	cmp	es:[CT_STATE],TS_RESET	; refused?
 	je	to6			; yes
@@ -527,8 +555,10 @@ ENDPROC	st_group
 ;
 ; IOCTL_INSTATUS returns the number of bytes waiting, waiting for at least
 ; one while the connection is open, so zero means the end of the data; with
-; NOWAIT (see get_addr), it waits only a tick for one, so zero means none,
-; and the end of the data is a read fault instead.
+; NOWAIT (see get_addr), it waits only a tick for one (or not at all, if the
+; other end made the connection), so zero means none, and the end of the data
+; is a read fault instead.  A connection that the other end began, but didn't
+; complete within TIMEOUT, is forgotten, so that another can begin.
 ;
 ; Inputs:
 ;	DS = our data
@@ -568,8 +598,22 @@ tl2:	lds	bx,es:[CT_PKT]
 	ASSUME	DS:CODE
 	call	tcp_unlock
 	jmp	tcp_done
-tl3:	cmp	es:[CT_STATE],TS_OPEN	; could more arrive?
-	jne	tl4			; no, so it's the end
+tl3:	mov	dl,es:[CT_STATE]
+	cmp	dl,TS_OPEN		; could more arrive?
+	je	tl3a			; yes
+	cmp	dl,TS_LISTEN		; or is there no connection yet?
+	jb	tl4			; no, so it's the end
+	je	tl2			; yes
+	call	get_ticks
+	sub	ax,es:[CT_TIME]
+	cmp	ax,TIMEOUT		; has it had time to complete?
+	mov	ax,0
+	jb	tl2			; no
+	mov	es:[CT_STATE],TS_LISTEN
+	mov	es:[CT_RPORT],ax
+	jmp	tl2
+tl3a:	cmp	es:[CT_MODE],ax		; did the other end connect?
+	jl	tl2			; yes, so don't wait
 	call	wait_tick		; let other sessions run for a tick
 	call	poll_rx
 	call	rx_count		; AX = bytes waiting (if any)
@@ -643,13 +687,13 @@ ENDPROC	tcp_read
 ;
 DEFPROC	tcp_write
 	ASSUME	DS:CODE
+	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
+	cmp	es:[CT_STATE],TS_OPEN
+	jne	tw9
 	cmp	es:[CT_RPORT],0		; for echo requests?
 	jne	tw0			; no
 	jmp	ping_write
-tw0:	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
-	cmp	es:[CT_STATE],TS_OPEN
-	jne	tw9
-	call	tcp_lock
+tw0:	call	tcp_lock
 	mov	ax,es:[CT_SNDNXT].LW
 	mov	es:[CT_WBASE],ax
 	mov	es:[CT_TRIES],0
@@ -818,7 +862,10 @@ ENDPROC	ping_write
 ; (after its first colon), where host is either an address (eg, 10.0.2.2) or
 ; a name to look up (see dns_lookup), and sets CT_MODE if ",NOWAIT" (in any
 ; case) follows.  A port of "PING" (in any case) sets CT_RPORT to zero (see
-; ping_write) and CT_MODE.
+; ping_write) and CT_MODE.  If there's no host, CT_STATE is TS_LISTEN, and
+; CT_RPORT is the port to listen at (see tcp_open); an encoded NetBIOS name
+; there (one that begins with a space; see dns_lookup) is our own, which we
+; save in nb_host (see nb_query).
 ;
 ; Inputs:
 ;	DS:SI -> descriptor
@@ -842,8 +889,27 @@ ga1:	lodsb
 	je	ga2			; yes
 	test	al,al
 	jnz	ga1
-	jmp	short ga8		; no colon, so no host
-ga2:	push	si			; save the host
+	jmp	ga8			; no colon, so no host
+ga2:	cmp	byte ptr [si],':'	; no host?
+	jne	ga3			; no
+	inc	si
+	mov	es:[CT_STATE],TS_LISTEN
+	cmp	byte ptr [si],' '	; a NetBIOS name?
+	jne	ga6			; no
+	push	es
+	mov	es,cs:[0].DDH_DATA
+	mov	di,offset nb_host
+	mov	cx,NB_NAME + 1
+ga2a:	lodsb
+	stosb
+	cmp	al,' '			; the end of the descriptor?
+	jb	ga2b			; yes (and ZF is clear)
+	cmp	al,':'			; the end of the name?
+	loopne	ga2a			; not yet
+ga2b:	pop	es
+	je	ga6
+	jmp	short ga8		; (it has no end, or it's too long)
+ga3:	push	si			; save the host
 	mov	di,offset CT_RIP
 	call	get_ip
 	jc	ga5			; not an address
@@ -970,6 +1036,13 @@ ENDPROC	get_num
 ; and waits for the answer (see udp_in), resending the query as needed (each
 ; time, we build it again, since other frames use tx_buf in between).
 ;
+; A name that begins with a space (the length of the label that follows) is
+; an encoded NetBIOS name (eg, " FDEF...CA", 32 letters; see nb_name in
+; smb.asm), whose query (type NB) is a DNS query in all but a few details, but
+; it goes to every host on our network (a broadcast), and only the one with
+; that name answers, so no answer means there's no such name.  It must come
+; from NB_PORT, because Windows 95 sends its answer there no matter what.
+;
 ; Inputs:
 ;	DS:SI -> host name (ending with a colon)
 ;	ES = context
@@ -986,15 +1059,36 @@ ENDPROC	get_num
 ;
 DEFPROC	dns_lookup
 	ASSUME	DS:NOTHING
-	push	ds
+	mov	bx,DNS_SPORT
+	cmp	byte ptr [si],' '	; a NetBIOS name?
+	jne	dl0a			; no
+	inc	si
+	mov	bx,NB_PORT
+dl0a:	push	ds
 	push	si			; save the host name
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
+	mov	[dns_port],bx
 	mov	ax,word ptr [DNS_IP]
 	mov	dx,word ptr [DNS_IP+2]
-	call	arp_resolve		; set CT_MAC
+	cmp	bx,NB_PORT		; a NetBIOS name?
+	jne	dl0b			; no
+	mov	ax,word ptr [NET_MASK]	; yes, so DX:AX = our network's
+	mov	dx,word ptr [NET_MASK+2] ; broadcast address
+	not	ax
+	not	dx
+	or	ax,word ptr [MY_IP]
+	or	dx,word ptr [MY_IP+2]
+dl0b:	mov	word ptr [dns_addr],ax
+	mov	word ptr [dns_addr+2],dx
+	cmp	bx,NB_PORT
+	jne	dl0c
+	mov	si,offset BCAST		; every host gets a broadcast
+	call	set_mac			; set CT_MAC
+	jmp	short dl0d
+dl0c:	call	arp_resolve		; set CT_MAC
 	jc	dl8a			; (AX = error)
-	call	get_ticks
+dl0d:	call	get_ticks
 	mov	[dns_id],ax
 	call	wait_start
 	jmp	short dl0
@@ -1037,22 +1131,31 @@ dl3:	mov	cx,di
 	push	es
 	pop	ds
 	ASSUME	DS:CODE
-	sub	ax,ax
+	mov	al,0
 	stosb				; the name's null label
-	inc	ah
-	stosw				; type 1 (A), in network order
+	mov	cx,0001h		; CX = a standard query (RD set)
+	mov	bx,DNS_LPORT
+	mov	ah,01h			; AX = type 1 (A), in network order
+	cmp	[dns_port],NB_PORT	; a NetBIOS name?
+	jne	dl4			; no
+	mov	ch,10h			; a broadcast query
+	mov	bx,NB_PORT
+	mov	ah,20h			; type 32 (NB)
+dl4:	stosw
+	mov	ah,01h
 	stosw				; class 1 (IN)
 	mov	ax,[dns_id]
 	mov	si,offset tx_buf + 28	; SI -> DNS header
 	mov	[si],ax			; ID
-	mov	word ptr [si+2],0001h	; a standard query (RD set)
+	mov	[si+2],cx
 	mov	word ptr [si+4],0100h	; one question
 	mov	word ptr [si+6],0	; no answers
 	mov	word ptr [si+8],0	; no name server records
 	mov	word ptr [si+10],0	; no additional records
 	sub	si,8			; SI -> UDP header
-	mov	word ptr [si],DNS_LPORT
-	mov	word ptr [si+2],DNS_SPORT
+	mov	[si],bx
+	mov	ax,[dns_port]
+	mov	[si+2],ax
 	mov	cx,di
 	sub	cx,offset tx_buf + 20	; CX = UDP length
 	mov	ax,cx
@@ -1060,7 +1163,7 @@ dl3:	mov	cx,di
 	mov	[si+4],ax
 	mov	word ptr [si+6],0	; (checksum)
 	add	cx,20			; CX = IP length
-	mov	si,offset DNS_IP
+	mov	si,offset dns_addr
 	mov	al,PROTO_UDP
 	call	ip_hdr			; (ES:SI -> destination)
 	sub	cx,20			; CX = UDP length
@@ -1075,8 +1178,13 @@ dl3:	mov	cx,di
 	sub	bx,bx			; BX = 0 (no data)
 	call	send_frame
 dl5:	call	poll_tick
-	jc	dl7			; timed out (AX = ERR_NOTREADY)
-	cmp	[dns_state],DNS_WAIT	; still waiting?
+	jnc	dl5a
+	cmp	[dns_port],NB_PORT	; timed out; a NetBIOS name?
+	stc
+	jne	dl7			; no (AX = ERR_NOTREADY)
+	mov	al,ERR_NOFILE		; yes, so no host has it
+	jmp	short dl7
+dl5a:	cmp	[dns_state],DNS_WAIT	; still waiting?
 	jne	dl6			; no
 	call	resend_due		; time to resend the query?
 	jnc	dl5			; no
@@ -1096,6 +1204,33 @@ dl7a:	lodsb
 	dec	si			; DS:SI -> the colon (carry clear)
 	ret
 ENDPROC	dns_lookup
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ct_link
+;
+; Adds the context to tcp_list.
+;
+; Inputs:
+;	DS = our data
+;	ES = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	tcp_open
+;
+DEFPROC	ct_link
+	ASSUME	DS:CODE
+	mov	ax,es
+	xchg	ax,[tcp_list]
+	mov	es:[CT_NEXT],ax
+	ret
+ENDPROC	ct_link
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1233,7 +1368,7 @@ ENDPROC	tcp_unlock
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	tcp_ioctl, tcp_read
+;	tcp_ioctl, tcp_open, tcp_read, tcp_write
 ;
 DEFPROC	wait_rx
 	ASSUME	DS:CODE
@@ -1346,7 +1481,7 @@ ENDPROC	poll_tick
 ;	AX
 ;
 ; Called by:
-;	arp_resolve, dhcp, dns_lookup, tcp_open
+;	arp_resolve, dhcp, dns_lookup, tcp_in, tcp_open
 ;
 DEFPROC	wait_start
 	call	get_ticks
@@ -1435,7 +1570,7 @@ ENDPROC	in_flight
 ;	AX
 ;
 ; Called by:
-;	tcp_in, tcp_open, tcp_write
+;	send_syn, tcp_in, tcp_write
 ;
 DEFPROC	go_back
 	mov	ax,es:[CT_SNDUNA].LW
@@ -1461,8 +1596,8 @@ ENDPROC	go_back
 ;	AX
 ;
 ; Called by:
-;	dns_lookup, poll_tick, resend_due, tcp_in, tcp_init, tcp_write,
-;	wait_start
+;	dns_lookup, poll_tick, resend_due, tcp_in, tcp_init, tcp_ioctl,
+;	tcp_write, wait_start
 ;
 DEFPROC	get_ticks
 	push	ds
@@ -1599,7 +1734,8 @@ ENDPROC	pull_ring
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	modem_cmd (via rx_free), poll_tick, tcp_ioctl, tcp_read
+;	modem_cmd (via rx_free), poll_tick, tcp_ioctl, tcp_open, tcp_read,
+;	tcp_write
 ;
 DEFPROC	poll_rx
 	ASSUME	DS:CODE
@@ -1629,9 +1765,9 @@ ENDPROC	poll_rx
 ; ip_in
 ;
 ; Checks the IP packet in rx_buf (a header without options, addressed to us,
-; not a fragment, and checksums that add up), and passes an ICMP, TCP, or
-; UDP packet on, counting each packet, and each one dropped, by its reason
-; (see NET_STATS).
+; or for UDP, to every host on our network, not a fragment, and checksums
+; that add up), and passes an ICMP, TCP, or UDP packet on, counting each
+; packet, and each one dropped, by its reason (see NET_STATS).
 ;
 ; Inputs:
 ;	DS = our data
@@ -1670,9 +1806,18 @@ DEFPROC	ip_in
 	or	di,dx			; do we have an address yet?
 	jz	ii1			; no, so take any (eg, a DHCP reply)
 	cmp	[si+16],ax		; addressed to us?
-	jne	ii8			; no
+	jne	ii0			; no
 	cmp	[si+18],dx
 	je	ii1			; yes
+ii0:	cmp	byte ptr [si+9],PROTO_UDP
+	jne	ii8
+	mov	ax,word ptr [NET_MASK]
+	or	ax,[si+16]
+	mov	dx,word ptr [NET_MASK+2]
+	or	dx,[si+18]
+	and	ax,dx
+	inc	ax			; a broadcast (every host bit set)?
+	jz	ii1			; yes
 ii8:	inc	word ptr [bx]		; count the reason it's dropped
 	ret
 ii7:	inc	word ptr [bx].ST_ERR
@@ -1752,7 +1897,7 @@ ENDPROC	ip_in
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	ip_in
+;	ip_in, nb_query (via send_back)
 ;
 DEFPROC	icmp_in
 	ASSUME	DS:CODE
@@ -1810,11 +1955,15 @@ ic6:	mov	ax,[si+4]		; AX = its identifier
 ;
 ; Change the request into a reply (adjusting its checksum: the type's
 ; change from 8 to 0 subtracts 8 from the sum of the words as the 8086
-; loads them, so the checksum adds 8), and send it back.
+; loads them, so the checksum adds 8), and send it back.  (send_back: AL =
+; protocol, DS:SI -> a message in rx_buf to send to the sender of the packet
+; there, and CX = its length.)
 ;
 ic4:	mov	byte ptr [si],ICMP_REPLY
 	add	word ptr [si+2],ICMP_ECHO
 	adc	word ptr [si+2],0
+	mov	al,PROTO_ICMP
+	DEFLBL	send_back,near
 	mov	bx,cx			; BX = the message's length
 	mov	[data_ptr]._OFF,si
 	mov	[data_ptr]._SEG,ds
@@ -1822,7 +1971,6 @@ ic4:	mov	byte ptr [si],ICMP_REPLY
 	push	ds
 	pop	es
 	mov	si,offset rx_buf + 12	; ES:SI -> destination (the sender)
-	mov	al,PROTO_ICMP
 	call	ip_hdr
 	mov	cx,20			; CX = bytes in tx_buf
 	cmp	[eth_send]._SEG,0	; an Ethernet adapter?

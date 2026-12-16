@@ -1229,8 +1229,6 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('P'-'A')),0FFFFh
 	db	4			; TIME /D /P
 	dw	NOT ((1 SHL ('D'-'A')) OR (1 SHL ('P'-'A'))),0FFFFh
-	db	7			; KILL /A
-	dw	NOT (1 SHL ('A'-'A')),0FFFFh
 	db	20			; COPY /B
 	dw	NOT (1 SHL ('B'-'A')),0FFFFh
 	db	21			; DIR /A /F /N /R /S /T /W /Z

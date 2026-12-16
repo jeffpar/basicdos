@@ -30,6 +30,7 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	eth.inc
+	include	pci.inc
 	include	e100.inc
 
 CODE	segment word public 'CODE'

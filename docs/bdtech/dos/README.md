@@ -156,7 +156,7 @@ Returns the BASIC-DOS version, whose major number is 2, so that PC DOS 2.x progr
 
 - AL = major version
 - AH = minor version
-- BX = 4442h ("BD" in memory; SIG_BASICDOS in dosapi.inc), which identifies BASIC-DOS, since a PC DOS 2.x BX holds an OEM number and serial number instead
+- BX = 4442h ("BD" in memory; SIG_BASICDOS in dosapi.inc), which identifies BASIC-DOS, since a PC DOS 2.x BX holds an OEM number and serial number instead (a COM program that requires BASIC-DOS can include chkdos.inc at the start of its code, which checks BX, and on any other DOS, prints `BASIC-DOS required` and ends with exit code 1)
 - CH = revision letter ('A' through 'Z'), or 0 if none (eg, 2.10A returns AL = 2, AH = 10, and CH = 'A')
 - CL = internal state (bit 0 is set in DEBUG builds)
 

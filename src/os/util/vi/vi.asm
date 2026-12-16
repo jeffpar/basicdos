@@ -67,6 +67,7 @@ CODE	SEGMENT word public 'CODE'
 ;
 	ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 DEFPROC	main
+	include	chkdos.inc
 	mov	bp,ds:[PSP_HEAP]	; BP -> VIVARS
 	mov	di,bp
 	mov	cx,size VIVARS
