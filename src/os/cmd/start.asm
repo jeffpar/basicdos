@@ -30,6 +30,29 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; restartMsg
+;
+; Displays what START /R is about to do.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmdRestart (if this module is loaded)
+;
+DEFPROC	restartMsg
+	PRINTF	<"This command will restart the system",13,10>
+	ret
+ENDPROC	restartMsg
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; addPath
 ;
 ; If the program is COMMAND or V86 (its name includes COMMAND.COM or V86.COM),

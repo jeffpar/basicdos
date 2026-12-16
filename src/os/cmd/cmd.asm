@@ -1416,7 +1416,7 @@ ENDPROC	endLine
 ;
 ; Called by:
 ;	askSure, compError, dirHeader, dirList, editPrompt, endLine, getInput,
-;	listVars, main, rtError
+;	inputLine, listVars, main, printArgs, rtError, writeStrCRLF, writeValue
 ;
 DEFPROC	printCRLF
 	PRINTF	<13,10>			; print CHR_RETURN, CHR_LINEFEED

@@ -14,7 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<parseDOS,splitCmd,releaseStr,strIllegal,ctrlc,openVar>
-	EXTNEAR	<allocStr,rtError,endLine>
+	EXTNEAR	<allocStr,rtError,endLine,printCRLF>
 	EXTSTR	<STR_ON,STR_OFF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -727,7 +727,7 @@ pa7a:	pop	ds			; restore DS
 ;
 pa8:	test	al,al			; unless AL is zero
 	jz	pa9			; we want to end on a new line
-	PRINTF	<13,10>
+	call	printCRLF
 
 pa9:	pop	bp			; restore BP
 	pop	dx			; remove return address
@@ -877,8 +877,7 @@ ENDPROC	writeStr
 ;
 DEFPROC	writeStrCRLF
 	call	writeStr
-	PRINTF	<13,10>
-	ret
+	jmp	printCRLF
 ENDPROC	writeStrCRLF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

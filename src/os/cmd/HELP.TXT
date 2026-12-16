@@ -207,7 +207,7 @@ Constant equal to the exit code of the last program run (or the value given by E
 Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not (eg, IF NOT EXISTS("OBJ") THEN MD OBJ).
 
 [c]EXIT
-Exits the command shell, returning to the program that ran it, or if there's none, closing its session.  A shell that CONFIG.BD starts ignores EXIT.
+Exits the command shell, returning to the program that ran it, or if there's none, closing its console.  A shell that CONFIG.BD starts ignores EXIT.
 
 [f]EXP(*x*)
 Returns e (2.71828...) raised to the power of *x*.
@@ -328,7 +328,7 @@ CTRL-S or CTRL-NUM LOCK pauses a console's output, and any other key continues i
 CTRL-BREAK or CTRL-ALT-DELETE ends a program (MSBASIC handles CTRL-BREAK itself), KILL ends sessions, and START ~R restarts the system.
 
 [c+]KILL *session*
-Ends every program in *session* (a number that START lists) and closes it, unless CONFIG.BD started it, whose shell returns to its prompt instead.
+Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by CONFIG.BD.
 
 [e]LABEL [*drive*:][*label*]
 Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  On the release diskettes, LABEL is on Disk 2.
@@ -646,10 +646,10 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 Returns the square root of *x*, which must not be negative.
 
 [c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]] or START ~R
-Runs *program* in a new console session.  Use ~A to specify a different monitor (eg, ~A:CGA,40,12) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can pass to KILL to terminate a session.
+Runs *program* in a new console session.  Use ~A to specify a different monitor (eg, ~A:CGA,40,12) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can pass to KILL to terminate the session.
 Options:\
 	~A:*adapter* (MDA, CGA, or COMn)\
-	~B  Start in the background (and print the session's number)\
+	~B  Start in the background\
 	~R  Restart the system
 
 [b]STOP [*n*]

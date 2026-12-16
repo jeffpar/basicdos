@@ -26,7 +26,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<rtError,allocStr,releaseStr,hideCursor>
+	EXTNEAR	<rtError,allocStr,releaseStr,hideCursor,printCRLF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -79,7 +79,7 @@ il2:	push	ss
 	mov	ah,DOS_TTY_INPUT
 	int	21h
 	call	hideCursor		; (the input displayed it again)
-	PRINTF	<13,10>
+	call	printCRLF
 	mov	ax,[wInFlags]
 	shr	al,1
 	mov	ah,al			; AH = 1 for LINE INPUT
@@ -408,7 +408,7 @@ wv8:	mov	ax,[wvLast]
 	jnz	wv9			; no
 	PRINTF	<",">
 	jmp	short wv10
-wv9:	PRINTF	<13,10>
+wv9:	call	printCRLF
 wv10:	pop	ds
 	LEAVE
 	RETURN

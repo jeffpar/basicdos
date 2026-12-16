@@ -27,7 +27,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
 	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs>
-	EXTNEAR	<askSure,cmdStartSes,getToken>
+	EXTNEAR	<askSure,cmdStartSes,getToken,restartMsg>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
 
@@ -547,7 +547,8 @@ ENDPROC	splitName
 ; START /R restarts the system, after asking first.  It's the only form of
 ; START in the core, so that a machine with little memory can be restarted;
 ; anything else (including /R with another switch or a program, which is an
-; error) is up to cmdStartSes, if it's loaded.
+; error) is up to cmdStartSes, if it's loaded.  What START /R is about to do
+; is displayed only if restartMsg is loaded, since the core has no room for it.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -573,8 +574,11 @@ DEFPROC	cmdRestart
 	jne	re8			; no (it has more than one letter)
 	call	getToken		; any program?
 	jnc	re8			; yes
-	PRINTF	<"This command will restart the system",13,10>
-	call	askSure
+	mov	dx,offset restartMsg
+	cmp	dx,ds:[PSP_CODESIZE]	; is restartMsg loaded (see genUpper)?
+	jae	re1			; no
+	call	dx
+re1:	call	askSure
 	jnz	re9			; no (and carry is clear)
 	DOSUTIL	RESTART			; this shouldn't return
 re8:	mov	dx,offset cmdStartSes
