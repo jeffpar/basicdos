@@ -268,14 +268,15 @@ Calls the subroutine at the line with the specified label number; the subroutine
 Transfers program control to the line with the specified label number.
 
 [e]HELP [*keyword*|ALL|BASIC|CORE|FUNC|CMD|EXT]
-Prints help for *keyword* (eg, HELP MID$), or lists the keywords in a category.  HELP KEYS lists the keys for editing command lines.
+Prints help for *keyword* (eg, HELP MID$) or the specified category.
 Categories:\
 	ALL    Every keyword\
 	BASIC  BASIC statements\
 	CORE   Not in low memory\
 	FUNC   Functions\
 	CMD    Internal commands\
-	EXT    External commands
+	EXT    External commands\
+	KEYS   Line-editing keys
 
 [f+]HEX$(*n*)
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).

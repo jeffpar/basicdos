@@ -6,12 +6,12 @@ For more information: https://github.com/jeffpar/basicdos
 
 Sources are divided into the following directories, each with a README that describes its contents:
 
-  - [OS](os/): the BASIC-DOS operating system
+  - [OS](os/): the BASIC-DOS operating system, and the help text ([HELP.TXT](os/HELP.TXT)) that HELP displays
     - [INC](os/inc/): the include files that every component shares
     - [BOOT](os/boot/): the boot sector (`BOOT.COM`) and the tool that writes it (`WBOOT.COM`)
     - [DEV](os/dev/): the built-in device drivers (`BASDEV.COM`)
     - [DOS](os/dos/): the kernel (`BASDOS.COM`)
-    - [CMD](os/cmd/): the command shell (`COMMAND.COM`) and help text (`HELP.TXT`)
+    - [CMD](os/cmd/): the command shell (`COMMAND.COM`)
     - [DD](os/dd/): the installable device drivers (`DEBUG.COM`)
     - [UTIL](os/util/): the external commands, in [BAS](os/util/bas/), [MISC](os/util/misc/), [MSDOS](os/util/msdos/), [VI](os/util/vi/), and [V86](os/util/v86/)
     - [DLL](os/dll/): the NE libraries: OS/2 compatibility ([os2](os/dll/os2/): `DOSCALLS.DLL`, etc) and graphics ([gfx](os/dll/gfx/): `GFX.DLL`)

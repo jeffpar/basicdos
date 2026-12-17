@@ -45,7 +45,7 @@ The release diskettes are available as raw images, which you can either copy to 
 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
-- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette
+- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus **SM**, a [graphical session manager](/machines/demos/bd/sm/) (a work in progress) for protected mode on machines with a VGA
 
 ### Directory of BASIC-DOS Disk 1
 

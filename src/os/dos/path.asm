@@ -955,12 +955,13 @@ cw0:	les	di,cs:[bx].SCB_DTA	; ES:DI -> DTA (FFB)
 	mov	dl,es:[di].FFB_DRIVE	; DL = drive #
 	mov	cx,es:[di].FFB_DIRCLN	; CX = directory searched
 cw0a:	jcxz	cw1b			; the root doesn't require a fresh BPB
-	call	get_bpb			; DI -> BPB
-cw0c:	jc	cw8
 ;
 ; If this is the directory whose path we built last (with the same drive #
-; and path char), then the path is still valid: get_bpb, dsk_rename, and
-; dsk_rmdir zero cwd_cln whenever it might not be.
+; and path char), then we return that path without a fresh BPB, because on a
+; diskette, that would usually mean reading the disk (eg, for every prompt).
+; get_bpb, dsk_rename, and dsk_rmdir zero cwd_cln whenever the path might not
+; be valid, so if the diskette was changed, the next real request (eg, DIR)
+; discards the path.
 ;
 	mov	bx,[scb_active]
 	mov	al,dl
@@ -976,8 +977,12 @@ cw0c:	jc	cw8
 	mov	cx,64			; (the caller's buffer is 64 bytes)
 cw0b:	rep	movsb
 	jmp	short cw9		; (carry is clear)
-cw1a:	mov	[cwd_cln],cx		; cw6 saves this directory's path
-	mov	[cwd_key],ax		; (and cw8 zeros cwd_cln on failure)
+cw1a:	push	ax
+	call	get_bpb			; DI -> BPB (this may zero cwd_cln)
+	pop	bx			; BX = drive # and path char
+cw0c:	jc	cw8
+	mov	[cwd_cln],cx		; cw6 saves this directory's path
+	mov	[cwd_key],bx		; (and cw8 zeros cwd_cln on failure)
 cw1b:	mov	dx,cx			; DX = current directory
 	mov	bx,[bp].REG_SI
 	add	bx,63			; BX -> last byte of buffer

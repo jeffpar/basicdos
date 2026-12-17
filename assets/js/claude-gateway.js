@@ -444,7 +444,7 @@ export class Gateway {
  * since the site doesn't publish src.
  */
 const SDK_URL = "https://cdn.jsdelivr.net/npm/@anthropic-ai/sdk@1.14.0/+esm";
-const HELP_URL = "https://raw.githubusercontent.com/jeffpar/basicdos/main/src/os/cmd/HELP.TXT";
+const HELP_URL = "https://raw.githubusercontent.com/jeffpar/basicdos/main/src/os/HELP.TXT";
 const KEY_ITEM = "claudeKey";
 
 let pageKey = "";

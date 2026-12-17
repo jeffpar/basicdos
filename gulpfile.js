@@ -407,7 +407,7 @@ function stageDisk(diskName, mode)
  *
  * Returns a gulp task function that stages the files for a BASIC-DOS disk with the given build mode's binaries and
  * then builds the disk image: a hard disk with pc.js, or a diskette (360K, unless it sets "kb") with diskimage.js
- * (which requires PCJS).
+ * (which requires PCJS).  The image is JSON or raw, depending on its extension (.json or .img).
  *
  * @param {string} diskName
  * @param {string} mode
@@ -459,8 +459,9 @@ function buildDisk(diskName, mode, diskImage)
             fs.renameSync(diskNew, diskImage);
             fs.rmSync(dirNew, { recursive: true, force: true });
             fs.rmSync(dirStage, { recursive: true, force: true });
-            if (disks[diskName].listing && mode == "FINAL") writeListing(diskName, diskImage);
-            if (!disks[diskName].img) {
+            let raw = /\.img$/.test(diskImage);
+            if (disks[diskName].listing && mode == "FINAL" && !raw) writeListing(diskName, diskImage);
+            if (!disks[diskName].img || raw) {
                 done();
                 return;
             }
@@ -605,6 +606,17 @@ for (let mode in SETS) {
         buildTasks.push(buildTask);
         if (changed? changedAll || isAffected(diskName, mode, changed) : mode == MODE) demoTasks.push(buildTask);
     }
+}
+
+/*
+ * "gulp 86box" builds raw images of the 1.44M diskette and the hard disk, with the current mode's binaries, for
+ * "boot.sh 86box" (which runs it every time, so the machine always has the latest files).
+ */
+if (!SWITCHING) {
+    gulp.task("86box", gulp.series(["BASICDOS-1440K", "BASICDOS-20MB"].map(diskName => {
+        let diskImage = "./tools/pc/disks/86box/" + diskName + ".img";
+        return checkOutput(buildDisk(diskName, MODE, diskImage), diskImage);
+    })));
 }
 
 if (process.env["BD_CHANGED"]) {

@@ -20,7 +20,7 @@
  *
  *      --model=id      Claude model (default claude-opus-5-5)
  *      --effort=level  low, medium, high, xhigh, or max (default low)
- *      --help=file     reference text for the system prompt (default src/os/cmd/HELP.TXT,
+ *      --help=file     reference text for the system prompt (default src/os/HELP.TXT,
  *                      or --help=none for no reference text)
  *      --log=file      append a log of requests and errors to file
  *      --echo          answer every question with the question itself (no API calls), for testing
@@ -45,7 +45,7 @@ for (let arg of process.argv.slice(2)) {
 }
 
 let help = "";
-let helpFile = args.help ?? path.join(here, "../../src/os/cmd/HELP.TXT");
+let helpFile = args.help ?? path.join(here, "../../src/os/HELP.TXT");
 if (helpFile !== "none" && helpFile !== true) {
     try {
         help = fs.readFileSync(helpFile, "utf8");

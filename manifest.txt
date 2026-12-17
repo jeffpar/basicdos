@@ -84,7 +84,7 @@ src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
 src/os/util/server/obj/SERVER.COM
 src/os/dd/dbg/obj/DEBUG.COM
-src/os/cmd/HELP.TXT
+src/os/HELP.TXT
 
 [BD/BAS]
 src/os/util/bas/ATTRIB.BAS
