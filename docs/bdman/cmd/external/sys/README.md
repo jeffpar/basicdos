@@ -6,15 +6,31 @@ permalink: /docs/bdman/cmd/external/sys/
 
 {% include header.html %}
 
-> SYS *drive*: [/D]
+> SYS *drive*: [/B] [/D]
 
-Makes *drive* bootable without reformatting it: SYS copies BASDEV.COM and BASDOS.COM from the root directory of the system drive (the drive that COMMAND.COM was loaded from) to the root directory of *drive*, and COMMAND.COM from the system drive's BD\BIN directory to *drive*'s (creating it, if needed), replacing any copies already there, makes them read-only (and BASDEV.COM and BASDOS.COM hidden system files), and gives *drive*'s boot sector the system drive's boot code, keeping *drive*'s disk parameters.
+Makes *drive* bootable, and ready to use, without reformatting it.  From the system drive (the drive that COMMAND.COM was loaded from), SYS:
+
+1. creates a CONFIG.BD in the root directory of *drive*, unless it already has one, that sets PATH$ to the BIN, BAS, DEMOS, and SAMPLES directories in *drive*'s BD directory, and starts one session
+2. copies BASDEV.COM and BASDOS.COM to the root directory of *drive* (as read-only hidden system files)
+3. creates BD and its BIN, BAS, DLL, FNT, SYS, DEMOS, and SAMPLES directories (even those that the system drive doesn't have), and copies their files, displaying the name of each directory: BIN first (normally starting with COMMAND.COM), and then BAS, SYS, DLL, FNT, DEMOS, and SAMPLES, so that if *drive* runs out of room, it has the most important files, followed by anything else in BD (eg, BD\DEMOS\WOLF3D)
+4. gives *drive*'s boot sector the system drive's boot code, keeping *drive*'s disk parameters
+
+SYS replaces any copies of the files that are already there.  After `SYS C:`, for example, C:\CONFIG.BD is:
+
+	PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES"
+	SHELL=BD\BIN\COMMAND.COM
+
+A diskette's CONFIG.BD always uses drive A:, since that's the drive it will boot from.
+
+`/B` updates only the boot sector: SYS copies no files, and doesn't create a CONFIG.BD.
+
+SYS copies only what the system drive has.  Release Disk 1 has no demos, samples, fonts, or libraries, so to add those to a hard disk, load Disk 2 and copy each of its BD directories (eg, `COPY B:\BD\DEMOS\*.* C:\BD\DEMOS`); the 1.44M release diskette has everything, so SYS copies it all.  A system drive's BD directory can also be too big for *drive* (eg, a hard disk's, for a 360K diskette), and then SYS reports the first file that doesn't fit (`Insufficient disk space` and `Unable to copy` *file*) and ends.
 
 Since the boot code follows the system files' cluster chains, they don't have to be the first files on the drive, or contiguous, so SYS works on any FAT volume with room for them (including one formatted by another DOS).
 
 If *drive*'s root directory has a COMMAND.COM, *drive* probably boots another DOS, so before changing anything, SYS displays `This command will modify start-up files on drive` *drive* and asks `Are you sure (Y/N)? `, until you answer Y or N.  To be able to boot the other DOS afterward, use `/D`.
 
-SYS writes the boot sector last, so if it can't copy a file (eg, because *drive* is full), the boot sector is unchanged.  If *drive* already has the same boot sector and identical copies of all three files, SYS changes nothing and displays `Drive` *drive* `already contains BASIC-DOS`.
+SYS writes the boot sector last, so if it can't copy a file (eg, because *drive* is full), the boot sector is unchanged (and `SYS` *drive* `/B` can still make *drive* bootable, if it has the three system files).  If *drive* already has the same boot sector, identical copies of the three system files, and a CONFIG.BD (or for `/B`, just the same boot sector), SYS changes nothing and displays `Drive` *drive* `already contains BASIC-DOS`.
 
 ### Dual Booting
 
@@ -24,6 +40,7 @@ SYS without `/D` leaves any PCBOOT.BIN alone, so it can update the BASIC-DOS fil
 
 ### Messages
 
+- `Copying` *directory*, for each directory that SYS copies
 - `System transferred`, if SYS succeeds
 - `Cannot transfer the system to the system drive`
 - `Drive` *drive* `doesn't have a FAT volume`
@@ -36,7 +53,7 @@ SYS without `/D` leaves any PCBOOT.BIN alone, so it can update the BASIC-DOS fil
 - `Invalid drive`
 - `Unable to transfer the system (error` *n*`)`, for any other error
 
-A missing drive, an unknown switch, a repeated `/D`, or any other argument that isn't a single drive is a [usage error](../../#usage-errors).
+A missing drive, an unknown switch, a repeated switch, or any other argument that isn't a single drive is a [usage error](../../#usage-errors).
 
 Source: [SYS.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/SYS.BAS)
 

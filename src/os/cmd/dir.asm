@@ -337,7 +337,7 @@ cd1:	mov	ah,ss:[bx].PATH_CHAR
 	int	21h
 	pop	di
 	jnc	cd8			; it's a directory
-	cmp	ax,ERR_NOFILE		; is it an empty directory?
+	cmp	al,ERR_NOFILE		; is it an empty directory?
 	je	cd8			; yes
 	mov	byte ptr [di],0		; no, so remove the path char, etc
 	stc
@@ -386,7 +386,8 @@ ENDPROC	getCwd
 ;
 ; strCurDir (CURDIR$)
 ;
-; Returns the current drive and directory (eg, "C:/SAMPLES"), as CD displays.
+; Returns the current drive and directory (eg, "C:/BD/SAMPLES"), as CD
+; displays.
 ;
 ; Inputs:
 ;	32-bit return value
@@ -420,7 +421,7 @@ ENDPROC	strCurDir
 ;
 ; getCurDir
 ;
-; Gets the current drive and directory (eg, "C:\SAMPLES"), as CD displays
+; Gets the current drive and directory (eg, "C:\BD\SAMPLES"), as CD displays
 ; them, as a length-prefixed string followed by a null (eg, for CURDIR$ and
 ; the prompt).  If the directory is unavailable, only the drive is returned.
 ;
@@ -852,7 +853,7 @@ ENDPROC	freeEnv
 ;
 ; Find the program named at DS:SI, first as specified, and then (if the name
 ; contains no drive or path) in each directory listed in PATH$, separated by
-; semicolons (eg, "A:\BD\BIN;A:\DEMOS").  If the name has no extension,
+; semicolons (eg, "A:\BD\BIN;A:\BD\DEMOS").  If the name has no extension,
 ; .COM, .EXE, .BAT, and .BAS are tried, in that order, starting with DX (eg,
 ; LOAD starts with .BAT).  A name longer than 64 characters isn't searched.
 ;
@@ -1120,38 +1121,6 @@ ENDPROC	openInput
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; openOutput
-;
-; Create (or truncate) the specified output file; used by "COPY", "SAVE", etc.
-;
-; Inputs:
-;	SS:BX -> CMDHEAP
-;	DS:SI -> filename
-;
-; Outputs:
-;	If carry clear, HDL_OUTPUT is updated
-;
-; Modifies:
-;	AX, DX
-;
-; Called by:
-;	cmdSave, copyCat, copyWild
-;
-DEFPROC	openOutput
-	push	cx
-	mov	dx,si			; DX -> filename
-	sub	cx,cx			; CX = attributes (none)
-	mov	ah,DOS_HDL_CREATE
-	int	21h
-	pop	cx
-	jc	oo9
-	ASSERT	STRUCT,ss:[bx],CMD
-	mov	ss:[bx].HDL_OUTPUT,ax	; save file handle
-oo9:	ret
-ENDPROC	openOutput
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; openError
 ;
 ; Report an error opening a file, or with fileError, any other file or
@@ -1188,15 +1157,15 @@ DEFPROC	openError
 	DEFLBL	fileError,near
 	push	ax
 	push	dx
-	cmp	ax,ERR_NOTREADY		; drive not ready?
+	cmp	al,ERR_NOTREADY		; drive not ready?
 	jne	fer0			; no
 	PRINTF	<"Drive not ready",13,10>
 	jmp	short fer0a
-fer0:	cmp	ax,ERR_BADDRIVE		; no such drive?
+fer0:	cmp	al,ERR_BADDRIVE		; no such drive?
 	jne	fer1			; no
 	PRINTF	<"Invalid drive",13,10>
 fer0a:	jmp	fer2
-fer1:	cmp	ax,ERR_NOSESSION	; no session for a pipeline command?
+fer1:	cmp	al,ERR_NOSESSION	; no session for a pipeline command?
 	jne	fer3			; no
 	push	bx
 	push	di
@@ -1217,18 +1186,18 @@ fer1c:	sub	di,si			; DI = length of name without extension
 	pop	di
 	pop	bx
 	jmp	short fer2
-fer3:	cmp	ax,ERR_NOMEMORY		; not enough memory?
+fer3:	cmp	al,ERR_NOMEMORY		; not enough memory?
 	jne	fer3a			; no
 	call	memMsg			; yes, so report "Not enough memory"
 	jmp	short fer2
-fer3a:	cmp	ax,ERR_BADFORMAT	; a program that can't be loaded?
+fer3a:	cmp	al,ERR_BADFORMAT	; a program that can't be loaded?
 	je	fer3b			; yes
-	cmp	ax,ERR_BADMODE		; a real-mode program (see fer2)?
+	cmp	al,ERR_BADMODE		; a real-mode program (see fer2)?
 	jne	fer4			; no
 fer3b:	mov	dx,offset VERB_LOAD	; yes, so report "Unable to load X"
-fer4:	cmp	ax,ERR_NOFILE		; file not found?
+fer4:	cmp	al,ERR_NOFILE		; file not found?
 	je	fer5			; yes
-	cmp	ax,ERR_NOPATH		; path not found?
+	cmp	al,ERR_NOPATH		; path not found?
 	jne	fer6			; no
 fer5:	mov	dx,offset VERB_FIND	; yes, so report "Unable to find X"
 fer6:	EPRINTF	<"Unable to %ls %s">,<13,10>,ax,dx,cs,si
@@ -1239,7 +1208,7 @@ fer2:	pop	dx
 ; v86Hint (which isn't part of the core; see genUpper) says how, if it's
 ; loaded and there can be one.
 ;
-	cmp	ax,ERR_BADMODE		; a real-mode program?
+	cmp	al,ERR_BADMODE		; a real-mode program?
 	jne	fer9			; no
 	push	dx
 	mov	dx,offset v86Hint
@@ -1356,7 +1325,7 @@ ENDPROC	pipeStages
 ;
 ; Wait for every session running a command of the current pipeline (see
 ; PIPE_SCB) to end, after ending them if AL is non-zero (eg, when another
-; command of the pipeline failed).
+; command of the pipeline failed).  Its waitPipes entry only waits.
 ;
 ; Inputs:
 ;	AL = non-zero to end the sessions first
@@ -1371,7 +1340,9 @@ ENDPROC	pipeStages
 ; Called by:
 ;	ctrlc, parseDOS
 ;
-DEFPROC	endPipes
+DEFPROC	waitPipes
+	mov	al,0
+	DEFLBL	endPipes,near
 	mov	cx,32			; CL = SCB # (counting down from 32)
 ep1:	dec	cx
 	shl	[bx].PIPE_SCB.LW,1
@@ -1387,7 +1358,7 @@ ep3:	jcxz	ep9
 	jmp	ep1
 ep9:	clc
 	ret
-ENDPROC	endPipes
+ENDPROC	waitPipes
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1441,7 +1412,7 @@ ENDPROC	addPipe
 ;	AX
 ;
 ; Called by:
-;	cmdLoad, copyCat (via closeOutput), copyData,
+;	cmdLoad, cmdSave (via closeOutput), copyCat (via closeOutput), copyData,
 ;	copyWild (via closeOutput), findFile
 ;
 DEFPROC	closeInput
@@ -1494,10 +1465,8 @@ DEFPROC	readInput
 	mov	bx,ss:[bx].HDL_INPUT
 	mov	ah,DOS_HDL_READ
 	int	21h
-	jnc	ri9
-	PRINTF	<"Unable to read file",13,10>
-	stc
-ri9:	pop	bx
+	pop	bx
+	jc	readError		; (see writeOutput)
 	ret
 ENDPROC	readInput
 
@@ -1525,7 +1494,8 @@ ENDPROC	readInput
 ;
 ; Called by:
 ;	cmdSave (via writeError), copyCat (via writeError), copyData,
-;	copyWild (via writeError), saveLine
+;	copyWild (via writeError), saveLine; via closeError (with the error in
+;	AL): cleanUp, redirEnd; via readError: readInput
 ;
 DEFPROC	writeOutput
 	push	bx
@@ -1540,19 +1510,26 @@ DEFPROC	writeOutput
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDATA
 	int	21h			; DX bit 7 set if output is a device
 	jc	wo7
-	test	dl,80h			; device?
-	jnz	wo8			; yes (carry clear)
-wo7:	pop	bx
+	test	dl,dl			; device?
+	js	wo8			; yes (carry clear)
+wo7:	mov	al,ERR_DISKFULL
+	stc
+wo8:	pop	bx
+	jnc	wo9
+	DEFLBL	closeError,near
+	cmp	al,ERR_DISKFULL
+	jne	writeError
 	PRINTF	<"Insufficient disk space",13,10>
 	stc
 	ret
+	DEFLBL	readError,near
+	mov	dx,offset VERB_READ
+	jmp	short wo8a
 	DEFLBL	writeError,near
-	PRINTF	<"Unable to write file",13,10>
+	mov	dx,offset VERB_WRITE
+wo8a:	PRINTF	<"Unable to %ls file",13,10>,dx,cs
 	stc
-	ret
-wo8:	pop	bx
-	jc	writeError
-	ret
+wo9:	ret
 ENDPROC	writeOutput
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1691,7 +1668,7 @@ ENDPROC	openName
 ;	AX
 ;
 ; Called by:
-;	openFile, openName
+;	openFile, openName, openOutput
 ;
 DEFPROC	openMode
 	push	bx
@@ -1704,7 +1681,7 @@ DEFPROC	openMode
 	mov	al,MODE_ACC_RW
 	int	21h			; so try opening an existing file
 	jnc	oh0d
-	cmp	ax,ERR_ACCDENIED	; is the file read-only?
+	cmp	al,ERR_ACCDENIED	; is the file read-only?
 	jne	oh0a			; no, so create it
 	cmp	cl,3			; random access?
 	jne	oh0c			; no (and carry is set)
@@ -1735,6 +1712,9 @@ VERB_DEL	db	"delete",0
 	public	VERB_FIND
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
+VERB_READ	db	"read",0
+VERB_WRITE	db	"write",0
+	public	VERB_MD
 VERB_MD		db	"create",0
 VERB_RD		db	"remove",0
 VERB_REN	db	"rename",0

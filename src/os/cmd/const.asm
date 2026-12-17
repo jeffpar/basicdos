@@ -336,7 +336,9 @@ KEYOPS	macro	PASS
 ; Options recognized by commands (eg, LIST VARS).
 ;
 OPTIONS	macro	PASS
-	PASS	VARS,     3,,PUB
+	PASS	FILES,    1, listFiles
+	PASS	MODULES,  2, listMods
+	PASS	VARS,     3, listVars
 	endm
 
 CODE	SEGMENT

@@ -17,9 +17,9 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<dev_request>
+	EXTNEAR	<dev_request,drv_flush>
 	EXTWORD	<buf_head>
-	EXTLONG	<bpb_table>
+	EXTLONG	<bpb_table,sfb_table>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -41,7 +41,7 @@ DOS	segment word public 'CODE'
 ;	None
 ;
 ; Called by:
-;	dsk_flush, file_request, init_cln
+;	dsk_flush (and drv_flush), file_request, init_cln
 ;
 DEFPROC	zap_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -61,8 +61,9 @@ zb2:	mov	si,ds:[BUF_LBA]
 ; We use zero to zap BUF_LBA because we never read LBA 0 into our buffers;
 ; the disk driver will read LBA 0, but only when it needs to rebuild the BPB.
 ;
-	mov	ds:[BUF_LBA],0		; use 0 to invalidate the LBA
-	mov	ds:[BUF_DIRTY],0	; and discard any unwritten data
+	sub	si,si			; DS:SI -> BUFHDR
+	mov	[si].BUF_LBA,si		; use 0 to invalidate the LBA
+	mov	[si].BUF_DIRTY,0	; and discard any unwritten data
 zb3:	mov	si,ds:[BUF_NEXT]
 	cmp	si,[buf_head]		; looped back around?
 	jne	zb1			; no
@@ -147,8 +148,8 @@ rb4:	mov	si,ds:[BUF_NEXT]
 	sub	si,si			; DS:SI -> BUFHDR to reuse
 	call	write_buffer		; write the buffer first if it's dirty
 	jc	rb9
-	mov	ds:[BUF_DRIVE],al
-	mov	ds:[BUF_LBA],dx
+	mov	[si].BUF_DRIVE,al
+	mov	[si].BUF_LBA,dx
 	mov	ch,-1			; CH = -1 (read the sector)
 	jmp	short rb7
 rb9:	pop	bp
@@ -204,7 +205,7 @@ rb8:	mov	si,size BUFHDR		; DS:SI -> data buffer
 	pop	dx
 	pop	cx
 	jnc	rb9
-	mov	ds:[BUF_LBA],0		; invalidate the buffer on error
+	mov	[si-size BUFHDR].BUF_LBA,0 ; invalidate the buffer on error
 	stc
 	jmp	rb9
 ENDPROC	read_buffer
@@ -216,15 +217,19 @@ ENDPROC	read_buffer
 ; Writes the buffer's data to disk if the buffer is dirty (ie, BUF_DIRTY is
 ; set).  If the buffer contains a sector from the first FAT, then the data is
 ; also written to the corresponding sector of every other FAT.
-; Leave the buffer dirty and its LBA intact until every copy is written, so
-; a failed flush or eviction can be retried with the same data.
+; If a write fails, dev_request discards the drive's buffers, but if an open
+; file still needs them (see drop_buffers), this buffer remains dirty, so the
+; next flush or eviction will try to write it again.
+;
+; A buffer can also be discarded while its user is still modifying it (if a
+; write is ignored), so a dirty buffer without an LBA isn't written.
 ;
 ; Inputs:
 ;	DS:SI -> BUFHDR
 ;
 ; Outputs:
 ;	On success, carry clear (AX preserved)
-;	On failure, carry set, AX = device error code (buffer remains dirty)
+;	On failure, carry set, AX = device error code
 ;
 ; Modifies:
 ;	AX
@@ -250,6 +255,8 @@ DEFPROC	write_buffer,DOS
 	add	di,ax			; DI -> BPB
 	ASSERT	STRUCT,cs:[di],BPB
 	mov	bx,[si].BUF_LBA		; BX = LBA
+	test	bx,bx			; was the buffer discarded?
+	jz	wb8			; yes
 	mov	bp,1			; BP = # copies to write (default is 1)
 	mov	ax,bx
 	sub	ax,cs:[di].BPB_RESSECS
@@ -274,7 +281,7 @@ wb2:	mov	al,[si].BUF_DRIVE
 	add	bx,cs:[di].BPB_FATSECS	; advance LBA to the next FAT copy
 	dec	bp			; any more copies?
 	jnz	wb2			; yes
-	and	[si].BUF_DIRTY,0	; every copy was written (carry clear)
+wb8:	and	[si].BUF_DIRTY,0	; every copy was written (carry clear)
 
 wb9:	pop	es
 	pop	bp
@@ -292,12 +299,53 @@ ENDPROC	write_buffer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; flush_buffers
+; drop_buffers
 ;
-; Writes all dirty buffers containing data for the specified drive.
+; Called when a write to a drive fails: discards all the drive's buffers, so
+; that unwritten changes don't appear to be on the disk (or get written later,
+; perhaps to another disk), unless the drive has an open file that's been
+; modified.  That file's clusters may exist only in the buffers, so they're
+; kept until sfb_close has tried (once) to update its DIRENT.
 ;
 ; Inputs:
-;	AL = drive # (-1 for all drives)
+;	AL = drive #
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	dev_request, sfb_close
+;
+DEFPROC	drop_buffers,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	bx
+	mov	bx,[sfb_table]._OFF
+db1:	cmp	cs:[bx].SFB_DRIVE,al	; is this SFB for the drive?
+	jne	db2			; no
+	test	cs:[bx].SFB_FLAGS,SFBF_DIRTY
+	jnz	db9			; yes, and its file was modified
+db2:	add	bx,size SFB
+	cmp	bx,[sfb_table]._SEG	; checked every SFB?
+	jb	db1			; no
+	call	drv_flush
+db9:	pop	bx
+	ret
+ENDPROC	drop_buffers
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; flush_buffers
+;
+; Writes all dirty buffers containing data for the specified drive.  The
+; flush_drive entry point uses the drive of the caller's buffer, and so does
+; flush_dirty, after marking that buffer dirty.
+;
+; Inputs:
+;	AL = drive # (-1 for all drives), or for flush_drive and flush_dirty,
+;	DS:0 -> BUFHDR
 ;
 ; Outputs:
 ;	On success, carry clear
@@ -307,11 +355,16 @@ ENDPROC	write_buffer
 ;	AX
 ;
 ; Called by:
-;	chk_volume, dsk_attr, dsk_delete, dsk_flush, dsk_mkdir, dsk_rename,
-;	dsk_rmdir, fcb_delete, mv_file, sfb_commit, sfb_create, utl_restart
+;	chk_volume, dsk_flush, dsk_mkdir, utl_restart; via flush_drive:
+;	dsk_delete, dsk_rmdir; via flush_dirty: dsk_attr, dsk_mkdir,
+;	dsk_rename, fcb_delete, mv_file, sfb_commit, sfb_create
 ;
-DEFPROC	flush_buffers,DOS
+DEFPROC	flush_dirty,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	ds:[BUF_DIRTY],1
+	DEFLBL	flush_drive,near
+	mov	al,ds:[BUF_DRIVE]
+	DEFLBL	flush_buffers,near
 	push	cx
 	push	dx
 	push	si
@@ -335,7 +388,7 @@ fb9:	pop	ds
 	pop	dx
 	pop	cx
 	ret
-ENDPROC	flush_buffers
+ENDPROC	flush_dirty
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

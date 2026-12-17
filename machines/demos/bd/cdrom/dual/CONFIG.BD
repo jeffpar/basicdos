@@ -5,7 +5,7 @@ REM programs run, and in protected mode on an 80386, where MSDOS runs them
 REM in V86 machines)
 LIBPATH=C:\BD\DLL
 SESSIONS=4
-PATH$="C:\BD\BIN;C:\BD\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN"
 
 [MENU:386]
 MENUITEM=PM

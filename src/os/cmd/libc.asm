@@ -14,7 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<parseDOS,splitCmd,releaseStr,strIllegal,ctrlc,openVar>
-	EXTNEAR	<allocStr,rtError,endLine,printCRLF>
+	EXTNEAR	<allocStr,rtError,endLine,printCRLF,closeError>
 	EXTSTR	<STR_ON,STR_OFF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -74,7 +74,7 @@ cd1:	push	cx
 	push	es
 	push	di
 	rep	movsb
-	mov	al,0			; null-terminate for good measure
+	xchg	ax,cx			; null-terminate for good measure
 	stosb
 	pop	si
 	pop	ds			; DS:SI -> PSP_FCB2
@@ -142,7 +142,7 @@ DEFPROC	redirOut,FAR
 	mov	ax,[idMode]
 	call	openVar			; AX = handle
 	jnc	ro1
-	jmp	ctrlc			; an error ends the program
+ro0:	jmp	ctrlc			; an error ends the program
 ro1:	xchg	bx,ax			; BX = handle
 	mov	al,ds:[PSP_PFT][bx]	; AL = SFH of the file
 	xchg	al,ds:[PSP_PFT][STDOUT]	; AL = previous STDOUT SFH
@@ -163,7 +163,9 @@ ENDPROC	redirOut
 ; GOTO), cleanUp eventually restores STDOUT and closes the file instead.
 ; PRINT #, WRITE #, and LPRINT use this, too (see fileOut and prnOut), but
 ; their handle has bit 7 set, so the file stays open, and instead, we report
-; any printer error (see chkOut), since writes to STDOUT ignore errors.
+; any printer error (see chkOut), since writes to STDOUT ignore errors.  For
+; a file, closing it returns the error (see write_handle in DOS), so then we
+; report it and end the program, as redirOut does.
 ;
 ; Inputs:
 ;	[pRedirW] -> redirection word (in the code block)
@@ -185,17 +187,18 @@ DEFPROC	redirEnd,FAR
 	sub	ax,ax
 	xchg	ax,[si]			; AX = redirection word (and zero it)
 	test	ax,ax			; is the redirection active?
-	jz	re9			; no
+	jz	re9			; no (and SF is set if bit 7 of AH is)
 	push	ss
 	pop	ds
 	mov	ds:[PSP_PFT][STDOUT],al	; restore STDOUT
 	mov	bl,ah
 	mov	bh,0			; BX = handle
-	test	bl,bl			; is the file staying open?
-	js	re8			; yes
+	js	re8			; the file is staying open
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
-	jmp	short re9
+	jnc	re9
+	call	closeError		; report the error
+	jmp	ro0
 re8:	and	bl,7Fh
 	call	chkOut
 re9:	pop	ds

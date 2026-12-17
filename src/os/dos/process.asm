@@ -1895,7 +1895,8 @@ cp1:	call	pfh_close		; close process file handle
 	push	di
 	push	es
 	call	get_psp
-	mov	cx,ax
+	call	ldt_tag
+	xchg	cx,ax			; CX = SFB_OWNER to find
 	mov	bx,[sfb_table]._OFF
 	mov	si,-1			; no PFT entry for an FCB
 cp2:	test	[bx].SFB_FLAGS,SFBF_FCB
@@ -2180,6 +2181,42 @@ DEFPROC	get_psp,DOS
 	pop	bx
 	ret
 ENDPROC	get_psp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ldt_tag
+;
+; Adds the current session's LDT # to a selector, since programs at ring 3 in
+; different sessions can have the same selectors (eg, for their PSPs).  The
+; LDT # (less than MAX_SESSIONS) goes in bits 11-15, which an LDT selector
+; never uses (an LDT has at most 256 descriptors).  Without ring 3 programs,
+; every session's LDT # is zero, so AX doesn't change (see init_scb).
+;
+; Inputs:
+;	AX = segment or selector
+;
+; Outputs:
+;	AX = tagged selector (only for comparisons)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	fcb_open, get_fcb, psp_close
+;
+DEFPROC	ldt_tag,DOS
+	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	ASSERT	MAX_SESSIONS,LE,32
+	push	bx
+	mov	bx,[scb_active]
+	mov	bh,[bx].SCB_LDT
+	shl	bh,1
+	shl	bh,1
+	shl	bh,1
+	add	ah,bh
+	pop	bx
+	ret
+ENDPROC	ldt_tag
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

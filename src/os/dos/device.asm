@@ -20,7 +20,7 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
 	EXTNEAR	<sfb_from_sfh,sfb_read,sfb_write,strlen,upper>
-	EXTNEAR	<scb_release,r3_error,ses_con,get_psp>
+	EXTNEAR	<scb_release,r3_error,ses_con,get_psp,drop_buffers>
 	EXTWORD	<scb_active>
 	EXTLONG	<err_stack>
 	EXTBYTE	<err_active,scb_locked,prog_user>
@@ -593,7 +593,7 @@ dr2:	mov	[bp].DDP_LEN,size DDPRW
 ; Even though all the above commands get a DDPRW request packet, only block
 ; devices get certain fields filled in (eg, the BPB pointer).
 ;
-	test	es:[di].DDH_ATTR,DDATTR_CHAR
+	test	byte ptr es:[di].DDH_ATTR+1,DDATTR_CHAR SHR 8
 	jnz	dr5
 ;
 ; A block device IOCTL carries its code in DH (see hdl_ioctl), since AL is
@@ -642,7 +642,7 @@ dr5:	push	es			; create far pointer to DDH_REQUEST
 	test	ax,DDSTAT_ERROR
 	jnz	dr8
 dr6:	mov	bx,[bp].DDPRW_LENGTH	; BX = # bytes remaining
-	mov	dx,[bp].DDP_CONTEXT
+dr7:	mov	dx,[bp].DDP_CONTEXT
 	add	sp,DDP_MAXSIZE
 	mov	ax,cx			; AX = # bytes originally requested
 	sub	ax,bx			; AX = # bytes returned (if read/write)
@@ -672,14 +672,13 @@ dr8:	cmp	[bp].DDP_CMD,DDC_OPEN
 ; in the table is a general failure (31).
 ;
 dr8g:	push	si
-	mov	si,offset dev_errs
-dr8a:	cmp	cs:[si],al		; does the driver error match?
-	je	dr8b			; yes
+	mov	si,offset dev_errs - 2
+dr8a:	inc	si
+	inc	si
 	cmp	byte ptr cs:[si],0	; end of table?
 	je	dr8b			; yes
-	inc	si
-	inc	si
-	jmp	dr8a
+	cmp	cs:[si],al		; does the driver error match?
+	jne	dr8a			; no
 dr8b:	mov	al,cs:[si+1]
 	cbw				; AX = DOS error code
 	pop	si
@@ -691,7 +690,7 @@ dr8b:	mov	al,cs:[si+1]
 ; returns the error.  IOCTL errors (eg, a FORMAT failure) are returned to
 ; the caller, which is presumably prepared to deal with them.
 ;
-	test	es:[di].DDH_ATTR,DDATTR_CHAR
+	test	byte ptr es:[di].DDH_ATTR+1,DDATTR_CHAR SHR 8
 	jnz	dr8f			; character device errors just fail
 	cmp	[bp].DDP_CMD,DDC_IOCTLIN
 	je	dr8f			; as do IOCTL errors
@@ -703,10 +702,20 @@ dr8b:	mov	al,cs:[si+1]
 	jne	dr8c
 	mov	[bp].DDP_STATUS,0
 	jmp	dr5			; reissue the request
-dr8c:	cmp	dl,CRERR_IGNORE
+;
+; A write that isn't retried (even if it's ignored) is abandoned, along with
+; any other unwritten changes to the drive (see drop_buffers).
+;
+dr8c:	cmp	[bp].DDP_CMD,DDC_WRITE	; was the request a write?
+	jne	dr8d			; no
+	push	ax
+	mov	al,[bp].DDP_UNIT	; AL = drive #
+	call	drop_buffers
+	pop	ax
+dr8d:	cmp	dl,CRERR_IGNORE
 	jne	dr8f
-	mov	[bp].DDPRW_LENGTH,0	; nothing remains (all "transferred")
-	jmp	short dr6
+	sub	bx,bx			; nothing remains (all "transferred")
+	jmp	dr7
 dr8f:	add	sp,DDP_MAXSIZE
 	stc
 

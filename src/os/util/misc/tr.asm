@@ -286,12 +286,23 @@ m6:	push	cx
 	mov	bx,STDOUT
 	mov	ah,DOS_HDL_WRITE
 	int	21h
+	jc	m7
+	cmp	ax,cx			; was everything written?
+	jb	m10			; no, so the disk is full
 m7:	pop	bx
 	pop	dx
 	pop	cx
 	jc	m9			; the write failed
 	jcxz	m2			; more input, unless CTRL-Z ended it
 m9:	mov	ax,DOS_PSP_RETURN SHL 8
+	int	21h
+
+m10:	mov	dx,offset FULL_ERR
+	mov	cx,FULL_ERR_LEN
+	mov	bx,STDERR
+	mov	ah,DOS_HDL_WRITE
+	int	21h
+	mov	ax,(DOS_PSP_RETURN SHL 8) OR 2
 	int	21h
 ENDPROC	main
 
@@ -486,6 +497,8 @@ ENDPROC	markSet
 SW_CHARS	db	"CDS"
 USAGE_ERR	db	"Usage error",13,10
 USAGE_ERR_LEN	equ	$ - USAGE_ERR
+FULL_ERR	db	"Insufficient disk space",13,10
+FULL_ERR_LEN	equ	$ - FULL_ERR
 
 	COMHEAP	<size TRVARS + STACK_LEN>
 

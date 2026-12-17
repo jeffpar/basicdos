@@ -12,19 +12,27 @@
 	include	8086.inc
 	include	dos.inc
 	include	dosapi.inc
+	include	cpu.inc
+	include	query.inc
+	include	nemod.inc
 
 DOS	segment word public 'CODE'
 
-	EXTNEAR	<get_scb,read_psp,put_name>
+	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
+	EXTNEAR	<qry_ses,scb_release>
+	EXTWORD	<dos_data,ne_mods>
+	EXTBYTE	<scb_locked>
+	EXTLONG	<sfb_table>
 
 ;
 ; A machine with 64K or less has only one console, and a second session only
 ; for a pipeline's filter (see def_sessions), so it doesn't keep this module,
 ; which follows fcb_code (see basdos.lrf), and set_fault makes each jump to it
 ; fall through instead: in chk_devname, so that a name like "@2" is an
-; ordinary name, and in mem_session, so that a BASIC program's name stays
-; zero.
+; ordinary name, in mem_session, so that a BASIC program's name stays zero,
+; and in utl_qryscb, so that every query is about a session (only LIST FILES
+; and LIST MODULES make any others, and they aren't in COMMAND's core).
 ;
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -87,11 +95,14 @@ ENDPROC	ses_con
 ;
 ; bas_name
 ;
-; With REG_AL = 1, the caller's buffer has room for the name of the BASIC
-; program that the session's program is running, if any (see mem_session and
-; PSP_BASIC).
+; mem_session jumps here for each of a session's programs.  With REG_AL = 1,
+; the caller's buffer has room for the name of the BASIC program that the
+; session's (first) program is running, if any (see PSP_BASIC), and REG_BX
+; returns the session whose console it uses; with REG_AL = 2, the caller wants
+; program # REG_CH instead (see utl_qryscb).
 ;
 ; Inputs:
+;	DL = MAX_PARENTS for the session's program, less 1 for its parent, etc
 ;	DS:DI -> the PSP block's PMB, and everything else as mem_session has it
 ;
 ; Outputs:
@@ -104,8 +115,16 @@ ENDPROC	ses_con
 ;	mem_session
 ;
 DEFPROC	bas_name,DOS
-	cmp	byte ptr [bp].REG_AL,1
-	jne	bn9
+	ASSUMES	<DS,DOS>,<ES,DOS>
+	mov	ch,MAX_PARENTS
+	sub	ch,dl			; CH = program #
+	mov	al,byte ptr [bp].REG_AL
+	cmp	al,2			; does the caller want one program?
+	je	bn2			; yes
+	dec	ax
+	or	al,ch			; AL = 1, and the session's program?
+	jne	bn9			; no
+	call	ses_home		; REG_BX = the console's session #
 	mov	ax,PSP_BASIC
 	mov	cx,PSP_FCB1 + 9 - PSP_BASIC
 	call	read_psp		; DS:SI -> PSP_BASIC through its name
@@ -115,9 +134,159 @@ DEFPROC	bas_name,DOS
 	add	si,PSP_FCB1 + 1 - PSP_BASIC
 	mov	bx,8
 	call	put_name
+	jmp	short bn9
+bn3:	mov	[bp].REG_BX,0		; no such program (yet)
 bn9:	jmp	ms_parent
+bn2:	cmp	ch,byte ptr [bp].REG_CH	; is it the program?
+	jne	bn3			; no
+	mov	ax,[di].PMB_SEL
+	mov	cl,3
+	shr	ax,cl
+	mov	ah,dh
+	or	ah,80h			; AX = its ID (see ne_who)
+	mov	[bp].REG_BX,ax
+	lea	si,[di].PMB_NAME
+	sub	bx,bx
+	call	put_name
+	mov	ax,PSP_PFT
+	mov	cx,size PSP_PFT
+	call	read_psp		; DS:SI -> PSP_PFT
+	jc	bn8
+	mov	bx,PI_PFT
+	mov	cx,(size PSP_PFT) / 2
+	call	put_words
 bn8:	jmp	ms_done
 ENDPROC	bas_name
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ses_home
+;
+; Finds the session that a session's console belongs to: its own, unless its
+; parent (the session that loaded it) has the same console, as in a pipeline,
+; and so on.  A console is identified by STDERR's context, not SCB_CONTEXT,
+; which is a pipe's for a filter in the middle of a pipeline.
+;
+; Inputs:
+;	REG_CL = SCB #
+;
+; Outputs:
+;	REG_BX = the console's session # (from 1, as users see them)
+;
+; Modifies:
+;	AX, BX, CX, SI
+;
+; Called by:
+;	bas_name
+;
+DEFPROC	ses_home,DOS
+	mov	cl,byte ptr [bp].REG_CL
+	call	get_scb			; BX -> SCB (scb_query checked CL)
+	mov	al,[bx].SCB_SFHERR
+	call	sfh_context
+	xchg	si,ax			; SI = its console
+	mov	cx,MAX_PARENTS		; (in case a reused SCB makes a loop)
+sh1:	mov	ax,[bx].SCB_PARENT
+	test	ax,ax			; is there a parent?
+	jz	sh3			; no
+	xchg	bx,ax			; BX -> parent, AX -> session
+	test	[bx].SCB_STATUS,SCSTAT_LOAD
+	jz	sh2			; (it's gone)
+	push	ax
+	mov	al,[bx].SCB_SFHERR
+	call	sfh_context
+	cmp	ax,si			; does it have the same console?
+	pop	ax
+	jne	sh2			; no
+	loop	sh1			; yes, so check its parent, too
+	jmp	short sh3
+sh2:	xchg	bx,ax			; BX -> session
+sh3:	mov	al,[bx].SCB_NUM
+	mov	ah,0
+	inc	ax
+	mov	[bp].REG_BX,ax
+	ret
+ENDPROC	ses_home
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; item_query
+;
+; utl_qryscb jumps here first, for the queries (REG_AL = 3 or 4) that aren't
+; about a session; the rest go back to it (qry_ses).
+;
+; Inputs:
+;	AL, CL, and REG_ES:REG_DI as utl_qryscb has them
+;
+; Outputs:
+;	On success, carry clear, and the caller's buffer is filled
+;	On failure, carry set, AX = error code (ie, no such file or library)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	utl_qryscb
+;
+DEFPROC	item_query,DOS
+	ASSUMES	<DS,DOS>,<ES,DOS>
+	cmp	cl,-1			; the system's SYSINFO (any AL)?
+	je	iq0			; yes
+	cmp	al,3			; a file or library?
+	jae	iq1			; yes
+iq0:	jmp	qry_ses
+iq1:	LOCK_SCB
+	cmp	al,3			; a file?
+	jne	iq4			; no, a library
+;
+; An SFB that isn't open has no references (FI_REFS is zero).
+;
+	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
+	ASSUME	ES:NOTHING
+	mov	al,size SFB
+	mul	cl
+	add	ax,[sfb_table]._OFF
+	xchg	si,ax			; SI -> SFB
+	cmp	si,[sfb_table]._SEG	; is there one?
+	jae	iq8			; no
+	ASSERT	FI_REFS,EQ,SFB_REFS
+	ASSERT	FI_MODE,EQ,SFB_MODE
+	ASSERT	FI_FCB,EQ,<SFB_REFS + 1>
+	mov	al,[si].SFB_FLAGS
+	mov	cx,FI_FCB
+	rep	movsb
+	and	al,SFBF_FCB
+	stosb				; FI_FCB (and carry is clear)
+	jmp	short iq9
+;
+; Only protected mode has libraries, and keeps neload.asm (see set_fault).
+;
+iq4:	mov	bl,cl
+	call	mem_pmode		; protected mode?
+	jnc	iq8			; no
+	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
+	mov	cl,bl
+	mov	ch,0			; CX = library #
+	mov	si,offset ne_mods
+iq5:	mov	ax,[si]			; AX = the next one's record
+	test	ax,ax			; is there one?
+	jz	iq7			; no
+	mov	ds,ax
+	ASSUME	DS:NOTHING
+	sub	si,si			; DS:SI -> its NM_NEXT
+	ASSERT	NM_NEXT,EQ,0
+	dec	cx			; is it the one?
+	jns	iq5			; no
+	mov	cx,NM_SIZE / 2
+	rep	movsw
+	mov	ds,cs:[dos_data]	; (carry is still clear)
+	jmp	short iq9
+iq7:	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+iq8:	mov	ax,ERR_BADHANDLE
+	stc
+iq9:	UNLOCK_SCB_RET
+ENDPROC	item_query
 
 DOS	ends
 

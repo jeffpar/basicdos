@@ -24,7 +24,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<get_bpb,get_psp,find_cln,new_bpb>
 	EXTNEAR	<clns_request,advance_cln,file_request,fsd_read>
 	EXTNEAR	<fsd_open,fsd_close,fsd_time>
-	EXTNEAR	<flush_buffers>
+	EXTNEAR	<flush_buffers,drop_buffers>
 	EXTNEAR	<sfb_create,sfb_commit,write_file>
 	EXTNEAR	<msc_sigctrlc,msc_readctrlc,con_read>
 
@@ -78,7 +78,8 @@ ENDPROC	hdl_create
 ;	AX, BX, CX, DX, SI, DI, DS, ES
 ;
 ; Called by:
-;	FUNCTBL, hdl_create (via ho0), hdl_dup (via ho8, via ho9), r3_open
+;	FUNCTBL, hdl_close (via ho9), hdl_create (via ho0), hdl_dup (via ho8,
+;	via ho9), r3_open
 ;
 DEFPROC	hdl_open,DOS
 	mov	dx,offset sfb_open
@@ -153,9 +154,8 @@ ENDPROC	hdl_dup
 DEFPROC	hdl_close,DOS
 	mov	bx,[bp].REG_BX		; BX = Process File Handle
 	call	pfh_close
-	jnc	hc9
-	mov	[bp].REG_AX,ax		; update REG_AX and return CARRY
-hc9:	ret
+	jc	ho9			; update REG_AX and return CARRY
+	ret
 ENDPROC	hdl_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -177,7 +177,7 @@ ENDPROC	hdl_close
 ;	Any
 ;
 ; Called by:
-;	FUNCTBL, r3_read
+;	FUNCTBL, hdl_write (via hr8), r3_read
 ;
 DEFPROC	hdl_read,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -243,8 +243,7 @@ DEFPROC	hdl_write,DOS
 	ASSUME	DS:NOTHING
 	mov	al,IO_COOKED
 	call	sfb_write
-hw8:	mov	[bp].REG_AX,ax		; update REG_AX and return CARRY
-	ret
+hw8:	jmp	short hr8		; update REG_AX and return CARRY
 ENDPROC	hdl_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -278,11 +277,10 @@ DEFPROC	hdl_seek,DOS
 ;
 	call	sfb_seek		; BX -> SFB
 	jc	hs8
-	mov	[bp].REG_AX,dx
-	mov	[bp].REG_DX,cx		; REG_DX:REG_AX = new CX:DX
-	jmp	short hs9
+	mov	[bp].REG_DX,cx
+	xchg	ax,dx			; REG_DX:REG_AX = new CX:DX
 hs8:	mov	[bp].REG_AX,ax		; update REG_AX and return CARRY
-hs9:	ret
+	ret
 ENDPROC	hdl_seek
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -310,7 +308,8 @@ ENDPROC	hdl_seek
 ;	AX, BX
 ;
 ; Called by:
-;	fsd_time (via hdl_tmerr, via hdl_tmfat), FUNCTBL, r3_close
+;	fsd_time (via hdl_tmerr, via hdl_tmfat), FUNCTBL, hdl_ioctl (via ht8),
+;	r3_close
 ;
 DEFPROC	hdl_time,DOS
 	mov	bx,[bp].REG_BX		; BX = PFH ("handle")
@@ -398,8 +397,7 @@ hi1:	cmp	al,IOCTL_COMDEBUG	; requires an exclusive handle
 	je	hi1a
 	mov	ax,ERR_ACCDENIED
 	stc
-hi8:	mov	[bp].REG_AX,ax		; return error in REG_AX
-	ret
+hi8:	jmp	short ht8		; return error in REG_AX
 ;
 ; The driver frees the port's context, so the handle no longer has one (and
 ; closing it, which ends the reservation, leaves the port alone).
@@ -630,12 +628,12 @@ so5a:	pop	ds
 	rep	stosw
 	pop	ax
 
-so5b:	pop	es
+so5b:	push	es
+	pop	ds
+	ASSUME	DS:DOS
+	pop	es
 	ASSUME	ES:NOTHING
 	pop	di
-
-so6:	mov	ds,cs:[dos_data]
-	ASSUME	DS:DOS
 	DBGINIT	STRUCT,[bx],SFB
 	mov	cx,[bx].SFB_DEVICE._OFF	; SI:CX = DIR_PAD dword (see so8c)
 	mov	si,[bx].SFB_DEVICE._SEG
@@ -650,7 +648,7 @@ so6:	mov	ds,cs:[dos_data]
 	mov	[bx].SFB_CURCLN,dx	; initial position cluster
 	mov	[bx+SFB_HINTCLN],dx	; which is also the initial hint
 	mov	[bx+SFB_HINTIDX],ax	; (at cluster index 0)
-	mov	[bx].SFB_FLAGS,al	; zero flags
+	mov	word ptr [bx].SFB_FLAGS,ax ; zero FLAGS and WRERR
 	cmp	[bx].SFB_DRIVE,al	; is it a device?
 	jl	so9			; yes, return new SFB (carry clear)
 	mov	ax,[bx].SFB_DIRNUM
@@ -1413,7 +1411,8 @@ ENDPROC	sfb_lock
 ; Outputs:
 ;	On success, carry clear
 ;	On failure, carry set, AX = error code (eg, if a modified file's
-;	DIRENT could not be updated; the SFB is closed regardless)
+;	DIRENT could not be updated, or write_handle recorded an error; the
+;	SFB is closed regardless)
 ;
 ; Modifies:
 ;	AX, DX, DI, ES
@@ -1446,17 +1445,21 @@ sc5:	sub	dx,dx
 sc6:	jmp	fsd_close		; (AL = drive #, DX = 0)
 	DEFLBL	sfb_clfat,near		; (see set_fault)
 	test	[bx].SFB_FLAGS,SFBF_DIRTY
-	jz	sc7			; file was not modified
+	jz	sc6c			; file was not modified
+	and	[bx].SFB_FLAGS,NOT SFBF_DIRTY
 	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jz	sc6a			; not a volume
 	xchg	dx,ax			; DL = drive #
 	call	new_bpb			; rebuild the volume's BPB
-	mov	dx,0			; (without affecting carry)
 	jmp	short sc6b
 sc6a:	call	sfb_commit		; update the file's DIRENT
 	DEFLBL	sfb_clret,near		; (see fsd_close)
-sc6b:	jnc	sc7
-	xchg	dx,ax			; DX = error code
+sc6b:	jnc	sc6c
+	mov	[bx].SFB_WRERR,al
+	mov	al,[bx].SFB_DRIVE
+	call	drop_buffers		; discard what we couldn't write
+sc6c:	mov	dl,[bx].SFB_WRERR	; DX = error code (zero if none)
+	mov	dh,0
 sc7:	sub	ax,ax
 	mov	[bx].SFB_DEVICE._OFF,ax
 	mov	[bx].SFB_DEVICE._SEG,ax	; mark SFB as unused
@@ -1472,10 +1475,9 @@ sc8:	test	si,si			; valid PFH?
 	pop	ds
 	ASSUME	DS:DOS
 sc9:	xchg	ax,dx			; AX = error code (zero if none)
-	test	ax,ax			; any error?
-	jz	sc9a			; no (and carry is clear)
-	stc
-sc9a:	UNLOCK_SCB_RET
+	cmp	ax,1			; any error?
+	cmc				; carry is set if so
+	UNLOCK_SCB_RET
 ENDPROC	sfb_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1506,7 +1508,7 @@ ENDPROC	sfb_close
 ;	sfb_from_sfh), stdin_req, utl_printf (via sfb_from_sfh), write_handle
 ;
 DEFPROC	sfb_get,DOS
-	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	call	get_psp			; if there's no PSP yet
 	jz	sg1			; then BX must an SFH, not a PFH
 	cmp	bx,size PSP_PFT		; is the full PFH within PFT bounds?
@@ -1540,7 +1542,7 @@ ENDPROC	sfb_get
 ; Finds the open SFB for an FCB.
 ;
 ; Inputs:
-;	CX:DX = address of FCB
+;	CX:DX = address of FCB (CX from ldt_tag)
 ;
 ; Outputs:
 ;	On success, carry clear, BX -> SFB

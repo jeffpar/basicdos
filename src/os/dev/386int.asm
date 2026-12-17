@@ -13,6 +13,7 @@
 ; and before 386v86.asm, so that CPU always keeps it (see cpu_len).
 ;
 	BIOSAPI equ 1
+	BIOSKEY equ 1
 	include	macros.inc
 	include	8086.inc
 	include	bios.inc
@@ -97,9 +98,10 @@ ENDPROC	pic_init
 ; code) returns to ring 0 just past an INT for this vector (eg, the BIOS's
 ; IRQ 9 handler does INT 0Ah), we treat it as a software interrupt (see
 ; sw_int).  A general protection fault with a zero error code in the ROM,
-; while DS (or ES) holds a null selector, is retried with SEL_LOW (base 0),
-; because the BIOS loads DS with 0 to address the vectors; any other
-; exception is fatal.
+; while DS (or ES) holds a null selector (0-3), is retried with a selector for
+; that segment (see SEL_LOW), because the BIOS loads DS with 0 to address the
+; vectors (or with 1: an Award BIOS gets vector 1Eh from 0001:0068h); any
+; other exception is fatal.
 ;
 ; Inputs:
 ;	AL = vector
@@ -190,16 +192,19 @@ ex1a:	cmp	ah,0Dh			; general protection fault
 	jmp	short ex3
 ex1b:	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
 	jb	ex8			; no
-	mov	cx,SEL_LOW
 	mov	dx,ds
 	cmp	dx,4			; is DS a null selector?
 	jae	ex2			; no
-	mov	ds,cx
+	shl	dx,3
+	add	dx,SEL_LOW		; DX = selector for segment 0-3
+	mov	ds,dx
 	jmp	short ex3
 ex2:	mov	dx,es
 	cmp	dx,4			; is ES a null selector?
 	jae	ex8			; no
-	mov	es,cx
+	shl	dx,3
+	add	dx,SEL_LOW
+	mov	es,dx
 ex3:	popa
 	add	sp,2			; discard the error code
 	iret
@@ -231,6 +236,13 @@ ENDPROC	exc_common
 ; interrupt's own frame on the stack, so that it returns directly to the
 ; interrupted code; otherwise, we just end the interrupt.
 ;
+; The keyboard's interrupts all come here (VKD chains to our gate; see
+; get_vec), because the ROM would restart the machine for CTRL-ALT-DEL, which
+; its code can't do in protected mode, so we do that instead.  It only gets
+; that far when VKD hasn't already given it to DOS (and cleared CTL_SHIFT), ie,
+; when no console has the keyboard, or DOS isn't running yet (or never will,
+; if no SHELL could be loaded).
+;
 ; Inputs:
 ;	AL = real-mode vector
 ;	PUSHA frame on the stack, followed by room for a far address
@@ -246,6 +258,30 @@ ENDPROC	exc_common
 ;
 DEFPROC	irq_common
 	mov	bp,sp
+	cmp	al,INT_HW_KBD		; a keyboard interrupt?
+	jne	ic2			; no
+	push	ds
+	push	SEL_BIOS
+	pop	ds
+	ASSUME	DS:BIOS
+	mov	ah,[KB_FLAG]
+	and	ah,CTL_SHIFT OR ALT_SHIFT
+	cmp	ah,CTL_SHIFT OR ALT_SHIFT	; are CTRL and ALT both down?
+	jne	ic1			; no
+	in	al,60h			; peek at the scan code
+	cmp	al,SCAN_DEL		; CTRL-ALT-DEL?
+	mov	al,INT_HW_KBD
+	jne	ic1			; no
+	mov	[RESET_FLAG],RESET_WARM	; restart, as utl_restart does
+ic0:	in	al,64h
+	test	al,02h			; is the 8042's input buffer full?
+	jnz	ic0			; yes
+	mov	al,0FEh			; 8042 command: pulse reset
+	out	64h,al
+	jmp	$
+ic1:	pop	ds
+	ASSUME	DS:NOTHING
+ic2:
 	call	rm_vector		; DX:CX = handler (if in the ROM)
 	jc	ic8
 	mov	[bp+16],cx
@@ -427,7 +463,8 @@ ENDPROC	pm_setvec
 ;
 ; get_vec
 ;
-; Returns a vector, as pm_getvec does.
+; Returns a vector, as pm_getvec does, except that the keyboard's is always
+; its gate (see irq_common).
 ;
 ; Inputs:
 ;	AL = vector #
@@ -450,8 +487,10 @@ DEFPROC	get_vec
 	pop	ds
 	pop	bx
 	cmp	dx,SEL_CPUCODE		; is it one of our default gates?
-	je	rm_vector		; yes
-	clc
+	jne	gv8			; no
+	cmp	al,INT_HW_KBD		; yes, but is it the keyboard's?
+	jne	rm_vector		; no
+gv8:	clc
 	ret
 ENDPROC	get_vec
 

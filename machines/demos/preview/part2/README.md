@@ -12,12 +12,12 @@ machines:
     autoMount:
       A: "BASIC-DOS Single Screen Demo"
       B: "BASIC-DOS Tests"
-    autoType: B:\rCD DEMOS\rDIR PRIMES.*\r\\TOOLS\\MSBASIC PRIMES\r
+    autoType: B:\rCD BD\\DEMOS\rDIR PRIMES.*\r\\TOOLS\\MSBASIC PRIMES\r
 ---
 
 ### Part 2: BASIC Operations
 
-The machine below boots the `BASICDOS-360K-S80` diskette, changes to the **DEMOS** directory of the `BASICDOS-360K-TESTS` diskette in drive B:, lists the PRIMES files there, and then runs **PRIMES.BAS** with **MSBASIC** (from that diskette's **TOOLS** directory), which computes all the primes under 1000 on a 4.77Mhz IBM PC.
+The machine below boots the `BASICDOS-360K-S80` diskette, changes to the **BD\\DEMOS** directory of the `BASICDOS-360K-TESTS` diskette in drive B:, lists the PRIMES files there, and then runs **PRIMES.BAS** with **MSBASIC** (from that diskette's **TOOLS** directory), which computes all the primes under 1000 on a 4.77Mhz IBM PC.
 
 {% include machine.html id="ibm5150" %}
 

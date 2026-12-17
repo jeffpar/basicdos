@@ -1,26 +1,31 @@
-	' SYS.BAS: transfers the system files to a drive, making it bootable
+	' SYS.BAS: transfers the system to a drive, making it bootable
 	'
-	'   SYS drive: [/D]
+	'   SYS drive: [/B] [/D]
 	'
-	' Copies BASDEV.COM and BASDOS.COM to the root of drive D$, and
-	' COMMAND.COM to D$'s BD\BIN, from the same places on the system drive
-	' (V$, which COMMAND.COM was loaded from), replacing any copies there,
-	' makes them read-only (BASDEV and BASDOS hidden system files, too),
-	' and gives D$'s boot sector V$'s boot code, keeping D$'s BPB.  The
-	' boot code follows the system files' FAT chains, so they can be
-	' anywhere on D$.  If D$ already has all of that, nothing is changed.
-	' If D$'s root has a COMMAND.COM, D$ probably boots another DOS, so SYS
-	' asks before changing anything.  The boot sector is written last, in
-	' case anything else fails.  Just before that, /D saves D$'s old boot
-	' sector as PCBOOT.BIN (which must not already exist), which
-	' BASIC-DOS boots instead when ESC is pressed at a hard disk's boot
-	' message (see pc_boot in devinit.asm).  Options start with the switch
-	' char (W$), "/" unless CONFIG.BD changes it.
+	' Creates a CONFIG.BD on drive D$ that sets PATH$ to D$'s BD folders,
+	' unless D$ already has a CONFIG.BD.  Then copies BASDEV.COM,
+	' BASDOS.COM, and the BD folder from the system drive (V$, which
+	' COMMAND.COM was loaded from), replacing any copies on D$, and gives
+	' D$'s boot sector V$'s boot code, keeping D$'s BPB.
+	' BD\BIN\COMMAND.COM is normally the first file in the BD folder, so
+	' it's copied next after BASDOS.COM.  /B updates only the boot sector.
+	' The boot code follows the system files' FAT chains, so they can be
+	' anywhere on D$.  If D$ already has the boot sector, the system files,
+	' and a CONFIG.BD, nothing is changed.  If D$'s root has a COMMAND.COM,
+	' D$ probably boots another DOS, so SYS asks before changing anything.
+	' The boot sector is written last, in case anything else fails.  Just
+	' before that, /D saves D$'s old boot sector as PCBOOT.BIN (which must
+	' not already exist), which BASIC-DOS boots instead when ESC is pressed
+	' at a hard disk's boot message (see pc_boot in devinit.asm).  Options
+	' start with the switch char (W$), "/" unless CONFIG.BD changes it.
 	'
 	' /N removes the boot message and its wait (without /N, they're
 	' restored).  It's intentionally undocumented, because it can cause
 	' problems: without the wait, there's no time to press ESC, so there's
 	' no way to dual-boot.
+	'
+	' /F, also undocumented, copies the files without writing the boot
+	' sector.  It's for FORMAT /S, which has just written the same one.
 	'
 	' The BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on, so they're
@@ -33,7 +38,10 @@
 	D$ = "" : C$ = Y$ : I = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
 	IF A$ = W$ + "N" THEN C$ = Z$ : GOTO 10
-	' X is 1 once /D is given, so a second /D is an error
+	' BO is 1 once /B is given (or 2 for /F), and X is 1 once /D is, so
+	' repeating one (or using both /B and /F) is an error
+	IF A$ = W$ + "B" AND BO = 0 THEN BO = 1 : GOTO 10
+	IF A$ = W$ + "F" AND BO = 0 THEN BO = 2 : GOTO 10
 	IF A$ = W$ + "D" AND X = 0 THEN X = 1 : GOTO 10
 	' Any other option, or a second drive (or anything else), is an error
 	IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" OR D$ <> "" THEN GOTO 990
@@ -88,13 +96,18 @@
 	' With /D, D$ can't already have a PCBOOT.BIN (Q$), which could be the
 	' only copy of another DOS's boot sector, or our boot code (with
 	' BASDEV.COM's name), which isn't worth saving
-	G$ = PC$ + "BD" + PC$ + "BIN" + PC$ : Q$ = D$ + PC$ + "PCBOOT.BIN"
+	Q$ = D$ + PC$ + "PCBOOT.BIN"
 	IF X = 0 THEN GOTO 100
 	IF EXISTS(Q$) THEN PRINT "Drive "; D$; " already has dual-boot" : END 1
 	IF INSTR(T$, "BASDEV  COM") THEN GOTO 920
 	' If D$ already has this boot sector, compare the system files, too, up
-	' to the first difference (a different boot sector always needs SYS)
-100	IF B1$ <> T$ OR B2$ <> T2$ OR B3$ <> T3$ THEN GOTO 200
+	' to the first difference (a different boot sector always needs SYS,
+	' and so does a missing CONFIG.BD (J$))
+100	G$ = PC$ + "BD" + PC$ + "BIN" : J$ = D$ + PC$ + "CONFIG.BD"
+	IF BO = 2 THEN GOTO 300
+	IF B1$ <> T$ OR B2$ <> T2$ OR B3$ <> T3$ THEN GOTO 200
+	IF BO THEN GOTO 920
+	IF NOT EXISTS(J$) THEN GOTO 200
 	FOR I = 1 TO 3
 	GOSUB 500
 	IF NOT EXISTS(F$) THEN GOTO 200
@@ -115,22 +128,56 @@
 210	INPUT "Are you sure (Y/N)"; A$ : A$ = UCASE$(A$)
 	IF A$ = "N" THEN END
 	IF A$ <> "Y" THEN GOTO 210
-	' Create D$'s BD\BIN folder (see G$) for COMMAND.COM, if needed
-300	A$ = D$ + PC$ + "BD" : IF NOT EXISTS(A$) THEN DOS &H3900, 0, 0, A$
-	A$ = A$ + PC$ + "BIN" : IF NOT EXISTS(A$) THEN DOS &H3900, 0, 0, A$
-	' Copy each system file (first clearing the attributes of any copy
-	' that's already there, so it can be replaced), and set its attributes
-	' (DOS function &H4301: 1 = read-only, 2 = hidden, 4 = system)
-	FOR I = 1 TO 3
-	GOSUB 500
-	IF EXISTS(F$) THEN DOS &H4301, 0, 0, F$
-	COPY S$ F$
-	IF ERRORLEVEL THEN PRINT "Unable to copy "; N$ : END 1
-	DOS &H4301, 0, A, F$
+	' Create CONFIG.BD first, so that D$ has one even if the files don't
+	' all fit; its folders are on the drive that D$ will be when it boots,
+	' which is A: for a diskette (a media ID other than F8h), and only a
+	' SHELL line's session gets PATH$
+300	IF BO = 1 THEN GOTO 380
+	IF EXISTS(J$) THEN GOTO 310
+	P$ = D$ : IF ASC(MID$(T$, 22)) <> &HF8 THEN P$ = "A:"
+	P$ = P$ + "\BD\"
+	OPEN J$ FOR OUTPUT AS #1
+	PRINT #1, "PATH$="; CHR$(34); P$; "BIN;"; P$; "BAS;"; P$; "DEMOS;";
+	PRINT #1, P$; "SAMPLES"; CHR$(34)
+	PRINT #1, "SHELL=BD\BIN\COMMAND.COM"
+	CLOSE #1
+310	' Copy BASDEV.COM and BASDOS.COM (and skip COMMAND.COM, which is copied
+	' with the rest of BD\BIN)
+	FOR I = 1 TO 2 : GOSUB 500 : GOSUB 600 : NEXT
+	READ N$, A
+	' Create the BD folders in DATA order, even those that V$ doesn't have,
+	' and list them in U$ in the order to copy them (the number after each
+	' name), so that if D$ fills up, it has the most important ones
+	DIM U$(63), E$(511)
+	H$ = PC$ + "BD" : GOSUB 700
+	FOR I = 1 TO 7
+	READ N$, J
+	H$ = PC$ + "BD" + PC$ + N$ : GOSUB 700
+	U$(J) = H$
 	NEXT
+	' Copy the N folders in U$, ending with BD itself, and then any others
+	' that are found in those (eg, DEMOS\WOLF3D); E$ has the K files in
+	' folder I (as DIR$ returned them, all found first, since COPY ends a
+	' DIR$ search)
+	U$(8) = PC$ + "BD" : N = 8 : I = 1
+320	H$ = U$(I) : GOSUB 700
+	K = 0 : A$ = DIR$(V$ + H$ + PC$ + "*.*", &H16)
+	WHILE A$ <> ""
+	N$ = MID$(A$, 10)
+	IF (ASC(A$) AND &H10) = 0 THEN K = K + 1 : E$(K) = A$ : GOTO 330
+	IF LEFT$(N$, 1) = "." THEN GOTO 330
+	IF I = 8 AND INSTR(" BIN BAS SYS DLL FNT DEMOS SAMPLES ", " " + N$ + " ") THEN GOTO 330
+	N = N + 1 : U$(N) = H$ + PC$ + N$
+330	A$ = DIR$
+	WEND
+	IF K THEN PRINT "Copying "; V$; H$
+	FOR J = 1 TO K
+	A = ASC(E$(J)) : N$ = MID$(E$(J), 10) : GOSUB 600
+	NEXT
+	I = I + 1 : IF I <= N THEN GOTO 320
 	' With /D, save D$'s boot sector (read first, since D$ can't be open
 	' while the file is) as a read-only hidden system file
-	IF X = 0 THEN GOTO 400
+380	IF X = 0 THEN GOTO 400
 	DIM X$(4)
 	OPEN D$ AS #1 LEN = 128 : FIELD #1, 128 AS R$
 	FOR I = 1 TO 4 : GET #1, I : X$(I) = R$ : NEXT
@@ -141,21 +188,37 @@
 	DOS &H4301, 0, 7, Q$
 	' Write the new boot sector (its signature is at the start of record 3,
 	' followed by the start of D$'s first FAT)
-400	OPEN D$ AS #1 LEN = 255
+400	IF BO = 2 THEN GOTO 410
+	OPEN D$ AS #1 LEN = 255
 	FIELD #1, 255 AS R$
 	GET #1, 3 : B3$ = B3$ + MID$(R$, 3)
 	LSET R$ = B1$ : PUT #1, 1
 	LSET R$ = B2$ : PUT #1, 2
 	LSET R$ = B3$ : PUT #1, 3
 	CLOSE #1
-	PRINT "System transferred"
+410	PRINT "System transferred"
 	END
-	' Get system file I's name (N$) and attributes (A), and its path on D$
-	' (F$) and V$ (S$); only COMMAND.COM is in BD\BIN
-500	READ N$, A : H$ = PC$ : IF I = 3 THEN H$ = G$
-	F$ = D$ + H$ + N$ : S$ = V$ + H$ + N$
+	' Get system file I's name (N$), attributes (A), and folder (H$, which
+	' is the root, except for COMMAND.COM)
+500	READ N$, A : H$ = "" : IF I = 3 THEN H$ = G$
+	' Get the paths of file N$ in folder H$ on D$ (F$) and V$ (S$)
+510	F$ = D$ + H$ + PC$ + N$ : S$ = V$ + H$ + PC$ + N$
 	RETURN
 	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 1
+	DATA "BIN", 1, "BAS", 2, "DLL", 4, "FNT", 5, "SYS", 3
+	DATA "DEMOS", 6, "SAMPLES", 7
+	' Copy file N$ in folder H$ (first clearing the attributes of any copy
+	' that's already there, so it can be replaced), and set its attributes
+	' (DOS function &H4301: 1 = read-only, 2 = hidden, 4 = system)
+600	GOSUB 510
+	IF EXISTS(F$) THEN DOS &H4301, 0, 0, F$
+	COPY S$ F$
+	IF ERRORLEVEL THEN PRINT "Unable to copy "; S$ : END 1
+	IF A AND 7 THEN DOS &H4301, 0, A, F$
+	RETURN
+	' Create folder H$ on D$, if needed
+700	A$ = D$ + H$ : IF NOT EXISTS(A$) THEN DOS &H3900, 0, 0, A$
+	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
 	CLOSE
 	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS

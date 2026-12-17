@@ -251,6 +251,17 @@ IF ERRORLEVEL THEN PRINT "START failed" : FAILS = FAILS + 1
 REM The list names the BAS or BAT file a session is running (CMDS, even though
 REM LS and VOL ran before this; see saveChains)
 C$ = "START" : M$ = "COMMAND CMDS" : GOSUB 900
+REM A filter shares the console of the session that started the pipeline
+START | MORE > E.TMP
+C$ = "START | MORE" : M$ = "2 @1 " : GOSUB 900
+LIST FILES > E.TMP
+IF ERRORLEVEL THEN PRINT "LIST FILES failed" : FAILS = FAILS + 1
+C$ = "LIST FILES" : M$ = ":E.TMP        RW 1:COMMAND" : GOSUB 900
+M$ = " files open" : GOSUB 900
+LIST MODULES > E.TMP
+C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900
+LIST FILES X > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "LIST FILES X failed" : FAILS = FAILS + 1
 COPY /B T.TMP T1.TMP
 IF ERRORLEVEL THEN PRINT "COPY /B failed" : FAILS = FAILS + 1
 DEL T1.TMP
@@ -260,6 +271,21 @@ DEL T1.TMP
 COPY \BD\BIN\SLEEP.COM /B
 IF NOT EXISTS("SLEEP.COM") THEN PRINT "COPY trailing /B failed" : FAILS = FAILS + 1
 DEL SLEEP.COM
+REM COPY /S creates directories (but never copies the output into itself),
+REM and only a COPY that was typed asks before overwriting files (empty files
+REM and NUL: save disk space)
+MD Z3 : MD Z3\Z4
+TYPE NUL: > Z3\Z4\T.TMP
+COPY Z3\*.TMP Z3\Z5 /S > NUL:
+COPY Z3 Z3\Z5 /S > NUL:
+IF ERRORLEVEL OR NOT EXISTS("Z3\Z5\Z4\T.TMP") THEN PRINT "COPY /S failed" : FAILS = FAILS + 1
+RD Z3\Z5\Z5
+IF ERRORLEVEL = 0 THEN PRINT "COPY /S into itself failed" : FAILS = FAILS + 1
+COPY Z3\*.ZZZ Z3\Z5 /S > NUL:
+IF ERRORLEVEL <> 1 THEN PRINT "COPY /S missing failed" : FAILS = FAILS + 1
+DEL Z3\Z5\Z4\T.TMP : DEL Z3\Z4\T.TMP
+RD Z3\Z5\Z4 : RD Z3\Z5 : RD Z3\Z4 : RD Z3
+IF ERRORLEVEL THEN PRINT "COPY /S cleanup failed" : FAILS = FAILS + 1
 FIND /Z x T.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "FIND /Z failed" : FAILS = FAILS + 1
 TR /Z a b < T.TMP

@@ -57,14 +57,20 @@ CODE    SEGMENT
 ; and a partial sector only.  Writes must preserve all bytes outside the
 ; requested range.
 ;
-; Metadata tests then fail writes to each FAT copy and to the directory,
-; returning FAIL from INT 24h.  Each FAT test first extends the file by one
-; cluster (up to RW_SIZE), which is all it takes to change the FAT, so on a
-; diskette with 1K clusters, the file needs 6K of disk space, not 12K.  A
-; second disk reset must try the write again.  After a successful reset,
+; Metadata tests then fail writes to each FAT copy, returning FAIL from INT
+; 24h.  Each FAT test first extends the file by one cluster (up to RW_SIZE),
+; which is all it takes to change the FAT, so on a diskette with 1K clusters,
+; the file needs 6K of disk space, not 12K.  Since the modified file is still
+; open, a second disk reset must try the write again.  After a reset succeeds,
 ; BIOS reads verify the saved metadata on disk (in real mode only, since in
 ; protected mode, the diskette BIOS can't reach our memory), and reopening
 ; the file verifies its size, cluster chain, and contents.
+;
+; Once the file is closed, there's nothing to retry, so a write that fails (or
+; is ignored) must leave nothing behind in the disk buffers: create a file
+; whose directory entry can't be written, and append data that can't be
+; written to the unmodified file, and verify that neither change is visible or
+; is written later.
 ;
 ; Finally, fail FAT reads while locating a cluster after a seek.  The read
 ; must return the error without changing the destination or advancing the
@@ -542,8 +548,8 @@ ENDPROC	volume_writes
 ;
 ; metadata_retries
 ;
-; Extend the file for each FAT test, then close it for the directory test.
-; BP selects the first FAT (0), second FAT (1), or directory (2).
+; Extend the file for each FAT test, then close it for the tests of discarded
+; writes.  BP selects the first FAT (0) or second FAT (1).
 ;
 ; Each extension is one cluster (EXTSIZE), which allocates a cluster, but
 ; no more than RW_SIZE (a 4K hard disk cluster), the size of the data.
@@ -579,8 +585,15 @@ mr1:
 	call	metadata_case
 	jc	mr8
 	inc	bp
-	cmp	bp,3			; all three metadata failures tested?
+	cmp	bp,2			; both FAT failures tested?
 	jb	mr1
+	mov	bx,[rwhandle]
+	mov	[rwhandle],-1
+	mov	ah,DOS_HDL_CLOSE
+	int	21h			; write the file's directory entry
+	jc	mr8
+	call	discard_failures
+	jc	mr8
 	call	metadata_readback
 	jc	mr8
 	mov	dx,offset metapassed
@@ -603,7 +616,7 @@ ENDPROC	metadata_retries
 ; that bypasses the DOS cache after recovery.
 ;
 ; Inputs:
-;	BP = 0 (first FAT), 1 (second FAT), or 2 (directory)
+;	BP = 0 (first FAT) or 1 (second FAT)
 ;	rwhandle = handle of the test file
 ;
 ; Outputs:
@@ -616,8 +629,6 @@ ENDPROC	metadata_retries
 ;	metadata_retries
 ;
 DEFPROC	metadata_case
-	cmp	bp,2			; the directory is updated on close
-	je	mc1
 	mov	bx,[rwhandle]
 	xor	cx,cx
 	xor	dx,dx
@@ -631,19 +642,9 @@ DEFPROC	metadata_case
 	jc	mc9
 	cmp	ax,cx			; the extension must be written in full
 	jne	mc8
-mc1:
 	call	arm_metadata
-	cmp	bp,2			; close commits the file's directory entry
-	jne	mc2
-	mov	bx,[rwhandle]
-	mov	[rwhandle],-1		; DOS closes it even if committing fails
-	mov	ah,DOS_HDL_CLOSE
-	int	21h
-	jmp	short mc3
-mc2:
 	mov	ah,DOS_DSK_RESET
 	int	21h
-mc3:
 	call	check_metadata
 	jc	mc9
 	push	ds
@@ -677,11 +678,11 @@ ENDPROC	metadata_case
 ; arm_metadata
 ;
 ; Arm one BIOS write failure and an INT 24h FAIL response, and set metaarea
-; to the disk area (FAT or directory) that the failure must be reported for
-; (see check_metadata).
+; to the disk area (FAT, directory, or data) that the failure must be reported
+; for (see check_metadata).
 ;
 ; Inputs:
-;	BP = 0 (first FAT), 1 (second FAT), or 2 (directory)
+;	BP = 0 (first FAT), 1 (second FAT), 2 (directory), or 3 (data)
 ;
 ; Outputs:
 ;	None
@@ -690,7 +691,7 @@ ENDPROC	metadata_case
 ;	None
 ;
 ; Called by:
-;	metadata_case
+;	check_discard, discard_failures, metadata_case
 ;
 DEFPROC	arm_metadata
 	mov	[rwcmd],3
@@ -701,8 +702,10 @@ DEFPROC	arm_metadata
 am1:
 	mov	[metaarea],CRERR_WRITE OR 2
 	cmp	bp,2			; distinguish directory writes from FAT writes
-	jne	am2
+	jb	am2
 	mov	[metaarea],CRERR_WRITE OR 4
+	je	am2
+	mov	[metaarea],CRERR_WRITE OR 6
 am2:
 	mov	[count],0
 	mov	[responses],offset metaresponses
@@ -727,7 +730,7 @@ ENDPROC	arm_metadata
 ;	AL
 ;
 ; Called by:
-;	delete_failure, metadata_case, seek_failures
+;	delete_failure, discard_failures, metadata_case, seek_failures
 ;
 DEFPROC	check_metadata
 	cmp	[count],1		; each flush must report the injected failure
@@ -744,6 +747,117 @@ cm8:
 	stc
 	ret
 ENDPROC	check_metadata
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; discard_failures
+;
+; Fail (and then ignore) the directory write of a new file, which must not
+; exist afterward, and then fail the data write that extends the test file,
+; which must not leave a modified FAT behind.
+;
+; Inputs:
+;	None (the test file is closed)
+;
+; Outputs:
+;	Carry set if a check failed
+;
+; Modifies:
+;	AX, BX, CX, DX, BP
+;
+; Called by:
+;	metadata_retries
+;
+DEFPROC	discard_failures
+	mov	bp,2			; BP = 2 (directory)
+	mov	bx,offset metaresponses	; BX -> responses (FAIL first)
+di1:	call	arm_metadata
+	mov	[responses],bx
+	push	bx
+	mov	dx,offset newname
+	xor	cx,cx
+	mov	ah,DOS_HDL_CREATE
+	int	21h
+	pop	bx
+	jnc	di8			; the file can't have been created
+	call	check_metadata
+	jc	di9
+	mov	dx,offset newname
+	mov	ax,DOS_HDL_OPENRO
+	int	21h
+	jnc	di8			; its directory entry must be gone
+	cmp	ax,ERR_NOFILE
+	jne	di8
+	call	check_discard
+	jc	di9
+	cmp	bx,offset ignresponse	; did we test IGNORE, too?
+	mov	bx,offset ignresponse
+	jne	di1			; no
+
+	mov	dx,offset rwname
+	mov	ax,DOS_HDL_OPENRW
+	int	21h
+	jc	di9
+	mov	[rwhandle],ax
+	mov	bx,ax
+	xor	cx,cx
+	xor	dx,dx
+	mov	ax,DOS_HDL_SEEKEND
+	int	21h
+	jc	di9
+	inc	bp			; BP = 3 (data)
+	call	arm_metadata
+	mov	dx,ds:[PSP_HEAP]
+	mov	cx,[extsize]
+	mov	ah,DOS_HDL_WRITE
+	int	21h			; the data write must fail
+	jnc	di8
+	call	check_metadata
+	jc	di9
+	call	check_discard		; the FAT must be unmodified again
+	jc	di9
+	call	arm_metadata
+	mov	bx,[rwhandle]
+	mov	[rwhandle],-1
+	mov	ah,DOS_HDL_CLOSE
+	int	21h			; and there's nothing to write on close
+	jc	di9
+	cmp	[rwfaults],1		; was there a write (carry set if so)?
+	mov	[rwfaults],0
+	ret
+di8:	stc
+di9:	ret
+ENDPROC	discard_failures
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; check_discard
+;
+; Verify that a disk reset has nothing to write, by arming another failure
+; that must not occur.
+;
+; Inputs:
+;	BP = see arm_metadata
+;
+; Outputs:
+;	Carry set if the reset failed or wrote anything
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	discard_failures
+;
+DEFPROC	check_discard
+	call	arm_metadata
+	mov	[rwskip],0
+	mov	ah,DOS_DSK_RESET
+	int	21h
+	jc	cd9
+	cmp	[rwfaults],1		; was there a write (carry set if so)?
+cd9:	mov	[rwfaults],0
+	ret
+ENDPROC	check_discard
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1324,6 +1438,8 @@ faultcx		dw	0
 faultdx		dw	0
 metaarea	db	0
 metaresponses	db	CRERR_FAIL,CRERR_FAIL
+ignresponse	db	CRERR_IGNORE,CRERR_FAIL
+newname		db	"\HERRNEW.TMP",0
 metapassed	db	"HARDERR metadata passed",13,10,'$'
 metafailed	db	"HARDERR metadata failed",13,10,'$'
 seekpassed	db	"HARDERR seek passed",13,10,'$'

@@ -11,7 +11,7 @@ permalink: /docs/bdman/
 	- [Typing Commands](intro/#typing-commands)
 	- [Running Programs](intro/#running-programs)
 	- [Redirection and Pipes](intro/#redirection-and-pipes)
-	- [Sessions](intro/#sessions)
+	- [Programs, Sessions, and Consoles](intro/#sessions)
 	- [Getting Help](intro/#getting-help)
 2. [BASIC-DOS Commands](cmd/)
 	- [BASIC Commands](cmd/basic/)

@@ -21,11 +21,12 @@ If there are no subdirectories, TREE displays `No subdirectories exist`.
 	+---BD
 	|   +---BAS
 	|   +---BIN
+	|   +---DEMOS
+	|   |   \---WOLF3D
 	|   +---DLL
 	|   +---FNT
+	|   +---SAMPLES
 	|   \---SYS
-	+---DEMOS
-	|   \---WOLF3D
 	+---SRC
 	|   +---BOOT
 	|   |   \---OBJ

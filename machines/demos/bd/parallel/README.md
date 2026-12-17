@@ -34,7 +34,7 @@ This IBM PC XT boots the BASIC-DOS Single Screen Demo diskette and runs a single
 
 <script src="/assets/js/serial-terminal.js" defer></script>
 
-Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `B:\SAMPLES\CALENDAR` (one of the PC DOS 1.00 samples, on release Disk 2 in drive B:) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
+Type `LPRINT "Hello from LPT1"`, or enter a few program lines and type `LLIST`, or run `B:\BD\SAMPLES\CALENDAR` (one of the PC DOS 1.00 samples, on release Disk 2 in drive B:) and choose a year to print a two-month-per-page calendar.  Since the Printer pane is plain text, it shows control characters by name (eg, `<ESC>` for the escape sequences that CALENDAR sends to IBM's printer) and the printer's block graphics characters as asterisks.
 
 If there's no printer (eg, on a machine without a parallel port), LPRINT, LLIST, and PRINT # to PRN report "Device timeout", as in Microsoft BASIC.
 

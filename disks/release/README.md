@@ -36,10 +36,10 @@ Disk 2 contains:
 - **BD\\BAS**, with more BASIC utilities (COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE, and VOL), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
 - **BD\\FNT**, with fonts that MODE FONT loads (eg, OS2-0814.FNT, the font of OS/2 2.0's windowed sessions)
 - **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.BD)
-- **DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
-- **SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
+- **BD\\DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
+- **BD\\SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
 
-The **PATH$** string variable normally contains **BD\\BIN** and **BD\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\DEMOS\PRIMES`).
+The **PATH$** string variable normally contains **BD\\BIN** and **BD\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\BD\DEMOS\PRIMES`).
 
 The release diskettes are available as raw images, which you can either copy to physical diskettes or load in most PC emulators:
 

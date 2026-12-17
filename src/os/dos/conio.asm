@@ -77,7 +77,7 @@ ENDPROC	tty_echo
 ;	AX, SI
 ;
 ; Called by:
-;	FUNCTBL
+;	FUNCTBL, tty_io
 ;
 DEFPROC	tty_write,DOS
 	mov	al,[bp].REG_DL
@@ -193,18 +193,14 @@ ENDPROC	prn_write
 ;
 DEFPROC	tty_io,DOS
 	cmp	dl,0FFh			; input request?
-	je	tio1			; yes
-	xchg	ax,dx			; AL = character to write
-	call	write_char
-tio0:	clc
-	ret
-
-tio1:	mov	al,IO_DIRECT
+	jne	tty_write		; no, so write the character
+	mov	al,IO_DIRECT
 	or	[bp].REG_FL,FL_ZERO
 	call	read_char
 	jc	tio0
 	mov	[bp].REG_AL,al
 	and	[bp].REG_FL,NOT FL_ZERO
+tio0:	clc
 	ret
 ENDPROC	tty_io
 
@@ -1538,8 +1534,7 @@ EDIT_NKEYS	equ	($ - EDIT_KEYS) / size EDITKEY
 ;	None
 ;
 ; Called by:
-;	con_clear, con_erase, con_out, con_read, read_line, tty_echo, tty_io,
-;	tty_write
+;	con_clear, con_erase, con_out, con_read, read_line, tty_echo, tty_write
 ;
 DEFPROC	write_char,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1596,6 +1591,9 @@ ENDPROC	write_string
 ; Writes a string to a handle; if the handle has no SFB, the string is written
 ; with INT_FASTCON instead.
 ;
+; Our callers have no way to report an error (or a disk that's full, which is
+; just a short write), so we record it in the SFB, for sfb_close to return.
+;
 ; Inputs:
 ;	BX = handle (PFH)
 ;	CX = length
@@ -1619,15 +1617,20 @@ DEFPROC	write_handle,DOS
 	push	si
 	push	di
 	push	es
-	push	ds
-	mov	ds,cs:[dos_data]
-	ASSUME	DS:DOS
 	call	sfb_get			; BX -> SFB
-	pop	ds
-	ASSUME	DS:NOTHING
 	jc	ws6			; no valid SFB
+	push	ds
 	mov	al,IO_COOKED
 	call	sfb_write
+	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+	jc	ws4
+	cmp	ax,cx			; was everything written?
+	je	ws5			; yes
+	mov	al,ERR_DISKFULL
+ws4:	mov	[bx].SFB_WRERR,al	; (see sfb_close)
+ws5:	pop	ds
+	ASSUME	DS:NOTHING
 	jmp	short ws7
 ws6:	lodsb
 	int	INT_FASTCON		; fallback to INT 29h

@@ -429,10 +429,49 @@ ta8:	pushf
 	jc	ta9
 	inc	si
 	cmp	si,MODE_ACC_RW		; all three access modes checked?
-	ja	ta9
+	ja	test_stdout		; yes
 	jmp	ta0
 ta9:	ret
 ENDPROC	test_access
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; test_stdout
+;
+; Make a read-only file STDOUT and write to it with DOS_TTY_PRINT, which can't
+; report the error, so closing the file must (see write_handle in DOS).
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	Carry clear if the close failed with ERR_ACCDENIED
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	test_access
+;
+DEFPROC	test_stdout
+	mov	dx,offset testfile
+	mov	ax,DOS_HDL_OPENRO
+	int	21h
+	jc	tso9
+	xchg	bx,ax			; BX = handle
+	mov	al,ds:[PSP_PFT][bx]
+	xchg	al,ds:[PSP_PFT][STDOUT]	; AL = our STDOUT's SFH
+	push	ax
+	mov	dx,offset progress
+	mov	ah,DOS_TTY_PRINT
+	int	21h
+	pop	ax
+	mov	ds:[PSP_PFT][STDOUT],al	; restore STDOUT
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	call	chk_access
+tso9:	ret
+ENDPROC	test_stdout
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -475,7 +514,7 @@ ENDPROC	chk_badhandle
 ;	DX
 ;
 ; Called by:
-;	chk_badhandle (via chk_handle_error), test_access
+;	chk_badhandle (via chk_handle_error), test_access, test_stdout
 ;
 DEFPROC	chk_access
 	mov	dx,ERR_ACCDENIED

@@ -385,9 +385,8 @@ ENDPROC	freeStr
 ;
 DEFPROC	releaseStr
 	call	isTempStr
-	jne	rs9
-	call	freeStr
-rs9:	ret
+	je	freeStr			; yes
+	ret
 ENDPROC	releaseStr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

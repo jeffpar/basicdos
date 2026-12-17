@@ -40,25 +40,24 @@ DOS	segment word public 'CODE'
 ;
 ; Outputs:
 ;	On success, buffers invalidated, carry clear
-;	On failure, buffers retained for another flush, carry set
+;	On failure, carry set (see drop_buffers for what's discarded)
 ;
 ; Modifies:
 ;	AX
 ;
 ; Notes:
-;	dsk_flush writes any modified buffers before invalidating them,
-;	retaining all buffers if a write fails.  drv_flush (used when the
-;	media has changed) simply discards them.
+;	dsk_flush writes any modified buffers before invalidating them, and
+;	stops if a write fails.  drv_flush (used when the media has changed)
+;	simply discards them.
 ;
 ; Called by:
-;	FUNCTBL, get_bpb (via drv_flush), write_file (via drv_flush)
+;	FUNCTBL, drop_buffers, get_bpb, and write_file (via drv_flush)
 ;
 DEFPROC	dsk_flush,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	al,-1			; by default, flush all drives
 	call	flush_buffers		; write any modified buffers first
-	jc	df9			; retain pending data if any write failed
-	mov	al,-1
+	jc	df9			; a write failed (if not, AL = -1)
 	DEFLBL	drv_flush,near		; otherwise, flush only drive # in AL
 	push	cx
 	push	dx

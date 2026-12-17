@@ -11,7 +11,7 @@ permalink: /docs/bdtech/data/
 - Session structures: [SPB](#spb), [SCB](#scb)
 - File structures: [FFB](#ffb), [SFB](#sfb), [FCB](#fcb)
 - Memory structures: [MCB](#mcb), [DOSVARS](#dosvars)
-- System structures: [SYSINFO](#sysinfo)
+- System structures: [SYSINFO](#sysinfo), [PROGINFO](#proginfo), [FILEINFO](#fileinfo), and [NEMOD](#nemod)
 
 ### PSP
 
@@ -122,7 +122,7 @@ The Session Control Block is internal to DOS; there's one for each session (see 
 | 1Ch | SCB_CTRLC | Current CTRL-C (INT 23h) handler |
 | 20h | SCB_ERROR | Current critical error (INT 24h) handler |
 | 24h | SCB_DTA | Current DTA |
-| 28h | SCB_PARENT | Parent SCB, if any |
+| 28h | SCB_PARENT | Parent SCB (the session that loaded this one), if any |
 | 2Ah | SCB_CTRLC_ALL | 1 if CTRL-C checking is enabled on all calls |
 | 2Bh | SCB_CTRLC_ACT | 1 if CTRL-C is active |
 | 2Ch | SCB_CTRLP_ACT | 1 if CTRL-P is active |
@@ -174,8 +174,8 @@ The System File Block is internal to DOS; there's one for each open file or devi
 | 20h | SFB_CURPOS | Current file position |
 | 24h | SFB_CURCLN | Current cluster |
 | 26h | SFB_FLAGS | Flags (SFBF_FCB, SFBF_DIRTY) |
-| 28h | SFB_OWNER | Owning PSP (FCBs only) |
-| 2Ah | SFB_FCB | FCB address (FCBs only) |
+| 28h | SFB_OWNER | Owning PSP (FCBs only), plus the session's LDT # in bits 11-15 if programs run at [ring 3](../mmu/#ring3) |
+| 2Ah | SFB_FCB | FCB address (FCBs only), whose segment has the LDT #, too |
 | 2Eh | SFB_DIRNUM | Directory entry # (files only) |
 | 30h | SFB_DIRCLN | Directory (first cluster, or 0 for the root) of the directory entry (files only) |
 | 32h | SFB_HINTCLN | A cluster known to be in the file (0 if none), so that seeks rarely walk the cluster chain from the start (files only) |
@@ -226,5 +226,43 @@ DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is f
 | 0Ah | SI_HOTKEY | The HOTKEY= control character (zero if none) |
 | 0Bh | (none) | The first CD-ROM drive (1 = A:), or zero if none (eg, for MSDOS.COM's MSCDEX functions) |
 | 0Ch | SI_SFBREFS | Total references to open files (the sum of every SFB's reference count) |
+
+### PROGINFO
+
+[DOS_UTL_QRYSCB](../util/#sessions) with AL = 2 fills a PROGINFO structure (see query.inc) at ES:DI with facts about one of a session's programs.
+
+| Offset | Field | Description |
+|--------|-------|-------------|
+| 00h | PI_NAME | Program name (8 characters) |
+| 08h | PI_PFT | Its Process File Table (PSP_PFT): 20 system file numbers, FFh if unused |
+
+### FILEINFO
+
+[DOS_UTL_QRYSCB](../util/#sessions) with AL = 3 fills a FILEINFO structure (see query.inc) at ES:DI with facts about an open file or device.  The fields through FI_REFS match the start of an [SFB](#sfb).
+
+| Offset | Field | Description |
+|--------|-------|-------------|
+| 00h | FI_NAME | Filename or device name (11 characters) |
+| 0Bh | FI_ATTR | Attributes |
+| 0Ch | FI_DEVICE | Device driver |
+| 10h | FI_CONTEXT | Device context (first cluster if a file) |
+| 12h | FI_DRIVE | Drive # (-1 if not a block device) |
+| 13h | FI_MODE | Open mode |
+| 14h | FI_REFS | # of process handles referring to it (0 if it's not open) |
+| 15h | FI_FCB | Nonzero if an FCB opened it |
+
+### NEMOD
+
+The kernel keeps an NEMOD record (see nemod.inc) for each [library](../mmu/#exec) that's loaded, and [DOS_UTL_QRYSCB](../util/#sessions) with AL = 4 copies one (NM_SIZE bytes) to ES:DI.
+
+| Offset | Field | Description |
+|--------|-------|-------------|
+| 00h | NM_NEXT | Next library's record (0 if none) |
+| 02h | NM_NAME | Module name (a length byte and up to 8 characters) |
+| 0Bh | NM_PATH | File name (null-terminated) |
+| 39h | NM_TILE | Tile that maps each session's copy of its data, or 0 |
+| 3Bh | NM_TMPL | Template for that data |
+| 3Dh | NM_NUSERS | # of programs that use it |
+| 3Fh | NM_USERS | Their IDs, as DOS_UTL_QRYSCB with AL = 2 returns in BX |
 
 {% include footer.html prev="Floating-Point Interface:../fpu/" next="Protected Mode:../mmu/" %}

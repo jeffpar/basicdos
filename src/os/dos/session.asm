@@ -1138,7 +1138,7 @@ DEFPROC	init_scb,DOS
 ; copying the current SCB's handles (if any).  Ditto for the SCB's parent
 ; (if any), switch character, current drive, etc.
 ;
-	mov	[bx].SCB_PARENT,ax	; TODO: What shall we do with this?
+	mov	[bx].SCB_PARENT,ax	; (see ses_home)
 ;
 ; A session that used this SCB before may have left a count in SCB_INDOS: once
 ; psp_term closes a session, it spins in scb_yield, and if the yield that

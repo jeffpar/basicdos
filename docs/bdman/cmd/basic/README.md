@@ -46,7 +46,7 @@ Resets all numeric variables to zero and all string variables to empty strings, 
 
 Closes the specified files, or all files if none are specified (see [OPEN](#open)); the # is optional.  Closing a file that isn't open does nothing.
 
-A DOS close or metadata commit failure raises "Device I/O error" (57).  The affected file is closed even when this error occurs.
+Output that [PRINT #](../device/screen/#print), [PRINTF #](../device/screen/#printf), or [WRITE #](#write) couldn't write because the disk was full raises "Disk full" (61), and any other failure to write or close the file raises "Device I/O error" (57).  The affected file is closed even when this error occurs.
 
 ### COMMON
 

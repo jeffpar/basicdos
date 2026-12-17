@@ -8,7 +8,7 @@ Returns argument *n* of the command line that ran the current BAS or BAT file (0
 Returns the character code (0-255) of the first character of *string*, which can't be empty.
 
 [e]ATAXX [*level*]
-Plays Ataxx against the computer, from DEMOS on a console of 30 or more columns and 23 or more rows.  Moving a piece next to it grows a new one, moving it 2 cells jumps it, and either way, the computer's pieces next to it become yours; whoever has more pieces at the end wins.  *level* (1-4, default 2) sets how many moves ahead the computer looks.
+Plays Ataxx against the computer, from BD\DEMOS on a console of 30 or more columns and 23 or more rows.  Moving a piece next to it grows a new one, moving it 2 cells jumps it, and either way, the computer's pieces next to it become yours; whoever has more pieces at the end wins.  *level* (1-4, default 2) sets how many moves ahead the computer looks.
 
 [f]ATN(*x*)
 Returns the arctangent of *x*, in radians.
@@ -28,7 +28,7 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
 [e]BROGUE [~M] [*seed* [*level*]]
-Plays a dungeon game, from DEMOS on a console of 36 or more columns and 20 or more rows: reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
+Plays a dungeon game, from BD\DEMOS on a console of 36 or more columns and 20 or more rows: reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
 Options:\
 	~M  Play with other players (with no monsters or items)
 
@@ -79,11 +79,14 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 [e]COMP *file1* *file2*
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
-[c]COPY *input* [*output*]
-Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).
+[c]COPY *input* [*output*] [~S] [~Y]
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S needs all of COMMAND (see HELP CORE).
+Options:\
+	~S  Copy subdirectories also\
+	~Y  Overwrite files without asking
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options, KILL, and START (except START ~R) may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options, COPY's ~S option (and asking before it overwrites files), KILL, and START (except START ~R) may be unavailable.  This affects the following features:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -107,7 +110,7 @@ Returns the integer stored in the first 2 bytes of *string* by MKI$ (-32768 to 3
 Returns the integer stored in the first 4 bytes of *string* by MKL$.
 
 [e]DALEKS
-Plays a chase game, from DEMOS on a console of 20 or more columns and 12 or more rows, which the room fits: reach the door across each room before a Dalek (D) reaches you (u).  Daleks that run into each other, or into scrap (#), become scrap.
+Plays a chase game, from BD\DEMOS on a console of 20 or more columns and 12 or more rows, which the room fits: reach the door across each room before a Dalek (D) reaches you (u).  Daleks that run into each other, or into scrap (#), become scrap.
 
 [b]DATA *item*[,*item*]...
 Defines numbers or strings for READ to assign to variables, in the order they appear in the program.
@@ -121,7 +124,7 @@ Options:\
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
-Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100), and then ~H halts it at startup.
+Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1), and then ~H halts it at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
 Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it, and it needs all of COMMAND (see HELP CORE).
@@ -241,7 +244,7 @@ Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1)
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8]
 Formats the diskette or hard disk volume in *drive*.  ~1 and ~8 are only for 360K diskettes.
 Options:\
-	~S        Copy the system files\
+	~S        Run SYS to make it bootable\
 	~V        Ask for a label\
 	~V:*label*  Add a volume label\
 	~F:*size*   360, 720, or 1200 (K)\
@@ -349,8 +352,9 @@ Assigns the value of the *expression* to the *variable*.  LET is optional (eg, A
 Draws a line (or with B, a box; or with BF, a filled box) in a graphics mode.  If the first point is omitted, the last point is used.
 LINE INPUT [*prompt*;]*variable$* (or LINE INPUT #*n*,*variable$*) reads a whole line from the keyboard (or file *n*) into the string variable.
 
-[b]LIST [*line*][-[*line*]] or LIST VARS
+[b]LIST [*line*][-[*line*]] or LIST FILES|MODULES|VARS
 Lists the lines (or the specified range of lines) of the loaded BAS or BAT program.  LIST VARS lists the variables and their values.
+LIST FILES lists every open file and device, and LIST MODULES lists every loaded library (DLL), with the programs that are using each one (eg, 2:SM is SM in session 2).
 To add a line to the program (or replace the line with the same number), type the line with its line number at the prompt.
 
 [b+]LLIST [*line*][-[*line*]]
@@ -646,7 +650,7 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 Returns the square root of *x*, which must not be negative.
 
 [c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]] or START ~R
-Runs *program* in a new console session.  Use ~A to specify a different monitor (eg, ~A:CGA,40,12) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can pass to KILL to terminate the session.
+Runs *program* in a new session, with its own console.  Use ~A to specify a different monitor (eg, ~A:CGA,40,12) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can pass to KILL to terminate the session, and the console that each one uses (eg, @2, which is also a name for sending output to it).
 Options:\
 	~A:*adapter* (MDA, CGA, or COMn)\
 	~B  Start in the background\
@@ -664,9 +668,10 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 [b+]SWAP *variable1*,*variable2*
 Exchanges the values of two variables (or array elements) of the same type.
 
-[e]SYS *drive*: [~D]
-Copies the startup files from the system drive to *drive* and makes it bootable; *drive* must already be formatted.
+[e]SYS *drive*: [~B] [~D]
+Copies the startup files and the BD directory from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.
 Options:\
+	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
 To use the dual-boot feature, press Esc at the "loading..." prompt.
 

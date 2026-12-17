@@ -2,15 +2,13 @@
 	'
 	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8]
 	'
-	' /S copies the system files from the system drive (COMMAND.COM to a
-	' new BD\BIN folder) and makes them read-only (BASDEV.COM and
-	' BASDOS.COM hidden system files, too), and /V gives the volume a
-	' label (asked for, unless given as /V:label).  A diskette's size is
-	' 360, 720, or 1200 (K), with /F:size, or by default, the drive's own
-	' (360K on a PC or XT, whose BIOS doesn't report it); with 360K, /1
-	' formats one side, and /8 formats 8 sectors per track (for PC DOS
-	' 1.x).  Options start with the switch char (W$), "/" unless CONFIG.BD
-	' changes it.
+	' /S runs SYS to transfer the system to the new volume (see SYS.BAS),
+	' and /V gives the volume a label (asked for, unless given as
+	' /V:label).  A diskette's size is 360, 720, or 1200 (K), with /F:size,
+	' or by default, the drive's own (360K on a PC or XT, whose BIOS
+	' doesn't report it); with 360K, /1 formats one side, and /8 formats 8
+	' sectors per track (for PC DOS 1.x).  Options start with the switch
+	' char (W$), "/" unless CONFIG.BD changes it.
 	'
 	' The drive's volume is opened for writing (an unformatted diskette or
 	' a new hard disk has "unknown media", but can still be opened), and
@@ -86,11 +84,10 @@
 	PRINT "Format another (Y/N)? ";
 	GOSUB 60
 	PRINT A$
-	IF A$ <> "Y" THEN END
+	IF A$ <> "Y" THEN END X
 	CLOSE
 	OPEN D$ FOR OUTPUT AS #1
 	GOTO 10
-	DATA "BASDEV.COM", 7, "BASDOS.COM", 7, "COMMAND.COM", 1
 50	' Choose the cluster size (K sectors), root directory entries (E), and
 	' FAT size (F sectors) for N sectors: PC DOS 2.x used 1-sector clusters
 	' and 64 entries up to 256K, 2 and 112 up to 1Mb, 4 and 256 up to 4Mb,
@@ -157,33 +154,19 @@
 	WHILE L > 255 : PRINT #1, Z$; : L = L - 255 : WEND
 	IF L > 0 THEN PRINT #1, LEFT$(Z$, L);
 	RETURN
-80	' Copy the system files (/S), setting their attributes (DOS function
-	' &H4301: 1 = read-only, 2 = hidden, 4 = system) and adding their sizes
-	' (rounded up to clusters) to U, and report the space on the volume
+80	' Label the volume (/V), run SYS to transfer the system (/S), whose
+	' exit code (X) is ours, too, and report the space on the volume (DOS
+	' function &H3600 returns the available clusters in BX); SYS's /F
+	' switch copies only the files, since the boot sector is already there
 	ON ERROR GOTO 0
-	SC = 0 : IF S = 0 THEN GOTO 85
-	' COMMAND.COM goes in a new BD\BIN folder (H$); G$ is each file's
-	' folder, and U starts with the folders' clusters
-	H$ = D$ + PC$ + "BD" : DOS &H3900, 0, 0, H$
-	H$ = H$ + PC$ + "BIN" : DOS &H3900, 0, 0, H$
-	H$ = MID$(H$, 3) + PC$ : G$ = PC$ : U = 2 * K * 512
-	RESTORE
-	FOR I = 1 TO 3
-	READ N$, A
-	IF I = 3 THEN G$ = H$
-	F$ = V$ + G$ + N$ : Q$ = D$ + G$ + N$
-	COPY F$ Q$
-	IF ERRORLEVEL THEN PRINT "Unable to copy "; F$ : GOTO 85
-	DOS &H4301, 0, A, Q$ : SC = SC + 1
-	OPEN F$ FOR INPUT AS #2
-	L = LOF(2) + K * 512 - 1
-	U = U + L - L MOD (K * 512)
-	CLOSE #2
-	NEXT
-	PRINT "System transferred"
-85	IF V THEN GOSUB 400
-	PRINT
-	L = ((N - B) \ K) * K * 512
+	IF V THEN GOSUB 400
+	X = 0 : U = 0 : L = ((N - B) \ K) * K * 512
+	IF S = 0 THEN GOTO 85
+	O$ = W$ + "F"
+	SYS D$ O$
+	X = ERRORLEVEL
+	DOS &H3600, 0, 0, ASC(D$) - 64 : U = L - (DOS(1) AND 65535) * K * 512
+85	PRINT
 	PRINT L; "bytes total disk space"
 	IF S THEN PRINT U; "bytes used by system"
 	PRINT L - U; "bytes available on disk"
@@ -267,10 +250,9 @@
 	GOSUB 50
 	GOSUB 70
 	GOSUB 80
-	END
+	END X
 400	' Give the volume a label (VC$, from /V:label, or one that's typed),
-	' with a root directory entry that has attribute 8, after the SC system
-	' files
+	' with a root directory entry that has attribute 8 (the first entry)
 	VL$ = VC$
 401	IF VL$ <> "" THEN GOTO 405
 	LINE INPUT "Volume label (11 characters, ENTER for none)? "; VL$
@@ -288,7 +270,7 @@
 	FIELD #2, 32 AS Q$
 	Q2$ = MKI$(TM) + MKI$(DM) + MKI$(0) + MKL$(0)
 	LSET Q$ = LEFT$(VL$ + SPACE$(11), 11) + CHR$(8) + STRING$(10, 0) + Q2$
-	PUT #2, (1 + 2 * F) * 16 + 1 + SC
+	PUT #2, (1 + 2 * F) * 16 + 1
 	CLOSE #2
 	RETURN
 410	VL$ = "" : GOTO 401

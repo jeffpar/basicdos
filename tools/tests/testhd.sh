@@ -38,10 +38,10 @@ rm -rf $fdir tools/pc/disks/BDHD.IMG
 mkdir -p $fdir || exit 1
 cp -R "$cfg"/. $fdir/ || exit 1
 cp $fdir/CONFIG.BD $fdir/CONFIG.HD || exit 1
-restore="COPY CONFIG.HD CONFIG.BD;DEL CONFIG.HD"
+restore="COPY CONFIG.HD CONFIG.BD /Y;DEL CONFIG.HD"
 if [ -f $fdir/AUTOEXEC.BAT ]; then
     cp $fdir/AUTOEXEC.BAT $fdir/AUTOEXEC.HD || exit 1
-    restore="$restore;COPY AUTOEXEC.HD AUTOEXEC.BAT;DEL AUTOEXEC.HD"
+    restore="$restore;COPY AUTOEXEC.HD AUTOEXEC.BAT /Y;DEL AUTOEXEC.HD"
 fi
 echo "Building BASIC-DOS diskette..."
 tools/pc/pc.js ibm5160 $fdir "VER;$restore;QUIT /S BDHD.IMG" \

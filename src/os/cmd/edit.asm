@@ -26,14 +26,14 @@ CODE    SEGMENT
 
 	EXTNEAR	<allocText,fitText,freeCache,memError,writeStrCRLF>
 	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput,findProgram>
-	EXTNEAR	<writeOutput,writeError,openError,noFile,listVars,syntaxMsg>
+	EXTNEAR	<closeOutput>
+	EXTNEAR	<writeOutput,writeError,openError,noFile,syntaxMsg>
 	EXTNEAR	<genUpper>
 	EXTNEAR	<freeAllText,openInput,readInput,closeInput,setName,loadDisk>
 	IF DETOK
 	EXTNEAR	<loadTokens>
 	ENDIF
 	EXTWORD	<OPTION_TOKENS>
-	EXTABS	<TOK_VARS>
 	EXTSTR	<BAS_EXT,BAT_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -294,7 +294,9 @@ ENDPROC	cmdLoad
 ; cmdList
 ;
 ; Process "LIST [line][-[line]]", which lists the specified range of lines
-; (or all lines).  LIST VARS lists variable values and array dimensions.
+; (or all lines).  LIST FILES lists the open files, LIST MODULES the loaded
+; libraries, and LIST VARS variable values and array dimensions, each with the
+; function in its OPTION_TOKENS entry (which isn't in the core).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -315,20 +317,18 @@ DEFPROC	cmdList
 	jc	ls1			; no argument
 	push	si
 	lea	dx,[OPTION_TOKENS]
-	DOSUTIL	TOKID			; AX = option ID, if any
+	DOSUTIL	TOKID			; SI -> the option's CTOKDEF, if any
+	mov	dx,si
 	pop	si
 	jc	ls1			; not an option, so maybe a range
-	push	ax
+	push	dx
 	mov	dl,2
 	call	getToken		; the option must be the last argument
-	pop	ax
+	pop	si
 	jc	ls0
 	jmp	usageError
-ls0:	cmp	ax,TOK_VARS
-	jne	ls0b
-	mov	dx,offset listVars
-	jmp	genUpper		; (listVars isn't in the core)
-ls0b:	jmp	usageError		; (eg, LIST SYSTEM)
+ls0:	mov	dx,cs:[si].CTD_FUNC	; DX = the option's function
+	jmp	genUpper
 ls1:	mov	al,'-'
 	call	getRange		; AX = 1st line #, DX = last line #
 	jnc	ls2
@@ -378,11 +378,7 @@ sv3:	sub	ax,ax
 	mov	si,offset saveLine
 	call	walkLines
 	jc	sv9			; (the error was reported)
-	push	bx
-	mov	bx,[bx].HDL_OUTPUT
-	mov	ah,DOS_HDL_CLOSE
-	int	21h
-	pop	bx
+	call	closeOutput
 	jnc	sv9
 	jmp	writeError
 sv9:	ret

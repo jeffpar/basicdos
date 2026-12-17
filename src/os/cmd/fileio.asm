@@ -216,7 +216,8 @@ ENDPROC	closeFile
 ; closeSlot
 ;
 ; Closes the specified file, if it's open, and zeroes its handle in the slot; a
-; failed close is a "Device I/O error".
+; failed close is a "Device I/O error", or "Disk full" if there was no room for
+; what PRINT # or WRITE # wrote (since writes to STDOUT don't report errors).
 ;
 ; Inputs:
 ;	AX = file number
@@ -241,8 +242,11 @@ DEFPROC	closeSlot
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
 	jnc	cs9
+	cmp	al,ERR_DISKFULL
+	mov	al,BERR_DISKFULL	; "Disk full"
+	je	cs8
 	mov	al,BERR_DEVIO		; "Device I/O error"
-	jmp	rtError
+cs8:	jmp	rtError
 cs9:	ret
 ENDPROC	closeSlot
 

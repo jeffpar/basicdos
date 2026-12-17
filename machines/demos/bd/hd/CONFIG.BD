@@ -1,5 +1,5 @@
 REM Single 80x25 console on a hard disk, with an NE2000 driver (which
 REM is installed only if there's an adapter, as on the DeskPro 386)
 DEVICE=BD\SYS\NE2000.SYS
-PATH$="C:\BD\BIN;C:\BD\BAS;C:\DEMOS;C:\SAMPLES;C:\TOOLS\BIN"
+PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN"
 SHELL=BD\BIN\COMMAND.COM HELLO

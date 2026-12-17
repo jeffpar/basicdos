@@ -18,7 +18,8 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
 	EXTNEAR	<get_bpb,get_cdir,get_dirent,parse_name,scb_release>
-	EXTNEAR	<chk_filename,chk_volopen,sfb_chkopen,flush_buffers,free_clns>
+	EXTNEAR	<chk_filename,chk_volopen,sfb_chkopen,flush_drive,flush_dirty>
+	EXTNEAR	<free_clns>
 	EXTNEAR	<chk_fsd>
 	EXTNEAR	<add_dirent,read_buffer>
 	EXTBYTE	<bpb_total,scb_locked>
@@ -59,13 +60,10 @@ DEFPROC	dsk_delete,DOS
 	ASSUME	DS:BIOS
 	call	chk_dirent		; can the file be deleted?
 	jc	dd8			; no (AX = error code)
-	push	ax
 	xchg	dx,ax			; DL = drive #
 	call	del_dirent		; delete DIRENT and free its clusters
-	pop	dx			; saved drive #; leave AX intact on error
 	jc	dd8
-	xchg	ax,dx			; AL = drive # for the flush
-	call	flush_buffers		; write the modified DIRENT and FAT
+	call	flush_drive		; write the modified DIRENT and FAT
 	jnc	dd9
 dd8:	mov	[bp].REG_AX,ax
 dd9:	UNLOCK_SCB_RET
@@ -123,8 +121,7 @@ da3:	call	chk_volopen		; is the volume open?
 	and	cl,DIRATTR_SUBDIR OR DIRATTR_VOLUME
 	or	ah,cl			; plus the DIRENT's other attributes
 	mov	[si].DIR_ATTR,ah
-	mov	ds:[BUF_DIRTY],1
-	call	flush_buffers		; write the modified DIRENT
+	call	flush_dirty		; write the modified DIRENT
 	jnc	da9
 da8:	mov	[bp].REG_AX,ax
 da9:	UNLOCK_SCB_RET
@@ -184,7 +181,7 @@ ENDPROC	chk_dirent
 ; del_dirent
 ;
 ; Marks the DIRENT at DS:SI deleted and frees its clusters.  The caller must
-; flush the DIRENT's buffer (and the FAT) afterward (see flush_buffers).
+; flush the DIRENT's buffer (and the FAT) afterward (see flush_drive).
 ;
 ; Inputs:
 ;	DL = drive #
@@ -307,12 +304,10 @@ dr3:
 	pop	es
 	ASSUME	ES:BIOS
 	xchg	di,si			; ES:DI -> DIRENT, SS:SI -> directory
-	mov	al,ss:[si+2]		; AL = drive #
 	add	si,3			; SS:SI -> new filename
 	mov	cx,size FCB_NAME
 	REPS	MOVS,ES,SS,BYTE		; copy the new filename into the DIRENT
-	mov	ds:[BUF_DIRTY],1
-	call	flush_buffers		; write the modified DIRENT
+	call	flush_dirty		; write the modified DIRENT
 	jmp	short dr5
 dr4:	stc
 dr5:	mov	cx,(size SCB_FILENAME + 2) SHR 1
@@ -421,10 +416,7 @@ mv1:	push	ds
 	add	si,size FCB_NAME
 	mov	cx,size DIRENT-size FCB_NAME
 	REPS	MOVS,ES,SS,BYTE		; retain all metadata and file clusters
-	mov	ds:[BUF_DIRTY],1
-	mov	bx,sp
-	mov	al,ss:[bx+MV_DRV]
-	call	flush_buffers
+	call	flush_dirty
 	jc	mvg			; keep the source on write failure
 	mov	bx,sp
 	test	ss:[bx].DIR_ATTR,DIRATTR_SUBDIR
@@ -439,9 +431,7 @@ mvg:	jc	mv9
 	mov	di,ss:[bx+MV_DST]
 	mov	ax,ss:[di]
 	mov	[si].DIR_CLN,ax		; install its new parent
-	mov	ds:[BUF_DIRTY],1
-	mov	al,ss:[bx+MV_DRV]
-	call	flush_buffers
+	call	flush_dirty
 	jc	mv9
 mvf:
 	mov	bx,sp
@@ -463,10 +453,7 @@ mvf:
 	call	get_dirent		; reacquire source after buffer reuse
 	jc	mv9
 	mov	byte ptr [si].DIR_NAME,DIRENT_DELETED
-	mov	ds:[BUF_DIRTY],1
-	mov	bx,sp
-	mov	al,ss:[bx+MV_DRV]
-	call	flush_buffers
+	call	flush_dirty
 mv9:	mov	cx,MV_WORK SHR 1
 mv9a:	pop	dx			; release workspace, preserving carry
 	loop	mv9a

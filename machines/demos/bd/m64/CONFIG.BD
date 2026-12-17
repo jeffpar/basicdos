@@ -2,5 +2,5 @@ REM 64K demonstration with one console (and one session for a pipe)
 REM FPU (at 64K) and drivers for missing hardware skip themselves
 LIBPATH=B:\BD\DLL
 BUFFERS=2
-PATH$="A:\BD\BIN;A:\BD\BAS;B:\BD\BAS;B:\DEMOS;B:\SAMPLES"
+PATH$="A:\BD\BIN;A:\BD\BAS;B:\BD\BAS;B:\BD\DEMOS;B:\BD\SAMPLES"
 SHELL=BD\BIN\COMMAND.COM

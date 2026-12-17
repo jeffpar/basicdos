@@ -247,7 +247,7 @@ The time and date are in PC DOS directory format (add 65536 to a negative value 
     F$ = DIR$("*.BAS")
     WHILE F$ <> "" : PRINT MID$(F$,10), CVL(MID$(F$,6)) : F$ = DIR$ : WEND
 
-Commands that search for files (eg, DIR, or COPY, DEL, and TYPE with wildcards) start searches of their own, so call DIR$ with a *filespec* again after using one.  The DEMOS folder's DIR.BAS displays a listing like DIR's, using DIR$.
+Commands that search for files (eg, DIR, or COPY, DEL, and TYPE with wildcards) start searches of their own, so call DIR$ with a *filespec* again after using one.  The BD\\DEMOS folder's DIR.BAS displays a listing like DIR's, using DIR$.
 
 #### EOF {#eof}
 
@@ -259,7 +259,7 @@ Returns -1 (true) if file *n*, which must be open for INPUT or RANDOM (see [OPEN
 
 > EXISTS(*filespec*)
 
-Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not; *filespec* may contain wildcards (eg, `EXISTS("C:\DEMOS\*.BAS")`).  For example, a batch file can create a directory only if it doesn't already exist:
+Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not; *filespec* may contain wildcards (eg, `EXISTS("C:\BD\DEMOS\*.BAS")`).  For example, a batch file can create a directory only if it doesn't already exist:
 
     IF NOT EXISTS("OBJ") THEN MD OBJ
 
@@ -415,7 +415,7 @@ Returns (or sets) the format of the command prompt, which is a [PRINTF](../../de
 
 | Specifier | Displays |
 |---|---|
-| `%s` | The current drive and directory (eg, `A:\DEMOS`), as [CURDIR$](#curdir) returns them |
+| `%s` | The current drive and directory (eg, `A:\BD\DEMOS`), as [CURDIR$](#curdir) returns them |
 | `%g` | `>` in real mode, `]` in protected mode, or `)` in V86 mode (see [V86](../../external/v86/)) |
 | `%l` | The matching left character: `<`, `[`, or `(` |
 | `%d` | The session number, as [START](../../system/#start) lists it |

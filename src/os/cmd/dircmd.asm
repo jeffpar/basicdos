@@ -199,7 +199,7 @@ DEFPROC	dirTree
 	call	dirSpec			; append dirPat to the directory part
 	call	dirFirst		; find the first match
 	jnc	dt1
-	cmp	ax,ERR_NOFILE		; no matches?
+	cmp	al,ERR_NOFILE		; no matches?
 	stc
 	jne	dt9			; no, some other error
 	jmp	short dt2
@@ -463,7 +463,7 @@ dh0a:	mov	[dirFree],bx		; available clusters
 	mov	ah,DOS_DSK_FFIRST
 	int	21h
 	jnc	dh1
-	cmp	ax,ERR_NOFILE		; is there no volume label?
+	cmp	al,ERR_NOFILE		; is there no volume label?
 	stc
 	je	dh1			; right (and carry is set)
 	ret				; no, some other error

@@ -4,12 +4,12 @@
 # (eg, src/configs/console/serial/fpe) before boot.sh (in the repository root) or another script in tools/tests boots it.
 #
 # The files come from manifest.txt (nothing from ROOT or BD/BIN's COMMAND.COM, since pc.js adds the system files, and each configuration
-# has its own CONFIG.BD and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the DEMOS and TESTS
+# has its own CONFIG.BD and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the BD/DEMOS and TESTS
 # files together in TESTS (only TESTS on a diskette; see below),
 # the TESTS/REGRESS files (the regression tests) in TESTS\REGRESS, the TESTS/MISC files (other test programs) in
 # TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's CONFIG.BD sets PATH$ to all of
 # them except TESTS and its subfolders (eg, "A:\BD\BIN;A:\BD\BAS;A:\TOOLS"); the tests are run by path or after CD \TESTS
-# (or CD \TESTS\REGRESS), and those in TESTS\REGRESS by REGRESS.BAT (in TESTS), too.  There's no SAMPLES folder, since only the release diskettes
+# (or CD \TESTS\REGRESS), and those in TESTS\REGRESS by REGRESS.BAT (in TESTS), too.  There's no BD\SAMPLES folder, since only the release diskettes
 # and the hard disk (see disks/disks.json) include the PC DOS BASIC samples.
 #
 # Only CONFIG.BD and AUTOEXEC.BAT are tracked in those folders (see src/configs/.gitignore);
@@ -38,12 +38,12 @@ files_bas=($(manifest BD/BAS))
 files_sys=($(manifest BD/SYS))
 files_fnt=($(manifest BD/FNT))
 files_dll=($(manifest BD/DLL))
-files_tests=($(manifest DEMOS) $(manifest TESTS))
+files_tests=($(manifest BD/DEMOS) $(manifest TESTS))
 files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
 # A diskette configuration (whose PATH$ is on A:) leaves out the BD/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses), SERVER.COM (which needs a network), and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses), SERVER.COM (which needs a network), and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the BD/DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
 # hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, PRIMES.BAT, PRIMES.EXE, and CDTESTS.BAS, which needs a CD-ROM
 # drive; bench.sh copies its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
 # and HARDERR; use the hd configuration for them.  It also has only one of the BD\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.

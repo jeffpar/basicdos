@@ -1,0 +1,534 @@
+;
+; BASIC-DOS COPY Command Options
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2020-2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
+; overwrites a file (unless /Y was specified), and /S (subdirectories).  This
+; module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
+; loaded, copyOpen overwrites files without asking, and cmdType reaches
+; copySubs through genUpper, which reports "Not enough memory".
+;
+	DOSFFB equ 1
+	DOSFUNC equ 1
+	include	cmd.inc
+
+CODE    SEGMENT
+
+	EXTNEAR	<chkDir,closeInput,copySelf,copyWild,fileError,openError>
+	EXTNEAR	<openOutput,printCRLF,scanSpec,walkFiles>
+	EXTBYTE	<VERB_MD>
+
+        ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+;
+; The input filespec is in the second half of LINEBUF (see cmdType).
+;
+COPY_INPUT	equ	LINEBUF + 128
+COPY_MAXIN	equ	80 - size FFB_NAME ; longest directory walkFiles allows
+;
+; copyTree's stack frame: the ends of the input and output directories (in
+; LINEBUF), and the FFB of its search for subdirectories.
+;
+CT_INPUT	equ	0
+CT_OUTPUT	equ	2
+CT_FFB		equ	4
+CT_SIZE		equ	(size FFB + 1) AND NOT 1
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; askCopy
+;
+; If the output file exists, ask whether to overwrite it, until Y, N, or A
+; (all) is entered, and then open it (see openOutput).  N skips the file: it
+; closes the input and returns to our caller's caller, as if the file had been
+; copied.  A sets the /Y switch, so the command doesn't ask again.
+;
+; Like DOS, only a command that was typed asks, not one in a program (see
+; PSP_BASIC), a DOS batch file (see batNext), or COMMAND /C (eg, from MAKE).
+; We don't ask about a file that can't be opened for writing, either, such as
+; the input file, since openOutput will report that.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	SS:SI -> output filename
+;	The stack contains copyOpen's return address, and then its caller's
+;
+; Outputs:
+;	See openOutput
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	copyOpen
+;
+DEFPROC	askCopy
+	TESTSW	<'Y'>			; /Y?
+	jnz	ac9			; yes
+	cmp	ds:[PSP_BASIC],0	; is a program running?
+	jne	ac9			; yes
+	test	[bx].CMD_FLAGS,CMD_SINGLE
+	jnz	ac9			; COMMAND /C
+	mov	dx,si
+	push	cx
+	mov	ax,DOS_DSK_GETATTR
+	int	21h
+	pop	cx
+	jc	ac9			; no such file (or it's a device)
+	mov	ax,DOS_HDL_OPENWO
+	int	21h
+	jc	ac9			; it can't be overwritten
+	push	bx
+	xchg	bx,ax
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	pop	bx
+ac1:	PRINTF	<"Overwrite %s (Y/N/A)? ">,si
+	mov	ax,2			; INP_MAX is 1 char (plus CR)
+	push	ax
+	push	ax
+	mov	dx,sp			; DS:DX -> input buffer
+	mov	ah,DOS_TTY_INPUT
+	int	21h
+	call	printCRLF
+	pop	ax
+	pop	ax			; AL = INP_DATA
+	and	al,0DFh			; upper-case the response
+	cmp	al,'Y'
+	je	ac9
+	cmp	al,'A'
+	je	ac8
+	cmp	al,'N'
+	jne	ac1			; none of those, so ask again
+	pop	ax			; discard copyOpen's return address
+	jmp	closeInput		; (if we opened it)
+ac8:	or	byte ptr ds:[PSP_LETTERS+3],1 SHL ('Y'-'Q'-8)
+ac9:	jmp	openOutput
+ENDPROC	askCopy
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; copySubs
+;
+; For /S, copy the files matching the input filespec (or all the files, if
+; it's a directory), and those in every subdirectory, to the same directories
+; of the output directory, which is created if it doesn't exist.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	SS:SI -> input filespec (COPY_INPUT)
+;	LINEBUF contains the output filespec
+;	CX -> end of LINEBUF's directory, or 0 if it isn't a directory (yet)
+;
+; Outputs:
+;	Carry clear if successful; otherwise, carry set (the error was
+;	reported)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdType (through genUpper)
+;
+DEFPROC	copySubs
+	LOCVAR	cpClus,word		; output directory (1st cluster)
+	LOCVAR	cpIn,word		; end of the input directory
+	LOCVAR	cpOut,word		; end of the output directory
+	LOCVAR	cpPat,byte,14		; last component of the input filespec
+	LOCVAR	cpDrive,byte		; output directory's drive #
+	LOCVAR	cpFound,byte		; non-zero if any file matched
+	ENTER
+	mov	[cpOut],cx
+	mov	[cpFound],0
+	call	endName			; DI -> end of the input filespec
+	lea	ax,[bx].COPY_INPUT + 80
+	cmp	ax,di			; is there room for chkDir to use?
+	mov	ax,ERR_NOPATH
+	jae	cs1a			; yes
+	jmp	cs8			; no
+cs1a:	call	chkDir			; is the input a directory?
+	jc	cs1			; no
+	call	putAll			; yes, so copy "*.*"
+cs1:	call	scanSpec		; DI -> last component
+	mov	[cpIn],di
+	push	di
+	mov	si,di
+	lea	di,[cpPat]
+	mov	cx,13			; (8 + 3 characters, a period, and 0)
+	rep	movsb
+	mov	[cpPat+13],cl		; (in case the component was longer)
+	pop	di
+	lea	dx,[bx].COPY_INPUT
+	call	findAll			; does the input directory exist?
+	jnc	cs2			; yes
+	push	ax
+	call	putPat			; no, so restore the filespec
+	pop	ax
+	jmp	short cs8
+cs2:	mov	cx,ds:[PSP_DTA].FFB_DIRCLN
+	mov	[cpClus],cx
+	mov	cl,ds:[PSP_DTA].FFB_DRIVE
+	mov	[cpDrive],cl
+	lea	si,[bx].LINEBUF		; SI -> output filespec
+	mov	di,[cpOut]		; DI -> end of the output directory
+	test	di,di			; does it exist?
+	jnz	cs3			; yes
+	mov	dx,si
+	mov	ah,DOS_DSK_MKDIR
+	int	21h			; no, so create it
+	jc	cs7
+	call	endName
+	mov	al,[bx].PATH_CHAR
+	stosb				; and append the path char
+cs3:	mov	[cpOut],di
+	mov	dx,si
+	call	findAll			; find the output directory's cluster
+	mov	byte ptr [di],0		; (and restore its filespec)
+	mov	cx,ds:[PSP_DTA].FFB_DIRCLN
+	mov	dl,ds:[PSP_DTA].FFB_DRIVE
+	jnc	cs4
+	cmp	ax,ERR_NOFILE		; is it an empty root directory?
+	jne	cs9			; no
+	mov	dl,0FFh			; yes (and it can't be a subdirectory)
+cs4:	cmp	dl,[cpDrive]
+	jne	cs5
+	cmp	cx,[cpClus]		; is it the input directory?
+	je	cs10			; yes
+cs5:	mov	[cpDrive],dl
+	mov	[cpClus],cx
+	mov	cx,di			; CX -> end of the output directory
+	mov	di,[cpIn]		; DI -> end of the input directory
+	call	copyTree
+	jc	cs6
+	cmp	[cpFound],1		; did anything match?
+	jae	cs12			; yes (and carry is clear)
+	mov	di,[cpIn]
+	call	putPat			; no, so restore the filespec
+	mov	ax,ERR_NOFILE
+cs6:	test	ax,ax			; was the error already reported?
+	stc
+	jz	cs12			; yes
+cs8:	lea	si,[bx].COPY_INPUT	; no, so report it now
+cs9:	call	openError
+	jmp	short cs12
+cs7:	mov	dx,offset VERB_MD
+	call	fileError
+	jmp	short cs12
+cs10:	call	copySelf
+cs12:	LEAVE
+	ret
+ENDPROC	copySubs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; copyTree
+;
+; Copy the files in a directory that match cpPat, and then do the same for
+; each of its subdirectories (recursively), except for the output directory,
+; if that's one of them.  An output subdirectory is created if there's a file
+; to copy to it (or to a subdirectory of it), or if every file is being copied
+; ("*.*").  Like COPY without /S, only normal files are copied (not hidden or
+; system files), and the same goes for directories.
+;
+; Every level saves its FFB on the stack, which must also have room left for
+; copying a file.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DI -> end of the input directory (in COPY_INPUT)
+;	CX -> end of the output directory (in LINEBUF, null-terminated)
+;	BP -> copySubs' frame
+;
+; Outputs:
+;	Carry set on error (AX = error code, or 0 if it was reported)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	copySubs, copyTree
+;
+DEFPROC	copyTree
+	lea	ax,[bx].STACK + GOSUB_MIN
+	cmp	ax,sp			; is there enough stack left?
+	mov	ax,ERR_NOMEMORY
+	jae	ct1			; no
+	lea	ax,[bx].COPY_INPUT + COPY_MAXIN
+	cmp	ax,di			; is the input path too long for
+	jb	ct0			; walkFiles?  yes
+	lea	ax,[bx].COPY_INPUT - 14
+	cmp	ax,cx			; is there room for an output name?
+	jae	ct2			; yes
+ct0:	mov	ax,ERR_NOPATH
+ct1:	stc
+	ret
+ct2:	sub	sp,CT_SIZE
+	push	cx
+	push	di
+	mov	dx,sp
+	add	dx,CT_FFB
+	call	setDTA
+	lea	dx,[bx].COPY_INPUT
+	call	findAll
+	mov	si,sp
+	jnc	ct3
+	cmp	ax,ERR_NOFILE		; is it empty? (carry clear if so)
+	je	ct4a
+	stc
+ct4a:	jmp	ct9
+ct3:	mov	al,[si+CT_FFB].FFB_DRIVE
+	cmp	al,[cpDrive]
+	jne	ct4
+	mov	ax,[si+CT_FFB].FFB_DIRCLN
+	cmp	ax,[cpClus]		; is it the output directory?
+	je	ct4a			; yes (and carry is clear)
+;
+; See if any files match before creating the output directory.
+;
+ct4:	mov	dx,PSP_DTA
+	call	setDTA
+	call	putPat			; (CX = 0, for normal files)
+	lea	dx,[bx].COPY_INPUT
+	mov	ah,DOS_DSK_FFIRST
+	int	21h
+	jnc	ct5
+	cmp	ax,ERR_NOFILE
+	stc
+	jne	ct9
+	cmp	word ptr [cpPat],'*' OR ('.' SHL 8)
+	jne	ct6
+	cmp	word ptr [cpPat+2],'*'
+	jne	ct6
+ct5:	mov	[cpFound],1
+	call	makeDirs
+	jc	ct9
+	mov	si,sp
+	mov	di,[si+CT_INPUT]
+	mov	cx,[si+CT_OUTPUT]
+	lea	si,[bx].COPY_INPUT
+	mov	dx,offset copyWild
+	call	walkFiles		; copy all the matching files
+	jnc	ct6
+	cmp	ax,ERR_NOFILE		; (none, if every file is being copied)
+	stc
+	jne	ct9
+;
+; Check the next entry (the first one has already been found).
+;
+ct6:	mov	si,sp
+	test	[si+CT_FFB].FFB_ATTR,10h; DIRATTR_SUBDIR?
+	jz	ct8			; no
+	lea	dx,[si+CT_FFB].FFB_NAME	; DX -> its name
+	cmp	[si+CT_FFB].FFB_NAME,'.'
+	je	ct8			; it's "." or ".."
+	mov	di,[si+CT_OUTPUT]
+	call	addDir			; append it to the output directory
+	mov	cx,di
+	mov	si,sp
+	mov	di,[si+CT_INPUT]
+	call	addDir			; and to the input directory
+	call	copyTree
+	jc	ct9
+	mov	si,sp
+	mov	di,[si+CT_OUTPUT]
+	mov	byte ptr [di],0		; restore the output directory
+ct8:	mov	dx,sp
+	add	dx,CT_FFB
+	call	setDTA
+	mov	ah,DOS_DSK_FNEXT
+	int	21h
+	jnc	ct6
+	clc
+ct9:	pushf
+	push	ax
+	mov	dx,PSP_DTA
+	call	setDTA			; restore the DTA
+	pop	ax
+	popf
+	mov	si,sp
+	lea	sp,[si+CT_FFB+CT_SIZE]	; (carry unchanged)
+	ret
+ENDPROC	copyTree
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; makeDirs
+;
+; Create each directory in LINEBUF after cpOut that doesn't exist.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	BP -> copySubs' frame
+;
+; Outputs:
+;	Carry clear if successful; otherwise, carry set and AX = 0 (the error
+;	was reported)
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	copyTree
+;
+DEFPROC	makeDirs
+	mov	si,[cpOut]
+mk1:	lodsb
+	test	al,al			; the end? (carry clear)
+	jz	mk9			; yes
+	cmp	al,[bx].PATH_CHAR
+	jne	mk1
+	mov	byte ptr [si-1],0
+	lea	dx,[bx].LINEBUF
+	mov	ah,DOS_DSK_MKDIR
+	int	21h
+	jnc	mk2
+	push	ax
+	mov	ax,DOS_DSK_GETATTR
+	int	21h			; does it already exist?
+	pop	ax
+	jc	mk8			; no
+mk2:	mov	al,[bx].PATH_CHAR
+	mov	[si-1],al
+	jmp	mk1
+mk8:	mov	si,dx
+	mov	dx,offset VERB_MD
+	call	fileError
+	sub	ax,ax			; AX = 0 (the error was reported)
+	stc
+mk9:	ret
+ENDPROC	makeDirs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; findAll
+;
+; Append "*.*" to a directory (putAll), and find the first match, including
+; subdirectories (only an empty root directory has none).
+;
+; Inputs:
+;	DX -> directory
+;	DI -> end of the directory
+;
+; Outputs:
+;	Carry clear if the DTA has the first match; otherwise, carry set (AX =
+;	error code)
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	copySubs (also putAll), copyTree
+;
+DEFPROC	findAll
+	call	putAll
+	mov	cx,10h			; DIRATTR_SUBDIR
+	mov	ah,DOS_DSK_FFIRST
+	int	21h
+	ret
+	DEFLBL	putAll,near
+	mov	word ptr [di],'*' OR ('.' SHL 8)
+	mov	word ptr [di+2],'*'
+	ret
+ENDPROC	findAll
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; putPat
+;
+; Append cpPat to a directory.
+;
+; Inputs:
+;	DI -> end of the directory
+;	BP -> copySubs' frame
+;
+; Outputs:
+;	CX = 0
+;
+; Modifies:
+;	CX, SI
+;
+; Called by:
+;	copySubs, copyTree
+;
+DEFPROC	putPat
+	push	di
+	lea	si,[cpPat]
+	mov	cx,14
+	rep	movsb
+	pop	di
+	ret
+ENDPROC	putPat
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; addDir
+;
+; Append a subdirectory's name and the path char to a directory, or
+; (endName) just find the end of a name.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DX -> subdirectory's name (or for endName, SI -> name)
+;	DI -> end of the directory
+;
+; Outputs:
+;	DI -> its new end (null-terminated), or the end of the name
+;
+; Modifies:
+;	AX, SI (addDir only), DI
+;
+; Called by:
+;	copySubs (via endName), copyTree
+;
+DEFPROC	addDir
+	mov	si,dx
+ad1:	lodsb
+	stosb
+	test	al,al
+	jnz	ad1
+	mov	ah,al
+	mov	al,[bx].PATH_CHAR
+	dec	di
+	stosw
+	dec	di
+	ret
+	DEFLBL	endName,near
+	lea	di,[si-1]
+ad2:	inc	di
+	cmp	byte ptr [di],0
+	jne	ad2
+	ret
+ENDPROC	addDir
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setDTA
+;
+; Set the DTA.
+;
+; Inputs:
+;	DS:DX -> DTA
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	copyTree
+;
+DEFPROC	setDTA
+	mov	ah,DOS_DSK_SETDTA
+	int	21h
+	ret
+ENDPROC	setDTA
+
+CODE	ENDS
+
+	end

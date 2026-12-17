@@ -39,16 +39,16 @@ Since the console uses DOS, breakpoints in DOS itself should be set only with th
 
 ### Loading DEBUG as a Driver
 
-As a driver, DEBUG.COM is loaded by a [DEVICE](../../../cfg/#device) line in CONFIG.BD.  Its first argument is the settings of the serial port that the terminal is connected to, using the same format as a COM [CON](../../../cfg/#con):
+As a driver, DEBUG.COM is loaded by a [DEVICE](../../../cfg/#device) line in CONFIG.BD.  Its first argument is the settings of the serial port that the terminal is connected to, using the same format as a COM [CON](../../../cfg/#con) (the debugger's output is plain text, so a terminal type is optional; VT100 clears a VT100's screen and turns on its auto-wrap first):
 
-	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100
+	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1
 
 The debugger claims the port, so no other program or console can open it.  Once installed, it displays this on the terminal:
 
 	BASIC-DOS Debugger 2.10
 	CTRL-C or BREAK to stop, ? for help
 
-Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
+Any switches after the port's settings (using the current [SWITCHAR](../../../cfg/#switchar)) are commands, which the debugger performs on the terminal as soon as it's installed, before startup continues; eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1 /BP 70:100` sets a breakpoint.  Breakpoints should be set only in code that's already loaded (eg, in other device drivers or the operating system), since loading a program over one replaces it.
 
 - `/H` stops the machine after those commands, instead of continuing startup, so that more commands can be typed (G resumes it); the banner is then followed by `Startup stopped by /H, G to continue` (with the current switch character), since the stop is neither a fault nor a failed assertion.  `/H` also makes the debugger stop at a DBGBRK (an INT 3 that DEBUG builds of BASIC-DOS can use to mark a spot); without `/H`, it stops only at its breakpoints, an assertion failure, an exception that VT traps or that would stop the machine, or a CTRL-C (or BREAK)
 - `/G` is ignored

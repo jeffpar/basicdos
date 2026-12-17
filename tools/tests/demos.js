@@ -102,7 +102,7 @@ const DEMOS = {
     'src/demos/brogue': () => ({ screen: [/Welcome tae this wee dungeon/], keys: false }),
     'src/demos/claude': () => ({ screen: [HELLO], claude: true }),
     'src/demos/daleks': () => ({ screen: [/Reach the way out/], keys: false }),
-    'src/demos/dir':    () => ({ screen: [/Directory of C:\\DEMOS[^]*files +\d+ bytes/] }),
+    'src/demos/dir':    () => ({ screen: [/Directory of C:\\BD\\DEMOS[^]*files +\d+ bytes/] }),
     'src/demos/paint':  () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'src/demos/primes': () => ({ screen: [PRIMES] }),
     'src/demos/sieve':  () => ({ screen: [/1899 +PRIMES/] }),
@@ -136,9 +136,9 @@ const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
-const SAVE = 'copy a:config.sys d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
+const SAVE = 'copy a:config.bd d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
 const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=PATH[^]*\[PATH\]/;  // (the file's end, which can't scroll off)
-const BROGUE = 'b:\rdemos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
+const BROGUE = 'b:\rbd\\demos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 //
 // BROGUE leaves its map's seed in SEED$ when it quits, so each machine quits and prints SEED$ to compare their maps.
 //

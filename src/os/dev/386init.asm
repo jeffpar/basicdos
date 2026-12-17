@@ -1047,9 +1047,9 @@ ENDPROC	idt_default
 	DESC	<0FFFFh,0,0,ACC_DATA,0>			; SEL_SYS
 	DESC	<0,SYS_LDTTOP,0,ACC_LDT,0>		; SEL_LDTD
 	DESC	<0FFFFh,0,0,ACC_CODE,0>			; SEL_CPUCODE
-	DESC	<0FFFFh,0,0,ACC_DATA,0>			; SEL_LOW
+	DESC	<0,0,0,0,0>				; (unused)
 	DESC	<0FFFFh,0,0,ACC_DATA,0>			; SEL_STACK
-	DESC	<0FFFFh,0,0,ACC_DATA,0>			; SEL_TMP
+	DESC	<0,0,0,0,0>				; SEL_TMP (see pm_ptr)
 	DESC	<offset DEV:cpu_entry,SEL_CPUCODE,0,ACC_CALLGATE,0>
 	DESC	<0FFFFh,BIOS_DATA,0,ACC_DATA,0>		; SEL_BIOS
 	DESC	<0,0,0,0,0>				; (unused)
@@ -1057,6 +1057,10 @@ ENDPROC	idt_default
 	DESC	<INT_DOSCALL5*4+4,0,0,ACC_CODE,0>	; SEL_C5CODE
 	DESC	<INT_DOSCALL5*4,SEL_C5CODE,0,ACC_CALLGATE+ACC_DPL3,0>
 	DESC	<TSS_LEN-1,SYS_TSS,0,ACC_TSS,0>		; SEL_TSS
+	DESC	<0FFFFh,00h,0,ACC_DATA,0>		; SEL_LOW (segment 0)
+	DESC	<0FFFFh,10h,0,ACC_DATA,0>		; (segment 1)
+	DESC	<0FFFFh,20h,0,ACC_DATA,0>		; (segment 2)
+	DESC	<0FFFFh,30h,0,ACC_DATA,0>		; (segment 3)
 	DEFLBL	gdt_init_end,byte
 	ASSERT	<offset gdt_init_end - offset gdt_init>,EQ,<(GDT_FIXED-1)*8>
 

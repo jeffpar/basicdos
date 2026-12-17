@@ -229,18 +229,22 @@ ss9:	add	sp,A_LEN+4
 	jmp	usageError
 ;
 ; There's no program name, so list every session with a program: its number
-; (from 1, as used by KILL), how much memory it's using (in K), its program
-; ("UNKNOWN" if DOS can't tell), and the BASIC program it's running, if any
-; (eg, "COMMAND DONKEY"), marking the current session with "*".
+; (from 1, as used by KILL), its console (as "@" and the number of the session
+; that it belongs to, which is the name that output to it uses; eg, "> @2"),
+; how much memory it's using (in K), its program ("UNKNOWN" if DOS can't
+; tell), and the BASIC program it's running, if any (eg, "COMMAND DONKEY"),
+; marking the current session with "*".
 ;
 lss0:	sub	sp,16
 	mov	di,sp
 	push	ss
 	pop	es			; ES:DI -> buffer for the names
 	DOSUTIL	GETCSN			; CL = current session #
-	mov	bl,cl			; BL = current session #
-	sub	cx,cx			; CL = session # (from 0)
-lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names
+	mov	ch,0
+	mov	bp,cx			; BP = current session #
+	sub	cx,cx			; CX = session # (from 0)
+lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names,
+					; and BX = its console's session #
 	jc	lss9			; no more sessions
 	test	ax,ax			; does the session have a program?
 	jz	lss8			; no
@@ -254,31 +258,30 @@ lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names
 	pop	cx
 	or	si,dx			; SI = its memory (in K)
 	mov	al,' '
-	cmp	cl,bl			; is it the current session?
+	cmp	cx,bp			; is it the current session?
 	jne	lss3			; no
 	mov	al,'*'			; AL = marker
 lss3:	mov	dx,cx
 	inc	dx			; DX = session # (from 1)
-	PRINTF	<"%c%2d %5dK ">,ax,dx,si
-;
-; The name is in our stack segment; unlike PSP-1, that's valid to address in
-; protected mode (see scb_query).
-;
-	cmp	byte ptr es:[di],0	; is there a name?
-	jne	lss4			; yes
-	PRINTF	<"UNKNOWN">
-	jmp	short lss5
-lss4:	PRINTF	<"%.8ls">,di,es		; (padded with spaces)
+	PRINTF	<"%c%2d @%-2d %5dK ">,ax,dx,bx,si
 ;
 ; The BASIC program's name, if any (zeros if none), is as it was given (eg,
 ; LOAD donkey), so it's converted to upper case, like the program names.
 ;
-lss5:	lea	si,[di+8]		; SI -> the BASIC program's name
+	lea	si,[di+8]		; SI -> the BASIC program's name
 	push	cx
 	mov	cx,8
 	DOSUTIL	STRUPR
 	pop	cx
-	PRINTF	<"%.8ls",13,10>,si,es
+;
+; The names are in our stack segment; unlike PSP-1, that's valid to address in
+; protected mode (see scb_query).  The program's is padded with spaces, or if
+; it's unknown, it's zeros (which print as nothing).
+;
+	cmp	byte ptr es:[di],0	; is there a name?
+	jne	lss4			; yes
+	PRINTF	<"UNKNOWN">
+lss4:	PRINTF	<"%.8ls%.8ls",13,10>,di,es,si,es
 lss8:	inc	cx
 	jmp	lss1
 lss9:	add	sp,16

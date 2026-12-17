@@ -13,7 +13,7 @@
     "A folder whose value is a string instead of a list is a directory, copied with its subdirectories (see SRC on",
     "BASICDOS-20MB).  A disk's folders (or a folder set's) are a folder set's name, an object of folders, or a list of",
     "those, merged in order (a later folder replaces an earlier one in its place, and a null folder removes it); a disk",
-    "with no folders gets defaultFolders.  A folder named FOLDER/SUBFOLDER is a subfolder (eg, DEMOS/WOLF3D).",
+    "with no folders gets defaultFolders.  A folder named FOLDER/SUBFOLDER is a subfolder (eg, BD/DEMOS/WOLF3D).",
     "",
     "Each disk can set:",
     "",
@@ -34,7 +34,7 @@
         "Every demo, including those in src/demos/other (eg, CLOCK.BAS, TETRIS.BAS, and PUBLIC.zip's JIVE.EXE), which",
         "are only on release Disk 2 (and the 1.44M diskette) and the hard disk."
       ],
-      "files": [ "[DEMOS]", "./src/demos/other/*/*.BA?", "./src/demos/other/PUBLIC.zip" ]
+      "files": [ "[BD/DEMOS]", "./src/demos/other/*/*.BA?", "./src/demos/other/PUBLIC.zip" ]
     }
   },
   "folderSets": {
@@ -50,9 +50,9 @@
     },
     "demo": {
       "comment": [
-        "The demo diskettes have only BD (BIN, BAS, SYS, and FNT), with no DEMOS or BD/DLL: the demo pages load release",
+        "The demo diskettes have only BD (BIN, BAS, SYS, and FNT), with no BD/DEMOS or BD/DLL: the demo pages load release",
         "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.BD files run demos from there",
-        "(eg, B:\\DEMOS\\HELLO), add B:\\BD\\BAS, B:\\DEMOS, and B:\\SAMPLES to PATH$, and set LIBPATH=B:\\BD\\DLL (or C:\\BD\\DLL, if they use the hard disk).  They leave out",
+        "(eg, B:\\BD\\DEMOS\\HELLO), add B:\\BD\\BAS, B:\\BD\\DEMOS, and B:\\BD\\SAMPLES to PATH$, and set LIBPATH=B:\\BD\\DLL (or C:\\BD\\DLL, if they use the hard disk).  They leave out",
         "SERVER.COM, FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS,",
         "E100.SYS, and RTL8139.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
         "and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
@@ -94,8 +94,8 @@
         ],
         "BD/FNT": [ "[BD/FNT]" ],
         "BD/DLL": [ "[BD/DLL]" ],
-        "DEMOS": [ "@allDemos" ],
-        "SAMPLES": [ "[SAMPLES]" ]
+        "BD/DEMOS": [ "@allDemos" ],
+        "BD/SAMPLES": [ "[BD/SAMPLES]" ]
       },
       "img": true,
       "listing": true,
@@ -103,14 +103,20 @@
     },
     "BASICDOS-1440K": {
       "comment": [
-        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, with its own CONFIG.BD, whose",
-        "configurations are Disk 1's plus the demos.  It's a download, and the MS-DOS 3.30 demo boots it, but it",
-        "has no title, since an FDC's list doesn't omit diskettes its drives can't read."
+        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus SM.EXE and GFX.DLL (see",
+        "BASICDOS-360K-SM), with its own CONFIG.BD, whose configurations are Disk 1's plus the demos.  It's a download,",
+        "and the MS-DOS 3.30 demo boots it, but it has no title, since an FDC's list doesn't omit diskettes its drives",
+        "can't read."
       ],
       "config": "./disks/release/1440K/CONFIG.BD",
       "label": "BASIC-DOS",
       "kb": 1440,
-      "folders": [ "bd", { "DEMOS": [ "@allDemos" ], "SAMPLES": [ "[SAMPLES]" ] } ],
+      "folders": [ "bd", {
+        "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
+        "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
+        "BD/DEMOS": [ "@allDemos" ],
+        "BD/SAMPLES": [ "[BD/SAMPLES]" ]
+      } ],
       "img": true,
       "final": true
     },
@@ -134,7 +140,7 @@
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.BD", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-SM": {
       "comment": [
-        "The Session Manager diskette is a demo diskette with SM.EXE, which no other diskette has yet (only the hard disk),",
+        "The Session Manager diskette is a demo diskette with SM.EXE (which only the 1.44M release and the hard disk also have),",
         "in BD/BIN, and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it,",
         "so its CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
       ],
@@ -167,15 +173,15 @@
       "comment": [
         "The test programs (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the",
         "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room for",
-        "them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and DEMOS, too, so",
+        "them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS, too, so",
         "that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
-        "B:\\DEMOS\\HELLO)."
+        "B:\\BD\\DEMOS\\HELLO)."
       ],
       "title": "BASIC-DOS Tests",
       "data": true,
       "folders": {
         "BD/DLL": [ "[BD/DLL]" ],
-        "DEMOS": [ "[DEMOS]" ],
+        "BD/DEMOS": [ "[BD/DEMOS]" ],
         "TESTS": [ "[TESTS]" ],
         "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
         "TESTS/MISC": [ "[TESTS/MISC]" ],
@@ -185,7 +191,7 @@
     "BASICDOS-20MB": {
       "comment": [
         "The hard disk has everything, including SM.EXE and GFX.DLL (see BASICDOS-360K-SM), WOLF3D (with WOLF3D.BAT in",
-        "DEMOS, which runs the game in DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it on",
+        "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it on",
         "BASIC-DOS), and the build tools.  TOOLS/BIN has the",
         "tools in src/tools/dos and src/tools/os2 (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in",
         "src/tools/bd (eg, MASM, MAKE, and LINK4; mk.sh gets the same result from the order of its PATH$), and then the",
@@ -204,9 +210,9 @@
       "folders": [ "bd", {
         "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
-        "DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],
-        "DEMOS/WOLF3D": [ "[DEMOS/WOLF3D]" ],
-        "SAMPLES": [ "[SAMPLES]" ],
+        "BD/DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],
+        "BD/DEMOS/WOLF3D": [ "[BD/DEMOS/WOLF3D]" ],
+        "BD/SAMPLES": [ "[BD/SAMPLES]" ],
         "SRC": "./src/os",
         "TESTS": [ "[TESTS]" ],
         "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],

@@ -20,7 +20,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<scb_load,scb_start,scb_stop,scb_end,scb_waitend,scb_abort>
 	EXTNEAR	<scb_yield,scb_release,scb_wait,scb_endwait,scb_intwait>
 	EXTNEAR	<scb_query,mem_query,mem_pmode,msc_getdate,msc_gettime>
-	EXTNEAR	<psp_termcode>
+	EXTNEAR	<psp_termcode,item_query>
 	EXTNEAR	<add_date,read_line,flush_buffers,get_ticks>
 
 	EXTBYTE	<scb_locked>
@@ -519,12 +519,22 @@ ENDPROC	utl_qrymem
 ;
 ; utl_qryscb (AH = 12h)
 ;
-; Query info about a session (see scb_query).
+; Query info about a session (see scb_query), one of its programs, an open
+; file, or a library (see item_query and multi.asm).
 ;
 ; Inputs:
 ;	REG_AL = 0 for an 8-byte buffer, or 1 for a 16-byte buffer
 ;	REG_CL = session (SCB) #
 ;	REG_ES:REG_DI -> buffer
+;
+;	With REG_AL = 2, REG_CH is the number of one of the session's programs
+;	(0 for the one that's running, 1 for the one that ran it, and so on),
+;	and the buffer is a PROGINFO
+;
+;	With REG_AL = 3 or 4, REG_CL is the number of a file (SFH) or library
+;	instead, and the buffer is a FILEINFO or an NEMOD (NM_SIZE bytes)
+;
+;	With REG_CL = -1, REG_AL isn't used, and the buffer is a SYSINFO
 ;
 ; Outputs:
 ;	On success, carry clear:
@@ -536,7 +546,12 @@ ENDPROC	utl_qrymem
 ;		with REG_AL = 1, followed by the name of the BAS or BAT file
 ;		it's running (zeros if none), which COMMAND.COM records in
 ;		its PSP_FCB1 while PSP_BASIC is set
-;	On failure, carry set (ie, invalid session #)
+;		REG_BX, with REG_AL = 1, = the number (from 1) of the session
+;		whose console it uses (its own, unless it's a session, like a
+;		pipeline's, that uses the one its parent does); or with
+;		REG_AL = 2, the program's ID (see NM_USERS), or zero if the
+;		session has no such program
+;	On failure, carry set (ie, invalid session, file, or library #)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -547,6 +562,8 @@ ENDPROC	utl_qrymem
 DEFPROC	utl_qryscb,DOS
 	sti
 	and	[bp].REG_FL,NOT FL_CARRY
+	jmp	item_query
+	DEFLBL	qry_ses,near		; (see set_fault)
 	jmp	scb_query
 ENDPROC	utl_qryscb
 

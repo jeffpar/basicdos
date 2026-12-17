@@ -22,13 +22,13 @@
 #            directory (distribution) (GFX.DLL, which only SM.EXE uses, is
 #            only where SM.EXE is, since both are works in progress; see
 #            disks/disks.json)
-#   DEMOS    demo programs (distribution) (the demos in src/demos/other,
+#   BD/DEMOS  demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
 #            on release Disk 2 and the hard disk; each demo on the Software
 #            Demos page (src/demos/README.md) is in a folder of its own (eg,
 #            src/demos/brogue, or src/demos/batch for the BAT demos), with its
 #            page (index.md) and README
-#   SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
+#   BD/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
 #            machines/demos/dos/basic/*.BAS), on release Disk 2 (which the
 #            demo pages load in drive B:) and the hard disk
 #   TESTS    BENCH.BAS, STRESS.BAT, and REGRESS.BAT (which runs the tests in
@@ -52,22 +52,22 @@
 # sources of the TESTS/REGRESS, TESTS/MISC, TESTS/NETWORK, and TOOLS files are in
 # tests/regress, tests/misc, tests/network, and tests/tools, with the programs built in their OBJ folders.
 #
-# A section named FOLDER/SUBFOLDER (eg, DEMOS/WOLF3D) is a subfolder of FOLDER,
+# A section named FOLDER/SUBFOLDER (eg, BD/DEMOS/WOLF3D) is a subfolder of FOLDER,
 # and a file inside a disk image can be listed as the image's path (which PCJS's
 # diskimage.js resolves) followed by the file's path within the image.
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
 # the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
 # and BD/BIN, most of BD/BAS, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with the
-# rest of BD/BAS, BD/FNT, BD/DLL, DEMOS, and SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
-# with ROOT and BD, the BASICDOS-360K-TESTS diskette with BD/DLL, DEMOS,
+# rest of BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, and BD/SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# with ROOT and BD, the BASICDOS-360K-TESTS diskette with BD/DLL, BD/DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
-# hard disk with all of them (plus TESTS/NETWORK, DEMOS/WOLF3D, and WOLF3D.BAT
-# in DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
+# hard disk with all of them (plus TESTS/NETWORK, BD/DEMOS/WOLF3D, and WOLF3D.BAT
+# in BD/DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
 # files and libraries in TOOLS/INCLUDE and TOOLS/LIB, and the C startup,
 # floating-point, STUB, and BDC sources in TOOLS/CRT, FP, STUB, and BDC, and
 # C demos in TOOLS/DEMOS).  tools/tests/prep.sh copies the BD folders
-# into each test configuration's BD folder, DEMOS and TESTS into its TESTS
+# into each test configuration's BD folder, BD/DEMOS and TESTS into its TESTS
 # folder, TESTS/REGRESS and TESTS/MISC into its TESTS\REGRESS and TESTS\MISC
 # folders, and TOOLS into TOOLS.
 #
@@ -99,6 +99,7 @@ src/os/util/bas/LABEL.BAS
 src/os/util/bas/LS.BAS
 src/os/util/bas/MODE.BAS
 src/os/util/bas/NET.BAS
+src/os/util/bas/PING.BAS
 src/os/util/bas/SYS.BAS
 src/os/util/bas/TERM.BAS
 src/os/util/bas/TREE.BAS
@@ -123,10 +124,10 @@ src/os/dll/os2/obj/KBDCALLS.DLL
 src/os/dll/os2/obj/MSG.DLL
 src/os/dll/os2/obj/NLS.DLL
 
-[DEMOS]
+[BD/DEMOS]
 src/demos/*/*.BA?
 
-[DEMOS/WOLF3D]
+[BD/DEMOS/WOLF3D]
 /harddisks/pcx86/10mb/COMPAQ331-WOLF3D.json/WOLF3D/*
 
 [TESTS]
@@ -175,7 +176,7 @@ src/tests/misc/RANDOM.BAT
 [TESTS/NETWORK]
 src/tests/network/FTPTESTS.BAS
 
-[SAMPLES]
+[BD/SAMPLES]
 machines/demos/dos/basic/*.BAS
 
 [TOOLS]

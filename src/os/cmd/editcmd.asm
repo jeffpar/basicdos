@@ -695,7 +695,7 @@ ENDPROC	showUsage
 ; setName
 ;
 ; Record the name of the program being loaded (eg, DONKEY for a filespec of
-; C:\DEMOS\DONKEY.BAS) in our PSP_FCB1, padded with spaces, which DOS reports
+; C:\BD\DEMOS\SIEVE.BAS) in our PSP_FCB1, padded with spaces, which DOS reports
 ; (eg, in START's list) while PSP_BASIC is set (see cmdRunFlags).  It's not
 ; part of COMMAND's core, so if only the core was loaded, cmdLoad skips it,
 ; and the name stays zero (see init.asm).  A BAS or BAT file run by another

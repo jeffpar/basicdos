@@ -18,7 +18,7 @@ machines:
 
 ### Part 5: Were Dual Monitors Ever This Cool?
 
-The machine below is an IBM PC XT with 640K of memory and two monitors: a Monochrome Display and a Color Display.  It boots the `BASICDOS-360K-DUAL` diskette, and BASIC-DOS runs one console on each monitor: **PRIMES.BAS** on the Monochrome Display, while the Color Display runs **DONKEY.BAS**, a text copy of the BASIC game from the PC DOS 1.00 diskette (in the **SAMPLES** directory of release Disk 2, in drive B:).
+The machine below is an IBM PC XT with 640K of memory and two monitors: a Monochrome Display and a Color Display.  It boots the `BASICDOS-360K-DUAL` diskette, and BASIC-DOS runs one console on each monitor: **PRIMES.BAS** on the Monochrome Display, while the Color Display runs **DONKEY.BAS**, a text copy of the BASIC game from the PC DOS 1.00 diskette (in the **BD\\SAMPLES** directory of release Disk 2, in drive B:).
 
 Since the machine also has the BASIC-DOS hard disk (drive C:), the boot sector first displays `Diskette loading...` on the Monochrome Display; press any key to boot from the diskette.
 

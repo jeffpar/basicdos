@@ -9,7 +9,7 @@
 ;
 ; Usage (in CONFIG.BD):
 ;
-;	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1,VT100 [/cmd...]
+;	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1 [/cmd...]
 ;
 ; Each switch is a monitor command, performed once the driver is installed
 ; (eg, /BP 70:100), and then booting continues, unless one of them is /H.

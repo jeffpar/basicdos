@@ -15,6 +15,7 @@
 	CLKTIMER equ 1
 	include	macros.inc
 	include	bios.inc
+	include	uart.inc
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
@@ -434,11 +435,35 @@ dio14:	cmp	cx,TRAP_MAX		; too many keys?
 ; would complete it.  And with RTS/CTS flow control, make sure RTS is high,
 ; since check_rts may have dropped it, and the caller never raises it.
 ;
+; A VT100 will also reply to VT100_INIT's device attributes request, so leave
+; our interrupt handler in charge for 3 timer ticks (110-165ms), to receive
+; the reply (which is discarded with the context); on a real machine, taking
+; over the port during that exchange left DEBUG's CTRL-C ignored until it
+; received a BREAK.  Last, wait for the UART to finish sending the final byte.
+;
 dio0c:	sti
 	mov	si,offset CT_OUTPUT
 dio0f:	call	peek_buffer		; anything left to transmit?
 	jnz	dio0f			; yes
-	call	write_mcr
+	cmp	ds:[CT_TERM],TERM_VT100	; will there be a reply?
+	jne	dio0p			; no
+	push	es
+	mov	ax,BIOS
+	mov	es,ax
+	ASSUME	ES:BIOS
+	mov	ah,3			; AH = # ticks to wait
+dio0n:	mov	al,byte ptr es:[TIMER_LOW]
+dio0o:	cmp	al,byte ptr es:[TIMER_LOW]
+	je	dio0o			; same tick
+	dec	ah
+	jnz	dio0n
+	pop	es
+	ASSUME	ES:NOTHING
+dio0p:	call	write_mcr
+	inc	dx			; DX -> REG_LSR
+dio0q:	in	al,dx
+	test	al,LSR_TSRE		; has everything been sent?
+	jz	dio0q			; no
 	mov	dx,ds:[CT_PORT]
 	inc	dx			; DX -> REG_IER (DLAB is clear)
 	sub	al,al

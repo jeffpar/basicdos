@@ -18,7 +18,7 @@ The machine types today's date at its date prompt, and then you can type `BASICA
 
 {% include machine.html id="ibm5150" %}
 
-BASIC-DOS has text copies of those samples in the **SAMPLES** folder of its release Disk 2 (eg, `B:\SAMPLES\DONKEY.BAS` in the [Single Console](/machines/demos/bd/s80/pc/) demo), which it runs without a separate BASIC interpreter.
+BASIC-DOS has text copies of those samples in the **BD\\SAMPLES** folder of its release Disk 2 (eg, `B:\BD\SAMPLES\DONKEY.BAS` in the [Single Console](/machines/demos/bd/s80/pc/) demo), which it runs without a separate BASIC interpreter.
 
 ### Directory of PC DOS 1.00
 

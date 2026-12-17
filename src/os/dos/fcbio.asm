@@ -25,9 +25,10 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<sfb_open_fcb,sfb_find_fcb,sfb_seek,sfb_read,sfb_write>
 	EXTNEAR	<sfb_close,sfb_chkopen,chk_filename,chk_devname,chk_volopen>
 	EXTNEAR	<chk_dirent,del_dirent,add_dirent,get_dirent,get_dtime>
-	EXTNEAR	<get_bpb,get_cdir,free_clns,flush_buffers,scb_release>
+	EXTNEAR	<get_bpb,get_cdir,free_clns,flush_dirty,scb_release>
 	EXTNEAR	<div_32_16,mul_32_16>
-	EXTNEAR	<get_psp,upper,copy_name,parse_name,sfb_create_fcb>
+	EXTNEAR	<get_psp,ldt_tag,upper,copy_name,parse_name>
+	EXTNEAR	<sfb_create_fcb>
 
 	EXTSTR	<FILENAME_CHARS>
 
@@ -154,9 +155,12 @@ fo1a:	mov	ax,bx
 	pop	es
 fo2:	mov	si,bx
 	call	get_psp
+	call	ldt_tag
 	mov	[si].SFB_OWNER,ax	; this process owns the association
 	mov	[si].SFB_FCB._OFF,di
-	mov	[si].SFB_FCB._SEG,es	; set SFB_FCB
+	mov	ax,es
+	call	ldt_tag
+	mov	[si].SFB_FCB._SEG,ax	; set SFB_FCB
 	or	[si].SFB_FLAGS,SFBF_FCB	; and mark the SFB as an FCB's
 	mov	al,[si].SFB_DRIVE
 	inc	ax
@@ -760,12 +764,14 @@ ENDPROC	fcb_parse
 DEFPROC	get_fcb,DOS
 	call	fcb_ptr
 	mov	dx,si
-	mov	cx,ds
+	mov	ax,ds
+	mov	es,ax
 	mov	ds,cs:[dos_data]
+	call	ldt_tag
+	xchg	cx,ax			; CX:DX = SFB_FCB to find
 	call	sfb_find_fcb
 	jc	gf9
-	mov	di,dx
-	mov	es,cx
+	mov	di,dx			; ES:DI -> FCB
 	ret
 gf9:	mov	byte ptr [bp].REG_AL,FCBERR_EOF
 	ret
@@ -992,8 +998,7 @@ fchg0:	call	find_fcb		; DS:SI -> DIRENT, AL = drive #
 	jmp	short fchg4
 fchg2:	call	rename_fcb		; rename the DIRENT
 fchg4:	jc	fchg8
-	mov	al,[bp].TMP_BL		; AL = drive #
-	call	flush_buffers		; write the modified DIRENT (and FAT)
+	call	flush_dirty		; write the modified DIRENT (and FAT)
 	jc	fchg8
 	mov	byte ptr [bp].REG_AL,0	; at least one file changed
 fchg6:	mov	si,[bp].TMP_DX
@@ -1070,7 +1075,6 @@ rn2:	mov	ss:[di],al
 	inc	si			; SS:SI -> new name
 	mov	cx,size FCB_NAME
 	REPS	MOVS,ES,SS,BYTE		; copy the new name into the DIRENT
-	mov	ds:[BUF_DIRTY],1
 	add	sp,RENBUF
 	clc
 	ret

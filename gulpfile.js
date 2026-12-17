@@ -59,7 +59,7 @@ function checkOutput(task, outputFile)
 
 /*
  * The disks are defined in disks/disks.json (see its comments for their properties and file specs), and their files
- * come from manifest.txt, which lists the files of each section (eg, ROOT, the BD folders, DEMOS, SAMPLES, and
+ * come from manifest.txt, which lists the files of each section (eg, ROOT, the BD folders, and
  * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own CONFIG.BD and
  * AUTOEXEC.BAT, if any) before its folders, and a disk with a title is listed under that title in the diskette list of
  * every machine's FDC (see writeDiskettes()).
@@ -71,7 +71,7 @@ function checkOutput(task, outputFile)
  * a file (or files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the
  * COMPAQ331-WOLF3D hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
  *
- * The PC DOS 1.00 BASIC samples in SAMPLES each get the date of the matching file on the PC DOS 1.00 diskette
+ * The PC DOS 1.00 BASIC samples in BD/SAMPLES each get the date of the matching file on the PC DOS 1.00 diskette
  * (PCDOS100), at 12:00 AM (see stageDisk()).
  *
  * A ZIP file in a list of files (eg, PUBLIC.zip) is extracted into the folder itself, preserving the original
@@ -96,7 +96,7 @@ const [MAJOR, MINOR, REV] = JSON.parse(fs.readFileSync("./package.json", "utf8")
 const VERSION = MAJOR + "." + String(MINOR).padStart(2, "0") + (REV ? String.fromCharCode(64 + REV) : "");
 /*
  * The distribution files (the root files, the files that the manifest lists in the BD folders, and every file copied
- * into DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
+ * into BD/DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
  * that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every disk, and so is every disk's volume
  * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own dates (see
  * stageDisk()).
@@ -132,10 +132,11 @@ const DIQUIET = VERBOSE? "" : " --quiet";
  * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) that comes first in BD\BIN (which leaves
  * the root for another DOS's COMMAND.COM; see SYS /D), and BD\BIN comes first in BD, so its files (which a floppy
  * boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js sets them with --attr and --order,
- * and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.
+ * and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.  On every disk, the rest of BD's
+ * folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
 const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
-const SYSORDER = "BD/BIN,BD/BIN/COMMAND.COM";
+const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM";
 const manifest = {};
 let section;
 for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
@@ -302,7 +303,7 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest.DEMOS));
+    let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest["BD/DEMOS"]));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
@@ -367,8 +368,8 @@ function stageDisk(diskName, mode)
             }, preserveTimestamps: true });
         } else {
             fs.mkdirSync(dirTarget, { recursive: true });   // a folder may have no entry for its parent (eg, TOOLS/DEMOS)
-            copyFiles(files, dirTarget, undefined, folder == "DEMOS");
-            if (folder == "SAMPLES") {
+            copyFiles(files, dirTarget, undefined, folder == "BD/DEMOS");
+            if (folder == "BD/SAMPLES") {
                 /*
                  * The samples are text copies of the tokenized originals on the PC DOS 1.00 diskette, so give each
                  * one its original's date.  PC DOS 1.00 files have no time (it's zero, which DIR leaves blank), so
@@ -394,7 +395,7 @@ function stageDisk(diskName, mode)
     /*
      * The distribution folders get the distribution date, too, once nothing else will be copied into them.
      */
-    for (let folder of ["BD/BIN", "BD/BAS", "BD/SYS", "BD/FNT", "BD/DLL", "BD", "DEMOS", "SAMPLES"]) {
+    for (let folder of ["BD/BIN", "BD/BAS", "BD/SYS", "BD/FNT", "BD/DLL", "BD/DEMOS", "BD/SAMPLES", "BD"]) {
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }
@@ -435,11 +436,11 @@ function buildDisk(diskName, mode, diskImage)
             // pc.js adds the system files (and CONFIG.BD) itself, so it dates them (see DIST_TIME).
             //
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
-                  " --order=" + entries.map(entry => path.basename(entry)).join(",") + " --save=" + diskNew;
+                  " --order=" + entries.map(entry => path.basename(entry)).join(",") + "," + SYSORDER + " --save=" + diskNew;
         } else {
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files " + entries.join(",") +
-                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS + " --order=" + SYSORDER) +
-                  " --output " + diskNew +
+                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS) +
+                  " --order=" + SYSORDER + " --output " + diskNew +
                   " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" + DIQUIET;
         }
         /*
@@ -612,7 +613,7 @@ if (process.env["BD_CHANGED"]) {
 
 /*
  * "gulp build" (or simply "gulp") rebuilds every disk on demand, and "gulp watch" rebuilds the disks that a file is
- * on whenever the file changes (eg, a BAS file in DEMOS, a CONFIG.BD, or the binaries of a new build), 2 seconds
+ * on whenever the file changes (eg, a BAS file in BD/DEMOS, a CONFIG.BD, or the binaries of a new build), 2 seconds
  * after the last change.  Each update is a separate "gulp demos", so that it uses the current manifest, build mode,
  * and version, and if files change during an update, another one follows it.  An update waits while the build mode is
  * SWITCHING, and if the mode changes during an update (whose disks then may not have been updated), every disk of both

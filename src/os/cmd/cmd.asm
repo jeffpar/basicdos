@@ -14,8 +14,9 @@ CODE    SEGMENT
 
 	IF DETOK
 	EXTNEAR	<chkExt,getCurDir,chkColon,splitCmd,findProgram>
-	EXTNEAR	<openInput,openError,closeInput>
+	EXTNEAR	<openInput,openError,closeInput,closeError>
 	EXTNEAR	<openHandle,syncFiles,openPipe,addPipe,endPipes>
+	EXTNEAR	<waitPipes>
 	EXTNEAR	<pipeStages>
 	ENDIF
 	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,cmdLoad,chkProgram>
@@ -115,7 +116,9 @@ m1e:	call	printCRLF
 
 m2:	mov	si,[bx].INPUT_BUF
 	mov	cl,[si].INP_CNT
-	lea	si,[si].INP_DATA
+	ASSERT	<INP_DATA>,EQ,2
+	inc	si
+	inc	si			; SI -> INP_DATA
 	cmp	byte ptr [si],'@'	; skip any leading '@' (which
 	jne	m3			; getNextLine also skips in BAT
 	inc	si			; files and BASIC commands)
@@ -249,12 +252,17 @@ MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 ; which parseDOS uses, restores the STD handles in AX and leaves the handles in
 ; DX open.
 ;
+; Since writes to STDOUT don't report errors, closing a file does (eg, if the
+; disk was full; see write_handle in DOS), so we do, too, once STDOUT has been
+; restored.
+;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
 ;	DS = ES = SS
 ;	BX -> CMDHEAP
+;	Carry set if a file couldn't be written, otherwise unchanged
 ;
 ; Modifies:
 ;	Any
@@ -265,7 +273,7 @@ MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 DEFPROC	cleanUp
 	mov	bx,ss:[PSP_HEAP]	; restore the original STD handles
 	mov	ax,word ptr ss:[bx].SFH_STDIN
-	mov	dx,0			; and close all non-STD handles
+	sub	dx,dx			; and close all non-STD handles
 ;
 ; parseDOS uses cleanUpTo instead, with the STD handles and open handles that
 ; existed before the command, so that a command run by a program doesn't undo
@@ -283,17 +291,28 @@ DEFPROC	cleanUp
 	push	ss
 	pop	es
 	push	ax
+	sub	cx,cx			; CX = error (none yet)
 	mov	bx,5
 cu1:	shr	dx,1			; leave this handle open?
 	jc	cu2			; yes
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
+	jnc	cu2
+	cmp	al,ERR_BADHANDLE	; was the handle open?
+	je	cu2			; no
+	xchg	cx,ax			; yes, so save the error
 cu2:	inc	bx
 	cmp	bx,size PSP_PFT
 	jb	cu1
 	pop	ax
 	mov	word ptr ds:[PSP_PFT][STDIN],ax
 	mov	bx,ds:[PSP_HEAP]
+	jcxz	cu2a			; no errors
+	xchg	ax,cx
+	call	closeError		; report the error
+	pop	ax
+	pushf				; and return carry set
+cu2a:
 ;
 ; If parseDOS replaced a '<' with a null (see pd4g), restore it.
 ;
@@ -387,7 +406,7 @@ ctb1:
 ;
 ; If STDOUT is a device, write zero bytes to it, which tells a pipe that its
 ; input has ended (see pd9b), so that the commands reading it can finish (and
-; endPipes doesn't wait forever) when a runtime error ends the statements
+; waitPipes doesn't wait forever) when a runtime error ends the statements
 ; writing to it (eg, "FOR I=1 TO 9:ERROR 5:NEXT | MORE"; see runLine).  Other
 ; devices ignore it.
 ;
@@ -402,6 +421,13 @@ ctb1:
 	int	21h
 ctc:	call	cleanUp
 ;
+; Restore the DTA, in case a command was using one on the stack (eg, COPY, for
+; a filespec with wildcards; see walkFiles and copyTree).
+;
+	mov	dx,PSP_DTA
+	mov	ah,DOS_DSK_SETDTA
+	int	21h
+;
 ; Turn off our sound, if it's playing (eg, a PLAY note, which stays on until
 ; we turn it off; see speakerOn), and forget the SOUND that the next SOUND
 ; would wait for (SND_BUSY; see doSound); CLOCK ignores this if another
@@ -409,7 +435,7 @@ ctc:	call	cleanUp
 ;
 	sub	dx,dx			; DX = 0 (turn the sound off)
 	DOSUTIL	SOUND,0
-	mov	byte ptr [bx].PLAY_STATE+6,0
+	mov	byte ptr [bx].PLAY_STATE+6,dl
 	mov	bp,bx
 	call	freeEnv			; free copyData's or dirSort's block
 	call	restoreMode		; restore the video mode, if necessary
@@ -432,8 +458,7 @@ ctc0a:	lea	sp,[bx].STACK + size STACK
 ; (they will have received the same CTRLC), so that they can't write anything
 ; more to the console after we've displayed a new prompt.
 ;
-	mov	al,0
-	call	endPipes
+	call	waitPipes
 	call	endInit			; (in case startup was interrupted)
 	mov	al,1			; AL = 1 (CTRL-C; see main)
 	jmp	m1a
@@ -493,8 +518,7 @@ pc1a:	mov	al,GEN_IMM
 	jb	pc1h			; yes
 	mov	dx,offset genCode
 pc1h:	call	dx
-	call	cleanUp
-	jmp	short pc9
+	jmp	cleanUp
 ;
 ; If the token isn't a keyword, but it's a name followed by "=" (eg, "X=5",
 ; "A$ = 1", or "B(1)=2"), then it's an implicit LET, which genCode handles,
@@ -553,7 +577,8 @@ pc2:	push	ax
 	mov	bx,[bx].INPUT_BUF
 	mov	cl,[bx].INP_CNT		; CL = # chars in the line
 	mov	ch,0			; CH = quote flag
-	lea	bx,[bx].INP_DATA
+	inc	bx
+	inc	bx			; BX -> INP_DATA
 	mov	dx,bx			; DX -> start of command
 pc3:	mov	al,[bx]
 	cmp	al,'"'
@@ -575,9 +600,7 @@ pc4:	pop	dx
 	pop	ax
 	jc	pc5
 	jmp	pc1a			; generate code for the line
-pc5:	call	parseDOS		; DS:SI -> 1st token, CX = length
-
-pc9:	ret
+pc5:	jmp	parseDOS		; DS:SI -> 1st token, CX = length
 ;
 ; A name that ends with '$' (eg, "PATH$", or "PATH$ > FILE") may be a string
 ; variable to print, which cmdPipe and genCode decide (see isStrVar); if it
@@ -717,8 +740,9 @@ pd0d:	cmp	[di].TOK_DATA[bx].TOKLET_CLS,CLS_SYM
 	je	pd0x			; filename can't be a symbol
 pd0b:	add	bx,size TOKLET
 	jmp	pd0
-pd0x:	push	ax			; (pd9x expects end of TOKLETs on stack)
-	jmp	pd9x
+pd0x:	push	ax			; (pd9c expects end of TOKLETs on stack)
+	call	syntaxMsg
+	jmp	pd9c			; bail on error
 ;
 ; Input redirection always applies to the first command (see pd0), so replace
 ; our STDIN now and continue with the next symbol, if any.  The '<' remains
@@ -987,15 +1011,14 @@ pd9b:	pop	bx			; BX = deferred command's pipe handle
 	int	21h			; issue final write
 	mov	ah,DOS_HDL_CLOSE
 	int	21h			; close the pipe
-	mov	al,0
 	mov	bx,bp
-	call	endPipes
+	call	waitPipes
 	popf				; carry set if the command failed
 
 pd9c:	pop	cx			; discard end of TOKLETs
 	pop	dx			; DX = handles to leave open
 	pop	ax			; AX = STD handles to restore
-	call	cleanUpTo		; BX -> CMDHEAP (carry preserved)
+	call	cleanUpTo		; BX -> CMDHEAP (carry set on failure)
 	pop	cx
 	pop	si			; SI -> first command, CX = length
 	jnc	pd9h
@@ -1008,13 +1031,9 @@ pd9c:	pop	cx			; discard end of TOKLETs
 	cmp	[bx].EXIT_CODE,1	; is the exit code 0?
 	adc	[bx].EXIT_CODE,0	; if so (carry set), it's 1 now
 pd9h:	cmp	[bx].EXIT_CODE,ERR_USAGE
-	jne	pd9d
-	call	cmdUsage		; (ERRORLEVEL becomes 1)
-pd9d:	pop	bp
+	pop	bp
+	je	cmdUsage		; (ERRORLEVEL becomes 1)
 	ret
-
-pd9x:	call	syntaxMsg
-	jmp	pd9c			; bail on error
 ENDPROC	parseDOS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1121,8 +1140,7 @@ ENDPROC	getHandles
 DEFPROC	cmdDOS
 	test	ax,ax			; has command already been ID'ed?
 	jnz	cd1			; yes
-	call	cmdFile			; no, assume it's an external file
-	jmp	short cd9
+	jmp	cmdFile			; no, assume it's an external file
 
 cd1:	push	dx
 	mov	dx,0FF01h		; DL = 1 (DH = 0FFh for no limit)
@@ -1229,8 +1247,9 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('P'-'A')),0FFFFh
 	db	4			; TIME /D /P
 	dw	NOT ((1 SHL ('D'-'A')) OR (1 SHL ('P'-'A'))),0FFFFh
-	db	20			; COPY /B
-	dw	NOT (1 SHL ('B'-'A')),0FFFFh
+	db	20			; COPY /B /S /Y
+	dw	NOT (1 SHL ('B'-'A'))
+	dw	NOT ((1 SHL ('S'-'Q')) OR (1 SHL ('Y'-'Q')))
 	db	21			; DIR /A /F /N /R /S /T /W /Z
 	dw	NOT 2021h		; (A, F, and N: bits 0, 5, and 13)
 	dw	NOT 024Eh		; (R, S, T, W, and Z: bits 1-3, 6, 9)

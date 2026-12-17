@@ -8,9 +8,9 @@ permalink: /docs/bdman/cmd/external/format/
 
 > FORMAT *drive*: [/S] [/V[:*label*]] [/F:*size*] [/1] [/8]
 
-Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector and any system files.
+Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
 
-- `/S` copies BASDEV.COM and BASDOS.COM from the root directory of the system drive, and COMMAND.COM from its BD\BIN directory (to a new BD\BIN directory), making the volume bootable, and makes BASDEV.COM and BASDOS.COM read-only hidden system files and COMMAND.COM a read-only file
+- `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a CONFIG.BD
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
 - `/F:`*size* selects a diskette's size: `360`, `720`, or `1200`
 - `/1` formats one side of a 360K diskette
@@ -18,7 +18,7 @@ Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the cu
 
 ### Diskettes
 
-FORMAT prompts for the diskette, formats and verifies every track (with the diskette driver's [IOCTL](../../basic/#ioctl) requests), writes the boot sector (a copy of the system drive's, with the new diskette's parameters), the two FATs, and the root directory, reports the space on the diskette, and asks whether to format another.
+FORMAT prompts for the diskette, formats and verifies every track (with the diskette driver's [IOCTL](../../basic/#ioctl) requests), writes the boot sector (a copy of the system drive's, with the new diskette's parameters), the two FATs, and the root directory, gives the diskette a label (for `/V`), runs SYS (for `/S`), reports the space on the diskette, and asks whether to format another.
 
 | Switches | Size | Cylinders | Sides | Sectors per track | Cluster size | Root entries |
 |----------|------|-----------|-------|-------------------|--------------|--------------|
@@ -77,7 +77,7 @@ Hard disk volumes aren't verified, and extended partitions aren't supported.
 - `Track` *n* `bad - disk unusable`
 - `Invalid drive`
 - `Too many characters in volume label` or `Invalid characters in volume label`: FORMAT then asks for the label
-- `Unable to copy` *file*: a system file couldn't be copied for `/S`, and the rest aren't copied
+- `Unable to copy` *file*, from SYS (for `/S`): the file couldn't be copied (eg, because the volume is full), and the rest aren't copied, but the volume is still bootable if it has the three system files, which are copied first
 - `Format failed (error` *n*`)`, for any other error
 
 A missing drive, an unknown switch, or a second drive is a [usage error](../../#usage-errors).

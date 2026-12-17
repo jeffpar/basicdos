@@ -18,6 +18,7 @@
 	include	dos.inc
 	include	dosapi.inc
 	include	cpu.inc
+	include	query.inc
 
 DOS	segment word public 'CODE'
 
@@ -351,11 +352,6 @@ DEFPROC	mem_pmb
 	ret
 ENDPROC	mem_pmb
 
-;
-; The most PSPs that mem_session follows.
-;
-MAX_PARENTS	equ	8		; (PSPs are in their programs' hands)
-
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; mem_session
@@ -363,7 +359,8 @@ MAX_PARENTS	equ	8		; (PSPs are in their programs' hands)
 ; Returns the name of a session's program, and how much memory the session
 ; is using: every block owned by its program, and by that program's parent,
 ; and so on (eg, a COMMAND and the program it's running), along with any code
-; block that one of them is the first to share.
+; block that one of them is the first to share.  Since PSPs are in their
+; programs' hands, it follows no more than MAX_PARENTS.
 ;
 ; The session's PSP may be a selector in an LDT that isn't the active one
 ; (and in the caller's LDT, the same selector is the caller's own PSP), so
@@ -476,16 +473,17 @@ ms5d:	pop	bx
 	call	mem_pmb			; get the PSP's PMB once more
 ms5c:
 	cmp	dl,MAX_PARENTS		; the session's program?
-	jne	ms6			; no, one of its parents
+	jne	ms5e			; no, one of its parents
 	lea	si,[di].PMB_NAME
 	sub	bx,bx			; BX = offset in the caller's buffer
 	call	put_name
 ;
-; bas_name adds the name of the BASIC program that the session's program is
-; running, if any, except on a machine with 64K or less, which doesn't keep
-; bas_name (set_fault makes the jump fall through, and the name stays zero).
+; For each program, bas_name adds whatever else the caller asked for (eg, the
+; name of the BASIC program that the session's program is running), except on
+; a machine with 64K or less, which doesn't keep bas_name (set_fault makes the
+; jump fall through, and the name stays zero).
 ;
-	jmp	bas_name
+ms5e:	jmp	bas_name
 ;
 ; Read the PSP's PSP_PARENT, to go on to the parent's blocks.
 ;
@@ -504,10 +502,12 @@ ENDPROC	mem_session
 ;
 ; put_name
 ;
-; Copy an 8-byte name to the caller's buffer (see mem_session).
+; Copy an 8-byte name to the caller's buffer (see mem_session); put_words
+; copies any number of words.
 ;
 ; Inputs:
 ;	DS:SI -> name
+;	CX = # of words (put_words only)
 ;	BX = offset in the caller's buffer (REG_ES:REG_DI)
 ;
 ; Outputs:
@@ -517,14 +517,15 @@ ENDPROC	mem_session
 ;	CX, SI
 ;
 ; Called by:
-;	bas_name, mem_session
+;	bas_name (also via put_words), mem_session
 ;
 DEFPROC	put_name,DOS
+	mov	cx,4
+	DEFLBL	put_words,near
 	push	di
 	push	es
 	les	di,dword ptr [bp].REG_DI
 	add	di,bx
-	mov	cx,4
 	rep	movsw			; DS:SI (the name) -> ES:DI (caller)
 	pop	es
 	pop	di

@@ -205,9 +205,9 @@ ci5a:	PRINTF	<"BASIC-DOS Command Shell",13,10>
 	cmp	al,1			; SHIFT-TAB?
 	je	ci5c			; yes
 ci5b:	add	al,'@'			; AL = its letter
-	PRINTF	<"Press Ctrl-%c to switch sessions",13,10>,ax
+	PRINTF	<"Press Ctrl-%c to switch consoles",13,10>,ax
 	jmp	short ci6
-ci5c:	PRINTF	<"Press Shift-Tab to switch sessions",13,10>
+ci5c:	PRINTF	<"Press Shift-Tab to switch consoles",13,10>
 ci6:	PRINTF	<13,10>
 ci7:
 	call	bootTime		; remove any /Q, and prompt if needed

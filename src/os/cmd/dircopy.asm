@@ -16,8 +16,9 @@
 CODE    SEGMENT
 
 	EXTNEAR	<getFileName,getToken,chkDir,freeEnv,openError,openInput>
-	EXTNEAR	<openOutput,closeInput,closeOutput,readInput,writeOutput>
-	EXTNEAR	<writeError,noFile,scanSpec,walkFiles>
+	EXTNEAR	<openMode,closeInput,closeOutput,readInput,writeOutput>
+	EXTNEAR	<writeError,noFile,scanSpec,walkFiles,genUpper>
+	EXTNEAR	<askCopy,copySubs>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -42,6 +43,9 @@ CODE    SEGMENT
 ; Input files separated by '+' (eg, "COPY A+B+C D") are concatenated into the
 ; output file, which must be specified (see copyCat).  Files are always copied
 ; whole, as binary data, so /B (see CMD_SWITCHES) has no effect.
+;
+; With /S, copySubs copies the files in subdirectories, too; it isn't part of
+; the core.
 ;
 ; cmdType uses cmdCopy with STDOUT as the output (so wildcards work, too),
 ; and like DOS, CTRLZ ends the output of every file (see copyData).
@@ -94,15 +98,19 @@ cp1a:	sub	cx,cx			; (no default)
 	jc	cp2			; no output, so use input filename
 	call	scanSpec		; any wildcards in the output?
 	test	ah,ah
-	jnz	cp5			; yes
-	lea	di,[bx].LINEBUF
-	add	di,cx			; DI -> end of output filespec
+	jnz	cp4			; yes (and CX is non-zero)
+	mov	di,cx
+	add	di,si			; DI -> end of output filespec
 	call	chkDir			; is the output a directory?
 	jnc	cp2			; yes (DI -> where to append input)
 	sub	di,di			; no, so the output is a file
 cp2:	mov	cx,di			; CX = output data for copyFile
 	pop	si
-	push	si
+	mov	dx,offset copySubs
+	TESTSW	<'S'>			; /S?
+	jz	cp2b			; no
+	jmp	genUpper		; yes
+cp2b:	push	si
 cp2a:	lodsb				; is the input a list of files
 	cmp	al,'+'			; to concatenate?
 	je	cp4			; yes
@@ -120,14 +128,11 @@ cp3:	call	scanSpec		; any wildcards in the input?
 	jz	cp8			; yes
 	jmp	openError		; no, so report it now
 cp4:	pop	si
-	test	cx,cx			; the output must be a file
-	jnz	cp6
-	jmp	copyCat
-cp5:	pop	si
+	jcxz	cp7			; the output must be a file
 cp6:	PRINTF	<"Invalid output",13,10>
-	jmp	short cp8
 cp8:	stc
 cp9:	ret
+cp7:	jmp	copyCat
 ENDPROC	cmdType
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -156,7 +161,8 @@ ENDPROC	cmdType
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	cmdType (also via copyFile; passes it to walkFiles)
+;	cmdType (also via copyFile; passes it to walkFiles), copySubs (via
+;	copySelf), copyTree (passes it to walkFiles)
 ;
 DEFPROC	copyWild
 	PRINTF	<"%s",13,10>,si
@@ -173,11 +179,11 @@ cf1:	lodsb				; append it to the output
 	stosb
 	test	al,al
 	jnz	cf1
-cf2:	lea	si,[bx].LINEBUF		; SI -> output filename
-	call	openOutput		; open the output file
+cf2:	call	copyOpen		; open the output file
 	jnc	cf3
-	cmp	ax,ERR_SHARE		; is the output the input file?
+	cmp	al,ERR_SHARE		; is the output the input file?
 	jne	cf8			; no
+	DEFLBL	copySelf,near
 	PRINTF	<"File cannot be copied onto itself",13,10>
 	jmp	short cf9
 cf3:	push	bx
@@ -230,13 +236,10 @@ ENDPROC	copyWild
 ;	cmdType
 ;
 DEFPROC	copyCat
-	push	si
-	lea	si,[bx].LINEBUF		; SI -> output filename
-	call	openOutput		; open the output file
-	pop	si
-	jnc	cc1
-	lea	si,[bx].LINEBUF
-	jmp	short cc8
+	mov	di,si
+	call	copyOpen		; open the output file
+	jc	cc8
+	mov	si,di			; SI -> input filenames again
 cc1:	mov	di,si			; DI -> next input filename
 cc2:	lodsb
 	cmp	al,'+'			; end of this filename?
@@ -256,15 +259,73 @@ cc3:	mov	byte ptr [si-1],0	; null-terminate this filename
 	cmp	al,'+'			; more filenames?
 	je	cc1			; yes
 	call	closeOutput		; no, so close the output
-	jnc	cc9a
-	call	writeError		; report a failure to update the file
-	jmp	short cc9
+	jnc	cc9
+	jmp	writeError		; report a failure to update the file
 cc7:	pop	cx
 	pop	cx
-cc8:	call	openError		; report error (AX) opening file (SI)
-cc9:	stc
-cc9a:	ret
+cc8:	jmp	openError		; report error (AX) opening file (SI)
+cc9:	ret
 ENDPROC	copyCat
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; copyOpen
+;
+; Open the output file, first asking whether to overwrite it, if necessary
+; (see askCopy, which isn't part of the core: if it isn't loaded, the file is
+; overwritten without asking).  If the answer is no, askCopy returns to our
+; caller's caller instead, so our caller can't have anything on the stack.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	LINEBUF contains the output filename
+;
+; Outputs:
+;	SI -> output filename
+;	If carry clear, HDL_OUTPUT is updated; otherwise, AX = error code
+;
+; Modifies:
+;	AX, DX, SI
+;
+; Called by:
+;	copyCat, copyWild
+;
+DEFPROC	copyOpen
+	lea	si,[bx].LINEBUF		; SI -> output filename
+	mov	dx,offset askCopy
+	cmp	dx,ds:[PSP_CODESIZE]	; is askCopy loaded?
+	jae	openOutput		; no (fall into openOutput)
+	jmp	dx
+ENDPROC	copyOpen
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; openOutput
+;
+; Create (or truncate) the specified output file; used by "COPY", "SAVE", etc.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DS:SI -> filename
+;
+; Outputs:
+;	If carry clear, HDL_OUTPUT is updated
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	askCopy, cmdSave, copyOpen (falls into it)
+;
+DEFPROC	openOutput
+	mov	dx,si			; DX -> filename
+	mov	al,1			; AL = 1 (output)
+	call	openMode
+	jc	oo9
+	ASSERT	STRUCT,[bx],CMD
+	mov	[bx].HDL_OUTPUT,ax	; save file handle
+oo9:	ret
+ENDPROC	openOutput
 
 COPY_BUFLEN	equ	8000h		; largest temporary block
 

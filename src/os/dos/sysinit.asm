@@ -800,12 +800,21 @@ si11a:	mov	es:[bx].SCB_SFHIN,al
 	jmp	si10
 
 ;
+; Make the first SCB active again, since opening a device that doesn't exist
+; (eg, DEBUG) looks for a file instead, and if the disk can't be read, the
+; hard error prompt uses the active SCB's console, which should be the one
+; that's visible.
+;
+si12:	mov	ax,es:[scb_table]._OFF
+	mov	es:[scb_active],ax
+
+;
 ; Get the address of the FPU driver's function table (FPUTBL), if any, for
 ; sprintf's %f formatter, and if FPU uses an FPU, a place for every
 ; session's FPU state (see init_fpu).  Without FPU (eg, SKIP=FPU), the
 ; sessions still need what init_sess allocates for programs at ring 3.
 ;
-si12:	mov	dx,offset FPU_DEVICE
+	mov	dx,offset FPU_DEVICE
 	mov	ax,DOS_HDL_OPENRO
 	int	21h
 	cwd				; DX = 0 if it failed (AX is an error)

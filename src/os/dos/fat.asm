@@ -135,7 +135,7 @@ DEFPROC	set_cln,DOS
 ;
 	and	[si+bx],cl
 	or	[si+bx],al
-	mov	ds:[BUF_DIRTY],1
+	mov	[si-size BUFHDR].BUF_DIRTY,1
 	inc	bx
 	cmp	bx,512			; does the second byte belong to the next sector?
 	jb	sc2
@@ -150,7 +150,7 @@ DEFPROC	set_cln,DOS
 	sub	bx,bx
 sc2:	and	[si+bx],ch
 	or	[si+bx],ah
-	mov	ds:[BUF_DIRTY],1
+	mov	[si-size BUFHDR].BUF_DIRTY,1
 	clc
 
 sc9:	pop	ds
@@ -242,7 +242,9 @@ ENDPROC	alloc_cln
 ;
 ; free_clns
 ;
-; Free every cluster in the chain beginning with the specified CLN.
+; Free every cluster in the chain beginning with the specified CLN.  We stop
+; at a cluster that's already free, without modifying the FAT (eg, dsk_mkdir's
+; new cluster, if its allocation was discarded; see drop_buffers).
 ;
 ; Inputs:
 ;	DX = first CLN of chain (0 if none)
@@ -270,6 +272,8 @@ fc1:	mov	ax,dx
 	mov	bx,dx			; BX = current CLN
 	call	get_cln			; DX = next CLN
 	jc	fc9
+	test	dx,dx			; is the current CLN already free?
+	jz	fc9			; yes (and carry is clear)
 	xchg	dx,bx			; DX = current CLN, BX = next CLN
 	mov	ax,CLN_FREE
 	call	set_cln			; mark current CLN free

@@ -25,7 +25,7 @@ The [BASIC-DOS Release](/disks/release/) 1.44M diskette is in drive A:, so to bo
 To add BASIC-DOS to the hard disk:
 
 1. Let the machine boot the diskette, and press **Enter** at each menu.
-2. Type `SYS C: /D` (and then `Y`), which installs BASIC-DOS and saves the MS-DOS boot sector as `C:\PCBOOT.BIN`.
+2. Type `SYS C: /D` (and then `Y`), which copies BASIC-DOS's system files and **BD** directory, creates `C:\CONFIG.BD`, and saves the MS-DOS boot sector as `C:\PCBOOT.BIN`.
 3. Unload the diskette and type `START /R` (and then `Y`) to restart the machine.
 
 The hard disk now boots BASIC-DOS, unless you press **Esc** at the `Hard disk loading...` message, which boots MS-DOS.

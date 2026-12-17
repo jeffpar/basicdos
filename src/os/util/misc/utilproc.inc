@@ -867,7 +867,8 @@ ENDPROC	writeErr
 ; Writes data to STDOUT.  Its writeHdl entry (used by writeErr) writes to the
 ; handle in BX instead.  If the write fails (eg, the command reading our
 ; output through a pipe has ended), there's no point in continuing, so we
-; exit.
+; exit, after reporting a full disk (which DOS doesn't treat as an error; it
+; simply writes fewer bytes than requested).
 ;
 ; Inputs:
 ;	DS:DX -> data to write to STDOUT
@@ -884,11 +885,20 @@ ENDPROC	writeErr
 ;
 DEFPROC	writeOut
 	mov	bx,STDOUT
+	call	writeHdl
+	cmp	ax,cx			; was everything written?
+	jae	wh9			; yes
+	push	cs
+	pop	ds			; (SORT changes DS)
+	mov	si,offset FULL_ERR
+	call	writeErr
+	mov	[bp].UV_ERR,2
+	jmp	short exit
 	DEFLBL	writeHdl,near
 	mov	ah,DOS_HDL_WRITE
 	int	21h
 	jc	exit
-	ret
+wh9:	ret
 ENDPROC	writeOut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -946,4 +956,5 @@ OPEN_ERR	db	"Unable to open ",0
 FIND_ERR	db	"Unable to find ",0
 DRIVE_ERR	db	"Invalid drive",0
 USAGE_ERR	db	"Usage error",13,10,0
+FULL_ERR	db	"Insufficient disk space",13,10,0
 CRLF		db	13,10,0

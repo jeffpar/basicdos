@@ -90,7 +90,7 @@ ENDPROC	dirOpts
 ; dirFull
 ;
 ; For /F, list the matches of a search (the first of which is in the DTA)
-; by their full names (eg, "A:\DEMOS\DALEKS.BAS"), one per line, with no
+; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS"), one per line, with no
 ; header or totals, and without "." and "..".  For /N, /T, or /Z, the matches
 ; are sorted first (see dirSort).  An empty root directory (DIRF_EMPTY) lists
 ; nothing.

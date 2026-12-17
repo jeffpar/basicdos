@@ -210,6 +210,14 @@ bn2:	mov	ch,0
 	jz	bn1			; no (MSDOS ran it)
 	lea	ax,[bx].INPUTBUF
 	mov	[bx].INPUT_BUF,ax	; (carry clear)
+;
+; Like a BASIC program's commands, a batch file's aren't typed (eg, COPY
+; doesn't ask before overwriting a file; see askCopy), so set PSP_BASIC, with
+; no program name (see setName); main clears it before the next prompt.
+;
+	mov	al,1
+	mov	ds:[PSP_BASIC],al
+	mov	byte ptr ds:[PSP_FCB1+1],ch; (CH is zero)
 	ret
 bn8:	stc
 bn9:	ret

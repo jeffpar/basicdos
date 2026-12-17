@@ -21,6 +21,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<dev_request,scb_release,resize_file>
 	EXTNEAR	<chk_devname,chk_dirent,chk_filename,sfb_open_fcb>
 	EXTNEAR	<get_bpb,get_cln,get_dirent,read_buffer,flush_buffers>
+	EXTNEAR	<flush_drive,flush_dirty>
 	EXTNEAR	<alloc_cln,free_clns,chk_volopen,walk_cln,advance_cln>
 	EXTNEAR	<vol_io,drv_flush,fsd_write,fsd_create>
 	EXTNEAR	<dir_lba,get_dircln,merge_clns>
@@ -102,10 +103,7 @@ scm1:	mov	es:[bx].SFB_TIME,ax
 	mov	ax,es:[bx].SFB_SIZE.HW
 	mov	[si].DIR_SIZE.HW,ax
 	or	[si].DIR_ATTR,DIRATTR_ARCHIVE
-	mov	ds:[BUF_DIRTY],1
-	and	es:[bx].SFB_FLAGS,NOT SFBF_DIRTY
-	mov	al,es:[bx].SFB_DRIVE
-	call	flush_buffers		; write the DIRENT (and FAT)
+	call	flush_dirty		; write the DIRENT (and FAT)
 
 scm9:	pop	es
 	pop	ds
@@ -142,6 +140,9 @@ ENDPROC	sfb_commit
 ;	Like PC DOS, running out of disk space is not treated as an error;
 ;	the number of bytes returned will simply be less than requested.
 ;
+;	If a file's first write fails, the clusters we allocated for it are
+;	discarded (see drop_buffers), so the SFB must forget them as well.
+;
 ; Called by:
 ;	fsd_write (via write_fat, via write_ret), sfb_write
 ;
@@ -161,14 +162,13 @@ DEFPROC	write_file,DOS
 	jz	wf7			; file was not opened for writing
 	mov	dl,[bx].SFB_DRIVE
 	call	get_bpb			; DI -> BPB if no error
-	jnc	wf0
-	jmp	short wf9
+	jc	wf9
 ;
 ; Writes to a volume (see chk_volume) go straight to its sectors, and then
 ; any buffers for the drive are discarded (since they may now be stale), and
 ; the SFB is marked dirty, so that the BPB is rebuilt on close.
 ;
-wf0:	test	[bx].SFB_ATTR,DIRATTR_VOLUME
+	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jz	wf0a			; not a volume
 	mov	ah,DDC_WRITE
 	call	vol_io
@@ -179,7 +179,18 @@ wf0:	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	pop	ax
 	or	[bx].SFB_FLAGS,SFBF_DIRTY ; (and carry is clear)
 	jmp	short wf9
-
+;
+; The write failed (AX = error code), so forget any clusters we allocated.
+;
+wf6:	sub	dx,dx
+	mov	[bx].SFB_CURCLN,dx
+	mov	word ptr [bx+SFB_HINTCLN],dx
+	cmp	[bx].SFB_SIZE.LW,dx
+	jne	wf7
+	cmp	[bx].SFB_SIZE.HW,dx	; is the file empty?
+	jne	wf7			; no
+	mov	[bx].SFB_CLN,dx		; yes, so it has no clusters
+	mov	[bx].SFB_CONTEXT,dx
 wf7:	stc
 	jmp	short wf9
 wf8:	mov	ax,[bp].TMP_AX		; AX = total bytes written
@@ -202,20 +213,20 @@ wf0a:	jmp	fsd_write		; does the volume have a FAT?
 	jnz	wf1			; no
 	call	resize_file		; yes, so set the file's size to CURPOS
 	jnc	wf8			; (with 0 bytes written)
-	jmp	wf9
+	jmp	wf6
 
 wf1:	jcxz	wf8			; nothing (more) to write
 	call	get_wcln		; DX = CLN for CURPOS
 	jnc	wf2
 	cmp	ax,ERR_DISKFULL		; out of disk space?
 	je	wf8			; yes, return the bytes written so far
-	jmp	wf7
+	jmp	wf6
 ;
 ;
 ; Like PC DOS, allocate any clusters the rest of the request needs first (by
 ; finding the CLN of its last byte), so that the ones that are next to each
-; other on disk can be written with one request (see clns_request).  An error
-; isn't reported until we need a cluster that couldn't be allocated (see wf1).
+; other on disk can be written with one request (see clns_request).  Running
+; out of space isn't reported until we need the missing cluster (see wf1).
 ;
 wf2:	push	dx			; save CLN for CURPOS
 	push	[bx].SFB_CURPOS.LW
@@ -229,11 +240,14 @@ wf2:	push	dx			; save CLN for CURPOS
 	pop	[bx].SFB_CURPOS.HW
 	pop	[bx].SFB_CURPOS.LW
 	pop	[bx].SFB_CURCLN
-	push	cx			; save byte count
+	jnc	wf3
+	cmp	ax,ERR_DISKFULL		; out of disk space?
+	jne	wf6			; no, so a FAT request failed
+wf3:	push	cx			; save byte count
 	mov	ah,DDC_WRITE
 	call	clns_request		; DX = bytes written (if no error)
 	pop	cx			; restore byte count
-	jc	wf9
+	jc	wf6
 ;
 ; Time for some bookkeeping: adjust the SFB's CURPOS by DX, and if CURPOS
 ; is now beyond SIZE, then update SIZE as well.
@@ -528,6 +542,7 @@ ENDPROC	get_wcln
 ; Find a free (ie, unused or deleted) DIRENT in the SCB_DIRCLN directory, and
 ; initialize it with the name in SCB_FILENAME, the specified attributes, the
 ; current time and date, and zero for both the first cluster and file size.
+; The caller must mark the buffer dirty and write it (see flush_dirty).
 ;
 ; Inputs:
 ;	BL = attributes
@@ -625,7 +640,6 @@ ad8:	push	cx			; save DIRENT #
 	stosw				; DIR_CLN
 	stosw				; DIR_SIZE.LW
 	stosw				; DIR_SIZE.HW
-	mov	ds:[BUF_DIRTY],1
 	pop	es
 	ASSUME	ES:NOTHING
 	pop	di
@@ -693,14 +707,14 @@ DEFPROC	init_cln,DOS
 	push	dx			; save 1st LBA
 	jmp	short ic2
 ic1:	inc	dx
-	mov	ds:[BUF_LBA],dx
+	mov	[si].BUF_LBA,dx
 	call	write_buffer		; write the zeroed sector
 	jc	ic8
-ic2:	mov	ds:[BUF_DIRTY],1
+ic2:	mov	[si].BUF_DIRTY,1
 	loop	ic1
 ic8:	pop	dx
 	jc	ic9
-	mov	ds:[BUF_LBA],dx		; buffer is the 1st sector again
+	mov	[si].BUF_LBA,dx		; buffer is the 1st sector again
 	mov	si,size BUFHDR		; DS:SI -> data
 ic9:	pop	es
 	pop	di
@@ -812,8 +826,7 @@ md3:	push	ax
 	ASSUME	DS:BIOS
 	pop	dx			; DX = new CLN
 	mov	[si].DIR_CLN,dx
-	mov	al,ds:[BUF_DRIVE]
-	call	flush_buffers		; write the parent directory
+	call	flush_dirty		; write the parent directory
 	jnc	md9
 	jmp	short md8
 md7:	pop	dx			; DX = new CLN
@@ -929,8 +942,7 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 	mov	ds:[BUF_DIRTY],1
 	call	free_clns		; free the directory's clusters
 	jc	rd8
-	mov	al,ds:[BUF_DRIVE]
-	call	flush_buffers		; write the modified DIRENT and FAT
+	call	flush_drive		; write the modified DIRENT and FAT
 	jnc	rd9
 	jmp	short rd8
 rd7:	pop	cx			; discard the saved values
@@ -1115,8 +1127,7 @@ sc3:	call	chk_dirent		; can the file be truncated?
 ;
 ; Write the new (or updated) DIRENT (and FAT, if modified), and then open it.
 ;
-sc5:	mov	al,ds:[BUF_DRIVE]
-	call	flush_buffers
+sc5:	call	flush_dirty
 	jc	sc8
 	DEFLBL	sfb_cropen,near		; (see fsd_create)
 sc6:	pop	ax

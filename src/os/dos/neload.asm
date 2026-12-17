@@ -18,6 +18,7 @@
 	include	dos.inc
 	include	dosapi.inc
 	include	cpu.inc
+	include	nemod.inc
 
 DOS	segment word public 'CODE'
 
@@ -52,16 +53,8 @@ DOS	segment word public 'CODE'
 NEBUF		equ	size PSP
 NE_RELMAX	equ	64
 
-NEMOD		struc
-NM_NEXT		dw	?	; 00h: next library's record (0 if none)
-NM_NAME		db	9 dup(?); 02h: module name (length byte and name)
-NM_PATH		db     46 dup(?); 0Bh: file name (see ne_lib)
-NM_TILE		dw	?	; 39h: its DGROUP's tile (see ne_inst), or 0
-NM_TMPL		dw	?	; 3Bh: and its DGROUP's template
-NM_NUSERS	dw	?	; 3Dh: # of programs that use it
-NM_USERS	dw	?	; 3Fh: their IDs (up to NM_MAXUSERS)
-NEMOD		ends
 NM_MAXUSERS	equ	(NEBUF - NM_USERS) / 2
+	ASSERT	NEBUF,EQ,NM_SIZE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -623,7 +616,8 @@ ENDPROC	ne_lib
 	DEFLBL	lib_end,byte
 	db	0
 LIB_DIR	db	"\BD\DLL",0
-ne_mods	dw	0
+	DEFLBL	ne_mods,word
+	dw	0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

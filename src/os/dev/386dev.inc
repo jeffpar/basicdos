@@ -227,7 +227,7 @@ IRQ_MASTER	equ	78h	; IRQs 0-7
 SEL_SYS		equ	08h	; data: system area
 SEL_LDTD	equ	10h	; LDT
 SEL_CPUCODE	equ	18h	; code: CPU driver
-SEL_LOW		equ	20h	; data: first 64K of memory
+;		equ	20h	; (unused)
 SEL_STACK	equ	28h	; data: caller's stack (see pm_call)
 SEL_TMP		equ	30h	; data: scratch
 SEL_CPU		equ	38h	; call gate: cpu_entry
@@ -237,4 +237,7 @@ SEL_DDINT	equ	50h	; code: segment 50h (DDINT)
 SEL_C5CODE	equ	58h	; code: the CALL 5 jump (0:00C0h)
 ;		equ	60h	; SEL_CALL5 (in cpu.inc): call gate to it
 SEL_TSS		equ	68h	; TSS (see CPU_SETSTACK)
-GDT_FIXED	equ	0Eh	; number of fixed GDT entries
+SEL_LOW		equ	70h	; data: first 64K of memory, and then (at 78h,
+				; 80h, and 88h) 64K from 10h, 20h, and 30h
+				; (ie, segments 0-3; see exc_common)
+GDT_FIXED	equ	12h	; number of fixed GDT entries

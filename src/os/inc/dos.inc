@@ -190,9 +190,9 @@ SFB_SIZE	dd	?	; 1Ch: file size
 SFB_CURPOS	dd	?	; 20h: current file position
 SFB_CURCLN	dw	?	; 24h: current cluster number
 SFB_FLAGS	db	?	; 26h: see SFBF_* (initially zero)
-SFB_ALIAS	db	?	; 27h: underlying SFH if SFBF_ALIAS set
-SFB_OWNER	dw	?	; 28h: PSP of owner (used if SFBF_FCB set)
-SFB_FCB		dd	?	; 2Ah: FCB address, if SFBF_FCB set
+SFB_ALIAS	db	?	; 27h: SFH if SFBF_ALIAS, else SFB_WRERR
+SFB_OWNER	dw	?	; 28h: PSP of owner, if SFBF_FCB (see ldt_tag)
+SFB_FCB		dd	?	; 2Ah: FCB address, if SFBF_FCB (ditto)
 SFB_DIRNUM	dw	?	; 2Eh: DIRENT # (files only)
 SFB_DIRCLN	dw	?	; 30h: directory (1st cluster) of DIRENT
 SFB_HINTCLN	dw	?	; 32h: a known CLN in the file (0 if none)
@@ -205,6 +205,8 @@ SFB		ends
 SFB_WRITER	equ	SFB_HINTIDX
 
 SIG_SFB		equ	'F'
+
+SFB_WRERR	equ	SFB_ALIAS	; write_handle's last error, if any
 
 SFBF_FCB	equ	01h	; SFB opened for FCB (see fcb_open)
 SFBF_DIRTY	equ	02h	; SFB modified (DIRENT must be updated on close)
