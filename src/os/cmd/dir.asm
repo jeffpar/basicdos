@@ -203,11 +203,25 @@ de1:	pop	si			; (if so, cmdDOS replaced it with *.*)
 	jne	de5			; no
 	call	askSure
 	jnz	de9			; no (and carry is clear)
-de5:	call	walkFiles		; yes, delete all matching files
+;
+; Delete all matching files without writing the disk buffers for each one (see
+; delFile), and then write them with a disk reset, even if a file couldn't be
+; deleted.  ctrlc does the same if we're interrupted.
+;
+de5:	mov	cx,SIG_BASICDOS
+	call	walkFiles
+	sbb	dx,dx			; DX = -1 if error, 0 if not
+	push	ax
+	mov	ah,DOS_DSK_RESET
+	int	21h
+	pop	ax
+	jc	de6b			; the disk reset failed
+	shl	dx,1			; did walkFiles fail (carry set if so)?
 	jmp	short de6a
-de6:	call	dx
+de6:	sub	cx,cx			; (one file is written immediately)
+	call	dx
 de6a:	jnc	de9
-	mov	dx,offset VERB_DEL
+de6b:	mov	dx,offset VERB_DEL
 	jmp	fileError
 	DEFLBL	noFile,near
 de7:	PRINTF	<"Missing filename",13,10>
@@ -263,6 +277,7 @@ ENDPROC	askSure
 ;
 ; Inputs:
 ;	DS:SI -> filename
+;	CX = SIG_BASICDOS if a disk reset will follow, 0 if not
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (AX = error #)
@@ -275,7 +290,7 @@ ENDPROC	askSure
 ;
 DEFPROC	delFile
 	mov	dx,si			; DS:DX -> filename
-	mov	ah,DOS_DSK_DELETE
+	mov	ax,DOS_DSK_DELNF
 	int	21h
 	ret
 ENDPROC	delFile

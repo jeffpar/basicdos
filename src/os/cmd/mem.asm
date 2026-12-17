@@ -12,7 +12,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<transParas>
+	EXTNEAR	<transParas,genUpper,memDetail>
 	EXTWORD	<CORE_END>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -26,7 +26,9 @@ CODE    SEGMENT
 ; transient portion, if it can be discarded; see transParas).  Then it prints
 ; a line for anything that's unavailable: floating-point, if the FPU driver
 ; isn't loaded (see PSP_FPUTBL), and the functions outside COMMAND's core, if
-; only the core was loaded (see CORE_END and genUpper).
+; only the core was loaded (see CORE_END and genUpper).  /D first lists the
+; memory that each driver, the buffers, and the files use (see memDetail, which
+; isn't in the core, and continues at memTotal).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP (not used)
@@ -38,13 +40,33 @@ CODE    SEGMENT
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (MEM)
+;	KEYWORD_TOKENS (MEM), memDetail (memTotal)
 ;
 DEFPROC	cmdMem
+	TESTSW	<'D'>			; /D?
+	jz	memTotal		; no
+	mov	dx,offset memDetail
+	jmp	genUpper		; (which reports it if it isn't loaded)
+	DEFLBL	memTotal,near
+	sub	cx,cx			; CX = memory block #
+	mov	bx,cx
+	mov	di,cx			; BX:DI = free bytes
+mem1:	mov	dl,1			; DL = 1 (free blocks only)
+	DOSUTIL	QRYMEM			; SI:DX = size (in bytes)
+	jc	mem2			; (ES is unchanged for free blocks)
+	add	di,dx
+	adc	bx,si
+	inc	cx
+	jmp	mem1
+mem2:	call	transParas		; AX = paras of COMMAND's transient
+	mov	cl,16			; (CH is still zero)
+	mul	cx			; DX:AX = its size in bytes
+	add	ax,di
+	adc	dx,bx			; DX:AX = free memory for EXEC
+	push	dx
+	push	ax			; (PRINTF's last argument)
 	sub	sp,size SYSINFO
-	mov	di,sp
-	push	ss
-	pop	es			; ES:DI -> SYSINFO (on the stack)
+	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
 	mov	cl,-1
 	DOSUTIL	QRYSCB			; get the system's SYSINFO
 	ASSERT	SI_MEMSIZE,EQ,0
@@ -52,30 +74,13 @@ DEFPROC	cmdMem
 	add	sp,size SYSINFO - 2
 	mov	dx,1024
 	mul	dx			; DX:AX = total memory (in bytes)
-	PRINTF	<"%8ld bytes total",13,10>,ax,dx
-	sub	cx,cx			; CX = memory block #
-	sub	di,di			; DI = free bytes (low word)
-	push	cx			; and the high word is on the stack
-mem1:	mov	dl,1			; DL = 1 (free blocks only)
-	DOSUTIL	QRYMEM			; SI:DX = size (in bytes)
-	jc	mem2
-	add	di,dx
+	PRINTF	<"%8ld bytes total",13,10,"%8ld bytes available",13,10>,ax,dx
 	pop	ax
-	adc	ax,si
-	push	ax
-	inc	cx
-	jmp	mem1
-mem2:	pop	si			; SI:DI = free bytes
-	call	transParas		; AX = paras of COMMAND's transient
-	mov	cx,16
-	mul	cx			; DX:AX = its size in bytes
-	add	ax,di
-	adc	dx,si			; DX:AX = free memory for EXEC
-	PRINTF	<"%8ld bytes available",13,10>,ax,dx
-	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
+	pop	ax			; (discard the free memory)
+	cmp	word ptr ds:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
 	jne	mem3			; yes
 	PRINTF	<"Floating-point disabled",13,10>
-mem3:	mov	ax,ss:[PSP_CODESIZE]	; was only COMMAND's core loaded?
+mem3:	mov	ax,ds:[PSP_CODESIZE]	; was only COMMAND's core loaded?
 	cmp	ax,offset DGROUP:CORE_END
 	ja	mem4			; no
 	PRINTF	<"Features limited (see HELP CORE)",13,10>

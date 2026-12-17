@@ -40,8 +40,8 @@ FDD 	DDH	<offset DEV:ddfdd_end+16,,DDATTR_COLON+DDATTR_BLOCK+DDATTR_IOCTL,offset
 
 	DEFLBL	CMDTBL,word
 	dw	ddfdd_none,  ddfdd_mediachk, ddfdd_buildbpb, ddfdd_ioctl
-	dw	ddfdd_read,  ddfdd_none,     ddfdd_none,     ddfdd_none
-	dw	ddfdd_write, ddfdd_none,     ddfdd_none,     ddfdd_none
+	dw	ddfdd_rw,    ddfdd_none,     ddfdd_none,     ddfdd_none
+	dw	ddfdd_rw,    ddfdd_none,     ddfdd_none,     ddfdd_none
 	dw	ddfdd_none,  ddfdd_none,     ddfdd_none,     ddfdd_none
 	dw	ddfdd_none,  ddfdd_none,     ddfdd_none,     ddfdd_none
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
@@ -365,190 +365,15 @@ ENDPROC	init_bpb
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddfdd_write
+; ddfdd_rw
 ;
-; Writes a request's bytes, a sector at a time through ddbuf at either end, and
-; the whole sectors between directly.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;
-; Outputs:
-;	DDPRW updated appropriately
-;
-; Modifies:
-;	AX, BX, CX, DX, BP, SI, DS
-;
-; Notes:
-;	This is essentially the inverse of ddfdd_read: a partial first
-;	sector and/or a partial last sector are read into ddbuf, merged with
-;	the caller's data, and then written back, while all whole sectors are
-;	written directly from the caller's buffer.
-;
-; Called by:
-;	CMDTBL, ddfdd_read (via dcw8), fdd_rw
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdd_write
-	push	es
-	mov	cx,es:[di].DDPRW_LENGTH
-	test	cx,cx		; is length zero (ie, nothing to do)?
-	jnz	dcw1		; no
-	jmp	dcw8		; yes, all done
-;
-; If the offset is zero, then there's no need to write a partial first sector.
-;
-dcw1:	lds	si,es:[di].DDPRW_BPB
-	ASSUME	DS:NOTHING	; DS:SI -> BPB
-	mov	ax,es:[di].DDPRW_OFFSET
-	test	ax,ax
-	jz	dcw4
-;
-; As in ddfdd_read, reduce offset and advance LBA until offset is within
-; the first sector to write; if this reduces offset to zero, then once again,
-; there's no need for a partial first sector write.
-;
-dcw1a:	cmp	ax,[si].BPB_SECBYTES
-	jb	dcw1b
-	inc	es:[di].DDPRW_LBA
-	sub	ax,[si].BPB_SECBYTES
-	jz	dcw4
-	jmp	dcw1a
-dcw1b:	mov	es:[di].DDPRW_OFFSET,ax
-
-	mov	dx,es:[di].DDPRW_LBA
-	call	read_buffer	; read LBA (DX) into ddbuf
-	jc	dcw4a
-;
-; Reload the offset: copy bytes from the source address to ddbuf+offset.
-;
-dcw2:	mov	ax,es:[di].DDPRW_OFFSET
-	mov	cx,[si].BPB_SECBYTES
-	sub	cx,ax
-	mov	dx,es:[di].DDPRW_LENGTH
-	cmp	cx,dx		; partial write smaller than requested?
-	jb	dcw2a		; yes
-	mov	cx,dx		; no, limit it to the requested length
-dcw2a:	push	si
-	push	di
-	push	ds
-	push	es
-	mov	bx,ax		; BX = offset
-	mov	ax,cx		; save byte transfer count in AX
-	lds	si,es:[di].DDPRW_ADDR
-	les	di,[ddbuf_ptr]	; ES:DI -> our own buffer
-	add	di,bx		; add offset
-	shr	cx,1
-	rep	movsw		; transfer CX words to our own buffer
-	jnc	dcw2b
-	movsb
-dcw2b:	pop	es
-	pop	ds
-	pop	di
-	pop	si
-	push	ax		; save byte transfer count
-	mov	dx,es:[di].DDPRW_LBA
-	call	write_buffer	; write ddbuf to LBA (DX)
-	pop	cx		; CX = byte transfer count
-	jc	dcw4a
-	inc	es:[di].DDPRW_LBA
-	add	es:[di].DDPRW_ADDR._OFF,cx
-	sub	es:[di].DDPRW_LENGTH,cx
-	ASSERT	NC
-	mov	cx,es:[di].DDPRW_LENGTH
-;
-; At this point, we know that the transfer offset is now zero, so we're free to
-; transfer as many whole sectors as remain in the request.
-; Save that offset in the packet so RETRY cannot advance the LBA again after
-; normalizing an offset that was an exact multiple of the sector size.
-;
-dcw4:	mov	es:[di].DDPRW_OFFSET,0
-	xchg	ax,cx		; convert length in AX to # sectors
-	sub	dx,dx		; (lengths can exceed 32K, so no CWD)
-	div	[si].BPB_SECBYTES
-	mov	cx,dx		; CX = final partial sector bytes, if any
-	test	al,al		; any whole sectors?
-	jz	dcw5		; no
-	push	es
-	mov	ah,FDC_WRITE
-	xchg	bx,ax		; BH = FDC cmd, BL = # sectors
-	mov	dx,es:[di].DDPRW_LBA
-	les	bp,es:[di].DDPRW_ADDR
-	call	readwrite_sectors
-	pop	es
-;
-; Since ddbuf may contain a copy of one of the sectors we just wrote,
-; invalidate it.
-;
-	push	ds
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	[ddbuf_lba],-1
-	pop	ds
-	ASSUME	DS:NOTHING
-dcw4a:	jc	dcw8
-	mov	al,bl
-	cbw
-	add	es:[di].DDPRW_LBA,ax
-	mul	[si].BPB_SECBYTES
-	add	es:[di].DDPRW_ADDR._OFF,ax
-	sub	es:[di].DDPRW_LENGTH,ax
-;
-; And finally, the tail end of the request, if there are CX bytes remaining;
-; like the partial first sector, the rest of the sector must be read first.
-;
-dcw5:	test	cx,cx		; anything remaining?
-	jz	dcw8		; no
-
-	mov	dx,es:[di].DDPRW_LBA
-	call	read_buffer	; read LBA (DX) into ddbuf
-	jc	dcw8
-
-	push	si
-	push	di
-	push	ds
-	push	es
-	lds	si,es:[di].DDPRW_ADDR
-	les	di,[ddbuf_ptr]	; ES:DI -> our own buffer
-	mov	ax,cx
-	shr	cx,1
-	rep	movsw		; transfer words to our own buffer
-	jnc	dcw7a
-	movsb
-dcw7a:	pop	es
-	pop	ds
-	pop	di
-	pop	si
-	push	ax		; save byte transfer count
-	mov	dx,es:[di].DDPRW_LBA
-	call	write_buffer	; write ddbuf to LBA (DX)
-	pop	cx		; CX = byte transfer count
-	jc	dcw8
-	add	es:[di].DDPRW_ADDR._OFF,cx
-	sub	es:[di].DDPRW_LENGTH,cx
-	ASSERT	Z
-
-dcw8:	pop	es
-	mov	es:[di].DDP_STATUS,DDSTAT_DONE
-	jnc	dcw9
-;
-; Preserve the remaining length so DOS can reissue the request on RETRY.
-;
-	mov	ah,DDSTAT_ERROR SHR 8
-	mov	es:[di].DDP_STATUS,ax
-dcw9:	ret
-ENDPROC	ddfdd_write
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddfdd_read
-;
-; DOS reads partial sectors through its own buffers (see file_request), so a
-; read request is always for whole sectors, with an offset of zero; on an
-; error, the packet is unchanged, so RETRY simply reissues it.
+; Reads or writes a request's sectors.  DOS reads and writes parts of sectors
+; through its own buffers (see file_request), so a request is always for whole
+; sectors, with an offset of zero; on an error, the packet is unchanged, so
+; RETRY simply reissues it.
 ;
 ; Inputs:
-;	ES:DI -> DDPRW
+;	ES:DI -> DDPRW (DDC_READ or DDC_WRITE)
 ;
 ; Outputs:
 ;	DDPRW updated appropriately
@@ -560,23 +385,34 @@ ENDPROC	ddfdd_write
 ;	CMDTBL, fdd_rw
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddfdd_read
+DEFPROC	ddfdd_rw
 	push	es
 	ASSERT	Z,<cmp es:[di].DDPRW_OFFSET,0>
-	lds	si,es:[di].DDPRW_BPB
-	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	bl,byte ptr es:[di].DDPRW_LENGTH.HB
 	shr	bl,1		; BL = # sectors
 	mov	bh,FDC_READ
+	cmp	es:[di].DDP_CMD,DDC_READ
+	je	drw1
+;
+; Since ddbuf may contain a copy of one of the sectors we're about to write,
+; invalidate it.
+;
+	mov	[ddbuf_lba],-1
+	mov	bh,FDC_WRITE
+drw1:	lds	si,es:[di].DDPRW_BPB
+	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	dx,es:[di].DDPRW_LBA
-	push	es
 	les	bp,es:[di].DDPRW_ADDR
 	call	readwrite_sectors
 	pop	es
-	jc	dcw8
+	mov	es:[di].DDP_STATUS,DDSTAT_DONE
+	jc	drw8
 	mov	es:[di].DDPRW_LENGTH,0
-	jmp	short dcw8
-ENDPROC	ddfdd_read
+	ret
+drw8:	mov	ah,DDSTAT_ERROR SHR 8
+	mov	es:[di].DDP_STATUS,ax
+	ret
+ENDPROC	ddfdd_rw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -841,7 +677,7 @@ ENDPROC	set_dpt
 ;	AX, BX, DX, BP
 ;
 ; Called by:
-;	ddfdd_write, fdd_rdbuf
+;	fdd_rdbuf
 ;
 DEFPROC	read_buffer
 	ASSUME	DS:NOTHING
@@ -861,42 +697,6 @@ rb1:	push	es
 rb8:	pop	es
 rb9:	ret
 ENDPROC	read_buffer
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; write_buffer
-;
-; Writes 1 sector from our internal buffer.
-;
-; Inputs:
-;	DX = LBA
-;	DS:SI -> BPB (drive to write is BPB_DRIVE)
-;
-; Outputs:
-;	Carry clear if successful (and ddbuf is now a valid copy of the LBA)
-;	Carry set if error (and ddbuf is invalidated), AX = driver error code
-;
-; Modifies:
-;	AX, BX, BP
-;
-; Called by:
-;	ddfdd_write
-;
-DEFPROC	write_buffer
-	push	es
-	mov	bx,(FDC_WRITE SHL 8) OR 1
-	les	bp,[ddbuf_ptr]	; ES:BP -> our own buffer
-	call	readwrite_sectors
-	jc	wb8
-	mov	al,[si].BPB_DRIVE
-	mov	es:[ddbuf_drv],al
-	mov	es:[ddbuf_lba],dx
-	pop	es
-	ret
-wb8:	mov	es:[ddbuf_lba],-1	; ddbuf no longer matches the disk
-	pop	es
-	ret
-ENDPROC	write_buffer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -946,7 +746,7 @@ ENDPROC	write_buffer
 ; at most FF00h bytes at offset 100h).
 ;
 ; Called by:
-;	ddfdd_buildbpb, ddfdd_read, ddfdd_write, read_buffer, write_buffer
+;	ddfdd_buildbpb, ddfdd_rw, read_buffer
 ;
 DEFPROC	readwrite_sectors
 	ASSUME	DS:NOTHING
@@ -1154,11 +954,7 @@ DEFPROC	fdd_rw,far
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	[rw_drive],al
-	cmp	es:[di].DDP_CMD,DDC_READ
-	jne	fw1
-	call	ddfdd_read
-	ret
-fw1:	call	ddfdd_write
+	call	ddfdd_rw
 	ret
 ENDPROC	fdd_rw
 

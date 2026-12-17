@@ -101,6 +101,7 @@ DOS_HDL_CLOSE	equ	3Eh	; close handle (BX)
 DOS_HDL_READ	equ	3Fh	; read (CX) bytes at (DS:DX) with handle (BX)
 DOS_HDL_WRITE	equ	40h	; write (CX) bytes at (DS:DX) with handle (BX)
 DOS_DSK_DELETE	equ	41h	; delete file (DS:DX)
+DOS_DSK_DELNF	equ   4101h	; delete w/o flushing if CX = SIG_BASICDOS
 DOS_HDL_SEEK	equ	42h	; seek to (CX:DX) w/method (AL) and handle (BX)
 DOS_HDL_SEEKBEG	equ   4200h	; seek from beginning
 DOS_HDL_SEEKCUR	equ   4201h	; seek from current position

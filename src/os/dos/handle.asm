@@ -1139,7 +1139,8 @@ DEFPROC	vol_io,DOS
 	push	bx
 	xchg	bx,ax			; BX = LBA
 	xchg	ax,si			; AH = request
-	call	file_request
+	mov	al,DDC_READ OR 80h	; AL = 80h for a volume (see
+	call	file_request		; file_request)
 	pop	bx
 	jc	vi9
 	add	[bx].SFB_CURPOS.LW,cx

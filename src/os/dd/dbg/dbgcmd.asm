@@ -18,6 +18,7 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<chk_386,cpu_call,get_char,newline,put_char,space>
+	EXTNEAR	<hex_byte,hex_word>
 	EXTBYTE	<FLAG_NAMES,HI_TAB,REG_TABLE,REGNAMES,command,cpu_mode>
 	EXTBYTE	<ip_mode,last_cmd,mem_mode>
 	EXTWORD	<mem_seg,regs>
@@ -750,6 +751,115 @@ prg3:	xchg	bx,ax			; BX = count
 prg8:	stc
 prg9:	ret
 ENDPROC	parse_range
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmd_i
+;
+; I port reads a byte from an I/O port and displays it, and IW port reads
+; a word.
+;
+; Inputs:
+;	SI -> command text after I
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	CMD_TABLE
+;
+DEFPROC	cmd_i
+	call	io_port			; DX = port, BX = 1 for a word
+	jc	ci9
+	call	end_command
+	jc	ci9
+	dec	bx			; a word?
+	jz	ci1			; yes
+	in	al,dx
+	call	hex_byte
+	jmp	short ci2
+ci1:	in	ax,dx
+	call	hex_word
+ci2:	call	newline
+	clc
+ci9:	ret
+ENDPROC	cmd_i
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmd_o
+;
+; O port value writes a byte to an I/O port, and OW port value writes a
+; word.
+;
+; Inputs:
+;	SI -> command text after O
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	CMD_TABLE
+;
+DEFPROC	cmd_o
+	call	io_port			; DX = port, BX = 1 for a word
+	jc	co9
+	push	dx
+	call	parse_hex		; AX = value
+	pop	dx
+	jc	co9
+	call	end_command
+	jc	co9
+	dec	bx			; a word?
+	jz	co1			; yes (and carry is clear)
+;
+; O writes a byte, so a larger value is invalid.
+;
+	cmp	ah,1
+	cmc
+	jc	co9
+	out	dx,al
+	ret
+co1:	out	dx,ax
+co9:	ret
+ENDPROC	cmd_o
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; io_port
+;
+; Parses the W (if any) and the port that follow I or O.
+;
+; Inputs:
+;	SI -> command text after I or O
+;
+; Outputs:
+;	If carry clear, DX = port, BX = 1 for a word (0 for a byte), and
+;	SI -> next character
+;	If carry set, there's no port
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	cmd_i, cmd_o
+;
+DEFPROC	io_port
+	sub	bx,bx
+	cmp	byte ptr [si],'W'
+	jne	ip1
+	inc	si
+	inc	bx
+ip1:	call	parse_hex		; AX = port
+	xchg	dx,ax
+	ret
+ENDPROC	io_port
 
 CODE	ends
 

@@ -26,9 +26,10 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<vol_io,drv_flush,fsd_write,fsd_create>
 	EXTNEAR	<dir_lba,get_dircln,merge_clns>
 	EXTNEAR	<get_cdir,get_dirpath,new_buffer,write_buffer,zap_buffers>
+	EXTNEAR	<sync_buffers>
 
 	EXTBYTE	<scb_locked>
-	EXTWORD	<scb_active,cwd_cln>
+	EXTWORD	<buf_head,scb_active,cwd_cln>
 	EXTLONG	<clk_ptr,scb_table>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -314,6 +315,16 @@ DEFPROC	clns_request,DOS
 	call	merge_clns		; CX = bytes to transfer, SI = last CLN
 	pop	ax
 	push	si			; save last CLN
+;
+; If CURPOS is at or beyond the end of the file, then any sector that starts
+; within the request contains nothing yet, so it needn't be read first.
+;
+	mov	si,[bx].SFB_CURPOS.LW
+	cmp	si,[bx].SFB_SIZE.LW
+	mov	si,[bx].SFB_CURPOS.HW
+	sbb	si,[bx].SFB_SIZE.HW
+	sbb	al,al			; AL = 0 if so, -1 if not
+	and	al,DDC_READ
 	mov	bx,[bx].SFB_CURCLN
 
 	IFDEF	MAXDEBUG
@@ -345,14 +356,21 @@ ENDPROC	clns_request
 ; Issue a file or volume read/write request using the drive and device from
 ; the BPB and the data buffer saved in the caller's temporary workspace.
 ;
-; A read of part of a sector goes through the disk buffers (as file data, so
-; it can't be mistaken for a directory sector; see read_buffer), and whole
-; sectors go straight to the driver, which only reads whole sectors.  Writes
-; are always written through, so any buffered copy of those sectors is now
-; stale.  File data is never dirty, so it's safe to read around it.
+; Whole sectors go straight to the driver (which supports only whole sectors),
+; after writing (or if we're about to overwrite them, discarding) any buffered
+; copies.  Parts of sectors go through the disk buffers (as file data, so that
+; they can't be mistaken for directory sectors; see read_buffer), so a series
+; of small writes to a sector is written only once: when the buffer is reused,
+; or when a file on the drive is closed (see flush_buffers).
+;
+; Part of a volume's sector is written immediately, because a buffer can't
+; keep LBA 0, and because write_buffer writes every copy of a FAT sector.
 ;
 ; Inputs:
 ;	AH = DDC_READ or DDC_WRITE
+;	AL = DDC_READ, or zero if any sector that starts within the request
+;	is beyond the end of the file (so there's no need to read it); bit 7
+;	is also set for a volume
 ;	BX = LBA
 ;	CX = byte count
 ;	DX = offset within LBA
@@ -360,8 +378,8 @@ ENDPROC	clns_request
 ;	TMP_ES:TMP_DX -> data buffer
 ;
 ; dev_xfer is the same, except that the request goes straight to the driver
-; (as a READ from a volume without a FAT must, with BX:DX = position; see
-; sfb_read), and on success, AX = bytes transferred.
+; (as a request to a volume without a FAT must, with BX:DX = position; see
+; fsd_xfer), AL isn't used, and on success, AX = bytes transferred.
 ;
 ; Outputs:
 ;	On success, carry clear
@@ -375,42 +393,11 @@ ENDPROC	clns_request
 ;
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
-	cmp	ah,DDC_READ		; reading?
-	je	fq2			; yes
-;
-; Any buffered copy of these sectors is about to be stale.  The count must be
-; exact, because zap_buffers discards unwritten data, and the next sector could
-; be part of a directory, with changes in a buffer.
-;
-	push	cx
-	push	dx
-	mov	si,cx
-	dec	si
-	add	si,dx			; SI = offset of the last byte
-	rcr	si,1
-	mov	cl,8
-	shr	si,cl
-	inc	si
-	mov	cx,si			; CX = # LBAs
-	mov	dx,bx			; DX = 1st LBA
-	mov	al,cs:[di].BPB_DRIVE
-	call	zap_buffers
-	pop	dx
-	pop	cx
-	DEFLBL	dev_xfer,near
-fq1:	mov	al,cs:[di].BPB_DRIVE
-	les	di,cs:[di].BPB_DEVICE
 	push	ds
-	mov	si,[bp].TMP_DX
-	mov	ds,[bp].TMP_ES		; DS:SI -> data buffer
-	call	dev_request
-	pop	ds
-	ret
-
-fq2:	push	ds
 	push	bx
 	push	cx
 	push	[bp].TMP_DX
+	push	ax			; save the request
 	mov	al,dh
 	shr	al,1
 	cbw
@@ -421,12 +408,22 @@ fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	jnz	fq4			; no
 	cmp	ch,512 SHR 8		; at least one whole sector?
 	jb	fq4			; no
+	pop	ax
+	push	ax			; AH = request
 	push	cx
 	push	di
 	and	cx,NOT 511		; CX = bytes in whole sectors
-	mov	ah,DDC_READ
+	push	cx
+	xchg	cl,ch
+	shr	cx,1			; CX = # LBAs
+	mov	dx,bx			; DX = 1st LBA
+	mov	al,cs:[di].BPB_DRIVE
+	call	sync_buffers
+	pop	cx
+	mov	dx,0			; DX = offset (preserving carry)
+	jc	fq3a
 	call	fq1
-	pop	di
+fq3a:	pop	di
 	mov	si,cx			; SI = bytes in whole sectors
 	pop	cx
 	jc	fq9			; (AX = error code)
@@ -439,41 +436,103 @@ fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	add	bx,ax			; BX = LBA of the next sector
 	jmp	fq3
 
+	DEFLBL	dev_xfer,near
+fq1:	mov	al,cs:[di].BPB_DRIVE
+	les	di,cs:[di].BPB_DEVICE
+	push	ds
+	mov	si,[bp].TMP_DX
+	mov	ds,[bp].TMP_ES		; DS:SI -> data buffer
+	call	dev_request
+	pop	ds
+	ret
+
+fq9:	pop	dx			; discard the request
+	pop	[bp].TMP_DX
+	pop	cx
+	pop	bx
+	pop	ds
+	ret
+
 fq4:	mov	ax,512
 	sub	ax,dx			; AX = bytes left in the sector
 	cmp	ax,cx
 	jbe	fq5
 	mov	ax,cx			; AX = bytes to copy
-fq5:	push	cx
+fq5:	pop	si
+	push	si			; SI = request
+	push	cx
 	push	ax
 	push	dx
-	mov	dx,bx			; DX = LBA
+	mov	ah,DDC_READ
+	test	dx,dx			; does the sector start in the request?
+	jnz	fq5a			; no
+	xchg	ax,si
+	mov	ah,al
+	and	ah,7Fh			; AH = DDC_READ, or 0 (see new_buffer)
+fq5a:	mov	dx,bx			; DX = LBA
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset FAT_BUFHDR + 1
-	call	read_buffer		; DS:SI -> sector data
+	call	new_buffer		; DS:SI -> sector data
 	pop	dx
 	pop	cx			; CX = bytes to copy
 	jc	fq8			; (AX = error code)
+	pop	ax
+	sub	ax,cx			; AX = bytes left
 	add	si,dx
+	pop	dx
+	push	dx			; DX = request
+	push	ax
 	push	di
-	mov	es,[bp].TMP_ES
-	mov	di,[bp].TMP_DX
+;
+; If this is the end of the sector, then we're probably done with it, so make
+; the buffer (which is now the head) the next one to be reused, by advancing
+; the head past it.
+;
+	mov	ax,si
+	add	ax,cx
+	cmp	ax,size BUFHDR + 512	; end of sector?
+	jb	fq5c			; no
+	mov	es,cs:[dos_data]
+	ASSUME	ES:DOS
+	mov	ax,ds:[BUF_NEXT]
+	mov	[buf_head],ax
+	ASSUME	ES:NOTHING
+fq5c:	les	di,dword ptr [bp].TMP_DX
 	add	[bp].TMP_DX,cx
-	mov	ax,cx
-	rep	movsb
+	cmp	dh,DDC_READ		; reading?
+	je	fq6			; yes
+	test	dl,dl			; writing a volume?
+	js	fq5b			; yes
+	mov	ds:[BUF_DIRTY],1	; no, so write the buffer later
+fq5b:	push	ds
+	push	es
+	pop	ds
+	pop	es
+	xchg	si,di
+fq6:	rep	movsb
 	pop	di
-	pop	cx
-	sub	cx,ax			; CX = bytes left (and carry is clear)
+	cmp	dx,(DDC_WRITE SHL 8) OR 80h
+	jb	fq7			; it's not a volume write
+	push	di
+	push	[bp].TMP_ES
+	push	[bp].TMP_DX
+	mov	[bp].TMP_ES,es		; TMP_ES:TMP_DX -> sector data
+	mov	word ptr [bp].TMP_DX,size BUFHDR
+	mov	ch,512 SHR 8		; CX = 512
+	mov	ah,dh
+	sub	dx,dx
+	call	fq1			; write the sector
+	pop	[bp].TMP_DX
+	pop	[bp].TMP_ES
+	pop	di
+	jc	fq8			; (AX = error code)
+fq7:	pop	cx			; CX = bytes left
 	inc	bx			; BX = LBA of the next sector
 	sub	dx,dx			; DX = offset within it (carry clear)
 	jmp	fq3
 
 fq8:	pop	cx
-fq9:	pop	[bp].TMP_DX
-	pop	cx
-	pop	bx
-	pop	ds
-	ret
+	jmp	fq9
 ENDPROC	file_request
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

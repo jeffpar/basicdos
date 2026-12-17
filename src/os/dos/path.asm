@@ -8,6 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFFB equ 1
+	DOSFUNC equ 1
 	include	macros.inc
 	include	bios.inc
 	include	disk.inc
@@ -34,6 +35,8 @@ DOS	segment word public 'CODE'
 ;
 ; Inputs:
 ;	REG_DS:REG_DX -> name of file
+;	REG_AL = 1 and REG_CX = SIG_BASICDOS to leave the modified DIRENT and
+;	FAT in disk buffers (see below)
 ;
 ; Outputs:
 ;	On success, carry clear
@@ -45,6 +48,12 @@ DOS	segment word public 'CODE'
 ; Notes:
 ;	Unlike PC DOS, we refuse to delete a file that is open (ERR_SHARE),
 ;	since freeing its clusters would corrupt any SFB using them.
+;
+;	A caller deleting several files (eg, COMMAND's DEL, for a filespec with
+;	wildcards) can avoid writing the same sectors for each one, but then it
+;	must finish with a disk reset (0Dh), which also reports any failure to
+;	write them.  PC DOS has no such option and doesn't define AL or CX, so
+;	we require SIG_BASICDOS as well as AL = 1.
 ;
 ; Called by:
 ;	fsd_delete, set_fault
@@ -63,7 +72,11 @@ DEFPROC	dsk_delete,DOS
 	xchg	dx,ax			; DL = drive #
 	call	del_dirent		; delete DIRENT and free its clusters
 	jc	dd8
-	call	flush_drive		; write the modified DIRENT and FAT
+	cmp	byte ptr [bp].REG_AL,DOS_DSK_DELNF AND 0FFh
+	jne	dd7
+	cmp	[bp].REG_CX,SIG_BASICDOS ; will the caller do a disk reset?
+	je	dd9			; yes (and carry is clear)
+dd7:	call	flush_drive		; write the modified DIRENT and FAT
 	jnc	dd9
 dd8:	mov	[bp].REG_AX,ax
 dd9:	UNLOCK_SCB_RET

@@ -63,8 +63,8 @@ build() {
         del() { for f in "$@"; do printf ';IF EXISTS("%s") THEN DEL %s' "$f" "$f"; done; }
         mk="MK $mode CLEAN"
         tests=$(del 'OBJ\*.OBJ' 'OBJ\*.MAP' 'OBJ\*.SYM' 'OBJ\*.LST' \
-            'REGRESS\OBJ\*.OBJ' 'REGRESS\OBJ\*.MAP' 'REGRESS\OBJ\*.SYM' 'REGRESS\OBJ\*.COM' 'MISC\OBJ\*.COM' 'MISC\OBJ\*.EXE' \
-            'TOOLS\OBJ\*.COM')
+            'REGRESS\OBJ\*.OBJ' 'REGRESS\OBJ\*.MAP' 'REGRESS\OBJ\*.SYM' 'REGRESS\OBJ\*.COM' 'REGRESS\OBJ\*.EXE' \
+            'MISC\OBJ\*.COM' 'MISC\OBJ\*.EXE' 'TOOLS\OBJ\*.COM')
         msb=$(del 'OBJ\*.OBJ' 'OBJ\*.EXE' 'OBJ\*.MAP' 'OBJ\*.SYM' 'OBJ\*.LST')
     fi
     #
@@ -74,7 +74,7 @@ build() {
     #
     chk=";IF ERRORLEVEL THEN END 1"
     tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
-        --sys=bd:2 --config=$src/configs/mk/CONFIG.BD --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
+        --sys=bd:2 --config=$src/configs/mk/CONFIG.BD --exclude=MSDOS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
 }
 for mode in $modes; do
     build $mode || exit

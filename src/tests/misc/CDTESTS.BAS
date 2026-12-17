@@ -178,9 +178,10 @@
 200	' List the numbers of the sessions with programs in Z$ (eg, " 1 3 ")
 	START > X$
 	OPEN X$ FOR INPUT AS #1 : Y$ = INPUT$(LOF(1), #1) : CLOSE #1
-	Z$ = " " : J = 1
+	' Skip the headings (each session's number ends in column 6)
+	Z$ = " " : J = INSTR(Y$, CHR$(10)) + 1
 	WHILE J > 0 AND J < LEN(Y$)
-	Z$ = Z$ + MID$(STR$(VAL(MID$(Y$, J + 1, 2))), 2) + " "
+	Z$ = Z$ + MID$(STR$(VAL(MID$(Y$, J + 4, 2))), 2) + " "
 	J = INSTR(J, Y$, CHR$(10)) : IF J THEN J = J + 1
 	WEND
 	RETURN

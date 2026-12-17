@@ -312,6 +312,11 @@ to0:	mov	es,ax
 	mov	es:[CT_TAIL],ax
 	mov	es:[CT_MODE],ax
 	call	tcp_lock
+;
+; Process any frames that an Ethernet adapter received while no program was
+; using it, since they may have filled its buffer.
+;
+	call	poll_rx
 	call	link_up			; make sure the port is ours
 	jc	to0a			; (AX = error)
 	pop	bx
@@ -1435,7 +1440,7 @@ ENDPROC	wait_tick
 ;
 ; poll_tick
 ;
-; Sleeps for a tick, processes any frame, and checks the time limit.
+; Sleeps for a tick, processes any frames, and checks the time limit.
 ;
 ; Inputs:
 ;	DS = our data
@@ -1720,9 +1725,11 @@ ENDPROC	pull_ring
 ;
 ; poll_rx
 ;
-; Processes the frame in rx_buf, if any (reading it from an Ethernet adapter
-; first), and lets tcp_int receive another.  rx_free drops the frame in
-; rx_buf without processing it, and lets tcp_int receive another.
+; Processes the frame in rx_buf, if any, and lets tcp_int receive another, or
+; processes every frame that an Ethernet adapter has received, since the one
+; that we're waiting for may follow many others (eg, other hosts' broadcasts).
+; rx_free drops the frame in rx_buf without processing it, and lets tcp_int
+; receive another.
 ;
 ; Inputs:
 ;	DS = our data
@@ -1756,8 +1763,10 @@ DEFPROC	poll_rx
 	inc	dx			; DX -> REG_IER
 	mov	al,IER_RBR_AVAIL
 	out	dx,al
-px8:	sti
+	sti
 px9:	ret
+px8:	sti
+	jmp	poll_rx			; (an adapter may have another frame)
 ENDPROC	poll_rx
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

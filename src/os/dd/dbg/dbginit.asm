@@ -34,7 +34,7 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<cmd_reset,put_char,put_raw,put_string>
 	EXTNEAR	<dc_0f,dc_386,op_sreg>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
-	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num>
+	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
 	EXTBYTE	<tracing>
 	EXTWORD	<VEC_DRV,dump_seg,prog_chars,start_hook>
 	EXTWORD	<com_port,dos_scb,dos_seg,dos_vars,mem_seg,vec_save>
@@ -629,8 +629,8 @@ ENDPROC	swap_vecs
 ; with the monitor's (see com_help).  At ring 3 (see com_sels), we change
 ; some JMPs (see COM_JMPS): CPU calls go to r3_cpu, T steps over an INT n
 ; (see ct1v), and we don't disable interrupts (which ring 3 can't); and GT,
-; LN, VC, VL, and VT are invalid, as ? shows.  DG, DI, and DL are invalid in
-; program mode in any ring (see dump_tbl).
+; I, LN, O, VC, VL, and VT are invalid, as ? shows.  DG, DI, and DL are
+; invalid in program mode in any ring (see dump_tbl).
 ;
 ; Inputs:
 ;	CS = DS = ES = our PSP (as DOS starts a COM program)
@@ -694,6 +694,8 @@ cm1a:	push	es
 	call	set_cpux
 	mov	cl,COM_NJMPS + R3_NJMPS
 	mov	word ptr [CMD_VEC+1],offset rc8	; (VC, VL, and VT fail)
+	mov	word ptr [CMD_IO+1],offset rc8	; (and I and O, which fault)
+	mov	word ptr [CMD_IO+4],offset rc8
 cm1r:	lodsw
 	xchg	bx,ax			; BX -> instruction
 	lodsw				; AX = its new target
@@ -1867,9 +1869,9 @@ ENDPROC	com_ctrlc
 	db	"L drv: s n addr",9,"load sectors",13,10
 	db	"Q",9,9,"quit",13,10,0FFh
 	DEFLBL	R3_NOHELP,byte
-	db	"DGDIDLGTLNVCVLVT"
+	db	"DGDIDLGTLNVCVLVTI[O["
 COM_NNOHELP	equ	3
-R3_NNOHELP	equ	8
+R3_NNOHELP	equ	10
 ;
 ; The instructions that com_main makes JMPs (see set_jmp), each paired with
 ; its new target: COM_NJMPS of them in any mode, and R3_NJMPS more at ring 3.

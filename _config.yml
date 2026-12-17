@@ -34,7 +34,7 @@ exclude:
   - package.json
   - package-lock.json
   - manifest.txt
-  - /src/CLEAN         # (mkdos.sh's build markers, which exist only while it runs)
+  - /src/CLEAN
   - /src/MKDEBUG
   - /src/MKFINAL
   - /src/mkclean.bat
@@ -42,6 +42,7 @@ exclude:
   - /src/README.md
   - /src/configs
   - /src/msbasic
+  - /src/msdos
   - /src/os
   - /src/tests
   - /src/tools
@@ -50,7 +51,7 @@ exclude:
   - /tools
   - "*.sh"
   - /.history
+  - /disks/debug
   - /disks/disks.json
-  - /disks/debug       # (except on a developer server; see _developer.yml, whose copy of this list must match)
   - /node_modules
   - "**/archive"

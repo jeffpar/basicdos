@@ -20,6 +20,10 @@
 # MS-DOS 3.20 apparently doesn't honor (it reads the volume as if the root
 # directory had 512 entries, so all files appear to be corrupted).
 #
+# --exclude=MSDOS leaves out src/msdos, an optional clone of the MS-DOS sources
+# (https://github.com/microsoft/MS-DOS), which is for reference only and is much
+# too large for the drive.
+#
 # --speed=8 runs the CPU at up to 8 times the DeskPro 386's 16Mhz (pc.js
 # simply runs flat out when the host can't keep up, which as of 2026-10-25
 # happens at about 8x); mk.sh uses the same multiplier.
@@ -75,7 +79,7 @@ MINFREE=2048
 masm4() {
     local dir=tools/pc/disks/tmp-masm4 log=tools/pc/disks/masm4.log start=$SECONDS pid idle=0 size=-1 code
     rm -rf "$dir" "$dir.json"
-    rsync -a --exclude=/MKFINAL --exclude=/CLEAN "$src/" "$dir/" || return 1
+    rsync -a --exclude=/MKFINAL --exclude=/CLEAN --exclude=/msdos "$src/" "$dir/" || return 1
     find "$dir" -iname mkdos.bat -exec perl -pi -e 's/\bMAKE REL=/MAKE \/I ASM=MASM REL=/' {} +
     touch "$dir/CLEAN"
     [ "$1" = FINAL ] && touch "$dir/MKFINAL"
@@ -139,6 +143,6 @@ for mode in $modes; do
     if [ -n "$clean" ]; then
         touch $src/CLEAN
     fi
-    tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir=$src --normalize --speed=16 --target=30M --fat=16:2048:512 || exit
+    tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir=$src --exclude=MSDOS --normalize --speed=16 --target=30M --fat=16:2048:512 || exit
     updateDisks || exit 1
 done

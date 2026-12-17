@@ -233,7 +233,8 @@ ss9:	add	sp,A_LEN+4
 ; that it belongs to, which is the name that output to it uses; eg, "> @2"),
 ; how much memory it's using (in K), its program ("UNKNOWN" if DOS can't
 ; tell), and the BASIC program it's running, if any (eg, "COMMAND DONKEY"),
-; marking the current session with "*".
+; marking the current session's number with "*".  The columns line up with the
+; headings (CDTESTS.BAS relies on where the session numbers are).
 ;
 lss0:	sub	sp,16
 	mov	di,sp
@@ -241,13 +242,16 @@ lss0:	sub	sp,16
 	pop	es			; ES:DI -> buffer for the names
 	DOSUTIL	GETCSN			; CL = current session #
 	mov	ch,0
-	mov	bp,cx			; BP = current session #
+	mov	bp,cx
+	inc	bp			; BP = current session # (from 1)
+	PRINTF	<"Session  Console  Memory  Program",13,10>
 	sub	cx,cx			; CX = session # (from 0)
 lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names,
 					; and BX = its console's session #
-	jc	lss9			; no more sessions
+	inc	cx			; CX = session # (from 1)
+	jc	lss9			; no more sessions (INC preserves CF)
 	test	ax,ax			; does the session have a program?
-	jz	lss8			; no
+	jz	lss1			; no
 	add	dx,1023
 	adc	si,0			; (round up to the next K)
 	push	cx
@@ -261,9 +265,7 @@ lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names,
 	cmp	cx,bp			; is it the current session?
 	jne	lss3			; no
 	mov	al,'*'			; AL = marker
-lss3:	mov	dx,cx
-	inc	dx			; DX = session # (from 1)
-	PRINTF	<"%c%2d @%-2d %5dK ">,ax,dx,bx,si
+lss3:	PRINTF	<"%6d%c       @%-2d%6dK  ">,cx,ax,bx,si
 ;
 ; The BASIC program's name, if any (zeros if none), is as it was given (eg,
 ; LOAD donkey), so it's converted to upper case, like the program names.
@@ -282,7 +284,6 @@ lss3:	mov	dx,cx
 	jne	lss4			; yes
 	PRINTF	<"UNKNOWN">
 lss4:	PRINTF	<"%.8ls%.8ls",13,10>,di,es,si,es
-lss8:	inc	cx
 	jmp	lss1
 lss9:	add	sp,16
 	ret

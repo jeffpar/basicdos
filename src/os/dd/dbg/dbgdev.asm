@@ -90,7 +90,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<chk_sess,chk_trap,cmd_v,get_sess,list_sess,put_vec,rpt_vec>
 	EXTNEAR	<dump_tbl>
 	EXTNEAR	<end_command,find_ereg,find_reg,get_line,parse_addr,parse_h32>
-	EXTNEAR	<parse_hex,parse_range,skip_space>
+	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o>
 	EXTNEAR	<set_step>
 	EXTBYTE	<DIV_MSG,FAULT_MSG,OVF_MSG>
 	EXTNEAR	<put_fmt>
@@ -260,7 +260,9 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"E addr [list]",9,"edit memory",13,10
 	db	"G [addr]",9,"go (to address)",13,10
 	db	"GT",9,9,"go, passing on any trap",13,10
+	db	"I[W] port",9,"input from port",13,10
 	db	"LN [addr]",9,"list nearest block",13,10
+	db	"O[W] port val",9,"output to port",13,10
 	db	"P[R] [count]",9,"step over instruction",13,10
 	db	"R [reg | F]",9,"display or edit registers",13,10
 	db	"T[R] [count]",9,"trace instruction",13,10
@@ -317,6 +319,11 @@ PM_FLAG_MASK	equ	0FD5h	; OF, DF, IF, TF, SF, ZF, AF, PF, and CF
 	dw	cmd_e
 	db	'G'
 	dw	cmd_g
+	DEFLBL	CMD_IO,byte		; (ring 3 program mode changes these)
+	db	'I'
+	dw	cmd_i
+	db	'O'
+	dw	cmd_o
 	DEFLBL	CMD_LN,byte		; (program mode at ring 3 changes this)
 	db	'L'
 	dw	cmd_l

@@ -55,7 +55,8 @@ CODE    SEGMENT
 ; and INT 24h returns RETRY both times.  Verify the byte counts and data,
 ; including an aligned nonzero offset, a completed partial first sector,
 ; and a partial sector only.  Writes must preserve all bytes outside the
-; requested range.
+; requested range.  DOS keeps partial sectors in its disk buffers, so a disk
+; reset makes it write them.
 ;
 ; Metadata tests then fail writes to each FAT copy, returning FAIL from INT
 ; 24h.  Each FAT test first extends the file by one cluster (up to RW_SIZE),
@@ -70,7 +71,9 @@ CODE    SEGMENT
 ; is ignored) must leave nothing behind in the disk buffers: create a file
 ; whose directory entry can't be written, and append data that can't be
 ; written to the unmodified file, and verify that neither change is visible or
-; is written later.
+; is written later.  Also, write one byte, which must succeed without writing
+; to the disk, and then fail the write when the file is closed: the close must
+; return the error.
 ;
 ; Finally, fail FAT reads while locating a cluster after a seek.  The read
 ; must return the error without changing the destination or advancing the
@@ -371,10 +374,15 @@ dr4:
 	jne	dr4a
 	mov	ah,DOS_HDL_WRITE
 dr4a:
-	int	21h
-	jc	dr8
+	int	21h		; (no error code is as large as any count)
 	cmp	ax,[bp+2]	; RETRY must complete the original byte count
 	jne	dr7
+	cmp	[rwcmd],3
+	jne	dr4b
+	mov	ah,DOS_DSK_RESET ; partial sectors aren't written until now
+	int	21h
+	jc	dr8
+dr4b:
 	cmp	[count],2	; both injected failures must reach INT 24h
 	jne	dr7
 	cmp	[rwfaults],0	; ensure the fault hook actually ran twice
@@ -594,6 +602,10 @@ mr1:
 	jc	mr8
 	call	discard_failures
 	jc	mr8
+	call	close_failure
+	jc	mr8
+	call	delete_buffered
+	jc	mr8
 	call	metadata_readback
 	jc	mr8
 	mov	dx,offset metapassed
@@ -691,7 +703,8 @@ ENDPROC	metadata_case
 ;	None
 ;
 ; Called by:
-;	check_discard, discard_failures, metadata_case
+;	check_discard, close_failure, delete_buffered, discard_failures,
+;	metadata_case
 ;
 DEFPROC	arm_metadata
 	mov	[rwcmd],3
@@ -730,7 +743,8 @@ ENDPROC	arm_metadata
 ;	AL
 ;
 ; Called by:
-;	delete_failure, discard_failures, metadata_case, seek_failures
+;	close_failure, delete_buffered, delete_failure, discard_failures,
+;	metadata_case, seek_failures
 ;
 DEFPROC	check_metadata
 	cmp	[count],1		; each flush must report the injected failure
@@ -823,11 +837,125 @@ di1:	call	arm_metadata
 	int	21h			; and there's nothing to write on close
 	jc	di9
 	cmp	[rwfaults],1		; was there a write (carry set if so)?
-	mov	[rwfaults],0
 	ret
 di8:	stc
 di9:	ret
 ENDPROC	discard_failures
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; close_failure
+;
+; Write one byte to the test file, which must succeed without writing to the
+; disk, and then fail the write when the file is closed.
+;
+; Inputs:
+;	BP = 3 (see arm_metadata)
+;
+; Outputs:
+;	Carry set if a check failed
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	metadata_retries
+;
+DEFPROC	close_failure
+	mov	dx,offset rwname
+	mov	ax,DOS_HDL_OPENRW
+	int	21h
+	jc	cf9
+	mov	[rwhandle],ax
+	mov	bx,ax
+	call	arm_metadata
+	mov	dx,offset failed	; (the file doesn't begin with "H")
+	mov	cx,1
+	mov	ah,DOS_HDL_WRITE
+	int	21h
+	jc	cf9
+	cmp	[rwfaults],1		; was it written already?
+	jc	cf9			; yes
+	mov	[rwhandle],-1
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	jnc	cf8			; the close must fail
+	cmp	ax,ERR_NOTREADY
+	jne	cf8
+	call	check_metadata		; (and only once)
+	jc	cf9
+	call	check_discard
+	ret
+cf8:	stc
+cf9:	ret
+ENDPROC	close_failure
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; delete_buffered
+;
+; Delete a file with the option that leaves the modified directory entry and
+; FAT in disk buffers, which must succeed without writing to the disk, and
+; then fail the disk reset.  The file must still exist afterward, and deleting
+; it without the signature must write to the disk.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if a check failed
+;
+; Modifies:
+;	AX, BX, CX, DX, BP
+;
+; Called by:
+;	metadata_retries
+;
+DEFPROC	delete_buffered
+	mov	dx,offset newname
+	xor	cx,cx
+	mov	ah,DOS_HDL_CREATE
+	int	21h
+	jc	db9
+	mov	bx,ax
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	jc	db9
+	mov	bp,2			; BP = 2 (directory)
+	call	arm_metadata
+	mov	dx,offset newname
+	mov	cx,SIG_BASICDOS
+	mov	ax,DOS_DSK_DELNF
+	int	21h
+	jc	db9
+	cmp	[rwfaults],1		; was it written already?
+	jc	db9			; yes
+	mov	ax,DOS_HDL_OPENRO
+	int	21h
+	jnc	db8			; the file must be gone
+	mov	ah,DOS_DSK_RESET
+	int	21h
+	jnc	db8			; the disk reset must fail
+	call	check_metadata
+	jc	db9
+	call	check_discard
+	jc	db9
+	mov	[rwcmd],3
+	mov	[rwskip],-1		; count the writes without failing any
+	mov	[rwfaults],1
+	mov	dx,offset newname
+	xor	cx,cx
+	mov	ax,DOS_DSK_DELNF
+	int	21h			; the file must still exist
+	mov	[rwfaults],0
+	jc	db9
+	cmp	[rwskip],-1		; was the disk written?
+	je	db8			; no
+	clc
+	ret
+db8:	stc
+db9:	ret
+ENDPROC	delete_buffered
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -846,7 +974,7 @@ ENDPROC	discard_failures
 ;	AX
 ;
 ; Called by:
-;	discard_failures
+;	close_failure, delete_buffered, discard_failures
 ;
 DEFPROC	check_discard
 	call	arm_metadata

@@ -409,7 +409,7 @@ HALTED		db	13,10,"System halted",13,10,'$'
 ;	AX, SI, DI
 ;
 ; Called by:
-;	load_devices, open_dev, set_fault, sysinit, sysinit_tail
+;	open_dev, set_fault, sysinit, sysinit_tail
 ;
 DEFPROC	find_cfg
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -460,7 +460,7 @@ ENDPROC	find_cfg
 ;	AL, CX, DI
 ;
 ; Called by:
-;	cnt_devices, find_cfg, next_con, shell_env
+;	cnt_devices, find_cfg, load_devices, next_con, shell_env
 ;
 DEFPROC	next_line
 	ASSUME	DS:NOTHING, ES:DOS

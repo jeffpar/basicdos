@@ -13,7 +13,7 @@ exclude:
   - package.json
   - package-lock.json
   - manifest.txt
-  - /src/CLEAN         # (mkdos.sh's build markers, which exist only while it runs)
+  - /src/CLEAN
   - /src/MKDEBUG
   - /src/MKFINAL
   - /src/mkclean.bat
@@ -21,6 +21,7 @@ exclude:
   - /src/README.md
   - /src/configs
   - /src/msbasic
+  - /src/msdos
   - /src/os
   - /src/tests
   - /src/tools

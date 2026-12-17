@@ -37,7 +37,7 @@ Sysinit then:
 - Allocates the Session Control Block table (SESSIONS=, which by default depends on the number of SHELL= lines and whether PIPE is loaded) and the System File Block table (FILES=), along with the BPBs, the current directory table, and any extra disk buffers (BUFFERS=)
 - Opens the first session's console (the CON= line before the first SHELL= line, or VKD:80,25 by default)
 - Processes SWITCHAR= or a `-` boot key (after the first console is open, so that a conflict with PATHCHAR= can be reported)
-- Loads any DEVICE= drivers, and then opens AUX and PRN (AUX= and PRN=, or COM1 and LPT1 by default), which every session shares
+- Loads any DEVICE= drivers (setting DDPI_VERBOSE for those after a [SWITCHES=/V](../../bdman/cfg/#switches) line), and then opens AUX and PRN (AUX= and PRN=, or COM1 and LPT1 by default), which every session shares
 - Opens the console for each additional SHELL= line (its CON= line, or VKD:80,25)
 - Opens the DEBUG device (the [DEBUG.COM](../dev/) driver), if installed, for DPRINTF messages, and obtains the FPU function table (FPUTBL), if the FPU driver is present
 - Revectors the DDINT_ENTER, DDINT_LEAVE, and DDINT_UTIL entry points (53Fh-54Dh) used by driver interrupt handlers
@@ -54,7 +54,7 @@ The key pressed at the boot message is saved in BOOT_KEY (52Dh).  These keys hav
 | **Esc** | On a diskette, boots from the hard disk instead, if there is one (it isn't saved); on a hard disk, makes devinit's pc_boot copy the first sector of the volume's PCBOOT.BIN (see [SYS /D](../../bdman/cmd/external/sys/#dual-booting)) to 7C00h, clear BOOT_KEY, and jump to it, with DL = the boot drive, if the sector ends with a boot signature |
 | **P** | Runs in protected mode, overriding any [CPU=8088](../../bdman/cfg/#cpu) line |
 | **R** | Runs in real mode, like `CPU=8088` |
-| **V** | Sets DDPI_VERBOSE for every [DEVICE=](../../bdman/cfg/#device) driver, which acts as if it had /V (see [Device Drivers](../dev/)) |
+| **V** | Sets DDPI_VERBOSE for every [DEVICE=](../../bdman/cfg/#device) driver, which acts as if it had /V (see [Device Drivers](../dev/)), like a `SWITCHES=/V` line before them all |
 | `?` | Acts like **V**, and steps through CONFIG.BD: multi_cfg displays each line that it keeps (except empty lines and REM lines) followed by `? `, and **N** drops the line, so nothing that runs later (BASDEV's drivers, sysinit, or the DEVICE= drivers) sees it |
 | `-` | Makes `-` the switch character, like [SWITCHAR=-](../../bdman/cfg/#switchar) |
 
@@ -76,7 +76,9 @@ In DEBUG builds, the [DOS_UTL_DPRINTF](../util/#formatted-output) messages are p
 | | Resident tables: SCBs, BPBs, current directories, SFBs, and any extra disk buffers (BUFFERS=) |
 | | Memory pool: the rest of CPU's arena (programs, COMMAND.COM blocks, and free memory) |
 
-All the disk buffers form a circular chain, ordered from most to least recently used.  Each buffer holds a FAT sector, a directory sector, or a sector of a file that's being read in pieces smaller than a sector (whole sectors and all file writes go directly through the disk drivers, with one request for each run of clusters that are next to each other on disk), and when a sector isn't already in a buffer, the least recently used buffer is reused, except that the most recently used buffer of another kind is never reused, so that DOS can keep working with a directory entry while it updates the FAT (and vice versa).
+All the disk buffers form a circular chain, ordered from most to least recently used.  Each buffer holds a FAT sector, a directory sector, or a sector of a file that's being read or written in pieces smaller than a sector (whole sectors go directly through the disk drivers, with one request for each run of clusters that are next to each other on disk), and when a sector isn't already in a buffer, the least recently used buffer is reused, except that the most recently used buffer of another kind is never reused, so that DOS can keep working with a directory entry while it updates the FAT (and vice versa).  And when a partial read or write reaches the end of a file's sector, that buffer becomes the least recently used one, since the sector probably won't be needed again.
+
+A modified buffer is written when it's reused, and all of a drive's modified buffers are written when a file that was written to is closed, or when a function changes a directory (eg, DOS_DSK_RENAME).  They're written from least to most recently used, so that a file's data and FAT sectors normally reach the disk before the directory entry that refers to them.  DOS_DSK_RESET writes the modified buffers of every drive.  The exceptions are writes to part of a sector of an open volume, which are written immediately.
 
 The memory pool is managed by the CPU driver (see [Protected Mode](../mmu/)): on an 8088 (or in real mode), it's a chain of Memory Control Blocks (see [MCB](../data/#mcb)), as in PC DOS, and in protected mode, a table of physical memory blocks.  [DOS_MEM_ALLOC](../dos/#memory) normally allocates from the bottom of the first free block that's big enough, but with MCBTYPE_HIGH (80h) set in AL, it allocates from the top of the last one.  COMMAND.COM allocates its code, text, variable, and string blocks from the top, so that the memory it frees before running a program stays contiguous.
 

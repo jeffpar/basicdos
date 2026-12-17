@@ -34,17 +34,24 @@ DOS	segment word public 'CODE'
 ;	DX = 1st LBA
 ;	CX = # of LBAs
 ;
+; sync_buffers prepares the buffers for a request that bypasses them: with
+; AH = DDC_READ, any unwritten data in the range is written first, so that the
+; request reads it; otherwise, it's the same as zap_buffers.
+;
 ; Outputs:
-;	None
+;	Carry clear; or for sync_buffers, carry set if a write failed (AX =
+;	device error code)
 ;
 ; Modifies:
-;	None
+;	AH (or for sync_buffers, AX if a write failed)
 ;
 ; Called by:
-;	dsk_flush (and drv_flush), file_request, init_cln
+;	dsk_flush (and drv_flush), file_request (via sync_buffers), init_cln
 ;
 DEFPROC	zap_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	ah,DDC_WRITE
+	DEFLBL	sync_buffers,near
 	push	si
 	push	ds
 	mov	si,[buf_head]
@@ -62,14 +69,19 @@ zb2:	mov	si,ds:[BUF_LBA]
 ; the disk driver will read LBA 0, but only when it needs to rebuild the BPB.
 ;
 	sub	si,si			; DS:SI -> BUFHDR
+	cmp	ah,DDC_READ		; keep the buffer?
+	je	zb4			; yes
 	mov	[si].BUF_LBA,si		; use 0 to invalidate the LBA
 	mov	[si].BUF_DIRTY,0	; and discard any unwritten data
 zb3:	mov	si,ds:[BUF_NEXT]
 	cmp	si,[buf_head]		; looped back around?
-	jne	zb1			; no
-	pop	ds
+	jne	zb1			; no (if so, carry is clear)
+zb9:	pop	ds
 	pop	si
 	ret
+zb4:	call	write_buffer		; write the buffer if it's dirty
+	jnc	zb3
+	jmp	zb9
 ENDPROC	zap_buffers
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -111,7 +123,7 @@ ENDPROC	zap_buffers
 ;	that data is written (see write_buffer) before the buffer is reused.
 ;
 ; Called by:
-;	add_dirent, file_request, get_cln, get_dirent,
+;	add_dirent, file_request (via new_buffer), get_cln, get_dirent,
 ;	init_cln (via new_buffer), mv_par, set_cln
 ;
 DEFPROC	read_buffer,DOS
@@ -235,7 +247,7 @@ ENDPROC	read_buffer
 ;	AX
 ;
 ; Called by:
-;	flush_buffers, init_cln, read_buffer
+;	flush_buffers, init_cln, read_buffer, sync_buffers
 ;
 DEFPROC	write_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -343,6 +355,13 @@ ENDPROC	drop_buffers
 ; flush_drive entry point uses the drive of the caller's buffer, and so does
 ; flush_dirty, after marking that buffer dirty.
 ;
+; The least recently used buffers are written first, so that changes reach the
+; disk in the order they were made: closing a file writes its data and the FAT
+; before the DIRENT that refers to them, and deleting a file writes its DIRENT
+; before the FAT that frees its clusters.  If we're interrupted (eg, by a power
+; failure), that can lose clusters, but it won't leave a DIRENT with clusters
+; that another file can be given.
+;
 ; Inputs:
 ;	AL = drive # (-1 for all drives), or for flush_drive and flush_dirty,
 ;	DS:0 -> BUFHDR
@@ -352,7 +371,7 @@ ENDPROC	drop_buffers
 ;	On failure, carry set, AX = device error code
 ;
 ; Modifies:
-;	AX
+;	AX (only on failure, if AL was specified)
 ;
 ; Called by:
 ;	chk_volume, dsk_flush, dsk_mkdir, utl_restart; via flush_drive:
@@ -373,16 +392,18 @@ DEFPROC	flush_dirty,DOS
 	mov	dx,cs:[buf_head]
 	mov	ds,dx			; DX = head
 	sub	si,si			; DS:SI -> BUFHDR
-fb1:	test	cl,cl
+fb1:	mov	ds,[si].BUF_PREV
+	test	cl,cl
 	jl	fb2
 	cmp	[si].BUF_DRIVE,cl
 	jne	fb3
 fb2:	call	write_buffer
 	jc	fb9
-fb3:	cmp	[si].BUF_NEXT,dx	; looped back around?
-	je	fb9			; yes (and carry is clear)
-	mov	ds,[si].BUF_NEXT
-	jmp	fb1
+fb3:	push	ax
+	mov	ax,ds
+	cmp	ax,dx			; was that the head?
+	pop	ax
+	jne	fb1			; no (if so, carry is clear)
 fb9:	pop	ds
 	pop	si
 	pop	dx

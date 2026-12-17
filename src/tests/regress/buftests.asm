@@ -18,7 +18,8 @@
 ; It also makes small reads, which go through the disk buffers: before and
 ; after the rewrite (so a stale copy of a sector is noticed), and of the
 ; current volume's first sector, which no buffer can keep (see read_buffer),
-; comparing that with a read of the whole sector.  Exits with code 0 if every
+; comparing that with a read of the whole sector.  Small writes go through the
+; disk buffers, too (see writesmall).  Exits with code 0 if every
 ; check passes, or 1 if any fails.
 ;
 	DOSPSP equ 1
@@ -35,6 +36,9 @@ READBUF	 equ	123			; block offset of the partial read
 WRITEOFF equ	3001			; file offset of the rewrite
 WRITELEN equ	4000
 SMALLLEN equ	16			; a read of part of a sector
+PUTOFF	 equ	2001			; file offset of the small writes
+PUTLEN	 equ	13			; length of each
+PUTS	 equ	200			; and how many
 
 CODE	SEGMENT
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -120,6 +124,16 @@ m2:	not	byte ptr es:[di]
 	mov	dx,WRITEOFF
 	call	xfer
 	call	readsmall		; (and it mustn't have the old data)
+	call	readall
+	call	writesmall
+	mov	ah,DOS_HDL_CLOSE
+	call	dos
+	mov	ah,DOS_DSK_RESET	; (so that we read it from the disk)
+	call	dos
+	mov	ax,DOS_HDL_OPENRW
+	mov	dx,offset filename
+	call	dos
+	xchg	bx,ax			; BX = handle
 	call	readall
 	mov	ah,DOS_HDL_CLOSE
 	call	dos
@@ -251,7 +265,7 @@ ENDPROC	readsmall
 ;	AX, CX, DX, SI, DI, ES (for compare: CX, SI, DI, ES)
 ;
 ; Called by:
-;	main (also via compare), readsmall (via compare)
+;	main (also via compare), readsmall (via compare), writesmall
 ;
 DEFPROC	readall
 	sub	dx,dx
@@ -321,7 +335,7 @@ ENDPROC	fail
 ;	AX
 ;
 ; Called by:
-;	main, readall, readsmall
+;	change, main, readall, readsmall
 ;
 DEFPROC	xfer
 	push	ds
@@ -364,6 +378,85 @@ DEFPROC	seek
 	jc	fail
 	ret
 ENDPROC	seek
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; writesmall
+;
+; Changes and writes a series of small pieces of the file (PUTS * PUTLEN bytes
+; at PUTOFF), which DOS keeps in its disk buffers, and reads the whole file
+; before it's closed, since large reads bypass the buffers but must include
+; unwritten data.  Then it writes one more piece, followed by the whole sector
+; that contains it, which the older piece mustn't overwrite when the file is
+; closed.
+;
+; Inputs:
+;	BX = file handle
+;
+; Outputs:
+;	None (it exits through fail if a check fails)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	main
+;
+DEFPROC	writesmall
+	mov	dx,PUTOFF
+	mov	cx,PUTS
+ws1:	push	cx
+	mov	cx,PUTLEN
+	call	change
+	add	dx,cx
+	pop	cx
+	loop	ws1
+	call	readall
+	mov	dx,512*5+100
+	mov	cx,PUTLEN
+	call	change
+	mov	dx,512*5
+	mov	cx,512
+	call	change
+	jmp	readall
+ENDPROC	writesmall
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; change
+;
+; Inverts CX bytes of the first block at DX, and writes them to the file at
+; the same offset.
+;
+; Inputs:
+;	BX = file handle
+;	CX = byte count
+;	DX = offset
+;
+; Outputs:
+;	None (it exits through fail if the write fails)
+;
+; Modifies:
+;	AX, SI, DI, ES
+;
+; Called by:
+;	writesmall
+;
+DEFPROC	change
+	push	cx
+	mov	es,[block1]
+	mov	di,dx
+ch1:	not	byte ptr es:[di]
+	inc	di
+	loop	ch1
+	push	dx
+	call	seek
+	pop	dx
+	pop	cx
+	mov	si,offset block1
+	mov	ah,DOS_HDL_WRITE
+	jmp	xfer
+ENDPROC	change
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

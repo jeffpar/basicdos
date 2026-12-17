@@ -11,6 +11,7 @@
 	include	macros.inc
 	include	8086.inc
 	include	dos.inc
+	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
 	include	query.inc
@@ -23,7 +24,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<qry_ses,scb_release>
 	EXTWORD	<dos_data,ne_mods>
 	EXTBYTE	<scb_locked>
-	EXTLONG	<sfb_table>
+	EXTLONG	<sfb_table,dev_head>
 
 ;
 ; A machine with 64K or less has only one console, and a second session only
@@ -31,8 +32,8 @@ DOS	segment word public 'CODE'
 ; which follows fcb_code (see basdos.lrf), and set_fault makes each jump to it
 ; fall through instead: in chk_devname, so that a name like "@2" is an
 ; ordinary name, in mem_session, so that a BASIC program's name stays zero,
-; and in utl_qryscb, so that every query is about a session (only LIST FILES
-; and LIST MODULES make any others, and they aren't in COMMAND's core).
+; and in utl_qryscb, so that every query is about a session (only LIST FILES,
+; LIST MODULES, and MEM /D make any others, and they aren't in COMMAND's core).
 ;
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -212,15 +213,17 @@ ENDPROC	ses_home
 ;
 ; item_query
 ;
-; utl_qryscb jumps here first, for the queries (REG_AL = 3 or 4) that aren't
-; about a session; the rest go back to it (qry_ses).
+; utl_qryscb jumps here first, for the queries (REG_AL = 3, 4, or 5) that
+; aren't about a session; the rest go back to it (qry_ses).
 ;
 ; Inputs:
 ;	AL, CL, and REG_ES:REG_DI as utl_qryscb has them
 ;
 ; Outputs:
 ;	On success, carry clear, and the caller's buffer is filled
-;	On failure, carry set, AX = error code (ie, no such file or library)
+;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
+;	On failure, carry set, AX = error code (ie, no such file, library, or
+;	driver)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -232,7 +235,7 @@ DEFPROC	item_query,DOS
 	ASSUMES	<DS,DOS>,<ES,DOS>
 	cmp	cl,-1			; the system's SYSINFO (any AL)?
 	je	iq0			; yes
-	cmp	al,3			; a file or library?
+	cmp	al,3			; a file, library, or driver?
 	jae	iq1			; yes
 iq0:	jmp	qry_ses
 iq1:	LOCK_SCB
@@ -261,7 +264,9 @@ iq1:	LOCK_SCB
 ;
 ; Only protected mode has libraries, and keeps neload.asm (see set_fault).
 ;
-iq4:	mov	bl,cl
+iq4:	cmp	al,5			; a driver?
+	je	iqd			; yes
+	mov	bl,cl
 	call	mem_pmode		; protected mode?
 	jnc	iq8			; no
 	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
@@ -286,7 +291,84 @@ iq7:	mov	ds,cs:[dos_data]
 iq8:	mov	ax,ERR_BADHANDLE
 	stc
 iq9:	UNLOCK_SCB_RET
+;
+; A driver's number is its position in the driver list (DEVICE= drivers come
+; first), and the caller's buffer gets its DDH_NAME (8 characters).
+;
+iqd:	mov	ch,0			; CX = driver #
+	lds	si,[dev_head]		; DS:SI -> 1st driver
+	ASSUME	DS:NOTHING
+iqd1:	cmp	si,-1			; end of the list?
+	je	iqd8			; yes
+	jcxz	iqd2			; this is the one
+	dec	cx
+	lds	si,[si]			; on to the next one
+	jmp	iqd1
+iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
+	push	si
+	add	si,DDH_NAME
+	mov	cx,size DDH_NAME / 2
+	rep	movsw
+	pop	si
+	call	drv_size		; DX:AX = its size
+	mov	[bp].REG_DX,ax
+	mov	[bp].REG_SI,dx
+	clc
+iqd8:	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+	jnc	iq9
+	jmp	iq8
 ENDPROC	item_query
+
+	.286p				; (for LSL, in protected mode only)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; drv_size
+;
+; Returns the memory that a driver keeps.  In protected mode, that's the limit
+; of its selector (+1), which devinit fits to what the driver keeps (see
+; fit_sels), and a DEVICE= driver's alias covers its block.  In real mode, a
+; DEVICE= driver has a block that owns itself (see load_devices), and any
+; other driver ends where the next one in the list begins, or where DOS does,
+; since devinit puts them in memory order, followed by DOS.
+;
+; Inputs:
+;	DS:SI -> driver (DS = its segment or selector)
+;
+; Outputs:
+;	DX:AX = size (in bytes)
+;
+; Modifies:
+;	AX, BX, DX, ES
+;
+; Called by:
+;	item_query
+;
+DEFPROC	drv_size,DOS
+	ASSUME	DS:NOTHING, ES:NOTHING
+	mov	bx,ds			; BX = segment (or selector)
+	call	mem_pmode		; protected mode?
+	jnc	ds2			; no
+	lsl	ax,bx			; AX = limit
+	sub	dx,dx
+	add	ax,1
+	adc	dx,dx			; DX:AX = size
+	ret
+ds2:	lea	ax,[bx-1]
+	mov	es,ax			; ES:0 -> its MCB, if any
+	mov	ax,es:[MCB_PARAS]
+	cmp	es:[MCB_OWNER],bx	; does the block own itself?
+	je	ds3			; yes, so AX = its size
+	mov	ax,cs			; AX = DOS (after the last driver)
+	cmp	[si].DDH_NEXT_OFF,-1	; is this the last one?
+	je	ds2a			; yes
+	mov	ax,[si].DDH_NEXT_SEG
+ds2a:	sub	ax,bx			; AX = # of paragraphs
+ds3:	mov	dx,16
+	mul	dx			; DX:AX = size (in bytes)
+	ret
+ENDPROC	drv_size
 
 DOS	ends
 

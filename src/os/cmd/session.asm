@@ -7,20 +7,23 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; KILL, which ends a session, LIST FILES, which lists the open files, and LIST
-; MODULES, which lists the loaded libraries.
+; KILL, which ends a session, LIST FILES, which lists the open files, LIST
+; MODULES, which lists the loaded libraries, and MEM /D, which lists the memory
+; that the drivers, buffers, and files use.
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM).
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
+	include	bios.inc
+	include	dos.inc
 	include	disk.inc
 	include	query.inc
 	include	nemod.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<getToken,usageError,printCRLF>
+	EXTNEAR	<getToken,usageError,printCRLF,memTotal>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -98,11 +101,14 @@ ENDPROC	cmdKill
 ;	OPTION_TOKENS (through cmdList)
 ;
 LF_FILE		equ	size PROGINFO	; offset of FILEINFO (or NEMOD) from BP
+LF_COL		equ	22		; width of a file's first columns
+LM_COL		equ	11		; and a library's (see listUsers)
 
 DEFPROC	listFiles
 	push	bp
 	sub	sp,LF_FILE + size FILEINFO
 	mov	bp,sp			; BP -> PROGINFO
+	PRINTF	<"File/Device       Mode  Session  Program",13,10>
 	sub	bx,bx			; BX = # of open files
 	mov	cx,-1
 lf1:	inc	cx			; CX = file #
@@ -145,23 +151,24 @@ lf3:	call	copyName
 	stosb
 lf4:	mov	al,0
 	stosb
-	mov	dx,'W'
+	mov	dx,' '
 	mov	si,'R'
 	mov	al,[bp+LF_FILE].FI_MODE
-	test	al,MODE_ACC_WO OR MODE_ACC_RW
-	jnz	lf5
-	mov	dl,' '			; read-only
+	test	al,MODE_ACC_RW
+	jz	lf5
+	mov	dl,'W'			; read-write
 lf5:	test	al,MODE_ACC_WO
 	jz	lf6
-	mov	si,' '			; write-only
-lf6:	PRINTF	<"%-15s%c%c">,bp,si,dx
+	mov	si,'W'			; write-only
+lf6:	PRINTF	<"%-18s%c%c  ">,bp,si,dx; (LF_COL columns)
 	pop	dx
 	push	dx			; DL = file #
+	mov	dh,-LF_COL
 	mov	si,offset chkFile
 	call	listUsers
 	cmp	[bp+LF_FILE].FI_FCB,0	; did an FCB open it?
 	je	lf7			; no
-	PRINTF	<" FCB">
+	PRINTF	<"           FCB">	; (in the Program column)
 lf7:	call	printCRLF
 	pop	cx
 	pop	bx
@@ -195,9 +202,13 @@ DEFPROC	listMods
 lm1:	lea	di,[bp+LF_FILE]		; ES:DI -> NEMOD
 	DOSUTIL	QRYSCB,4
 	jc	lm9			; no more libraries
-	push	cx
-	add	di,NM_PATH
-	PRINTF	<"%-23s">,di
+	test	cx,cx			; is this the first one?
+	jnz	lm2			; no
+	PRINTF	<"Module       Session  Program   Path",13,10>
+lm2:	push	cx
+	add	di,NM_NAME + 1
+	PRINTF	<"%-11.8s">,di		; (LM_COL columns)
+	mov	dh,-LM_COL
 	mov	si,offset chkMod
 	call	listUsers
 	call	printCRLF
@@ -216,12 +227,16 @@ ENDPROC	listMods
 ; listUsers
 ;
 ; Lists the programs, in every session, that use something, each with its
-; session's number (eg, " 1:COMMAND 3:SM").
+; session's number, followed by "*" if it's the current session.  The caller
+; has printed the first columns of the first program's line (which, for LIST
+; MODULES, we end with the library's path); every other program goes on a line
+; of its own, and the caller ends the last one.
 ;
 ; Inputs:
 ;	BP -> PROGINFO buffer
+;	DH = -(# of columns that the caller printed)
 ;	SI = function that checks a program, with BX = its ID, BP -> PROGINFO,
-;	and DX = our DX, and returns ZF set if the program uses the thing (it
+;	and DL = our DL, and returns ZF set if the program uses the thing (it
 ;	can modify AX, BX, CX, and DI)
 ;
 ; Outputs:
@@ -250,19 +265,30 @@ lu1:	push	dx
 	call	si			; does the program use it?
 	pop	cx
 	jne	lu3			; no
-	push	cx
-	mov	di,bp
-	mov	al,' '
-	mov	cx,size PI_NAME
-	repne	scasb			; find the end of its name
-	pop	cx
-	jne	lu2
-	dec	di
-lu2:	sub	di,bp			; DI = length of its name
-	mov	al,cl
+	mov	bx,' '			; BL = marker
+	mov	al,dh
 	cbw
-	inc	ax
-	PRINTF	<" %d:%.*s">,ax,di,bp
+	test	ax,ax			; is it the first one?
+	js	lu2			; yes
+	PRINTF	<13,10,"%*c">,ax,bx
+lu2:	push	cx
+	DOSUTIL	GETCSN			; CL = current session #
+	mov	al,cl
+	pop	cx
+	cmp	al,cl			; is it the program's?
+	jne	lu2a			; no
+	mov	bl,'*'
+lu2a:	mov	al,cl
+	cbw
+	inc	ax			; AX = session # (from 1)
+	PRINTF	<"%8d%c  %.8s">,ax,bx,bp
+	test	dh,dh			; was it the first one?
+	jns	lu3			; no
+	neg	dh			; DH = # of columns (so the next isn't)
+	cmp	dh,LM_COL		; for a library?
+	jne	lu3			; no
+	lea	di,[bp+LF_FILE].NM_PATH
+	PRINTF	<"  %s">,di
 lu3:	inc	ch			; on to the program that ran it
 	jmp	lu1
 lu4:	mov	ch,0
@@ -327,6 +353,62 @@ ENDPROC	chkMod
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; memDetail
+;
+; MEM /D lists the memory that each driver keeps (eg, "2288 bytes for FPU:"),
+; in the order of the driver list, and the memory for the buffers (BUFFERS=)
+; and the files (FILES=), and then MEM's totals follow (see memTotal).
+;
+; Inputs:
+;	DS = ES = SS
+;
+; Outputs:
+;	As for memTotal
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	cmdMem (through genUpper)
+;
+DEFPROC	memDetail
+	push	bp
+	sub	sp,size SYSINFO
+	mov	bp,sp			; BP -> buffer (for a name, or SYSINFO)
+	sub	cx,cx			; CX = driver #
+md1:	mov	di,bp
+	DOSUTIL	QRYSCB,5		; SI:DX = driver's size, and its name
+	jc	md2			; no more drivers
+	push	cx
+	push	si
+	mov	si,di
+	mov	cx,size DDH_NAME
+	call	copyName
+	mov	ax,':'
+	stosw				; end the name with a colon
+	pop	si
+	PRINTF	<"%8ld bytes for %s",13,10>,dx,si,bp
+	pop	cx
+	inc	cx
+	jmp	md1
+md2:	mov	di,bp
+	mov	cl,-1
+	DOSUTIL	QRYSCB			; get the system's SYSINFO
+	mov	cx,[bp].SI_BUFFERS
+	mov	ax,size BUFHDR + 512
+	mul	cx
+	PRINTF	<"%8ld bytes for %d buffers",13,10>,ax,dx,cx
+	mov	cx,[bp].SI_FILES
+	mov	ax,size SFB
+	mul	cx
+	PRINTF	<"%8ld bytes for %d files",13,10>,ax,dx,cx
+	add	sp,size SYSINFO
+	pop	bp
+	jmp	memTotal
+ENDPROC	memDetail
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; copyName
 ;
 ; Copies part of a file's name, without its padding.
@@ -343,7 +425,7 @@ ENDPROC	chkMod
 ;	AL, CX, SI, DI
 ;
 ; Called by:
-;	listFiles
+;	listFiles, memDetail
 ;
 DEFPROC	copyName
 cn1:	lodsb

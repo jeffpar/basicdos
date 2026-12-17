@@ -21,7 +21,7 @@
 
 DOS	segment word public 'CODE'
 
-	EXTNEAR	<find_cfg,next_line,set_ddint,dos_call5>
+	EXTNEAR	<next_line,set_ddint,dos_call5>
 	EXTBYTE	<bpb_total>
 	EXTWORD	<dos_seg,call5_gate,mem_size,init_base,init_len,init_data>
 	EXTWORD	<key_boot>
@@ -61,12 +61,7 @@ DEFPROC	cnt_devices
 	xchg	dx,ax			; DX = # of drives
 	mov	di,[cfg_data]		; DI -> 1st line
 cd1:	mov	si,offset CFG_DEVICE
-	lods	byte ptr cs:[si]
-	cbw
-	xchg	cx,ax			; CX = length of "DEVICE="
-	push	di
-	repe	cmps byte ptr cs:[si],es:[di]
-	pop	di
+	call	cmp_cfg
 	jne	cd2			; not a DEVICE= line
 	cmp	dl,26			; is there a drive letter left?
 	jae	cd2			; no
@@ -80,6 +75,38 @@ cd2:	call	next_line
 	pop	dx
 	ret
 ENDPROC	cnt_devices
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmp_cfg
+;
+; Checks whether a CONFIG.BD line starts with a setting.
+;
+; Inputs:
+;	CS:SI -> length-prefixed setting (eg, CFG_DEVICE), ES:DI -> line
+;
+; Outputs:
+;	ZF set if it does (DI -> the setting's value), clear if not (DI
+;	unchanged)
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	cnt_devices, load_devices
+;
+DEFPROC	cmp_cfg
+	lods	byte ptr cs:[si]
+	cbw
+	xchg	cx,ax			; CX = length of the setting
+	mov	ax,di
+	cli				; avoid 8086 string interrupt errata
+	repe	cmps byte ptr cs:[si],es:[di]
+	sti
+	je	cc9
+	xchg	di,ax			; (XCHG preserves ZF)
+cc9:	ret
+ENDPROC	cmp_cfg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -99,7 +126,9 @@ ENDPROC	cnt_devices
 ;
 ; A V (or "?") at the boot message sets every driver's DDPI_VERBOSE, so that
 ; it acts as if it had a /V argument (a "?" also steps through CONFIG.BD's
-; lines before they're used; see multi_cfg).
+; lines before they're used; see multi_cfg).  A "SWITCHES=/V" line does the
+; same, but only for the DEVICE= lines after it, so we process both settings
+; in one pass through the lines; any other SWITCHES= value is ignored.
 ;
 ; Inputs:
 ;	None
@@ -123,6 +152,9 @@ DEFPROC	load_devices
 	pop	ds
 	ASSUME	DS:DOS
 	push	ds
+	pop	es
+	ASSUME	ES:DOS
+	push	ds
 	mov	ds,[dos_seg]
 	mov	ax,[key_boot]		; (in the kernel's data)
 	pop	ds
@@ -134,7 +166,8 @@ ld0:	or	al,20h			; AL = boot key, in lower-case
 	cmp	al,1			; (carry set if so)
 	sbb	al,al			; AL = FFh if so, 0 if not
 	mov	[cfg_verbose],al
-	jmp	short ld1
+	mov	di,[cfg_data]		; DI -> 1st line
+	jmp	short ld1b
 
 ld9:	pop	es
 	pop	ds
@@ -145,9 +178,30 @@ ld9:	pop	es
 	ret
 
 	ASSUME	DS:DOS
-ld1:	mov	si,offset CFG_DEVICE
-	call	find_cfg		; look for "DEVICE="
+ld1:	pop	di			; DI -> the last driver's filename
+	push	ds
+	pop	es
+	ASSUME	ES:DOS
+ld1a:	call	next_line
 	jc	ld9			; no more
+ld1b:	mov	si,offset CFG_DEVICE
+	call	cmp_cfg			; a DEVICE= line?
+	je	ld1c			; yes
+	mov	si,offset CFG_SWITCHES
+	call	cmp_cfg			; a SWITCHES= line?
+	jne	ld1a			; no
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch character
+	mov	ax,[di]
+	cmp	al,dl			; does it start with a switch?
+	jne	ld1a			; no
+	or	ah,20h
+	cmp	ah,'v'			; /V?
+	jne	ld1a			; no
+	mov	[cfg_verbose],-1
+	jmp	ld1a
+ld1c:	push	di
+	ASSUME	ES:NOTHING
 ;
 ; Null-terminate the filename at DI, and set SI to its arguments, if any.
 ;
@@ -251,7 +305,8 @@ ld8a:	EPRINTF	<"Warning: unable to %ls device %s">,<13,10>,ax,dx,cs,di
 ; its data segment (or selector), and we call it (and link it) through a code
 ; alias from CPU (see CPU_ALIAS), which in real mode is the same segment.  A
 ; block driver's units would be the next drives, as many as are left, and
-; DDPI_VERBOSE (stored with DDPI_DRIVE) is FFh after a V at the boot message.
+; DDPI_VERBOSE (stored with DDPI_DRIVE) is FFh after a V at the boot message
+; or a SWITCHES=/V line.
 ;
 ld10:	sub	sp,size DDPI
 	mov	bp,sp			; SS:BP -> DDPI
@@ -715,10 +770,11 @@ ENDPROC	init_fpu
 
 	DEFWORD	dos_addr,0		; kernel's address (see sysinit)
 	DEFBYTE	bpb_max,0		; # of drives, including reserved drives
-	DEFBYTE	cfg_verbose,0		; FFh after a V (or ?) at boot
+	DEFBYTE	cfg_verbose,0		; FFh after a V (or ?) or SWITCHES=/V
 init_pkt	MOVEPKT	<0,0,0>
 
 CFG_DEVICE	db	7,"DEVICE="
+CFG_SWITCHES	db	9,"SWITCHES="
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
 

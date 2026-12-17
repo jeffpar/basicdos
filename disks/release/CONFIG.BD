@@ -47,6 +47,7 @@ MENUITEM=D80,Two 80-column consoles
 MENUITEM=P80,Consoles on separate video pages
 MENUITEM=DUAL,Dual monitors
 MENUITEM=MULTI,Dual monitors, two consoles each
+MENUITEM=NET,One console with networking
 SUBMENU=SERIAL,Serial port options
 MENUDEFAULT=S80
 
@@ -55,16 +56,26 @@ INCLUDE=SERIAL
 MENUDEFAULT=TERM
 
 [SERIAL:COM1]
-MENUITEM=VT100,Video and VT100 on COM1
-MENUITEM=TERM,VT100 console on COM1 only
-MENUITEM=TERM2,VT100 consoles on COM1 and COM2
-MENUITEM=DEBUG,Debugger connected to COM2
+MENUITEM=VT100,VT100 console (COM1)
+MENUITEM=TERM,VT100 console only (COM1)
+MENUITEM=TERM2,Two VT100 consoles (COM1 and COM2)
+MENUITEM=DEBUG,Debugger on serial port (COM2)
 SUBMENU=BACK,None of the above
 
 [BACK:VIDEO]
 INCLUDE=LAYOUTS
 
 [S80]
+SESSIONS=3
+SHELL=BD\BIN\COMMAND.COM
+
+[NET:256K]
+REM Each adapter's driver is installed only if the machine has that adapter;
+REM without one, TCP.SYS uses COM2.
+DEVICE=BD\SYS\RTL8139.SYS
+DEVICE=BD\SYS\E100.SYS
+DEVICE=BD\SYS\NE2000.SYS
+DEVICE=BD\SYS\SMB.SYS
 SESSIONS=3
 SHELL=BD\BIN\COMMAND.COM
 

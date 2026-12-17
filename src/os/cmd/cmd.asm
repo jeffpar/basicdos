@@ -428,6 +428,11 @@ ctc:	call	cleanUp
 	mov	ah,DOS_DSK_SETDTA
 	int	21h
 ;
+; Write any modified disk buffers, in case DEL was deleting files (see cmdDel).
+;
+	mov	ah,DOS_DSK_RESET
+	int	21h
+;
 ; Turn off our sound, if it's playing (eg, a PLAY note, which stays on until
 ; we turn it off; see speakerOn), and forget the SOUND that the next SOUND
 ; would wait for (SND_BUSY; see doSound); CLOCK ignores this if another
@@ -1245,6 +1250,8 @@ ENDPROC	chkSwitches
 CMD_SWITCHES	label	byte
 	db	10			; DATE /P
 	dw	NOT (1 SHL ('P'-'A')),0FFFFh
+	db	5			; MEM /D
+	dw	NOT (1 SHL ('D'-'A')),0FFFFh
 	db	4			; TIME /D /P
 	dw	NOT ((1 SHL ('D'-'A')) OR (1 SHL ('P'-'A'))),0FFFFh
 	db	20			; COPY /B /S /Y

@@ -38,7 +38,7 @@ The line editing keys that 0Ah supports are described in [Typing Commands](../..
 
 | AH | Name | Inputs | Outputs |
 |----|------|--------|---------|
-| 0Dh | DOS_DSK_RESET | | Writes all modified disk buffers |
+| 0Dh | DOS_DSK_RESET | | Writes all modified disk buffers, and then discards all the buffers; carry set if a write failed |
 | 0Eh | DOS_DSK_SETDRV | DL = drive # (0 = A:) | AL = # of drives; carry set if DL is invalid |
 | 19h | DOS_DSK_GETDRV | | AL = current drive # |
 | 1Ah | DOS_DSK_SETDTA | DS:DX -> DTA | |
@@ -47,12 +47,14 @@ The line editing keys that 0Ah supports are described in [Typing Commands](../..
 | 39h | DOS_DSK_MKDIR | DS:DX -> path | Creates the directory |
 | 3Ah | DOS_DSK_RMDIR | DS:DX -> path | Removes the directory (which must be empty, and not any session's current directory) |
 | 3Bh | DOS_DSK_CHDIR | DS:DX -> path | Changes the current directory of the path's drive |
-| 41h | DOS_DSK_DELETE | DS:DX -> filename | Fails with ERR_ACCDENIED if the file is read-only |
+| 41h | DOS_DSK_DELETE, DOS_DSK_DELNF | DS:DX -> filename; AL = 1 and CX = SIG_BASICDOS ("BD") to delay the disk writes (see below) | Fails with ERR_ACCDENIED if the file is read-only |
 | 43h | DOS_DSK_GETATTR, DOS_DSK_SETATTR | AL = 0 (get) or 1 (set), CX = attributes (set only), DS:DX -> file or directory name | CX = attributes (get only); only the read-only (01h), hidden (02h), system (04h), and archive (20h) attributes can be set (the directory and volume attributes in CX are ignored), and not while the volume is open |
 | 47h | DOS_DSK_GETCWD | DL = drive # (0 = default, 1 = A:), or FFh for the directory searched by the DTA's last 4Eh or 4Fh (a BASIC-DOS extension); DS:SI -> 64-byte buffer | Buffer contains the directory's path, without a drive or leading path character (an empty string for the root) |
 | 4Eh | DOS_DSK_FFIRST | CX = attributes (08h alone finds only the volume label), DS:DX -> filespec | DTA filled in (see [FFB](../data/#ffb)) |
 | 4Fh | DOS_DSK_FNEXT | DTA from the previous 4Eh or 4Fh | DTA filled in |
 | 56h | DOS_DSK_RENAME | DS:DX -> existing filename, ES:DI -> new filename | Same-drive file and directory moves supported; destination must not exist; open files rejected |
+
+Normally, DOS_DSK_DELETE writes the modified directory and FAT sectors to the disk before it returns.  A program that deletes several files in a row can avoid writing the same sectors for each one by using DOS_DSK_DELNF (AX = 4101h) with CX = SIG_BASICDOS, which is a BASIC-DOS extension.  It must then call DOS_DSK_RESET after the last one, even if a deletion failed, and check for an error.  COMMAND's DEL does this for a filespec with wildcards.  The option affects only that call, and volumes without a FAT ignore it.
 
 #### File Handles {#handles}
 
@@ -71,6 +73,8 @@ The line editing keys that 0Ah supports are described in [Typing Commands](../..
 Handles 0-4 are the predefined handles STDIN, STDOUT, STDERR, STDAUX, and STDPRN.  Filenames can also be device names, which end with a colon (eg, `NUL:` or `COM1:`), optionally followed by device-specific parameters (eg, `VKD:40,25`); without the colon, a name is a file name.  The exceptions are FCB names (which can't contain a colon) and names from a program that isn't a BASIC-DOS program (a COM file without COMDATA, whose PSP_HEAP is zero, an EXE, or one in a V86 machine, which V86.COM marks the same way), or from no program (eg, CONFIG.BD devices): as in DOS, those can omit the colon, except for devices with DDATTR_COLON (BASIC-DOS's own drivers, eg, `PIPE:`), so that BASIC-DOS's device names never hide a DOS program's files.  `CON:`, `AUX:`, and `PRN:` are the session's console, AUX, and PRN devices (see [CON=](../../bdman/cfg/#con), [AUX=](../../bdman/cfg/#aux), and [PRN=](../../bdman/cfg/#prn)), and opening one shares the session's handle for it (`@`*n* is likewise CON in session *n*, which is how one session displays output on another's console, eg, `PRINT "Hello" > @2`, but opening it without write access fails with ERR_ACCDENIED, so that its input can't be read; any other name that begins with `@` is an ordinary file name, as every one is on a machine with 64K or less, whose kernel leaves out the code for other consoles' sessions); if the session has no such device (eg, PRN on a machine without a parallel port), the open fails with ERR_NOFILE, and STDAUX or STDPRN contains SFH_NODEV (FEh), which keeps the handle in use, so that reads and writes fail with ERR_BADHANDLE.  For the same reason, [FILES=](../../bdman/cfg/#files) can't exceed 254.
 
 Each write to a device through a handle is whole, as far as other sessions are concerned: a session that writes to a handle (eg, a console or a pipe that several sessions share, as a program's children do) while another session's write to it is in progress waits until that write is done, so their output never interleaves within a write (although a program's output can still interleave between its writes).  A pending CTRL-C or ABORT ends the wait.
+
+Data written with DOS_HDL_WRITE in pieces smaller than a sector stays in a disk buffer until the buffer is needed for something else, the file is closed, or DOS_DSK_RESET is called, so an error writing it may not be reported until then (if it's reported by DOS_HDL_CLOSE, the handle is closed anyway).  Running out of disk space is still detected by DOS_HDL_WRITE.
 
 A file can be open more than once for reading, but a file opened for writing (MODE_ACC_WO or MODE_ACC_RW, which includes every file opened with 3Ch) can't be open anywhere else.  Opening a file in a way that would violate that rule fails with ERR_SHARE, as does deleting (41h) a file that's open.  Unlike PC DOS 3.x, BASIC-DOS doesn't need SHARE for this, and it ignores the MODE_DENY_* bits for files.  Devices are exempt from that rule, so `CON` can be open for both reading and writing, but a device opened with MODE_DENY_RW can't be open anywhere else (see [Device Sharing](../dev/#device-sharing)).
 

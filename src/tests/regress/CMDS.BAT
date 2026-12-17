@@ -174,6 +174,9 @@ IF ERRORLEVEL <> 77 THEN PRINT "VOL invalid drive failed" : FAILS = FAILS + 1
 C$ = "VOL Z:" : M$ = "Invalid drive" : GOSUB 900
 TIME /D > E.TMP
 C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
+MEM /D > E.TMP
+C$ = "MEM /D" : M$ = " bytes for " : GOSUB 900
+M$ = " bytes available" : GOSUB 900
 REM HELP.TXT isn't on the fpe test floppy (see prep.sh), so the tests of
 REM HELP, and of the usage lines it displays, are skipped where it isn't found
 IF NOT EXISTS("\BD\BIN\HELP.TXT") THEN GOTO 110
@@ -253,10 +256,10 @@ REM LS and VOL ran before this; see saveChains)
 C$ = "START" : M$ = "COMMAND CMDS" : GOSUB 900
 REM A filter shares the console of the session that started the pipeline
 START | MORE > E.TMP
-C$ = "START | MORE" : M$ = "2 @1 " : GOSUB 900
+C$ = "START | MORE" : M$ = "2        @1 " : GOSUB 900
 LIST FILES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST FILES failed" : FAILS = FAILS + 1
-C$ = "LIST FILES" : M$ = ":E.TMP        RW 1:COMMAND" : GOSUB 900
+C$ = "LIST FILES" : M$ = ":E.TMP           RW         1*  COMMAND" : GOSUB 900
 M$ = " files open" : GOSUB 900
 LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900

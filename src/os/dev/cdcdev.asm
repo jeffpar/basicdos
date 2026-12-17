@@ -7,18 +7,21 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This driver supports an ATAPI CD-ROM drive on the PC AT's secondary ATA
-; interface (ports 170h-177h), for the CD-ROM drive driver (CDD), which
-; reads the disc through the far entries that follow our DDH (see CDCX in
-; cdc.inc); a driver for another kind of CD-ROM controller can take its place
-; by providing the same entries.  It's a character device only so that it
-; has no drive letter, and it answers no requests (other than INIT).
+; This driver supports an ATAPI CD-ROM drive on either of the PC AT's ATA
+; interfaces (secondary, ports 170h-177h, or primary, ports 1F0h-1F7h), for
+; the CD-ROM drive driver (CDD), which reads the disc through the far entries
+; that follow our DDH (see CDCX in cdc.inc); a driver for another kind of
+; CD-ROM controller can take its place by providing the same entries.  It's a
+; character device only so that it has no drive letter, and it answers no
+; requests (other than INIT).
 ;
 ; There's no sector buffer: a sector (read with a 1-sector READ) is a stream
 ; of words from the drive's data port (see rd_start), of which the caller
 ; keeps only the bytes it wants (eg, a file's bytes go straight to the
-; caller's buffer).  We poll the drive, with its interrupts disabled, instead
-; of waiting for IRQ 15.
+; caller's buffer).  We poll the drive instead of waiting for its IRQ, so
+; the interface's interrupts are disabled, but only during a command (see
+; cd_cmd), since a hard disk on the same interface needs them (the BIOS
+; waits for its IRQ).
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -39,20 +42,24 @@ CDC 	DDH	<offset DEV:ddcdc_end+16,,DDATTR_COLON+DDATTR_CHAR,offset ddcdc_init,-1
 	dw	offset DEV:cdc_status
 
 ;
-; ATAPI ports (on the secondary interface), status bits, and commands.
+; ATAPI ports (relative to an interface's first port; the low bytes of the
+; two interfaces differ only in bit 7), status bits, and commands.
 ;
-CD_DATA		equ	170h		; data
-CD_ERROR	equ	171h		; error (in) or features (out)
-CD_COUNTLO	equ	174h		; byte count (low byte)
-CD_COUNTHI	equ	175h		; byte count (high byte)
-CD_SELECT	equ	176h		; drive select
-CD_STATUS	equ	177h		; status (in) or command (out)
-CD_CONTROL	equ	376h		; device control (out)
+CD_PRIMARY	equ	1F0h		; primary interface's first port
+CD_SECONDARY	equ	170h		; secondary interface's first port
+CDR_DATA	equ	0		; data
+CDR_ERROR	equ	1		; error (in) or features (out)
+CDR_COUNTLO	equ	4		; byte count (low byte)
+CDR_COUNTHI	equ	5		; byte count (high byte)
+CDR_SELECT	equ	6		; drive select
+CDR_STATUS	equ	7		; status (in) or command (out)
+CDR_CONTROL	equ	206h		; device control (out)
 
-CDS_ERR		equ	01h		; status: error (see CD_ERROR)
+CDS_ERR		equ	01h		; status: error (see CDR_ERROR)
 CDS_DRQ		equ	08h		; status: data request
 CDS_BSY		equ	80h		; status: busy
-CDC_NIEN	equ	02h		; control: no interrupts
+CDC_ENABLE	equ	08h		; control: interrupts (bit 3 always set)
+CDC_NIEN	equ	0Ah		; control: no interrupts
 
 CDCMD_PACKET	equ	0A0h		; send a packet command
 CDCMD_IDPACKET	equ	0A1h		; identify packet device
@@ -63,10 +70,13 @@ SENSE_LEN	equ	18		; length of (fixed-format) sense data
 
 CD_TIMEOUT	equ	1092		; ticks that the drive has (a minute)
 CD_INITWAIT	equ	18		; ticks that it has at initialization
+CD_ATTNS	equ	4		; most unit attentions that we clear
 
 	DEFLONG	cd_lba,0		; LBA of the sector being read
 	DEFWORD	cd_left,0		; bytes of the sector not read yet
 	DEFWORD	cd_ticks,CD_INITWAIT	; ticks that cd_wait waits
+	DEFWORD	cd_base,CD_SECONDARY	; interface's first port (ie, data)
+	DEFWORD	cd_ctlp,0		; interface's device control port
 	DEFBYTE	cd_hold,0		; 2nd byte of the last word read
 	DEFBYTE	cd_drv,0A0h		; drive select (A0h master, B0h slave)
 	DEFBYTE	cd_pkt,0,12		; packet command
@@ -212,7 +222,9 @@ ENDPROC	cdc_end
 ;
 ; Asks the drive if it's ready (TEST UNIT READY); if not, the sense data says
 ; whether the disc has changed (UNIT ATTENTION) or the drive isn't ready (eg,
-; there's no disc).
+; there's no disc).  A drive can have several unit attentions to report (eg,
+; a reset and a new disc), each of which fails one command, so we ask again
+; (up to CD_ATTNS times) until there are no more.
 ;
 ; Inputs:
 ;	None
@@ -233,11 +245,13 @@ DEFPROC	cdc_status,far
 	push	ds
 	push	di
 	push	es
+	push	bx
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	push	ds
 	pop	es
-	mov	di,offset cd_pkt
+	mov	bx,CD_ATTNS		; BX = # unit attentions to clear
+cs1:	mov	di,offset cd_pkt
 	mov	cx,size cd_pkt / 2
 	sub	ax,ax
 	rep	stosw			; zero packet (TEST UNIT READY)
@@ -260,11 +274,16 @@ DEFPROC	cdc_status,far
 	mov	al,DDERR_NOTREADY
 	stc
 	jne	cs9			; no, so the drive isn't ready
-	mov	ax,MC_CHANGED
-	jmp	short cs8
+	dec	bx			; ask again?
+	jnz	cs1			; yes
+	jmp	short cs6
 cs7:	mov	ax,MC_UNCHANGED
-cs8:	clc
-cs9:	pop	es
+	cmp	bl,CD_ATTNS		; any unit attentions?
+	je	cs9			; no (and carry is clear)
+cs6:	mov	ax,MC_CHANGED
+	clc
+cs9:	pop	bx
+	pop	es
 	pop	di
 	jmp	cdc_ret
 ENDPROC	cdc_status
@@ -335,7 +354,7 @@ ENDPROC	rd_start
 DEFPROC	rd_end
 	mov	cx,[cd_left]
 	shr	cx,1			; CX = # words not read yet
-	mov	dx,CD_DATA
+	mov	dx,[cd_base]
 	jcxz	re2
 re1:	in	ax,dx
 	loop	re1
@@ -381,7 +400,7 @@ rb0:	pop	si
 	pop	cx
 	jc	rb9
 rb1:	push	dx
-	mov	dx,CD_DATA
+	mov	dx,[cd_base]
 	in	ax,dx
 	pop	dx
 	mov	[cd_hold],ah
@@ -459,7 +478,7 @@ rc2:	test	bx,bx
 	sub	cx,bx
 	sub	[cd_left],bx
 	sub	[cd_left],bx
-	mov	dx,CD_DATA
+	mov	dx,[cd_base]
 rc2a:	in	ax,dx
 	stosw
 	dec	bx
@@ -486,6 +505,10 @@ ENDPROC	rd_copy
 ; to a sector) or for it to finish.  cd_next is the same, except that it just
 ; waits (eg, after a sector's data has been read; see rd_end).
 ;
+; The interface's interrupts are disabled until the command finishes (or
+; fails), since we poll; they're enabled again for any other drive on the
+; interface (eg, a hard disk that the BIOS reads).
+;
 ; Inputs:
 ;	cd_pkt = packet command
 ;
@@ -500,49 +523,53 @@ ENDPROC	rd_copy
 ;	cdc_status, rd_end (via cd_next), rd_start
 ;
 DEFPROC	cd_cmd
-	call	cd_wait
-	jc	cc7
-	mov	dx,CD_SELECT
+	call	cd_wait			; DX = status port
+	jc	cc6
+	dec	dx			; DX = drive select port
 	mov	al,[cd_drv]
 	out	dx,al
-	call	cd_wait
-	jc	cc7
-	mov	dl,CD_ERROR AND 0FFh
+	mov	al,CDC_NIEN
+	call	cd_ctl			; we poll, so no interrupts
+	call	cd_wait			; DX = status port
+	jc	cc6
+	sub	dl,CDR_STATUS - CDR_ERROR
 	mov	al,0
 	out	dx,al			; features: PIO (no DMA)
-	mov	dl,CD_COUNTLO AND 0FFh
+	add	dl,CDR_COUNTLO - CDR_ERROR
 	out	dx,al			; most bytes at a time: a sector
 	inc	dx
 	mov	al,CD_SECBYTES SHR 8
 	out	dx,al
-	mov	dl,CD_STATUS AND 0FFh
+	inc	dx
+	inc	dx			; DX = command port
 	mov	al,CDCMD_PACKET
 	out	dx,al
-	call	cd_wait
-	jc	cc7
+	call	cd_wait			; DX = status port
+	jc	cc6
 	test	al,CDS_DRQ		; is the drive ready for the packet?
 	jz	cc8			; no
-	mov	dl,CD_DATA AND 0FFh
+	sub	dl,CDR_STATUS		; DX = data port
 	mov	si,offset cd_pkt
 	mov	cx,size cd_pkt / 2
 cc1:	lodsw
 	out	dx,ax
 	loop	cc1
 	DEFLBL	cd_next,near
-	call	cd_wait
-	jc	cc7
+	call	cd_wait			; DX = status port
+	jc	cc6
 	test	al,CDS_ERR		; did the command fail?
 	jnz	cc8			; yes
 	test	al,CDS_DRQ		; is there data?
 	mov	ax,0
-	jz	cc7			; no (and carry is clear)
-	mov	dx,CD_COUNTHI
+	jz	cc6			; no (and carry is clear)
+	dec	dx
+	dec	dx			; DX = byte count (high byte) port
 	in	al,dx
 	mov	ah,al
 	dec	dx
 	in	al,dx			; AX = # bytes
-cc7:	ret
-cc8:	mov	dx,CD_ERROR
+	ret
+cc8:	sub	dl,CDR_STATUS - CDR_ERROR
 	in	al,dx			; AL = sense key (in bits 7-4)
 	and	al,0F0h
 	cmp	al,20h			; is the drive not ready (eg, no disc)?
@@ -550,24 +577,58 @@ cc8:	mov	dx,CD_ERROR
 	je	cc9			; yes
 	mov	al,DDERR_RDFAULT
 cc9:	stc
+;
+; The command has finished (or failed), so interrupts are enabled again
+; (cd_ctl doesn't change the flags).
+;
+cc6:	xchg	cx,ax
+	mov	al,CDC_ENABLE
+	call	cd_ctl
+	xchg	ax,cx
 	ret
 ENDPROC	cd_cmd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; cd_ctl
+;
+; Writes the interface's device control port.
+;
+; Inputs:
+;	AL = CDC_ENABLE or CDC_NIEN
+;
+; Outputs:
+;	None (the flags are unchanged)
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	cd_cmd, ddcdc_init
+;
+DEFPROC	cd_ctl
+	mov	dx,[cd_ctlp]
+	out	dx,al
+	ret
+ENDPROC	cd_ctl
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; cd_wait
 ;
-; Waits until the drive isn't busy, for up to cd_ticks timer ticks.
+; Waits until the drive isn't busy, for up to cd_ticks timer ticks.  A drive
+; has 400ns to set its status after a command (or drive select), so we read
+; the status port a few times before believing it.
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	If carry clear, AL = status
+;	If carry clear, AL = status and DX = status port
 ;	If carry set, AL = DDERR_NOTREADY (the drive is still busy)
 ;
 ; Modifies:
-;	AX
+;	AX, DX
 ;
 ; Called by:
 ;	cd_cmd, ddcdc_init
@@ -575,12 +636,14 @@ ENDPROC	cd_cmd
 DEFPROC	cd_wait
 	push	bx
 	push	cx
-	push	dx
 	push	bp
 	mov	bx,[cd_ticks]
 	sub	bp,bp
-cw1:	mov	dx,CD_STATUS
-	in	al,dx
+cw1:	mov	dx,[cd_base]
+	add	dl,CDR_STATUS
+	mov	cx,5
+cw2:	in	al,dx			; (only the last read counts)
+	loop	cw2
 	test	al,CDS_BSY		; is the drive busy?
 	jz	cw9			; no (and carry is clear)
 	mov	ah,TIME_GETTICKS
@@ -593,7 +656,6 @@ cw1:	mov	dx,CD_STATUS
 	mov	al,DDERR_NOTREADY
 	stc
 cw9:	pop	bp
-	pop	dx
 	pop	cx
 	pop	bx
 	ret
@@ -604,8 +666,11 @@ ENDPROC	cd_wait
 ; ddcdc_init
 ;
 ; Driver initialization: looks for an ATAPI CD-ROM drive (the master, then
-; the slave) on the secondary interface, and disables its interrupts.  If
-; there's none, the driver isn't needed (and neither is the CDD driver).
+; the slave) on the secondary interface, and then on the primary.  If there's
+; none, the driver isn't needed (and neither is the CDD driver).
+;
+; Any other drive (eg, a hard disk) rejects IDENTIFY PACKET DEVICE, and its
+; interface's interrupts are disabled only while we ask.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -626,40 +691,45 @@ DEFPROC	ddcdc_init,far
 	ASSUME	DS:CODE
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddcdc_req
 	sub	bx,bx			; BX = end of driver (none)
-	mov	dx,CD_STATUS
+ci1:	mov	dx,[cd_base]
+	add	dx,CDR_CONTROL
+	mov	[cd_ctlp],dx
+	sub	dx,CDR_CONTROL - CDR_STATUS
 	in	al,dx
 	inc	al			; nothing there (FFh)?
-	jz	ci8			; right, so no secondary interface
-	mov	dx,CD_CONTROL
-	mov	al,CDC_NIEN
-	out	dx,al			; we poll, so no interrupts
-	mov	al,0A0h			; try the master drive first
-ci1:	mov	[cd_drv],al
-	mov	dx,CD_SELECT
+	jz	ci5			; right, so no interface
+ci2:	mov	al,CDC_NIEN
+	call	cd_ctl			; we poll, so no interrupts
+	mov	dx,[cd_base]
+	add	dl,CDR_SELECT
+	mov	al,[cd_drv]
 	out	dx,al
-	call	cd_wait
-	jc	ci3
-	mov	dl,CD_STATUS AND 0FFh
+	sub	si,si			; SI = general configuration (none)
+	call	cd_wait			; DX = status port
+	jc	ci4
 	mov	al,CDCMD_IDPACKET
 	out	dx,al
 	call	cd_wait
-	jc	ci3
+	jc	ci4
 	test	al,CDS_DRQ		; any identification data?
-	jz	ci3			; no
-	mov	dl,CD_DATA AND 0FFh
+	jz	ci4			; no
+	sub	dl,CDR_STATUS		; DX = data port
 	in	ax,dx			; AX = general configuration
 	xchg	si,ax
 	mov	cx,255
-ci2:	in	ax,dx			; (discard the rest of the data)
-	loop	ci2
+ci3:	in	ax,dx			; (discard the rest of the data)
+	loop	ci3
 	call	cd_wait
+ci4:	mov	al,CDC_ENABLE
+	call	cd_ctl
 	and	si,0DF00h		; an ATAPI (bits 15-14 = 10b) CD-ROM
 	cmp	si,8500h		; (bits 12-8 = 05h) device?
 	je	ci7			; yes
-ci3:	mov	al,[cd_drv]
-	add	al,10h			; try the slave drive next
-	cmp	al,0B0h
-	je	ci1
+	xor	[cd_drv],10h		; try the other drive
+	test	[cd_drv],10h		; is that the slave?
+	jnz	ci2			; yes
+ci5:	xor	byte ptr [cd_base],CD_PRIMARY XOR CD_SECONDARY
+	js	ci1			; try the primary interface next
 	jmp	short ci8
 ci7:	mov	[cd_ticks],CD_TIMEOUT
 	mov	bx,offset ddcdc_init	; we keep everything before this

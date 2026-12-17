@@ -89,8 +89,10 @@ The L and Q commands exist only in program mode, the commands marked "Driver" ex
 | [E](#e) | Store bytes and strings in memory | Always |
 | [G](#g) | Resume, optionally to an address | Always |
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
+| [I, IW](#i-and-iw) | Read an I/O port | Not at ring 3 |
 | [L](#l) | Load a program or disk sectors | Program mode |
 | [LN](#ln) | Name the memory at an address | Not at ring 3 |
+| [O, OW](#o-and-ow) | Write an I/O port | Not at ring 3 |
 | [P, PR](#p-and-pr) | Step over an instruction | Always |
 | [Q](#q) | Quit | Program mode |
 | [R](#r) | Display or change the registers | Always |
@@ -248,6 +250,13 @@ Resumes, after setting the breakpoints.  An *address* (whose default segment is 
 
 Passes on the exception that stopped the debugger (see [Exceptions and Faults](#exceptions-and-faults)).  If an exception didn't stop it, GT displays `?`.
 
+#### I and IW
+
+> I *port*  
+> IW *port*
+
+Reads a byte (or with IW, a word) from I/O port *port* and displays it (eg, `I 21` displays the interrupt mask of the first interrupt controller).
+
 #### L
 
 > L *program* [*arguments*]  
@@ -262,6 +271,13 @@ The second form reads disk sectors, whether or not a program is loaded (eg, `L A
 > LN [*address*]
 
 "List near" displays *address* (CS:IP by default), its linear address, and the name of the memory it's in, as DM shows it (eg, `0E2F:0106 00E3F6 SLEEP`).
+
+#### O and OW
+
+> O *port* *value*  
+> OW *port* *value*
+
+Writes the byte *value* (or with OW, the word *value*) to I/O port *port* (eg, `O 80 12`).  O displays `?` if *value* doesn't fit in a byte.
 
 #### P and PR
 
@@ -434,7 +450,7 @@ Interrupts are disabled while a report is sent, so a slow terminal can make the 
 
 ### Ring 3 {#ring-3}
 
-In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, LN, VC, VL, or VT, and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
+In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, I, LN, O, VC, VL, or VT (a ring 3 program can't use I/O ports), and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
 
 Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), and [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm)
 

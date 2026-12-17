@@ -47,6 +47,7 @@ The recognized keywords are:
 - [SKIP](#skip)
 - [SUBMENU](#startup-menus)
 - [SWITCHAR](#switchar)
+- [SWITCHES](#switches)
 - *name*$ (see [Variables](#variables))
 
 One CONFIG.BD can also hold several configurations, and offer a menu of them when BASIC-DOS starts (see [Startup Menus](#startup-menus)).
@@ -63,7 +64,7 @@ AUX is opened after any [DEVICE](#device) drivers are loaded, so it can't be a p
 
 > BUFFERS=*n*
 
-Sets the number of disk buffers, each of which holds one 512-byte sector of a FAT, a directory, or a file, so that recently used sectors don't have to be read again.  The default is 8, or 3 with 128K of memory or less, or 2 with 64K, and *n* can range from 2 to 32.  Each buffer beyond the first two uses 528 bytes of memory.  More buffers mainly help systems with multiple sessions (eg, sessions working in different directories).  The 64K default of 2 saves memory, but programs that read small amounts from two or more files at once (eg, COMP) become much slower; `BUFFERS=3` avoids that, for another 528 bytes.  For file data, only reads of part of a sector use the buffers; whole sectors and all writes are transferred directly by the disk drivers.
+Sets the number of disk buffers, each of which holds one 512-byte sector of a FAT, a directory, or a file, so that recently used sectors don't have to be read again.  The default is 8, or 3 with 128K of memory or less, or 2 with 64K, and *n* can range from 2 to 32.  Each buffer beyond the first two uses 528 bytes of memory.  More buffers mainly help systems with multiple sessions (eg, sessions working in different directories).  The 64K default of 2 saves memory, but programs that read small amounts from two or more files at once (eg, COMP) become much slower; `BUFFERS=3` avoids that, for another 528 bytes.  For file data, only reads and writes of part of a sector use the buffers; whole sectors are transferred directly by the disk drivers.  A small write may not reach the disk until the file is closed, so close a program's files before turning the computer off.
 
 ### CON
 
@@ -140,7 +141,7 @@ On an 80286 or later processor, BASIC-DOS runs in protected mode by default, and
 
 > DEVICE=*filename* [*arguments*]
 
-Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [RTL8139.SYS](#rtl8139), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing CONFIG.BD.  Pressing `?` there does the same, and also steps through CONFIG.BD before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
+Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [RTL8139.SYS](#rtl8139), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing CONFIG.BD; a [SWITCHES=/V](#switches) line does the same for the DEVICE lines after it.  Pressing `?` there does the same, and also steps through CONFIG.BD before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
@@ -300,6 +301,19 @@ Changes the character that introduces command options (switches) from `/` (the d
 The switch character can't also be the path character (see [PATHCHAR](#pathchar)), so if it is (eg, `SWITCHAR=/` with `PATHCHAR=/`), a warning is displayed at boot, and the switch character is left unchanged.
 
 A `-` begins a switch only at the start of an argument, so that it can also appear inside arguments (eg, `TYPE MY-FILE.TXT`).
+
+### SWITCHES
+
+> SWITCHES=/V
+
+Makes every driver that has a /V option act as if its line had /V, like pressing `V` at the boot message, but only for the [DEVICE](#device) lines after the SWITCHES line.  So in a [startup menu](#startup-menus) block, it applies only when that block is chosen:
+
+	[NET]
+	SWITCHES=/V
+	DEVICE=BD\SYS\NE2000.SYS
+	DEVICE=BD\SYS\SMB.SYS
+
+The `/` must be the switch character (eg, `SWITCHES=-V` with [SWITCHAR=-](#switchar)).  `/V` is the only switch; anything else is ignored.
 
 ### Variables
 
