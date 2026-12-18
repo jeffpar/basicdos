@@ -539,7 +539,7 @@ ENDPROC	validateOp
 ; "TIME 12:30"), or it follows a word of letters and digits that starts after
 ; whitespace (eg, the drive in "DIR A:" or the device in "COPY CON: TEST.TXT",
 ; "DIR > NUL:", or "PIPE:name"), or that follows the switch character (eg,
-; the value of a switch, as in "FORMAT A: /F:720" or "LINK4 X.EXE/ALIGN:16"),
+; the value of a switch, as in "FORMAT A: /F:720" or "LINK X.EXE/ALIGN:16"),
 ; or that is the command itself and only one letter (eg, "A:").  A word that
 ; follows a redirection symbol keeps its colon only if whitespace, the end of
 ; the line, or the switch character follows it (eg, the device in "DIR>PRN:"),

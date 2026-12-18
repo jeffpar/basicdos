@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS NLS Library: module definitions for LINK4, which builds
+; BASIC-DOS NLS Library: module definitions for LINK, which builds
 ; NLS.DLL as an NE library (see DOSCALLS.DEF).  It has no data.
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>

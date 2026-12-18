@@ -86,6 +86,7 @@ The L and Q commands exist only in program mode, the commands marked "Driver" ex
 | [DI](#di) | Display the IDT | Driver, in protected mode |
 | [DL](#dl) | Display a session's LDT | Driver, in protected mode |
 | [DM](#dm) | Display the memory map | Always |
+| [DS](#ds) | Display a disk sector | Always |
 | [E](#e) | Store bytes and strings in memory | Always |
 | [G](#g) | Resume, optionally to an address | Always |
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
@@ -232,6 +233,20 @@ As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the
 	00E2F0 091C50 0000 <FREE>
 	09FF50 0000B0 09F1 <ENV>
 
+#### DS
+
+> DS *drive*: *sector*
+
+Reads one sector of a drive and displays it as [DB](#d-db-and-dw) displays bytes, with each row's offset in the sector (0000 through 01F0) in place of an address.  *sector* is in hex, and relative to the start of the volume, as [L](#l)'s is (eg, 0 is the boot sector).  The sector is read into a buffer of DEBUG's own, so no memory changes, and D still continues from where it left off (as bytes).  `Unable to read sector` means that the sector couldn't be read (eg, it's past the end of the volume), and `Invalid drive` means that there's no such drive.
+
+	-DS A: 0
+	0000 E9 96 00 50 43 4A 53 2E-4F 52 47 00 02 02 01 00  ...PCJS.ORG.....
+	0010 02 70 00 D0 02 FD 02 00-09 00 02 00 00 00 00 00  .p..............
+
+As a program, DEBUG reads the sector with DOS, as L does, so an empty drive displays the usual `Abort, Retry, Fail?` prompt first, and a drive with a file open for writing can't be read.
+
+The driver can't use DOS, so it asks the drive's own driver for the sector, which is safe only when the machine wasn't stopped while DOS was using a disk (or doing anything else that can't be interrupted), or while a hardware interrupt was being handled.  If it was (eg, at a breakpoint in a disk driver, or when a CTRL-C interrupted a DIR), DS displays `Unable to read sector`; resume with G and stop again (eg, when the system is waiting at a prompt).  The driver displays the same message for a diskette drive that BASIC-DOS hasn't used yet (eg, drive B: before the first DIR B:), and for a drive that isn't a FAT volume with 512-byte sectors (eg, a CD-ROM or network drive).
+
 #### E
 
 > E *address* [*list*]
@@ -264,7 +279,7 @@ Reads a byte (or with IW, a word) from I/O port *port* and displays it (eg, `I 2
 
 Available only in program mode.  The first form loads a program, if none is loaded, as if it had been named on DEBUG's command line.  If it can't be loaded, the error is displayed, and DEBUG stops again, with no program.
 
-The second form reads disk sectors, whether or not a program is loaded (eg, `L A: 0 1 2000:0`): it opens the drive for reading, reads *count* 512-byte sectors, starting at logical sector *sector* of the drive's volume (0 is its boot sector), into memory at *address*, and closes the drive.  As with E, an *address* without a segment uses DS, which is DEBUG's own without a program, so choose an address that's free.  `Invalid drive` means that there's no such drive, and `Unable to read A:` means that the drive couldn't be opened (eg, a file on it is open for writing) or a sector couldn't be read (eg, it's past the end of the volume), in which case any earlier sectors have been stored.  An empty drive displays the usual `Abort, Retry, Fail?` prompt first.  An invalid *count* or *address* (eg, sectors that wouldn't fit in the segment) displays `?`.
+The second form reads disk sectors, whether or not a program is loaded (eg, `L A: 0 1 2000:0`): it opens the drive for reading, reads *count* 512-byte sectors, starting at logical sector *sector* of the drive's volume (0 is its boot sector), into memory at *address*, and closes the drive ([DS](#ds) displays a sector instead, without storing it).  As with E, an *address* without a segment uses DS, which is DEBUG's own without a program, so choose an address that's free.  `Invalid drive` means that there's no such drive, and `Unable to read A:` means that the drive couldn't be opened (eg, a file on it is open for writing) or a sector couldn't be read (eg, it's past the end of the volume), in which case any earlier sectors have been stored.  An empty drive displays the usual `Abort, Retry, Fail?` prompt first.  An invalid *count* or *address* (eg, sectors that wouldn't fit in the segment) displays `?`.
 
 #### LN
 

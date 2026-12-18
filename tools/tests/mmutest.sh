@@ -23,7 +23,7 @@
 #   tools   the "r3" machine with a hard disk, where MAKE rebuilds PRIMES.EXE and SLEEP.COM with the protected-mode build
 #           tools in src/tools/bd (see tools/misc/mkne.js), which must match the binaries of the last build, runs EXEMOD
 #           and MAPSYM, which must succeed, and builds MEM32.EXE, FIND16.EXE, and FIND32.EXE with src/os/sdk's MK.BAT and makefile (MASM5, LINK386 and
-#           CL386, which are OS/2 programs that use the libraries in BD\DLL, and LINK4), and runs FIND16 (an OS/2 program, too; the 32-bit
+#           CL386, which are OS/2 programs that use the libraries in BD\DLL, and LINK), and runs FIND16 (an OS/2 program, too; the 32-bit
 #           programs need an 80386)
 #
 # By default, it runs all nine.  Every machine except "8088" boots a modified copy of the configuration, in
@@ -84,7 +84,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
 MISC\OBJ\PRIMES.EXE: MISC\PRIMES.ASM MISC\PRIMES.DEF
 	MASM5 /MX /R /D$(REL) /I..\OS\INC MISC\$*.ASM,MISC\OBJ\$*.OBJ,NUL;
 	LINK MISC\OBJ\$*.OBJ,OBJ\$*.EXE;
-	LINK4 MISC\OBJ\$*.OBJ,$@/ALIGN:16,NUL,,MISC\$*.DEF;
+	LINK MISC\OBJ\$*.OBJ,$@/ALIGN:16,NUL,,MISC\$*.DEF;
 	DEL MISC\OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
 
@@ -100,8 +100,7 @@ M.SYM: OBJ\SLEEP.COM
 EOF
                 tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;CD MT;MAKE REL=$(cat tools/pc/disks/mkmode) MAKEFILE;$ok;COMP MISC\OBJ\PRIMES.EXE REF.EXE;COMP OBJ\SLEEP.COM REF.COM;DIR M.SYM;CD \OS\SDK;MK $(cat tools/pc/disks/mkmode);$ok;DIR *.EXE;FIND16 /C NAME MEM32.DEF;SLEEP 1;CD \;QUIT" \
                     --sys=bd:2 --target=10M --serial --normalize --nosync --speed=8 | tee "$log"
-                if ! grep -q "Assembler Version 5.10BD" "$log" || ! grep -q "Linker  Version 3.05BD" "$log" ||
-                   ! grep -q "Linker  Version 5.00.12BD" "$log" || ! grep -q "Utility  Version 4.02BD" "$log" ||
+                if ! grep -q "Assembler Version 5.10BD" "$log" || ! grep -q "Linker  Version 5.01.17BD" "$log" || ! grep -q "Utility  Version 4.02BD" "$log" ||
                    ! grep -q "Utility  Version 4.00BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
                    [ "$(grep -c "^EXITOK" "$log")" -ne 2 ] || grep -q "EXITBAD" "$log" || grep -q "CPU fault" "$log" ||
                    [ "$(grep -c "Files compare ok" "$log")" -ne 2 ] || ! grep -q "Linker  Version 1.01.015" "$log" ||

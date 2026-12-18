@@ -204,7 +204,7 @@ The CPU driver manages memory (see [Protected Mode](../mmu/)), and only its 8086
 
 ### DOSVARS
 
-DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is for the first memory segment, but it's always zero, since there's no MCB chain for programs to walk (CPU manages memory); the rest of the structure is BASIC-DOS-specific.  A program at ring 3 can't read the kernel's memory, so a program gets facts about the system from [SYSINFO](#sysinfo) instead.  ES:DX points to the word that holds the active SCB's offset (zero before the first session starts), so that a debugger loaded as a driver can find the current session (SCB_NUM) whenever it stops the machine, without calling DOS.
+DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is for the first memory segment, but it's always zero, since there's no MCB chain for programs to walk (CPU manages memory); the rest of the structure is BASIC-DOS-specific.  A program at ring 3 can't read the kernel's memory, so a program gets facts about the system from [SYSINFO](#sysinfo) instead.  ES:DX points to the word that holds the active SCB's offset (zero before the first session starts), so that a debugger loaded as a driver can find the current session (SCB_NUM) whenever it stops the machine, without calling DOS.  The two bytes after that word (at SCB_LOCKOFF) are scb_locked and int_level, both -1 unless a session is locked or a hardware interrupt is being serviced, so that the debugger can tell when it's safe to send a request to a block driver (see DEBUG's DS command).
 
 | Offset | Field | Description |
 |--------|-------|-------------|
@@ -230,6 +230,8 @@ DOS_MSC_GETVARS returns ES:BX -> DOSVARS.  As in PC DOS, the word before it is f
 | 0Ah | SI_HOTKEY | The HOTKEY= control character (zero if none) |
 | 0Bh | (none) | The first CD-ROM drive (1 = A:), or zero if none (eg, for MSDOS.COM's MSCDEX functions) |
 | 0Ch | SI_SFBREFS | Total references to open files (the sum of every SFB's reference count) |
+| 0Eh | (none) | Size of a disk buffer, including its header |
+| 10h | (none) | Size of an [SFB](#sfb) (larger in BASDOS32.COM) |
 
 ### PROGINFO
 

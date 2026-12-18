@@ -27,6 +27,7 @@ CLN_MASKHI	equ	0FFFh		; upper half of a FAT32 entry's CLN
 
 	ASSERT	<size SCB>,EQ,SCB_SIZE32
 	ASSERT	<size SFB>,EQ,SFB_SIZE32
+	ASSERT	<size BPBEX>,EQ,BPBEX_SIZE32
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

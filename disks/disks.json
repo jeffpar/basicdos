@@ -51,12 +51,13 @@
     },
     "demo": {
       "comment": [
-        "The demo diskettes have only BD (BIN, BAS, SYS, and FNT), with no BD/DEMOS or BD/DLL: the demo pages load release",
-        "Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.BD files run demos from there",
-        "(eg, B:\\BD\\DEMOS\\HELLO), add B:\\BD\\BAS, B:\\BD\\DEMOS, and B:\\BD\\SAMPLES to PATH$, and set LIBPATH=B:\\BD\\DLL (or C:\\BD\\DLL, if they use the hard disk).  They leave out",
-        "SERVER.COM, FETCH.BAS, FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS,",
-        "E100.SYS, and RTL8139.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the Networking",
-        "and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
+        "The demo diskettes have only BD (BIN, BAS, SYS, and FNT), with no BD/DEMOS or BD/DLL: the demo pages load",
+        "release Disk 2 (or the Tests diskette, which has both too) in drive B:, so their CONFIG.BD files run demos",
+        "from there (eg, B:\\BD\\DEMOS\\HELLO), add B:\\BD\\BAS, B:\\BD\\DEMOS, and B:\\BD\\SAMPLES to PATH$, and set",
+        "LIBPATH=B:\\BD\\DLL (or C:\\BD\\DLL, if they use the hard disk).  They leave out SERVER.COM, FETCH.BAS,",
+        "FTP.BAS, NET.BAS, PING.BAS, TERM.BAS, and WEB.BAS, with the TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and",
+        "RTL8139.SYS drivers that they use, which need the modem on COM2 or the network adapter that only the",
+        "Networking and hard disk demo pages have (see _includes/modem.html), and HEXDUMP.BAS (on release Disk 2)."
       ],
       "folders": [ "bd", {
         "BD/BIN": [ "[BD/BIN]", "-SERVER.COM" ],
@@ -70,10 +71,10 @@
   "disks": {
     "BASICDOS-360K-DISK1": {
       "comment": [
-        "Release Disk 1 is bootable, with every BD file but 8 utilities (COMP, DISKCOPY, HEXDUMP,",
-        "LABEL, LS, TREE, VOL, and WEB), the fonts, and the libraries (all on Disk 2, to leave room); its CONFIG.BD uses only its own files",
-        "(no folders of drive B:, and no demos, which are all on Disk 2).  Its title includes the version, which also lists it",
-        "first."
+        "Release Disk 1 is bootable, with every BD file but 8 utilities (COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE,",
+        "VOL, and WEB), the fonts, and the libraries (all on Disk 2, to leave room); its CONFIG.BD uses only its own",
+        "files (no folders of drive B:, and no demos, which are all on Disk 2).  Its title includes the version, which",
+        "also lists it first."
       ],
       "config": "./disks/release/CONFIG.BD",
       "label": "BASIC-DOS",
@@ -144,9 +145,9 @@
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.BD", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-SM": {
       "comment": [
-        "The Session Manager diskette is a demo diskette with SM.EXE (which only the 1.44M release and the hard disk also have),",
-        "in BD/BIN, and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it,",
-        "so its CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
+        "The Session Manager diskette is a demo diskette with SM.EXE (which only the 1.44M release and the hard disk",
+        "also have), in BD/BIN, and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2",
+        "doesn't have it, so its CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",
@@ -176,9 +177,9 @@
     "BASICDOS-360K-TESTS": {
       "comment": [
         "The test programs (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the",
-        "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room for",
-        "them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS, too, so",
-        "that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
+        "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room",
+        "for them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS,",
+        "too, so that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
         "B:\\BD\\DEMOS\\HELLO)."
       ],
       "title": "BASIC-DOS Tests",
@@ -195,19 +196,19 @@
     "BASICDOS-20MB": {
       "comment": [
         "The hard disk has everything, including SM.EXE and GFX.DLL (see BASICDOS-360K-SM), WOLF3D (with WOLF3D.BAT in",
-        "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it on",
-        "BASIC-DOS), and the build tools.  TOOLS/BIN has the",
-        "tools in src/tools/dos and src/tools/os2 (see src/tools/README.TXT), overlaid with the BASIC-DOS versions in",
-        "src/tools/bd (eg, MASM, MAKE, and LINK4; mk.sh gets the same result from the order of its PATH$), and then the",
-        "manifest's TOOLS (eg, MSBASIC); TOOLS itself has only README.TXT.  The C compiler's include files and libraries",
-        "come next (the BASIC-DOS libraries replace the originals with the same names, just as the BASIC-DOS tools do,",
-        "and the 386 C compiler's are in their 386 subfolders, where BDCRT386.OBJ is added to the original library),",
-        "followed by the BASIC-DOS C startup code and floating-point library sources (with a test), the source of",
-        "STUB.EXE, BDC's source (BDC.EXE is in TOOLS/BIN), and the C demos (HELLO is the sample that explains each step).",
-        "All but the first of those have a makefile that builds a program there, and BDC and the demos also have MAKE386,",
-        "which builds them with the 386 C compiler (and the demos MAKEBDC, which builds them with BDC); each of those",
-        "makefiles puts what it builds in a subfolder of its own (BIN, 386, or BDC), which holds the .DEF files that it",
-        "links with.  SUCKS gets everything in its folder but README.md (README.TXT is the version for the disk)."
+        "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",
+        "on BASIC-DOS), and the build tools.  TOOLS/BIN has the tools in src/tools/dos and src/tools/os2 (see",
+        "src/tools/README.TXT), overlaid with the BASIC-DOS versions in src/tools/bd (eg, MASM, MAKE, and LINK; mk.sh",
+        "gets the same result from the order of its PATH$), and then the manifest's TOOLS (eg, MSBASIC); TOOLS itself",
+        "has only README.TXT.  The C compiler's include files and libraries come next (the BASIC-DOS libraries replace",
+        "the originals with the same names, just as the BASIC-DOS tools do, and the 386 C compiler's are in their 386",
+        "subfolders, where BDCRT386.OBJ is added to the original library), followed by the BASIC-DOS C startup code",
+        "and floating-point library sources (with a test), the source of STUB.EXE, BDC's source (BDC.EXE is in",
+        "TOOLS/BIN), and the C demos (HELLO is the sample that explains each step).  All but the first of those have a",
+        "makefile that builds a program there, and BDC and the demos also have MAKE386, which builds them with the 386",
+        "C compiler (and the demos MAKEBDC, which builds them with BDC); each of those makefiles puts what it builds",
+        "in a subfolder of its own (BIN, 386, or BDC), which holds the .DEF files that it links with.  SUCKS gets",
+        "everything in its folder but README.md (README.TXT is the version for the disk)."
       ],
       "hd": true,
       "config": "./machines/demos/bd/hd/CONFIG.BD",

@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS NE Library Tests: module definitions for LINK4, which builds
+; BASIC-DOS NE Library Tests: module definitions for LINK, which builds
 ; DLLTESTS.EXE as an NE program (see the TESTS makefile) whose stub is a
 ; real-mode program that says the tests were skipped.  IMPORTS names the
 ; library functions it calls, by module and ordinal.

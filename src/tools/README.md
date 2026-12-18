@@ -26,7 +26,7 @@ The hard disk's **TOOLS\\BIN** gets the files in `dos` and `os2`, overlaid with 
 
 ### Protected-Mode Tools
 
-MASM, MASM5, MAKE, LINK, LINK4, EXEMOD, MAPSYM, and EXE2BIN in `bd` are the originals converted from MZ to NE executables.  They perform the same as the originals: BASIC-DOS builds itself with them, in either mode, and the binaries are the same as those of an MS-DOS build.
+MASM, MASM5, MAKE, LINK, EXEMOD, MAPSYM, and EXE2BIN in `bd` are the originals converted from MZ to NE executables.  They perform the same as the originals: BASIC-DOS builds itself with them, in either mode, and the binaries are the same as those of an MS-DOS build.
 
 Protected-mode BASIC-DOS runs the NE images at ring 3, and in real mode, an NE loader stub, in place of the MZ image, runs the same NE image.  The NE images have fixed code and data segments, translate the MZ segment relocations to NE relocations, replace privileged CLI and STI instructions where necessary, and adapt the programs' real-mode memory setup.  Their banners end in "BD" (eg, "Version 4.00BD") to identify the conversions, except for EXE2BIN, which has no banner.
 
@@ -59,12 +59,12 @@ The compiler's include files ([os2/include](os2/include/)) and library ([os2/lib
 
 ### C Programs
 
-C programs for protected mode are NE programs, which LINK4 builds.  The compiler's libraries start a program with real-mode code (it sizes the data segment with segment arithmetic, shrinks the program's memory, and disables interrupts), so `bd/lib` has BASIC-DOS versions of the four C libraries (SLIBC.LIB, MLIBC.LIB, CLIBC.LIB, and LLIBC.LIB), in which the startup module (crt0) has been replaced with [bdcrt0.asm](bd/crt/bdcrt0.asm), which also replaces the stdalloc module, and the brkctl module with [bdbrk.asm](bd/crt/bdbrk.asm); they're otherwise the same.
+C programs for protected mode are NE programs, which LINK builds from a module definitions file.  The compiler's libraries start a program with real-mode code (it sizes the data segment with segment arithmetic, shrinks the program's memory, and disables interrupts), so `bd/lib` has BASIC-DOS versions of the four C libraries (SLIBC.LIB, MLIBC.LIB, CLIBC.LIB, and LLIBC.LIB), in which the startup module (crt0) has been replaced with [bdcrt0.asm](bd/crt/bdcrt0.asm), which also replaces the stdalloc module, and the brkctl module with [bdbrk.asm](bd/crt/bdbrk.asm); they're otherwise the same.
 
 To build a program on a BASIC-DOS hard disk (eg, HELLO.C, small model):
 
     CL /c /FPa /I\TOOLS\INCLUDE HELLO.C
-    LINK4 HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
+    LINK HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
     STUB HELLO.NE HELLO.EXE
 
 where HELLO.DEF contains these lines (the heap and the stack share the sum of the two sizes; see `bdcrt0.asm`):
@@ -91,7 +91,7 @@ BDC.EXE is a small, fast, single-pass C compiler written for BASIC-DOS.  Microso
 BDC's object files follow Microsoft C 4.00's small model conventions (the same segments, names, calling sequence, and long arithmetic routines), so a program is linked with the same libraries, in the same way, and can mix object files from both compilers:
 
     BDC /I\TOOLS\INCLUDE HELLO.C
-    LINK4 HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
+    LINK HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
     STUB HELLO.NE HELLO.EXE
 
 Its switches are `/I`*dir* (a directory to look for include files in), `/D`*name*[`=`*text*] (define a macro), `/FI`*file* (include a file ahead of the source file), and `/Fo`*file* (name the object file, which otherwise has the source file's name and goes in the current directory).  Without arguments, BDC displays its banner and prompts for the source and object filenames (an extension defaults to .C or .OBJ), and `/?` or `/help` (or an invalid command line) displays its usage.

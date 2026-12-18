@@ -477,8 +477,9 @@ DEFPROC	advance_cln,DOS
 	X32	<xchg dx,[bx].SFB_CURCLN>; DX = current CLN (and zero CURCLN)
 	X32	<push dx>
 	call	get_cln
+	jc	anc7			; keep the error code in AX
 	X32	<xchg ax,dx>		; AX = next CLN
-	X32	<pop dx>		; DX = current CLN
+anc7:	X32	<pop dx>		; DX = current CLN
 	jc	anc8
 	call	next_hint		; AX = next CLN (zero if none)
 	X32	<mov [bx].SFB_CURCLN,ax>

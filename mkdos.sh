@@ -64,9 +64,11 @@
 # does a clean build there, with each component's MKDOS.BAT running
 # "MAKE /I ASM=MASM", so that the ASM macro overrides the makefile's
 # (ASM=MASM5) and one failure doesn't stop the rest (src, its build outputs,
-# and the disk images aren't touched).  It then lists every module that failed
-# to assemble or has less than MINFREE bytes of symbol space free, saves the
-# build's output in tools/pc/disks/masm4.log, and removes the copy, exiting
+# and the disk images aren't touched).  BASDOS32 (os/dos32) is skipped, since
+# it needs MASM 5.10B's larger symbol space.  It then lists every module that
+# failed to assemble (or whose next step failed, such as WBOOT's boot sector
+# check) or has less than MINFREE bytes of symbol space free, saves
+# the build's output in tools/pc/disks/masm4.log, and removes the copy, exiting
 # with 1 if any module failed.  It's an occasional check (eg, before a commit),
 # not part of every build.
 #
@@ -81,6 +83,7 @@ masm4() {
     rm -rf "$dir" "$dir.json"
     rsync -a --exclude=/MKFINAL --exclude=/CLEAN --exclude=/msdos "$src/" "$dir/" || return 1
     find "$dir" -iname mkdos.bat -exec perl -pi -e 's/\bMAKE REL=/MAKE \/I ASM=MASM REL=/' {} +
+    perl -pi -e 's/^CD \.\.\\DOS32\b/CD ..\\CMD/' "$dir/os/dos/mkdos.bat"
     touch "$dir/CLEAN"
     [ "$1" = FINAL ] && touch "$dir/MKFINAL"
     echo "Building with MASM 4.00 ($1) in $dir..."
@@ -107,7 +110,7 @@ masm4() {
     rm -rf "$dir" "$dir.json"
     tr -d '\r' < "$log" | awk -v min=$MINFREE -v mode=$1 -v mins=$(((SECONDS - start + 30) / 60)) '
         / (MASM|masm) .*\.(ASM|asm),/ { for (i = 1; i <= NF; i++) if ($i ~ /\.(ASM|asm),/) { split($i, a, ","); mod = a[1] }; n++ }
-        /Out of memory|\) ?: (error|Error)/ { bad[mod] = bad[mod] ? bad[mod] : $0 }
+        /Out of memory|\) ?: (error|Error)| - error [0-9]+ \(ignored\)/ { bad[mod] = bad[mod] ? bad[mod] : $0 }
         /Bytes symbol space free/ { free[mod] = $1 }
         / [1-9][0-9]* Severe +Errors/ { if (!bad[mod]) bad[mod] = $0 }
         END {

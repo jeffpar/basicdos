@@ -36,15 +36,18 @@ DOS	segment word public 'CODE'
 	DEFWORD	cfg_counts,0,3		; # BUFFERS, FILES, SESSIONS (sysinit)
 	DEFWORD	mcb_limit,0		; MEMORY_SIZE, in paragraphs
 	DEFWORD	scb_active,0		; offset of active SCB (zero if none)
+;
+; scb_locked and int_level are required to be addressable as a single word,
+; and they must follow scb_active, which is where a debugger finds them (see
+; msc_getvars, and SCB_LOCKOFF in dos.inc).
+;
+	DEFBYTE	scb_locked,-1		; -1 if unlocked, >= 0 if locked
+	DEFBYTE	int_level,-1		; device driver interrupt level
+	ASSERT	<offset scb_locked - offset scb_active>,EQ,SCB_LOCKOFF
 	DEFWORD	load_reserve,0		; sessions to load next (see load_program)
 	DEFWORD	key_boot,0		; records key pressed at boot, if any
 	EXTNEAR	scb_return
 	DEFWORD	scb_stoked,<offset scb_return>
-;
-; scb_locked and int_level are required to be addressable as a single word.
-;
-	DEFBYTE	scb_locked,-1		; -1 if unlocked, >= 0 if locked
-	DEFBYTE	int_level,-1		; device driver interrupt level
 ;
 ; Hard error state (see dev_error): the top of the hard error stack (which
 ; sysinit moves in protected mode; see ERR_STACK_TOP), and a non-zero count

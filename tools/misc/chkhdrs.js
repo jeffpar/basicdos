@@ -338,7 +338,7 @@ function linkGroups(dir)
             addGroup(objs);
         } else if (n.toLowerCase() == "makefile") {
             for (const l of fs.readFileSync(p, "latin1").split(/\r?\n/)) {
-                const m = l.match(/^\s+(?:\$\(LINK4?\)|link4?)\s+([^,]*)/i);
+                const m = l.match(/^\s+(?:\$\(LINK\)|link)\s+([^,]*)/i);
                 if (m && m[1].includes("+")) addGroup(m[1].split("+").map((s) => s.trim()));
             }
         }

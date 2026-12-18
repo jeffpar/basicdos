@@ -12,7 +12,7 @@ Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the cu
 
 - `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a CONFIG.BD
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
-- `/F:`*size* selects a diskette's size: `360`, `720`, or `1200`
+- `/F:`*size* selects a diskette's size: `360`, `720`, `1200`, or `1440`
 - `/1` formats one side of a 360K diskette
 - `/8` formats 8 sectors per track on a 360K diskette, for PC DOS 1.x
 
@@ -28,8 +28,9 @@ FORMAT prompts for the diskette, formats and verifies every track (with the disk
 | `/F:360 /1 /8` | 160K | 40 | 1 | 8 | 512 | 64 |
 | `/F:720` | 720K | 80 | 2 | 9 | 1K | 112 |
 | `/F:1200` | 1.2M | 80 | 2 | 15 | 512 | 224 |
+| `/F:1440` | 1.44M | 80 | 2 | 18 | 512 | 224 |
 
-Without `/F`, FORMAT uses the drive's own size, which the BIOS of a PC AT (or later) reports, and a PC or XT doesn't (so 360K), and a 1.44M drive formats 720K diskettes.  On a machine whose BIOS reports a drive's size, `/F:360` needs a 5.25-inch drive, `/F:720` a 3.5-inch drive, and `/F:1200` a high-capacity 5.25-inch drive.  Cluster sizes and root directory sizes follow the PC DOS 2.x rules, with 12-bit FATs, except that 1.2M diskettes get PC DOS 3.x's layout.
+Without `/F`, FORMAT uses the drive's own size, which the BIOS of a PC AT (or later) reports, and a PC or XT doesn't (so 360K).  On a machine whose BIOS reports a drive's size, `/F:360` needs a 5.25-inch drive, `/F:720` a 3.5-inch drive, `/F:1200` a high-capacity 5.25-inch drive, and `/F:1440` a 1.44M drive (which also formats 720K diskettes, with `/F:720`).  Cluster sizes and root directory sizes follow the PC DOS 2.x rules, with 12-bit FATs, except that 1.2M and 1.44M diskettes get PC DOS 3.x's layout.
 
 A write-protected diskette, an empty drive, or a track that can't be formatted (`Track` *n* `bad - disk unusable`) ends the format.
 
@@ -80,7 +81,7 @@ An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to
 - `Cannot format the system drive`
 - `Cannot format drive` *drive* `(files are open)`
 - `Drive` *drive* `can't format` *size*`K diskettes`: the drive's size doesn't allow it
-- `Invalid size (use /F:360, /F:720, or /F:1200)`, or for a new hard disk volume, `Invalid size`
+- `Invalid size (use /F:360, /F:720, /F:1200, or /F:1440)`, or for a new hard disk volume, `Invalid size`
 - `Drive` *drive* `requires BASDOS32.COM`, for a volume over 32Mb when BASDOS.COM is running
 - `Cannot transfer the system to a FAT16 volume over 32Mb`, for `/S`
 - `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs

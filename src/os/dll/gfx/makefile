@@ -12,11 +12,11 @@
 #
 ASM=MASM5
 #
-# LINK4 builds NE libraries (the DLL files that the NE loader looks for in
+# LINK builds NE libraries (the DLL files that the NE loader looks for in
 # the system drive's BD\DLL directory, or the one that LIBPATH= names).
 # GFX.DLL has graphical functions and components (see SM.INC).
 #
-LINK4=LINK4
+LINK=LINK
 AFLAGS=/MX /R /D$(REL) /I..\..\INC
 #
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
@@ -38,5 +38,5 @@ OBJ\INCS: ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
 #
 OBJ\GFX.DLL: GFX.ASM GFX.DEF OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK4) OBJ\$*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
+	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
 	DEL OBJ\$*.OBJ

@@ -23,14 +23,15 @@
  *   - CLI and STI, which fault at ring 3.  They usually surround a stack switch,
  *     where they're unnecessary, because MOV SS inhibits interrupts.
  *   - Writes through CS, since code segments are read-only.
- *   - A return to PSP:0000h, which isn't code in protected mode (see LINK).
+ *   - A return to PSP:0000h, which isn't code in protected mode (see
+ *     EXE2BIN).
  *   - The initial SP, which BASIC-DOS uses to build the program's first register
  *     frame.  An MZ program's SP is relative to its own stack segment, so an NE
  *     program that puts its stack in DGROUP needs a new SP (see patchStartup).
  *
  * A banner ending in "BD" identifies each conversion.
  *
- * To add the NE loader to any NE program (eg, one that LINK4 built, whose stub it
+ * To add the NE loader to any NE program (eg, one that LINK built, whose stub it
  * then replaces):
  *
  *      node tools/misc/mkne.js --stub in.exe out.exe
@@ -650,186 +651,108 @@ const PROGRAMS = [
     },
 
     /*
-     * LINK4 5.00.12
-     */
-    {
-        name: "LINK4",
-        hash: "1c5d073d5b1891e87a0c4107190525b1bd156f2285a20ae11faa247313a44748",
-        convert({ image }) {
-
-            /*
-             * LINK4's virtual memory is the same as LINK's (see LINK): 512-byte
-             * pages in memory above DGROUP, addressed as base + page * 20h, and in
-             * VM.TMP after that.  So it gets the same changes: the first 128 pages
-             * go in one 64K block, which the page read and write routines address
-             * as selector:(page * 200h), and if the block isn't available, the
-             * page count is zero, so VM.TMP gets all the pages.
-             */
-            patch(image, 0xb715,
-                "8b1e9600 1e 58 050010 a3a021 2bd8 7702 33db b90500 d3eb 891ea221",
-                `
-                bb0010                  // mov bx,1000h
-                b448 cd21               // DOS_MEM_ALLOC
-                a3a021                  // mov [21A0h],ax
-                bb8000                  // mov bx,128
-                7302                    // jnc $+4
-                33db                    // xor bx,bx
-                891ea221                // mov [21A2h],bx
-            `);
-            patch(image, 0xb60e, "b90500 d3e0 0306a021 8cd9 8ec1 8ed8 33f6", `
-                b109                    // mov cl,9
-                d3e0                    // shl ax,cl
-                96                      // xchg si,ax
-                8cd9 8ec1               // mov cx,ds / mov es,cx
-                8e1ea021                // mov ds,[21A0h]
-            `);
-            patch(image, 0xb695, "b90500 d3e0 0306a021 8ec0 33ff", `
-                b109                    // mov cl,9
-                d3e0                    // shl ax,cl
-                97                      // xchg di,ax
-                8e06a021                // mov es,[21A0h]
-            `);
-
-            /*
-             * LINK4 sizes its MZ allocation with real-mode segment arithmetic.
-             * Install a fixed 64K NE data segment instead, and put its stack at
-             * the top.  MOV SS inhibits interrupts through MOV SP, so the CLI and
-             * STI would only fault.
-             */
-            patch(image, 0x010b,
-                "268b1e0200 891e9600 2bd8 f7c300f0 7506 b104 d3e3 eb03 bbf0ff",
-                "bbf0ff");
-            patch(image, 0x0125, "fa");
-            patch(image, 0x012a, "fb");
-
-            /*
-             * Add "BD" to LINK4's buffered banner after its final version
-             * component.  The helper also supplies the AX value of the MOV that
-             * its call replaces.
-             */
-            const codeEnd = 0xc630;
-            const dataEnd = 0xe866;
-            const writer = bytes(`
-                b8 3622                 // mov ax,suffix
-                50                      // push ax
-                b8 0222                 // mov ax,stdout stream
-                50                      // push ax
-                e8 ${hexWord(0xba65 - (codeEnd + 11))}  // formatted output
-                83c404                  // add sp,4
-                b8 2b20                 // mov ax,202Bh
-                c3                      // ret
-            `);
-            patch(image, 0xa7da, "b82b20", nearCall(0xa7da, codeEnd));
-            return {
-                frames: new Map([[0x0c63, 2]]),
-                segments: [
-                    { start: 0, end: codeEnd, extra: writer },
-                    { start: codeEnd, end: dataEnd, size: 0, data: true,
-                      extra: Buffer.from("BD\0", "ascii") }
-                ],
-                autoData: 2,
-                ip: 0x0100,
-                cs: 1,
-                sp: 0xfff0,
-                ss: 2
-            };
-        }
-    },
-
-    /*
-     * LINK 3.05
+     * LINK 5.01.17 (Windows 3.1 DDK)
+     *
+     * A medium-model C program, with two code segments (frames 0 and FC6h), a
+     * far data segment (its messages, at 1545h), and DGROUP (1712h).  Each code
+     * segment's last function runs into the next frame's first paragraph.
      */
     {
         name: "LINK",
-        hash: "8bd6d1144ee8acf4dc13a48e46070c642e962bb3822edacbe5a76a95e7a692b1",
-        convert({ image }) {
+        hash: "a0ca9ccca97dc1b6f597cf9f6ff8a3f0807dddbd0b552635e0f77754fbdfab71",
+        convert({ source, image }) {
+            const sp = patchStartup(image, 0x13b59, 0x13b9e, word(source, 0x10));
 
             /*
-             * LINK sizes its MZ allocation with real-mode segment arithmetic.
-             * Install a fixed 64K NE data segment instead, and put its stack at
-             * the top.  MOV SS inhibits interrupts through MOV SP, so the CLI and
-             * STI would only fault.
-             *
-             * LINK also reads the word at 5ECEh, the last map file segment, before
-             * setting it, and NE segments start zeroed.  Every real-mode run has
-             * found a nonzero value there, which adds a blank line before a
-             * warning in the map file, so start with a value that isn't a segment,
-             * to produce the same map file.
-             *
-             * LINK's early exits return to PSP:0000h, but the PSP's selector isn't
-             * code in protected mode, so instead of PUSH ES, XOR AX,AX, and PUSH
-             * AX, it pushes the address of an INT 21h exit at the end of the code
-             * segment.
+             * The /EXEPACK code reaches two parts of DGROUP, the header of the
+             * unpacker that it writes (at AB0h) and three of its variables (at
+             * 918h), through a table of frames inside DGROUP (17BDh and 1716h),
+             * using offsets from those frames.  An NE segment for such a frame
+             * would be a separate copy of the bytes, so the table gets DGROUP's
+             * selector instead, and each of those offsets (the last word of
+             * each instruction here) moves up by its frame's distance from
+             * DGROUP.
              */
-            const codeEnd = 0x9670;
-            const dataEnd = 0xa9d4;
-            patch(image, 0x012b, `
-                268b1e0200 891e7601 2bd8 f7c300f0 7506 b104 d3e3 eb03 bbf0ff
-                fa 8ed2 8be3 fb 891e7001 06 33c0 50
-            `, `
-                bbf0ff                  // mov bx,0fff0h
-                c706ce5effff            // mov word ptr [5ECEh],-1
-                8ed2                    // mov ss,dx
-                8be3                    // mov sp,bx
-                891e7001                // mov [170h],bx
-                0e                      // push cs
-                b8 ${hexWord(codeEnd)}  // mov ax,exit
-                50                      // push ax
-            `);
+            const dgroup = 0x1712;
+            for (const [frame, sites] of [
+                [0x1716, [
+                    [0x11adf, "26a1dc08"],      // mov ax,es:[8DCh]
+                    [0x11b79, "26ff36d808"],    // push es:[8D8h]
+                    [0x11c74, "26a1da08"]       // mov ax,es:[8DAh]
+                ]],
+                [0x17bd, [
+                    [0x11a7d, "26a30c00"],      // mov es:[0Ch],ax
+                    [0x11b30, "26a30000"],      // mov es:[0],ax
+                    [0x11b3b, "26a30200"],      // mov es:[2],ax
+                    [0x11b46, "2601060600"],    // add es:[6],ax
+                    [0x11b52, "26a30800"],      // mov es:[8],ax
+                    [0x11b5d, "26a30a00"],      // mov es:[0Ah],ax
+                    [0x11b69, "26a10600"],      // mov ax,es:[6]
+                    [0x11bf2, "26a10600"],      // mov ax,es:[6]
+                    [0x11c2e, "26a10600"],      // mov ax,es:[6]
+                    [0x11c53, "2603060c00"],    // add ax,es:[0Ch]
+                    [0x11c61, "26a10c00"]       // mov ax,es:[0Ch]
+                ]]
+            ]) {
+                for (const [site, original] of sites) {
+                    const moved = bytes(original);
+                    const last = moved.length - 2;
+                    moved.writeUInt16LE(word(moved, last) +
+                        (frame - dgroup) * 16, last);
+                    patch(image, site, original, moved.toString("hex"));
+                }
+            }
 
             /*
-             * LINK's virtual memory keeps 512-byte pages in memory above DGROUP,
-             * and in VM.TMP after that, addressing each page as base + page * 20h.
-             * Selector arithmetic can't do that, so put the first 128 pages in one
-             * 64K block, which the page read and write routines address as
-             * selector:(page * 200h).  If the block isn't available, the page count
-             * is zero, so VM.TMP gets all the pages.
+             * The symbol allocator gets 32K blocks from DOS, and while they
+             * lie within 64K of the first block, it returns pointers relative
+             * to that block's segment, computed from the difference between
+             * the two segments, and searches the symbols with near pointers.
+             * Taking its other path from the start (the one it switches to
+             * when a block is out of range) makes every pointer the block's
+             * own segment and offset, and the searches use far pointers.
              */
-            patch(image, 0x8a40,
-                "8b1e7601 1e 58 050010 a31013 2bd8 7702 33db b90500 d3eb 891e1213",
-                `
-                bb0010                  // mov bx,1000h
-                b448 cd21               // DOS_MEM_ALLOC
-                a31013                  // mov [1310h],ax
-                bb8000                  // mov bx,128
-                7302                    // jnc $+4
-                33db                    // xor bx,bx
-                891e1213                // mov [1312h],bx
-            `);
-            patch(image, 0x8930, "b90500 d3e0 03061013 8cd9 8ec1 8ed8 33f6", `
-                b109                    // mov cl,9
-                d3e0                    // shl ax,cl
-                96                      // xchg si,ax
-                8cd9 8ec1               // mov cx,ds / mov es,cx
-                8e1e1013                // mov ds,[1310h]
-            `);
-            patch(image, 0x89b7, "b90500 d3e0 03061013 8ec0 33ff", `
-                b109                    // mov cl,9
-                d3e0                    // shl ax,cl
-                97                      // xchg di,ax
-                8e061013                // mov es,[1310h]
-            `);
+            patch(image, 0xd0f4, "752a", "eb2a");   // jnz -> jmp
 
             /*
-             * Add "BD" to the NE segment's copy of the banner, which is one string
-             * that's followed by unused zeros.
+             * The only intdosx() call (a read) never sets the SREGS es field,
+             * so intdosx() would load whatever is on the stack into ES; load
+             * it from the DS field instead, as a selector must be valid.
              */
-            const banner = image.indexOf("Version 3.05", codeEnd) + 12;
-            const bannerEnd = image.indexOf("reserved.\r\n\0", banner) + 12;
-            image.copy(image, banner + 2, banner, bannerEnd);
-            image.write("BD", banner, "ascii");
+            patch(image, 0x13e2a, "8e058e5d06", "8e5d061e07");
+
+            /*
+             * The banner ends with its version, and the copyright line that
+             * follows it has two spaces before "All rights reserved", and a
+             * byte of padding after it, so moving the copyright line up two
+             * bytes, without one of those spaces, makes room for "BD".
+             */
+            const text = string => Buffer.from(string, "latin1")
+                .toString("hex");
+            const banner = "\r\nMicrosoft (R) Segmented-Executable Linker" +
+                "  %s 5.01.17";
+            const copyright = "\r\nCopyright (C) Microsoft Corp 1984-1988.";
+            const tail = " %s.\r\n\r\n\0";
+            patch(image, dgroup * 16 + 0x182a,
+                text(`${banner}\0${copyright} ${tail}\0`),
+                text(`${banner}BD\0${copyright}${tail}`));
+            patch(image, 0x12b25, "b86218", "b86418");  // mov ax,copyright
 
             return {
-                frames: new Map([[0x0967, 2]]),
+                frames: new Map([[0, 1], [0x0fc6, 2], [0x1545, 3],
+                    [dgroup, 4], [0x1716, 4], [0x17bd, 4]]),
                 segments: [
-                    { start: 0, end: codeEnd, extra: bytes("b8004c cd21") },
-                    { start: codeEnd, end: dataEnd, size: 0, data: true }
+                    { start: 0, end: 0xfc70 },
+                    { start: 0xfc60, end: 0x15460 },
+                    { start: 0x15450, end: dgroup * 16, data: true },
+                    { start: dgroup * 16, end: image.length, size: 0,
+                      data: true }
                 ],
-                autoData: 2,
-                ip: 0x0120,
-                cs: 1,
-                sp: 0xfff0,
-                ss: 2
+                autoData: 4,
+                ip: word(source, 0x14),
+                cs: 2,
+                sp,
+                ss: 4
             };
         }
     },

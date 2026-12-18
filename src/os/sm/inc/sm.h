@@ -82,6 +82,8 @@ struct sysinfo {
     unsigned char hotkey;
     unsigned char reserved;
     unsigned sfbrefs;
+    unsigned bufsize;           /* size of a buffer (with its header) */
+    unsigned sfbsize;           /* size of an SFB */
 };
 
 /*

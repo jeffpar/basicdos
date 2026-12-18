@@ -558,9 +558,9 @@ DEFPROC	get_next
 	push	es
 	push	ds
 	pop	es
-	mov	bx,ax
-	and	bx,127			; 128 entries per sector
-	shl	bx,1
+	mov	bl,al
+	shl	bl,1			; drop bit 7 (128 entries per sector)
+	mov	bh,0
 	shl	bx,1			; BX = entry's offset
 	db	66h,0C1h,0E8h,7		; SHR EAX,7
 	db	66h,0Fh,0B7h,4Ch,BPB_RESSECS

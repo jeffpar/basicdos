@@ -726,6 +726,10 @@ sq3:	add	al,[bx].SFB_REFS
 	cmp	bx,[sfb_table]._SEG	; every SFB in the table?
 	jb	sq3			; not yet (carry clear when done)
 	stosw				; SI_SFBREFS
+	mov	ax,size BUFHDR + 512
+	stosw				; the size of a buffer
+	mov	ax,size SFB
+	stosw				; and of an SFB
 sq9:	ret
 ENDPROC	scb_query
 

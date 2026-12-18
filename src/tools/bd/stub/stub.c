@@ -9,7 +9,7 @@
  *
  * STUB input output
  *
- * Copies an NE program (eg, one that LINK4 built), replacing its MZ stub with
+ * Copies an NE program (eg, one that LINK built), replacing its MZ stub with
  * the BASIC-DOS NE loader stub (see nestub.asm), so that the program
  * also runs in real mode.  It does what "node tools/misc/mkne.js --stub" does
  * (see stubNE in mkne.js), and produces the same file.

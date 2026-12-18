@@ -41,7 +41,7 @@ PUSHP	macro	var
 	endm
 
 ;
-; LINK4 needs an automatic data segment (DGROUP), which holds our data and
+; LINK needs an automatic data segment (DGROUP), which holds our data and
 ; stack; the stub has only a stack, which follows its code.
 ;
 _DATA	segment word public 'DATA'

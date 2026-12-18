@@ -11,10 +11,10 @@ same on a BASIC-DOS hard disk with the BASIC-DOS sources in C:\SRC; just run
 the MK.BAT file in that directory.
 
 Either way, building BASIC-DOS (MKDOS.BAT on MS-DOS, MK.BAT on BASIC-DOS) runs
-only MAKE, MASM5, LINK, LINK4 (for TESTS\MISC\OBJ\PRIMES.EXE), EXE2BIN, EXEMOD
-(for MSBASIC.EXE), and MAPSYM, all from this collection: on BASIC-DOS, MK finds
-their BASIC-DOS versions in TOOLS\BD, and on MS-DOS, the build disk's
-AUTOEXEC.BAT puts the originals (D:\TOOLS\DOS) first in the PATH.
+only MAKE, MASM5, LINK, CL (for SM.EXE), EXE2BIN, EXEMOD (for MSBASIC.EXE), and
+MAPSYM, all from this collection: on BASIC-DOS, MK finds their BASIC-DOS
+versions in TOOLS\BD, and on MS-DOS, the build disk's AUTOEXEC.BAT puts the
+originals (D:\TOOLS\DOS) first in the PATH.
 
 Over time, this collection has expanded to include some tools some needed to
 build protected-mode binaries, first in assembly (using Microsoft MASM 4.00)
@@ -25,21 +25,21 @@ Microsoft Macro Assembler Package, Version 4.00 (October 16, 1985)
 ------------------------------------------------------------------
 
 All of the package's files are here, except its MAKE.EXE (MAKE 4.00, 24300
-bytes, 10-16-85), which has been replaced (see the next section):
+bytes, 10-16-85) and LINK.EXE (LINK 3.05, 43988 bytes, 10-16-85), which have
+been replaced (see the C Compiler and Windows 3.1 DDK sections below):
 
     COUNT    ASM      5965  10-16-85   sample program (counts words in a file)
     CREF     EXE     15028  10-16-85   Cross-Reference Utility 4.00
     EXEMOD   EXE     11034  10-16-85   EXE File Header Utility 4.00
     EXEPACK  EXE     10848  10-16-85   EXE File Compression Utility 4.00
     LIB      EXE     28716  10-16-85   Library Manager 3.02
-    LINK     EXE     43988  10-16-85   Linker 3.05 (September 29, 1985)
     MAPSYM   EXE     18026  10-16-85   Symbol File Generator 4.00
     MASM     EXE     85566  10-16-85   Macro Assembler 4.00
     README   DOC      7630  10-16-85   Microsoft's release notes
     SYMDEB   EXE     37021  10-16-85   Symbolic Debug Utility 4.00
 
-Building BASIC-DOS uses only EXEMOD, LINK, and MAPSYM from this package (and
-MASM5, below, in place of MASM).  The other files complete the package, for use
+Building BASIC-DOS uses only EXEMOD and MAPSYM from this package (and MASM5,
+below, in place of MASM).  The other files complete the package, for use
 with other software: CREF, EXEPACK, and LIB are additional development tools,
 SYMDEB is a debugger (which the BASIC-DOS Tests diskette has, too), COUNT.ASM
 is a sample, and README.DOC has Microsoft's notes about the release.
@@ -50,7 +50,6 @@ Microsoft C Compiler, Version 4.00 (June 27, 1986)
 These files were taken from this product:
 
     MAKE     EXE     23418  06-27-86   Program Maintenance Utility 4.02
-    LINK4    EXE     60006  07-18-86   Segmented-Executable Linker 5.00.12
     CL       EXE     27381  06-27-86   C Compiler 4.00 (the driver)
     C1       EXE    130757  06-27-86   its first pass (preprocessor, parser)
     C2       EXE    116991  06-27-86   its second pass (code generator)
@@ -62,13 +61,6 @@ These files were taken from this product:
 MAKE 4.02 replaces the MASM package's MAKE 4.00, which runs every command
 through COMMAND /C; MAKE 4.02 runs programs directly, which is faster and
 needs less memory.
-
-LINK4 comes from the product's eighth diskette ("C WINDOWS"), which updated
-the Windows Software Development Kit 1.01 for C 4.00.  It links "new
-executable" (NE) programs, which list each segment's type (code or data),
-size, and relocations, as a protected-mode loader needs.  It builds
-TESTS\MISC\OBJ\PRIMES.EXE (see TESTS\MISC\PRIMES.DEF), with the MS-DOS program
-that LINK builds as its stub, so the file runs in real mode, too.
 
 CL, C1, C2, and C3 are the C compiler: CL runs the three passes, and then
 LINK (unless /c is specified).  They're unmodified, and they compile and link
@@ -111,28 +103,44 @@ its DOS version call with "XCHG AH,AL" and "CMP AX,0314h"), so BASIC-DOS
 recognizes that code and reports the version it's looking for; see
 DOS_MSC_GETVER in the BASIC-DOS technical reference.  The file is unmodified.
 
-The other tools have small stacks, too (MAPSYM's SP is 80h and LINK's is
-100h), but BASIC-DOS has built itself with them without trouble.
+Some of the other tools have small stacks, too (MAPSYM's SP is 80h), but
+BASIC-DOS has built itself with them without trouble.
 
 Microsoft Windows 3.1 Device Development Kit (March 1992)
 --------------------------------------------------------
 
-One file was taken from the DDK's 386\TOOLS folder, which has the tools for
+Two files were taken from the DDK's 386\TOOLS folder, which has the tools for
 building Windows 386 enhanced mode virtual devices (VxDs):
 
     MASM5    EXE    111396  01-05-92   Macro Assembler 5.10B
+    LINK     EXE    107920  01-05-92   Segmented-Executable Linker 5.01.17
 
 MASM5 assembles 80386 code: .386P sources with 32-bit (USE32) segments, as
 32-bit object files for LINK386 (see the next section).  The DDK has a
 LINK386 of its own (1.00.058, 123008 bytes, 01-05-92), which BASIC-DOS used
 until the OS/2 SDK's replaced it.
 
-The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything still
-assembles with MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except
-for AND, OR, and XOR with small immediates, which only MASM5 encodes in the
-shorter (sign-extended byte) form.  The 80386 instructions in 16-bit code are
-still DB bytes, because once a module uses .386, MASM5 writes 32-bit OMF
-records, which LINK 3.x and LINK4 reject.
+LINK is the DDK's LINK4.EXE, renamed (the DDK's 286\TOOLS folder has the same
+file).  It replaced two linkers, the MASM 4.00 package's LINK 3.05 and the
+C 4.00 product's LINK4 (Segmented-Executable Linker 5.00.12, 60006 bytes,
+07-18-86, from its eighth diskette, "C WINDOWS").  It links MS-DOS programs
+to the same bytes as LINK 3.05 (only its map files differ), and it links
+"new executable" (NE) programs and libraries, which list each segment's type
+(code or data), size, and relocations, as a protected-mode loader needs, from
+a module definitions file (eg, TESTS\MISC\PRIMES.DEF).  It also accepts the
+32-bit object records that MASM5 writes once a module uses .386, which LINK
+3.05 and LINK4 reject.  Its NE files differ from LINK4's: their headers name
+Windows as their operating system, unless an EXETYPE statement names another;
+the stub it provides, when there's no STUB statement, says only that the
+program can't run in DOS mode; and with DOSSEG (eg, in a C program), it
+reserves the first 16 bytes of the code segment.  The file is unmodified.
+
+The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything except
+BASDOS32, whose modules need MASM5's larger symbol space, still assembles with
+MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except for AND, OR,
+and XOR with small immediates, which only MASM5 encodes in the shorter
+(sign-extended byte) form.  The 80386 instructions in 16-bit code are still
+DB bytes (or macros that write them), which MASM 4.00 also assembles.
 
 Microsoft OS/2 2.00 Software Development Kit, Pre-Release 2 (June 1, 1990)
 --------------------------------------------------------------------------
@@ -199,7 +207,7 @@ BASIC-DOS Versions
 ------------------
 
 Everything above describes the original files.  On a BASIC-DOS hard disk,
-MASM, MASM5, MAKE, LINK, LINK4, EXEMOD, MAPSYM, EXE2BIN, and the C compiler
+MASM, MASM5, MAKE, LINK, EXEMOD, MAPSYM, EXE2BIN, and the C compiler
 (CL, C1, C2, and C3) in TOOLS\BIN are BASIC-DOS versions that run in protected
 mode, too; their banners end in "BD" (eg, "Version 4.00BD").  The C and
 alternate math libraries in TOOLS\LIB are BASIC-DOS versions as well.  For
@@ -223,6 +231,21 @@ TOOLS\DEMOS\HELLO and SUCKS shows (the makefiles there use Microsoft C).
 "MAKE MAKE386" in TOOLS\BDC builds a 32-bit BDC with the 386 C compiler and
 copies it to TOOLS\BIN\BDC.EXE, replacing the 16-bit one; it compiles the
 same object files, but it runs only on an 80386 in protected mode.
+
+STUB.EXE in TOOLS\BIN isn't one of the original tools either: it copies an
+NE program, replacing the MZ stub that LINK gave it with the BASIC-DOS NE
+loader stub, so that the copy runs in real mode, too, like the BASIC-DOS
+versions above:
+
+    STUB HELLO.NE HELLO.EXE
+
+The stub loads only NE programs whose segments are FIXED, with no imports, as
+LINK builds C programs with definitions files like those in TOOLS\DEMOS\HELLO
+(STUB doesn't check).  STUB is itself a C program built that way, with its
+source in TOOLS\STUB: STUB.C, and NESTUB.ASM, the stub's code, which STUB.EXE
+holds as a far data segment.  "MAKE MAKEFILE" there builds it with Microsoft
+C, MASM, and LINK, and then uses the STUB.EXE in TOOLS\BIN to add the stub to
+the new one.
 
 The makefiles in TOOLS\BDC and TOOLS\DEMOS put what they build in subfolders:
 MAKEFILE in BIN, MAKEBDC in BDC, and MAKE386 in 386, each of which has the

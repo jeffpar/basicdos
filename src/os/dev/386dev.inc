@@ -227,7 +227,7 @@ IRQ_MASTER	equ	78h	; IRQs 0-7
 SEL_SYS		equ	08h	; data: system area
 SEL_LDTD	equ	10h	; LDT
 SEL_CPUCODE	equ	18h	; code: CPU driver
-;		equ	20h	; (unused)
+SEL_RMSEG	equ	20h	; data: a ROM segment load (see exc_common)
 SEL_STACK	equ	28h	; data: caller's stack (see pm_call)
 SEL_TMP		equ	30h	; data: scratch
 SEL_CPU		equ	38h	; call gate: cpu_entry

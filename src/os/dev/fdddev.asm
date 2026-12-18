@@ -552,18 +552,16 @@ DEFPROC	format_track
 ; Set the media type: 1 (360K in a 360K drive), 2 (360K in a 1.2M drive),
 ; 3 (1.2M), or 4 (720K), from the drive type that HDC_GETPARMS returns in BL
 ; (1 = 360K, 2 = 1.2M, 3 = 720K, 4 = 1.44M); that function also returns the
-; DPT address in ES:DI, so those registers are preserved.
+; DPT address in ES:DI, which ft2 reloads.  FDC_SETDASD has no media type
+; for 1.44M (18 sectors), which a later BIOS sets with FDC_SETMEDIA instead,
+; from the last cylinder (79) and sectors per track in CX.
 ;
 	push	bx
 	push	cx
 	push	dx
-	push	es
-	push	di
 	mov	ah,HDC_GETPARMS
 	int	INT_FDC			; BL = drive type
 	mov	al,bl			; AL = drive type
-	pop	di
-	pop	es
 	pop	dx
 	pop	cx
 	pop	bx
@@ -571,11 +569,17 @@ DEFPROC	format_track
 	cmp	al,3			; 3.5" drive?
 	jb	ft1			; no
 	mov	al,4			; yes, so the media type is 720K
-ft1:	cmp	bl,15			; 1.2M media?
+ft1:	mov	ah,FDC_SETDASD
+	push	cx
+	cmp	bl,15			; 1.2M or 1.44M media?
 	jb	ft1a			; no
 	mov	al,3
-ft1a:	mov	ah,FDC_SETDASD
-	int	INT_FDC
+	je	ft1a			; 1.2M
+	mov	ch,79
+	mov	cl,bl			; CX = last cylinder, sectors
+	mov	ah,FDC_SETMEDIA
+ft1a:	int	INT_FDC
+	pop	cx
 ;
 ; Build the table of sector IDs in ddbuf, which no longer holds a sector.
 ;
@@ -652,6 +656,9 @@ DEFPROC	set_dpt
 	cmp	al,9
 	jbe	sd1
 	mov	ah,54h			; gap length for 15 sectors
+	cmp	al,15
+	jbe	sd1
+	mov	ah,6Ch			; gap length for 18 sectors
 sd1:	mov	[DPT_ACTIVE].DP_GAP3,ah
 	pop	bx
 	pop	ds

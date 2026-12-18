@@ -1,4 +1,8 @@
-NAME BDSTUB
+;
+; Module definitions for LINK, which builds STUB.NE.  STUB is a keyword in
+; them, so there is no NAME statement: LINK names the module STUB, after its
+; output file.
+;
 PROTMODE
 CODE FIXED
 DATA FIXED

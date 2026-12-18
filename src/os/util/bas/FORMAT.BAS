@@ -4,10 +4,10 @@
 	'
 	' /S runs SYS to transfer the system to the new volume (see SYS.BAS),
 	' and /V gives the volume a label (asked for, unless given as
-	' /V:label).  A diskette's size is 360, 720, or 1200 (K), with /F:size,
-	' or by default, the drive's own (360K on a PC or XT, whose BIOS
-	' doesn't report it); with 360K, /1 formats one side, and /8 formats 8
-	' sectors per track (for PC DOS 1.x).  Options start with the switch
+	' /V:label).  A diskette's size is 360, 720, 1200, or 1440 (K), with
+	' /F:size, or by default, the drive's own (360K on a PC or XT, whose
+	' BIOS doesn't report it); with 360K, /1 formats one side, and /8
+	' formats 8 sectors per track (for PC DOS 1.x).  Options start with the switch
 	' char (W$), "/" unless CONFIG.BD changes it.
 	'
 	' The drive's volume is opened for writing (an unformatted diskette or
@@ -44,7 +44,7 @@
 5	I = I + 1 : A$ = UCASE$(ARG$(I))
 	WEND
 	IF D$ = "" THEN GOTO 990
-	IF FS AND FS <> 360 AND FS <> 720 AND FS <> 1200 THEN GOTO 920
+	IF FS AND FS <> 360 AND FS <> 720 AND FS <> 1200 AND FS <> 1440 THEN GOTO 920
 	IF FS > 360 AND (H = 1 OR T = 8) THEN PRINT W$; "1 and "; W$; "8 are only for 360K" : END 1
 	' The system drive (V$, which COMMAND.COM was loaded from) and its path
 	' char (PC$) come from DOS function &H3704 (in DH and DL)
@@ -58,22 +58,26 @@
 	P$ = IOCTL$(1, &HF3)
 	IF LEN(P$) > 1 THEN GOTO 100
 	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS
-	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which formats
-	' 720K)
+	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which also
+	' formats 720K)
 	DT = 0 : IF P$ <> "" THEN DT = ASC(P$)
 	IF FS = 0 AND DT = 2 THEN FS = 1200
-	IF FS = 0 AND DT >= 3 THEN FS = 720
+	IF FS = 0 AND DT = 3 THEN FS = 720
+	IF FS = 0 AND DT >= 4 THEN FS = 1440
 	IF FS = 0 THEN FS = 360
 	IF DT AND ((FS = 1200 AND DT <> 2) OR (FS = 720 AND DT < 3)) THEN GOTO 910
+	IF DT AND FS = 1440 AND DT < 4 THEN GOTO 910
 	IF FS = 360 AND DT >= 3 THEN GOTO 910
 	' Diskette geometry: CY cylinders, H heads, T sectors per track, and N
 	' sectors; the media ID is FE (1 head, 8 sectors), FF (2, 8),
-	' FC (1, 9), FD (2, 9), or F9 (720K or 1.2M)
+	' FC (1, 9), FD (2, 9), F9 (720K or 1.2M), or F0 (1.44M)
 	CY = 40
-	IF FS = 720 THEN CY = 80
-	IF FS = 1200 THEN CY = 80 : T = 15
+	IF FS >= 720 THEN CY = 80
+	IF FS = 1200 THEN T = 15
+	IF FS = 1440 THEN T = 18
 	N = CY * H * T : HS = 0
 	M = &HFC - 2 * (T = 8) - (H = 2) : IF CY = 80 THEN M = &HF9
+	IF T = 18 THEN M = &HF0
 10	PRINT "Insert new diskette for drive "; D$
 	PRINT "and strike any key when ready"
 	GOSUB 60
@@ -116,9 +120,10 @@
 	K = 1 : E = 0 : RS = 32 : IF N > 532480 THEN K = 8
 	F = ((N \ K + 2) * 4 + 511) \ 512
 52	'
-	' A 1.2M diskette gets PC DOS 3.x's layout: 1-sector clusters, 224 root
-	' entries, and 7-sector FATs
+	' A 1.2M or 1.44M diskette gets PC DOS 3.x's layout: 1-sector clusters,
+	' 224 root entries, and 7-sector (or for 1.44M, 9-sector) FATs
 	IF N = 2400 AND HS = 0 THEN K = 1 : E = 224 : F = 7
+	IF N = 2880 AND HS = 0 THEN K = 1 : E = 224 : F = 9
 	R = E \ 16 : B = RS + 2 * F + R : CN = (N - B) \ K
 	IF K > 64 OR (F3 <> 0 AND CN < 65525) THEN PRINT : GOTO 930
 	' Copy the boot sector from the system drive, replacing its BPB; the
@@ -346,6 +351,6 @@
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
 	PRINT "Format failed (error"; ERR; ")" : END ERR
 910	PRINT "Drive "; D$; " can't format" + STR$(FS) + "K diskettes" : END 1
-920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, or "; W$; "F:1200)" : END 1
+920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, "; W$; "F:1200, or "; W$; "F:1440)" : END 1
 930	PRINT "Invalid size" : END 1
 990	END 80 ' BERR_USAGE

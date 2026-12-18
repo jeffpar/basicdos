@@ -8,7 +8,7 @@
 # This file is part of BASIC-DOS, a pcjs.org retro-programming project
 #
 # SM.EXE is a Microsoft C 4.00 program (see TOOLS\BD\DEMOS\HELLO\MAKEFILE
-# for what CL and LINK4 do), with its system calls in SMLIB.ASM and its
+# for what CL and LINK do), with its system calls in SMLIB.ASM and its
 # drawing functions in GFX.DLL (see SM.DEF's IMPORTS).  It runs only in
 # protected mode, so its stub isn't the NE loader stub, but PMSTUB.EXE (see
 # PMSTUB.ASM), which LINK builds and SM.DEF names.
@@ -16,7 +16,7 @@
 # DOS\INCLUDE, BD\LIB, and DOS\LIB when MKDOS.BAT or mk.sh builds this (the
 # BASIC-DOS libraries first, then Microsoft's, for LIBH.LIB), or in INCLUDE
 # and LIB when MK.BAT builds it in SRC on BASICDOS-20MB (where BASIC-DOS's
-# libraries replace Microsoft's), so CL and LINK4 get both sets of folders.
+# libraries replace Microsoft's), so CL and LINK get both sets of folders.
 # A macro can't end with a backslash, which MAKE takes as a continuation.
 #
 ASM=MASM5
@@ -24,7 +24,7 @@ AFLAGS=/MX /R /D$(REL) /I..\INC
 CC=CL
 TOOLS=..\..\TOOLS
 CFLAGS=/c /FPa /Gs /IINC /I$(TOOLS)\DOS\INCLUDE /I$(TOOLS)\INCLUDE
-LINK4=LINK4
+LINK=LINK
 LIBS=$(TOOLS)\BD\LIB\+$(TOOLS)\DOS\LIB\+$(TOOLS)\LIB
 #
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
@@ -47,7 +47,7 @@ OBJ\SM.OBJ: SM.C OBJ\INCS
 
 OBJ\PMSTUB.EXE: PMSTUB.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	LINK OBJ\$*.OBJ,$@;
+	$(LINK) OBJ\$*.OBJ,$@;
 
 OBJ\SM.EXE: OBJ\SM.OBJ OBJ\SMLIB.OBJ OBJ\PMSTUB.EXE SM.DEF
-	$(LINK4) OBJ\SM+OBJ\SMLIB,OBJ\SM.EXE/ALIGN:16,NUL,$(LIBS)\,SM.DEF;
+	$(LINK) OBJ\SM+OBJ\SMLIB,OBJ\SM.EXE/ALIGN:16,NUL,$(LIBS)\,SM.DEF;

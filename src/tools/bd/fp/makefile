@@ -12,5 +12,5 @@ fptest.obj: fptest.c
 	cl /c /FPa /I..\include fptest.c
 
 fptest.exe: fptest.obj fptest.def
-	link4 fptest,fptest.ne,nul,..\lib\,fptest.def
+	link fptest,fptest.ne,nul,..\lib\,fptest.def
 	stub fptest.ne fptest.exe

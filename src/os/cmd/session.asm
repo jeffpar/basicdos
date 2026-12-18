@@ -14,10 +14,7 @@
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM).
 ;
 	DOSFUNC equ 1
-	DOSFFB equ 1
 	include	cmd.inc
-	include	bios.inc
-	include	dos.inc
 	include	disk.inc
 	include	query.inc
 	include	nemod.inc
@@ -507,11 +504,11 @@ md2:	mov	di,bp
 	mov	cl,-1
 	DOSUTIL	QRYSCB			; get the system's SYSINFO
 	mov	cx,[bp].SI_BUFFERS
-	mov	ax,size BUFHDR + 512
+	mov	ax,[bp].SI_SFBREFS+2	; AX = size of a buffer
 	mul	cx
 	PRINTF	<"%8ld bytes for %d buffers",13,10>,ax,dx,cx
 	mov	cx,[bp].SI_FILES
-	mov	ax,size SFB
+	mov	ax,[bp].SI_SFBREFS+4	; AX = size of an SFB
 	mul	cx
 	PRINTF	<"%8ld bytes for %d files",13,10>,ax,dx,cx
 	add	sp,size SYSINFO

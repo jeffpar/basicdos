@@ -1209,8 +1209,8 @@ lp6k:	cmp	bx,si
 	jae	lp6l
 	mov	bx,si			; but never less than the minimum
 ;
-; A minimum that can never be met (eg, FFFFh in the MZ stub that LINK4 gives
-; an NE program with no STUB) mustn't wrap around to a small size, so DX
+; A minimum that can never be met (eg, FFFFh in the MZ stub that LINK 5.00
+; gives an NE program with no STUB) mustn't wrap around to a small size, so DX
 ; becomes FFFFh, which lp8 can't allocate, as DOS reports a program too big
 ; to fit in memory.
 ;

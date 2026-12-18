@@ -26,7 +26,7 @@
  * they link with that compiler's libraries and object files:
  *
  *      BDC /I\TOOLS\INCLUDE HELLO.C
- *      LINK4 HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
+ *      LINK HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
  *      STUB HELLO.NE HELLO.EXE
  *
  * It accepts both old-style and prototype-style function definitions, and

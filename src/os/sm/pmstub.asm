@@ -12,8 +12,8 @@
 ; it as OBJ\PMSTUB.EXE, which a module definition file names in its STUB
 ; statement.  In protected mode, BASIC-DOS loads the NE image and ignores the
 ; stub, and in real mode (or on any other DOS), the stub only says so.
-; Without one, LINK4's MZ header asks for FFFFh paragraphs, which no DOS can
-; give, so the program would fail with "Not enough memory".
+; Without one, the stub that LINK provides would only say that the program
+; "cannot be run in DOS mode".
 ;
 	include	macros.inc
 	DOSFUNC equ 1

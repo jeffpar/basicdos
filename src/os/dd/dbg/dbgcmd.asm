@@ -8,22 +8,33 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; get_line, which reads a command line, and the functions that parse its
-; registers, values, addresses, and ranges.  It's resident, and it's separate
-; because dbgdev.asm has no symbol space for it.
+; registers, values, addresses, and ranges, and the D commands that dump
+; memory and disk sectors (see dump_memory and dump_sec).  It's resident, and
+; it's separate because dbgdev.asm has no symbol space for it.
 ;
 	include	macros.inc
+	include	bios.inc
+	include	disk.inc
+	include	dev.inc
 	include	devapi.inc
+	include	dos.inc
+	include	uart.inc
+	include	dosapi.inc
 	include	cpu.inc
 
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<chk_386,cpu_call,get_char,newline,put_char,space>
-	EXTNEAR	<hex_byte,hex_word>
+	EXTNEAR	<hex_byte,hex_word,ax_mem,dump_blocks,dump_tbl,hex_addr>
+	EXTNEAR	<mem_carry,mem_io,peek_b,put_string,com_ds>
 	EXTBYTE	<FLAG_NAMES,HI_TAB,REG_TABLE,REGNAMES,command,cpu_mode>
 	EXTBYTE	<ip_mode,last_cmd,mem_mode>
-	EXTWORD	<mem_seg,regs>
-	EXTABS	<CMD_MAX,CPU_DUAL,R_IP>
+	EXTBYTE	<CMD_Q,dsec_buf,dsec_pkt,dump_mode,dump_size>
+	EXTWORD	<mem_seg,regs,com_port,dos_scb,dos_seg,dos_vars,dsec_end>
+	EXTWORD	<dump_base,dump_off,dump_seg>
+	EXTABS	<CMD_MAX,CPU_DUAL,R_IP,SEC_BYTES>
 	public	gl1			; (patched by dbginit.asm)
+	public	dsc5,dsc6,dsc7		; (see com_ds, in dbginit.asm)
 
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 
@@ -160,8 +171,9 @@ ENDPROC	quote
 ;	SI
 ;
 ; Called by:
-;	asm_line, cmd_b, cmd_r, cmd_v, com_l, end_command, get_num, h32_term,
-;	hex_term, monitor, parse_addr, parse_opnd, parse_range, store_list
+;	asm_line, cmd_b, cmd_r, cmd_v, com_l, dump_sec, end_command, get_num,
+;	h32_term, hex_term, monitor, parse_addr, parse_opnd, parse_range,
+;	store_list
 ;
 DEFPROC	skip_space
 ss1:	cmp	byte ptr [si],' '
@@ -188,7 +200,8 @@ ENDPROC	skip_space
 ;
 ; Called by:
 ;	asm_line, cmd_a, cmd_b, cmd_e, cmd_g, cmd_l, cmd_p, cmd_r, cmd_v,
-;	com_quit, com_rd, dump_blocks, dump_tbl, parse_range, set_bp
+;	com_quit, com_rd, dump_blocks, dump_sec, dump_tbl, parse_range,
+;	set_bp
 ;
 DEFPROC	end_command
 	call	skip_space
@@ -350,7 +363,7 @@ ENDPROC	reg_val32
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmd_r, parse_addr
+;	cmd_r, dump_sec, parse_addr
 ;
 DEFPROC	parse_h32
 	call	h32_term
@@ -860,6 +873,378 @@ ip1:	call	parse_hex		; AX = port
 	xchg	dx,ax
 	ret
 ENDPROC	io_port
+
+;
+; put_err's messages (see dbginit.asm) are here for DS, which follows "read "
+; with "sector".
+;
+	DEFLBL	UNABLE_MSG,byte
+	db	"Unable to ",0
+	DEFLBL	READ_MSG,byte
+	db	"read ",0,"sector",0
+	DEFLBL	DRIVE_MSG,byte
+	db	"Invalid drive",0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dump_sec
+;
+; DS drive: sector reads a sector of a FAT volume into our sector buffer and
+; dumps it as bytes, with offsets in place of addresses (see dump_rows).
+; Program mode reads it with DOS (see com_ds), and rejoins us to dump it or
+; display our messages.  A driver could be stopped anywhere, even in DOS, so
+; we send the request to the drive's driver ourselves, as DOS would (see
+; dev_request), with the drive's BPB as DOS has it.  Drivers don't expect
+; concurrent requests, so the read fails unless DOS's scb_locked and int_level
+; say that no session is locked and no hardware interrupt is being serviced
+; (see SCB_LOCKOFF); it also fails if the BPB isn't valid (eg, a diskette
+; drive that DOS hasn't read yet), if the volume has no FAT (eg, a CD-ROM),
+; and if the sector is past its end.
+;
+; The ROM enables interrupts, so until the driver returns, our port's are off
+; (a CTRL-C would re-enter the monitor), DOS is told that an interrupt is
+; being serviced (see DDINT_ENTER), so that no other reschedules, and we're on
+; a larger stack than the monitor's (see dsec_end); and while dump_base is
+; set, the ROM's INT 13h calls bypass our hook (see dbg_int13).  The buffer,
+; the request, and that stack are memory that only a driver keeps (see
+; resident_end).
+;
+; Inputs:
+;	SI -> command text after DS
+;
+; Outputs:
+;	Carry set if the command was invalid; otherwise, carry clear (after
+;	displaying the sector, or a message)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dump_memory
+;
+	ASSERT	<size DDPRW>,EQ,28	; (see the STOSWs below)
+DEFPROC	dump_sec
+	call	skip_space
+	lodsw				; AL = drive letter, AH = colon
+	sub	ax,(':' SHL 8) + 'A'
+	cmp	ax,26			; are they?
+	jb	dsc0			; yes
+dsc8:	stc
+dsc9:	ret
+dsc0:	push	ax			; save the drive #
+	call	parse_h32		; DX:AX = sector
+	pop	bx			; BL = drive #
+	jc	dsc9
+	call	end_command
+	jc	dsc9
+	cmp	[CMD_Q],0		; program mode?
+	je	dsc0a			; no
+	jmp	com_ds			; yes, so DOS reads the sector
+;
+; Find the drive's BPB in DOS's table, whose entries are larger in BASDOS32
+; (see get_sizes).
+;
+dsc0a:	push	ax
+	mov	ax,BIOS
+	mov	es,ax
+	mov	al,size BPBEX
+	cmp	byte ptr es:[DOS_CPU],0	; is the kernel BASDOS32?
+	je	dsc1			; no
+	mov	al,BPBEX_SIZE32
+dsc1:	mul	bl			; AX = the BPB's offset in the table
+	mov	es,[dos_seg]
+	mov	di,[dos_vars]
+	mov	si,es:[di+DV_BPB_TABLE-DV_MEM_SIZE]._OFF
+	add	si,ax			; ES:SI -> the drive's BPB
+	pop	ax			; DX:AX = sector again
+	cmp	si,es:[di+DV_BPB_TABLE-DV_MEM_SIZE]._SEG
+	jae	dsc6			; there's no such drive
+	mov	di,[dos_scb]		; ES:DI -> scb_active
+	cmp	word ptr es:[di+SCB_LOCKOFF],-1	; could a driver be busy?
+	jne	dsc7			; yes
+	cmp	es:[si].BPB_SECBYTES,SEC_BYTES	; a valid BPB, and sector size?
+	jne	dsc7			; no
+	cmp	es:[si].BPB_FATS,0	; a FAT volume?
+	je	dsc7			; no
+	mov	cx,es:[si].BPB_DISKSECS
+	sub	di,di			; DI:CX = the volume's sectors
+	test	cx,cx
+	jnz	dsc2
+	mov	cx,es:[si].BPB_LARGESECS.LW
+	mov	di,es:[si].BPB_LARGESECS.HW
+dsc2:	cmp	ax,cx
+	mov	cx,dx
+	sbb	cx,di			; is the sector one of them?
+	jb	dsc3			; yes
+dsc7:	mov	si,offset UNABLE_MSG
+	call	put_string
+	call	put_string		; (SI -> READ_MSG, and then "sector")
+dsc7a:	call	put_string
+	call	newline
+	clc
+	ret
+dsc6:	mov	si,offset DRIVE_MSG
+	jmp	dsc7a
+dsc3:	les	di,es:[si].BPB_DEVICE	; ES:DI -> the driver's DDH
+	mov	cx,es:[di].DDH_REQUEST
+	mov	bp,es			; BP:CX -> its request routine
+;
+; Build the DDPRW in dsec_pkt.
+;
+	push	ds
+	pop	es
+	mov	di,offset dsec_pkt
+	push	ax
+	mov	al,size DDPRW
+	mov	ah,bl
+	stosw				; DDP_LEN and DDP_UNIT
+	mov	ax,DDC_READ
+	stosw				; DDP_CMD (and DDP_STATUS)
+	mov	al,0
+	stosw				; (and DDP_CODE)
+	stosw				; DDP_CONTEXT
+	stosw
+	stosw				; DDP_PTR
+	mov	al,SIG_DDP
+	stosw				; DDP_SIG and DDPRW_ID
+	mov	ax,offset dsec_buf
+	mov	[dump_base],ax		; (see dbg_int13 and hex_addr)
+	stosw
+	mov	ax,ds
+	stosw				; DDPRW_ADDR
+	pop	ax
+	stosw				; DDPRW_LBA
+	xchg	ax,dx
+	stosw				; DDPRW_OFFSET (the LBA's upper half)
+	mov	ax,SEC_BYTES
+	stosw				; DDPRW_LENGTH
+	xchg	ax,si
+	stosw
+	mov	ax,[dos_seg]
+	stosw				; DDPRW_BPB
+	mov	ax,sp
+	mov	sp,offset dsec_end
+	push	ax			; (the monitor's SP)
+	push	bp
+	push	cx
+	mov	bp,sp			; [BP] -> the driver's request routine
+	mov	dx,[com_port]
+	inc	dx			; DX -> REG_IER
+	mov	al,0
+	out	dx,al			; no interrupts from our port
+	call	far ptr DDINT_ENTER
+	mov	bx,offset dsec_pkt	; ES:BX -> DDPRW
+	call	dword ptr [bp]
+;
+; A driver preserves only SS:SP (see dev_request), and the ROM may have left
+; interrupts on.
+;
+	cli
+	cld
+	push	ss
+	pop	ds
+	push	ss
+	pop	es
+	clc				; (so that DDINT_LEAVE just returns)
+	pushf
+	call	far ptr DDINT_LEAVE	; (which returns with an IRET)
+	mov	dx,[com_port]
+	inc	dx			; DX -> REG_IER
+	mov	al,IER_RBR_AVAIL OR IER_DELTA
+	out	dx,al			; (as dbgdev_init set it)
+	pop	ax
+	pop	ax
+	pop	sp			; the monitor's stack again
+	test	byte ptr [dsec_pkt].DDP_STATUS+1,DDSTAT_ERROR SHR 8
+	jz	dsc5
+	jmp	dsc7
+dsc5:	mov	ax,ds
+	call	ax_mem			; the memory to dump is ours
+	mov	di,[dump_base]
+	mov	cx,SEC_BYTES
+	mov	ah,1			; (bytes)
+	jmp	short dump_rows
+ENDPROC	dump_sec
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dump_memory
+;
+; Parse D[B|W] [range] and dump memory as bytes or words (128 bytes by
+; default, continuing from the last D, in the last format).  Rows are 16
+; bytes, with ASCII at the right; byte rows are aligned on 16 bytes, with a
+; dash after the 8th byte, and word rows are aligned on 16 bytes or 16 bytes
+; plus 1, so that each word is whole.  Bytes that can't be read (see mem_io)
+; are displayed as ?? (and . at the right).
+;
+; Its dump_rows entry is for DS, which dumps its sector buffer the same way
+; (as bytes), except that with dump_base set, rows are aligned on 16 bytes
+; from there and begin with their offset from it (see hex_addr), and the next
+; D continues where the last one left off.
+;
+; Inputs:
+;	SI -> command text after D
+;	For dump_rows: AH = 1 (bytes), CX = length, mem_seg:DI (in mem_mode),
+;	and dump_base = DI
+;
+; Outputs:
+;	Carry clear if successful, set if invalid (dump state unchanged)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP, ES
+;
+; Called by:
+;	CMD_TABLE
+;
+DEFPROC	dump_memory
+	mov	ah,1
+	lodsb
+	cmp	al,'B'			; DB?
+	je	dm0			; yes
+	inc	ah
+	cmp	al,'W'			; DW?
+	je	dm0			; yes
+	cmp	al,'S'			; DS?
+	jne	dm0b			; no
+	jmp	dump_sec
+dm0b:	cmp	al,'M'			; DM?
+	jne	dm0c			; no
+	jmp	dump_blocks
+dm0c:	cmp	al,'G'			; DG?
+	je	dm0d			; yes
+	cmp	al,'I'			; DI?
+	je	dm0d			; yes
+	cmp	al,'L'			; DL?
+	jne	dm0a			; no
+dm0d:	jmp	dump_tbl
+dm0a:	dec	si
+	mov	ah,[dump_size]		; no, so use the last format
+dm0:	push	ax
+	mov	bp,[dump_seg]
+	mov	di,[dump_off]
+	mov	al,[dump_mode]
+	mov	[mem_mode],al		; (unless there's an address)
+	mov	bx,128
+	call	parse_range
+	pop	ax
+	jnc	dm1
+	ret
+dm1:	mov	[dump_seg],bp
+	mov	[mem_seg],bp
+	mov	al,[mem_mode]
+	mov	[dump_mode],al
+	mov	cx,bx			; CX = bytes remaining
+	DEFLBL	dump_rows,near
+	mov	[dump_size],ah
+	mov	al,10h
+	sub	al,ah
+	cbw				; AX = 0Fh (bytes) or 0Eh (words)
+	mov	si,di
+	sub	si,[dump_base]		; (rows are aligned from dump_base)
+	and	ax,si
+	mov	si,di
+	sub	si,ax			; SI = start of the first row
+;
+; For each row, DL and DH are the first and last+1 columns to display.
+;
+dm6:	push	di
+	mov	di,si
+	call	hex_addr
+	pop	di
+	mov	ax,di
+	sub	ax,si
+	mov	dl,al
+	mov	ax,16
+	sub	al,dl
+	cmp	ax,cx
+	jbe	dm6a
+	mov	ax,cx
+	cmp	[dump_size],1		; bytes?
+	je	dm6a			; yes
+	inc	ax			; no, so include any odd byte's word
+	and	al,0FEh
+dm6a:	add	al,dl
+	mov	dh,al
+	sub	bx,bx
+dm6b:	cmp	bl,dl
+	jb	dm6c
+	cmp	bl,dh
+	jae	dm6c
+	push	di
+	lea	di,[si+bx]
+	mov	ah,[dump_size]
+	mov	al,0
+	call	mem_io			; AX = byte or word
+	pop	di
+	jnc	dm6w
+	mov	al,'?'
+	call	put_char
+	call	put_char
+	cmp	[dump_size],1		; bytes?
+	je	dm6d			; yes
+	call	put_char
+	call	put_char
+	jmp	short dm6d
+dm6w:	cmp	[dump_size],1		; bytes?
+	je	dm6x			; yes
+	call	hex_word
+	jmp	short dm6d
+dm6x:	call	hex_byte
+	jmp	short dm6d
+dm6c:	call	space
+	call	space
+	cmp	[dump_size],1		; bytes?
+	je	dm6d			; yes
+	call	space
+	call	space
+dm6d:	mov	al,' '
+	cmp	bl,7			; (never true for words)
+	jne	dm6e
+	mov	al,'-'
+dm6e:	call	put_char
+	add	bl,[dump_size]
+	cmp	bl,16
+	jb	dm6b
+	call	space
+	sub	bx,bx
+dm7:	mov	al,' '
+	cmp	bl,dl
+	jb	dm7b
+	cmp	bl,dh
+	jae	dm7b
+	push	di
+	lea	di,[si+bx]
+	call	peek_b
+	pop	di
+	jc	dm7a
+	cmp	al,' '
+	jb	dm7a
+	cmp	al,7Fh
+	jb	dm7b
+dm7a:	mov	al,'.'
+dm7b:	call	put_char
+	inc	bx
+	cmp	bl,16
+	jb	dm7
+	call	newline
+	mov	al,dh
+	sub	al,dl
+	cbw				; AX = bytes displayed
+	add	di,ax			; (the offset wraps within the segment)
+	add	si,16
+	jnz	dm7c
+	call	mem_carry		; (or carries into a linear address)
+dm7c:	sub	cx,ax			; (a word may overshoot the count)
+	jbe	dm7d
+	jmp	dm6
+dm7d:	cmp	[dump_base],0		; was this DS's buffer?
+	jne	dm7e			; yes, so D continues where it was
+	mov	[dump_off],di
+	mov	ax,[mem_seg]
+	mov	[dump_seg],ax
+dm7e:	clc
+	ret
+ENDPROC	dump_memory
 
 CODE	ends
 

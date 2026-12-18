@@ -271,8 +271,8 @@ nl0:	mov	cx,[si].NE_NSEGS	; CX = # segments
 	jmp	short nl0d
 ;
 ; An OS/2 module needn't be marked NEF_PROTMODE, and its NE_OS is NEOS_OS2
-; or, from a linker that didn't set NE_OS (eg, LINK4, and the linker of every
-; OS/2 1.0 program), zero.  In a module whose NE_OS is NEOS_OS2, NEF_SELFLOAD
+; or, from a linker that didn't set NE_OS (eg, the linker of every OS/2 1.0
+; program), zero.  In a module whose NE_OS is NEOS_OS2, NEF_SELFLOAD
 ; is OS/2's bit for a "bound" program (one whose stub runs it on DOS, too).
 ;
 nl0a:	or	cl,NEF_PROTMODE

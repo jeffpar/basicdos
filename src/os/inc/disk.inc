@@ -9,6 +9,95 @@
 ;
 
 ;
+; X32 makes one 16-bit instruction its 32-bit form in BASDOS32 (see DOS32 in
+; dos.inc): DX becomes EDX, a word operand in memory becomes a dword, and so
+; on, with the operand-size prefix; BASDOS gets the instruction as is.  (The
+; assembler's own .386 instructions need 32-bit object files, which LINK can't
+; read.)  The instruction can't have a 16-bit immediate value; X32I adds the
+; upper half of one (the assembler uses 16 bits for any value with AX or a
+; MOV, and otherwise, for one that doesn't fit in a signed byte).  These macros
+; are here, rather than in dos.inc, because every module that uses them
+; includes this file, and MASM 4.00 charges every module that defines a macro
+; symbol space for it, even if the module never uses it.
+;
+	IFDEF	DOS32
+X32	macro	op
+	db	66h
+	op
+	endm
+
+X32I	macro	op,hi
+	db	66h
+	op
+	dw	hi
+	endm
+;
+; ZX32 zero-extends a 16-bit register (MOVZX) in BASDOS32.
+;
+ZX32	macro	reg
+	_zx = 0C0h
+	 IRP	r,<ax,cx,dx,bx,sp,bp,si,di>
+	  IFIDN	<reg>,<r>
+	db	66h,0Fh,0B7h,_zx
+	  ENDIF
+	_zx = _zx + 9
+	 ENDM
+	endm
+;
+; LOOP32 and JCXZ32 use ECX in BASDOS32 (with the address-size prefix), and
+; JNEAR is a conditional jump (eg, "JNEAR z,label") that BASDOS32 can't reach
+; with a short one.
+;
+JNEAR	macro	cc,label
+	_jn = 80h
+	 IRP	c,<o,no,b,ae,z,nz,be,a>
+	  IFIDN	<cc>,<c>
+	db	0Fh,_jn
+	dw	label - ($ + 2)
+	  ENDIF
+	_jn = _jn + 1
+	 ENDM
+	endm
+
+LOOP32	macro	label
+	db	67h
+	loop	label
+	endm
+
+JCXZ32	macro	label
+	db	67h
+	jcxz	label
+	endm
+	ELSE
+;
+; BASDOS gets these shorter definitions: each instruction as is, and nothing
+; from ZX32.
+;
+X32	macro	op
+	op
+	endm
+
+X32I	macro	op,hi
+	op
+	endm
+
+ZX32	macro	reg
+	endm
+
+JNEAR	macro	cc,label
+	j&cc	label
+	endm
+
+LOOP32	macro	label
+	loop	label
+	endm
+
+JCXZ32	macro	label
+	jcxz	label
+	endm
+	ENDIF
+
+;
 ; Media IDs
 ;
 MEDIA_160K	equ	0FEh
@@ -30,11 +119,15 @@ BOOT_RDSECT	equ	79h		; read_sector offset (likewise)
 ;
 ; The boot code that begins BASDEV.COM (see boot.asm) isn't used on a FAT32
 ; volume, whose boot code is BOOT32.BIN (see boot32.asm): after its first 512
-; bytes, the rest (beginning with BOOT32_SIG) is in sector BOOT32_LBA.
+; bytes, the rest (beginning with BOOT32_SIG) is in sector BOOT32_LBA.  Like
+; the other FAT32-only definitions, these are only for modules assembled with
+; DOS32 (BASDOS32 and BOOT32.BIN), which saves MASM 4.00 symbol space.
 ;
 BOOT2_LEN	equ	318		; length of the boot code in BASDEV.COM
+	IFDEF	DOS32
 BOOT32_LBA	equ	3		; reserved, and unused by Windows
 BOOT32_SIG	equ	3233h		; "32"
+	ENDIF
 
 ;
 ; The venerable BIOS Parameter Block (BPB).  BASDOS32 renames the 16-bit fields
@@ -140,6 +233,7 @@ BPB_NEXTCLN	dw	?		; 3Ah: where alloc_cln starts (0 if unknown)
 BPBEX		ends
 	ENDIF
 SIG_BPB		equ	'B'
+BPBEX_SIZE32	equ	5Ch		; size BPBEX in BASDOS32 (see dump_sec)
 
 ;
 ; Let's compare and contrast the BPB with the DPB, as it existed beginning
@@ -189,6 +283,7 @@ DIR_CLN		dw	?		; 1Ah: first cluster number of file
 DIR_SIZE	dd	?		; 1Ch: 32-bit file size
 DIRENT		ends
 
+	IFDEF	DOS32
 DIR_CLNHI	equ	DIR_PAD + 8	; 14h: upper half of DIR_CLN (FAT32)
 ;
 ; The sector that BPB_FSINFO locates on a FAT32 volume; its counts are hints,
@@ -209,6 +304,7 @@ BS_FATSECS32	equ	24h		; dword: sectors per FAT
 BS_ROOTCLN	equ	2Ch		; dword: 1st cluster of root directory
 BS_FSINFO	equ	30h		; word: LBA of the FSINFO sector
 BS_END32	equ	5Ah		; end of the FAT32 fields
+	ENDIF
 ;
 ;   Time:   Bits 0-4 = seconds/2, bits 5-10 = minute, 11-15 = hour
 ;   Date:   Bits 0-4 = day, bits 5-8 = month, bits 9-15 = year-1980

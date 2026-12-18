@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This replaces the startup module (crt0) in Microsoft's C libraries, for
-; programs that LINK4 builds as NE programs, which BASIC-DOS loads in either
+; programs that LINK builds as NE programs, which BASIC-DOS loads in either
 ; mode.  Microsoft's startup sizes DGROUP with segment arithmetic, shrinks the
 ; program's memory block to fit, and disables interrupts, none of which a
 ; protected-mode program can do.

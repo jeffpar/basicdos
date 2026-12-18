@@ -47,7 +47,7 @@
 ; for INT 13h reads, or VT 213D for DOS opens), which displays a report of each
 ; call and passes it on, instead of stopping the machine (see dbg_int13 and
 ; dbg_int21).  What VT can trap, the V commands, and the DG, DI, and DL table
-; dumps are in dbgvec.asm.
+; dumps are in dbgvec.asm, and D, DB, DW, and DS are in dbgcmd.asm.
 ;
 ; Memory is read and written through CPU (see CPU_RWMEM, and cpu_call, which
 ; every CPU call goes through), which checks every address, and can store
@@ -88,7 +88,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<com_main,com_quit,dbgdev_init>
 	EXTNEAR	<chk_over,cmd_a,dis_line>
 	EXTNEAR	<chk_sess,chk_trap,cmd_v,get_sess,list_sess,put_vec,rpt_vec>
-	EXTNEAR	<dump_tbl>
+	EXTNEAR	<dump_memory>
 	EXTNEAR	<end_command,find_ereg,find_reg,get_line,parse_addr,parse_h32>
 	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o>
 	EXTNEAR	<set_step>
@@ -177,6 +177,8 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFWORD	dump_off,0		; offset of the next D command
 	DEFWORD	dump_seg,0		; segment of the next D command
 	DEFBYTE	dump_size,1		; 1 (DB) or 2 (DW), for the next D
+	DEFWORD	dump_base,0		; DS's buffer, during DS (see dump_sec)
+					; (and nonzero until the next command)
 	DEFWORD	u_off,0			; offset of the next U command
 	DEFWORD	u_seg,0			; segment of the next U command
 	DEFWORD	mem_seg,0		; segment of the memory to access
@@ -257,6 +259,7 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"DI [vec]",9,"dump IDT",13,10
 	db	"DL [n [sel]]",9,"dump LDT for session",13,10
 	db	"DM",9,9,"dump memory blocks",13,10
+	db	"DS drive: sec",9,"dump sector",13,10
 	db	"E addr [list]",9,"edit memory",13,10
 	db	"G [addr]",9,"go (to address)",13,10
 	db	"GT",9,9,"go, passing on any trap",13,10
@@ -509,6 +512,19 @@ ENDPROC	dbgdev_com
 ;	handler declines it)
 ;
 DEFPROC	dbgdev_enter,far
+;
+; The monitor's own disk read (see dump_sec) goes straight to the previous
+; handler, since regs holds the registers of whatever we stopped, and the
+; monitor is using its stack (this stub is here to keep de1 within reach of
+; the others).
+;
+	DEFLBL	dbg_int13,near
+	cmp	cs:[dump_base],0	; is DS reading its sector?
+	je	di13			; no
+	jmp	dword ptr cs:[vec_save+16]
+di13:	push	ax
+	mov	al,INT_FDC
+	jmp	de1
 	DEFLBL	dbg_int0,near
 	push	ax
 	mov	al,0
@@ -554,10 +570,6 @@ di3:	mov	al,-4			; (INT 00h or INT 04h)
 	jmp	dword ptr cs:[vec_save+20]
 di21:	push	ax
 	mov	al,INT_DOSFUNC
-	jmp	short de1
-	DEFLBL	dbg_int13,near
-	push	ax
-	mov	al,INT_FDC
 	jmp	short de1
 	DEFLBL	dbg_fault,near
 	push	bp
@@ -901,6 +913,7 @@ mon4b:	lodsb				; save it for CTRL-A (see get_line)
 	jnz	mon4b
 	pop	si
 	pop	ax			; AL = the command's first character
+	mov	[dump_base],0		; (a DS command sets it; see dump_sec)
 	mov	bx,offset CMD_TABLE
 mon5:	cmp	al,[bx]
 	je	mon6
@@ -3457,7 +3470,8 @@ ENDPROC	get_char
 ;
 ; Called by:
 ;	cmd_a, cmd_help, com_help, com_main, dbgdev_init, dis_line, dsl_show,
-;	dump_blocks, dump_tbl, monitor, put_err, sel_type, show_regs, skip_fmt
+;	dump_blocks, dump_sec, dump_tbl, monitor, put_err, sel_type,
+;	show_regs, skip_fmt
 ;
 DEFPROC	put_string
 ps1:	lodsb
@@ -3485,8 +3499,8 @@ ENDPROC	put_string
 ;
 ; Called by:
 ;	cmd_a, cmd_l, cmd_r, cmd_stop, cmd_v, com_main, dis_line, dsl_show,
-;	dump_memory, get_line, list_sess, ma_drvs, ma_name, monitor, put_err,
-;	put_type, rpt_vec, show_regs
+;	dump_memory, dump_sec, get_line, list_sess, ma_drvs, ma_name, monitor,
+;	put_err, put_type, rpt_vec, show_regs
 ;
 DEFPROC	newline
 	mov	al,CHR_RETURN
@@ -3503,10 +3517,11 @@ ENDPROC	newline
 ;
 ; Displays mem_seg:DI, and a space: with its mode's prefix (& or #) if CPU
 ; is the 80386 driver, or for a linear or physical address, % (or %%) and
-; bits 16-31 (or 16-23 before an 80386) and then the offset.
+; bits 16-31 (or 16-23 before an 80386) and then the offset.  While DS dumps
+; its buffer (see dump_sec), it's just DI's offset from dump_base instead.
 ;
 ; Inputs:
-;	mem_seg:DI (in mem_mode)
+;	mem_seg:DI (in mem_mode), and dump_base
 ;
 ; Outputs:
 ;	None
@@ -3518,7 +3533,13 @@ ENDPROC	newline
 ;	cmd_a, cmd_e, cmd_l, dis_line, dump_memory
 ;
 DEFPROC	hex_addr
-	test	[mem_mode],ADDR_PHYS OR ADDR_LIN	; physical or linear?
+	mov	ax,[dump_base]
+	test	ax,ax			; is DS dumping its buffer?
+	jz	ha0b			; no
+	neg	ax
+	add	ax,di			; yes, so AX = the offset in it
+	jmp	short ha3a
+ha0b:	test	[mem_mode],ADDR_PHYS OR ADDR_LIN	; physical or linear?
 	jz	ha1			; neither
 	mov	al,'%'
 	call	put_char
@@ -3544,7 +3565,7 @@ ha2:	mov	ax,[mem_seg]
 	mov	al,':'
 	call	put_char
 ha3:	mov	ax,di
-	call	hex_word
+ha3a:	call	hex_word
 	jmp	space
 ENDPROC	hex_addr
 
@@ -4132,171 +4153,6 @@ sf3:	shl	dx,1
 	jnz	sf1
 	ret
 ENDPROC	show_flags
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; dump_memory
-;
-; Parse D[B|W] [range] and dump memory as bytes or words (128 bytes by
-; default, continuing from the last D, in the last format).  Rows are 16
-; bytes, with ASCII at the right; byte rows are aligned on 16 bytes, with a
-; dash after the 8th byte, and word rows are aligned on 16 bytes or 16 bytes
-; plus 1, so that each word is whole.  Bytes that can't be read (see mem_io)
-; are displayed as ?? (and . at the right).
-;
-; Inputs:
-;	SI -> command text after D
-;
-; Outputs:
-;	Carry clear if successful, set if invalid (dump state unchanged)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, BP, ES
-;
-; Called by:
-;	CMD_TABLE
-;
-DEFPROC	dump_memory
-	mov	ah,1
-	lodsb
-	cmp	al,'B'			; DB?
-	je	dm0			; yes
-	inc	ah
-	cmp	al,'W'			; DW?
-	je	dm0			; yes
-	cmp	al,'M'			; DM?
-	jne	dm0c			; no
-	jmp	dump_blocks
-dm0c:	cmp	al,'G'			; DG?
-	je	dm0d			; yes
-	cmp	al,'I'			; DI?
-	je	dm0d			; yes
-	cmp	al,'L'			; DL?
-	jne	dm0a			; no
-dm0d:	jmp	dump_tbl
-dm0a:	dec	si
-	mov	ah,[dump_size]		; no, so use the last format
-dm0:	push	ax
-	mov	bp,[dump_seg]
-	mov	di,[dump_off]
-	mov	al,[dump_mode]
-	mov	[mem_mode],al		; (unless there's an address)
-	mov	bx,128
-	call	parse_range
-	pop	ax
-	jnc	dm1
-	ret
-dm1:	mov	[dump_size],ah
-	mov	[dump_seg],bp
-	mov	[mem_seg],bp
-	mov	al,[mem_mode]
-	mov	[dump_mode],al
-	mov	cx,bx			; CX = bytes remaining
-	mov	al,10h
-	sub	al,ah
-	cbw				; AX = 0Fh (bytes) or 0Eh (words)
-	and	ax,di
-	mov	si,di
-	sub	si,ax			; SI = start of the first row
-;
-; For each row, DL and DH are the first and last+1 columns to display.
-;
-dm6:	push	di
-	mov	di,si
-	call	hex_addr
-	pop	di
-	mov	ax,di
-	sub	ax,si
-	mov	dl,al
-	mov	ax,16
-	sub	al,dl
-	cmp	ax,cx
-	jbe	dm6a
-	mov	ax,cx
-	cmp	[dump_size],1		; bytes?
-	je	dm6a			; yes
-	inc	ax			; no, so include any odd byte's word
-	and	al,0FEh
-dm6a:	add	al,dl
-	mov	dh,al
-	sub	bx,bx
-dm6b:	cmp	bl,dl
-	jb	dm6c
-	cmp	bl,dh
-	jae	dm6c
-	push	di
-	lea	di,[si+bx]
-	mov	ah,[dump_size]
-	mov	al,0
-	call	mem_io			; AX = byte or word
-	pop	di
-	jnc	dm6w
-	mov	al,'?'
-	call	put_char
-	call	put_char
-	cmp	[dump_size],1		; bytes?
-	je	dm6d			; yes
-	call	put_char
-	call	put_char
-	jmp	short dm6d
-dm6w:	cmp	[dump_size],1		; bytes?
-	je	dm6x			; yes
-	call	hex_word
-	jmp	short dm6d
-dm6x:	call	hex_byte
-	jmp	short dm6d
-dm6c:	call	space
-	call	space
-	cmp	[dump_size],1		; bytes?
-	je	dm6d			; yes
-	call	space
-	call	space
-dm6d:	mov	al,' '
-	cmp	bl,7			; (never true for words)
-	jne	dm6e
-	mov	al,'-'
-dm6e:	call	put_char
-	add	bl,[dump_size]
-	cmp	bl,16
-	jb	dm6b
-	call	space
-	sub	bx,bx
-dm7:	mov	al,' '
-	cmp	bl,dl
-	jb	dm7b
-	cmp	bl,dh
-	jae	dm7b
-	push	di
-	lea	di,[si+bx]
-	call	peek_b
-	pop	di
-	jc	dm7a
-	cmp	al,' '
-	jb	dm7a
-	cmp	al,7Fh
-	jb	dm7b
-dm7a:	mov	al,'.'
-dm7b:	call	put_char
-	inc	bx
-	cmp	bl,16
-	jb	dm7
-	call	newline
-	mov	al,dh
-	sub	al,dl
-	cbw				; AX = bytes displayed
-	add	di,ax			; (the offset wraps within the segment)
-	add	si,16
-	jnz	dm7c
-	call	mem_carry		; (or carries into a linear address)
-dm7c:	sub	cx,ax			; (a word may overshoot the count)
-	jbe	dm7d
-	jmp	dm6
-dm7d:	mov	[dump_off],di
-	mov	ax,[mem_seg]
-	mov	[dump_seg],ax
-	clc
-	ret
-ENDPROC	dump_memory
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -20,7 +20,7 @@
 #
 # FIND16.EXE is a 16-bit OS/2 1.x program (see FIND16.DEF), which also runs
 # on OS/2: MASM5 assembles it twice, first with STUB defined, which LINK
-# builds as the real-mode program (FIND16.STB) that LINK4 puts at the start
+# builds as the real-mode program (FIND16.STB) that LINK puts at the start
 # of the NE file it builds from the second.
 #
 # FIND32.EXE is a 32-bit LE program written in C (FIND32.C): CL386 (the
@@ -44,7 +44,7 @@ FIND16.EXE: FIND16.ASM FIND16.DEF
 	MASM5 /D$(REL) /DSTUB /I..\INC $*.ASM,$*.OBJ,NUL;
 	LINK $*.OBJ,$*.STB;
 	MASM5 /D$(REL) /I..\INC $*.ASM,$*.OBJ,NUL;
-	LINK4 $*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
+	LINK $*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
 	DEL $*.OBJ
 	DEL $*.STB
 

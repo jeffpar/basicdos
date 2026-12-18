@@ -37,4 +37,4 @@ Files with the same size or time are sorted by name, and `/T` and `/Z` can't be 
 
 Source: [LS.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/LS.BAS)
 
-{% include footer.html prev="LINK4:../link4/" next="MODE:../mode/" %}
+{% include footer.html prev="LINK:../link/" next="MODE:../mode/" %}

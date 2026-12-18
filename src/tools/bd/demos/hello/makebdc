@@ -11,5 +11,5 @@ bdc\hello.obj: hello.c
 	bdc /I..\..\include /Fobdc\hello.obj hello.c
 
 bdc\hello.exe: bdc\hello.obj bdc\hello.def
-	link4 bdc\hello,bdc\hello.ne,nul,..\..\lib\,bdc\hello.def
+	link bdc\hello,bdc\hello.ne,nul,..\..\lib\,bdc\hello.def
 	stub bdc\hello.ne bdc\hello.exe

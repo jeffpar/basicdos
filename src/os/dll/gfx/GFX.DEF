@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Graphics Components Library: module definitions for LINK4, which
+; BASIC-DOS Graphics Components Library: module definitions for LINK, which
 ; builds GFX.DLL as an NE library (see DOSCALLS.DEF).  DATA MULTIPLE gives
 ; each session its own copy of the library's data (its console's video
 ; memory selector and font), and every program shares its code.

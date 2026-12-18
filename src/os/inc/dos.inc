@@ -20,101 +20,42 @@ ENDIF
 ; values (eg, for FAT32 volumes; see fat32.asm).  In a structure, DOS32 moves
 ; those fields to the end, leaving the others where drivers expect them.
 ;
-; X32 makes one 16-bit instruction its 32-bit form in BASDOS32 (DX becomes
-; EDX, a word operand in memory becomes a dword, and so on), by adding the
-; operand-size prefix; BASDOS gets the instruction as is.  (The assembler's
-; own .386 instructions need 32-bit object files, which LINK can't read.)
-; The instruction can't have a 16-bit immediate value; X32I adds the upper
-; half of one (the assembler uses 16 bits for any value with AX or a MOV, and
-; otherwise, for one that doesn't fit in a signed byte).
+; X32 and its relatives (see disk.inc) make an instruction 32-bit in BASDOS32,
+; and SAVE32 and LOAD32 save and restore the caller's 32-bit registers in the
+; REG_FRAME, for the upper halves that BASDOS32 changes (each MOV with the
+; operand-size prefix, since the modules that use them don't include disk.inc).
 ;
-X32	macro	op
 	IFDEF	DOS32
-	db	66h
-	ENDIF
-	op
-	endm
-
-X32I	macro	op,hi
-	IFDEF	DOS32
-	db	66h
-	op
-	dw	hi
-	ELSE
-	op
-	ENDIF
-	endm
-;
-; ZX32 zero-extends a 16-bit register (MOVZX) in BASDOS32.
-;
-ZX32	macro	reg
-	IFDEF	DOS32
-	_zx = 0C0h
-	 IRP	r,<ax,cx,dx,bx,sp,bp,si,di>
-	  IFIDN	<reg>,<r>
-	db	66h,0Fh,0B7h,_zx
-	  ENDIF
-	_zx = _zx + 9
-	 ENDM
-	ENDIF
-	endm
-;
-; LOOP32 and JCXZ32 use ECX in BASDOS32 (with the address-size prefix), and
-; JNEAR is a conditional jump (eg, "JNEAR z,label") that BASDOS32 can't reach
-; with a short one.
-;
-JNEAR	macro	cc,label
-	IFDEF	DOS32
-	_jn = 80h
-	 IRP	c,<o,no,b,ae,z,nz,be,a>
-	  IFIDN	<cc>,<c>
-	db	0Fh,_jn
-	dw	label - ($ + 2)
-	  ENDIF
-	_jn = _jn + 1
-	 ENDM
-	ELSE
-	j&cc	label
-	ENDIF
-	endm
-
-LOOP32	macro	label
-	IFDEF	DOS32
-	db	67h
-	ENDIF
-	loop	label
-	endm
-
-JCXZ32	macro	label
-	IFDEF	DOS32
-	db	67h
-	ENDIF
-	jcxz	label
-	endm
-
-;
-; BASDOS32 also saves the caller's 32-bit registers in the REG_FRAME (see
-; SAVE32 and LOAD32), for the upper halves that it changes.
-;
 SAVE32	macro
-	X32	<mov [bp].REG_WS.WS_EAX,ax>
-	X32	<mov [bp].REG_WS.WS_EBX,bx>
-	X32	<mov [bp].REG_WS.WS_ECX,cx>
-	X32	<mov [bp].REG_WS.WS_EDX,dx>
-	X32	<mov [bp].REG_WS.WS_ESI,si>
-	X32	<mov [bp].REG_WS.WS_EDI,di>
+	db	66h
+	mov	[bp].REG_WS.WS_EAX,ax
+	db	66h
+	mov	[bp].REG_WS.WS_EBX,bx
+	db	66h
+	mov	[bp].REG_WS.WS_ECX,cx
+	db	66h
+	mov	[bp].REG_WS.WS_EDX,dx
+	db	66h
+	mov	[bp].REG_WS.WS_ESI,si
+	db	66h
+	mov	[bp].REG_WS.WS_EDI,di
 	endm
 
 LOAD32	macro
-	X32	<mov ax,[bp].REG_WS.WS_EAX>
-	X32	<mov bx,[bp].REG_WS.WS_EBX>
-	X32	<mov cx,[bp].REG_WS.WS_ECX>
-	X32	<mov dx,[bp].REG_WS.WS_EDX>
-	X32	<mov si,[bp].REG_WS.WS_ESI>
-	X32	<mov di,[bp].REG_WS.WS_EDI>
+	db	66h
+	mov	ax,[bp].REG_WS.WS_EAX
+	db	66h
+	mov	bx,[bp].REG_WS.WS_EBX
+	db	66h
+	mov	cx,[bp].REG_WS.WS_ECX
+	db	66h
+	mov	dx,[bp].REG_WS.WS_EDX
+	db	66h
+	mov	si,[bp].REG_WS.WS_ESI
+	db	66h
+	mov	di,[bp].REG_WS.WS_EDI
 	endm
 
-	IFDEF	DOS32
 CLN_SIZE	equ	4	; size of a cluster number
 WS_SIZE32	equ	24	; size of WS_TEMP's WS_EAX through WS_EDI
 	ELSE
@@ -283,6 +224,7 @@ SCB		ends		; 46h bytes
 	ENDIF
 
 SCB_SIZE32	equ	56h	; size SCB in BASDOS32 (see get_sizes)
+SCB_LOCKOFF	equ	2	; scb_locked's offset from scb_active (dosdata)
 
 SIG_SCB		equ	'S'
 R3_SELTI	equ	04h	; an LDT selector (see SCB_LDT and 386dev.asm)

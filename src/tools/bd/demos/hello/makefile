@@ -9,10 +9,10 @@
 #      alternate math library, the only floating point that works in
 #      protected mode; use it even if a program has none, since it also
 #      determines which libraries the object file asks for.  For another
-#      memory model, add /AM, /AC, or /AL (LINK4 then uses that model's
+#      memory model, add /AM, /AC, or /AL (LINK then uses that model's
 #      libraries).
 #
-#   2. LINK4 links BIN\HELLO.OBJ with the libraries in ..\..\LIB (the
+#   2. LINK links BIN\HELLO.OBJ with the libraries in ..\..\LIB (the
 #      trailing "\" makes it a folder to search), making an NE program, as
 #      BIN\HELLO.DEF asks.  That file must have PROTMODE, CODE FIXED, DATA
 #      FIXED, STACKSIZE (2048 or more), and HEAPSIZE statements.  The NE file
@@ -28,5 +28,5 @@ bin\hello.obj: hello.c
 	cl /c /FPa /I..\..\include /Fobin\hello.obj hello.c
 
 bin\hello.exe: bin\hello.obj bin\hello.def
-	link4 bin\hello,bin\hello.ne,nul,..\..\lib\,bin\hello.def
+	link bin\hello,bin\hello.ne,nul,..\..\lib\,bin\hello.def
 	stub bin\hello.ne bin\hello.exe

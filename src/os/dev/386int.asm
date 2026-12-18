@@ -29,7 +29,7 @@ DEV	group	CODE
 
 CODE	segment para public 'CODE'
 
-	EXTNEAR	<v86_syspf>
+	EXTNEAR	<v86_syspf,pm_ptr>
 
 	.286p
 
@@ -100,8 +100,9 @@ ENDPROC	pic_init
 ; sw_int).  A general protection fault with a zero error code in the ROM,
 ; while DS (or ES) holds a null selector (0-3), is retried with a selector for
 ; that segment (see SEL_LOW), because the BIOS loads DS with 0 to address the
-; vectors (or with 1: an Award BIOS gets vector 1Eh from 0001:0068h); any
-; other exception is fatal.
+; vectors (or with 1: an Award BIOS gets vector 1Eh from 0001:0068h).  A
+; ROM's MOV of a segment with no selector into DS or ES is emulated (see ex4);
+; any other exception is fatal.
 ;
 ; Inputs:
 ;	AL = vector
@@ -111,7 +112,7 @@ ENDPROC	pic_init
 ;	None (it returns from the exception, or calls cpu_fatal)
 ;
 ; Modifies:
-;	None (except DS or ES, for a fault that's retried)
+;	None (except DS or ES, for a fault that's retried or emulated)
 ;
 ; Called by:
 ;	exc_stubs
@@ -166,7 +167,7 @@ ex1:	lea	si,[bp+16]		; SS:SI -> IP and CS
 ex1a:	cmp	ah,0Dh			; general protection fault
 	jne	ex8
 	test	bx,bx			; with a zero error code
-	jnz	ex8
+	jnz	ex4			; no
 ;
 ; On an 80286, which has no I/O permission bitmap, ring 2 code (eg, an IOPL
 ; segment's OUT) whose session has the video ports (see CPU_SETLDT) gets
@@ -197,14 +198,14 @@ ex1b:	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
 	jae	ex2			; no
 	shl	dx,3
 	add	dx,SEL_LOW		; DX = selector for segment 0-3
-	mov	ds,dx
+ex1c:	mov	ds,dx
 	jmp	short ex3
 ex2:	mov	dx,es
 	cmp	dx,4			; is ES a null selector?
 	jae	ex8			; no
 	shl	dx,3
 	add	dx,SEL_LOW
-	mov	es,dx
+ex2a:	mov	es,dx
 ex3:	popa
 	add	sp,2			; discard the error code
 	iret
@@ -212,6 +213,48 @@ ex8:	mov	cx,bx			; CX = error code
 	mov	al,0
 	call	to_fault		; (unless there's a fault handler)
 	jmp	cpu_fatal
+;
+; ROM code that loads DS or ES with a segment that has no selector (eg, the
+; Compaq DeskPro 386 BIOS's format function, which reads from segment 1000h)
+; gets a general protection fault whose error code is that selector.  If the
+; instruction is a MOV from a register, we load SEL_RMSEG, with that segment's
+; base, instead, and skip the instruction.
+;
+ex4:	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
+	jb	ex8			; no
+	push	ds
+	lds	di,ss:[si]		; DS:DI -> the instruction
+	mov	cx,[di]			; CL = opcode, CH = ModR/M byte
+	pop	ds
+	cmp	cl,8Eh			; MOV to a segment register?
+	jne	ex8			; no
+	mov	al,ch
+	and	al,0F8h			; AL = its mod and reg fields
+	cmp	al,0C0h			; ES from a register?
+	je	ex4a			; yes
+	cmp	al,0D8h			; DS from a register?
+	jne	ex8			; no
+ex4a:	mov	al,ch
+	not	al
+	and	ax,7			; AX = 7 - register #
+	add	ax,ax
+	xchg	di,ax			; DI = its offset in the frame
+	mov	ax,[bp+di]
+	mov	dx,ax
+	shl	ax,4
+	shr	dx,12			; DX:AX = the segment's address
+	push	ds
+	mov	bx,SEL_SYS
+	mov	ds,bx
+	mov	bl,SEL_RMSEG		; BX = SEL_RMSEG (BH is still zero)
+	call	pm_ptr
+	pop	ds
+	inc	word ptr ss:[si]
+	inc	word ptr ss:[si]	; skip the instruction
+	mov	dx,bx
+	cmp	ch,0D8h			; DS?
+	jae	ex1c			; yes
+	jmp	short ex2a
 ENDPROC	exc_common
 	ASSERT	SV_VIOSES,EQ,<SV_SESNUM + 1>
 ;

@@ -57,7 +57,7 @@ An NE file gives protected mode what a COM file can't: a separate block for each
 - **In protected mode**, the kernel loads the NE image, which must be marked PROTMODE, with FIXED segments; its relocations can refer to its own segments and to functions in NE libraries (see [Loading Programs](../mmu/#exec)).
 - **In real mode**, on BASIC-DOS or any other DOS, the stub is an ordinary MZ program, not just a message saying that the program can't run.
 
-The two images can come from the same object file, and both call the same DOS functions, so no compatibility layer is needed.  `TESTS\MISC\PRIMES.EXE` is built this way: LINK makes the MZ program from PRIMES.OBJ, and LINK4 makes the NE program from PRIMES.OBJ, with the MZ program named as the stub in `tests/misc/PRIMES.DEF`.
+The two images can come from the same object file, and both call the same DOS functions, so no compatibility layer is needed.  `TESTS\MISC\PRIMES.EXE` is built this way: LINK makes the MZ program from PRIMES.OBJ, and then the NE program from the same file and `tests/misc/PRIMES.DEF`, which names the MZ program as the stub.
 
 This differs from earlier uses of the stub.  A DOS extender's stub loads the extender, which then needs a processor it can use.  OS/2's BIND made one NE image run on DOS, too, but only by adding a stub with a library of OS/2 functions for DOS, and only for programs that restricted themselves to the Family API.  A BASIC-DOS stub can be a full real-mode program, which runs on an 8088.
 
@@ -77,9 +77,9 @@ The cost is memory when it's short: a converted C program's data segment is alwa
 
 - A program that may run on an 8088 can use only 8086 instructions, as any program that targets both processors must.
 - Real mode uses the program's protected-mode layout, including any fixed 64K segment (eg, EXE2BIN's file buffer), rather than sizing itself to the memory available.
-- After linking, the file needs the extra `mkne.js` step, since LINK4's `STUB` statement can't set the header that the stub needs.
+- After linking, the file needs the extra `mkne.js` step, since LINK's `STUB` statement can't set the header that the stub needs.
 
-A program that can't run in real mode (eg, `SM.EXE`, which imports GFX.DLL, and which the NE loader stub can't load) names `PMSTUB.EXE` (`src/os/sm/pmstub.asm`) in its `STUB` statement instead, which only says that the program requires BASIC-DOS running in protected mode, and ends with exit code 1.  Without a `STUB` statement, LINK4's MZ header asks for more memory than DOS can give, so DOS reports that there isn't enough memory.
+A program that can't run in real mode (eg, `SM.EXE`, which imports GFX.DLL, and which the NE loader stub can't load) names `PMSTUB.EXE` (`src/os/sm/pmstub.asm`) in its `STUB` statement instead, which only says that the program requires BASIC-DOS running in protected mode, and ends with exit code 1.  Without a `STUB` statement, the stub that LINK provides only says that the program can't run in DOS mode.
 
 ### Advantages {#advantages}
 

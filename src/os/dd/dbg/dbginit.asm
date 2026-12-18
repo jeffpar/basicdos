@@ -14,6 +14,11 @@
 ; code is in another module, the jumps that we patch there are computed at
 ; run time (see set_jmp).
 ;
+; A driver does keep the first DSEC_AREA bytes, as the DS command's sector
+; buffer, request packet, and stack (see dump_sec), so program mode's code
+; comes first: a command that INIT performs (see sw_get) can then use them,
+; while INIT's own code is still needed.
+;
 	DOSFUNC equ 1
 	DOSHEAP equ 1
 	include	macros.inc
@@ -32,11 +37,11 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<chk_over,end_command,parse_addr,parse_hex,poke_b>
 	EXTNEAR	<get_char,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp,newline>
 	EXTNEAR	<cmd_reset,put_char,put_raw,put_string>
-	EXTNEAR	<dc_0f,dc_386,op_sreg>
+	EXTNEAR	<dc_0f,dc_386,op_sreg,dsc5,dsc6,dsc7,parse_h32>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
-	EXTBYTE	<tracing>
-	EXTWORD	<VEC_DRV,dump_seg,prog_chars,start_hook>
+	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG>
+	EXTWORD	<VEC_DRV,dump_base,dump_seg,prog_chars,start_hook>
 	EXTWORD	<com_port,dos_scb,dos_seg,dos_vars,mem_seg,vec_save>
 	EXTLONG	<old_com,old_fault>
 	EXTABS	<BP_SET,BP_GO>
@@ -44,543 +49,20 @@ CODE	segment word public 'CODE'
 CMD_TAIL	equ	80h	; PSP_CMDTAIL (see com_main)
 CMD_MODE	equ	55h	; PSP_MODE (see com_main)
 SEC_BYTES	equ	512	; bytes per sector (see com_rd)
+DSEC_STACK	equ	512	; DS's stack (see dump_sec)
+DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
+	public	SEC_BYTES
 
 	DEFLBL	resident_end
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dbgdev_init
-;
-; Open the COM port exclusively, and then install the interrupt hooks; a
-; failure closes the port and leaves no hooks.
-;
-; The arguments are the COM descriptor and then any switches (using the
-; current switch char), each of which is a monitor command (eg, /BP 70:100).
-; If there are any, our final RET becomes an INT 3, and get_line reads them
-; from sw_get, as if they had been typed, followed by a G, so that booting
-; continues with any breakpoints set; /H omits the G, so that the monitor
-; prompts instead.  /G is ignored, since it would resume us before the end
-; of the switches.
-;
-; Inputs:
-;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
-;
-; Outputs:
-;	DDPI updated
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	dbgdev_req
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	dbgdev_init,far
-	mov	ax,DOS_MSC_GETSWC
-	int	21h			; DL = switch char
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	[sw_char],dl
-	ASSUME	DS:NOTHING
-	mov	di,bx			; ES:DI -> DDPI
-	lds	si,es:[di].DDPI_BUFPTR	; DS:SI -> arguments
-	mov	bx,si			; BX -> COM descriptor
-din0:	lodsb
-	cmp	al,' '			; end of the descriptor?
-	ja	din0			; no
-	mov	byte ptr [si-1],0
-din0a:	test	al,al			; end of the arguments?
-	jz	din0c			; yes
-	lodsb
-	cmp	al,dl			; a switch?
-	jne	din0a			; no
-	call	skip_h
-	mov	ax,ds
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	[sw_ptr]._OFF,si
-	mov	[sw_ptr]._SEG,ax
-	push	ax
-	push	bx
-	mov	bx,offset gl1
-	mov	ax,offset sw_get
-	call	set_rel			; get_line calls sw_get
-	pop	bx
-	pop	ax
-	mov	byte ptr [din7],0CCh	; INT 3
-	mov	ds,ax
-	ASSUME	DS:NOTHING
-;
-; Find any later /H now, too (skip_h sets sw_halt), so that we can say why
-; we're stopping (see HALT_MSG).
-;
-din0b:	lodsb
-	test	al,al			; end of the arguments?
-	jz	din0c			; yes
-	cmp	al,dl			; another switch?
-	jne	din0b			; no
-	call	skip_h
-	jmp	din0b
-din0c:	mov	dx,bx			; DS:DX -> COM descriptor
-	mov	ax,DOS_HDL_OPENRW OR MODE_DENY_RW
-	int	21h			; open the port for exclusive access
-	jnc	din0d
-	jmp	din9
-din0d:	xchg	bx,ax			; BX = handle
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_COMDEBUG
-	int	21h
-	jnc	din0e
-	jmp	din8
-din0e:	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	al,dl
-	and	al,COMDBG_XON OR COMDBG_RTS
-	mov	[com_flow],al
-	xor	dl,al
-	mov	ax,dx
-	and	ax,COMDBG_PORT
-	mov	[com_port],ax
-;
-; Nothing else can fail, so install the hooks: INT 00h, INT 04h, INT 01h,
-; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (its IRQ, which
-; IOCTL_COMDEBUG returned in DX's top 4 bits), and then have the UART
-; interrupt us when data (or a BREAK) arrives, and have CPU give us any
-; fatal exception, too (see CPU_SETFAULT), keeping the previous handler
-; (DOS's), which gets the exceptions that VT doesn't trap (see dbg_fault).
-;
-	call	set_dos
-	call	hook_vecs
-	push	dx
-	mov	bx,offset vec_save+4
-	mov	al,04h
-	call	sv1			; hook INT 04h, too
-	mov	[vec_save+18],cs
-	mov	[vec_save+22],cs
-	mov	bx,offset vec_save+16
-	mov	al,INT_FDC
-	call	sv1			; and INT 13h
-	mov	al,INT_DOSFUNC
-	call	sv1			; and INT 21h
-	pop	dx
-	mov	al,dh
-	mov	cl,4
-	shr	al,cl
-	add	al,INT_HW_TMR		; AL = the IRQ's vector
-	and	dx,COMDBG_PORT		; DX = port
-	push	dx
-	mov	cx,offset dbgdev_com
-	mov	dx,cs
-	cli
-	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
-	mov	[old_com]._OFF,cx
-	mov	[old_com]._SEG,dx
-	pop	dx
-	inc	dx			; DX -> REG_IER (DLAB is clear)
-	mov	al,IER_RBR_AVAIL OR IER_DELTA
-	out	dx,al
-	sti
-	cld
-	mov	cx,offset dbg_fault
-	mov	dx,cs			; DX:CX -> dbg_fault
-	mov	ah,CPU_SETFAULT
-	call	cpu_call		; DX:CX = previous handler
-	mov	[old_fault]._OFF,cx
-	mov	[old_fault]._SEG,dx
-	mov	si,offset BANNER
-	call	put_string
-;
-; A /H stop has no other message (it's not a fault or a failed assertion),
-; so say what it is, naming the switch with the current switch char.
-;
-	cmp	[sw_halt],'H'		; was there a /H?
-	jne	din2			; no
-	mov	al,[sw_char]
-	mov	[HALT_SW],al
-	call	put_string		; (SI -> HALT_MSG)
-din2:	mov	es:[di].DDPI_END._OFF,offset resident_end
-	mov	es:[di].DDPI_END._SEG,cs
-	mov	es:[di].DDP_STATUS,DDSTAT_DONE
-din7:	nop				; (switches change this to INT 3)
-;
-; Unless /H was given, a DBGBRK doesn't stop us from now on (see brk_skip).
-;
-	cmp	[sw_halt],'H'		; was there a /H?
-	je	din7a			; yes
-	inc	[brk_skip]
-din7a:	ret
-din8:	mov	ah,DOS_HDL_CLOSE
-	int	21h
-din9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE + DDSTAT_ERROR + DDERR_GENFAIL
-	ret
-ENDPROC	dbgdev_init
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; sw_get
-;
-; get_line's input (in place of get_char) while INIT performs its switches:
-; the text of each switch is a line, ended by the next switch char or the
-; end of the arguments.  Then we supply a G, or after a /H, read from the
-; port; either way, get_line's get_char call is restored at the end of the
-; last line (or immediately, if there were no lines), since we're not
-; resident.
-;
-; Inputs:
-;	DS = our data
-;
-; Outputs:
-;	AL = next byte
-;
-; Modifies:
-;	AX (and DX, from get_char, once the switches are done)
-;
-; Called by:
-;	dbgdev_init
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	sw_get
-	push	si
-	push	ds
-sg1:	lds	si,cs:[sw_ptr]
-	ASSUME	DS:NOTHING
-	lodsb
-	cmp	al,cs:[sw_char]		; the next switch?
-	jne	sg2			; no
-	call	skip_h
-	jmp	short sg4
-sg2:	test	al,al			; end of the switches?
-	jnz	sg5			; no
-	dec	si			; (stay at the null)
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	cmp	[sw_halt],al		; was there a /H (or is this our G)?
-	jne	sg3			; yes
-	cmp	[sw_last],CHR_RETURN	; at the start of a line?
-	jne	sg4			; no, so end it
-	inc	[sw_halt]		; (so the G's end restores get_char)
-	mov	[sw_ptr]._OFF,offset G_CMD
-	mov	[sw_ptr]._SEG,cs
-	jmp	sg1
-sg3:	push	bx
-	mov	bx,offset gl1
-	mov	ax,offset get_char
-	call	set_rel			; get_line calls get_char again
-	pop	bx
-	cmp	[sw_last],CHR_RETURN	; at the start of a line?
-	jne	sg4			; no, so end it
-	pop	ds
-	pop	si
-	jmp	get_char
-sg4:	mov	al,CHR_RETURN
-sg5:	pop	ds			; DS = our data again (see get_line)
-	mov	[sw_ptr]._OFF,si
-	mov	[sw_last],al
-	pop	si
-	ret
-ENDPROC	sw_get
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; skip_h
-;
-; Skip any /H switches (setting sw_halt) and /G switches, each up to the
-; next switch char.
-;
-; Inputs:
-;	DS:SI -> switch text (after the switch char)
-;
-; Outputs:
-;	DS:SI -> switch text (or the null at the end of the arguments)
-;
-; Modifies:
-;	AL
-;
-; Called by:
-;	dbgdev_init, sw_get
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	skip_h
-sh1:	mov	al,[si]
-	and	al,NOT 20h		; upper-case the switch letter
-	cmp	al,'G'			; /G?
-	je	sh2			; yes
-	cmp	al,'H'			; /H?
-	jne	sh9			; no
-	push	ds
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	[sw_halt],al		; (nonzero)
-	pop	ds
-	ASSUME	DS:NOTHING
-sh2:	lodsb
-	test	al,al			; end of the arguments?
-	jz	sh8			; yes
-	cmp	al,cs:[sw_char]		; the next switch?
-	jne	sh2			; no
-	jmp	sh1
-sh8:	dec	si
-sh9:	ret
-ENDPROC	skip_h
-
-	DEFPTR	sw_ptr			; next switch text (see sw_get)
-	DEFBYTE	sw_char,0		; switch char
-	DEFBYTE	sw_halt,0		; nonzero after /H (or for our G)
-	DEFBYTE	sw_last,CHR_RETURN	; last byte from sw_get
-	DEFBYTE	com_r3,0		; nonzero at ring 3 (see com_sels)
-	DEFLBL	G_CMD,byte
-	db	"G",0
-
-	DEFLBL	BANNER,byte
-	db	"BASIC-DOS Debugger "
-	VERSION_STR
-	db	13,10,"CTRL-C or BREAK to stop, ? for help",13,10,0
-	db	"Startup stopped by "	; (HALT_MSG, which must follow BANNER)
-	DEFBYTE	HALT_SW,'/'
-	db	"H, G to continue",13,10,0
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; set_jmp
-;
-; Make the instruction at BX a JMP to AX.  Its set_rel entry changes the
-; target of the JMP or CALL at BX to AX instead.
-;
-; Inputs:
-;	AX = target, DS:BX -> instruction (DS = our data)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	com_main, dbgdev_init (via set_rel), sw_get (via set_rel)
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	set_jmp
-	mov	byte ptr [bx],0E9h	; JMP (near)
-	DEFLBL	set_rel,near
-	sub	ax,bx
-	sub	ax,3			; AX = displacement
-	mov	[bx+1],ax
-	ret
-ENDPROC	set_jmp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; set_dos
-;
-; Records DOS's segment (or selector), for DM (see md_sys), and where its
-; active SCB's offset is, for the prompt (see get_sess), and then sets up the
-; disassembler for the processor (see set_cpu).
-;
-; Inputs:
-;	DS = our data (DDH_DATA)
-;
-; Outputs:
-;	dos_seg, dos_vars, and dos_scb set (and see set_cpu)
-;
-; Modifies:
-;	AX, BX
-;
-; Called by:
-;	com_main, dbgdev_init
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	set_dos
-	push	dx
-	push	es
-	mov	ah,DOS_MSC_GETVARS
-	int	21h			; ES:BX -> DOS's variables
-	mov	[dos_seg],es
-	mov	[dos_vars],bx
-	mov	[dos_scb],dx		; (DX -> its active SCB's offset)
-	pop	es
-	pop	dx
-ENDPROC	set_dos				; fall into set_cpu
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; set_cpu
-;
-; Before an 80386, opcodes 64h-67h aren't prefixes, MOV with a segment
-; register has only ES, CS, SS, and DS, and only 0Fh 00h-07h are two-byte
-; opcodes; on an 8086 or 8088, opcodes 60h-6Fh are copies of 70h-7Fh, C0h-C1h
-; of C2h-C3h, and C8h-C9h of CAh-CBh, and 0Fh is POP CS.  So if CPU says
-; that's the processor (with CPUF_HWTYPE, which real mode doesn't change), we
-; change the disassembler's OPTAB entries and tests to match, and keep the
-; flags in cpu_flags, since an 80386's registers are displayed in another
-; format (see show_regs).  A program at ring 3, which can't call CPU, uses
-; set_cpux, with flags from SYSINFO (see com_main).
-;
-; Inputs:
-;	DS = our data (DDH_DATA)
-;	AH = CPUF_* flags (set_cpux only)
-;
-; Outputs:
-;	cpu_flags = CPUF_* flags
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	com_main (via set_cpux), set_dos (falls into it)
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	set_cpu
-	push	cx
-	push	dx
-	mov	ah,CPU_GETINFO
-	call	cpu_call		; AH = CPUF_* flags (and DX:CX)
-	jmp	short sc0
-	DEFLBL	set_cpux,near
-	push	cx
-	push	dx
-sc0:	mov	[cpu_flags],ah		; (see chk_386)
-	cmp	ah,CPUTYPE_80386 SHL 6	; an 80386?
-	jae	sc9			; yes
-	mov	dl,ah
-	push	si
-	push	di
-	push	es
-	push	ds
-	pop	es
-	cld
-	mov	byte ptr [dc_386+1],8	; (only 0Fh 00h-07h)
-	mov	byte ptr [op_sreg+1],3	; (only ES, CS, SS, and DS)
-	mov	di,offset OPTAB+(64h-60h)*2
-	mov	ax,word ptr OPTAB+(0D6h-60h)*2
-	mov	cx,4
-	rep	stosw			; 64h-67h = D6h (M_BAD, no operands)
-	test	dl,CPUF_HWTYPE		; an 8086 or 8088?
-	jnz	sc8			; no
-	mov	si,offset OPTAB+(70h-60h)*2
-	mov	di,offset OPTAB
-	mov	cx,16
-	rep	movsw			; 60h-6Fh = 70h-7Fh
-	mov	si,offset OPTAB+(0C2h-60h)*2
-	mov	di,offset OPTAB+(0C0h-60h)*2
-	movsw
-	movsw				; C0h-C1h = C2h-C3h
-	add	si,(0CAh-0C4h)*2
-	add	di,(0C8h-0C2h)*2
-	movsw
-	movsw				; C8h-C9h = CAh-CBh
-	mov	byte ptr [dc_0f+1],0FFh	; (AL is below 20h there, so no 0Fh)
-sc8:	pop	es
-	pop	di
-	pop	si
-sc9:	pop	dx
-	pop	cx
-	ret
-ENDPROC	set_cpu
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; hook_vecs
-;
-; Points vec_save's INT 00h, 04h, 01h, and 03h entries at our handlers (by
-; setting their segments to CS), and then exchanges them with the vectors
-; (see swap_vecs).
-;
-; Inputs:
-;	DS = our data (DDH_DATA)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX
-;
-; Called by:
-;	com_main, dbgdev_init
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	hook_vecs
-	mov	[vec_save+2],cs
-	mov	[vec_save+6],cs
-	mov	[vec_save+10],cs
-	mov	[vec_save+14],cs
-ENDPROC	hook_vecs			; fall into swap_vecs
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; swap_vecs
-;
-; Exchange the INT 00h, INT 01h, and INT 03h vectors with vec_save (in the
-; resident code, since dbg_int0 and cmd_g use the previous INT 00h handler),
-; which hook_vecs first points at our handlers.  INT 04h's entry is skipped,
-; since only the driver hooks it (see dbgdev_init): DOS restores the others if
-; a program ends with them hooked (see psp_restvec), but not INT 04h.  Its sv1
-; exchanges vector AL with the entry at BX and advances BX past it (as
-; dbgdev_init does for INT 04h, 13h, and 21h).
-;
-; At ring 3, DOS gets and sets them instead, which reflects an interrupt from
-; ring 3 code in our session to our handler (see RVEC in r3supp.asm), and gets
-; us a stub in place of the previous handler (which chains to it); setting
-; the stub again restores it.  INT 00h isn't hooked there, since only VT
-; needs it.
-;
-; Inputs:
-;	DS = our data (DDH_DATA)
-;	AL = vector, BX -> its vec_save entry (sv1 only)
-;
-; Outputs:
-;	None (sv1 advances BX to the next entry)
-;
-; Modifies:
-;	AX, BX (and CX and DX, for sv1)
-;
-; Called by:
-;	com_l, com_main, dbgdev_init (via sv1), hook_vecs (falls into it)
-;
-DEFPROC	swap_vecs
-	push	cx
-	push	dx
-	mov	bx,offset vec_save+8
-	cmp	[com_r3],0		; at ring 3 (where there's no VT)?
-	jne	sw1			; yes, so INT 00h isn't hooked
-	mov	bx,offset vec_save
-	mov	al,00h
-	call	sv1
-	add	bx,4			; (skip INT 04h)
-sw1:	mov	al,01h
-	call	sv1
-	mov	al,03h
-	call	sv1
-	pop	dx
-	pop	cx
-	ret
-sv1:	mov	cx,[bx]._OFF
-	mov	dx,[bx]._SEG
-	cmp	[com_r3],0		; at ring 3?
-	jne	sv2			; yes
-	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
-sv1a:	mov	[bx]._OFF,cx
-	mov	[bx]._SEG,dx
-	add	bx,4
-	ret
-sv2:	push	es
-	push	bx
-	push	ax
-	mov	ah,DOS_MSC_GETVEC
-	int	21h			; ES:BX = previous vector
-	pop	ax
-	push	es
-	push	bx
-	push	ds
-	mov	ds,dx
-	mov	dx,cx			; DS:DX = new vector
-	mov	ah,DOS_MSC_SETVEC
-	int	21h
-	pop	ds
-	pop	cx
-	pop	dx			; DX:CX = previous vector
-	pop	bx
-	pop	es
-	jmp	sv1a
-ENDPROC	swap_vecs
+; The driver's sector buffer, request packet, and stack overlay what follows.
+;
+	DEFLBL	dsec_buf,byte
+	org	$ + SEC_BYTES
+	DEFLBL	dsec_pkt,byte
+	org	$ + DDP_MAXSIZE + DSEC_STACK
+	DEFLBL	dsec_end
+	org	resident_end
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -898,16 +380,10 @@ ENDPROC	com_main
 
 MODE_CHARS	db	"<>[]()"	; for PSPMODE_REAL, PROT, and V86
 
-	DEFLBL	UNABLE_MSG,byte
-	db	"Unable to ",0
 	DEFLBL	LOAD_MSG,byte
 	db	"load ",0
 	DEFLBL	FIND_MSG,byte
 	db	"find ",0
-	DEFLBL	READ_MSG,byte
-	db	"read ",0
-	DEFLBL	DRIVE_MSG,byte
-	db	"Invalid drive",0
 	IFDEF DEBUG
 	DEFLBL	ERRNUM_MSG,byte
 	db	" (",0
@@ -1089,10 +565,10 @@ ENDPROC	com_l
 ;
 ; L drive: sector count address reads sectors to memory, opening the drive as
 ; a volume (a filename that's only a drive), whose file offsets are sector
-; numbers times SEC_BYTES (which all of our disk drivers assume), and closing
-; it afterward.  The default segment is the same as E's, and each sector goes
-; through sec_buf, so that it can be stored wherever E can store it.  A failure
-; leaves any sectors already stored.
+; numbers times SEC_BYTES (which all of our disk drivers assume; see
+; sec_seek), and closing it afterward.  The default segment is the same as
+; E's, and each sector goes through sec_buf, so that it can be stored wherever
+; E can store it.  A failure leaves any sectors already stored.
 ;
 ; Inputs:
 ;	SI -> drive letter, followed by a colon and then a space or null
@@ -1111,9 +587,10 @@ DEFPROC	com_rd
 	mov	bx,si			; BX -> drive name
 	inc	si
 	inc	si
-	call	parse_hex		; AX = first sector
+	call	parse_h32		; DX:AX = first sector
 	jc	ld9
-	xchg	di,ax			; DI = first sector
+	mov	word ptr [sec_buf],ax	; (which isn't in use yet)
+	mov	word ptr [sec_buf+2],dx
 	call	parse_hex		; AX = number of sectors
 	jc	ld9
 	push	ax
@@ -1141,15 +618,11 @@ DEFPROC	com_rd
 	jc	put_err			; (eg, a file is open for writing)
 	push	bx			; save the drive name
 	xchg	bx,ax			; BX = handle
-	xchg	ax,di			; AX = first sector
 	mov	di,bp			; mem_seg:DI -> memory
 	mov	bp,cx			; BP = number of sectors
-	mov	cx,SEC_BYTES
-	mul	cx
-	xchg	cx,dx
-	xchg	dx,ax			; CX:DX = offset of the first sector
-	mov	ax,DOS_HDL_SEEKBEG
-	int	21h
+	mov	ax,word ptr [sec_buf]
+	mov	dx,word ptr [sec_buf+2]	; DX:AX = first sector
+	call	sec_seek
 	jc	rd5
 rd2:	mov	cx,SEC_BYTES
 	mov	dx,offset sec_buf	; DS:DX -> sector buffer
@@ -1230,6 +703,100 @@ pe9:	call	newline
 	clc
 	ret
 ENDPROC	put_err
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sec_seek
+;
+; Seeks a volume handle to a sector, whose offset must fit in 32 bits.
+;
+; Inputs:
+;	BX = handle
+;	DX:AX = sector
+;
+; Outputs:
+;	Carry clear if successful; otherwise, carry set, and AX isn't
+;	ERR_BADDRIVE (see put_err)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	com_ds, com_rd
+;
+	ASSERT	SEC_BYTES,EQ,512	; (see the shifts below)
+DEFPROC	sec_seek
+	cmp	dx,80h			; is the sector's offset 32 bits?
+	cmc
+	xchg	ax,dx			; AX:DX = sector
+	jc	ssk9			; no (and AX is 80h or more)
+	mov	ch,al
+	mov	cl,dh
+	mov	dh,dl
+	mov	dl,0
+	shl	dx,1
+	rcl	cx,1			; CX:DX = sector * SEC_BYTES
+	mov	ax,DOS_HDL_SEEKBEG
+	int	21h
+ssk9:	ret
+ENDPROC	sec_seek
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; com_ds
+;
+; Program mode's DS drive: sector, which dump_sec has parsed: reads the sector
+; into sec_buf as com_rd does, through a volume handle, and returns to
+; dump_sec to dump it there, or to display the driver's messages.
+;
+; Inputs:
+;	BX = drive # (0 for A:)
+;	DX:AX = sector
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dump_sec
+;
+DEFPROC	com_ds
+	push	dx
+	push	ax
+	mov	di,offset sec_buf
+	mov	[dump_base],di		; (see dump_rows)
+	mov	dx,di			; DS:DX -> drive name
+	xchg	ax,bx
+	add	ax,(':' SHL 8) + 'A'
+	mov	[di],ax
+	mov	byte ptr [di+2],0
+	mov	ax,DOS_HDL_OPENRO
+	int	21h			; AX = handle
+	xchg	bx,ax			; BX = handle, or error code
+	pop	ax
+	pop	dx			; DX:AX = sector
+	jc	cds8
+	call	sec_seek
+	jc	cds7
+	mov	cx,SEC_BYTES
+	mov	dx,offset sec_buf	; DS:DX -> sector buffer
+	mov	ah,DOS_HDL_READ
+	int	21h			; AX = bytes read
+	jc	cds7
+	cmp	ax,cx			; did the sector exist (read in full)?
+cds7:	pushf
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	popf
+	jc	cds9			; no
+	jmp	dsc5
+cds8:	cmp	bx,ERR_BADDRIVE		; no such drive?
+	jne	cds9			; no
+	jmp	dsc6
+cds9:	jmp	dsc7
+ENDPROC	com_ds
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1855,6 +1422,545 @@ cc1:	mov	ds,cs:[0].DDH_DATA
 	jmp	cmd_reset
 ENDPROC	com_ctrlc
 
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dbgdev_init
+;
+; Open the COM port exclusively, and then install the interrupt hooks; a
+; failure closes the port and leaves no hooks.
+;
+; The arguments are the COM descriptor and then any switches (using the
+; current switch char), each of which is a monitor command (eg, /BP 70:100).
+; If there are any, our final RET becomes an INT 3, and get_line reads them
+; from sw_get, as if they had been typed, followed by a G, so that booting
+; continues with any breakpoints set; /H omits the G, so that the monitor
+; prompts instead.  /G is ignored, since it would resume us before the end
+; of the switches.
+;
+; Inputs:
+;	ES:BX -> DDPI (DDPI_BUFPTR -> arguments)
+;
+; Outputs:
+;	DDPI updated
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dbgdev_req
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+;
+; Everything that INIT needs is here or later, beyond DS's area.
+;
+	ASSERT	<$ - offset resident_end>,GE,DSEC_AREA
+DEFPROC	dbgdev_init,far
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch char
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[sw_char],dl
+	ASSUME	DS:NOTHING
+	mov	di,bx			; ES:DI -> DDPI
+	lds	si,es:[di].DDPI_BUFPTR	; DS:SI -> arguments
+	mov	bx,si			; BX -> COM descriptor
+din0:	lodsb
+	cmp	al,' '			; end of the descriptor?
+	ja	din0			; no
+	mov	byte ptr [si-1],0
+din0a:	test	al,al			; end of the arguments?
+	jz	din0c			; yes
+	lodsb
+	cmp	al,dl			; a switch?
+	jne	din0a			; no
+	call	skip_h
+	mov	ax,ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[sw_ptr]._OFF,si
+	mov	[sw_ptr]._SEG,ax
+	push	ax
+	push	bx
+	mov	bx,offset gl1
+	mov	ax,offset sw_get
+	call	set_rel			; get_line calls sw_get
+	pop	bx
+	pop	ax
+	mov	byte ptr [din7],0CCh	; INT 3
+	mov	ds,ax
+	ASSUME	DS:NOTHING
+;
+; Find any later /H now, too (skip_h sets sw_halt), so that we can say why
+; we're stopping (see HALT_MSG).
+;
+din0b:	lodsb
+	test	al,al			; end of the arguments?
+	jz	din0c			; yes
+	cmp	al,dl			; another switch?
+	jne	din0b			; no
+	call	skip_h
+	jmp	din0b
+din0c:	mov	dx,bx			; DS:DX -> COM descriptor
+	mov	ax,DOS_HDL_OPENRW OR MODE_DENY_RW
+	int	21h			; open the port for exclusive access
+	jnc	din0d
+	jmp	din9
+din0d:	xchg	bx,ax			; BX = handle
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_COMDEBUG
+	int	21h
+	jnc	din0e
+	jmp	din8
+din0e:	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	al,dl
+	and	al,COMDBG_XON OR COMDBG_RTS
+	mov	[com_flow],al
+	xor	dl,al
+	mov	ax,dx
+	and	ax,COMDBG_PORT
+	mov	[com_port],ax
+;
+; Nothing else can fail, so install the hooks: INT 00h, INT 04h, INT 01h,
+; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (its IRQ, which
+; IOCTL_COMDEBUG returned in DX's top 4 bits), and then have the UART
+; interrupt us when data (or a BREAK) arrives, and have CPU give us any
+; fatal exception, too (see CPU_SETFAULT), keeping the previous handler
+; (DOS's), which gets the exceptions that VT doesn't trap (see dbg_fault).
+;
+	call	set_dos
+	call	hook_vecs
+	push	dx
+	mov	bx,offset vec_save+4
+	mov	al,04h
+	call	sv1			; hook INT 04h, too
+	mov	[vec_save+18],cs
+	mov	[vec_save+22],cs
+	mov	bx,offset vec_save+16
+	mov	al,INT_FDC
+	call	sv1			; and INT 13h
+	mov	al,INT_DOSFUNC
+	call	sv1			; and INT 21h
+	pop	dx
+	mov	al,dh
+	mov	cl,4
+	shr	al,cl
+	add	al,INT_HW_TMR		; AL = the IRQ's vector
+	and	dx,COMDBG_PORT		; DX = port
+	push	dx
+	mov	cx,offset dbgdev_com
+	mov	dx,cs
+	cli
+	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
+	mov	[old_com]._OFF,cx
+	mov	[old_com]._SEG,dx
+	pop	dx
+	inc	dx			; DX -> REG_IER (DLAB is clear)
+	mov	al,IER_RBR_AVAIL OR IER_DELTA
+	out	dx,al
+	sti
+	cld
+	mov	cx,offset dbg_fault
+	mov	dx,cs			; DX:CX -> dbg_fault
+	mov	ah,CPU_SETFAULT
+	call	cpu_call		; DX:CX = previous handler
+	mov	[old_fault]._OFF,cx
+	mov	[old_fault]._SEG,dx
+	mov	si,offset BANNER
+	call	put_string
+;
+; A /H stop has no other message (it's not a fault or a failed assertion),
+; so say what it is, naming the switch with the current switch char.
+;
+	cmp	[sw_halt],'H'		; was there a /H?
+	jne	din2			; no
+	mov	al,[sw_char]
+	mov	[HALT_SW],al
+	call	put_string		; (SI -> HALT_MSG)
+din2:	mov	es:[di].DDPI_END._OFF,offset dsec_end
+	mov	es:[di].DDPI_END._SEG,cs
+	mov	es:[di].DDP_STATUS,DDSTAT_DONE
+din7:	nop				; (switches change this to INT 3)
+;
+; Unless /H was given, a DBGBRK doesn't stop us from now on (see brk_skip).
+;
+	cmp	[sw_halt],'H'		; was there a /H?
+	je	din7a			; yes
+	inc	[brk_skip]
+din7a:	ret
+din8:	mov	ah,DOS_HDL_CLOSE
+	int	21h
+din9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE + DDSTAT_ERROR + DDERR_GENFAIL
+	ret
+ENDPROC	dbgdev_init
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sw_get
+;
+; get_line's input (in place of get_char) while INIT performs its switches:
+; the text of each switch is a line, ended by the next switch char or the
+; end of the arguments.  Then we supply a G, or after a /H, read from the
+; port; either way, get_line's get_char call is restored at the end of the
+; last line (or immediately, if there were no lines), since we're not
+; resident.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	AL = next byte
+;
+; Modifies:
+;	AX (and DX, from get_char, once the switches are done)
+;
+; Called by:
+;	dbgdev_init
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	sw_get
+	push	si
+	push	ds
+sg1:	lds	si,cs:[sw_ptr]
+	ASSUME	DS:NOTHING
+	lodsb
+	cmp	al,cs:[sw_char]		; the next switch?
+	jne	sg2			; no
+	call	skip_h
+	jmp	short sg4
+sg2:	test	al,al			; end of the switches?
+	jnz	sg5			; no
+	dec	si			; (stay at the null)
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	cmp	[sw_halt],al		; was there a /H (or is this our G)?
+	jne	sg3			; yes
+	cmp	[sw_last],CHR_RETURN	; at the start of a line?
+	jne	sg4			; no, so end it
+	inc	[sw_halt]		; (so the G's end restores get_char)
+	mov	[sw_ptr]._OFF,offset G_CMD
+	mov	[sw_ptr]._SEG,cs
+	jmp	sg1
+sg3:	push	bx
+	mov	bx,offset gl1
+	mov	ax,offset get_char
+	call	set_rel			; get_line calls get_char again
+	pop	bx
+	cmp	[sw_last],CHR_RETURN	; at the start of a line?
+	jne	sg4			; no, so end it
+	pop	ds
+	pop	si
+	jmp	get_char
+sg4:	mov	al,CHR_RETURN
+sg5:	pop	ds			; DS = our data again (see get_line)
+	mov	[sw_ptr]._OFF,si
+	mov	[sw_last],al
+	pop	si
+	ret
+ENDPROC	sw_get
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; skip_h
+;
+; Skip any /H switches (setting sw_halt) and /G switches, each up to the
+; next switch char.
+;
+; Inputs:
+;	DS:SI -> switch text (after the switch char)
+;
+; Outputs:
+;	DS:SI -> switch text (or the null at the end of the arguments)
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	dbgdev_init, sw_get
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	skip_h
+sh1:	mov	al,[si]
+	and	al,NOT 20h		; upper-case the switch letter
+	cmp	al,'G'			; /G?
+	je	sh2			; yes
+	cmp	al,'H'			; /H?
+	jne	sh9			; no
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[sw_halt],al		; (nonzero)
+	pop	ds
+	ASSUME	DS:NOTHING
+sh2:	lodsb
+	test	al,al			; end of the arguments?
+	jz	sh8			; yes
+	cmp	al,cs:[sw_char]		; the next switch?
+	jne	sh2			; no
+	jmp	sh1
+sh8:	dec	si
+sh9:	ret
+ENDPROC	skip_h
+
+	DEFPTR	sw_ptr			; next switch text (see sw_get)
+	DEFBYTE	sw_char,0		; switch char
+	DEFBYTE	sw_halt,0		; nonzero after /H (or for our G)
+	DEFBYTE	sw_last,CHR_RETURN	; last byte from sw_get
+	DEFBYTE	com_r3,0		; nonzero at ring 3 (see com_sels)
+	DEFLBL	G_CMD,byte
+	db	"G",0
+
+	DEFLBL	BANNER,byte
+	db	"BASIC-DOS Debugger "
+	VERSION_STR
+	db	13,10,"CTRL-C or BREAK to stop, ? for help",13,10,0
+	db	"Startup stopped by "	; (HALT_MSG, which must follow BANNER)
+	DEFBYTE	HALT_SW,'/'
+	db	"H, G to continue",13,10,0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_jmp
+;
+; Make the instruction at BX a JMP to AX.  Its set_rel entry changes the
+; target of the JMP or CALL at BX to AX instead.
+;
+; Inputs:
+;	AX = target, DS:BX -> instruction (DS = our data)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	com_main, dbgdev_init (via set_rel), sw_get (via set_rel)
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	set_jmp
+	mov	byte ptr [bx],0E9h	; JMP (near)
+	DEFLBL	set_rel,near
+	sub	ax,bx
+	sub	ax,3			; AX = displacement
+	mov	[bx+1],ax
+	ret
+ENDPROC	set_jmp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_dos
+;
+; Records DOS's segment (or selector), for DM (see md_sys), and where its
+; active SCB's offset is, for the prompt (see get_sess), and then sets up the
+; disassembler for the processor (see set_cpu).
+;
+; Inputs:
+;	DS = our data (DDH_DATA)
+;
+; Outputs:
+;	dos_seg, dos_vars, and dos_scb set (and see set_cpu)
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	com_main, dbgdev_init
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	set_dos
+	push	dx
+	push	es
+	mov	ah,DOS_MSC_GETVARS
+	int	21h			; ES:BX -> DOS's variables
+	mov	[dos_seg],es
+	mov	[dos_vars],bx
+	mov	[dos_scb],dx		; (DX -> its active SCB's offset)
+	pop	es
+	pop	dx
+ENDPROC	set_dos				; fall into set_cpu
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_cpu
+;
+; Before an 80386, opcodes 64h-67h aren't prefixes, MOV with a segment
+; register has only ES, CS, SS, and DS, and only 0Fh 00h-07h are two-byte
+; opcodes; on an 8086 or 8088, opcodes 60h-6Fh are copies of 70h-7Fh, C0h-C1h
+; of C2h-C3h, and C8h-C9h of CAh-CBh, and 0Fh is POP CS.  So if CPU says
+; that's the processor (with CPUF_HWTYPE, which real mode doesn't change), we
+; change the disassembler's OPTAB entries and tests to match, and keep the
+; flags in cpu_flags, since an 80386's registers are displayed in another
+; format (see show_regs).  A program at ring 3, which can't call CPU, uses
+; set_cpux, with flags from SYSINFO (see com_main).
+;
+; Inputs:
+;	DS = our data (DDH_DATA)
+;	AH = CPUF_* flags (set_cpux only)
+;
+; Outputs:
+;	cpu_flags = CPUF_* flags
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	com_main (via set_cpux), set_dos (falls into it)
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	set_cpu
+	push	cx
+	push	dx
+	mov	ah,CPU_GETINFO
+	call	cpu_call		; AH = CPUF_* flags (and DX:CX)
+	jmp	short sc0
+	DEFLBL	set_cpux,near
+	push	cx
+	push	dx
+sc0:	mov	[cpu_flags],ah		; (see chk_386)
+	cmp	ah,CPUTYPE_80386 SHL 6	; an 80386?
+	jae	sc9			; yes
+	mov	dl,ah
+	push	si
+	push	di
+	push	es
+	push	ds
+	pop	es
+	cld
+	mov	byte ptr [dc_386+1],8	; (only 0Fh 00h-07h)
+	mov	byte ptr [op_sreg+1],3	; (only ES, CS, SS, and DS)
+	mov	di,offset OPTAB+(64h-60h)*2
+	mov	ax,word ptr OPTAB+(0D6h-60h)*2
+	mov	cx,4
+	rep	stosw			; 64h-67h = D6h (M_BAD, no operands)
+	test	dl,CPUF_HWTYPE		; an 8086 or 8088?
+	jnz	sc8			; no
+	mov	si,offset OPTAB+(70h-60h)*2
+	mov	di,offset OPTAB
+	mov	cx,16
+	rep	movsw			; 60h-6Fh = 70h-7Fh
+	mov	si,offset OPTAB+(0C2h-60h)*2
+	mov	di,offset OPTAB+(0C0h-60h)*2
+	movsw
+	movsw				; C0h-C1h = C2h-C3h
+	add	si,(0CAh-0C4h)*2
+	add	di,(0C8h-0C2h)*2
+	movsw
+	movsw				; C8h-C9h = CAh-CBh
+	mov	byte ptr [dc_0f+1],0FFh	; (AL is below 20h there, so no 0Fh)
+sc8:	pop	es
+	pop	di
+	pop	si
+sc9:	pop	dx
+	pop	cx
+	ret
+ENDPROC	set_cpu
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hook_vecs
+;
+; Points vec_save's INT 00h, 04h, 01h, and 03h entries at our handlers (by
+; setting their segments to CS), and then exchanges them with the vectors
+; (see swap_vecs).
+;
+; Inputs:
+;	DS = our data (DDH_DATA)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	com_main, dbgdev_init
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	hook_vecs
+	mov	[vec_save+2],cs
+	mov	[vec_save+6],cs
+	mov	[vec_save+10],cs
+	mov	[vec_save+14],cs
+ENDPROC	hook_vecs			; fall into swap_vecs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; swap_vecs
+;
+; Exchange the INT 00h, INT 01h, and INT 03h vectors with vec_save (in the
+; resident code, since dbg_int0 and cmd_g use the previous INT 00h handler),
+; which hook_vecs first points at our handlers.  INT 04h's entry is skipped,
+; since only the driver hooks it (see dbgdev_init): DOS restores the others if
+; a program ends with them hooked (see psp_restvec), but not INT 04h.  Its sv1
+; exchanges vector AL with the entry at BX and advances BX past it (as
+; dbgdev_init does for INT 04h, 13h, and 21h).
+;
+; At ring 3, DOS gets and sets them instead, which reflects an interrupt from
+; ring 3 code in our session to our handler (see RVEC in r3supp.asm), and gets
+; us a stub in place of the previous handler (which chains to it); setting
+; the stub again restores it.  INT 00h isn't hooked there, since only VT
+; needs it.
+;
+; Inputs:
+;	DS = our data (DDH_DATA)
+;	AL = vector, BX -> its vec_save entry (sv1 only)
+;
+; Outputs:
+;	None (sv1 advances BX to the next entry)
+;
+; Modifies:
+;	AX, BX (and CX and DX, for sv1)
+;
+; Called by:
+;	com_l, com_main, dbgdev_init (via sv1), hook_vecs (falls into it)
+;
+DEFPROC	swap_vecs
+	push	cx
+	push	dx
+	mov	bx,offset vec_save+8
+	cmp	[com_r3],0		; at ring 3 (where there's no VT)?
+	jne	sw1			; yes, so INT 00h isn't hooked
+	mov	bx,offset vec_save
+	mov	al,00h
+	call	sv1
+	add	bx,4			; (skip INT 04h)
+sw1:	mov	al,01h
+	call	sv1
+	mov	al,03h
+	call	sv1
+	pop	dx
+	pop	cx
+	ret
+sv1:	mov	cx,[bx]._OFF
+	mov	dx,[bx]._SEG
+	cmp	[com_r3],0		; at ring 3?
+	jne	sv2			; yes
+	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
+sv1a:	mov	[bx]._OFF,cx
+	mov	[bx]._SEG,dx
+	add	bx,4
+	ret
+sv2:	push	es
+	push	bx
+	push	ax
+	mov	ah,DOS_MSC_GETVEC
+	int	21h			; ES:BX = previous vector
+	pop	ax
+	push	es
+	push	bx
+	push	ds
+	mov	ds,dx
+	mov	dx,cx			; DS:DX = new vector
+	mov	ah,DOS_MSC_SETVEC
+	int	21h
+	pop	ds
+	pop	cx
+	pop	dx			; DX:CX = previous vector
+	pop	bx
+	pop	es
+	jmp	sv1a
+ENDPROC	swap_vecs
+
 	DEFBYTE	com_runs,0		; 0 L, 1 running, 2 program loaded, 3 Q
 	DEFWORD	com_cs,0		; our PSP's code segment (see com_main)
 	DEFWORD	com_ss,0		; com_main's stack (see com_exec2)
@@ -1892,9 +1998,9 @@ R3_NJMPS	equ	4
 	DEFPTR	epb_ip			; EPB_INIT_IP (returned)
 ;
 ; The COMDATA tells the loader that we need only a small heap (for com_rd's
-; sector buffer and the stack in program mode); without it, we'd get half of
-; the available memory.  As a driver, everything past resident_end is discarded
-; anyway.
+; and com_ds's sector buffer and the stack in program mode); without it, we'd
+; get half of the available memory.  As a driver, everything past DS's area
+; (see dsec_end) is discarded anyway.
 ;
 	COMHEAP	<SEC_BYTES+2048>
 sec_buf	equ	$

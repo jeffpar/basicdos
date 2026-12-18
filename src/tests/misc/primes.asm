@@ -13,7 +13,7 @@
 	include	dosapi.inc
 
 ;
-; LINK4 builds PRIMES.EXE as an NE program (see PRIMES.DEF), whose segments
+; LINK builds PRIMES.EXE as an NE program (see PRIMES.DEF), whose segments
 ; are code only if their class is 'CODE', and which needs an automatic data
 ; segment (DGROUP), so DGROUP holds the stack.  Neither changes the MS-DOS
 ; program that LINK builds, which is PRIMES.EXE's stub.

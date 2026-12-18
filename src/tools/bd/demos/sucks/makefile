@@ -19,12 +19,12 @@ bin\sucks1.obj: sucks1.c
 	cl /c /FPa /I..\..\include /Fobin\sucks1.obj sucks1.c
 
 bin\sucks1.exe: bin\sucks1.obj bin\sucks1.def
-	link4 bin\sucks1,bin\sucks1.ne,nul,..\..\lib\,bin\sucks1.def
+	link bin\sucks1,bin\sucks1.ne,nul,..\..\lib\,bin\sucks1.def
 	stub bin\sucks1.ne bin\sucks1.exe
 
 bin\sucks2.obj: sucks2.c
 	cl /c /FPa /I..\..\include /Fobin\sucks2.obj sucks2.c
 
 bin\sucks2.exe: bin\sucks2.obj bin\sucks2.def
-	link4 bin\sucks2,bin\sucks2.ne,nul,..\..\lib\,bin\sucks2.def
+	link bin\sucks2,bin\sucks2.ne,nul,..\..\lib\,bin\sucks2.def
 	stub bin\sucks2.ne bin\sucks2.exe

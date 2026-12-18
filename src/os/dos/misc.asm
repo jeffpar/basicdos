@@ -801,7 +801,8 @@ ENDPROC	msc_getswc
 ; Outputs:
 ;	REG_ES:REG_BX-2 -> mcb_head
 ;	REG_DX = offset (in REG_ES) of scb_active, the active SCB's offset (or
-;	zero), for a debugger (eg, DEBUG's prompt shows the session #)
+;	zero), for a debugger (eg, DEBUG's prompt shows the session #), and
+;	SCB_LOCKOFF bytes after it, scb_locked and int_level (see dump_sec)
 ;
 ; A program that wants facts about the system (eg, the total memory, or the
 ; number of files) gets them from DOS_UTL_QRYSCB with CL = -1 (see SYSINFO),

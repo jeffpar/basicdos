@@ -247,7 +247,7 @@ Options:\
 	~S        Run SYS to make it bootable\
 	~V        Ask for a label\
 	~V:*label*  Add a volume label\
-	~F:*size*   360, 720, or 1200 (K)\
+	~F:*size*   360, 720, 1200, or 1440 (K)\
 	~1        Format one side\
 	~8        8 sectors per track
 

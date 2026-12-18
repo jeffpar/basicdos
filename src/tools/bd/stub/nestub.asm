@@ -56,14 +56,7 @@
 	include	8086.inc
 	include	dosapi.inc
 
-;
-; LINK4 warns about a private segment in an NE program.
-;
-IFDEF	STUBLIB
-CODE	segment	para public 'NESTUB'
-ELSE
 CODE	segment
-ENDIF
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
 ;
