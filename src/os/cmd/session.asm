@@ -82,10 +82,11 @@ ENDPROC	cmdKill
 ;
 ; LIST DRIVES lists every drive in the system: its letter, its type (from
 ; the first letter of its driver's name, or the name itself, for a driver we
-; don't know), and if there's a disk in it that DOS can use, the disk's
-; capacity (that of its clusters, as DIR's totals are) and volume label.  DOS
-; checks for a disk without reporting a hard error (see item_query), so an
-; empty drive is listed without a prompt.
+; don't know; for a diskette drive whose type DOS knows, the largest diskette
+; it takes instead, from FD_TYPES), and if there's a disk in it that DOS can
+; use, the disk's capacity (all of its sectors, so a 360K diskette is 360K)
+; and volume label.  DOS checks for a disk without reporting a hard error
+; (see item_query), so an empty drive is listed without a prompt.
 ;
 ; Inputs:
 ;	DS = ES = SS
@@ -100,67 +101,99 @@ ENDPROC	cmdKill
 ;	OPTION_TOKENS (through cmdList)
 ;
 LD_BUF		equ	16		; room for a name or a filespec
+;
+; The diskette drive types that IOCTL_GETPART returns (1-4; see ddfdd_ioctl),
+; each named for the largest diskette that the drive takes, after the name
+; for a type that isn't known (0, as on a PC or XT) or that we don't know.
+;
+FD_LEN		equ	9
+FD_TYPES	db	"Diskette",0
+		db	"360K",0,0,0,0,0
+		db	"1.2M",0,0,0,0,0
+		db	"720K",0,0,0,0,0
+		db	"1.44M",0,0,0,0
+FD_TOTAL	equ	($ - FD_TYPES) / FD_LEN
 
 DEFPROC	listDrives
 	push	bp
 	sub	sp,LD_BUF
 	mov	bp,sp			; BP -> buffer
-	PRINTF	<"Drive  Type       Capacity  Label",13,10>
+	PRINTF	<"Drive  Type         Disk  Label",13,10>
 	sub	cx,cx			; CX = drive #
 ld1:	mov	di,bp			; ES:DI -> where the name goes
 	push	cx
-	DOSUTIL	QRYSCB,6		; CX = zero if there's a disk
-	pop	dx			; DX = drive #
+	DOSUTIL	QRYSCB,6		; CX = zero if there's a disk, SI:DX =
+	pop	ax			; its size (K), BX = the drive's type
 	jnc	ld2
 	add	sp,LD_BUF		; no more drives
 	pop	bp
 	clc
 	ret
-ld2:	push	dx
+ld2:	push	ax
+	push	si
+	push	dx
 	push	cx
-	add	dl,'A'
-	PRINTF	<"%c:     ">,dx
+	add	al,'A'
+	PRINTF	<"%c:     ">,ax
 	mov	al,[bp]			; AL = 1st letter of the driver's name
 	cmp	al,'F'			; FDD?
 	jne	ld2a
-	PRINTF	<"Diskette   ">
+	cmp	bx,FD_TOTAL		; is the type one that we know?
+	sbb	ax,ax
+	and	ax,bx			; AX = the type if so, or else zero
+	mov	bl,FD_LEN
+	mul	bl
+	add	ax,offset FD_TYPES	; CS:AX -> the type's name
+	PRINTF	<"%-9ls">,ax,cs
 	jmp	short ld3
 ld2a:	cmp	al,'H'			; HDD?
 	jne	ld2b
-	PRINTF	<"Hard disk  ">
+	PRINTF	<"Fixed    ">
 	jmp	short ld3
 ld2b:	cmp	al,'C'			; CDD?
 	jne	ld2c
-	PRINTF	<"CD-ROM     ">
+	PRINTF	<"CD-ROM   ">
 	jmp	short ld3
 ld2c:	cmp	al,'V'			; VDISK?
 	jne	ld2d
-	PRINTF	<"RAM disk   ">
+	PRINTF	<"RAM disk ">
 	jmp	short ld3
 ld2d:	cmp	al,'S'			; SMB?
 	jne	ld2e
-	PRINTF	<"Network    ">
+	PRINTF	<"Network  ">
 	jmp	short ld3
-ld2e:	PRINTF	<"%-11.8s">,bp		; some other driver, so list its name
+ld2e:	PRINTF	<"%-9.8s">,bp		; some other driver, so list its name
 ld3:	pop	cx
-	pop	dx
-	push	dx			; DX = drive # again
-	test	cx,cx			; is there a disk?
-	jnz	ld7			; no
-	inc	dx			; DL = drive # (from 1)
-	mov	ah,DOS_DSK_GETINFO
-	int	21h			; AX, CX, DX = sizes (see dsk_getinfo)
-	jc	ld7
-	push	dx
-	mul	cx			; AX = bytes per cluster
-	pop	dx
-	mul	dx			; DX:AX = bytes
-	mov	cx,10
-ld4:	shr	dx,1
-	rcr	ax,1
-	loop	ld4			; DX:AX = Kb
-	PRINTF	<"%7ldK  ">,ax,dx
 	pop	ax
+	pop	dx			; DX:AX = the disk's size
+	test	cx,cx			; is there a disk?
+	jz	ld3a			; yes
+	jmp	ld7
+;
+; A disk of 1000K or more is listed in M instead, with 2 decimal places,
+; where 1M is 1000K, as in the names of the diskette formats (eg, 1440K is
+; 1.44M): the size is divided by 10, and then by 100, for the hundredths.
+;
+ld3a:	test	dx,dx
+	jnz	ld4
+	cmp	ax,1000			; is it 1M or more?
+	jae	ld4			; yes
+	PRINTF	<"%7dK  ">,ax
+	jmp	short ld5
+ld4:	mov	cx,10
+ld4a:	push	ax
+	xchg	ax,dx
+	sub	dx,dx
+	div	cx
+	xchg	bx,ax			; BX = the quotient's high word
+	pop	ax
+	div	cx
+	xchg	bx,dx			; DX:AX = quotient, BX = remainder
+	xor	cl,10 XOR 100		; CX = 100 (or 10 again)
+	cmp	cl,100			; one more time?
+	je	ld4a			; yes
+	PRINTF	<"%4ld.%02dM  ">,ax,dx,bx
+ld5:	pop	ax
 	push	ax			; AL = drive # again
 	mov	di,bp			; ES:DI -> where the filespec goes
 	add	al,'A'

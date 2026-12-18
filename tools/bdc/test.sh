@@ -8,7 +8,8 @@
 #   1. Each test program is compiled here by BDC, and linked and run on MS-DOS.  Its output must match the output of
 #      the same program compiled there by Microsoft C (ints, longs, misc), or the test's .exp file: ansi is a
 #      self-checking test of things that Microsoft C doesn't accept, and sucks1 and sucks2 are the programs in
-#      src/tools/dos/demos (the originals of the ones in bd/demos/sucks), changed only to end when their input (the test's .in file) does; their .exp files are the
+#      src/tools/dos/demos (the same sources as the ones in bd/demos/sucks), changed only to end when their input (the
+#      test's .in file) does; their .exp files are the
 #      output of those programs when Microsoft C compiled versions of them that it accepts.
 #
 #   2. BDC is built on MS-DOS twice: by Microsoft C (BDCM.EXE), and from the object files that the BDC built here
@@ -36,7 +37,14 @@ if pgrep -f "pc\.js" > /dev/null; then
     exit 1
 fi
 rm -rf "$work"
-mkdir -p "$dos" "$host" || exit 1
+mkdir -p "$dos/INC/SYS" "$host" || exit 1
+#
+# BDC's object files name the library that the BASIC-DOS tools have (SLIBCA), but they're linked here with the
+# MS-DOS disk's libraries (C 4.00's), and the copies of BDC built there use the same include files as the one
+# built here (D:\INC).
+#
+libs="SLIBFA+SLIBC+LIBH"
+cp $inc/*.H "$dos/INC/" && cp $inc/SYS/*.H "$dos/INC/SYS/" || exit 1
 cp disks/historical/dos/MSDOS320-C400.json "$work.json" || exit 1
 cc -std=gnu89 -DHOST -w -o "$host/bdc" $src/*.c || exit 1
 
@@ -94,7 +102,7 @@ for t in $tests; do
     if [ ! -f $tdir/$t.exp ]; then
         printf "CL /FPa /Gs $T.C >$T.ERR\r\n$T $in>$T.OUT\r\n" >> "$bat"
     fi
-    printf "LINK ${T}B,,NUL; >${T}B.ERR\r\n${T}B $in>${T}B.OUT\r\n" >> "$bat"
+    printf "LINK /NOD ${T}B,,NUL,$libs; >${T}B.ERR\r\n${T}B $in>${T}B.OUT\r\n" >> "$bat"
 done
 cp $src/*.c $src/*.h "$dos/"
 cp $src/bdc.h "$host/"
@@ -110,16 +118,16 @@ for m in $mods; do
     sobjs="$sobjs+S$M"
 done
 printf "LINK /STACK:6144 ${objs#+},BDCM.EXE,NUL; >BDCM.ERR\r\n" >> "$bat"
-printf "LINK /STACK:6144 ${sobjs#+},BDCS.EXE,NUL; >BDCS.ERR\r\n" >> "$bat"
+printf "LINK /NOD /STACK:6144 ${sobjs#+},BDCS.EXE,NUL,$libs; >BDCS.ERR\r\n" >> "$bat"
 for t in $tests; do
     T=$(upper $t)
     for v in M S; do
-        printf "BDC$v /Ic:\\\\tools\\\\c4inc /Fo$T$v.OBJ $T.C >$T$v.ERR\r\n" >> "$bat"
+        printf "BDC$v /IINC /Fo$T$v.OBJ $T.C >$T$v.ERR\r\n" >> "$bat"
     done
 done
 for m in $mods; do
     M=$(upper $m)
-    printf "BDCS /Ic:\\\\tools\\\\c4inc /FoX$M.OBJ $M.C >X$M.ERR\r\n" >> "$bat"
+    printf "BDCS /IINC /FoX$M.OBJ $M.C >X$M.ERR\r\n" >> "$bat"
 done
 printf "QUIT\r\n" >> "$bat"
 

@@ -43,9 +43,10 @@
  *      gen.c   code generation, from one expression tree at a time
  *      obj.c   the object file
  *
- * It's written in the subset of C that both Microsoft C 4.00 and BDC itself
- * accept, so either can build it.  To build it, run "MAKE MAKEFILE" in this
- * folder.  It can also be built and run on another system, to work on it
+ * It's written in the subset of C that both Microsoft C (4.00 or later) and
+ * BDC itself accept, so either can build it.  To build it, run "MAKE
+ * MAKEFILE" in this folder.  It can also be built and run on another
+ * system, to work on it
  * (eg, cc -std=gnu89 -DHOST -w -o bdc *.c), which is how the repository's
  * tools/bdc/test.sh tests it; tools/bdc/mkbdc.sh rebuilds BDC.EXE.
  */

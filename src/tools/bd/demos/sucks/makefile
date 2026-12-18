@@ -5,15 +5,12 @@
 #
 # Run "MAKE MAKEFILE" in this folder (TOOLS\DEMOS\SUCKS on a BASIC-DOS hard
 # disk), with TOOLS\BIN in PATH$; see ..\hello\makefile for what the steps do.
-# This makefile uses Microsoft C 4.00; "MAKE MAKEBDC" builds the same
+# This makefile uses Microsoft C 5.10; "MAKE MAKEBDC" builds the same
 # programs in BDC with BDC, the BASIC-DOS C compiler, which is several times
 # faster, and "MAKE MAKE386" builds 32-bit versions in 386 with the Microsoft
 # 386 C Compiler.
 #
-# The C files are the originals, changed only as much as C 4.00 requires:
-# function definitions declare their parameters in the old style, and comments
-# use /* */ instead of // (SUCKS1.C also defines max, which C 4.00's STDLIB.H
-# does not).
+# The C files are the originals, unchanged.
 #
 bin\sucks1.obj: sucks1.c
 	cl /c /FPa /I..\..\include /Fobin\sucks1.obj sucks1.c

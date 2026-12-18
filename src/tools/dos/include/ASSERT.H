@@ -1,23 +1,35 @@
-/*
- * assert.h
- *
- * defines the assert macro.
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*assert.h - define the assert macro
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   Defines the assert(exp) macro.
+*   [ANSI/System V]
+*
+*******************************************************************************/
+
+
+#ifndef _ASSERT_DEFINED
 
 #ifndef NDEBUG
 
-#define assert(exp)	{ \
-	if (!(exp)) { \
-		fprintf(stderr,"Assertion failed: file %s, line %d\n", __FILE__, __LINE__); \
-		exit(1); \
-		} \
-	}
+static char _assertstring[] = "Assertion failed: %s, file %s, line %d\n";
+
+#define assert(exp) { \
+    if (!(exp)) { \
+        fprintf(stderr, _assertstring, #exp, __FILE__, __LINE__); \
+        fflush(stderr); \
+        abort(); \
+        } \
+    }
 
 #else
 
 #define assert(exp)
 
 #endif /* NDEBUG */
+
+#define _ASSERT_DEFINED
+
+#endif /* _ASSERT_DEFINED */

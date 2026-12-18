@@ -1,7 +1,7 @@
 #
 # Builds BDC\SUCKS1.EXE and BDC\SUCKS2.EXE, which are the programs that the
 # makefile in this folder builds (in BIN), but compiled with BDC (the
-# BASIC-DOS C compiler; see TOOLS\BDC) instead of Microsoft C 4.00.  BDC
+# BASIC-DOS C compiler; see TOOLS\BDC) instead of Microsoft C 5.10.  BDC
 # compiles several times faster, but its code is larger and slower.
 #
 # Run "MAKE MAKEBDC" in this folder (TOOLS\DEMOS\SUCKS on a BASIC-DOS hard

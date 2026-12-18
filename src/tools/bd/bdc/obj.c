@@ -8,7 +8,7 @@
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * The object file, which has the same segments, group, and comment records
- * as a small model object file from Microsoft C 4.00:
+ * as a small model object file from Microsoft C:
  *
  *      1  _TEXT   BYTE PUBLIC 'CODE'
  *      2  _DATA   WORD PUBLIC 'DATA'     initialized variables
@@ -148,9 +148,7 @@ char *name, *src;
     rname(src, 0);
     rend();
     coment(0, "BDC");
-    coment(0x9F, "SLIBFA");
-    coment(0x9F, "SLIBC");
-    coment(0x9F, "LIBH");
+    coment(0x9F, "SLIBCA");
     coment(0x9D, "0s");
     rbeg(0x96);
     for (i = 0; lnames[i]; i++) rname(lnames[i], 0);

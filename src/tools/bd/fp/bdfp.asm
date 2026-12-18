@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Floating-Point Support for Microsoft C 4.00 Programs
+; BASIC-DOS Floating-Point Support for Microsoft C Programs
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -8,9 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This replaces the arithmetic of Microsoft's alternate math libraries (eg,
-; SLIBFA.LIB) with calls to the FPU driver (see fpu.inc), so that C programs
-; compiled with /FPa use the same IEEE doubles as BASIC-DOS, and an
-; 8087 when there is one.  It provides:
+; SLIBFA.LIB, which is part of SLIBCA.LIB) with calls to the FPU driver (see
+; fpu.inc), so that C programs compiled with /FPa use the same IEEE doubles
+; as BASIC-DOS, and an 8087 when there is one.  It provides:
 ;
 ;   - The functions that compiled code calls for every floating-point
 ;     operation: a stack of values, with loads, stores, and arithmetic for
@@ -24,7 +24,7 @@
 ; repository's src/tools folder for how the libraries in TOOLS\LIB
 ; were made; on a BASIC-DOS hard disk, the include files are in \SRC\INC):
 ;
-;	MASM /MX /DMEM_S /I\SRC\INC BDFP.ASM,BDFP.OBJ;
+;	MASM5 /MX /DMEM_S /I\SRC\INC BDFP.ASM,BDFP.OBJ;
 ;
 ; DS and SS are always DGROUP in a C program, so SS:BX operands are DS:BX
 ; operands.  Every function preserves SI, DI, BP, and DS, as Microsoft's do,
@@ -718,28 +718,37 @@ o22:	mov	bl,al
 fpop2	endp
 
 ;
-; __fcmp
+; __fcmp and __fcompp
 ;
 ; Compares the value under the top with the top value, and pops both.  The
-; flags are those of a signed integer comparison of the two (compiled code
-; follows this with JL, JG, JE, etc).
+; flags are those of an integer comparison of the two, signed or unsigned
+; (compiled code follows __fcmp with JL, JG, JE, etc).  __fcompp, which
+; Microsoft C 5.10 calls instead (followed by JB, JA, JE, etc), compares the
+; top value with the one under it, so its first test is for greater.
 ;
+	FPLABEL	__fcompp
+	mov	ax,FPU_GT*2
+	jmp	short fc0
 	FPLABEL	__fcmp
-	push	si
+	mov	ax,FPU_LT*2
+fc0:	push	si
 	push	di
-	mov	bx,FPU_LT*2
-	call	fpcmp			; less?
-	mov	bx,-1
+	push	ax
+	xchg	bx,ax
+	call	fpcmp			; less (or for __fcompp, greater)?
+	pop	ax
+	mov	bx,0
 	jnz	fc1			; yes
-	mov	bx,FPU_GT*2
-	call	fpcmp			; greater?
-	mov	bx,1
+	xor	ax,(FPU_LT*2) xor (FPU_GT*2)
+	xchg	bx,ax
+	call	fpcmp			; greater (or less)?
+	mov	bx,2
 	jnz	fc1			; yes
 	dec	bx
 fc1:	sub	[fpsp],16
 	pop	di
 	pop	si
-	cmp	bx,0
+	cmp	bx,1			; 0, 1, or 2 (less, equal, or greater)
 	FPRET
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -776,7 +785,8 @@ fpcmp	proc	near
 fpcmp	endp
 
 ;
-; __fdup and __fchs: push a copy of the top value, and negate the top value.
+; __fdup, __fchs, and __fabs: push a copy of the top value, negate the top
+; value, and make it positive.
 ;
 	FPLABEL	__fdup
 	mov	bx,[fpsp]
@@ -788,6 +798,101 @@ fpcmp	endp
 	mov	bx,[fpsp]
 	xor	byte ptr [bx+7],80h
 	FPRET
+
+	FPLABEL	__fabs
+	mov	bx,[fpsp]
+	and	byte ptr [bx+7],7Fh
+	FPRET
+
+;
+; __fldz pushes zero.
+;
+	FPLABEL	__fldz
+	push	di
+	call	fppush
+	push	ds
+	pop	es
+	xor	ax,ax
+	cld
+	stosw
+	stosw
+	stosw
+	stosw
+	pop	di
+	FPRET
+
+;
+; __ftst compares the top value to zero, without popping it, and returns the
+; flags of an unsigned comparison (as __fcompp does): ZF set if it's zero,
+; or carry set if it's negative.  Like Microsoft's, it modifies only BX.
+;
+	FPLABEL	__ftst
+	push	ax
+	mov	bx,[fpsp]
+	mov	ax,[bx+6]
+	shl	ax,1			; (zero can have either sign)
+	or	ax,[bx+4]
+	or	ax,[bx+2]
+	or	ax,[bx]
+	jz	ft9			; zero (and OR cleared the carry)
+	mov	al,[bx+7]
+	or	al,1			; (so that ZF is clear afterward)
+	shl	al,1			; carry = the sign
+ft9:	pop	ax
+	FPRET
+
+;
+; __fxch exchanges the top two values, and __fxchq exchanges the top value
+; with the one that's BL values below it.
+;
+	FPLABEL	__fxch
+	mov	bl,1
+	FPLABEL	__fxchq
+	push	si
+	push	di
+	mov	bh,0
+	mov	cl,3
+	shl	bx,cl			; BX = the distance between them
+	mov	si,[fpsp]
+	mov	di,si
+	sub	di,bx
+	mov	cx,4
+fx1:	mov	ax,[si]
+	xchg	ax,[di]
+	mov	[si],ax
+	inc	si
+	inc	si
+	inc	di
+	inc	di
+	loop	fx1
+	pop	di
+	pop	si
+	FPRET
+
+;
+; __fldt, __fstt, and __fsttp load and store a temporary (10 bytes in which
+; compiled code saves a value): here, a word that's unused and a double.
+;
+	FPLABEL	__fldt
+	FPLABEL	__sldt
+	push	ds
+	pop	es
+	inc	bx
+	inc	bx
+	jmp	fpldd
+
+	FPLABEL	__fstt
+	FPLABEL	__sstt
+	xor	ax,ax
+	jmp	short ft1
+	FPLABEL	__fsttp
+	FPLABEL	__ssttp
+	mov	ax,1
+ft1:	push	ds
+	pop	es
+	inc	bx
+	inc	bx
+	jmp	fpstd
 
 ;
 ; __ftol

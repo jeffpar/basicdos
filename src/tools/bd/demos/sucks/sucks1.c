@@ -7,10 +7,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 
-#ifndef max
-#define max(a,b)        (((a) > (b)) ? (a) : (b))
-#endif
-
 
 #define TRUE            1
 #define FALSE           0
@@ -111,8 +107,7 @@ int adxdyJump[MAX_JUMP_MOVES][2] = {
 };
 
 
-void InitBoard(pb)
-register PBOARD pb;
+void InitBoard(register PBOARD pb)
 {
     int x, y;
 
@@ -142,21 +137,20 @@ register PBOARD pb;
 }
 
 
-void PrintBoard(pb)
-register PBOARD pb;
+void PrintBoard(register PBOARD pb)
 {
     int i, x, y;
 
-/*  7  X . . . . . . O */
-/*  6  . . . . . . . . */
-/*  5  . . . . . . . . */
-/*  4  . . . . . . . . */
-/*  3  . . . . . . . . */
-/*  2  . . . . . . . . */
-/*  1  . . . . . . . . */
-/*  0  O . . . . . . X */
-/* */
-/*     0 1 2 3 4 5 6 7 */
+//  7  X . . . . . . O
+//  6  . . . . . . . .
+//  5  . . . . . . . .
+//  4  . . . . . . . .
+//  3  . . . . . . . .
+//  2  . . . . . . . .
+//  1  . . . . . . . .
+//  0  O . . . . . . X
+//
+//     0 1 2 3 4 5 6 7
 
     printf("\n");
 
@@ -182,10 +176,7 @@ register PBOARD pb;
 }
 
 
-void PrintMove(pb, iPlayer, pm)
-PBOARD pb;
-int iPlayer;
-register PMOVE pm;
+void PrintMove(PBOARD pb, int iPlayer, register PMOVE pm)
 {
     if (pm->iType == MOVETYPE_NONE) {
         printf("\nPlayer %c has no move\n", achPlayer[iPlayer+1]);
@@ -198,10 +189,7 @@ register PMOVE pm;
 }
 
 
-int JumpMove(pb, pm, iMove)
-PBOARD pb;
-register PMOVE pm;
-int iMove;
+int JumpMove(PBOARD pb, register PMOVE pm, int iMove)
 {
     pm->xTo = pm->xFrom + adxdyJump[iMove][0];
     pm->yTo = pm->yFrom + adxdyJump[iMove][1];
@@ -210,9 +198,9 @@ int iMove;
 
         if (EMPTYPOSITION(pb, pm->xTo, pm->yTo)) {
 
-            /* In an effort to avoid costly recursion, we will */
-            /* not consider jumps that jump to locations that are */
-            /* not near any opposing pieces.  Hence the following call... */
+            // In an effort to avoid costly recursion, we will
+            // not consider jumps that jump to locations that are
+            // not near any opposing pieces.  Hence the following call...
 
             if (!EvalMove(pb, pb->aPieces[pm->xFrom][pm->yFrom], pm))
                 return FALSE;
@@ -225,10 +213,7 @@ int iMove;
 }
 
 
-int OozeMove(pb, pm, iMove)
-PBOARD pb;
-register PMOVE pm;
-int iMove;
+int OozeMove(PBOARD pb, register PMOVE pm, int iMove)
 {
     pm->xTo = pm->xFrom + adxdyOoze[iMove][0];
     pm->yTo = pm->yFrom + adxdyOoze[iMove][1];
@@ -244,10 +229,7 @@ int iMove;
 }
 
 
-int EvalMove(pb, iPlayer, pm)
-PBOARD pb;
-int iPlayer;
-PMOVE pm;
+int EvalMove(PBOARD pb, int iPlayer, PMOVE pm)
 {
     int iMove, cOoze = 0;
     int xTo, yTo;
@@ -269,23 +251,20 @@ PMOVE pm;
 }
 
 
-void ExecMove(pb, iPlayer, pm)
-PBOARD pb;
-int iPlayer;
-PMOVE pm;
+void ExecMove(PBOARD pb, int iPlayer, PMOVE pm)
 {
     int iOther, iMove;
     int xTo, yTo;
     int xFrom = pm->xTo, yFrom = pm->yTo;
 
-    /* WARNING: The move must already be validated! */
+    // WARNING: The move must already be validated!
 
     if (pm->iType == MOVETYPE_NONE)
         return;
 
     if (pm->iType == MOVETYPE_OOZE)
         pb->aPlayer[iPlayer] += 1;
-    else /* if (pm->iType == MOVETYPE_JUMP) */
+    else // if (pm->iType == MOVETYPE_JUMP)
         pb->aPieces[pm->xFrom][pm->yFrom] = PLAYER_NONE;
 
     pb->aPieces[pm->xTo][pm->yTo] = (char)iPlayer;
@@ -306,12 +285,7 @@ PMOVE pm;
 }
 
 
-int BestMove(pb, iPlayer, pm, iDepth, maxGain)
-PBOARD pb;
-int iPlayer;
-PMOVE pm;
-int iDepth;
-int maxGain;
+int BestMove(PBOARD pb, int iPlayer, PMOVE pm, int iDepth, int maxGain)
 {
     BOARD bTmp;
     int x, y, iMove;
@@ -319,8 +293,8 @@ int maxGain;
     MOVE thisMove, bestMove;
     char aOozed[BOARD_WIDTH][BOARD_HEIGHT];
 
-    /* Start off with worst possible gain (should be easy to beat, */
-    /* unless this player has no possible moves) */
+    // Start off with worst possible gain (should be easy to beat,
+    // unless this player has no possible moves)
 
     bestGain = MIN_GAIN;
     bestMove.iType = MOVETYPE_NONE;
@@ -333,33 +307,33 @@ int maxGain;
 
         for (thisMove.yFrom=YMIN; thisMove.yFrom<=YMAX; thisMove.yFrom++) {
 
-            /* A valid move must, of course, start from a position */
-            /* that the specified player occupies */
+            // A valid move must, of course, start from a position
+            // that the specified player occupies
 
             if (pb->aPieces[thisMove.xFrom][thisMove.yFrom] != iPlayer)
                 continue;
 
-            /* look at the "ooze" possibilities first */
+            // look at the "ooze" possibilities first
 
             for (iMove=0; iMove<MAX_OOZE_MOVES; iMove++) {
 
-                /* When oozing into a cell, it doesn't matter */
-                /* where we're oozing from, so we only need to look */
-                /* at the thing once; aOozed keeps track of that for us */
+                // When oozing into a cell, it doesn't matter
+                // where we're oozing from, so we only need to look
+                // at the thing once; aOozed keeps track of that for us
 
                 if (OozeMove(pb, &thisMove, iMove) &&
                     !aOozed[thisMove.xTo][thisMove.yTo]++) {
 
-                    /* This OozeMove was successful, so automatically */
-                    /* have a gain of 1.  Evaluate the cells surrounding */
-                    /* (thisMove.xTo, thisMove.yTo);  for each cell that */
-                    /* contains an opposing piece, add a net gain of 2. */
+                    // This OozeMove was successful, so automatically
+                    // have a gain of 1.  Evaluate the cells surrounding
+                    // (thisMove.xTo, thisMove.yTo);  for each cell that
+                    // contains an opposing piece, add a net gain of 2.
 
                     thisGain = 1 + EvalMove(pb, iPlayer, &thisMove) * 2;
 
-                    /* Before we start the (potentially lengthy) recursion */
-                    /* process, bail out if we've already found a gain that */
-                    /* is "large enough"... */
+                    // Before we start the (potentially lengthy) recursion
+                    // process, bail out if we've already found a gain that
+                    // is "large enough"...
 
 #ifdef DISABLE
                     if (thisGain > maxGain) {
@@ -370,9 +344,9 @@ int maxGain;
 #endif
                     if (iDepth > 1) {
 
-                        /* Before we call BestMove again, we must provide */
-                        /* it with a copy of the board, with the move we're */
-                        /* looking at already executed. */
+                        // Before we call BestMove again, we must provide
+                        // it with a copy of the board, with the move we're
+                        // looking at already executed.
 
                         bTmp = *pb;
                         ExecMove(&bTmp, iPlayer, &thisMove);
@@ -390,22 +364,22 @@ int maxGain;
                 }
             }
 
-            /* next, look at the "jump" possibilities */
+            // next, look at the "jump" possibilities
 
             for (iMove=0; iMove<MAX_JUMP_MOVES; iMove++) {
 
                 if (JumpMove(pb, &thisMove, iMove)) {
 
-                    /* This JumpMove was successful, but there is no */
-                    /* automatic gain.  Evaluate the cells surrounding */
-                    /* (thisMove.xTo, thisMove.yTo);  for each cell that */
-                    /* contains an opposing piece, add a net gain of 2. */
+                    // This JumpMove was successful, but there is no
+                    // automatic gain.  Evaluate the cells surrounding
+                    // (thisMove.xTo, thisMove.yTo);  for each cell that
+                    // contains an opposing piece, add a net gain of 2.
 
                     thisGain = EvalMove(pb, iPlayer, &thisMove) * 2;
 
-                    /* Before we start the (potentially lengthy) recursion */
-                    /* process, bail out if we've already found a gain that */
-                    /* is "large enough"... */
+                    // Before we start the (potentially lengthy) recursion
+                    // process, bail out if we've already found a gain that
+                    // is "large enough"...
 
 #ifdef DISABLE
                     if (thisGain > maxGain) {
@@ -416,9 +390,9 @@ int maxGain;
 #endif
                     if (iDepth > 1) {
 
-                        /* Before we call BestMove again, we must provide */
-                        /* it with a copy of the board, with the move we're */
-                        /* looking at already executed. */
+                        // Before we call BestMove again, we must provide
+                        // it with a copy of the board, with the move we're
+                        // looking at already executed.
 
                         bTmp = *pb;
                         ExecMove(&bTmp, iPlayer, &thisMove);
@@ -444,31 +418,18 @@ int maxGain;
 }
 
 
-void ReadMove(pb, iPlayer, pm)
-PBOARD pb;
-int iPlayer;
-PMOVE pm;
+void ReadMove(PBOARD pb, int iPlayer, PMOVE pm)
 {
     BOARD bTmp;
     MOVE moveTmp;
     int i, iDepth, iGain;
-    char achLine[80];
 
     do {
         printf("Enter move for player %c (x,y x,y): ",
                 achPlayer[iPlayer+1]);
 
-        /*
-         * Read a whole line and then scan it (scanf would leave whatever it
-         * can't use to be read again, and again).  Anything that sscanf
-         * doesn't set keeps its value, so start with invalid coordinates.
-         */
-        pm->xFrom = pm->xTo = pm->yTo = XMAX+1;
         pm->yFrom = 0;
-        if (!fgets(achLine, sizeof(achLine), stdin))
-            exit(0);
-        sscanf(achLine, "%d,%d %d,%d", &pm->xFrom, &pm->yFrom,
-                                       &pm->xTo, &pm->yTo);
+        scanf("%d,%d %d,%d", &pm->xFrom, &pm->yFrom, &pm->xTo, &pm->yTo);
 
         if (pm->xFrom < 0) {
             i = pm->yFrom;

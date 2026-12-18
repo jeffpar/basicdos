@@ -22,7 +22,7 @@ DOS	segment word public 'CODE'
 
 	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
-	EXTNEAR	<qry_ses,scb_release,get_bpb>
+	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type>
 	EXTWORD	<dos_data,ne_mods>
 	EXTBYTE	<scb_locked,err_active>
 	EXTLONG	<sfb_table,dev_head,bpb_table>
@@ -225,7 +225,9 @@ ENDPROC	ses_home
 ;	On success, carry clear, and the caller's buffer is filled
 ;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
 ;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
-;	error code if not (eg, ERR_NOTREADY), and the rest as with REG_AL = 5
+;	error code if not (eg, ERR_NOTREADY), REG_SI:REG_DX = the disk's
+;	size (in K), and REG_BX = the drive's type, if its driver has one
+;	(see ddfdd_ioctl), or zero
 ;	On failure, carry set, AX = error code (ie, no such file, library,
 ;	driver, or drive)
 ;
@@ -270,8 +272,9 @@ iq1:	LOCK_SCB
 ;
 iq4:	cmp	al,5			; a driver?
 	je	iqd			; yes
-	ja	iqv			; no, a drive
-	mov	bl,cl
+	jb	iq4a			; no, a library
+	jmp	iqv			; no, a drive
+iq4a:	mov	bl,cl
 	call	mem_pmode		; protected mode?
 	jnc	iq8			; no
 	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
@@ -300,28 +303,6 @@ iq9:	UNLOCK_SCB_RET
 ; A driver's number is its position in the driver list (DEVICE= drivers come
 ; first), and the caller's buffer gets its DDH_NAME (8 characters).
 ;
-;
-; A drive's number is zero for A:, and the caller gets its driver's name (and
-; size), as for a driver, after we check for a disk (with a media check, as
-; any other request for the drive would start with), without reporting an
-; error as a hard error (see dev_error), since the caller just wants to know.
-;
-iqv:	mov	al,size BPBEX
-	mul	cl
-	mov	si,[bpb_table]._OFF
-	add	si,ax			; SI -> the drive's BPB
-	cmp	si,[bpb_table]._SEG	; is there one?
-	jae	iq8			; no
-	inc	[err_active]		; treat hard errors as FAIL
-	mov	dl,cl
-	call	get_bpb			; AX = error code if carry set
-	dec	[err_active]		; (carry is unchanged)
-	jc	iqv1
-	sub	ax,ax
-iqv1:	mov	[bp].REG_CX,ax
-	lds	si,[si].BPB_DEVICE	; DS:SI -> the drive's driver
-	ASSUME	DS:NOTHING
-	jmp	short iqd2
 	ASSUME	DS:DOS
 iqd:	mov	ch,0			; CX = driver #
 	lds	si,[dev_head]		; DS:SI -> 1st driver
@@ -339,6 +320,8 @@ iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
 	mov	cx,size DDH_NAME / 2
 	rep	movsw
 	pop	si
+	cmp	byte ptr [bp].REG_AL,6	; a drive (whose size is its disk's)?
+	je	iqd8			; yes (and carry is clear)
 	call	drv_size		; DX:AX = its size
 	mov	[bp].REG_DX,ax
 	mov	[bp].REG_SI,dx
@@ -346,7 +329,61 @@ iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
 iqd8:	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
 	jnc	iq9
-	jmp	iq8
+iqd9:	jmp	iq8
+;
+; A drive's number is zero for A:, and the caller gets its driver's name, as
+; for a driver, after we check for a disk (with a media check, as any other
+; request for the drive would start with), without reporting an error as a
+; hard error (see dev_error), since the caller just wants to know.  The size
+; is the disk's instead of the driver's: all of its sectors (eg, 360K for a
+; 360K diskette), in K, since a large disk has too many bytes to count.
+;
+; We also ask the driver for the drive's type (see drv_type), which doesn't
+; need a disk in the drive.
+;
+iqv:	mov	al,size BPBEX
+	mul	cl
+	mov	si,[bpb_table]._OFF
+	add	si,ax			; SI -> the drive's BPB
+	cmp	si,[bpb_table]._SEG	; is there one?
+	jae	iqd9			; no
+	inc	[err_active]		; treat hard errors as FAIL
+	mov	dl,cl
+	call	get_bpb			; AX = error code if carry set
+	dec	[err_active]		; (carry is unchanged)
+	jc	iqv1
+	sub	ax,ax
+iqv1:	push	ax			; (REG_CL is still the drive #)
+	IFDEF	DOS32
+	mov	ax,[si].BPB_DISKSECS
+	mov	dx,[si].BPB_DISKSECS+2	; DX:AX = # of sectors
+	ELSE
+	sub	dx,dx
+	mov	ax,[si].BPB_DISKSECS	; DX:AX = # of sectors
+	test	ax,ax			; more than 65535 of them?
+	jnz	iqv2			; no
+	mov	ax,[si].BPB_LARGESECS.LW
+	mov	dx,[si].BPB_LARGESECS.HW
+	ENDIF
+iqv2:	mov	cl,byte ptr [si].BPB_SECBYTES+1
+	shr	dx,1			; CL = 2 if a sector is 512 bytes
+	rcr	ax,1			; DX:AX = K if so
+iqv3:	shr	cl,1
+	cmp	cl,1			; is a sector larger than that?
+	jbe	iqv4			; no
+	shl	ax,1			; yes, so double the size
+	rcl	dx,1
+	jmp	iqv3
+iqv4:	mov	[bp].REG_DX,ax
+	mov	[bp].REG_SI,dx
+	les	di,[si].BPB_DEVICE	; ES:DI -> the drive's driver
+	mov	al,[bp].REG_CL		; AL = drive #
+	call	drv_type		; AX = the drive's type, if any
+	mov	[bp].REG_BX,ax
+	pop	[bp].REG_CX		; zero, or the disk's error code
+	lds	si,[si].BPB_DEVICE	; DS:SI -> the drive's driver
+	ASSUME	DS:NOTHING
+	jmp	iqd2
 ENDPROC	item_query
 
 	.286p				; (for LSL, in protected mode only)

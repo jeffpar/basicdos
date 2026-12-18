@@ -499,7 +499,7 @@ DEFPROC	parseCmd
 pc0:	mov	[bx].CMD_ARGPTR,si	; save original filename ptr and length
 	mov	[bx].CMD_ARGLEN,cx
 
-	lea	dx,[KEYWORD_TOKENS]
+	mov	dx,offset KEYWORD_TOKENS
 	DOSUTIL	TOKID			; CS:DX -> TOKTBL; identify the token
 	jc	pc1b
 ;
@@ -865,7 +865,7 @@ pd5:	jcxz	pd5b			; no valid initial token
 	mov	[di].TOK_DATA[0].TOKLET_CLS,CLS_STR
 	jmp	short pd5a		; (carry is clear)
 pd5b:	jmp	short pd8		; (pd8 is too far from pd5)
-pd5c:	lea	dx,[KEYWORD_TOKENS]
+pd5c:	mov	dx,offset KEYWORD_TOKENS
 	DOSUTIL	TOKID			; CS:DX -> TOKTBL; identify token
 	jc	pd5a
 	mov	dx,cs:[si].CTD_FUNC

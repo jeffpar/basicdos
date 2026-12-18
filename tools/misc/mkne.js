@@ -107,16 +107,20 @@ function patchStartup(image, start, shrink, sp, extra = 0) {
 
 /**
  * Returns an EXEPACKed MZ image's original image, relocations, and registers.
+ * A later EXEPACK (eg, the one that packed C 5.10) has a ninth word in its
+ * header, before the signature: the paragraphs between the packed data and the
+ * header, plus one.
  */
 function unpackExepack(source, image) {
     const base = word(source, 0x16) * 16;
-    const [ip, cs, , , sp, ss, paragraphs, signature] = Array.from(
-        { length: 8 }, (_, i) => word(image, base + i * 2));
-    if (signature !== 0x4252) {
+    const [ip, cs, , , sp, ss, paragraphs, skip, signature] = Array.from(
+        { length: 9 }, (_, i) => word(image, base + i * 2));
+    if (skip !== 0x4252 && signature !== 0x4252) {
         throw new Error("EXEPACK signature not found");
     }
     const output = Buffer.alloc(paragraphs * 16);
-    let from = base - 1, to = output.length;
+    let from = base - 1 - (skip === 0x4252 ? 0 : (skip - 1) * 16);
+    let to = output.length;
     while (image[from] === 0xff) from--;
     for (let last = false; !last; ) {
         const op = image[from];
@@ -327,91 +331,89 @@ function stubNE(file, stub) {
 const readStub = () => fs.readFileSync(new URL("bd/stub/NESTUB.BIN", TOOLS));
 
 /**
- * Converts one of the C compiler's passes, whose MZ image is EXEPACKed.
+ * Converts one of the C 5.10 compiler's passes, whose MZ image is EXEPACKed.
  *
- * Each frame that a relocation names stays a separate NE segment, with the
- * same offsets, extended by the next frame's first paragraph (see MAPSYM).
- * The frames from emuData up are data, and the last one is DGROUP.  A group's
- * member frame is in the same segment as its base frame (some of its data is
- * addressed from the base, and some from the member, as with MAKE's DGROUP),
- * so the offset that goes with each of the member's relocations (a far
- * pointer's, or the MOV AX before a MOV DX with the frame) is adjusted.
+ * Each frame that a relocation names is a separate NE segment, with the same
+ * offsets, extended by the next frame's first paragraph (see MAPSYM), since a
+ * segment can end in the paragraph where the next one starts.  The frames in
+ * code are code segments, the rest are data, and the last one is DGROUP.
  *
- * Every pass contains the same copy of Microsoft's 8087 emulator (which the
- * compiler uses for floating-point constants), in the code segment at frame
- * emuCode, with its data in the first data segment, at frame emuData.  It
- * can't run at ring 3 as it is:
+ * Every pass contains Microsoft's 8087 emulator (which the compiler uses for
+ * floating-point constants), in the last code segment, with a data segment of
+ * its own, whose selector it loads from relocated instructions.  It can't run
+ * at ring 3 as it is:
  *
- *   - It finds its data segment in the segment of INT 3Eh's vector, which it
- *     sets at startup.  Low memory is out of reach, so the four places that
- *     read the vector load the data segment's selector instead, from a MOV
- *     with a relocation.
  *   - The compiler's floating-point instructions are INT 34h through 3Dh, but
  *     ring 3 code can't issue or hook those.  It can use INT 3, so each of the
  *     instructions (see sites) begins with a one-byte INT 3 instead of an
  *     INT's first byte, and a handler for INT 3 moves the return address past
  *     the second byte, and jumps to the emulator's handler for it.  That takes
- *     one vector, in either mode, where the emulator took eleven.
+ *     one vector, in either mode, where the emulator took ten.
  *   - INT 3Dh's handler (FWAIT) replaces its INT with MOV AX,AX, in a code
  *     segment, so those are replaced here.
- *   - It saves the vectors it replaces in its code segment.  INT 3's goes in
- *     the data segment instead, which is 16 bytes larger.
  *   - Two of its handlers begin with STI.  INT 3's handler restores the
  *     caller's flags with POPF instead, which never faults.
  *
+ * The emulator's startup saves eleven vectors in its data segment and sets
+ * ten, and its shutdown restores them; ours do the same for INT 3 alone, in
+ * the same places (hook and unhook), using the first of those eleven slots.
+ *
  * start and shrink are patchStartup's offsets.
  */
-function convertPass({ source, image: packed }, start, shrink, emuCode,
-    emuData, sites, options = {}) {
-    const { group } = options;
+function convertPass({ source, image: packed }, { start, shrink, code, hook,
+    hookLength, unhook, sites, patches }) {
     const unpacked = unpackExepack(source, packed);
     const { image, relocations } = unpacked;
     const sp = patchStartup(image, start, shrink, unpacked.sp);
-    const targets = [...new Set(relocations.map(r => r.target))]
+    const frames = [...new Set(relocations.map(r => r.target))]
         .sort((a, b) => a - b);
-    const frames = targets.filter(frame => frame !== group?.member);
-    if (group) {
-        const delta = (group.member - group.base) * 16;
-        for (const { linear, target } of relocations) {
-            if (target === group.member) {
-                const offset = image[linear - 1] === 0xba &&
-                    image[linear - 4] === 0xb8 ? linear - 3 : linear - 2;
-                image.writeUInt16LE(word(image, offset) + delta, offset);
-            }
-        }
-    }
-    const dgroup = frames[frames.length - 1];
     const segments = frames.map((frame, i) => ({
         start: frame * 16,
-        end: frame === dgroup ? image.length :
-            frame >= emuData ? frames[i + 1] * 16 :
-            Math.min(frames[i + 1] * 16 + 16, emuData * 16),
-        data: frame >= emuData
+        end: i === frames.length - 1 ? image.length : frames[i + 1] * 16 + 16,
+        data: !code.includes(frame)
     }));
     segments[segments.length - 1].size = 0;
 
-    const emu = emuCode * 16;
-    const data = hexWord(emuData);
-    const loadData = (offset, original, replacement) => {
-        patch(image, emu + offset, original, replacement);
-        relocations.push({ linear: emu + offset + 1, target: emuData });
-    };
-    loadData(0x0027, "33c9 8ed9 8e1efa00", `b9 ${data} 8ed9 33c9`);
-    loadData(0x016e, "33c0 8ed8 8e1efa00", `b8 ${data} 8ed8 33c0`);
-    loadData(0x04b6, "33c0 8ed8 8e1efa00", `b8 ${data} 8ed8 33c0`);
-    loadData(0x04fa, "33c0 8ed8 8b3efa00 8edf 8ec7",
-        `bf ${data} 8edf 8ec7 33c0`);
-    patch(image, emu + 0x03f3, "fb");
-    patch(image, emu + 0x0434, "fb");
-
-    const emuSegment = segments[frames.indexOf(emuCode)];
-    const dataSegment = segments[frames.indexOf(emuData)];
-    const saved = dataSegment.end - dataSegment.start;
-    dataSegment.size = saved + 16;
-
+    /*
+     * The emulator's startup: MOV CX,11, MOV AX,3534h, MOV DI,saved, a loop
+     * that gets the vectors, MOV DX, SI, and DI with the handlers for INT
+     * 34h-3Bh, 3Ch, and 3Dh, and the code that sets them, ending with RET.
+     */
+    const emuFrame = code[code.length - 1];
+    const emuSegment = segments[frames.indexOf(emuFrame)];
+    const emu = emuFrame * 16;
+    const saved = word(image, hook + 7);
+    const handlers = [word(image, hook + 0x17), word(image, hook + 0x1a)];
     const handler = emuSegment.end - emuSegment.start;
+    patch(image, hook, `
+        b90b00 b83435 bf ${hexWord(saved)} cd21 40 891d 8c4502 83c704 e2f3
+        ba ${hexWord(handlers[0])} be ${hexWord(handlers[1])}
+    `, `
+        b80335 cd21             // DOS_MSC_GETVEC, INT 3
+        891e ${hexWord(saved)}  // mov [saved],bx
+        8c06 ${hexWord(saved + 2)}  // mov [saved+2],es
+        1e 0e 1f                // push ds / push cs / pop ds
+        ba ${hexWord(handler)}  // mov dx,handler
+        b80325 cd21             // DOS_MSC_SETVEC, INT 3
+        1f                      // pop ds
+        c3                      // ret
+    `);
+    patch(image, hook + hookLength - 6, "8bd7 cd21 1f c3");
+    image.fill(0x90, hook + 0x1c, hook + hookLength);
+    patch(image, unhook, `
+        b90b00 b83425 bf ${hexWord(saved)} 1e c515 cd21 1f 40 83c704 e2f4 c3
+    `, `
+        1e                      // push ds
+        c516 ${hexWord(saved)}  // lds dx,[saved]
+        b80325 cd21             // DOS_MSC_SETVEC, INT 3
+        1f                      // pop ds
+        c3                      // ret
+    `);
+    patch(image, emu + handlers[0], "fb");
+    patch(image, emu + handlers[1], "fb");
+
     const jump = (from, to) => `e9 ${hexWord(to - (from + 3))}`;
-    const int3 = bytes(`
+    emuSegment.extra = bytes(`
         55                      // push bp
         8bec                    // mov bp,sp
         50 53 1e                // push ax / push bx / push ds
@@ -423,58 +425,13 @@ function convertPass({ source, image: packed }, start, shrink, emuCode,
         3c3c                    // cmp al,3Ch
         58 5d                   // pop ax / pop bp
         7203                    // jb $+5
-        ${jump(handler + 0x1a, 0x03f3)}     // INT 3Ch
-        ${jump(handler + 0x1d, 0x0434)}     // INT 34h-3Bh
+        ${jump(handler + 0x1a, handlers[1])}    // INT 3Ch
+        ${jump(handler + 0x1d, handlers[0])}    // INT 34h-3Bh
     `);
-    const hook = handler + int3.length;
-    const hookCode = bytes(`
-        50 53 52 1e 06          // push ax, bx, dx, ds, and es
-        8eda                    // mov ds,dx (the emulator's data)
-        b80335 cd21             // DOS_MSC_GETVEC, INT 3
-        891e ${hexWord(saved)}  // mov [saved],bx
-        8c06 ${hexWord(saved + 2)}  // mov [saved+2],es
-        0e 1f                   // push cs / pop ds
-        ba ${hexWord(handler)}  // mov dx,handler
-        b80325 cd21             // DOS_MSC_SETVEC, INT 3
-        07 1f 5a 5b 58          // pop es, ds, dx, bx, and ax
-        c3                      // ret
-    `);
-    const unhook = hook + hookCode.length;
-    const unhookCode = bytes(`
-        50 52 1e                // push ax, dx, and ds
-        c516 ${hexWord(saved)}  // lds dx,[saved]
-        b80325 cd21             // DOS_MSC_SETVEC, INT 3
-        1f 5a 58                // pop ds, dx, and ax
-        c3                      // ret
-    `);
-    emuSegment.extra = Buffer.concat([int3, hookCode, unhookCode]);
 
-    /*
-     * The emulator's startup saves and sets its vectors, and its shutdown
-     * restores them; ours do the same for INT 3 alone.
-     */
-    patch(image, emu + 0x0079, `
-        50 51 53 57 06 b90b00 b83435 bf4c00 cd21 40 2e891d 2e8c4502 83c704
-        e2f1 07 5f 5b 59 58
-    `, nearCall(0x0079, hook));
-    patch(image, emu + 0x00a2, "b83e25 cd21");
-    patch(image, emu + 0x00c0, `
-        ba3404 bef303 bfd603 1e 0e 1f b83425 b90800 cd21 40 e2fb 8bd6 cd21
-        40 8bd7 cd21 1f
-    `, "eb1f");
-    patch(image, emu + 0x0106, `
-        50 51 52 57 1e b90b00 b83425 bf4c00 2ec515 cd21 40 83c704 e2f5 1f
-        5f 5a 59 58 c3
-    `, `${nearCall(0x0106, unhook)} c3`);
-
-    /*
-     * C1 joins each include directory and a file's name with "/", which
-     * BASIC-DOS doesn't accept in a path, so it stores "\\" instead.
-     */
-    if (options.slash) {
-        patch(image, options.slash, "26c647ff2f", "26c647ff5c");
+    for (const [offset, original, replacement] of patches || []) {
+        patch(image, offset, original, replacement);
     }
-
     for (const site of sites) {
         if (image[site] !== 0xcd || image[site + 1] < 0x34 ||
             image[site + 1] > 0x3d) {
@@ -486,14 +443,10 @@ function convertPass({ source, image: packed }, start, shrink, emuCode,
             image[site] = 0xcc;
         }
     }
-    const numbers = new Map(frames.map((frame, i) => [frame, i + 1]));
-    if (group) {
-        numbers.set(group.member, numbers.get(group.base));
-    }
     return {
         image,
         relocations,
-        frames: numbers,
+        frames: new Map(frames.map((frame, i) => [frame, i + 1])),
         segments,
         autoData: frames.length,
         ip: unpacked.ip,
@@ -549,45 +502,27 @@ const PROGRAMS = [
     },
 
     /*
-     * MAKE 4.02
+     * MAKE 4.07 (from C 5.10)
+     *
+     * The MZ image is EXEPACKed.  It's a small-model C program: one code
+     * segment, a segment of far messages, and DGROUP.
      */
     {
         name: "MAKE",
-        hash: "04bf03c0c2521ed5c7958c4fc46c2cbcf3ee5a5a2d6c232efb7a42e3afd9c6af",
-        convert({ source, image, relocations }) {
+        hash: "575b32ee118e82bb1d5c745abfdd9987b6c08775bc3316dc0f7b14004794ee67",
+        convert({ source, image: packed }) {
+            const unpacked = unpackExepack(source, packed);
+            const { image, relocations } = unpacked;
+            const sp = patchStartup(image, 0x1c61, 0x1ca3, unpacked.sp);
 
             /*
-             * The C run-time's EXEC helper saves five words in its code segment,
-             * which is read-only in protected mode.  Move them to the bottom of
-             * MAKE's stack (see stackState) and keep the original 2K stack by
-             * moving its top up by the same ten bytes.  SS overrides keep the
-             * state reachable while EXEC is restoring DS and SS.
+             * Before DOS 3.00, the C run-time's EXEC helper saves SS, SP, DS,
+             * and two words of its data in its code segment, which is read-only
+             * in protected mode, and restores them afterward.  BASIC-DOS
+             * preserves them, as DOS 3.00 does, so always skip both.
              */
-            const stackState = 0x1470;
-            const sp = patchStartup(image, 0x1672, 0x16b9, word(source, 0x10),
-                10);
-            const execState = new Map([
-                [0x3d1a, 2],            // saved SS
-                [0x3d1f, 0],            // saved SP
-                [0x3d4d, 4],            // saved INT 0Bh offset
-                [0x3d55, 6],            // saved INT 0Bh segment
-                [0x3d5a, 8],            // saved DS
-                [0x3d72, 2],
-                [0x3d77, 0],
-                [0x3d86, 8],
-                [0x3d8b, 6],
-                [0x3d93, 4]
-            ]);
-            for (const [offset, state] of execState) {
-                patch(image, offset, "2e", "36");
-                image.writeUInt16LE(stackState + state, offset + 3);
-            }
-
-            /* Replace the CLI and STI around the stack switches for a command. */
-            for (const offset of [0x49bc, 0x4b1e]) {
-                patch(image, offset, "fa");
-                patch(image, offset + 5, "fb");
-            }
+            patch(image, 0x48dd, "7d21", "eb21");
+            patch(image, 0x4930, "7d21", "eb21");
 
             /*
              * The same helper builds EPB_ENVSEG as DS + (offset >> 4), for a copy
@@ -597,55 +532,69 @@ const PROGRAMS = [
              * All the child loses is the copy's ;C_FILE_INFO entry, which programs
              * that COMMAND runs don't get either.
              */
-            patch(image, 0x3ce8, "8cd8 8b5e0a b104 d3eb 03c3", "33c0");
+            patch(image, 0x48a6, "8cd8 8b5e0a b104 d3eb 03c3", "33c0");
 
             /*
-             * Print a protected-mode banner from CS, in a helper that replaces
-             * MAKE's first fputs call; the copyright fputs call is unchanged.
+             * MAKE warns about every target that doesn't exist yet (U4000), which
+             * is every target in a clean build, so skip the warning (and the
+             * flush of stdout before it).
              */
-            const codeEnd = 0x4e10;
-            const banner = Buffer.from(
-                "Microsoft (R) Program Maintenance Utility  Version 4.02BD\r\n",
-                "ascii");
-            const writer = bytes(`
-                1e                      // push ds
-                0e 1f                   // push cs / pop ds
-                ba ${hexWord(codeEnd + 18)}     // mov dx,banner
-                b9 ${hexWord(banner.length)}    // mov cx,banner.length
-                bb 0100                 // mov bx,stdout
-                b4 40                   // mov ah,40h
-                cd 21                   // int 21h
-                1f                      // pop ds
-                c3                      // ret
-            `);
-            patch(image, 0x0018, "b8ba04 50 b84800 50 e8231a 83c404",
-                nearCall(0x0018, codeEnd));
+            patch(image, 0x0c2a, "b81006 50 e83718 83c402 ff7402 b8a00f 50 2bc0" +
+                " 50 e807fb 83c406", "eb18");
+
+            /*
+             * MAKE redirects a command's input and output itself ("<" and ">"),
+             * with DOS function 46h, which BASIC-DOS doesn't have.  Treat both
+             * like "|" instead, which runs the whole command with COMMAND /C
+             * (as MAKE 4.02 did).
+             */
+            patch(image, 0x12d8, "7434", "7471");
+            patch(image, 0x12dd, "7473", "746c");
+
+            /*
+             * Three unused bytes follow the banner's format string, which is
+             * room for "BD".
+             */
+            const banner = image.indexOf("%s 4.07\n\0\0\0\0", 0x5500);
+            if (banner < 0) {
+                throw new Error("banner not found");
+            }
+            image.write("%s 4.07BD\n\0", banner, "latin1");
+
+            /*
+             * The banner starts with a blank line and ends with one, which is
+             * two between one MAKE's output and the next, so skip the first.
+             */
+            patch(image, 0x1c24, "b8d406", "b8d506");
 
             /*
              * MZ relocation frames reveal the components that LINK combined in
-             * DGROUP.  Its 04E4h frame starts 30h bytes after the 04E1h group base;
+             * DGROUP.  Its 0554h frame starts 40h bytes after the 0550h group base;
              * NE has no groups, so combine both frames in the automatic data
              * segment and adjust the two far-pointer offsets that were relative to
-             * the later frame.
+             * the later frame.  The far messages' frame (0510h) starts in the code
+             * segment's last paragraph, which their segment repeats.
              */
             for (const { linear, target } of relocations) {
-                if (target === 0x04e4) {
-                    image.writeUInt16LE(word(image, linear - 2) + 0x30,
+                if (target === 0x0554) {
+                    image.writeUInt16LE(word(image, linear - 2) + 0x40,
                         linear - 2);
                 }
             }
             return {
-                frames: new Map([[0x04e1, 2], [0x04e4, 2]]),
+                image,
+                relocations,
+                frames: new Map([[0x0510, 2], [0x0550, 3], [0x0554, 3]]),
                 segments: [
-                    { start: 0, end: codeEnd,
-                      extra: Buffer.concat([writer, banner]) },
-                    { start: codeEnd, end: 0x597a, size: 0, data: true }
+                    { start: 0, end: 0x5104 },
+                    { start: 0x5100, end: 0x5500, data: true },
+                    { start: 0x5500, end: image.length, size: 0, data: true }
                 ],
-                autoData: 2,
-                ip: 0x166f,
+                autoData: 3,
+                ip: unpacked.ip,
                 cs: 1,
                 sp,
-                ss: 2
+                ss: 3
             };
         }
     },
@@ -758,36 +707,41 @@ const PROGRAMS = [
     },
 
     /*
-     * EXEMOD 4.00
+     * EXEMOD 4.02 (from C 5.10)
      */
     {
         name: "EXEMOD",
-        hash: "8c82a085b20b5faef9947438697d26f1201b8aae44460e733bb506732b1ed20f",
+        hash: "efe11a2f61d257c2737ca0ab2b731fd9e2ddcf0f06bb79e77aa6cefdb4c0c399",
         convert({ source, image }) {
-            const sp = patchStartup(image, 0x079a, 0x0805, word(source, 0x10));
+            const sp = patchStartup(image, 0x0875, 0x08b7, word(source, 0x10));
 
             /*
-             * An unused SCCS string precedes the NE segment's copy of the banner,
-             * so move the banner down over the end of that string, which makes room
-             * for "BD", and adjust the one reference to it.
+             * A spare byte follows each of the two message prefixes that precede
+             * the banner, so move the second prefix down by one byte and the banner
+             * by two, which makes room for "BD", and adjust the one reference to
+             * each (the banner's skips the blank line that it starts with, as
+             * MAKE's does).
              */
-            const codeEnd = 0x20a0;
-            const banner = image.indexOf("Microsoft (R) EXE", codeEnd);
-            if (banner - codeEnd !== 0x5b) {
+            const codeEnd = 0x2450;
+            const prefix = "EXEMOD : error U%04d: ";
+            const banner = "\nMicrosoft (R) EXE File Header Utility  Version 4.02";
+            if (image.indexOf(prefix + "\0\0" + banner + "\n\0", codeEnd) !==
+                codeEnd + 0x578) {
                 throw new Error("unexpected banner offset");
             }
-            image.write("Microsoft (R) EXE File Header Utility  Version 4.00BD",
-                banner - 2, "ascii");
-            patch(image, 0x001c, "b85b00", "b85900");
+            image.write(prefix + "\0" + banner + "BD\n\0", codeEnd + 0x577,
+                "latin1");
+            patch(image, 0x07bd, "b87805", "b87705");
+            patch(image, codeEnd + 0x4c, "9005", "8f05");
 
             return {
-                frames: new Map([[0x020a, 2]]),
+                frames: new Map([[0x0245, 2]]),
                 segments: [
                     { start: 0, end: codeEnd },
-                    { start: codeEnd, end: 0x291a, size: 0, data: true }
+                    { start: codeEnd, end: image.length, size: 0, data: true }
                 ],
                 autoData: 2,
-                ip: 0x0797,
+                ip: 0x0868,
                 cs: 1,
                 sp,
                 ss: 2
@@ -916,34 +870,26 @@ const PROGRAMS = [
     },
 
     /*
-     * CL 4.00 (the C compiler's driver)
+     * CL 5.10 (the C compiler's driver)
      *
-     * The MZ image is EXEPACKed.  It's a small-model C program, with a far
-     * data segment (a table of far pointers to its messages) between its code
-     * and DGROUP.
+     * The MZ image is EXEPACKed.  It's a small-model C program: one code
+     * segment, and DGROUP.
      */
     {
         name: "CL",
-        hash: "91b71ef0b411b63c153b76db2985c6d335fde7191ac682fe15c683d7aec666d7",
+        hash: "cad40cef732beea3455225fbd62286c664166db7c3f87e2402e22b2e3f107771",
         convert({ source, image: packed }) {
             const unpacked = unpackExepack(source, packed);
             const { image, relocations } = unpacked;
-            const sp = patchStartup(image, 0x2f33, 0x2f70, unpacked.sp);
-
-            /*
-             * The run-time's argument parser (with wildcards) removes a word
-             * from under its return address, holding the address in ES, which
-             * faults in protected mode, since it's not a selector.  AX is free.
-             */
-            patch(image, 0x259e, "07 5f 06", "58 5f 50");
+            const sp = patchStartup(image, 0x3faf, 0x3ff0, unpacked.sp);
 
             /*
              * CL changes each "\\" in an include directory to "/", which
              * BASIC-DOS doesn't accept in a path, so both loops that do that
              * store the "\\" they found (see C1, too).
              */
-            patch(image, 0x161a, "c6052f", "c6055c");
-            patch(image, 0x1af3, "c6042f", "c6045c");
+            patch(image, 0x271f, "c6052f", "c6055c");
+            patch(image, 0x2ebd, "c6042f", "c6045c");
 
             /*
              * Before DOS 3.00, the C run-time's EXEC helper saves SS, SP, DS,
@@ -951,8 +897,8 @@ const PROGRAMS = [
              * in protected mode, and restores them afterward.  BASIC-DOS
              * preserves them, as DOS 3.00 does, so always skip both.
              */
-            patch(image, 0x4631, "7d21", "eb21");
-            patch(image, 0x4684, "7d21", "eb21");
+            patch(image, 0x651b, "7d21", "eb21");
+            patch(image, 0x656e, "7d21", "eb21");
 
             /*
              * The helper's EPB_ENVSEG isn't a selector (see MAKE), but CL
@@ -963,7 +909,7 @@ const PROGRAMS = [
              * another, in place of the DOS version check that no longer
              * matters, frees the block when the pass ends.
              */
-            const codeEnd = 0x4bb0;
+            const codeEnd = 0x65f0;
             const copyEnv = bytes(`
                 56 57 06                // push si / push di / push es
                 8b760a                  // mov si,[bp+0Ah] (the environment)
@@ -989,113 +935,161 @@ const PROGRAMS = [
                 c3                      // ret
             `);
             const freeEnv = bytes(`
-                368e064a1e              // mov es,ss:[1E4Ah] (EPB_ENVSEG)
+                368e063013              // mov es,ss:[1330h] (EPB_ENVSEG)
                 8cc0                    // mov ax,es
                 85c0                    // test ax,ax
                 7404                    // jz $+6
                 b449 cd21               // DOS_MEM_FREE
                 c3                      // ret
             `);
-            patch(image, 0x45fa, "8cd8 8b5e0a b104 d3eb 03c3",
-                nearCall(0x45fa, codeEnd));
-            patch(image, 0x467c, "b430 cd21 3c03",
-                nearCall(0x467c, codeEnd + copyEnv.length));
+            patch(image, 0x64e4, "8cd8 8b5e0a b104 d3eb 03c3",
+                nearCall(0x64e4, codeEnd));
+            patch(image, 0x6566, "b430 cd21 3c03",
+                nearCall(0x6566, codeEnd + copyEnv.length));
 
             /*
-             * Print a banner with "BD" from CS, in a helper that replaces
-             * CL's first fputs call (to stderr, which isn't buffered); the
-             * copyright fputs call is unchanged.
+             * CL prints its banner's name and version with an fputs call (to
+             * stderr, which isn't buffered); a helper in its place makes the
+             * same call, and then writes "BD".
              */
             const writer = codeEnd + copyEnv.length + freeEnv.length;
-            const banner = Buffer.from(
-                "Microsoft (R) C Compiler  Version 4.00BD\r\n", "ascii");
             const writeBanner = bytes(`
+                55 8bec                 // push bp / mov bp,sp
+                ff7606 ff7604           // push [bp+6] / push [bp+4]
+                ${nearCall(writer + 9, 0x3710)} // call fputs
+                83c404                  // add sp,4
                 1e                      // push ds
                 0e 1f                   // push cs / pop ds
-                ba ${hexWord(writer + 18)}      // mov dx,banner
-                b9 ${hexWord(banner.length)}    // mov cx,banner.length
+                ba ${hexWord(writer + 34)}      // mov dx,"BD"
+                b9 0200                 // mov cx,2
                 bb 0200                 // mov bx,stderr
                 b4 40                   // mov ah,40h
                 cd 21                   // int 21h
-                1f                      // pop ds
+                1f 5d                   // pop ds / pop bp
                 c3                      // ret
             `);
-            patch(image, 0x15a2, "b88205 50 b8b21c 50 e8e910 83c404",
-                nearCall(0x15a2, writer));
+            patch(image, 0x267c, "e89110", nearCall(0x267c, writer));
 
             /*
-             * The 04CAh frame starts 30h bytes after the 04C7h group base (see
-             * MAKE).
+             * The 0663h frame starts 40h bytes after DGROUP's (see MAKE).
              */
             for (const { linear, target } of relocations) {
-                if (target === 0x04ca) {
-                    image.writeUInt16LE(word(image, linear - 2) + 0x30,
+                if (target === 0x0663) {
+                    image.writeUInt16LE(word(image, linear - 2) + 0x40,
                         linear - 2);
                 }
             }
             return {
                 image,
                 relocations,
-                frames: new Map([[0x04bb, 2], [0x04c7, 3], [0x04ca, 3]]),
+                frames: new Map([[0x0000, 1], [0x065f, 2], [0x0663, 2]]),
                 segments: [
                     { start: 0, end: codeEnd,
-                      extra: Buffer.concat(
-                        [copyEnv, freeEnv, writeBanner, banner]) },
-                    { start: codeEnd, end: 0x4c70, data: true },
-                    { start: 0x4c70, end: image.length, size: 0, data: true }
+                      extra: Buffer.concat([copyEnv, freeEnv, writeBanner,
+                        Buffer.from("BD", "ascii")]) },
+                    { start: codeEnd, end: image.length, size: 0, data: true }
                 ],
-                autoData: 3,
+                autoData: 2,
                 ip: unpacked.ip,
                 cs: 1,
                 sp,
-                ss: 3
+                ss: 2
             };
         }
     },
 
     /*
-     * C1, C2, and C3 4.00 (the C compiler's passes)
+     * C1, C2, and C3 5.10 (the C compiler's passes)
+     *
+     * C1 joins each include directory and a file's name with "/", which
+     * BASIC-DOS doesn't accept in a path, so it stores "\\" instead.
      */
     {
         name: "C1",
-        hash: "954628c81041f3479c834d1df4e572ac0271a523e6bde59911cf1361e6b70c20",
-        convert: mz => convertPass(mz, 0x239d, 0x23dc, 0x0000, 0x18d6, [
-            0x01adf, 0x01ae2, 0x01ae5, 0x01ae9, 0x01bf1, 0x01bf5, 0x01c4b,
-            0x01c55, 0x01c59, 0x02099, 0x0209e, 0x020a8, 0x020ad, 0x020b0,
-            0x020b3, 0x020b6, 0x020ee, 0x020f2, 0x020f5, 0x020fa, 0x02107,
-            0x0210b, 0x0210f, 0x02112, 0x02117, 0x02353, 0x02357, 0x04147,
-            0x0414c, 0x04156, 0x041a7, 0x041ac, 0x041be, 0x041c3, 0x042e4,
-            0x042e7, 0x042ea, 0x042ef, 0x042f2, 0x042f7, 0x04300, 0x04303,
-            0x04310, 0x04382, 0x0441a, 0x0441d, 0x12bf5, 0x12bfe, 0x12c07,
-            0x12c30, 0x12c39, 0x12c42, 0x14998, 0x1499f, 0x149a6, 0x149aa,
-            0x149b1, 0x149b8, 0x149c1, 0x149c8, 0x149d1, 0x149d8, 0x149e1,
-            0x149e5, 0x14a1e, 0x14a25, 0x14a38, 0x14a3f, 0x14a55, 0x14a5c,
-            0x14a6c, 0x14a73, 0x14a83, 0x14a8a, 0x14a9a, 0x14aa1, 0x14ab1,
-            0x14ab5, 0x14ac4, 0x14ac8, 0x14ad2, 0x14ad6, 0x14ae8, 0x14aec,
-            0x14b37, 0x14b3e, 0x14b42, 0x14b4c, 0x14b53, 0x14b57, 0x14b61,
-            0x14b7a, 0x14b93, 0x14bb0, 0x14bb7, 0x14bbb
-        ], { slash: 0x173c4 })
+        hash: "8d33c6d87aa74b042b7d7cb01a23241c4cc3b1b8b446b8f1548bd167e3c7bf62",
+        convert: mz => convertPass(mz, {
+            start: 0x13f01,
+            shrink: 0x13f46,
+            code: [0x0000, 0x050d, 0x1345],
+            hook: 0x16e23,
+            hookLength: 0x38,
+            unhook: 0x16e5b,
+            patches: [[0x155e, "c647ff2f", "c647ff5c"]],
+            sites: [
+                0x135a5, 0x135ad, 0x135f6, 0x13630, 0x1366a, 0x136a4, 0x136d8,
+                0x136db, 0x136ea, 0x13703, 0x13706, 0x13712, 0x13728, 0x13746,
+                0x13764, 0x13782, 0x13793, 0x1379f, 0x137b5, 0x137b8, 0x137bb,
+                0x137c0, 0x137c2, 0x137cf, 0x137d2, 0x137e3, 0x137ef, 0x1380b,
+                0x1380e, 0x13813, 0x1381d, 0x13820, 0x1385a, 0x1385d, 0x13862,
+                0x1386c, 0x1386f, 0x138ab, 0x138ae, 0x138b1, 0x138b6, 0x138e0,
+                0x138e3, 0x138ed, 0x138f4, 0x13900, 0x13903, 0x13909, 0x1390c,
+                0x1390f, 0x13914, 0x1391d, 0x13921, 0x13924, 0x13927, 0x1392c,
+                0x13931, 0x1393e, 0x13943, 0x13948, 0x13952, 0x139a3, 0x139a8,
+                0x139ba, 0x139bf, 0x13ae0, 0x13ae3, 0x13ae6, 0x13aeb, 0x13aee,
+                0x13af3, 0x13afc, 0x13aff, 0x13b0e, 0x13b80, 0x13c18, 0x13c1b,
+                0x13e96, 0x13e9a, 0x16215, 0x16218, 0x1621d, 0x16220, 0x16224,
+                0x16283, 0x16287, 0x1628a, 0x16c36, 0x16c3b, 0x16c45, 0x16c4a,
+                0x16c4d, 0x16c50, 0x16c53, 0x16c8b, 0x16c8f, 0x16c92, 0x16c97,
+                0x16ca4, 0x16ca8, 0x16cac, 0x16caf, 0x16cb4
+            ]
+        })
     },
     {
         name: "C2",
-        hash: "8c3bcd55b4ad97dad66ddb4342a07335b10900d820f0c07450b8d331be5f9ee9",
-        convert: mz => convertPass(mz, 0xea90, 0xeacd, 0x0fde, 0x146a, [
-            0x0567c, 0x05680, 0x056e8, 0x056ec, 0x056f0, 0x0643d, 0x06441,
-            0x07fdc, 0x07fe0, 0x0882a, 0x08848, 0x0884c, 0x08850, 0x0be24,
-            0x0be28, 0x0be2c, 0x0be4a, 0x0be4e, 0x0be52, 0x0c029, 0x0c02d,
-            0x0c031, 0x0c035, 0x0c03c, 0x0c040, 0x0c049, 0x0c04d, 0x0c056,
-            0x0c05a, 0x0c060, 0x0c065, 0x0c07b, 0x0c07f, 0x0c0fb, 0x0c0ff,
-            0x0c102, 0x0c106, 0x0cdab, 0x0cdaf, 0x0e6b9, 0x0e6bd, 0x0e6c5,
-            0x0e6e7, 0x0e6eb, 0x0e6f3, 0x0e881, 0x0e884, 0x0e887, 0x0e88b
-        ], { group: { base: 0x147d, member: 0x16ed } })
+        hash: "a513c98bc2ce11bd00901b560252b5727ab9b6bacd9319b9eaba08f9e314b99b",
+        convert: mz => convertPass(mz, {
+            start: 0x16b6f,
+            shrink: 0x16bb4,
+            code: [0x0000, 0x0f54, 0x1e74],
+            hook: 0x22e23,
+            hookLength: 0x38,
+            unhook: 0x22e5b,
+            sites: [
+                0x166b0, 0x166b3, 0x166b6, 0x166b9, 0x166bd, 0x166e0, 0x166e3,
+                0x166e6, 0x1671a, 0x1671d, 0x16720, 0x16754, 0x16757, 0x1675a,
+                0x1678e, 0x16791, 0x16794, 0x167c5, 0x167c8, 0x167d7, 0x167ed,
+                0x167f0, 0x167ff, 0x16815, 0x16833, 0x16851, 0x1687a, 0x1689c,
+                0x168a5, 0x168b1, 0x168ca, 0x168cd, 0x168d2, 0x168dd, 0x168e2,
+                0x168e6, 0x1690c, 0x1690f, 0x16912, 0x16917, 0x16919, 0x16926,
+                0x16929, 0x16932, 0x1693e, 0x16957, 0x1695a, 0x1695d, 0x16960,
+                0x16965, 0x1696f, 0x16972, 0x169a6, 0x169a9, 0x169ac, 0x169af,
+                0x169b4, 0x169be, 0x169c1, 0x169f7, 0x169fa, 0x169fd, 0x16a00,
+                0x16a03, 0x16a08, 0x16a32, 0x16a37, 0x16a42, 0x16a47, 0x16a4a,
+                0x16a56, 0x16a5d, 0x16a69, 0x16a6c, 0x16a72, 0x16a75, 0x16a78,
+                0x16a7d, 0x16a86, 0x16a8a, 0x16a8d, 0x16a90, 0x16a95, 0x16a9a,
+                0x16aa6
+            ]
+        })
     },
+
+    /*
+     * C3's emulator is the only one that looks for an 8087, which its
+     * handlers would then use by replacing each INT with the instruction it
+     * stands for, so its test never finds one.
+     */
     {
         name: "C3",
-        hash: "eb2d5361e9142a72561845898aae7c3afadbfd1a28f34ae590d051feb3afd0e0",
-        convert: mz => convertPass(mz, 0xc9d6, 0xca13, 0x0fa3, 0x1116, [
-            0x00783, 0x00787, 0x0078f, 0x007b1, 0x007b5, 0x007bd, 0x034e9,
-            0x034ec, 0x034f0, 0x07ba0, 0x07ba7, 0x07baa
-        ])
+        hash: "c1269628534d5deb48171ba9e42f761dcb1c28a0087c73780db0ee2e4352e6fa",
+        convert: mz => convertPass(mz, {
+            start: 0x14873,
+            shrink: 0x148b8,
+            code: [0x0000, 0x0d56],
+            hook: 0x18b66,
+            hookLength: 0x48,
+            unhook: 0x18bae,
+            patches: [[0x18a9f, "59 40 f7065800bfb8", "59 90 f7065800bfb8"]],
+            sites: [
+                0x0b61f, 0x0b627, 0x0b62a, 0x0c565, 0x0c56e, 0x0c571, 0x0c5a8,
+                0x0c5b1, 0x0c5b4, 0x17987, 0x1798a, 0x1798f, 0x17992, 0x17996,
+                0x179f5, 0x179f9, 0x179fc, 0x18262, 0x18267, 0x18271, 0x18276,
+                0x18279, 0x1827c, 0x1827f, 0x182b7, 0x182bb, 0x182be, 0x182c3,
+                0x182d0, 0x182d4, 0x182d8, 0x182db, 0x182e0, 0x1851d, 0x18521,
+                0x18592, 0x18597, 0x185a1, 0x185fb, 0x18600, 0x18612, 0x18617,
+                0x1876a, 0x1876d, 0x18770, 0x18775, 0x18778, 0x1877d, 0x18786,
+                0x18789, 0x1878c, 0x18791, 0x187ac, 0x1881e, 0x188b8, 0x188bb,
+                0x188be, 0x188c3
+            ]
+        })
     },
 
     /*

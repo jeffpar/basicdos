@@ -130,9 +130,9 @@ SHEET nullSheet = {0};
 int fDebug = FALSE;
 unsigned long lAnalyze = 0;
 
-void PrintBoard(board)
-BOARD *board;
-{
+void PrintBoard(
+    BOARD   *board
+) {
     int     x;
     int     y;
     int     Total0 = 0;
@@ -168,9 +168,9 @@ BOARD *board;
     printf("X has %d, O has %d\n", Total1,Total0);
 }
 
-void PrintMove(move)
-MOVE *move;
-{
+void PrintMove(
+    MOVE    *move
+) {
     if ( move->iPlayer == PLAYER0 ) {
         printf("Player O");
     } else {
@@ -185,12 +185,12 @@ MOVE *move;
     }
 }
 
-int BestMove(board, iPlayer, best, iDepth)
-BOARD *board;
-int iPlayer;
-MOVE *best;
-int iDepth;
-{
+int BestMove(
+    BOARD   *board,
+    int     iPlayer,
+    MOVE    *best,
+    int     iDepth
+) {
     BOARD   boardTemp;
     SHEET   PossibleOozes;
     SHEET   PossibleJumps;

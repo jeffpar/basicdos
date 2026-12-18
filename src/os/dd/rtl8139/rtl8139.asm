@@ -11,8 +11,10 @@
 ; Ethernet adapter (including D-Link's DFE-530TX+ and DFE-538TX, which have
 ; D-Link's own IDs; see RT_IDS), which a DEVICE= line in CONFIG.BD loads,
 ; optionally with /V to report the adapter's port and address (or why the
-; driver isn't installed).  Like E100.SYS, it finds the adapter on a PCI bus
-; (with configuration mechanism #1, so it needs an 80386 or later), uses its
+; driver isn't installed), and /P to receive every frame, not only those
+; sent to the adapter's address or to every host (for a raw context; see
+; TCP.SYS).  Like E100.SYS, it finds the adapter on a PCI bus (with
+; configuration mechanism #1, so it needs an 80386 or later), uses its
 ; I/O ports (BAR 0), and gets a DMA block from CPU at startup, since the
 ; adapter is a bus master: it reads the frames we send from the block, and
 ; writes the frames it receives, one after another, in the block's 8K receive
@@ -52,6 +54,7 @@ ETH	DDH	<-1,-1,DDATTR_COLON+DDATTR_CHAR,offset rt_init,0,2020202020485445h>
 	DEFWORD	rt_tx,12		; the last TSD used (0, 4, 8, or 12)
 	DEFWORD	rt_cur,DMA_RX		; the next frame in the receive buffer
 	DEFWORD	rt_pos,0		; the next byte of it to read
+	DEFWORD	rt_rcr,RCR_LOW		; RTR_RCR's low word (see rt_init)
 	DEFLONG	rt_phys,0		; the DMA block's physical address
 rt_mac	db	6 dup (0)		; the adapter's address
 rt_stats ETHS	<0,0,0,0,0,0,0,0,0>	; the adapter's counters
@@ -467,7 +470,7 @@ DEFPROC	rt_start
 	ASSERT	DMA_RX,EQ,0
 	mov	dx,RTR_RBSTART
 	call	rt_out
-	mov	ax,RCR_LOW
+	mov	ax,[rt_rcr]
 	sub	cx,cx
 	mov	[rt_cur],cx
 	mov	dx,RTR_RCR
@@ -543,10 +546,12 @@ ENDPROC	rt_wait
 ;
 ; rt_init
 ;
-; Checks DDPI_BUFPTR's arguments for /V (anything else is a syntax error;
-; DDPI_VERBOSE, from a V boot key, also acts as /V), and on an 80386 or later
-; with a PCI bus, looks for the adapter (see RT_IDS) on one of the first
-; PCI_BUSES buses, gets its port from BAR 0, and the DMA block from CPU,
+; Checks DDPI_BUFPTR's arguments for /V and /P (which changes rt_rcr, to
+; receive every frame, and fills the group address filter; anything else is a
+; syntax error; DDPI_VERBOSE, from a V boot key, also acts as /V), and on an
+; 80386 or later with a PCI bus, looks for the adapter (see RT_IDS) on one of
+; the first PCI_BUSES buses, gets its port from BAR 0, and the DMA block from
+; CPU,
 ; enables its ports and bus mastering, resets it (which also reads its address
 ; from its EEPROM), sets up its transmit buffer, and starts it; otherwise, or
 ; if the reset doesn't finish, the driver isn't installed (DDPI_END is zero).
@@ -586,7 +591,11 @@ ni1:	lods	byte ptr es:[si]
 	jne	ni1a			; no, so it's a syntax error
 	lods	byte ptr es:[si]
 	or	al,20h
-	cmp	al,'v'			; /V?
+	cmp	al,'p'			; /P?
+	jne	ni1b			; no
+	or	byte ptr [rt_rcr],RCR_AAP OR RCR_AM
+	jmp	ni1
+ni1b:	cmp	al,'v'			; /V?
 	jne	ni1a			; no, so it's a syntax error
 	mov	[rt_verbose],al
 	jmp	ni1
@@ -686,7 +695,19 @@ ni7:	mov	ax,DMA_TX
 	cmp	bx,RTR_TSAD + 4 * 4
 	jb	ni7
 	call	rt_start
-	mov	dx,[rt_port]
+;
+; With /P, the adapter accepts frames for a group only if its filter selects
+; them, so select them all.
+;
+	test	byte ptr [rt_rcr],RCR_AAP ; /P?
+	jz	ni7a			; no
+	mov	ax,-1
+	mov	cx,ax
+	mov	dx,RTR_MAR
+	call	rt_out
+	mov	dx,RTR_MAR + 4
+	call	rt_out
+ni7a:	mov	dx,[rt_port]
 	add	dx,RTR_IMR
 	sub	ax,ax
 	out	dx,ax			; (no interrupts)

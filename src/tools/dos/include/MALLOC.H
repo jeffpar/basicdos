@@ -1,87 +1,124 @@
-/*
- * malloc.h
- *
- * This include file contains the function declarations for the memory
- * allocation functions
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*malloc.h - declarations and definitions for memory allocation functions
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   Contains the function declarations for memory allocation functions;
+*   also defines manifest constants and types used by the heap routines.
+*   [System V]
+*
+*******************************************************************************/
 
-/* function declarations for those who want strong type checking
- * on arguments to library function calls
- */
 
-#ifdef LINT_ARGS	/* argument checking enabled */
+#define _HEAPEMPTY      -1
+#define _HEAPOK         -2
+#define _HEAPBADBEGIN   -3
+#define _HEAPBADNODE    -4
+#define _HEAPEND        -5
+#define _HEAPBADPTR     -6
+#define _FREEENTRY      0
+#define _USEDENTRY      1
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl alloca(unsigned int);
-char * cdecl calloc(unsigned int, unsigned int);
-char * cdecl _expand(char *, unsigned int);
-void cdecl _ffree(char far *);
-char far * cdecl _fmalloc(unsigned int);
-unsigned int cdecl _fmsize(char far *);
-unsigned int cdecl _freect(unsigned int);
-void cdecl free(char *);
-char huge * cdecl halloc(long, unsigned int);
-void cdecl hfree(char huge *);
-char * cdecl malloc(unsigned int);
-unsigned int cdecl _memavl(void);
-unsigned int cdecl _msize(char *);
-void cdecl _nfree(char near *);
-char near * cdecl _nmalloc(unsigned int);
-unsigned int cdecl _nmsize(char near *);
-char * cdecl realloc(char *, unsigned int);
-char * cdecl sbrk(int);
-unsigned int cdecl stackavail(void);
-#else			/* extended keywords not enabled */
-char *alloca(unsigned int);
-char *calloc(unsigned int, unsigned int);
-char * _expand(char *, unsigned int);
-unsigned int _freect(unsigned int);
-void free(char *);
-char * malloc(unsigned int);
-unsigned int _memavl(void);
-unsigned int _msize(char *);
-char *realloc(char *, unsigned int);
-char *sbrk(int);
-unsigned int stackavail(void);
-#endif	/* NO_EXT_KEYS */
+#ifndef _SIZE_T_DEFINED
+typedef unsigned int size_t;
+#define _SIZE_T_DEFINED
+#endif
 
-#else			/* argument checking not enabled */
+#if (!defined(NO_EXT_KEYS))
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl alloca();
-char * cdecl calloc();
-char * cdecl _expand();
-void cdecl _ffree();
-char far * cdecl _fmalloc();
-unsigned int cdecl _fmsize();
-unsigned int cdecl _freect();
-void cdecl free();
-char huge * cdecl halloc();
-void cdecl hfree();
-char * cdecl malloc();
-unsigned int cdecl _memavl();
-unsigned int cdecl _msize();
-void cdecl _nfree();
-char near * cdecl _nmalloc();
-unsigned int cdecl _nmsize();
-char * cdecl realloc();
-char * cdecl sbrk();
-unsigned int cdecl stackavail();
-#else			/* extended keywords not enabled */
-char *alloca();
-char *calloc();
-char *_expand();
-void free();
-unsigned int _freect();
-char *malloc();
-unsigned int _memavl();
-unsigned int _msize();
-char *realloc();
-char *sbrk();
-unsigned int stackavail();
-#endif	/* NO_EXT_KEYS */
+#ifndef _HEAPINFO_DEFINED
+typedef struct _heapinfo {
+    int far * _pentry;
+    size_t _size;
+    int _useflag;
+    } _HEAPINFO;
+#define _HEAPINFO_DEFINED
+#endif
 
-#endif	/* LINT_ARGS */
+#else   /* NO_EXT_KEYS */
+#if (defined(M_I86CM) || defined(M_I86LM) || defined(M_I86HM))
+
+#ifndef _HEAPINFO_DEFINED
+
+typedef struct _heapinfo {
+    int * _pentry;
+    size_t _size;
+    int _useflag;
+    } _HEAPINFO;
+
+#define _HEAPINFO_DEFINED
+#endif
+
+#endif  /* M_I86CM || M_I86LM || M_I86HM */
+
+#endif  /* NO_EXT_KEYS */
+
+
+#if (defined(M_I86SM) || defined(M_I86MM))
+#define _heapchk  _nheapchk
+#define _heapset  _nheapset
+#define _heapwalk _nheapwalk
+#endif
+#if (defined(M_I86CM) || defined(M_I86LM) || defined(M_I86HM))
+#define _heapchk  _fheapchk
+#define _heapset  _fheapset
+#define _heapwalk _fheapwalk
+#endif
+
+#ifndef NO_EXT_KEYS /* extensions enabled */
+    #define _CDECL  cdecl
+    #define _NEAR   near
+#else /* extensions not enabled */
+    #define _CDECL
+    #define _NEAR
+#endif /* NO_EXT_KEYS */
+
+
+/* external variable declarations */
+extern unsigned int _NEAR _CDECL _amblksiz;
+
+/* function prototypes */
+
+void * _CDECL alloca(size_t);
+void * _CDECL calloc(size_t, size_t);
+void * _CDECL _expand(void *, size_t);
+int _CDECL _fheapchk(void);
+int _CDECL _fheapset(unsigned int);
+unsigned int _CDECL _freect(size_t);
+void _CDECL free(void *);
+void * _CDECL malloc(size_t);
+size_t _CDECL _memavl(void);
+size_t _CDECL _memmax(void);
+size_t _CDECL _msize(void *);
+int _CDECL _nheapchk(void);
+int _CDECL _nheapset(unsigned int);
+void * _CDECL realloc(void *, size_t);
+void * _CDECL sbrk(int);
+size_t _CDECL stackavail(void);
+
+
+#ifndef NO_EXT_KEYS /* extensions enabled */
+
+void cdecl _ffree(void far *);
+void far * cdecl _fmalloc(size_t);
+size_t cdecl _fmsize(void far *);
+#ifndef _QC
+void huge * cdecl halloc(long, size_t);
+void cdecl hfree(void huge *);
+#endif
+void cdecl _nfree(void near *);
+void near * cdecl _nmalloc(size_t);
+size_t cdecl _nmsize(void near *);
+int cdecl _nheapwalk(struct _heapinfo *);
+int cdecl _fheapwalk(struct _heapinfo *);
+
+#else
+#if (defined(M_I86CM) || defined(M_I86LM) || defined(M_I86HM))
+
+int _nheapwalk(struct _heapinfo *);
+int _fheapwalk(struct _heapinfo *);
+
+#endif  /* M_I86CM || M_I86LM || M_I86HM */
+
+#endif /* NO_EXT_KEYS */

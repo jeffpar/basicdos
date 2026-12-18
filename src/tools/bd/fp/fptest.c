@@ -1,5 +1,5 @@
 /*
- * BASIC-DOS Floating-Point Test for Microsoft C 4.00 Programs
+ * BASIC-DOS Floating-Point Test for Microsoft C Programs
  *
  * @author Jeff Parsons <Jeff@pcjs.org>
  * @copyright (c) 2026 Jeff Parsons
@@ -7,10 +7,9 @@
  *
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
- * Compiled with /FPa, this prints the same 23 lines with Microsoft's
- * alternate math library (eg, SLIBFA.LIB) as with the BASIC-DOS version of
- * it (see bdfp.asm and bdmath.c), in every memory model.  To build it, run
- * "MAKE MAKEFILE" in this folder.
+ * Compiled with /FPa, this tests the floating point of the BASIC-DOS C
+ * libraries (see bdfp.asm and bdmath.c), and prints the same 23 lines in
+ * every memory model.  To build it, run "MAKE MAKEFILE" in this folder.
  */
 #include <stdio.h>
 #include <stdlib.h>

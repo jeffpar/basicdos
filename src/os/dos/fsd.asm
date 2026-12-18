@@ -8,6 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	DOSFUNC equ 1
+	DISKIOCTL equ 1
 	include	macros.inc
 	include	disk.inc
 	include	dev.inc
@@ -1043,6 +1044,48 @@ DEFPROC	fsd_request,DOS
 	mov	ah,0			; AX = error code (if any)
 	ret
 ENDPROC	fsd_request
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; drv_type
+;
+; Asks a drive's driver for the drive's type, with an IOCTL_GETPART that has
+; room for only one byte, which is all that a diskette driver stores (see
+; ddfdd_ioctl; a hard disk's needs more, and stores nothing).  The request
+; doesn't need a disk in the drive, and whatever a driver does with it (eg,
+; return an error), the byte stays zero unless the driver stores a type.
+;
+; Inputs:
+;	AL = drive # (0 for A:)
+;	ES:DI -> the drive's driver
+;
+; Outputs:
+;	AX = drive type (zero if none)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	item_query
+;
+DEFPROC	drv_type,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	si
+	push	ds
+	sub	cx,cx
+	push	cx			; the type (zero, so far)
+	mov	si,sp
+	push	ss
+	pop	ds			; DS:SI -> where the type goes
+	inc	cx			; CX = room for one byte
+	mov	ah,DDC_IOCTLIN		; (AL = the unit, which is the drive #)
+	mov	dh,IOCTL_GETPART	; (a block device's code goes in DH)
+	call	dev_request
+	pop	ax			; AX = the type
+	pop	ds
+	pop	si
+	ret
+ENDPROC	drv_type
 
 DOS	ends
 

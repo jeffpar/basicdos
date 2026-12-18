@@ -66,19 +66,20 @@ KILL without a session number is a syntax error.
 > LIST DRIVES  
 > LIST FILES  
 > LIST MODULES  
+> LIST SESSIONS  
 > LIST VARS
 
 Lists all lines of the currently loaded BAS or BAT program, or the specified range of lines (eg, `LIST 100`, `LIST 100-200`, `LIST 100-`, or `LIST -200`).  Lines without line numbers are listed with the numbered line that precedes them.  Each line is listed as [SAVE](../disk/#save) writes it (a line number is followed by one space), so the listing lines up the same way as the saved file does with [TYPE](../disk/#type) (eg, a line indented with a tab starts at the next tab stop).
 
 `LIST VARS` lists preserved string variables such as `PATH$` first, followed by the current session's ordinary variables and their values in allocation order.  Names include `%`, `#`, or `$` to identify their types, and string values are quoted.  Arrays show each dimension's lower and upper bounds (eg, `A%(0 TO 2, 0 TO 3)`), without listing their elements.  A function defined with [DEF](../basic/def/) shows its return type's suffix and its number of parameters (eg, `ADD%(2) = function`), since its parameter names aren't kept.  The listing can be redirected (eg, `LIST VARS > VARS.TXT` at the prompt) or paged with `LIST VARS | MORE`.  
-`LIST DRIVES` lists every drive in the system, under headings: its letter, its type (`Diskette`, `Hard disk`, `CD-ROM`, `RAM disk` for a [VDISK](../../cfg/#device), `Network` for a network drive, or for any other driver, the driver's name), and if there's a disk in the drive that BASIC-DOS can use, the disk's capacity in kilobytes and its volume label, if it has one.  The capacity is the space for files and directories (the same space that [DIR](../disk/#dir)'s totals count), so it's a little less than the size of the disk.  A drive with no disk, or with a disk that BASIC-DOS can't use (eg, a hard disk that hasn't been formatted), has no capacity or label, and listing it doesn't display a `Not ready` error.  For example, with no diskette in drive B:
+`LIST DRIVES` lists every drive in the system, under headings: its letter, its type (for a diskette drive, the largest diskette that it takes: `360K`, `1.2M`, `720K`, or `1.44M`, or just `Diskette` on a machine whose ROM can't tell, such as a PC or XT; `Fixed` for a fixed disk, `CD-ROM`, `RAM disk` for a [VDISK](../../cfg/#device), `Network` for a network drive, or for any other driver, the driver's name), and if there's a disk in the drive that BASIC-DOS can use, the disk's capacity (which can be less than the drive's; eg, a 360K diskette in a 1.2M drive) and its volume label, if it has one.  The capacity is the size of the whole disk (or of a hard disk's partition), in kilobytes, or for 1000K or more, in megabytes with two decimal places, where 1M is 1000K, as in the names of the diskette formats; so a 360K diskette is listed as `360K`, and a 1.44M diskette (1440K) as `1.44M`; the space for files and directories, which [DIR](../disk/#dir)'s totals count, is a little less, since every disk sets some aside for its file system.  A drive with no disk, or with a disk that BASIC-DOS can't use (eg, a hard disk that hasn't been formatted), has no capacity or label, and listing it doesn't display a `Not ready` error.  For example, with no diskette in drive B:
 
 	[A:\]LIST DRIVES
-	Drive  Type       Capacity  Label
-	A:     Diskette       354K  BD-DISK1
-	B:     Diskette
-	C:     Hard disk    20800K  BD-20MB
-	D:     CD-ROM      665600K  WOLF3D
+	Drive  Type         Disk  Label
+	A:     1.2M         360K  BD-DISK1
+	B:     1.44M
+	C:     Fixed      20.87M  BD-20MB
+	D:     CD-ROM    665.60M  WOLF3D
 
 `LIST FILES` lists every file and device that's open in the system, by any session: its name, whether it's open for reading (`R`), writing (`W`), or both (`RW`), and each program that's using it, with its session's number (see [START](#start)), followed by `*` if it's the current session.  If more than one program is using it, each one after the first has a line of its own.  For example, while session 2 runs a BASIC program that has DATA.TMP open:
 
@@ -103,7 +104,9 @@ Each session's console is a device that's open, and so are its AUX and PRN devic
 	DOSCALLS           4   LINK386   A:\BD\DLL\DOSCALLS.DLL
 	4 modules loaded
 
-Like LIST VARS, these lists can be redirected or paged (eg, `LIST FILES | MORE`, which also lists the pipe and MORE).  When BASIC-DOS loads only COMMAND.COM's core (see [Low Memory](../../lang/#low-memory)), LIST DRIVES, LIST FILES, LIST MODULES, and LIST VARS display `Not enough memory`.
+`LIST SESSIONS` lists every session that's running a program, exactly as [START](#start) with no arguments does.
+
+Like LIST VARS, these lists can be redirected or paged (eg, `LIST FILES | MORE`, which also lists the pipe and MORE).  When BASIC-DOS loads only COMMAND.COM's core (see [Low Memory](../../lang/#low-memory)), LIST DRIVES, LIST FILES, LIST MODULES, LIST SESSIONS, and LIST VARS display `Not enough memory`.
 
 ### LLIST
 
@@ -163,7 +166,7 @@ With *file*, RUN runs that BAS file, as in Microsoft BASIC.  If the file isn't i
 > START [/A:*adapter*[,*settings*]] [/B] [*program* [*arguments*]]  
 > START /R
 
-`START` alone lists every session that's running a program, under headings: its number, the console it uses (`@` and the number of the session that the console belongs to), how much memory it's using (in K, for all of its programs; eg, a COMMAND.COM and the program it's running), and its current program (or `UNKNOWN`, if that can't be determined), followed by the BAS or BAT file that the program is running, if any (eg, `COMMAND DONKEY`, while a COMMAND.COM runs DONKEY.BAS, or the latest BASIC program that a BAT file started), with `*` after the current session's number.  Copies of COMMAND.COM share one copy of its code, which is counted in only one session (the first that shares it):
+`START` alone (or [LIST SESSIONS](#list)) lists every session that's running a program, under headings: its number, the console it uses (`@` and the number of the session that the console belongs to), how much memory it's using (in K, for all of its programs; eg, a COMMAND.COM and the program it's running), and its current program (or `UNKNOWN`, if that can't be determined), followed by the BAS or BAT file that the program is running, if any (eg, `COMMAND DONKEY`, while a COMMAND.COM runs DONKEY.BAS, or the latest BASIC program that a BAT file started), with `*` after the current session's number.  Copies of COMMAND.COM share one copy of its code, which is counted in only one session (the first that shares it):
 
 	<C:\>START
 	Session  Console  Memory  Program

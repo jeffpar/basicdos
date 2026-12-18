@@ -71,8 +71,19 @@
 ; WAIT, so it resends only when other frames arrive (the gateway's link is
 ; reliable).
 ;
-; This file has the requests, DNS lookups, and IP and ICMP input, and
-; tcpnet.asm has the rest (from UDP input on; see udp_in).
+; "TCP::RAW" (also with ",NOWAIT") is a raw context, which needs an Ethernet
+; adapter (but no address): a read gets the frames that the adapter receives,
+; each as a word (its length, which can include padding and its CRC) followed
+; by that many bytes, beginning with the frame's Ethernet header, and one
+; more byte if the length is odd; frames that arrive when its buffer has no
+; room for them aren't kept.  Each write sends its bytes as one frame.  There
+; can be
+; only one raw context at a time, and it gets frames for other addresses only
+; if the adapter's driver was loaded with /P (see raw_in).
+;
+; This file has the requests, an adapter's frames (see eth_poll), and IP and
+; ICMP input, and tcpnet.asm has the rest (from DNS lookups on; see
+; dns_lookup).
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -87,8 +98,8 @@
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<arp_resolve,eth_poll,ip_hdr,link_idle,link_up,pseudo,put_ring>
-	EXTNEAR	<send_ctl,send_eth,send_frame,send_syn,send_tcp,set_mac,sum16>
+	EXTNEAR	<arp_in,arp_resolve,dns_lookup,ip_hdr,link_idle,link_up,pseudo>
+	EXTNEAR	<put_ring,send_ctl,send_eth,send_frame,send_syn,send_tcp,sum16>
 	EXTNEAR	<tcp_in,udp_in>
 	EXTBYTE	<my_mac,rx_buf,rx_hdr,tx_buf,tx_mac>
 	extrn	tcp_init:far
@@ -111,6 +122,7 @@ TCP	DDH	<-1,-1,DDATTR_COLON+DDATTR_CHAR,offset tcp_init,0,2020202020504354h>
 	DEFPTR	eth_done
 	DEFPTR	eth_stat
 	DEFWORD	tcp_list,0		; first context, if any
+	DEFWORD	raw_ct,0		; the raw context, if any (see raw_in)
 	DEFWORD	next_port,0		; next local port (host order)
 	DEFWORD	ip_id,0			; last IP identification
 	DEFWORD	rx_len,0		; bytes in rx_buf
@@ -141,6 +153,7 @@ arp_mac		db	6 dup (0)	; its Ethernet address (if arp_ok)
 arp_ok		db	0		; nonzero if arp_mac is valid
 ARP_HDR		db	0,1,8,0,6,4	; Ethernet, IP, and their lengths
 nb_host		db	NB_NAME + 1 dup (0) ; our encoded NetBIOS name, if any
+RAW_OPT		db	"RAW"		; a raw context (and NOWAIT_OPT)
 NOWAIT_OPT	db	",NOWAIT",0	; a descriptor option (see get_addr)
 PING_OPT	db	"PING",0	; the echo request port (see get_addr)
 ;
@@ -255,7 +268,9 @@ ENDPROC	tcp_req
 ; and waits for the SYN+ACK that completes the connection.  Without a host,
 ; it waits for another host's connection instead (unless NOWAIT).  "TCP:"
 ; alone makes no connection: its handle can only get statistics (see
-; tcp_stat).
+; tcp_stat).  "TCP::RAW" makes a raw context (see raw_in), which has a larger
+; buffer (CT_MASK is RAW_RING - 1 only for a raw context) and needs only an
+; adapter; a second one is ERR_ACCDENIED.
 ;
 ; Inputs:
 ;	DS = our data
@@ -286,6 +301,7 @@ to_0:	lodsb
 	cmp	al,':'			; the colon after the device name?
 	jne	to_0			; not yet
 	lodsb
+	mov	ah,[si]			; (if AL isn't the end)
 to_0a:	pop	ds
 	ASSUME	DS:CODE
 	test	al,al			; anything after it?
@@ -294,32 +310,49 @@ to_0a:	pop	ds
 	mov	es:[bx].DDP_CONTEXT,ax	; (zero)
 	mov	es:[bx].DDP_STATUS,DDSTAT_DONE
 	ret
-to_1:	push	es
+;
+; No host and no port (ie, a second colon and then a letter, which get_addr
+; checks) is a raw context, whose buffer is RAW_RING bytes.
+;
+to_1:	mov	di,size CONTEXT
+	mov	cx,RING_SIZE - 1	; CX = CT_MASK
+	cmp	al,':'			; a second colon?
+	jne	to_1a			; no
+	cmp	ah,'A'			; and then a letter?
+	jb	to_1a			; no
+	mov	di,size CONTEXT + RAW_RING - RING_SIZE
+	mov	cx,RAW_RING - 1
+to_1a:	push	es
 	push	bx
-	mov	di,size CONTEXT
+	push	cx
 	sub	si,si			; SI:DI = length
 	mov	bx,MCBOWNER_SYSTEM
 	mov	ax,CPU_ALLOC SHL 8	; AL = 0 (a GDT data selector)
 	call	far ptr DDINT_CPU	; AX = context
+	pop	cx
 	jnc	to0
 	mov	ax,ERR_NOMEMORY
 	jmp	to8
 to0:	mov	es,ax
 	DBGINIT	STRUCT,es:[0],CT
+	mov	es:[CT_MASK],cx
 	sub	ax,ax
 	mov	es:[CT_STATE],al	; TS_SYNSENT
 	mov	es:[CT_HEAD],ax
 	mov	es:[CT_TAIL],ax
 	mov	es:[CT_MODE],ax
+	mov	es:[CT_ERR],ax
 	call	tcp_lock
 ;
 ; Process any frames that an Ethernet adapter received while no program was
 ; using it, since they may have filled its buffer.
 ;
 	call	poll_rx
+	cmp	es:[CT_MASK],RAW_RING - 1 ; a raw context?
+	je	to0c			; yes (it needs no link or address)
 	call	link_up			; make sure the port is ours
 	jc	to0a			; (AX = error)
-	pop	bx
+to0c:	pop	bx
 	pop	ds
 	ASSUME	DS:NOTHING
 	push	ds
@@ -350,7 +383,7 @@ to0b:
 	call	ct_link
 	cmp	es:[CT_RPORT],0		; for echo requests (see ping_write)?
 	jne	to1			; no
-	mov	es:[CT_STATE],TS_OPEN
+to0d:	mov	es:[CT_STATE],TS_OPEN
 	mov	es:[CT_WIN],RING_SIZE	; (so pull_ring never sends an ACK)
 	jmp	short to3
 to1:	mov	ah,TCP_SYN
@@ -369,6 +402,8 @@ to2:	call	poll_tick
 to9:	sub	ax,ax
 	xchg	ax,es:[CT_RPORT]
 	mov	es:[CT_LPORT],ax
+	cmp	es:[CT_MASK],RAW_RING - 1 ; a raw context?
+	je	to9r			; yes
 	cmp	ax,1			; port 0 (PING)?
 	mov	ax,ERR_NOPATH
 	jb	to0a			; yes
@@ -406,6 +441,19 @@ to8:	pop	bx
 	or	ax,DDSTAT_DONE + DDSTAT_ERROR
 	mov	es:[bx].DDP_STATUS,ax
 	ret
+;
+; A raw context is open at once, with no ports (so no packet is for it), if
+; there's an adapter and no other raw context.
+;
+to9r:	mov	ax,ERR_NOPATH
+	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	je	to7			; no
+	mov	ax,ERR_ACCDENIED
+	cmp	[raw_ct],0		; is there a raw context already?
+	jne	to7			; yes
+	mov	[raw_ct],es
+	call	ct_link
+	jmp	to0d
 ENDPROC	tcp_open
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -437,7 +485,11 @@ DEFPROC	tcp_close
 	ja	tc1			; no (TS_RESET)
 	mov	al,TCP_FIN + TCP_ACK
 	call	send_ctl
-tc1:	call	ct_unlink
+tc1:	mov	ax,es
+	cmp	ax,[raw_ct]		; the raw context?
+	jne	tc2			; no
+	mov	[raw_ct],0
+tc2:	call	ct_unlink
 	call	ct_free
 	call	link_idle
 	call	tcp_unlock
@@ -565,6 +617,10 @@ ENDPROC	st_group
 ; is a read fault instead.  A connection that the other end began, but didn't
 ; complete within TIMEOUT, is forgotten, so that another can begin.
 ;
+; IOCTL_OUTSTATUS fails with the last write's error, if any (and clears it),
+; as a printer's does, for a program that ignores write errors (eg, PRINT #;
+; see chkOut in libc.asm).
+;
 ; Inputs:
 ;	DS = our data
 ;	ES = context
@@ -581,9 +637,16 @@ ENDPROC	st_group
 DEFPROC	tcp_ioctl
 	lds	bx,es:[CT_PKT]
 	ASSUME	DS:NOTHING
-	cmp	[bx].DDP_CODE,IOCTL_INSTATUS
+	mov	al,[bx].DDP_CODE
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
+	cmp	al,IOCTL_OUTSTATUS
+	jne	tl0
+	sub	dx,dx
+	xchg	dx,es:[CT_ERR]		; DX = the last write's status
+	or	dh,DDSTAT_DONE SHR 8
+	ret
+tl0:	cmp	al,IOCTL_INSTATUS
 	jne	tcp_none
 	call	tcp_lock
 tl1:	call	poll_rx
@@ -677,6 +740,10 @@ ENDPROC	tcp_read
 ; When nothing is in flight and the window is zero, we send a byte anyway
 ; (which the other end acknowledges, with its window, when it drops it).
 ;
+; A write to a raw context sends its bytes as one Ethernet frame (so they
+; begin with the frame's header), unless they're too few or too many for
+; one, which is a write fault.
+;
 ; Inputs:
 ;	DS = our data
 ;	ES = context
@@ -695,9 +762,28 @@ DEFPROC	tcp_write
 	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
 	cmp	es:[CT_STATE],TS_OPEN
 	jne	tw9
-	cmp	es:[CT_RPORT],0		; for echo requests?
-	jne	tw0			; no
-	jmp	ping_write
+	cmp	es:[CT_RPORT],0		; a connection?
+	jne	tw0			; yes
+	cmp	es:[CT_MASK],RAW_RING - 1 ; a raw context?
+	je	tw0a			; yes
+	jmp	ping_write		; no, so it's for echo requests
+tw0a:	lds	bx,es:[CT_PKT]
+	ASSUME	DS:NOTHING
+	mov	cx,[bx].DDPRW_LENGTH
+	cmp	cx,ETH_HDR		; at least a header?
+	jb	tw9			; no
+	cmp	cx,ETH_MAX		; and no more than a frame?
+	ja	tw9			; no
+	call	tcp_lock
+	mov	[bx].DDPRW_LENGTH,0	; (no bytes not written)
+	lds	si,[bx].DDPRW_ADDR	; DS:SI -> frame
+	sub	bx,bx			; (no second part)
+	call	cs:[eth_send]
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	call	tcp_unlock
+	mov	dx,DDSTAT_DONE
+	jmp	short tw9
 tw0:	call	tcp_lock
 	mov	ax,es:[CT_SNDNXT].LW
 	mov	es:[CT_WBASE],ax
@@ -718,7 +804,8 @@ tw8a:	mov	ax,es:[CT_SNDUNA].LW
 	push	dx
 	call	tcp_unlock
 	pop	dx
-tw9:	ret
+tw9:	mov	es:[CT_ERR],dx		; (see tcp_ioctl)
+	ret
 tw1:	call	poll_rx
 	cmp	es:[CT_STATE],TS_RESET	; has the connection ended?
 	je	tw7			; yes
@@ -867,7 +954,9 @@ ENDPROC	ping_write
 ; (after its first colon), where host is either an address (eg, 10.0.2.2) or
 ; a name to look up (see dns_lookup), and sets CT_MODE if ",NOWAIT" (in any
 ; case) follows.  A port of "PING" (in any case) sets CT_RPORT to zero (see
-; ping_write) and CT_MODE.  If there's no host, CT_STATE is TS_LISTEN, and
+; ping_write) and CT_MODE.  A raw context's descriptor (see tcp_open) must
+; be "RAW" instead, with or without ",NOWAIT".  If there's no host, CT_STATE
+; is TS_LISTEN, and
 ; CT_RPORT is the port to listen at (see tcp_open); an encoded NetBIOS name
 ; there (one that begins with a space; see dns_lookup) is our own, which we
 ; save in nb_host (see nb_query).
@@ -933,8 +1022,12 @@ ga5:	pop	si			; DS:SI -> host
 ga6:	call	get_num			; AX = port
 	mov	es:[CT_RPORT],ax	; (zero if there's none)
 	mov	di,offset PING_OPT
-	jc	ga7			; none, so it must be PING
-	test	ax,ax			; port 0?
+	jnc	ga6a
+	cmp	es:[CT_MASK],RAW_RING - 1 ; a raw context?
+	jne	ga7			; no, so it must be PING
+	mov	di,offset RAW_OPT	; yes, so RAW (and perhaps NOWAIT)
+	jmp	short ga7
+ga6a:	test	ax,ax			; port 0?
 	jz	ga8			; yes (it's invalid)
 	xchg	ah,al
 	mov	es:[CT_RPORT],ax
@@ -946,13 +1039,20 @@ ga7:	lodsb				; the rest must match the option
 	jb	ga7a			; no
 	sub	al,'a'-'A'		; convert it to upper case
 ga7a:	cmp	al,cs:[di]
-	jne	ga8			; (a malformed descriptor)
+	jne	ga7c
 	inc	di
 	test	al,al			; the end of both?
 	jnz	ga7			; not yet
 	inc	es:[CT_MODE]		; yes, so NOWAIT
 ga7b:	mov	ds,cs:[0].DDH_DATA
 	ret
+;
+; The descriptor may end where NOWAIT_OPT begins (ie, after RAW_OPT).
+;
+ga7c:	test	al,al			; the end of the descriptor?
+	jnz	ga8			; no
+	cmp	di,offset NOWAIT_OPT	; "RAW" alone? (carry clear if so)
+	je	ga7b			; yes
 ga8:	mov	ax,ERR_NOPATH		; (a malformed descriptor)
 	mov	ds,cs:[0].DDH_DATA
 	stc
@@ -1032,183 +1132,6 @@ gn1:	mov	bl,[si]
 gn9:	cmp	dx,1			; carry set if no digits
 	ret
 ENDPROC	get_num
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; dns_lookup
-;
-; Sends the name server a query for a host name's address (type A, class IN),
-; and waits for the answer (see udp_in), resending the query as needed (each
-; time, we build it again, since other frames use tx_buf in between).
-;
-; A name that begins with a space (the length of the label that follows) is
-; an encoded NetBIOS name (eg, " FDEF...CA", 32 letters; see nb_name in
-; smb.asm), whose query (type NB) is a DNS query in all but a few details, but
-; it goes to every host on our network (a broadcast), and only the one with
-; that name answers, so no answer means there's no such name.  It must come
-; from NB_PORT, because Windows 95 sends its answer there no matter what.
-;
-; Inputs:
-;	DS:SI -> host name (ending with a colon)
-;	ES = context
-;
-; Outputs:
-;	If carry clear, dns_addr = address, and DS:SI -> the colon after the
-;	name; otherwise, AX = error, and DS = our data
-;
-; Modifies:
-;	AX, BX, CX, DX, DI, BP
-;
-; Called by:
-;	get_addr
-;
-DEFPROC	dns_lookup
-	ASSUME	DS:NOTHING
-	mov	bx,DNS_SPORT
-	cmp	byte ptr [si],' '	; a NetBIOS name?
-	jne	dl0a			; no
-	inc	si
-	mov	bx,NB_PORT
-dl0a:	push	ds
-	push	si			; save the host name
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	mov	[dns_port],bx
-	mov	ax,word ptr [DNS_IP]
-	mov	dx,word ptr [DNS_IP+2]
-	cmp	bx,NB_PORT		; a NetBIOS name?
-	jne	dl0b			; no
-	mov	ax,word ptr [NET_MASK]	; yes, so DX:AX = our network's
-	mov	dx,word ptr [NET_MASK+2] ; broadcast address
-	not	ax
-	not	dx
-	or	ax,word ptr [MY_IP]
-	or	dx,word ptr [MY_IP+2]
-dl0b:	mov	word ptr [dns_addr],ax
-	mov	word ptr [dns_addr+2],dx
-	cmp	bx,NB_PORT
-	jne	dl0c
-	mov	si,offset BCAST		; every host gets a broadcast
-	call	set_mac			; set CT_MAC
-	jmp	short dl0d
-dl0c:	call	arp_resolve		; set CT_MAC
-	jc	dl8a			; (AX = error)
-dl0d:	call	get_ticks
-	mov	[dns_id],ax
-	call	wait_start
-	jmp	short dl0
-dl8:	mov	es,bp			; (a malformed name)
-	mov	ax,ERR_NOPATH
-dl8a:	pop	si
-	pop	si			; (discard the host name)
-	stc
-	mov	ds,cs:[0].DDH_DATA
-	ret
-dl0:	mov	[dns_state],DNS_WAIT
-	pop	si
-	pop	ds
-	ASSUME	DS:NOTHING
-	push	ds
-	push	si			; DS:SI -> host name
-	mov	bp,es			; BP = context
-	mov	es,cs:[0].DDH_DATA
-	ASSUME	ES:CODE
-	mov	di,offset tx_buf + 40	; the question's name
-dl1:	mov	bx,di			; BX -> the label's length byte
-	inc	di
-dl2:	cmp	di,offset tx_buf + TX_LEN - 5
-	jae	dl8			; the name is too long
-	lodsb
-	cmp	al,'.'			; the end of a label?
-	je	dl3			; yes
-	cmp	al,':'			; the end of the name?
-	je	dl3			; yes
-	test	al,al
-	jz	dl8			; no colon (so no port)
-	stosb
-	jmp	dl2
-dl3:	mov	cx,di
-	sub	cx,bx
-	dec	cx			; CX = label length
-	mov	es:[bx],cl
-	cmp	al,':'
-	jne	dl1
-	push	es
-	pop	ds
-	ASSUME	DS:CODE
-	mov	al,0
-	stosb				; the name's null label
-	mov	cx,0001h		; CX = a standard query (RD set)
-	mov	bx,DNS_LPORT
-	mov	ah,01h			; AX = type 1 (A), in network order
-	cmp	[dns_port],NB_PORT	; a NetBIOS name?
-	jne	dl4			; no
-	mov	ch,10h			; a broadcast query
-	mov	bx,NB_PORT
-	mov	ah,20h			; type 32 (NB)
-dl4:	stosw
-	mov	ah,01h
-	stosw				; class 1 (IN)
-	mov	ax,[dns_id]
-	mov	si,offset tx_buf + 28	; SI -> DNS header
-	mov	[si],ax			; ID
-	mov	[si+2],cx
-	mov	word ptr [si+4],0100h	; one question
-	mov	word ptr [si+6],0	; no answers
-	mov	word ptr [si+8],0	; no name server records
-	mov	word ptr [si+10],0	; no additional records
-	sub	si,8			; SI -> UDP header
-	mov	[si],bx
-	mov	ax,[dns_port]
-	mov	[si+2],ax
-	mov	cx,di
-	sub	cx,offset tx_buf + 20	; CX = UDP length
-	mov	ax,cx
-	xchg	ah,al
-	mov	[si+4],ax
-	mov	word ptr [si+6],0	; (checksum)
-	add	cx,20			; CX = IP length
-	mov	si,offset dns_addr
-	mov	al,PROTO_UDP
-	call	ip_hdr			; (ES:SI -> destination)
-	sub	cx,20			; CX = UDP length
-	mov	si,offset tx_buf + 20
-	call	sum16			; (CX = UDP length, DX = pseudo sum)
-	not	dx
-	mov	word ptr [tx_buf + 26],dx
-	mov	es,bp			; ES = context
-	ASSUME	ES:NOTHING
-	mov	cx,di
-	sub	cx,offset tx_buf	; CX = frame length
-	sub	bx,bx			; BX = 0 (no data)
-	call	send_frame
-dl5:	call	poll_tick
-	jnc	dl5a
-	cmp	[dns_port],NB_PORT	; timed out; a NetBIOS name?
-	stc
-	jne	dl7			; no (AX = ERR_NOTREADY)
-	mov	al,ERR_NOFILE		; yes, so no host has it
-	jmp	short dl7
-dl5a:	cmp	[dns_state],DNS_WAIT	; still waiting?
-	jne	dl6			; no
-	call	resend_due		; time to resend the query?
-	jnc	dl5			; no
-	jmp	dl0
-dl6:	mov	ax,ERR_NOFILE
-	cmp	[dns_state],DNS_FOUND	; carry set unless found
-dl7:	mov	[dns_state],0
-	pop	si
-	pop	ds			; DS:SI -> host name
-	ASSUME	DS:NOTHING
-	jnc	dl7a
-	mov	ds,cs:[0].DDH_DATA	; (carry preserved)
-	ret
-dl7a:	lodsb
-	cmp	al,':'			; the colon after it?
-	jne	dl7a			; not yet
-	dec	si			; DS:SI -> the colon (carry clear)
-	ret
-ENDPROC	dns_lookup
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1636,7 +1559,7 @@ ENDPROC	get_ticks
 DEFPROC	rx_count
 	mov	ax,es:[CT_TAIL]
 	sub	ax,es:[CT_HEAD]
-	and	ax,RING_SIZE - 1
+	and	ax,es:[CT_MASK]
 	ret
 ENDPROC	rx_count
 
@@ -1656,12 +1579,12 @@ ENDPROC	rx_count
 ;	AX
 ;
 ; Called by:
-;	pull_ring, send_ctl, tcp_in
+;	pull_ring, raw_in, send_ctl, tcp_in
 ;
 DEFPROC	rx_window
 	call	rx_count
-	not	ax
-	add	ax,RING_SIZE		; AX = RING_SIZE - 1 - count
+	sub	ax,es:[CT_MASK]
+	neg	ax			; AX = CT_MASK - count
 	ret
 ENDPROC	rx_window
 
@@ -1696,7 +1619,7 @@ pr1:	mov	cx,[bx].DDPRW_LENGTH
 	je	pr2			; no
 	mov	al,es:[CT_DATA][di]
 	inc	di
-	and	di,RING_SIZE - 1
+	and	di,es:[CT_MASK]
 	push	ds
 	lds	si,[bx].DDPRW_ADDR
 	mov	[si],al
@@ -1768,6 +1691,177 @@ px9:	ret
 px8:	sti
 	jmp	poll_rx			; (an adapter may have another frame)
 ENDPROC	poll_rx
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; eth_poll
+;
+; While rx_buf is free and an Ethernet adapter has received a frame: reads
+; an IP packet into rx_buf (as much as it holds), or processes an ARP packet
+; (see arp_in) and checks for another frame; any other frame is dropped.  If
+; there's a raw context, it gets every frame first (see raw_in), which reads
+; the packet into rx_buf.
+;
+; Inputs:
+;	DS = our data
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	poll_rx, wait_rx
+;
+DEFPROC	eth_poll
+	ASSUME	DS:CODE
+	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	jne	ep0			; yes
+ep9:	ret
+ep0:	cmp	[rx_ready],0		; is rx_buf free?
+	jne	ep9			; no
+	call	[eth_recv]		; CX = frame length
+	jc	ep9			; no frame
+	push	es
+	push	ds
+	pop	es
+	mov	di,offset rx_hdr
+	sub	cx,ETH_HDR		; CX = the packet's length
+	jbe	ep8			; (none)
+	mov	dx,cx			; DX = all of it (see raw_in)
+;
+; A frame's length can include padding and its CRC, so read only as much as
+; rx_buf holds; ip_in drops an IP packet that's longer.
+;
+	cmp	cx,FRAME_MAX		; more than rx_buf holds?
+	jbe	ep1			; no
+	mov	cx,FRAME_MAX
+ep1:	push	cx
+	mov	cx,ETH_HDR
+	call	[eth_read]		; DI -> rx_buf
+	pop	cx
+	sub	bx,bx			; BX = zero until the packet is read
+	cmp	[raw_ct],bx		; a raw context?
+	je	ep1a			; no
+	call	[eth_read]
+	inc	bx
+	call	raw_in
+;
+; An adapter whose driver was loaded with /P also receives other hosts'
+; frames, which are only for a raw context: the rest is for frames sent to
+; our address, or to every host (or a group; ie, the address's first bit).
+;
+ep1a:	test	byte ptr [rx_hdr],1	; to every host (or a group)?
+	jnz	ep1b			; yes
+	mov	si,offset rx_hdr
+	mov	di,offset my_mac
+	push	cx
+	mov	cx,3
+	repe	cmpsw			; to our address?
+	pop	cx
+	je	ep1b			; yes
+ep8:	call	[eth_done]
+ep8a:	pop	es
+	jmp	ep0			; (unless rx_buf is now full)
+ep1b:	mov	di,offset rx_buf
+	mov	ax,word ptr [rx_hdr+12]
+	cmp	ax,0008h		; an IP packet (type 0800h)?
+	je	ep2			; yes
+	cmp	ax,0608h		; an ARP packet (type 0806h)?
+	jne	ep8			; no
+	cmp	cx,28			; all of it?
+	jb	ep8			; no
+	test	bx,bx			; already read?
+	jnz	ep1c			; yes
+	mov	cx,28
+	call	[eth_read]
+ep1c:	call	[eth_done]		; (before arp_in can send a reply)
+	call	arp_in
+	jmp	short ep8a
+ep2:	mov	[rx_len],cx
+	test	bx,bx			; already read?
+	jnz	ep2a			; yes
+	call	[eth_read]
+ep2a:	inc	[rx_ready]
+	jmp	ep8
+ENDPROC	eth_poll
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; raw_in
+;
+; Adds a frame to the raw context's buffer, if there's room for all of it:
+; a word (its length), its header and the bytes in rx_buf, and the rest,
+; which the adapter still has (only if rx_buf is full, so its count is even,
+; as ETHX_READ requires of every read but a frame's last).  A frame with an
+; odd length is followed by a byte that isn't the frame's, so that every
+; frame begins at an even offset, and so the first of the two reads when the
+; rest wraps is even, too.
+;
+; Inputs:
+;	DS = our data
+;	rx_hdr = the frame's header
+;	rx_buf = the first CX bytes of the DX bytes after it
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, SI, DI
+;
+; Called by:
+;	eth_poll
+;
+DEFPROC	raw_in
+	ASSUME	DS:CODE
+	push	bx
+	push	cx
+	push	dx
+	push	es
+	mov	es,[raw_ct]
+	mov	si,dx
+	add	si,ETH_HDR		; SI = the frame's length
+	lea	bx,[si+1]
+	and	bl,0FEh			; BX = its length in the buffer (even)
+	call	rx_window		; AX = room
+	sub	ax,2			; (less the word's)
+	jb	ri9
+	cmp	ax,bx			; room for the frame?
+	jb	ri9			; no, so it isn't kept
+	mov	di,es:[CT_TAIL]
+	mov	word ptr es:[CT_DATA][di],si
+	inc	di
+	inc	di
+	and	di,RAW_RING - 1
+	mov	es:[CT_TAIL],di
+	add	bx,di			; BX = where the next frame begins
+	sub	dx,cx			; DX = bytes that the adapter still has
+	mov	si,offset rx_hdr
+	add	cx,ETH_HDR
+	call	put_ring		; DI = CT_TAIL
+	mov	cx,dx
+	jcxz	ri8			; none
+	mov	ax,RAW_RING
+	sub	ax,di			; AX = bytes to the end of the buffer
+	cmp	ax,cx			; enough?
+	jae	ri7			; yes
+	xchg	ax,cx			; CX = the first read's bytes
+	sub	ax,cx			; AX = the second's
+	add	di,offset CT_DATA
+	call	[eth_read]
+	xchg	cx,ax
+	sub	di,di
+ri7:	add	di,offset CT_DATA
+	call	[eth_read]
+ri8:	and	bx,RAW_RING - 1
+	mov	es:[CT_TAIL],bx
+ri9:	pop	es
+	pop	dx
+	pop	cx
+	pop	bx
+	ret
+ENDPROC	raw_in
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

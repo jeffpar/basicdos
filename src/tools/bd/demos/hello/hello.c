@@ -1,5 +1,5 @@
 /*
- * BASIC-DOS "Hello World" Sample for Microsoft C 4.00
+ * BASIC-DOS "Hello World" Sample for Microsoft C
  *
  * This builds BIN\HELLO.EXE, an NE program that BASIC-DOS runs in protected
  * mode and, thanks to the NE loader stub that STUB adds, in real mode as well

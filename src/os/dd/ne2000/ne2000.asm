@@ -10,13 +10,15 @@
 ; NE2000.SYS is a character driver named ETH for a Novell NE2000 (or
 ; compatible) Ethernet adapter, which a DEVICE= line in CONFIG.BD loads,
 ; optionally with the adapter's port in hex (eg, "DEVICE=BD\SYS\NE2000.SYS
-; 320"; by default, NE_PORT), and /V to report the adapter's port and
-; address (or why the driver isn't installed).  If no adapter answers at the
-; port, the driver isn't installed.  Programs don't open ETH (every request
-; fails); instead, TCP.SYS finds the driver in DD_LIST and calls the entries
-; that follow its DDH (see ETHX in eth.inc).  The driver doesn't use the
-; adapter's interrupt: TCP.SYS polls for frames (ETHX_RECV), and ETHX_SEND
-; waits until the adapter has sent the last frame.
+; 320"; by default, NE_PORT), /V to report the adapter's port and address
+; (or why the driver isn't installed), and /P to receive every frame, not
+; only those sent to the adapter's address or to every host (for a raw
+; context; see TCP.SYS).  If no adapter answers at the port, the driver
+; isn't installed.  Programs don't open ETH (every request fails); instead,
+; TCP.SYS finds the driver in DD_LIST and calls the entries that follow its
+; DDH (see ETHX in eth.inc).  The driver doesn't use the adapter's
+; interrupt: TCP.SYS polls for frames (ETHX_RECV), and ETHX_SEND waits until
+; the adapter has sent the last frame.
 ;
 	DOSFUNC equ 1
 	include	macros.inc
@@ -703,7 +705,8 @@ ENDPROC	nic_dma
 ;
 ; ne_init
 ;
-; Gets the adapter's port (in hex) and /V from DDPI_BUFPTR's arguments (if
+; Gets the adapter's port (in hex), /V, and /P (which changes NIC_INIT's RCR
+; value, and fills the group address filter) from DDPI_BUFPTR's arguments (if
 ; any; anything else is a syntax error; DDPI_VERBOSE, from a V boot key, also
 ; acts as /V), and if an adapter answers at the port, resets it (waiting until
 ; it's done), sets it up (with internal loopback until it has its address),
@@ -747,7 +750,11 @@ ni1a:	test	al,al			; the end?
 	jne	ni2			; no
 	lods	byte ptr es:[si]
 	or	al,20h
-	cmp	al,'v'			; /V?
+	cmp	al,'p'			; /P?
+	jne	ni1c			; no
+	mov	byte ptr [NIC_RCR],RCR_PRO OR RCR_AM OR RCR_AB
+	jmp	ni1
+ni1c:	cmp	al,'v'			; /V?
 	jne	ni1b			; no, so it's a syntax error
 	mov	ch,al
 	jmp	ni1
@@ -861,7 +868,19 @@ ni11:	inc	dx			; DX -> NE_PAR + n
 	inc	dx			; DX -> NE_CURR
 	mov	al,NE_RXSTART + 1
 	out	dx,al
-	sub	dx,NE_CURR		; DX -> NE_CR
+;
+; With /P, the adapter accepts frames for a group only if its filter selects
+; them, so select them all.
+;
+	test	byte ptr [NIC_RCR],RCR_PRO ; /P?
+	jz	ni11b			; no
+	mov	al,0FFh
+	mov	cl,8
+ni11a:	inc	dx			; DX -> NE_MAR + n
+	out	dx,al
+	loop	ni11a
+	sub	dx,NE_MAR + 7 - NE_CURR
+ni11b:	sub	dx,NE_CURR		; DX -> NE_CR
 	mov	al,CR_STA OR CR_NODMA
 	out	dx,al
 	add	dx,NE_TCR
@@ -908,7 +927,8 @@ ENDPROC	ne_init
 ; of its PROM).  The last one sets NE_CR, so it leaves DX at the base port.
 ;
 NIC_INIT	db	NE_DCR,DCR_FT1 OR DCR_LS
-		db	NE_RCR,RCR_AB		; (frames for us, and broadcasts)
+		db	NE_RCR
+NIC_RCR		db	RCR_AB		; (frames for us, and broadcasts)
 		db	NE_TCR,TCR_LOOP
 		db	NE_TPSR,NE_TXPAGE
 		db	NE_PSTART,NE_RXSTART

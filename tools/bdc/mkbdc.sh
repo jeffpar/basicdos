@@ -4,9 +4,11 @@
 #
 # Builds src/tools/bd/BDC.EXE from the source in src/tools/bd/bdc, as its makefile
 # does on a BASIC-DOS hard disk, but on MS-DOS 3.20 (disks/historical/dos/MSDOS320-C400.json)
-# running in pc.js, whose drive D: is a folder here: Microsoft C 4.00 compiles it,
-# LINK (the original, in src/tools/dos) links it with the BASIC-DOS libraries (src/tools/bd/lib,
-# over src/tools/dos/lib), and STUB adds the NE loader stub.  A BASIC-DOS build produces the same file.
+# running in pc.js, whose drive D: is a folder here: Microsoft C 5.10 (src/tools/dos, copied to TOOLS\DOS,
+# which is first in that disk's PATH, ahead of its own C 4.00) compiles it, with its include files
+# (src/tools/dos/include), LINK (the original, in src/tools/dos) links it with the BASIC-DOS libraries
+# (src/tools/bd/lib), and STUB adds the NE loader stub.  A BASIC-DOS build produces the
+# same file.
 #
 # Everything is done in tools/pc/disks/tmp-bdcbuild, which is removed first, and left for inspection afterward.
 # Run test.sh before building a BDC.EXE that's going to be kept.
@@ -22,14 +24,16 @@ if pgrep -f "pc\.js" > /dev/null; then
     exit 1
 fi
 rm -rf "$work"
-mkdir -p "$dos/LIB" || exit 1
+mkdir -p "$dos/LIB" "$dos/TOOLS/DOS" "$dos/INC" || exit 1
 cp disks/historical/dos/MSDOS320-C400.json "$work.json" || exit 1
 cp $src/*.c $src/*.h $src/bin/bdc.def $tools/dos/LINK.EXE $tools/bd/STUB.EXE "$dos/" || exit 1
-cp $tools/dos/lib/* "$dos/LIB/" && cp $tools/bd/lib/*.LIB "$dos/LIB/" || exit 1
+cp $tools/bd/lib/*.LIB "$dos/LIB/" || exit 1
+cp $tools/dos/include/*.H "$dos/INC/" || exit 1
+cp $tools/dos/CL.EXE $tools/dos/C[123].EXE $tools/dos/*.ERR "$dos/TOOLS/DOS/" || exit 1
 bat=$dos/MKDOS.BAT
 : > "$bat"
 for m in BDC PP DECL EXPR GEN OBJ; do
-    printf "CL /c /FPa /Gs $m.C >C$m.ERR\r\n" >> "$bat"
+    printf "CL /c /FPa /Gs /IINC $m.C >C$m.ERR\r\n" >> "$bat"
 done
 printf 'LINK BDC+PP+DECL+EXPR+GEN+OBJ,BDC.NE,BDC.MAP,D:\\LIB\\,BDC.DEF >LINK.ERR\r\n' >> "$bat"
 printf 'STUB BDC.NE BDC.EXE >STUB.ERR\r\nQUIT\r\n' >> "$bat"

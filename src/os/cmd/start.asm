@@ -216,7 +216,7 @@ ss5a:	call	st1
 ;
 ss6:	cmp	dl,1			; any switches?
 	jne	ss7			; yes
-	call	lss0
+	call	listSessions
 	jmp	short ss8
 ss7:	PRINTF	<"No program specified",13,10>
 	stc
@@ -234,9 +234,13 @@ ss9:	add	sp,A_LEN+4
 ; how much memory it's using (in K), its program ("UNKNOWN" if DOS can't
 ; tell), and the BASIC program it's running, if any (eg, "COMMAND DONKEY"),
 ; marking the current session's number with "*".  The columns line up with the
-; headings (CDTESTS.BAS relies on where the session numbers are).
+; headings (CDTESTS.BAS relies on where the session numbers are).  This
+; is also LIST SESSIONS (see OPTION_TOKENS), so BP is preserved, and carry is
+; clear on return.
 ;
-lss0:	sub	sp,16
+	DEFLBL	listSessions,near
+	push	bp
+	sub	sp,16
 	mov	di,sp
 	push	ss
 	pop	es			; ES:DI -> buffer for the names
@@ -286,6 +290,7 @@ lss3:	PRINTF	<"%6d%c       @%-2d%6dK  ">,cx,ax,bx,si
 lss4:	PRINTF	<"%.8ls%.8ls",13,10>,di,es,si,es
 	jmp	lss1
 lss9:	add	sp,16
+	pop	bp
 	ret
 st0:	pop	dx			; (discard the adapter's name)
 	jmp	openError

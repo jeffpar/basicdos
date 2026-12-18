@@ -100,8 +100,8 @@ M.SYM: OBJ\SLEEP.COM
 EOF
                 tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;CD MT;MAKE REL=$(cat tools/pc/disks/mkmode) MAKEFILE;$ok;COMP MISC\OBJ\PRIMES.EXE REF.EXE;COMP OBJ\SLEEP.COM REF.COM;DIR M.SYM;CD \OS\SDK;MK $(cat tools/pc/disks/mkmode);$ok;DIR *.EXE;FIND16 /C NAME MEM32.DEF;SLEEP 1;CD \;QUIT" \
                     --sys=bd:2 --target=10M --serial --normalize --nosync --speed=8 | tee "$log"
-                if ! grep -q "Assembler Version 5.10BD" "$log" || ! grep -q "Linker  Version 5.01.17BD" "$log" || ! grep -q "Utility  Version 4.02BD" "$log" ||
-                   ! grep -q "Utility  Version 4.00BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
+                if ! grep -q "Assembler Version 5.10BD" "$log" || ! grep -q "Linker  Version 5.01.17BD" "$log" || ! grep -q "Utility  Version 4.07BD" "$log" ||
+                   ! grep -q "Utility  Version 4.02BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
                    [ "$(grep -c "^EXITOK" "$log")" -ne 2 ] || grep -q "EXITBAD" "$log" || grep -q "CPU fault" "$log" ||
                    [ "$(grep -c "Files compare ok" "$log")" -ne 2 ] || ! grep -q "Linker  Version 1.01.015" "$log" ||
                    ! grep -q "^M  *SYM " "$log" || ! grep -q "^MEM32  *EXE " "$log" || ! grep -q "^FIND32  *EXE " "$log" || ! grep -q "^MEM32\.DEF: 1" "$log" ||

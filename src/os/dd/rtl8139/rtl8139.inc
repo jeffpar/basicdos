@@ -15,6 +15,7 @@
 ; must be written as dwords.
 ;
 RTR_IDR		equ	00h	; our address (6 bytes, from the EEPROM)
+RTR_MAR		equ	08h	; group address filter (2 dwords)
 RTR_TSD		equ	10h	; transmit status (4 dwords)
 RTR_TSAD	equ	20h	; transmit address (4 dwords)
 RTR_RBSTART	equ	30h	; receive buffer address (dword)
@@ -56,9 +57,12 @@ TCR_CLRABT	equ	0001h
 ;
 ; RTR_RCR: no FIFO threshold (a frame is stored when it's complete), an 8K
 ; buffer, unlimited DMA bursts, frames that reach the end of the buffer
-; continue past it (80h), and broadcasts (08h) and our address (02h) accepted.
+; continue past it (80h), and broadcasts (08h) and our address (02h) accepted
+; (rt_rcr's value, to which /P adds RCR_AAP and RCR_AM).
 ;
 RCR_LOW		equ	0E78Ah
+RCR_AAP		equ	01h	; accept frames for every address
+RCR_AM		equ	04h	; accept group frames (that RTR_MAR selects)
 
 ;
 ; Each frame in the receive buffer begins with a status word and its length

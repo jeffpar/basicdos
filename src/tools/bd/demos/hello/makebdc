@@ -1,7 +1,7 @@
 #
 # Builds BDC\HELLO.EXE, the program that MAKEFILE builds (in BIN), but
 # compiled with BDC (the BASIC-DOS C compiler; see TOOLS\BDC) instead of
-# Microsoft C 4.00.
+# Microsoft C 5.10.
 #
 # Run "MAKE MAKEBDC" in this folder, with TOOLS\BIN in PATH$; see MAKEFILE
 # for what the steps do (BDC takes CL's /I and /Fo, but it has no floating

@@ -8,11 +8,11 @@
 #      INCLUDE variable, so /I names the include folder.  /FPa selects the
 #      alternate math library, the only floating point that works in
 #      protected mode; use it even if a program has none, since it also
-#      determines which libraries the object file asks for.  For another
-#      memory model, add /AM, /AC, or /AL (LINK then uses that model's
-#      libraries).
+#      determines which library the object file asks for (SLIBCA).  For
+#      another memory model, add /AM, /AC, or /AL (LINK then uses that
+#      model's library: MLIBCA, CLIBCA, or LLIBCA).
 #
-#   2. LINK links BIN\HELLO.OBJ with the libraries in ..\..\LIB (the
+#   2. LINK links BIN\HELLO.OBJ with the library in ..\..\LIB (the
 #      trailing "\" makes it a folder to search), making an NE program, as
 #      BIN\HELLO.DEF asks.  That file must have PROTMODE, CODE FIXED, DATA
 #      FIXED, STACKSIZE (2048 or more), and HEAPSIZE statements.  The NE file

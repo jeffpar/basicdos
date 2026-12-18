@@ -1,14 +1,17 @@
-/*
- * errno.h
- *
- * defines the system-wide error numbers (set by system calls). conforms to
- * xenix standard. extended for compatibility with uniforum standard. 
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*errno.h - system wide error numbers (set by system calls)
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   This file defines the system-wide error numbers (set by
+*   system calls).  Conforms to the XENIX standard.  Extended
+*   for compatibility with Uniforum standard.
+*   [System V]
+*
+*******************************************************************************/
 
-#define  EZERO      0  /* new */
+#define  EZERO      0
 #define  EPERM      1
 #define  ENOENT     2
 #define  ESRCH      3

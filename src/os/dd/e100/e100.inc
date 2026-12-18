@@ -58,6 +58,8 @@ CB_CONFIG	equ	2	; command: configure
 CB_TX		equ	4	; command: transmit
 TCB_EOF		equ	8000h	; TCB byte count: the whole frame
 TCB_THRESH	equ	0E0h	; TCB: bytes (x8) in the FIFO before sending
+CFG15_PRO	equ	01h	; configure byte 15: frames for every address
+CFG21_GROUPS	equ	08h	; configure byte 21: frames for every group
 DUMP_SIG	equ	64	; dump: the completion signature's offset
 DUMP_DONE	equ	0A007h	; dump and reset's signature
 

@@ -10,8 +10,10 @@
 ; E100.SYS is a character driver named ETH for an Intel EtherExpress PRO/100
 ; (an 82557, 82558, or 82559 PCI Ethernet adapter), which a DEVICE= line in
 ; CONFIG.BD loads, optionally with /V to report the adapter's port and
-; address (or why the driver isn't installed).  It finds the adapter on a
-; PCI bus (with configuration mechanism #1, so it needs an 80386 or later),
+; address (or why the driver isn't installed), and /P to receive every
+; frame, not only those sent to the adapter's address or to every host (for
+; a raw context; see TCP.SYS).  It finds the adapter on a PCI bus (with
+; configuration mechanism #1, so it needs an 80386 or later),
 ; and uses its I/O ports (BAR 1).  The adapter is a bus master: it reads its
 ; commands and writes received frames in a DMA block that the driver gets
 ; from CPU at startup, using the block's physical address, in real mode or
@@ -511,10 +513,11 @@ ENDPROC	e1_wait
 ;
 ; e1_init
 ;
-; Checks DDPI_BUFPTR's arguments for /V (anything else is a syntax error;
-; DDPI_VERBOSE, from a V boot key, also acts as /V), and on an 80386 or later
-; with a PCI bus, looks for the adapter (an Intel device in E1_IDS, on one of
-; the first PCI_BUSES buses), gets its port from BAR 1, and the DMA block from
+; Checks DDPI_BUFPTR's arguments for /V and /P (which changes E1_CONFIG, to
+; receive every frame; anything else is a syntax error; DDPI_VERBOSE, from a
+; V boot key, also acts as /V), and on an 80386 or later with a PCI bus,
+; looks for the adapter (an Intel device in E1_IDS, on one of the first
+; PCI_BUSES buses), gets its port from BAR 1, and the DMA block from
 ; CPU, enables its ports and bus mastering, resets it, reads its address from
 ; its EEPROM, sets up the DMA block's RFD ring, and sets up the adapter (CU
 ; and RU bases of zero, so that pointers are physical addresses, E1_CONFIG,
@@ -556,7 +559,12 @@ ni1:	lods	byte ptr es:[si]
 	jne	ni1a			; no, so it's a syntax error
 	lods	byte ptr es:[si]
 	or	al,20h
-	cmp	al,'v'			; /V?
+	cmp	al,'p'			; /P?
+	jne	ni1b			; no
+	or	byte ptr [E1_CONFIG+15],CFG15_PRO
+	or	byte ptr [E1_CONFIG+21],CFG21_GROUPS
+	jmp	ni1
+ni1b:	cmp	al,'v'			; /V?
 	jne	ni1a			; no, so it's a syntax error
 	mov	[e1_verbose],al
 	jmp	ni1

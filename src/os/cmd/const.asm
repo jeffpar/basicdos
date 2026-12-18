@@ -339,6 +339,7 @@ OPTIONS	macro	PASS
 	PASS	DRIVES,   4, listDrives
 	PASS	FILES,    1, listFiles
 	PASS	MODULES,  2, listMods
+	PASS	SESSIONS, 5, listSessions
 	PASS	VARS,     3, listVars
 	endm
 

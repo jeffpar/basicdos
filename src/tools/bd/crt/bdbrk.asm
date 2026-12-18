@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS brkctl for Microsoft C 4.00 Programs
+; BASIC-DOS brkctl for Microsoft C Programs
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -16,7 +16,7 @@
 ; instead; it's otherwise the same.  Assemble it with /MX, and /DMEM_S,
 ; /DMEM_M, /DMEM_C, or /DMEM_L for the memory model:
 ;
-;	MASM /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
+;	MASM5 /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
 ;
 ; void far *_brkctl(unsigned cmd, long incr, void far *seg)
 ;
@@ -26,14 +26,16 @@
 ; or allocates one if that fails (or there's none).  It returns the address
 ; of the new bytes, or -1 (FFFF:FFFFh) if it can't (or incr is 64K or more).
 ;
+; sizeC is set on every pass (not with IFNDEF, which is true on the first
+; pass only), since MASM5 otherwise assembles the expressions that use it as
+; forward references on the second.
+;
+sizeC	=	0
 IFDEF	MEM_M
-sizeC	equ	1
+sizeC	=	1
 ENDIF
 IFDEF	MEM_L
-sizeC	equ	1
-ENDIF
-IFNDEF	sizeC
-sizeC	equ	0
+sizeC	=	1
 ENDIF
 
 BK_CMD	equ	4 + sizeC * 2		; the parameters' offsets from BP

@@ -295,9 +295,9 @@ ENDPROC	cmdLoad
 ;
 ; Process "LIST [line][-[line]]", which lists the specified range of lines
 ; (or all lines).  LIST DRIVES lists the drives, LIST FILES the open files,
-; LIST MODULES the loaded libraries, and LIST VARS variable values and array
-; dimensions, each with the function in its OPTION_TOKENS entry (which isn't
-; in the core).
+; LIST MODULES the loaded libraries, LIST SESSIONS the sessions (as START
+; alone does), and LIST VARS variable values and array dimensions, each with
+; the function in its OPTION_TOKENS entry (which isn't in the core).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -316,13 +316,10 @@ DEFPROC	cmdList
 	mov	dl,1
 	call	getToken		; option or line range?
 	jc	ls1			; no argument
-	push	si
-	lea	dx,[OPTION_TOKENS]
+	mov	dx,offset OPTION_TOKENS
 	DOSUTIL	TOKID			; SI -> the option's CTOKDEF, if any
-	mov	dx,si
-	pop	si
 	jc	ls1			; not an option, so maybe a range
-	push	dx
+	push	si
 	mov	dl,2
 	call	getToken		; the option must be the last argument
 	pop	si
@@ -332,10 +329,9 @@ ls0:	mov	dx,cs:[si].CTD_FUNC	; DX = the option's function
 	jmp	genUpper
 ls1:	mov	al,'-'
 	call	getRange		; AX = 1st line #, DX = last line #
-	jnc	ls2
+	mov	si,offset listLine
+	jnc	walkLines
 	ret
-ls2:	mov	si,offset listLine
-	jmp	short walkLines
 ENDPROC	cmdList
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

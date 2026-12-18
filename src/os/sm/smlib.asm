@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The session manager's system calls, for Microsoft C 4.00's small model
+; The session manager's system calls, for Microsoft C's small model
 ; (see INC\SM.H for their C declarations).  Ring 3 code can't call the BIOS
 ; (its interrupts have DPL 0 gates; see CPU_SETSTACK), so the console's IOCTLs
 ; set the mode, and SM draws with GFX.DLL's functions.

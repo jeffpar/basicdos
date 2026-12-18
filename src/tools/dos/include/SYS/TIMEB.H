@@ -1,41 +1,39 @@
-/*
- * sys/timeb.h
- *
- * defines types used by the ftime fucntion and its function declaration
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*sys\timeb.h - definition/declarations for ftime()
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   This file define the ftime() function and the types it uses.
+*   [System V]
+*
+*******************************************************************************/
 
-/*
- * Structure returned by ftime system call
- */
 
+#ifndef NO_EXT_KEYS /* extensions enabled */
+    #define CDECL   cdecl
+#else /* extensions not enabled */
+    #define CDECL
+#endif /* NO_EXT_KEYS */
+
+#ifndef _TIME_T_DEFINED
+typedef long time_t;
+#define _TIME_T_DEFINED
+#endif
+
+/* structure returned by ftime system call */
+
+#ifndef _TIMEB_DEFINED
 struct timeb {
-	time_t	time;
-	unsigned short millitm;
-	short	timezone;
-	short	dstflag;
-	};
+    time_t time;
+    unsigned short millitm;
+    short timezone;
+    short dstflag;
+    };
+#define _TIMEB_DEFINED
+#endif
 
-/* function declarations for those who want strong type checking
- * on arguments to library function calls
- */
 
-#ifdef LINT_ARGS	/* argument checking enabled */
+/* function prototypes */
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-void cdecl ftime(struct timeb *);
-#else			/* extended keywords not enabled */
-void ftime(struct timeb *);
-#endif	/* NO_EXT_KEYS */
-
-#else
-
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-void cdecl ftime();
-#else			/* extended keywords not enabled */
-void ftime();
-#endif	/* NO_EXT_KEYS */
-
-#endif	/* LINT_ARGS */
+void CDECL ftime(struct timeb *);

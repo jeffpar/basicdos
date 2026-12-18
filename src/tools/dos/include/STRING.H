@@ -1,141 +1,61 @@
-/*
- * string.h
- *
- * This include file contains the function declarations for the string
- * manipulation functions
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*string.h - declarations for string manipulation functions
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   This file contains the function declarations for the string
+*   manipulation functions.
+*   [ANSI/System V]
+*
+*******************************************************************************/
 
-/* function declarations for those who want strong type checking
- * on arguments to library function calls
- */
 
-#ifdef LINT_ARGS	/* argument checking enabled */
+#ifndef _SIZE_T_DEFINED
+typedef unsigned int size_t;
+#define _SIZE_T_DEFINED
+#endif
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl memccpy(char *, char *, int, unsigned int);
-char * cdecl memchr(char *, int, unsigned int);
-int cdecl memcmp(char *, char *, unsigned int);
-int cdecl memicmp(char *, char *, unsigned int);
-char * cdecl memcpy(char *, char *, unsigned int);
-char * cdecl memset(char *, int, unsigned int);
-void cdecl movedata(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
-char * cdecl strcat(char *, char *);
-char * cdecl strchr(char *, int);
-int cdecl strcmp(char *, char *);
-int cdecl strcmpi(char *, char *);
-int cdecl stricmp(char *, char *);
-char * cdecl strcpy(char *, char *);
-unsigned int cdecl strcspn(char *, char *);
-char * cdecl strdup(char *);
-char * cdecl strerror(char *);
-unsigned int cdecl strlen(char *);
-char * cdecl strlwr(char *);
-char * cdecl strncat(char *, char *, unsigned int);
-int cdecl strncmp(char *, char *, unsigned int);
-int cdecl strnicmp(char *, char *, unsigned int);
-char * cdecl strncpy(char *, char *, unsigned int);
-char * cdecl strnset(char *, int, unsigned int);
-char * cdecl strpbrk(char *, char *);
-char * cdecl strrchr(char *, int);
-char * cdecl strrev(char *);
-char * cdecl strset(char *, int);
-unsigned int cdecl strspn(char *, char *);
-char * cdecl strstr(char *, char *);
-char * cdecl strtok(char *, char *);
-char * cdecl strupr(char *);
-#else			/* extended keywords not enabled */
-char *memccpy(char *, char *, int, unsigned int);
-char *memchr(char *, int, unsigned int);
-int memcmp(char *, char *, unsigned int);
-int memicmp(char *, char *, unsigned int);
-char *memcpy(char *, char *, unsigned int);
-char *memset(char *, int, unsigned int);
-void movedata(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
-char *strcat(char *, char *);
-char *strchr(char *, int);
-int strcmp(char *, char *);
-int strcmpi(char *, char *);
-int stricmp(char *, char *);
-char *strcpy(char *, char *);
-unsigned int strcspn(char *, char *);
-char *strdup(char *);
-char *strerror(char *);
-unsigned int strlen(char *);
-char *strlwr(char *);
-char *strncat(char *, char *, unsigned int);
-int strncmp(char *, char *, unsigned int);
-int strnicmp(char *, char *, unsigned int);
-char *strncpy(char *, char *, unsigned int);
-char *strnset(char *, int, unsigned int);
-char *strpbrk(char *, char *);
-char *strrchr(char *, int);
-char *strrev(char *);
-char *strset(char *, int);
-unsigned int strspn(char *, char *);
-char *strstr(char *, char *);
-char *strtok(char *, char *);
-char *strupr(char *);
-#endif	/* NO_EXT_KEYS */
+#ifndef NO_EXT_KEYS /* extensions enabled */
+    #define _CDECL  cdecl
+#else /* extensions not enabled */
+    #define _CDECL
+#endif /* NO_EXT_KEYS */
 
-#else			/* argument checking not enabled */
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl memccpy();
-char * cdecl memchr();
-int cdecl memcmp();
-int cdecl memicmp();
-char * cdecl memcpy();
-char * cdecl memset();
-void cdecl movedata();
-char * cdecl strcat();
-char * cdecl strchr();
-int cdecl strcmp();
-int cdecl strcmpi();
-int cdecl stricmp();
-char * cdecl strcpy();
-unsigned int cdecl strcspn();
-char * cdecl strdup();
-char * cdecl strerror();
-unsigned int cdecl strlen();
-char * cdecl strlwr();
-char * cdecl strncat();
-int cdecl strncmp();
-int cdecl strnicmp();
-char * cdecl strncpy();
-char * cdecl strnset();
-char * cdecl strpbrk();
-char * cdecl strrchr();
-char * cdecl strrev();
-char * cdecl strset();
-unsigned int cdecl strspn();
-char * cdecl strstr();
-char * cdecl strtok();
-char * cdecl strupr();
-#else			/* extended keywords not enabled */
-char *memccpy();
-char *memchr();
-char *memcpy();
-char *memset();
-void movedata();
-char *strcat();
-char *strchr();
-char *strcpy();
-char *strdup();
-char *strerror();
-char *strlwr();
-char *strncat();
-char *strncpy();
-char *strnset();
-char *strpbrk();
-char *strrchr();
-char *strrev();
-char *strset();
-char *strstr();
-char *strtok();
-char *strupr();
-#endif	/* NO_EXT_KEYS */
+/* function prototypes */
 
-#endif	/* LINT_ARGS */
+void * _CDECL memccpy(void *, void *, int, unsigned int);
+void * _CDECL memchr(const void *, int, size_t);
+int _CDECL memcmp(const void *, const void *, size_t);
+int _CDECL memicmp(void *, void *, unsigned int);
+void * _CDECL memcpy(void *, const void *, size_t);
+void * _CDECL memmove(void *, const void *, size_t);
+void * _CDECL memset(void *, int, size_t);
+void _CDECL movedata(unsigned int, unsigned int, unsigned int, unsigned int, unsigned int);
+
+char * _CDECL strcat(char *, const char *);
+char * _CDECL strchr(const char *, int);
+int _CDECL strcmp(const char *, const char *);
+int _CDECL strcmpi(const char *, const char *);
+int _CDECL stricmp(const char *, const char *);
+char * _CDECL strcpy(char *, const char *);
+size_t _CDECL strcspn(const char *, const char *);
+char * _CDECL strdup(const char *);
+char * _CDECL _strerror(char *);
+char * _CDECL strerror(int);
+size_t _CDECL strlen(const char *);
+char * _CDECL strlwr(char *);
+char * _CDECL strncat(char *, const char *, size_t);
+int _CDECL strncmp(const char *, const char *, size_t);
+int _CDECL strnicmp(const char *, const char *, size_t);
+char * _CDECL strncpy(char *, const char *, size_t);
+char * _CDECL strnset(char *, int, size_t);
+char * _CDECL strpbrk(const char *, const char *);
+char * _CDECL strrchr(const char *, int);
+char * _CDECL strrev(char *);
+char * _CDECL strset(char *, int);
+size_t _CDECL strspn(const char *, const char *);
+char * _CDECL strstr(const char *, const char *);
+char * _CDECL strtok(char *, const char *);
+char * _CDECL strupr(char *);

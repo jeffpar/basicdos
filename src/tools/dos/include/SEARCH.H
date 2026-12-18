@@ -1,43 +1,31 @@
-/*
- * search.h
- *
- * This include file contains the function declarations for the sorting and
- * searching routines
- *
- * Copyright (C) Microsoft Corporation, 1984, 1985, 1986
- *
- */
+/***
+*search.h - declarations for searcing/sorting routines
+*
+*   Copyright (c) 1985-1988, Microsoft Corporation.  All rights reserved.
+*
+*Purpose:
+*   This file contains the declarations for the sorting and
+*   searching routines.
+*   [System V]
+*
+*******************************************************************************/
 
-/* function declarations for those who want strong type checking
- * on arguments to library function calls
- */
 
-#ifdef LINT_ARGS	/* argument checking enabled */
+#ifndef _SIZE_T_DEFINED
+typedef unsigned int size_t;
+#define _SIZE_T_DEFINED
+#endif
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl lsearch(char *, char *, unsigned int *, unsigned int, int (*)());
-char * cdecl lfind(char *, char *, unsigned int *, unsigned int, int (*)());
-char * cdecl bsearch(char *, char *, unsigned int, unsigned int, int (*)());
-void cdecl qsort(char *, unsigned int, unsigned int, int (*)());
-#else			/* extended keywords not enabled */
-char *lsearch(char *, char *, unsigned int *, unsigned int, int (*)());
-char *lfind(char *, char *, unsigned int *, unsigned int, int (*)());
-char *bsearch(char *, char *, unsigned int, unsigned int, int (*)());
-void qsort(char *, unsigned int, unsigned int, int (*)());
-#endif	/* NO_EXT_KEYS */
+#ifndef NO_EXT_KEYS /* extensions enabled */
+    #define _CDECL  cdecl
+#else /* extensions not enabled */
+    #define _CDECL
+#endif /* NO_EXT_KEYS */
 
-#else			/* argument checking not enabled */
 
-#ifndef NO_EXT_KEYS	/* extended keywords are enabled */
-char * cdecl lsearch();
-char * cdecl lfind();
-char * cdecl bsearch();
-void cdecl qsort();
-#else			/* extended keywords not enabled */
-char *lsearch();
-char *lfind();
-char *bsearch();
-void qsort();
-#endif	/* NO_EXT_KEYS */
+/* function prototypes */
 
-#endif	/* LINT_ARGS */
+char * _CDECL lsearch(char *, char *, unsigned int *, unsigned int, int (_CDECL *)(void *, void *));
+char * _CDECL lfind(char *, char *, unsigned int *, unsigned int, int (_CDECL *)(void *, void *));
+void * _CDECL bsearch(const void *, const void *, size_t, size_t, int (_CDECL *)(const void *, const void *));
+void _CDECL qsort(void *, size_t, size_t, int (_CDECL *)(const void *, const void *));

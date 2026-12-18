@@ -257,6 +257,9 @@ C$ = "START" : M$ = "COMMAND CMDS" : GOSUB 900
 REM A filter shares the console of the session that started the pipeline
 START | MORE > E.TMP
 C$ = "START | MORE" : M$ = "2        @1 " : GOSUB 900
+LIST SESSIONS > E.TMP
+IF ERRORLEVEL THEN PRINT "LIST SESSIONS failed" : FAILS = FAILS + 1
+C$ = "LIST SESSIONS" : M$ = "COMMAND CMDS" : GOSUB 900
 LIST FILES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST FILES failed" : FAILS = FAILS + 1
 C$ = "LIST FILES" : M$ = ":E.TMP           RW         1*  COMMAND" : GOSUB 900
@@ -265,7 +268,7 @@ LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900
 LIST DRIVES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST DRIVES failed" : FAILS = FAILS + 1
-C$ = "LIST DRIVES" : M$ = "A:     Diskette   " : GOSUB 900
+C$ = "LIST DRIVES" : M$ = "       360K  " : GOSUB 900
 LIST FILES X > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "LIST FILES X failed" : FAILS = FAILS + 1
 COPY /B T.TMP T1.TMP

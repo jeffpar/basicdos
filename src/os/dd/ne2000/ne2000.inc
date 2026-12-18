@@ -47,6 +47,8 @@ NE_RSAR		equ	08h	; (page 0, write) remote start address (word)
 NE_RBCR		equ	0Ah	; (page 0, write) remote byte count (word)
 NE_RCR		equ	0Ch	; (page 0, write) receive configuration
 RCR_AB		equ	04h	; accept broadcast frames
+RCR_AM		equ	08h	; accept group frames (that NE_MAR selects)
+RCR_PRO		equ	10h	; accept frames for every address
 NE_TCR		equ	0Dh	; (page 0, write) transmit configuration
 NE_CNTR0	equ	0Dh	; (page 0, read) 3 tally counters (see nic_tally)
 TCR_LOOP	equ	02h	; internal loopback
@@ -58,6 +60,7 @@ NE_IMR		equ	0Fh	; (page 0, write) interrupt mask
 
 NE_PAR		equ	01h	; (page 1) our address (01h-06h)
 NE_CURR		equ	07h	; (page 1) current page (next one to store)
+NE_MAR		equ	08h	; (page 1) group address filter (08h-0Fh)
 
 NE_DATA		equ	10h	; data port (10h-17h)
 NE_RESET	equ	1Fh	; reset port (18h-1Fh: reading it resets)

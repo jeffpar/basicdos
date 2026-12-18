@@ -44,7 +44,7 @@ static char tokname[4];
 
 static char *kwname[] = {
     "auto", "register", "static", "extern", "typedef", "const", "volatile",
-    "cdecl", "near", "far", "huge", "pascal", "fortran",
+    "cdecl", "near", "far", "huge", "pascal", "fortran", "interrupt",
     "unsigned", "signed", "short", "long", "int", "char", "void", "float",
     "double", "struct", "union", "enum", "break", "case", "continue",
     "default", "do", "else", "for", "goto", "if", "return", "sizeof",
@@ -53,7 +53,7 @@ static char *kwname[] = {
 
 static int kwtok[] = {
     K_AUTO, K_REGISTER, K_STATIC, K_EXTERN, K_TYPEDEF, K_CONST, K_VOLATILE,
-    K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE,
+    K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE, K_IGNORE,
     K_UNSIGNED, K_SIGNED, K_SHORT, K_LONG, K_INT, K_CHAR, K_VOID, K_FLOAT,
     K_DOUBLE, K_STRUCT, K_UNION, K_ENUM, K_BREAK, K_CASE, K_CONTINUE,
     K_DEFAULT, K_DO, K_ELSE, K_FOR, K_GOTO, K_IF, K_RETURN, K_SIZEOF,

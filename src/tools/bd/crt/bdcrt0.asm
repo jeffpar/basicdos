@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Startup Code for Microsoft C 4.00 Programs
+; BASIC-DOS Startup Code for Microsoft C Programs
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,24 +7,22 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This replaces the startup module (crt0) in Microsoft's C libraries, for
-; programs that LINK builds as NE programs, which BASIC-DOS loads in either
-; mode.  Microsoft's startup sizes DGROUP with segment arithmetic, shrinks the
-; program's memory block to fit, and disables interrupts, none of which a
-; protected-mode program can do.
+; This replaces the startup module (crt0) in Microsoft's C libraries (those
+; of C 5.10), for programs that LINK builds as NE programs, which BASIC-DOS
+; loads in either mode.  Microsoft's startup sizes DGROUP with segment
+; arithmetic, shrinks the program's memory block to fit, and disables
+; interrupts, none of which a protected-mode program can do.
 ;
-; Assemble it with /MX, and /DMEM_S, /DMEM_M, /DMEM_C, or /DMEM_L for the
-; small, medium, compact, or large memory model.  Like Microsoft's, the object
-; file then needs a DOSSEG record, which MASM 4.00 can't produce (it tells the
-; linker to use Microsoft's segment order, and to define _edata and _end), so
-; add one with the C compiler's DOSSEG.EXE, and replace the library's module,
-; removing its stdalloc module (this module has __myalloc instead) and
-; replacing its brkctl module with BDBRK.ASM's:
+; Assemble it with MASM5 (for DOSSEG, which tells the linker to use
+; Microsoft's segment order, and to define _edata and _end) and /MX, and
+; /DMEM_S, /DMEM_M, /DMEM_C, or /DMEM_L for the small, medium, compact, or
+; large memory model, and replace the library's module, removing its stdalloc
+; module (this module has __myalloc instead) and replacing its brkctl module
+; with BDBRK.ASM's:
 ;
-;	MASM /MX /DMEM_S BDCRT0.ASM,CRT0.OBJ;
-;	DOSSEG CRT0.OBJ
-;	MASM /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
-;	LIB SLIBC -+CRT0-STDALLOC-+BRKCTL;
+;	MASM5 /MX /DMEM_S BDCRT0.ASM,CRT0.OBJ;
+;	MASM5 /MX /DMEM_S BDBRK.ASM,BRKCTL.OBJ;
+;	LIB SLIBCA -+CRT0-STDALLOC-+BRKCTL;
 ;
 ; The libraries in TOOLS\LIB were made that way (see README.md in the BASIC-DOS
 ; repository's src/tools folder).
@@ -38,6 +36,8 @@
 ; STACKLEN).  The registers on entry are those of any BASIC-DOS NE program:
 ; DS = ES = PSP, and SS:SP = the top of DGROUP.
 ;
+	DOSSEG
+
 IFDEF	MEM_M
 sizeC	equ	1
 sizeD	equ	0
@@ -98,10 +98,10 @@ _DATA	ends
 
 IF	sizeC
 	extrn	__cinit:far,__setargv:far,__setenvp:far,_main:far
-	extrn	_exit:far,__exit:far,__NMSG_WRITE:far
+	extrn	_exit:far,__exit:far,__NMSG_WRITE:far,__FF_MSGBANNER:far
 ELSE
 	extrn	__cinit:near,__setargv:near,__setenvp:near,_main:near
-	extrn	_exit:near,__exit:near,__NMSG_WRITE:near
+	extrn	_exit:near,__exit:near,__NMSG_WRITE:near,__FF_MSGBANNER:near
 ENDIF
 
 _TEXT	segment
@@ -142,16 +142,16 @@ __astart:
 	call	__cinit			; initialize the run-time library
 	push	ss
 	pop	ds
-	call	__setargv		; build argv from the command line
-	call	__setenvp		; and environ from the environment
+	call	__setenvp		; build environ from the environment
+	call	__setargv		; and argv from the command line
 
 	xor	bp,bp			; (marks the top stack frame)
 IF	sizeD
-	push	ds
+	push	[_environ+2]		; (both are far pointers)
 ENDIF
 	push	[_environ]
 IF	sizeD
-	push	ds
+	push	[___argv+2]
 ENDIF
 	push	[___argv]
 	push	[___argc]
@@ -188,14 +188,15 @@ ma9:	xchg	ax,di			; AX = run-time error #
 
 ;
 ; The library's divide error handler, and its exit for fatal errors: AX is
-; the number of the message to display before the program ends, with an exit
-; code of 255.
+; the number of the message to display, after the library's "run-time error"
+; banner, before the program ends, with an exit code of 255.
 ;
 	public	__cintDIV,__amsg_exit
 __cintDIV:
 	mov	ax,3			; "Integer divide by 0"
 __amsg_exit:
 	push	ax
+	call	__FF_MSGBANNER
 	call	__NMSG_WRITE
 	mov	ax,255
 	push	ax

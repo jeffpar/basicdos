@@ -21,7 +21,7 @@
 #define NSYM    520             /* symbols (globals up, locals down) */
 #define NHASH   64              /* symbol and macro hash chains */
 #define NTYPE   320             /* types */
-#define NPTYPE  240             /* prototype parameter types */
+#define NPTYPE  600             /* prototype parameter types */
 #define NNODE   200             /* expression nodes (per expression) */
 #define POOLSZ  9000           /* names and macro bodies */
 #define NMAC    300             /* macros */

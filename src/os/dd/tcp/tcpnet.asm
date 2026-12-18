@@ -7,10 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The rest of TCP.SYS (see tcp.asm): the DHCP and modem data, UDP and TCP
-; input, sending (TCP, IP, ARP, and frames), the link (SLIP, a modem, or an
-; Ethernet adapter), DHCP, the port's interrupt handler, and the driver's
-; initialization code (tcp_init), which is where the resident code ends.
+; The rest of TCP.SYS (see tcp.asm): the DHCP and modem data, DNS lookups,
+; UDP and TCP input, sending (TCP, IP, ARP, and frames), the link (SLIP, a
+; modem, or an Ethernet adapter), DHCP, the port's interrupt handler, and
+; the driver's initialization code (tcp_init), which is where the resident
+; code ends.
 ; It's separate from tcp.asm only because MASM 4.00's symbol space can't
 ; hold both.
 ;
@@ -36,8 +37,7 @@ CODE	segment word public 'CODE'
 	EXTWORD	<com_hdl,com_port,dns_id,dns_port,ip_id,next_port,rx_len>
 	EXTWORD	<st_arp_in,st_arp_out,st_tcp_drop,st_tcp_reset,sys_psp>
 	EXTWORD	<tcp_list>
-	EXTLONG	<data_ptr,dns_addr,eth_addr,eth_done,eth_read,eth_recv>
-	EXTLONG	<eth_send,old_int>
+	EXTLONG	<data_ptr,dns_addr,eth_addr,eth_recv,eth_send,old_int>
 	extrn	tcp_req:far
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -76,6 +76,183 @@ MODEM_INIT	db	"ATE0V0X0",CHR_RETURN
 MODEM_DIAL	db	"ATDT555-0100",CHR_RETURN
 MODEM_END	equ	$
 MODEM_WAIT	equ	4	; ticks to wait for a modem to answer
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dns_lookup
+;
+; Sends the name server a query for a host name's address (type A, class IN),
+; and waits for the answer (see udp_in), resending the query as needed (each
+; time, we build it again, since other frames use tx_buf in between).
+;
+; A name that begins with a space (the length of the label that follows) is
+; an encoded NetBIOS name (eg, " FDEF...CA", 32 letters; see nb_name in
+; smb.asm), whose query (type NB) is a DNS query in all but a few details, but
+; it goes to every host on our network (a broadcast), and only the one with
+; that name answers, so no answer means there's no such name.  It must come
+; from NB_PORT, because Windows 95 sends its answer there no matter what.
+;
+; Inputs:
+;	DS:SI -> host name (ending with a colon)
+;	ES = context
+;
+; Outputs:
+;	If carry clear, dns_addr = address, and DS:SI -> the colon after the
+;	name; otherwise, AX = error, and DS = our data
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, BP
+;
+; Called by:
+;	get_addr
+;
+DEFPROC	dns_lookup
+	ASSUME	DS:NOTHING
+	mov	bx,DNS_SPORT
+	cmp	byte ptr [si],' '	; a NetBIOS name?
+	jne	dl0a			; no
+	inc	si
+	mov	bx,NB_PORT
+dl0a:	push	ds
+	push	si			; save the host name
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[dns_port],bx
+	mov	ax,word ptr [DNS_IP]
+	mov	dx,word ptr [DNS_IP+2]
+	cmp	bx,NB_PORT		; a NetBIOS name?
+	jne	dl0b			; no
+	mov	ax,word ptr [NET_MASK]	; yes, so DX:AX = our network's
+	mov	dx,word ptr [NET_MASK+2] ; broadcast address
+	not	ax
+	not	dx
+	or	ax,word ptr [MY_IP]
+	or	dx,word ptr [MY_IP+2]
+dl0b:	mov	word ptr [dns_addr],ax
+	mov	word ptr [dns_addr+2],dx
+	cmp	bx,NB_PORT
+	jne	dl0c
+	mov	si,offset BCAST		; every host gets a broadcast
+	call	set_mac			; set CT_MAC
+	jmp	short dl0d
+dl0c:	call	arp_resolve		; set CT_MAC
+	jc	dl8a			; (AX = error)
+dl0d:	call	get_ticks
+	mov	[dns_id],ax
+	call	wait_start
+	jmp	short dl0
+dl8:	mov	es,bp			; (a malformed name)
+	mov	ax,ERR_NOPATH
+dl8a:	pop	si
+	pop	si			; (discard the host name)
+	stc
+	mov	ds,cs:[0].DDH_DATA
+	ret
+dl0:	mov	[dns_state],DNS_WAIT
+	pop	si
+	pop	ds
+	ASSUME	DS:NOTHING
+	push	ds
+	push	si			; DS:SI -> host name
+	mov	bp,es			; BP = context
+	mov	es,cs:[0].DDH_DATA
+	ASSUME	ES:CODE
+	mov	di,offset tx_buf + 40	; the question's name
+dl1:	mov	bx,di			; BX -> the label's length byte
+	inc	di
+dl2:	cmp	di,offset tx_buf + TX_LEN - 5
+	jae	dl8			; the name is too long
+	lodsb
+	cmp	al,'.'			; the end of a label?
+	je	dl3			; yes
+	cmp	al,':'			; the end of the name?
+	je	dl3			; yes
+	test	al,al
+	jz	dl8			; no colon (so no port)
+	stosb
+	jmp	dl2
+dl3:	mov	cx,di
+	sub	cx,bx
+	dec	cx			; CX = label length
+	mov	es:[bx],cl
+	cmp	al,':'
+	jne	dl1
+	push	es
+	pop	ds
+	ASSUME	DS:CODE
+	mov	al,0
+	stosb				; the name's null label
+	mov	cx,0001h		; CX = a standard query (RD set)
+	mov	bx,DNS_LPORT
+	mov	ah,01h			; AX = type 1 (A), in network order
+	cmp	[dns_port],NB_PORT	; a NetBIOS name?
+	jne	dl4			; no
+	mov	ch,10h			; a broadcast query
+	mov	bx,NB_PORT
+	mov	ah,20h			; type 32 (NB)
+dl4:	stosw
+	mov	ah,01h
+	stosw				; class 1 (IN)
+	mov	ax,[dns_id]
+	mov	si,offset tx_buf + 28	; SI -> DNS header
+	mov	[si],ax			; ID
+	mov	[si+2],cx
+	mov	word ptr [si+4],0100h	; one question
+	mov	word ptr [si+6],0	; no answers
+	mov	word ptr [si+8],0	; no name server records
+	mov	word ptr [si+10],0	; no additional records
+	sub	si,8			; SI -> UDP header
+	mov	[si],bx
+	mov	ax,[dns_port]
+	mov	[si+2],ax
+	mov	cx,di
+	sub	cx,offset tx_buf + 20	; CX = UDP length
+	mov	ax,cx
+	xchg	ah,al
+	mov	[si+4],ax
+	mov	word ptr [si+6],0	; (checksum)
+	add	cx,20			; CX = IP length
+	mov	si,offset dns_addr
+	mov	al,PROTO_UDP
+	call	ip_hdr			; (ES:SI -> destination)
+	sub	cx,20			; CX = UDP length
+	mov	si,offset tx_buf + 20
+	call	sum16			; (CX = UDP length, DX = pseudo sum)
+	not	dx
+	mov	word ptr [tx_buf + 26],dx
+	mov	es,bp			; ES = context
+	ASSUME	ES:NOTHING
+	mov	cx,di
+	sub	cx,offset tx_buf	; CX = frame length
+	sub	bx,bx			; BX = 0 (no data)
+	call	send_frame
+dl5:	call	poll_tick
+	jnc	dl5a
+	cmp	[dns_port],NB_PORT	; timed out; a NetBIOS name?
+	stc
+	jne	dl7			; no (AX = ERR_NOTREADY)
+	mov	al,ERR_NOFILE		; yes, so no host has it
+	jmp	short dl7
+dl5a:	cmp	[dns_state],DNS_WAIT	; still waiting?
+	jne	dl6			; no
+	call	resend_due		; time to resend the query?
+	jnc	dl5			; no
+	jmp	dl0
+dl6:	mov	ax,ERR_NOFILE
+	cmp	[dns_state],DNS_FOUND	; carry set unless found
+dl7:	mov	[dns_state],0
+	pop	si
+	pop	ds			; DS:SI -> host name
+	ASSUME	DS:NOTHING
+	jnc	dl7a
+	mov	ds,cs:[0].DDH_DATA	; (carry preserved)
+	ret
+dl7a:	lodsb
+	cmp	al,':'			; the colon after it?
+	jne	dl7a			; not yet
+	dec	si			; DS:SI -> the colon (carry clear)
+	ret
+ENDPROC	dns_lookup
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -557,7 +734,7 @@ ENDPROC	tcp_in
 ;	AX, CX, SI, DI
 ;
 ; Called by:
-;	icmp_in, tcp_in
+;	icmp_in, raw_in, tcp_in
 ;
 DEFPROC	put_ring
 	mov	di,es:[CT_TAIL]
@@ -565,7 +742,7 @@ DEFPROC	put_ring
 pt1:	lodsb
 	mov	es:[CT_DATA][di],al
 	inc	di
-	and	di,RING_SIZE - 1
+	and	di,es:[CT_MASK]
 	loop	pt1
 pt9:	mov	es:[CT_TAIL],di
 	ret
@@ -1426,72 +1603,6 @@ mc8:	mov	ax,[rx_len]
 	test	ax,ax			; (and carry clear)
 mc9:	ret
 ENDPROC	modem_cmd
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; eth_poll
-;
-; While rx_buf is free and an Ethernet adapter has received a frame: reads
-; an IP packet into rx_buf (as much as it holds), or processes an ARP packet
-; (see arp_in) and checks for another frame; any other frame is dropped.
-;
-; Inputs:
-;	DS = our data
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI
-;
-; Called by:
-;	poll_rx, wait_rx
-;
-DEFPROC	eth_poll
-	ASSUME	DS:CODE
-	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
-	je	ep9			; no
-ep0:	cmp	[rx_ready],0		; is rx_buf free?
-	jne	ep9			; no
-	call	[eth_recv]		; CX = frame length
-	jc	ep9			; no frame
-	push	es
-	push	ds
-	pop	es
-	mov	di,offset rx_hdr
-	sub	cx,ETH_HDR		; CX = the packet's length
-	jbe	ep8			; (none)
-;
-; A frame's length can include padding and its CRC, so read only as much as
-; rx_buf holds; ip_in drops an IP packet that's longer.
-;
-	cmp	cx,FRAME_MAX		; more than rx_buf holds?
-	jbe	ep1			; no
-	mov	cx,FRAME_MAX
-ep1:	push	cx
-	mov	cx,ETH_HDR
-	call	[eth_read]		; DI -> rx_buf
-	pop	cx
-	mov	ax,word ptr [rx_hdr+12]
-	cmp	ax,0008h		; an IP packet (type 0800h)?
-	je	ep2			; yes
-	cmp	ax,0608h		; an ARP packet (type 0806h)?
-	jne	ep8			; no
-	cmp	cx,28			; all of it?
-	jb	ep8			; no
-	mov	cx,28
-	call	[eth_read]
-	call	[eth_done]		; (before arp_in can send a reply)
-	call	arp_in
-	jmp	short ep8a
-ep2:	mov	[rx_len],cx
-	call	[eth_read]
-	inc	[rx_ready]
-ep8:	call	[eth_done]
-ep8a:	pop	es
-	jmp	ep0			; (unless rx_buf is now full)
-ep9:	ret
-ENDPROC	eth_poll
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -16,77 +16,34 @@ MAPSYM, all from this collection: on BASIC-DOS, MK finds their BASIC-DOS
 versions in TOOLS\BD, and on MS-DOS, the build disk's AUTOEXEC.BAT puts the
 originals (D:\TOOLS\DOS) first in the PATH.
 
-Over time, this collection has expanded to include some tools some needed to
+Over time, this collection has expanded to include some tools needed to
 build protected-mode binaries, first in assembly (using Microsoft MASM 4.00)
-and later in C (using Microsoft C 4.00), and a few vintage DOS tools that
+and later in C (using Microsoft C 5.10), and a few vintage DOS tools that
 aren't used to build anything (see Vintage DOS Tools, at the end).
 
 Microsoft Macro Assembler Package, Version 4.00 (October 16, 1985)
 ------------------------------------------------------------------
 
-All of the package's files are here, except its MAKE.EXE (MAKE 4.00, 24300
-bytes, 10-16-85) and LINK.EXE (LINK 3.05, 43988 bytes, 10-16-85), which have
-been replaced (see the C Compiler and Windows 3.1 DDK sections below):
+These files were taken from this package:
 
     COUNT    ASM      5965  10-16-85   sample program (counts words in a file)
     CREF     EXE     15028  10-16-85   Cross-Reference Utility 4.00
-    EXEMOD   EXE     11034  10-16-85   EXE File Header Utility 4.00
-    EXEPACK  EXE     10848  10-16-85   EXE File Compression Utility 4.00
-    LIB      EXE     28716  10-16-85   Library Manager 3.02
     MAPSYM   EXE     18026  10-16-85   Symbol File Generator 4.00
     MASM     EXE     85566  10-16-85   Macro Assembler 4.00
     README   DOC      7630  10-16-85   Microsoft's release notes
     SYMDEB   EXE     37021  10-16-85   Symbolic Debug Utility 4.00
 
-Building BASIC-DOS uses only EXEMOD and MAPSYM from this package (and MASM5,
-below, in place of MASM).  The other files complete the package, for use
-with other software: CREF, EXEPACK, and LIB are additional development tools,
-SYMDEB is a debugger (which the BASIC-DOS Tests diskette has, too), COUNT.ASM
-is a sample, and README.DOC has Microsoft's notes about the release.
+The package's other programs have been replaced by later versions (see the
+C 5.10 and Windows 3.1 DDK sections below): MAKE.EXE (MAKE 4.00, 24300
+bytes, 10-16-85), LINK.EXE (LINK 3.05, 43988 bytes), LIB.EXE (Library
+Manager 3.02, 28716 bytes), EXEMOD.EXE (4.00, 11034 bytes), and EXEPACK.EXE
+(4.00, 10848 bytes).
 
-Microsoft C Compiler, Version 4.00 (June 27, 1986)
---------------------------------------------------
-
-These files were taken from this product:
-
-    MAKE     EXE     23418  06-27-86   Program Maintenance Utility 4.02
-    CL       EXE     27381  06-27-86   C Compiler 4.00 (the driver)
-    C1       EXE    130757  06-27-86   its first pass (preprocessor, parser)
-    C2       EXE    116991  06-27-86   its second pass (code generator)
-    C3       EXE     83481  06-27-86   its third pass (optimizer, object file)
-    DOSSEG   EXE      4088  06-27-86   adds a DOSSEG record to an object file
-    INCLUDE  <DIR>                     its include files (27, and 5 in SYS)
-    LIB      <DIR>                     its libraries (9 of its 15)
-
-MAKE 4.02 replaces the MASM package's MAKE 4.00, which runs every command
-through COMMAND /C; MAKE 4.02 runs programs directly, which is faster and
-needs less memory.
-
-CL, C1, C2, and C3 are the C compiler: CL runs the three passes, and then
-LINK (unless /c is specified).  They're unmodified, and they compile and link
-real-mode programs on BASIC-DOS as they do on MS-DOS, with one exception: CL
-and C1 build the path of an include file with "/", which BASIC-DOS doesn't
-accept in a path, so the /I switch doesn't find files in other directories,
-and include files must be in the current directory (the BASIC-DOS versions
-described below don't have this limitation).  BASIC-DOS has no INCLUDE, LIB,
-or TMP environment variables, so use /I for the include files, keep the
-libraries in the current directory (or give LINK their path), and expect
-temporary files in the current directory.
-
-INCLUDE has the compiler's include files, and LIB has its libraries for the
-small, medium, compact, and large memory models (S, M, C, and L): the C
-libraries (SLIBC.LIB, etc), the alternate math libraries (SLIBFA.LIB, etc),
-and the helper library (LIBH.LIB), which every program needs.  The
-floating-point libraries (SLIBFP.LIB, etc), the 8087 emulator (EM.LIB), and
-the 8087 library (87.LIB) aren't included: their floating point is the
-emulator's INT 34h through 3Dh instructions, which don't work in protected
-mode.  So always compile with /FPa, even a program with no floating point,
-since an object file compiled without it asks the linker for EM.LIB.
-
-DOSSEG comes from the compiler's startup sources (its STARTUP folder).  It
-adds the record to an object file that makes the linker use Microsoft's
-segment order, and define _edata and _end, which MASM 4.00 can't do; it was
-used to build the BASIC-DOS versions of the libraries.
+Building BASIC-DOS uses only MAPSYM from this package (and MASM5, below, in
+place of MASM).  The other files are for use with other software: CREF is
+an additional development tool, SYMDEB is a debugger (which the BASIC-DOS
+Tests diskette has, too), COUNT.ASM is a sample, and README.DOC has
+Microsoft's notes about the release.
 
 Microsoft MS-DOS, Version 3.20 (July 7, 1986)
 ---------------------------------------------
@@ -106,41 +63,64 @@ DOS_MSC_GETVER in the BASIC-DOS technical reference.  The file is unmodified.
 Some of the other tools have small stacks, too (MAPSYM's SP is 80h), but
 BASIC-DOS has built itself with them without trouble.
 
-Microsoft Windows 3.1 Device Development Kit (March 1992)
---------------------------------------------------------
+Microsoft C Optimizing Compiler, Version 5.10 (March 7, 1988)
+-------------------------------------------------------------
 
-Two files were taken from the DDK's 386\TOOLS folder, which has the tools for
-building Windows 386 enhanced mode virtual devices (VxDs):
+These files were taken from this product's diskettes (SETUP, COMPILER1,
+COMPILER2, UTILITIES1, INCLUDE, LIBSM, LIBLC, and LIBFP):
 
-    MASM5    EXE    111396  01-05-92   Macro Assembler 5.10B
-    LINK     EXE    107920  01-05-92   Segmented-Executable Linker 5.01.17
+    CL       EXE     31329  03-07-88   C Optimizing Compiler 5.10 (the driver)
+    CL       ERR      2276  03-07-88   its error messages
+    C1       EXE    114521  03-07-88   its first pass (preprocessor, parser)
+    C1       ERR     14393  03-07-88   the first pass's error messages
+    C2       EXE    202919  03-07-88   its second pass (code generator)
+    C3       EXE    125221  03-07-88   its third pass (optimizer, object file)
+    C23      ERR      3272  03-07-88   the other passes' error messages
+    EXEMOD   EXE     12336  03-07-88   EXE File Header Utility 4.02
+    EXEPACK  EXE     14803  03-07-88   EXE File Compression Utility 4.06
+    LIB      EXE     34895  03-07-88   Library Manager 3.11
+    MAKE     EXE     23675  03-07-88   Program Maintenance Utility 4.07
+    INCLUDE  <DIR>                     its include files (27, and 5 in SYS)
+    LIB      <DIR>                     its libraries (9 of them)
 
-MASM5 assembles 80386 code: .386P sources with 32-bit (USE32) segments, as
-32-bit object files for LINK386 (see the next section).  The DDK has a
-LINK386 of its own (1.00.058, 123008 bytes, 01-05-92), which BASIC-DOS used
-until the OS/2 SDK's replaced it.
+CL, C1, C2, and C3 are the C compiler: CL runs the three passes, and then
+LINK (unless /c is specified), and each program reads its messages from an
+.ERR file, which it finds through the PATH.  These replaced C 4.00's (CL,
+C1, C2, and C3 of 06-27-86), and the BASIC-DOS versions in TOOLS\BIN on a
+BASIC-DOS hard disk (see BASIC-DOS Versions, below) are made from them.  The
+originals build the path of an include file with "/", which BASIC-DOS
+doesn't accept in a path; the BASIC-DOS versions use "\".  BASIC-DOS has no
+INCLUDE, LIB, or TMP environment variables, so use /I for the include files,
+give LINK the libraries' path, and expect temporary files in the current
+directory.  CL's /HELP needs the product's CL.HLP, which isn't included.
 
-LINK is the DDK's LINK4.EXE, renamed (the DDK's 286\TOOLS folder has the same
-file).  It replaced two linkers, the MASM 4.00 package's LINK 3.05 and the
-C 4.00 product's LINK4 (Segmented-Executable Linker 5.00.12, 60006 bytes,
-07-18-86, from its eighth diskette, "C WINDOWS").  It links MS-DOS programs
-to the same bytes as LINK 3.05 (only its map files differ), and it links
-"new executable" (NE) programs and libraries, which list each segment's type
-(code or data), size, and relocations, as a protected-mode loader needs, from
-a module definitions file (eg, TESTS\MISC\PRIMES.DEF).  It also accepts the
-32-bit object records that MASM5 writes once a module uses .386, which LINK
-3.05 and LINK4 reject.  Its NE files differ from LINK4's: their headers name
-Windows as their operating system, unless an EXETYPE statement names another;
-the stub it provides, when there's no STUB statement, says only that the
-program can't run in DOS mode; and with DOSSEG (eg, in a C program), it
-reserves the first 16 bytes of the code segment.  The file is unmodified.
+C 5.10 accepts what C 4.00 doesn't: function definitions that declare their
+parameters inside the parentheses, and comments that start with two slashes.
 
-The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything except
-BASDOS32, whose modules need MASM5's larger symbol space, still assembles with
-MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except for AND, OR,
-and XOR with small immediates, which only MASM5 encodes in the shorter
-(sign-extended byte) form.  The 80386 instructions in 16-bit code are still
-DB bytes (or macros that write them), which MASM 4.00 also assembles.
+INCLUDE has the compiler's include files, and LIB has its libraries for the
+small, medium, compact, and large memory models (S, M, C, and L): the C
+libraries (SLIBCR.LIB, etc), the alternate math libraries (SLIBFA.LIB, etc),
+and the helper library (LIBH.LIB).  Microsoft's SETUP combined those three
+into the one library that an object file asks for (eg, SLIBCA.LIB, for the
+small model and /FPa), and the libraries in TOOLS\LIB on a BASIC-DOS hard
+disk are that combination, with BASIC-DOS versions of a few modules (see
+BASIC-DOS Versions, below); the originals aren't on the disk.  The
+floating-point libraries (SLIBFP.LIB, etc), the 8087 emulator (EM.LIB), the
+8087 library (87.LIB), and GRAPHICS.LIB aren't included: their floating
+point is the emulator's INT 34h through 3Dh instructions, which don't work
+in protected mode.  So always compile with /FPa, even a program with no
+floating point.
+
+LIB 3.11 replaces the MASM package's LIB 3.02, which can't remove or replace
+the modules of these libraries.
+
+MAKE 4.07 replaces the MASM package's MAKE 4.00, which runs every command
+through COMMAND /C; MAKE 4.07 runs programs directly, which is faster and
+needs less memory (as did C 4.00's MAKE 4.02, which was used until C 5.10
+replaced that product here).  It reads the same makefiles, and it prints a
+warning (U4000) for each target that doesn't exist yet, as it builds it;
+the BASIC-DOS version doesn't print that warning.
+EXEMOD 4.02 and EXEPACK 4.06 replace the MASM package's 4.00 versions.
 
 Microsoft OS/2 2.00 Software Development Kit, Pre-Release 2 (June 1, 1990)
 --------------------------------------------------------------------------
@@ -203,14 +183,50 @@ tools/os2/2.0/pr2/disks (MSOS2-2.0-PR2-*.img: the system's INSTALL and
 DISK1-8, DEBUG1-2, LANG1-6, TOOLKIT1-5, and NET1-4); they're not on the
 BASIC-DOS disks.
 
+Microsoft Windows 3.1 Device Development Kit (March 1992)
+--------------------------------------------------------
+
+Two files were taken from the DDK's 386\TOOLS folder, which has the tools for
+building Windows 386 enhanced mode virtual devices (VxDs):
+
+    MASM5    EXE    111396  01-05-92   Macro Assembler 5.10B
+    LINK     EXE    107920  01-05-92   Segmented-Executable Linker 5.01.17
+
+MASM5 assembles 80386 code: .386P sources with 32-bit (USE32) segments, as
+32-bit object files for LINK386 (see the previous section).  The DDK has a
+LINK386 of its own (1.00.058, 123008 bytes, 01-05-92), which BASIC-DOS used
+until the OS/2 SDK's replaced it.
+
+LINK is the DDK's LINK4.EXE, renamed (the DDK's 286\TOOLS folder has the same
+file).  It replaced two linkers, the MASM 4.00 package's LINK 3.05 and the
+C 4.00 product's LINK4 (Segmented-Executable Linker 5.00.12, 60006 bytes,
+07-18-86, from its eighth diskette, "C WINDOWS").  It links MS-DOS programs
+to the same bytes as LINK 3.05 (only its map files differ), and it links
+"new executable" (NE) programs and libraries, which list each segment's type
+(code or data), size, and relocations, as a protected-mode loader needs, from
+a module definitions file (eg, TESTS\MISC\PRIMES.DEF).  It also accepts the
+32-bit object records that MASM5 writes once a module uses .386, which LINK
+3.05 and LINK4 reject.  Its NE files differ from LINK4's: their headers name
+Windows as their operating system, unless an EXETYPE statement names another;
+the stub it provides, when there's no STUB statement, says only that the
+program can't run in DOS mode; and with DOSSEG (eg, in a C program), it
+reserves the first 16 bytes of the code segment.  The file is unmodified.
+
+The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything except
+BASDOS32, whose modules need MASM5's larger symbol space, still assembles with
+MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except for AND, OR,
+and XOR with small immediates, which only MASM5 encodes in the shorter
+(sign-extended byte) form.  The 80386 instructions in 16-bit code are still
+DB bytes (or macros that write them), which MASM 4.00 also assembles.
+
 BASIC-DOS Versions
 ------------------
 
 Everything above describes the original files.  On a BASIC-DOS hard disk,
 MASM, MASM5, MAKE, LINK, EXEMOD, MAPSYM, EXE2BIN, and the C compiler
 (CL, C1, C2, and C3) in TOOLS\BIN are BASIC-DOS versions that run in protected
-mode, too; their banners end in "BD" (eg, "Version 4.00BD").  The C and
-alternate math libraries in TOOLS\LIB are BASIC-DOS versions as well.  For
+mode, too; their banners end in "BD" (eg, "Version 5.10BD").  The C
+libraries in TOOLS\LIB are BASIC-DOS versions as well.  For
 the details, and for how to build C programs, see README.md in the
 src/tools folder of the BASIC-DOS repository
 (https://github.com/jeffpar/basicdos), and the sample in TOOLS\DEMOS\HELLO.

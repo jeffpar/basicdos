@@ -17,6 +17,7 @@ SLIP_ESC_ESC	equ	0DDh	; (an escaped SLIP_ESC)
 FRAME_MAX	equ	576	; largest IP packet we send or receive
 TCP_MSS		equ	FRAME_MAX - 40	; largest TCP data we send or receive
 RING_SIZE	equ	1024	; receive buffer size (a power of 2)
+RAW_RING	equ	2048	; a raw context's (it must hold a whole frame)
 TIMEOUT		equ	91	; ticks (5 seconds) to wait for an answer
 RTO		equ	18	; ticks (1 second) before the first resend
 TRIES		equ	6	; resends before a write fails
@@ -89,7 +90,9 @@ CT_WBASE	dw	?	; 2Ah: low word of the write's first one
 CT_SENT		dw	?	; 2Ch: tick count when the resend timer began
 CT_TRIES	db	?	; 2Eh: resends so far (see resend_due)
 CT_MAC		db	6 dup (?); 2Fh: the next hop's Ethernet address
-CT_DATA		db	RING_SIZE dup (?); 35h: received data
+CT_ERR		dw	?	; 35h: the last write's status (see tcp_ioctl)
+CT_MASK		dw	?	; 37h: CT_DATA's size - 1 (see tcp_open)
+CT_DATA		db	RING_SIZE dup (?); 39h: received data
 CONTEXT		ends
 SIG_CT		equ	'T'
 

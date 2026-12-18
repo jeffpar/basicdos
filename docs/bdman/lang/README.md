@@ -205,7 +205,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - The DOS statement and function
 - CHAIN, COMMON, MERGE, RUN *file*, and RUN in a program
 - LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC)
-- LIST FILES, LIST MODULES, and LIST VARS
+- LIST FILES, LIST MODULES, LIST SESSIONS, and LIST VARS
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
 - DIR's `/N`, `/R`, `/S`, `/T`, and `/Z` options
 - COPY's `/S` option (and COPY overwrites files without asking first)
