@@ -6,7 +6,7 @@ permalink: /docs/bdman/cmd/external/help/
 
 {% include header.html %}
 
-> HELP [*keyword*\|ALL\|BASIC\|CORE\|FUNC\|CMD\|EXT]
+> HELP [*keyword*\|ALL\|BASIC\|CORE\|FUNC\|CMD\|EXT\|KEYS]
 
 Displays help for *keyword* (eg, `HELP MID$`), or lists the keywords in a category.  HELP alone displays help for HELP.  Help for a keyword, or a list of keywords, is displayed with a blank line before and after it, and help for a command or function begins with a `Usage:` line, which is followed by a blank line and the rest of its description:
 
@@ -24,13 +24,15 @@ If there's no help for *keyword*, HELP displays `No help available`, and ERRORLE
 |----------|----------|
 | `ALL` | Every keyword |
 | `BASIC` | BASIC statements and commands |
-| `CORE` | An explanation of low memory systems, and the keywords they don't support |
+| `CORE` | An explanation of low memory systems, and the BASIC keywords, functions, and internal commands they support |
 | `FUNC` | Functions, like MID$ |
 | `CMD` | Internal commands, like DIR |
 | `EXT` | External commands, like FORMAT |
 | `KEYS` | The keys for editing command lines (see [Typing Commands](../../../intro/#typing-commands)) |
 
 CMD lists the DOS-style commands built into COMMAND.COM; BASIC's own commands (eg, LIST and SAVE) are listed by BASIC.  EXT lists the commands in the BD directories (BD\\BIN and BD\\BAS), and the build tools in the hard disk's TOOLS directory aren't included.
+
+CORE doesn't list every unsupported option; an entry whose keyword is supported, but not all of its options or forms (eg, DIR, COPY, LOAD, and START), says so itself.
 
 A category hides any keyword with the same name, so a new command can't share a category's name.
 

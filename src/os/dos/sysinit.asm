@@ -399,14 +399,21 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	DBGINIT	STRUCT,[FAT_BUFHDR],BUF
 	mov	[FAT_BUFHDR].BUF_PREV,dx
 	mov	[FAT_BUFHDR].BUF_NEXT,dx
+	IFDEF	DOS32
+	X32I	<mov [FAT_BUFHDR].BUF_LBA,0>,0
+	X32I	<mov [DIR_BUFHDR].BUF_LBA,0>,0
+	ELSE
 	mov	[FAT_BUFHDR].BUF_SIZE,512
+	ENDIF
 	mov	dl,[si].BPB_DRIVE
 	mov	[FAT_BUFHDR].BUF_DRIVE,dl
 
 	DBGINIT	STRUCT,[DIR_BUFHDR],BUF
 	mov	[DIR_BUFHDR].BUF_PREV,ax
 	mov	[DIR_BUFHDR].BUF_NEXT,ax
+	IFNDEF	DOS32
 	mov	[DIR_BUFHDR].BUF_SIZE,512
+	ENDIF
 
 	mov	bp,[HDD_SEG]		; BP = HDD driver segment
 	push	word ptr [HDD_UNITS]	; save # hard disk volumes on stack
@@ -427,6 +434,13 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	mov	bx,es:[scb_active]
 	mov	es:[bx].SCB_CURDRV,al
 	jmp	short si6b
+;
+; BASDOS32 lets the FDD driver build the boot diskette's BPB, too, since it
+; needs more than the boot sector provides (see set_bpb32).
+;
+	IFDEF	DOS32
+si5d	label	near
+	ELSE
 si5d:	mov	ah,size BPBEX
 	mul	ah
 	mov	di,es:[bpb_table]._OFF
@@ -477,6 +491,7 @@ si6a:	jnz	sie0			; hmm, CLUSSECS wasn't a power-of-two
 	sub	ax,[di].BPB_LBADATA	; AX = DISKSECS-LBADATA (data sectors)
 	shr	ax,cl			; AX = data clusters
 	mov	[di].BPB_CLUSTERS,ax
+	ENDIF
 
 si6b:	push	es
 	pop	ds
@@ -493,7 +508,11 @@ si6b:	push	es
 
 	mov	di,[bpb_table]._OFF	; DI -> first BPB
 si6c:	DBGINIT	STRUCT,[di],BPB
+	IFDEF	DOS32
+	mov	[di].BPB_FREECLNS16,-1
+	ELSE
 	mov	[di].BPB_FREECLNS,-1
+	ENDIF
 	mov	[di].BPB_FIXED,0
 	cmp	ch,bl			; diskette drive?
 	jb	si6e			; yes
@@ -522,7 +541,7 @@ si6d:	add	di,size BPBEX
 ;
 	mov	ax,[cfg_counts+4]	; AL = # SCBs
 	mul	ss:[bpb_max]		; AX = # SCBs * # drives (see cnt_devices)
-	mov	dx,2
+	mov	dx,CLN_SIZE
 	mov	bx,offset cdir_table
 	call	init_table
 ;

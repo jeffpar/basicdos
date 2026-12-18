@@ -14,7 +14,7 @@
 	include	uart.inc
 
 MAX_ITEMS	equ	9		; menu items per menu (1-9)
-MAX_LEVELS	equ	4		; chosen blocks recorded (see mc_path)
+MAX_LEVELS	equ	8		; chosen blocks recorded (see mc_path)
 MAX_VARS	equ	16		; string variables (see chk_var)
 ;
 ; Hardware that a block's conditions can name (see get_hw and HW_KEYS).

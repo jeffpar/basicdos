@@ -96,6 +96,7 @@ DEFPROC	devinit,far
 	mov	[HDD_UNITS],al		; and no HDD volumes yet
 	mov	[CDD_UNITS],al		; and no CD-ROM drives yet
 	mov	[HOT_KEY],al		; and no HOTKEY setting (see sysinit)
+	mov	[DOS_CPU],al		; and not BASDOS32 yet (see pick_dos)
 	pop	ds
 	ASSUME	DS:NOTHING
 	call	pc_boot			; boot PCBOOT.BIN instead, if asked
@@ -456,35 +457,17 @@ ENDPROC	devinit
 DEFPROC	pc_boot
 	cmp	byte ptr ds:[BOOT_KEY+BIOS_DATA],CHR_ESCAPE
 	jne	pb9			; ESC wasn't pressed
+	push	bx
 	push	di
 	push	es
 	push	cs
 	pop	es
 	ASSUME	ES:DEV
-	mov	dx,[si].BPB_LBAROOT	; DX = root directory LBA
-pb1:	cmp	dx,[si].BPB_LBADATA	; past the end of the root directory?
-	jae	pb8			; yes
-	mov	ax,dx
+	mov	bx,offset pcb_file
 	mov	di,offset mc_end	; ES:DI -> buffer
-	lea	bp,[si+BOOT_RDSECT]
-	call	boot_call		; read the root directory sector
+	call	find_root		; ES:DI -> DIRENT
 	jc	pb8
-	inc	dx			; DX = next LBA
-pb2:	cmp	byte ptr es:[di],0	; end of the directory?
-	je	pb8			; yes
-	push	si
-	push	di
-	mov	si,offset pcb_file
-	mov	cx,size DIR_NAME
-	repe	cmps byte ptr cs:[si],es:[di]
-	pop	di
-	pop	si
-	je	pb3			; found it
-	add	di,size DIRENT
-	cmp	di,offset mc_end + 512	; end of the sector?
-	jb	pb2			; no
-	jmp	pb1
-pb3:	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
+	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
 	lea	bp,[si+BOOT_GETLBA]
 	call	boot_call		; AX = LBA (carry set if no cluster)
 	jc	pb8
@@ -515,8 +498,113 @@ pb3:	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
 	db	OP_RETF			; "jump" to the sector
 pb8:	pop	es
 	pop	di
+	pop	bx
 pb9:	ret
 ENDPROC	pc_boot
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; find_root
+;
+; Finds a file in the boot volume's root directory.
+;
+; Inputs:
+;	CS:BX -> name (as in a DIRENT)
+;	DS:SI -> boot BPB
+;	ES:DI -> sector buffer
+;
+; Outputs:
+;	If found, carry clear, ES:DI -> DIRENT (in the buffer)
+;	Otherwise, carry set
+;
+; Modifies:
+;	AX, CX, DX, BP, DI
+;
+; Called by:
+;	pc_boot, pick_dos
+;
+DEFPROC	find_root
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	dx,[si].BPB_LBAROOT	; DX = root directory LBA
+fr1:	cmp	dx,[si].BPB_LBADATA	; past the end of the root directory?
+	cmc
+	jc	fr9			; yes
+	mov	ax,dx
+	lea	bp,[si+BOOT_RDSECT]
+	call	boot_call		; read the root directory sector
+	jc	fr9
+	inc	dx			; DX = next LBA
+	mov	ax,512 / size DIRENT	; AX = # DIRENTs
+fr2:	cmp	byte ptr es:[di],0	; end of the directory?
+	stc
+	je	fr9			; yes
+	push	si
+	push	di
+	mov	si,bx
+	mov	cx,size DIR_NAME
+	repe	cmps byte ptr cs:[si],es:[di]
+	pop	di
+	pop	si
+	je	fr9			; found it (and carry is clear)
+	add	di,size DIRENT
+	dec	ax
+	jnz	fr2
+	sub	di,512
+	jmp	fr1
+fr9:	ret
+ENDPROC	find_root
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pick_dos
+;
+; On an 80386 (or better), if the boot volume's root directory has a
+; BASDOS32.COM, we load it instead of BASDOS.COM, by replacing DOS_FILE's DIR
+; info, and set DOS_CPU, so that the HDD driver knows that the kernel supports
+; large volumes.  A FAT32 volume's boot code always finds BASDOS32.COM (it
+; doesn't look for BASDOS.COM), so its DIR info is already there.
+;
+; Inputs:
+;	DS = 0, ES = DEV
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	chk_cpu
+;
+DEFPROC	pick_dos
+	ASSUMES	<DS,NOTHING>,<ES,DEV>
+	cmp	ds:[CPU_HWTYPE+BIOS_DATA],CPUTYPE_80386
+	jb	pd9			; not an 80386
+	push	si
+	push	di
+	push	bp
+	mov	si,es:[cfg_info]
+	sub	si,BOOT_CFGFILE		; DS:SI -> BPB
+	cmp	[si].BPB_FATSECS,0	; is it a FAT32 volume?
+	je	pd7			; yes
+	mov	bx,offset dos_file32
+	mov	di,es:[buf_off]		; ES:DI -> scratch buffer
+	call	find_root		; ES:DI -> DIRENT
+	jc	pd8			; there's no BASDOS32.COM
+	mov	bx,es:[cfg_info]
+	sub	bx,size DIR_NAME	; DS:BX -> DOS_FILE DIR info
+	mov	ax,es:[di].DIR_CLN
+	mov	[bx+2],ax
+	mov	ax,es:[di].DIR_SIZE.LW
+	mov	[bx+4],ax
+	mov	ax,es:[di].DIR_SIZE.HW
+	mov	[bx+6],ax
+pd7:	mov	ds:[DOS_CPU+BIOS_DATA],CPUTYPE_80386
+pd8:	pop	bp
+	pop	di
+	pop	si
+pd9:	ret
+ENDPROC	pick_dos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -571,6 +659,9 @@ cu1:	push	si
 	pop	es
 	ASSUME	ES:DEV
 	mov	es:[drv_addr],si
+	push	ax
+	call	pick_dos		; BASDOS.COM or BASDOS32.COM?
+	pop	ax
 	test	ah,CPUF_PMOK		; is protected mode available?
 	jz	cu1b			; no
 	add	di,DV_ROOM		; yes, so the drivers need more room
@@ -938,7 +1029,7 @@ ENDPROC	claim
 ;	AX, CX, DX, BP, DI (or CX, and as for the boot code function)
 ;
 ; Called by:
-;	devinit, load_dos, pc_boot (via boot_call)
+;	devinit, find_root (via boot_call), load_dos, pc_boot (via boot_call)
 ;
 DEFPROC	rd_file
 	mov	bp,cs:[rd_addr]
@@ -1112,6 +1203,7 @@ ENDPROC	chk_skip
 	DEFWORD	dos_end,0		; offset of the end of DOS_FILE
 
 pcb_file	db	"PCBOOT  BIN"		; see pc_boot
+dos_file32	db	"BASDOS32COM"		; see pick_dos
 
 mv_pkt	MOVEPKT	<0,0,0>			; for moving drivers
 dos_pkt	MOVEPKT	<0,0,0>			; for moving DOS_FILE (see i9)

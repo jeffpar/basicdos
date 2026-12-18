@@ -31,6 +31,9 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<scb_locked>
 	EXTWORD	<buf_head,scb_active,cwd_cln>
 	EXTLONG	<clk_ptr,scb_table>
+	IFDEF	DOS32
+	EXTNEAR	<get_dcln,raw_dcln,chk_dcln,set_dcln>
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -70,8 +73,8 @@ DEFPROC	sfb_commit,DOS
 ; SCB_FILENAME, so that get_dirent can verify the DIRENT at SFB_DIRNUM.
 ;
 	mov	di,[scb_active]
-	mov	ax,[bx].SFB_DIRCLN
-	mov	[di].SCB_DIRCLN,ax
+	X32	<mov ax,[bx].SFB_DIRCLN>
+	X32	<mov [di].SCB_DIRCLN,ax>
 	lea	di,[di].SCB_FILENAME	; ES:DI -> SCB_FILENAME
 	mov	al,[bx].SFB_DRIVE
 	stosb
@@ -97,8 +100,13 @@ scm1:	mov	es:[bx].SFB_TIME,ax
 	mov	es:[bx].SFB_DATE,dx
 	mov	[si].DIR_TIME,ax
 	mov	[si].DIR_DATE,dx
+	IFDEF	DOS32
+	X32	<mov dx,es:[bx].SFB_CLN>
+	call	set_dcln
+	ELSE
 	mov	ax,es:[bx].SFB_CLN
 	mov	[si].DIR_CLN,ax
+	ENDIF
 	mov	ax,es:[bx].SFB_SIZE.LW
 	mov	[si].DIR_SIZE.LW,ax
 	mov	ax,es:[bx].SFB_SIZE.HW
@@ -183,14 +191,14 @@ DEFPROC	write_file,DOS
 ;
 ; The write failed (AX = error code), so forget any clusters we allocated.
 ;
-wf6:	sub	dx,dx
-	mov	[bx].SFB_CURCLN,dx
-	mov	word ptr [bx+SFB_HINTCLN],dx
+wf6:	X32	<sub dx,dx>
+	X32	<mov [bx].SFB_CURCLN,dx>
+	X32	<mov word ptr [bx+SFB_HINTCLN],dx>
 	cmp	[bx].SFB_SIZE.LW,dx
 	jne	wf7
 	cmp	[bx].SFB_SIZE.HW,dx	; is the file empty?
 	jne	wf7			; no
-	mov	[bx].SFB_CLN,dx		; yes, so it has no clusters
+	X32	<mov [bx].SFB_CLN,dx>	; yes, so it has no clusters
 	mov	[bx].SFB_CONTEXT,dx
 wf7:	stc
 	jmp	short wf9
@@ -229,18 +237,18 @@ wf1:	jcxz	wf8			; nothing (more) to write
 ; other on disk can be written with one request (see clns_request).  Running
 ; out of space isn't reported until we need the missing cluster (see wf1).
 ;
-wf2:	push	dx			; save CLN for CURPOS
+wf2:	X32	<push dx>		; save CLN for CURPOS
 	push	[bx].SFB_CURPOS.LW
 	push	[bx].SFB_CURPOS.HW
 	mov	ax,cx
 	dec	ax
 	add	[bx].SFB_CURPOS.LW,ax
 	adc	[bx].SFB_CURPOS.HW,0
-	mov	[bx].SFB_CURCLN,0
+	X32I	<mov [bx].SFB_CURCLN,0>,0
 	call	get_wcln
 	pop	[bx].SFB_CURPOS.HW
 	pop	[bx].SFB_CURPOS.LW
-	pop	[bx].SFB_CURCLN
+	X32	<pop [bx].SFB_CURCLN>
 	jnc	wf3
 	cmp	ax,ERR_DISKFULL		; out of disk space?
 	jne	wf6			; no, so a FAT request failed
@@ -304,7 +312,7 @@ ENDPROC	write_file
 ;
 DEFPROC	clns_request,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
-	push	bx
+	X32	<push bx>
 	push	di
 	push	es
 	push	ax			; save the request
@@ -314,7 +322,7 @@ DEFPROC	clns_request,DOS
 	and	dx,ax			; DX = offset within current cluster
 	call	merge_clns		; CX = bytes to transfer, SI = last CLN
 	pop	ax
-	push	si			; save last CLN
+	X32	<push si>		; save last CLN
 ;
 ; If CURPOS is at or beyond the end of the file, then any sector that starts
 ; within the request contains nothing yet, so it needn't be read first.
@@ -325,27 +333,27 @@ DEFPROC	clns_request,DOS
 	sbb	si,[bx].SFB_SIZE.HW
 	sbb	al,al			; AL = 0 if so, -1 if not
 	and	al,DDC_READ
-	mov	bx,[bx].SFB_CURCLN
+	X32	<mov bx,[bx].SFB_CURCLN>
 
 	IFDEF	MAXDEBUG
 	DPRINTF	<"Accessing cluster %#05x...\r\n">,bx
 	ENDIF
 
-	sub	bx,2
+	X32	<sub bx,2>
 	jb	cq8			; invalid cluster #
 	push	cx
 	mov	cl,[di].BPB_CLUSLOG2
-	shl	bx,cl
+	X32	<shl bx,cl>
 	pop	cx
-	add	bx,[di].BPB_LBADATA	; BX = LBA
+	X32	<add bx,[di].BPB_LBADATA>	; BX = LBA
 	call	file_request
 	mov	dx,cx			; DX = bytes transferred (if no error)
-cq8:	pop	si
+cq8:	X32	<pop si>
 	pop	es
 	pop	di
-	pop	bx
+	X32	<pop bx>
 	jc	cq9
-	mov	[bx].SFB_CURCLN,si
+	X32	<mov [bx].SFB_CURCLN,si>
 cq9:	ret
 ENDPROC	clns_request
 
@@ -394,14 +402,15 @@ ENDPROC	clns_request
 DEFPROC	file_request,DOS
 	ASSUME	DS:NOTHING,ES:NOTHING
 	push	ds
-	push	bx
+	X32	<push bx>
 	push	cx
 	push	[bp].TMP_DX
 	push	ax			; save the request
 	mov	al,dh
 	shr	al,1
 	cbw
-	add	bx,ax			; BX = LBA of the first sector
+	ZX32	ax
+	X32	<add bx,ax>		; BX = LBA of the first sector
 	and	dh,1			; DX = offset within it
 fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	test	dx,dx			; at the start of a sector?
@@ -416,7 +425,8 @@ fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	push	cx
 	xchg	cl,ch
 	shr	cx,1			; CX = # LBAs
-	mov	dx,bx			; DX = 1st LBA
+	ZX32	cx
+	X32	<mov dx,bx>		; DX = 1st LBA
 	mov	al,cs:[di].BPB_DRIVE
 	call	sync_buffers
 	pop	cx
@@ -433,7 +443,8 @@ fq3a:	pop	di
 	mov	al,ah
 	shr	al,1
 	cbw
-	add	bx,ax			; BX = LBA of the next sector
+	ZX32	ax
+	X32	<add bx,ax>		; BX = LBA of the next sector
 	jmp	fq3
 
 	DEFLBL	dev_xfer,near
@@ -449,7 +460,7 @@ fq1:	mov	al,cs:[di].BPB_DRIVE
 fq9:	pop	dx			; discard the request
 	pop	[bp].TMP_DX
 	pop	cx
-	pop	bx
+	X32	<pop bx>
 	pop	ds
 	ret
 
@@ -469,7 +480,7 @@ fq5:	pop	si
 	xchg	ax,si
 	mov	ah,al
 	and	ah,7Fh			; AH = DDC_READ, or 0 (see new_buffer)
-fq5a:	mov	dx,bx			; DX = LBA
+fq5a:	X32	<mov dx,bx>		; DX = LBA
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset FAT_BUFHDR + 1
 	call	new_buffer		; DS:SI -> sector data
@@ -527,7 +538,7 @@ fq6:	rep	movsb
 	pop	di
 	jc	fq8			; (AX = error code)
 fq7:	pop	cx			; CX = bytes left
-	inc	bx			; BX = LBA of the next sector
+	X32	<inc bx>		; BX = LBA of the next sector
 	sub	dx,dx			; DX = offset within it (carry clear)
 	jmp	fq3
 
@@ -558,10 +569,10 @@ ENDPROC	file_request
 ;
 DEFPROC	get_wcln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
-	mov	dx,[bx].SFB_CURCLN
-	mov	ax,dx
-	sub	ax,2
-	cmp	ax,[di].BPB_CLUSTERS	; is CURCLN a valid data cluster?
+	X32	<mov dx,[bx].SFB_CURCLN>
+	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,[di].BPB_CLUSTERS>; is CURCLN a valid data cluster?
 	jae	gw1			; no
 	clc
 	ret
@@ -570,27 +581,27 @@ DEFPROC	get_wcln,DOS
 ; first cluster beforehand if necessary, and then extending the chain if it
 ; ends before CURPOS.
 ;
-gw1:	push	cx
-	mov	dx,[bx].SFB_CLN		; DX = first CLN
-	test	dx,dx			; does the file have any clusters yet?
+gw1:	X32	<push cx>
+	X32	<mov dx,[bx].SFB_CLN>	; DX = first CLN
+	X32	<test dx,dx>		; does the file have any clusters yet?
 	jnz	gw2			; yes
 	call	alloc_cln		; DX = new CLN (with no previous CLN)
 	jc	gw8
-	mov	[bx].SFB_CLN,dx
+	X32	<mov [bx].SFB_CLN,dx>
 	mov	[bx].SFB_CONTEXT,dx
 gw2:	call	walk_cln		; DX = last CLN reached
 	jc	gw8
-	jcxz	gw8			; DX is CURPOS's CLN (carry clear)
-	push	cx			; CX = # CLNs to add
+	JCXZ32	gw8			; DX is CURPOS's CLN (carry clear)
+	X32	<push cx>		; CX = # CLNs to add
 gw3:	call	alloc_cln		; DX = new CLN (linked to DX)
 	jc	gw7
-	loop	gw3
-	pop	cx
-	add	[bx+SFB_HINTIDX],cx	; the new CLN is the new hint
-	mov	[bx+SFB_HINTCLN],dx	; (and carry is clear)
+	LOOP32	gw3
+	X32	<pop cx>
+	X32	<add [bx+SFB_HINTIDX],cx>	; the new CLN is the new hint
+	X32	<mov [bx+SFB_HINTCLN],dx>	; (and carry is clear)
 	jmp	short gw8
-gw7:	pop	cx
-gw8:	pop	cx
+gw7:	X32	<pop cx>
+gw8:	X32	<pop cx>
 	ret
 ENDPROC	get_wcln
 
@@ -625,7 +636,7 @@ DEFPROC	add_dirent,DOS
 ad1:	call	dir_lba			; AX = LBA
 	jc	ad7
 	push	dx
-	xchg	dx,ax			; DX = LBA
+	X32	<xchg dx,ax>		; DX = LBA
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset DIR_BUFHDR
 	call	read_buffer		; DS:SI -> directory sector
@@ -652,18 +663,23 @@ ad7:	cmp	ax,ERR_NOFILE		; is the directory full?
 	stc
 	jne	ad9			; no, it's some other error
 	call	get_dircln
-	test	ax,ax			; is it the root directory?
+	X32	<test ax,ax>		; is it the root directory?
+	IFDEF	DOS32
+	jnz	ad7d			; no
+	X32	<mov ax,cs:[di].BPB_ROOTCLN>
+	X32	<test ax,ax>		; (which can grow on a FAT32 volume)
+	ENDIF
 	jz	ad7c			; yes, so it can't grow
-	push	dx
-	xchg	dx,ax			; DX = 1st cluster
-ad7a:	mov	si,dx			; SI = current cluster
+ad7d:	push	dx
+	X32	<xchg dx,ax>		; DX = 1st cluster
+ad7a:	X32	<mov si,dx>		; SI = current cluster
 	call	get_cln			; DX = next cluster
 	jc	ad7b
-	mov	ax,dx
-	sub	ax,2
-	cmp	ax,cs:[di].BPB_CLUSTERS	; is the next cluster valid?
+	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; is the next cluster valid?
 	jb	ad7a			; yes
-	mov	dx,si			; DX = last cluster
+	X32	<mov dx,si>		; DX = last cluster
 	call	alloc_cln		; DX = new cluster (linked to the last)
 	jc	ad7b
 	call	init_cln		; zero the new cluster
@@ -733,19 +749,20 @@ ENDPROC	add_dirent
 ;
 DEFPROC	init_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	cx
-	push	dx
+	X32	<push cx>
+	X32	<push dx>
 	push	di
 	push	es
-	xchg	ax,dx
-	sub	ax,2
+	X32	<xchg ax,dx>
+	X32I	<sub ax,2>,0
 	mov	cl,cs:[di].BPB_CLUSLOG2
-	shl	ax,cl
-	add	ax,cs:[di].BPB_LBADATA	; AX = cluster's 1st LBA
-	xchg	dx,ax			; DX = LBA
+	X32	<shl ax,cl>
+	X32	<add ax,cs:[di].BPB_LBADATA>; AX = cluster's 1st LBA
+	X32	<xchg dx,ax>		; DX = LBA
 	mov	al,cs:[di].BPB_DRIVE
 	mov	cl,cs:[di].BPB_CLUSSECS
 	mov	ch,0			; CX = # sectors
+	ZX32	cx
 	call	zap_buffers		; discard any old copies of the sectors
 	mov	si,offset DIR_BUFHDR
 	mov	ah,0
@@ -756,29 +773,33 @@ DEFPROC	init_cln,DOS
 	push	ds
 	pop	es
 	mov	di,si
+	IFDEF	DOS32
+	mov	cx,512
+	ELSE
 	mov	cx,ds:[BUF_SIZE]
+	ENDIF
 	shr	cx,1
 	sub	ax,ax			; (and carry is clear)
 	rep	stosw
 	pop	di
 	mov	cl,cs:[di].BPB_CLUSSECS	; CX = # sectors
 	sub	si,si			; DS:SI -> BUFHDR
-	push	dx			; save 1st LBA
+	X32	<push dx>		; save 1st LBA
 	jmp	short ic2
-ic1:	inc	dx
-	mov	[si].BUF_LBA,dx
+ic1:	X32	<inc dx>
+	X32	<mov [si].BUF_LBA,dx>
 	call	write_buffer		; write the zeroed sector
 	jc	ic8
 ic2:	mov	[si].BUF_DIRTY,1
 	loop	ic1
-ic8:	pop	dx
+ic8:	X32	<pop dx>
 	jc	ic9
-	mov	[si].BUF_LBA,dx		; buffer is the 1st sector again
+	X32	<mov [si].BUF_LBA,dx>	; buffer is the 1st sector again
 	mov	si,size BUFHDR		; DS:SI -> data
 ic9:	pop	es
 	pop	di
-	pop	dx
-	pop	cx
+	X32	<pop dx>
+	X32	<pop cx>
 	ret
 ENDPROC	init_cln
 
@@ -823,13 +844,13 @@ md0a:	jmp	md6
 ; a free (or uninitialized) cluster; at worst, the cluster will be lost.  If we
 ; can't add the DIRENT, the cluster is released.
 ;
-md1:	sub	dx,dx
+md1:	X32	<sub dx,dx>
 	call	alloc_cln		; DX = new CLN
 	jc	md8
-	push	dx			; save the new CLN
-	mov	bx,dx			; BX = new CLN
+	X32	<push dx>		; save the new CLN
+	X32	<mov bx,dx>		; BX = new CLN
 	call	get_dircln
-	xchg	cx,ax			; CX = parent CLN
+	X32	<xchg cx,ax>		; CX = parent CLN
 	call	init_cln		; DS:SI -> new directory's 1st sector
 	jc	md7
 ;
@@ -865,8 +886,14 @@ md3:	push	ax
 	xchg	ax,bx
 	stosw				; DIR_CLN
 	xchg	ax,bx
+	IFDEF	DOS32
+	X32	<push bx>
+	inc	sp			; (skip the lower half)
+	inc	sp
+	pop	word ptr es:[di-(DIR_CLN+2)+DIR_CLNHI]
+	ENDIF
 	add	di,size DIR_SIZE
-	mov	bx,cx			; BX = parent CLN (for "..")
+	X32	<mov bx,cx>		; BX = parent CLN (for "..")
 	inc	si
 	cmp	si,2
 	jbe	md3
@@ -883,12 +910,16 @@ md3:	push	ax
 	call	add_dirent		; DS:SI -> new DIRENT
 	jc	md7
 	ASSUME	DS:BIOS
-	pop	dx			; DX = new CLN
+	X32	<pop dx>		; DX = new CLN
+	IFDEF	DOS32
+	call	set_dcln
+	ELSE
 	mov	[si].DIR_CLN,dx
+	ENDIF
 	call	flush_dirty		; write the parent directory
 	jnc	md9
 	jmp	short md8
-md7:	pop	dx			; DX = new CLN
+md7:	X32	<pop dx>		; DX = new CLN
 	push	ax
 	call	free_clns		; release the new cluster
 	pop	ax
@@ -925,7 +956,7 @@ ENDPROC	dsk_mkdir
 ;
 DEFPROC	dsk_rmdir,DOS
 	LOCK_SCB
-	mov	[cwd_cln],0		; a removed directory's cluster is reused
+	X32I	<mov [cwd_cln],0>,0	; a removed directory's cluster is reused
 	call	chk_dirname		; DL = drive #, DI -> BPB
 	jc	rd0
 	push	bx
@@ -940,12 +971,21 @@ DEFPROC	dsk_rmdir,DOS
 	mov	ax,ERR_NOPATH
 rd0:	jmp	rd8
 	ASSUME	DS:BIOS
-rd1:	push	[si].DIR_CLN		; save the directory
+rd1:
+	IFDEF	DOS32
+	push	dx
+	call	get_dcln
+	X32	<mov cx,dx>
+	pop	dx			; DL = drive #
+	X32	<push cx>		; save the directory
+	ELSE
+	push	[si].DIR_CLN		; save the directory
+	ENDIF
 	push	ax			; save its DIRENT #
 	call	get_dircln
-	push	ax			; save its parent
+	X32	<push ax>		; save its parent
 	mov	si,sp
-	mov	cx,ss:[si+4]		; CX = directory
+	X32	<mov cx,ss:[si+CLN_SIZE+2]>; CX = directory
 ;
 ; Make sure the directory isn't the current directory of any session.
 ;
@@ -953,7 +993,7 @@ rd1:	push	[si].DIR_CLN		; save the directory
 rd2:	push	bx
 	mov	al,dl			; AL = drive #
 	call	get_cdir		; BX -> session's current directory
-	cmp	cs:[bx],cx
+	X32	<cmp cs:[bx],cx>
 	pop	bx
 	mov	ax,ERR_CURDIR
 	stc
@@ -965,7 +1005,7 @@ rd2:	push	bx
 ; Make sure the directory is empty (except for "." and "..").
 ;
 	mov	bx,[scb_active]
-	mov	es:[bx].SCB_DIRCLN,cx
+	X32	<mov es:[bx].SCB_DIRCLN,cx>
 	push	di
 	lea	di,[bx].SCB_FILENAME+1
 	mov	al,'?'
@@ -989,13 +1029,13 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 ; Find its DIRENT in the parent again (using the "?" name and its DIRENT #),
 ; delete it, and then free the directory's clusters.
 ;
-	pop	ax			; AX = parent
+	X32	<pop ax>		; AX = parent
 	mov	bx,[scb_active]
-	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	pop	ax			; AX = DIRENT #
 	mov	bl,DIRATTR_SUBDIR
 	call	get_dirent		; DS:SI -> DIRENT
-	pop	dx			; DX = directory
+	X32	<pop dx>		; DX = directory
 	jc	rd8
 	mov	[si].DIR_NAME,DIRENT_DELETED
 	mov	ds:[BUF_DIRTY],1
@@ -1004,9 +1044,9 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 	call	flush_drive		; write the modified DIRENT and FAT
 	jnc	rd9
 	jmp	short rd8
-rd7:	pop	cx			; discard the saved values
+rd7:	X32	<pop cx>		; discard the saved values
 	pop	cx			; (without affecting carry)
-	pop	cx
+	X32	<pop cx>
 rd8:	mov	[bp].REG_AX,ax
 rd9:	UNLOCK_SCB_RET
 ENDPROC	dsk_rmdir
@@ -1175,12 +1215,22 @@ sc3:	call	chk_dirent		; can the file be truncated?
 	sub	bx,bx
 	mov	[si].DIR_SIZE.LW,bx
 	mov	[si].DIR_SIZE.HW,bx
+	IFDEF	DOS32
+	call	raw_dcln
+	mov	[si].DIR_CLN,bx
+	mov	word ptr [si].DIR_CLNHI,bx
+	X32	<mov bx,dx>		; BX = first CLN
+	ELSE
 	xchg	bx,[si].DIR_CLN		; BX = first CLN (and zero DIR_CLN)
+	ENDIF
 	mov	ds:[BUF_DIRTY],1
 	mov	dl,cl			; DL = drive #
 	call	get_bpb			; DI -> BPB
 	jc	sc8
-	mov	dx,bx			; DX = first CLN
+	X32	<mov dx,bx>		; DX = first CLN
+	IFDEF	DOS32
+	call	chk_dcln
+	ENDIF
 	call	free_clns		; free the file's clusters
 	jc	sc8
 ;

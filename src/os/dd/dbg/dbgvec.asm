@@ -28,8 +28,8 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<ax_mem,cpu_call,end_command,hex_byte,hex_word,newline,pad>
 	EXTNEAR	<parse_hex,peek_b,peek_w,poke_b,put_char,put_n,skip_space>
 	EXTNEAR	<space,put_string>
-	EXTBYTE	<CMD_Q,col,cpu_mode,sess_num,trap_21>
-	EXTWORD	<dos_scb,dos_seg,dos_vars,prog_chars,regs,sys_regs>
+	EXTBYTE	<CMD_Q,col,cpu_mode,mem_mode,sess_num,trap_21>
+	EXTWORD	<dos_scb,dos_seg,dos_vars,mem_seg,prog_chars,regs,sys_regs>
 
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 ;
@@ -758,7 +758,12 @@ DEFPROC	list_sess
 	LOCVAR	lsEnd,word		; the end of the SCB table
 	LOCVAR	lsNum,word		; the next SCB's session # (from 0)
 	LOCVAR	lsLDT,word		; and its LDT #
+	LOCVAR	lsSize,word		; the size of an SCB
+	LOCVAR	lsSFBSize,byte		; and of an SFB
 	ENTER
+	call	get_sizes
+	mov	[lsSize],ax
+	mov	[lsSFBSize],dl
 	mov	ax,[dos_seg]
 	call	ax_mem			; (for peek_w and peek_b)
 	mov	di,[dos_vars]
@@ -774,7 +779,8 @@ DEFPROC	list_sess
 	mov	[lsEnd],ax
 	mov	[lsNum],0
 	jmp	short ls1
-ls8:	add	[lsSCB],size SCB
+ls8:	mov	ax,[lsSize]
+	add	[lsSCB],ax
 	inc	[lsNum]
 ls1:	mov	di,[lsSCB]
 	cmp	di,[lsEnd]		; any more?
@@ -851,8 +857,7 @@ ls7:	mov	di,[lsSCB]
 	call	peek_b			; AL = SFH of the session's console
 	cmp	al,SFH_NODEV		; is there one?
 	jae	ls4			; no (it's SFH_NODEV or SFH_NONE)
-	mov	ah,size SFB
-	mul	ah
+	mul	[lsSFBSize]
 	add	ax,[lsSFB]
 	xchg	di,ax			; DI -> SFB
 	mov	ah,13			; (the column after the program's name)
@@ -895,7 +900,10 @@ ENDPROC	list_sess
 ;
 DEFPROC	chk_sess
 	push	ax
+	push	dx
 	push	di
+	call	get_sizes		; AX = size SCB
+	push	ax
 	mov	ax,[dos_seg]
 	call	ax_mem
 	mov	di,[dos_vars]
@@ -905,10 +913,12 @@ DEFPROC	chk_sess
 	inc	di
 	inc	di
 	call	peek_w			; AX = its end
-	pop	di
+	pop	dx			; DX = the table
+	pop	di			; DI = size SCB
 	push	ax
-	mov	al,size SCB
+	xchg	ax,di
 	mul	bl
+	mov	di,dx
 	add	di,ax			; DI -> session's SCB
 	pop	ax
 	cmp	bx,MAX_SESSIONS		; is it a session #?
@@ -927,9 +937,48 @@ DEFPROC	chk_sess
 	jmp	short cks9
 cks8:	stc
 cks9:	pop	di
+	pop	dx
 	pop	ax
 	ret
 ENDPROC	chk_sess
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_sizes
+;
+; Returns the sizes of an SCB and an SFB, which are larger in BASDOS32, the
+; kernel for 80386 systems (it sets DOS_CPU, which we read through segment
+; 40h, a valid selector in protected mode, too).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = size SCB, DX = size SFB
+;
+; Modifies:
+;	AX, DX, and the memory to access (see ax_mem)
+;
+; Called by:
+;	chk_sess, list_sess
+;
+DEFPROC	get_sizes
+	push	di
+	mov	al,[cpu_mode]
+	and	al,ADDR_SEL
+	mov	[mem_mode],al
+	mov	[mem_seg],BIOS
+	mov	di,offset DOS_CPU
+	call	peek_b			; AL = DOS_CPU
+	pop	di
+	mov	dx,size SFB
+	test	al,al			; is the kernel BASDOS32?
+	mov	ax,size SCB
+	jz	gsz9			; no
+	mov	al,SCB_SIZE32
+	mov	dl,SFB_SIZE32
+gsz9:	ret
+ENDPROC	get_sizes
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

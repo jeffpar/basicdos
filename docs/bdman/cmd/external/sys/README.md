@@ -11,7 +11,7 @@ permalink: /docs/bdman/cmd/external/sys/
 Makes *drive* bootable, and ready to use, without reformatting it.  From the system drive (the drive that COMMAND.COM was loaded from), SYS:
 
 1. creates a CONFIG.BD in the root directory of *drive*, unless it already has one, that sets PATH$ to the BIN, BAS, DEMOS, and SAMPLES directories in *drive*'s BD directory, and starts one session
-2. copies BASDEV.COM and BASDOS.COM to the root directory of *drive* (as read-only hidden system files)
+2. copies BASDEV.COM and BASDOS.COM to the root directory of *drive* (as read-only hidden system files), and BASDOS32.COM, the kernel for an 80386 or later (see [Large Volumes](../format/#large-volumes)), if the system drive has it and *drive* is larger than a 720K diskette (or is a FAT32 volume, which requires it)
 3. creates BD and its BIN, BAS, DLL, FNT, SYS, DEMOS, and SAMPLES directories (even those that the system drive doesn't have), and copies their files, displaying the name of each directory: BIN first (normally starting with COMMAND.COM), and then BAS, SYS, DLL, FNT, DEMOS, and SAMPLES, so that if *drive* runs out of room, it has the most important files, followed by anything else in BD (eg, BD\DEMOS\WOLF3D)
 4. gives *drive*'s boot sector the system drive's boot code, keeping *drive*'s disk parameters
 
@@ -26,7 +26,7 @@ A diskette's CONFIG.BD always uses drive A:, since that's the drive it will boot
 
 SYS copies only what the system drive has.  Release Disk 1 has no demos, samples, fonts, or libraries, so to add those to a hard disk, load Disk 2 and copy each of its BD directories (eg, `COPY B:\BD\DEMOS\*.* C:\BD\DEMOS`); the 1.44M release diskette has everything, so SYS copies it all.  A system drive's BD directory can also be too big for *drive* (eg, a hard disk's, for a 360K diskette), and then SYS reports the first file that doesn't fit (`Insufficient disk space` and `Unable to copy` *file*) and ends.
 
-Since the boot code follows the system files' cluster chains, they don't have to be the first files on the drive, or contiguous, so SYS works on any FAT volume with room for them (including one formatted by another DOS).
+Since the boot code follows the system files' cluster chains, they don't have to be the first files on the drive, or contiguous, so SYS works on any FAT volume with room for them (including one formatted by another DOS), except a FAT16 volume over 32Mb, whose boot sector can't load BASIC-DOS.  A FAT32 volume gets the boot code in the system drive's BD\SYS\BOOT32.BIN, which also uses the volume's sector 3, and boots only on an 80386 or later; if the system drive is a FAT32 volume, any other volume gets the boot code in BD\SYS\BOOT16.BIN.
 
 If *drive*'s root directory has a COMMAND.COM, *drive* probably boots another DOS, so before changing anything, SYS displays `This command will modify start-up files on drive` *drive* and asks `Are you sure (Y/N)? `, until you answer Y or N.  To be able to boot the other DOS afterward, use `/D`.
 
@@ -43,6 +43,8 @@ SYS without `/D` leaves any PCBOOT.BIN alone, so it can update the BASIC-DOS fil
 - `Copying` *directory*, for each directory that SYS copies
 - `System transferred`, if SYS succeeds
 - `Cannot transfer the system to the system drive`
+- `Cannot transfer the system to a FAT16 volume over 32Mb`
+- `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
 - `Drive` *drive* `doesn't have a FAT volume`
 - `Drive` *drive* `doesn't have BASIC-DOS` *version* `boot code`, for the system drive, if its boot code isn't the running version of BASIC-DOS
 - `Drive` *drive* `already has dual-boot`, for `/D`, if it has a PCBOOT.BIN

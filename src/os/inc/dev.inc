@@ -169,7 +169,8 @@ DDPRW_HDR	db	size DDP dup(?)
 DDPRW_ID	db	?	; 0Dh: media ID (for block devices)
 DDPRW_ADDR	dd	?	; 0Eh: transfer address
 DDPRW_LBA	dw	?	; 12h: starting sector number
-DDPRW_OFFSET	dw	?	; 14h: starting offset within sector
+DDPRW_OFFSET	dw	?	; 14h: starting offset within sector, or if the
+				; volume has a FAT, upper half of the LBA
 DDPRW_LENGTH	dw	?	; 16h: transfer length (in bytes)
 DDPRW_BPB	dd	?	; 18h: pointer to BPB
 DDPRW		ends

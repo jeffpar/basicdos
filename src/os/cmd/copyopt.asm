@@ -119,6 +119,10 @@ ENDPROC	askCopy
 ; it's a directory), and those in every subdirectory, to the same directories
 ; of the output directory, which is created if it doesn't exist.
 ;
+; A directory's first cluster is FFB_DIRCLN, and the first word of
+; FFB_RESERVED, which only BASDOS32 (whose cluster numbers are 32 bits) sets,
+; so we zero that word in each FFB first.
+;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	SS:SI -> input filespec (COPY_INPUT)
@@ -136,7 +140,7 @@ ENDPROC	askCopy
 ;	cmdType (through genUpper)
 ;
 DEFPROC	copySubs
-	LOCVAR	cpClus,word		; output directory (1st cluster)
+	LOCVAR	cpClus,dword		; output directory (1st cluster)
 	LOCVAR	cpIn,word		; end of the input directory
 	LOCVAR	cpOut,word		; end of the output directory
 	LOCVAR	cpPat,byte,14		; last component of the input filespec
@@ -145,6 +149,7 @@ DEFPROC	copySubs
 	ENTER
 	mov	[cpOut],cx
 	mov	[cpFound],0
+	mov	word ptr ds:[PSP_DTA].FFB_RESERVED,0
 	call	endName			; DI -> end of the input filespec
 	lea	ax,[bx].COPY_INPUT + 80
 	cmp	ax,di			; is there room for chkDir to use?
@@ -169,9 +174,11 @@ cs1:	call	scanSpec		; DI -> last component
 	push	ax
 	call	putPat			; no, so restore the filespec
 	pop	ax
-	jmp	short cs8
+	jmp	cs8
 cs2:	mov	cx,ds:[PSP_DTA].FFB_DIRCLN
-	mov	[cpClus],cx
+	mov	[cpClus].LW,cx
+	mov	cx,word ptr ds:[PSP_DTA].FFB_RESERVED
+	mov	[cpClus].HW,cx
 	mov	cl,ds:[PSP_DTA].FFB_DRIVE
 	mov	[cpDrive],cl
 	lea	si,[bx].LINEBUF		; SI -> output filespec
@@ -195,12 +202,16 @@ cs3:	mov	[cpOut],di
 	cmp	ax,ERR_NOFILE		; is it an empty root directory?
 	jne	cs9			; no
 	mov	dl,0FFh			; yes (and it can't be a subdirectory)
-cs4:	cmp	dl,[cpDrive]
+cs4:	mov	si,word ptr ds:[PSP_DTA].FFB_RESERVED
+	cmp	dl,[cpDrive]
 	jne	cs5
-	cmp	cx,[cpClus]		; is it the input directory?
+	cmp	cx,[cpClus].LW		; is it the input directory?
+	jne	cs5			; no
+	cmp	si,[cpClus].HW
 	je	cs10			; yes
 cs5:	mov	[cpDrive],dl
-	mov	[cpClus],cx
+	mov	[cpClus].LW,cx
+	mov	[cpClus].HW,si
 	mov	cx,di			; CX -> end of the output directory
 	mov	di,[cpIn]		; DI -> end of the input directory
 	call	copyTree
@@ -273,6 +284,8 @@ ct2:	sub	sp,CT_SIZE
 	mov	dx,sp
 	add	dx,CT_FFB
 	call	setDTA
+	mov	si,dx
+	mov	word ptr [si].FFB_RESERVED,0
 	lea	dx,[bx].COPY_INPUT
 	call	findAll
 	mov	si,sp
@@ -285,7 +298,10 @@ ct3:	mov	al,[si+CT_FFB].FFB_DRIVE
 	cmp	al,[cpDrive]
 	jne	ct4
 	mov	ax,[si+CT_FFB].FFB_DIRCLN
-	cmp	ax,[cpClus]		; is it the output directory?
+	cmp	ax,[cpClus].LW		; is it the output directory?
+	jne	ct4			; no
+	mov	ax,word ptr [si+CT_FFB].FFB_RESERVED
+	cmp	ax,[cpClus].HW
 	je	ct4a			; yes (and carry is clear)
 ;
 ; See if any files match before creating the output directory.

@@ -22,6 +22,7 @@
     "  title        its name in the diskette list of every machine's FDC ({VERSION} is the BASIC-DOS version)",
     "  label        its volume label (otherwise BD- plus the end of its name, eg, BD-D40)",
     "  data         a data disk: no boot sector code and no root files",
+    "  dos32        also has BASDOS32.COM (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
     "  hd           a hard disk, which pc.js builds",
     "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
     "  final        built only with FINAL binaries (so it's only in disks/current)",
@@ -69,15 +70,15 @@
   "disks": {
     "BASICDOS-360K-DISK1": {
       "comment": [
-        "Release Disk 1 is bootable, with every BD file but 7 utilities (COMP, DISKCOPY, HEXDUMP,",
-        "LABEL, LS, TREE, and VOL), the fonts, and the libraries (all on Disk 2, to leave room); its CONFIG.BD uses only its own files",
+        "Release Disk 1 is bootable, with every BD file but 8 utilities (COMP, DISKCOPY, HEXDUMP,",
+        "LABEL, LS, TREE, VOL, and WEB), the fonts, and the libraries (all on Disk 2, to leave room); its CONFIG.BD uses only its own files",
         "(no folders of drive B:, and no demos, which are all on Disk 2).  Its title includes the version, which also lists it",
         "first."
       ],
       "config": "./disks/release/CONFIG.BD",
       "label": "BASIC-DOS",
       "title": "BASIC-DOS {VERSION} (Disk 1)",
-      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-TREE.BAS", "-VOL.BAS" ], "BD/FNT": null, "BD/DLL": null } ],
+      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ], "BD/FNT": null, "BD/DLL": null } ],
       "img": true,
       "listing": true,
       "final": true
@@ -90,7 +91,7 @@
       "folders": {
         "BD/BAS": [
           "src/os/util/bas/COMP.BAS", "src/os/util/bas/DISKCOPY.BAS", "src/os/util/bas/HEXDUMP.BAS", "src/os/util/bas/LABEL.BAS",
-          "src/os/util/bas/LS.BAS", "src/os/util/bas/TREE.BAS", "src/os/util/bas/VOL.BAS"
+          "src/os/util/bas/LS.BAS", "src/os/util/bas/TREE.BAS", "src/os/util/bas/VOL.BAS", "src/os/util/bas/WEB.BAS"
         ],
         "BD/FNT": [ "[BD/FNT]" ],
         "BD/DLL": [ "[BD/DLL]" ],
@@ -104,14 +105,17 @@
     "BASICDOS-1440K": {
       "comment": [
         "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus SM.EXE and GFX.DLL (see",
-        "BASICDOS-360K-SM), with its own CONFIG.BD, whose configurations are Disk 1's plus the demos.  It's a download,",
-        "and the MS-DOS 3.30 demo boots it, but it has no title, since an FDC's list doesn't omit diskettes its drives",
-        "can't read."
+        "BASICDOS-360K-SM), BASDOS32.COM, and in BD/SYS, the boot code that FORMAT and SYS write to FAT32 volumes",
+        "(BOOT32.BIN) and, when the system drive is FAT32, to other volumes (BOOT16.BIN).  It has its own CONFIG.BD,",
+        "whose configurations are Disk 1's plus the demos.  It's a download, and the MS-DOS 3.30 demo boots it, but it",
+        "has no title, since an FDC's list doesn't omit diskettes its drives can't read."
       ],
       "config": "./disks/release/1440K/CONFIG.BD",
       "label": "BASIC-DOS",
       "kb": 1440,
+      "dos32": true,
       "folders": [ "bd", {
+        "BD/SYS": [ "[BD/SYS]", "src/os/boot/obj/BOOT16.BIN", "src/os/boot/obj/BOOT32.BIN" ],
         "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
         "BD/DEMOS": [ "@allDemos" ],

@@ -48,21 +48,23 @@ DEFPROC	cmdMem
 	mov	dx,offset memDetail
 	jmp	genUpper		; (which reports it if it isn't loaded)
 	DEFLBL	memTotal,near
+	push	bp
 	sub	cx,cx			; CX = memory block #
-	mov	bx,cx
-	mov	di,cx			; BX:DI = free bytes
+	mov	bp,cx
+	mov	di,cx			; BP:DI = free bytes
 mem1:	mov	dl,1			; DL = 1 (free blocks only)
 	DOSUTIL	QRYMEM			; SI:DX = size (in bytes)
 	jc	mem2			; (ES is unchanged for free blocks)
 	add	di,dx
-	adc	bx,si
+	adc	bp,si
 	inc	cx
 	jmp	mem1
 mem2:	call	transParas		; AX = paras of COMMAND's transient
 	mov	cl,16			; (CH is still zero)
 	mul	cx			; DX:AX = its size in bytes
 	add	ax,di
-	adc	dx,bx			; DX:AX = free memory for EXEC
+	adc	dx,bp			; DX:AX = free memory for EXEC
+	pop	bp
 	push	dx
 	push	ax			; (PRINTF's last argument)
 	sub	sp,size SYSINFO

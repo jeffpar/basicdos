@@ -382,7 +382,7 @@ For example, this CONFIG.BD offers two of the [Demos](/machines/demos/) configur
 	CON=VKD:40,25,1
 	SHELL=BD\BIN\COMMAND.COM
 
-Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.BD is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then most of the Demos configurations that the machine's hardware supports.
+Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's CONFIG.BD is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then a console layout, networking, and a debugger, in turn, each SUBMENU item's block including the next menu.
 
 #### MS-DOS 6 Features Not Supported
 

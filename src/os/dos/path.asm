@@ -26,6 +26,9 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<bpb_total,scb_locked>
 	EXTWORD	<scb_active,cwd_cln,cwd_key>
 	EXTBYTE	<cwd_path>
+	IFDEF	DOS32
+	EXTNEAR	<get_dcln,raw_dcln,chk_dcln,set_dcln>
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -214,10 +217,20 @@ DEFPROC	del_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	byte ptr [si].DIR_NAME,DIRENT_DELETED
 	mov	ds:[BUF_DIRTY],1
+	IFDEF	DOS32
+	mov	ax,dx			; AL = drive #
+	call	raw_dcln
+	X32	<push dx>		; save the first CLN
+	xchg	dx,ax			; DL = drive #
+	ELSE
 	push	[si].DIR_CLN		; save the first CLN
+	ENDIF
 	call	get_bpb			; DI -> BPB
-	pop	dx			; DX = first CLN
+	X32	<pop dx>		; DX = first CLN
 	jc	ddl9
+	IFDEF	DOS32
+	call	chk_dcln
+	ENDIF
 	jmp	free_clns		; free the file's clusters
 ddl9:	ret
 ENDPROC	del_dirent
@@ -246,7 +259,7 @@ ENDPROC	del_dirent
 ;
 DEFPROC	dsk_rename,DOS
 	LOCK_SCB
-	mov	[cwd_cln],0		; a renamed directory has a new path
+	X32I	<mov [cwd_cln],0>,0	; a renamed directory has a new path
 	mov	si,di
 	mov	ds,[bp].REG_ES		; DS:SI -> new filename
 	ASSUME	DS:NOTHING
@@ -263,19 +276,19 @@ dr0:	cmp	ax,ERR_NOFILE		; but was the new filename valid?
 	mov	bx,[scb_active]
 	lea	si,[bx].SCB_DIRCLN	; CS:SI -> new directory and filename
 	mov	ax,ERR_NOPATH
-	cmp	byte ptr cs:[si+3],' '	; is the new filename blank?
-	je	dr7			; yes
+	cmp	byte ptr cs:[si+CLN_SIZE+1],' '
+	je	dr7			; the new filename is blank
 	mov	al,ERR_ACCDENIED
-	cmp	byte ptr cs:[si+3],'.'	; is it "." or ".."?
-	je	dr7			; yes
+	cmp	byte ptr cs:[si+CLN_SIZE+1],'.'
+	je	dr7			; it's "." or ".."
 ;
 ; Save the new directory, drive #, and filename (from SCB_DIRCLN and
 ; SCB_FILENAME) on the stack, since the next chk_filename call will
 ; overwrite them.
 ;
-	ASSERT	<SCB_DIRCLN + 2>,EQ,<SCB_FILENAME>
-	add	si,size SCB_FILENAME + 2
-	mov	cx,(size SCB_FILENAME + 2) SHR 1
+	ASSERT	<SCB_DIRCLN + CLN_SIZE>,EQ,<SCB_FILENAME>
+	add	si,size SCB_FILENAME + CLN_SIZE
+	mov	cx,(size SCB_FILENAME + CLN_SIZE) SHR 1
 dr1:	dec	si
 	dec	si
 	push	word ptr cs:[si]
@@ -290,7 +303,7 @@ dr1:	dec	si
 	call	chk_volopen		; is the volume open?
 	jc	dr5			; yes
 	mov	di,sp			; SS:DI -> new directory, drive #, etc
-	cmp	al,ss:[di+2]		; same drive?
+	cmp	al,ss:[di+CLN_SIZE]	; same drive?
 	mov	ax,ERR_NOTSAME
 	jne	dr4			; no
 	mov	ax,ERR_ACCDENIED
@@ -302,14 +315,14 @@ dr1:	dec	si
 	jnz	dr2			; directories have no open file SFB
 	push	bx
 	mov	bl,MODE_ACC_RW
-	mov	al,ss:[di+2]
+	mov	al,ss:[di+CLN_SIZE]
 	call	sfb_chkopen		; do not invalidate an open SFB
 	pop	bx
 	jc	dr4
-dr2:	mov	dx,cs:[bx].SCB_DIRCLN
-	cmp	dx,ss:[di]		; same parent directory?
+dr2:	X32	<mov dx,cs:[bx].SCB_DIRCLN>
+	X32	<cmp dx,ss:[di]>	; same parent directory?
 	je	dr3
-	mov	al,ss:[di+2]
+	mov	al,ss:[di+CLN_SIZE]
 	call	mv_file
 	jmp	short dr5
 dr3:
@@ -317,13 +330,13 @@ dr3:
 	pop	es
 	ASSUME	ES:BIOS
 	xchg	di,si			; ES:DI -> DIRENT, SS:SI -> directory
-	add	si,3			; SS:SI -> new filename
+	add	si,CLN_SIZE+1		; SS:SI -> new filename
 	mov	cx,size FCB_NAME
 	REPS	MOVS,ES,SS,BYTE		; copy the new filename into the DIRENT
 	call	flush_dirty		; write the modified DIRENT
 	jmp	short dr5
 dr4:	stc
-dr5:	mov	cx,(size SCB_FILENAME + 2) SHR 1
+dr5:	mov	cx,(size SCB_FILENAME + CLN_SIZE) SHR 1
 dr5a:	pop	dx			; discard the saved filename
 	loop	dr5a			; (without affecting carry)
 	jnc	dr5b
@@ -335,7 +348,7 @@ ENDPROC	dsk_rename
 ; mv_file's work area (on the stack).
 ;
 MV_DIR	equ	size DIRENT
-MV_NUM	equ	MV_DIR+2
+MV_NUM	equ	MV_DIR+CLN_SIZE
 MV_DRV	equ	MV_NUM+2
 MV_DST	equ	MV_DRV+2
 MV_WORK	equ	MV_DST+2
@@ -354,7 +367,7 @@ MV_WORK	equ	MV_DST+2
 ; Inputs:
 ;	AL = drive #, CX = source DIRENT #
 ;	DS:SI -> source DIRENT
-;	SS:DI -> destination SCB_DIRCLN and SCB_FILENAME (14 bytes)
+;	SS:DI -> destination SCB_DIRCLN and SCB_FILENAME
 ;	SCB_DIRCLN = source directory
 ;
 ; Outputs:
@@ -375,8 +388,8 @@ DEFPROC	mv_file,DOS
 	mov	ah,0
 	mov	ss:[bx+MV_DRV],ax
 	mov	di,cs:[scb_active]
-	mov	ax,cs:[di].SCB_DIRCLN
-	mov	ss:[bx+MV_DIR],ax
+	X32	<mov ax,cs:[di].SCB_DIRCLN>
+	X32	<mov ss:[bx+MV_DIR],ax>
 	push	ss
 	pop	es
 	mov	di,bx
@@ -389,20 +402,31 @@ DEFPROC	mv_file,DOS
 	jnc	mvb
 	jmp	mv9
 mvb:	mov	si,ss:[bx+MV_DST]
-	mov	ax,ss:[si]		; start at the destination parent
-	mov	cx,cs:[di].BPB_CLUSTERS
+	X32	<mov ax,ss:[si]>	; start at the destination parent
+	X32	<mov cx,cs:[di].BPB_CLUSTERS>
 mvc:	mov	bx,sp
+	IFDEF	DOS32
+	call	mv_cln			; EDX = source's 1st cluster
+	X32	<cmp ax,dx>
+	ELSE
 	cmp	ax,ss:[bx].DIR_CLN	; would this create a directory cycle?
+	ENDIF
 	je	mve
-	test	ax,ax			; reached the root?
+	X32	<test ax,ax>		; reached the root?
 	jz	mva
-	push	cx
+	X32	<push cx>
 	call	mv_par			; DS:SI -> destination ancestor's ".."
-	pop	cx
+	X32	<pop cx>
 	jnc	mvd
 	jmp	mv9
-mvd:	mov	ax,[si].DIR_CLN
-	loop	mvc			; bound traversal of a damaged tree
+mvd:
+	IFDEF	DOS32
+	call	get_dcln
+	X32	<mov ax,dx>
+	ELSE
+	mov	ax,[si].DIR_CLN
+	ENDIF
+	LOOP32	mvc			; bound traversal of a damaged tree
 mve:	mov	ax,ERR_ACCDENIED
 	stc
 	jmp	mv9
@@ -411,7 +435,7 @@ mva:	mov	bx,sp
 	mov	di,cs:[scb_active]
 	lea	di,[di].SCB_DIRCLN
 	mov	es,cs:[dos_data]
-	mov	cx,size SCB_FILENAME+2
+	mov	cx,size SCB_FILENAME+CLN_SIZE
 	REPS	MOVS,ES,SS,BYTE		; select the destination directory
 	mov	dl,ss:[bx+MV_DRV]
 	call	get_bpb
@@ -437,21 +461,32 @@ mv1:	push	ds
 	mov	dl,ss:[bx+MV_DRV]
 	call	get_bpb
 mvg:	jc	mv9
+	IFDEF	DOS32
+	call	mv_cln
+	X32	<mov ax,dx>
+	ELSE
 	mov	ax,ss:[bx].DIR_CLN
+	ENDIF
 	call	mv_par			; read the moved directory's ".."
 	jc	mv9
 	mov	bx,sp
+	IFDEF	DOS32
+	mov	bx,ss:[bx+MV_DST]
+	X32	<mov dx,ss:[bx]>
+	call	set_dcln		; install its new parent
+	ELSE
 	mov	di,ss:[bx+MV_DST]
 	mov	ax,ss:[di]
 	mov	[si].DIR_CLN,ax		; install its new parent
+	ENDIF
 	call	flush_dirty
 	jc	mv9
 mvf:
 	mov	bx,sp
 	mov	es,cs:[dos_data]
 	mov	di,cs:[scb_active]
-	mov	ax,ss:[bx+MV_DIR]
-	mov	es:[di].SCB_DIRCLN,ax
+	X32	<mov ax,ss:[bx+MV_DIR]>
+	X32	<mov es:[di].SCB_DIRCLN,ax>
 	lea	di,[di].SCB_FILENAME
 	mov	al,ss:[bx+MV_DRV]
 	stosb				; restore source drive and name
@@ -473,6 +508,39 @@ mv9a:	pop	dx			; release workspace, preserving carry
 	ret
 ENDPROC	mv_file
 
+	IFDEF	DOS32
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mv_cln
+;
+; get_dcln for the DIRENT in mv_file's work area.
+;
+; Inputs:
+;	SS:BX -> DIRENT
+;	DI -> BPB
+;
+; Outputs:
+;	EDX = CLN
+;
+; Modifies:
+;	EDX
+;
+; Called by:
+;	mv_file
+;
+DEFPROC	mv_cln,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	si
+	push	ds
+	push	ss
+	pop	ds
+	mov	si,bx
+	call	get_dcln
+	pop	ds
+	pop	si
+	ret
+ENDPROC	mv_cln
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -495,15 +563,15 @@ ENDPROC	mv_file
 ;
 DEFPROC	mv_par,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	cmp	ax,2
+	X32I	<cmp ax,2>,0
 	jb	mp8
-	sub	ax,2
-	cmp	ax,cs:[di].BPB_CLUSTERS
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>
 	jae	mp8
 	mov	cl,cs:[di].BPB_CLUSLOG2
-	shl	ax,cl
-	add	ax,cs:[di].BPB_LBADATA
-	mov	dx,ax
+	X32	<shl ax,cl>
+	X32	<add ax,cs:[di].BPB_LBADATA>
+	X32	<mov dx,ax>
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset DIR_BUFHDR
 	call	read_buffer
@@ -563,14 +631,14 @@ DEFPROC	get_path,DOS
 	push	bx
 	mov	al,dl
 	call	get_cdir		; BX -> drive's current directory
-	mov	ax,es:[bx]
+	X32	<mov ax,es:[bx]>
 	pop	bx
 	call	chk_sep			; is there a directory to walk?
 	jne	gp7			; no
 	cmp	es:[bx].SCB_FILENAME+1,' '
 	jne	gp2			; the path doesn't start at the root
-	sub	ax,ax
-gp2:	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<sub ax,ax>
+gp2:	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	inc	si			; skip the separator
 	mov	ax,ERR_NOPATH
 	test	dh,dh			; any wildcards in the directory name?
@@ -578,7 +646,7 @@ gp2:	mov	es:[bx].SCB_DIRCLN,ax
 	jnz	gp9			; yes
 	call	get_dir			; AX = directory
 	jc	gp9
-	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	pop	ax			; restore parse flags (AH)
 	push	ax
 	or	ah,02h			; leave the drive # unchanged
@@ -592,11 +660,11 @@ gp2:	mov	es:[bx].SCB_DIRCLN,ax
 	mov	al,dh			; AL = wildcards flag
 	pop	dx			; DL = drive # again
 	mov	dh,al			; DH = wildcards flag
-	mov	ax,es:[bx].SCB_DIRCLN
+	X32	<mov ax,es:[bx].SCB_DIRCLN>
 	call	chk_sep			; another directory?
 	je	gp2			; yes
 	jmp	short gp8
-gp7:	mov	es:[bx].SCB_DIRCLN,ax
+gp7:	X32	<mov es:[bx].SCB_DIRCLN,ax>
 ;
 ; parse_name stops at the first invalid character, so if anything follows the
 ; last name (eg, "A.TXT+B.TXT"), the path contains an invalid character.
@@ -711,7 +779,7 @@ DEFPROC	get_dir,DOS
 	push	si
 	push	ds
 	mov	bx,[scb_active]
-	mov	ax,es:[bx].SCB_DIRCLN
+	X32	<mov ax,es:[bx].SCB_DIRCLN>
 	mov	cx,word ptr es:[bx].SCB_FILENAME+1
 	cmp	cl,' '			; blank?
 	je	gr9			; yes (and carry is clear)
@@ -721,7 +789,14 @@ DEFPROC	get_dir,DOS
 	mov	bl,DIRATTR_SUBDIR
 	call	get_dirent		; DS:SI -> DIRENT
 	jc	gr8
+	IFDEF	DOS32
+	X32	<push dx>
+	call	get_dcln
+	X32	<xchg ax,dx>
+	X32	<pop dx>
+	ELSE
 	mov	ax,[si].DIR_CLN
+	ENDIF
 	jmp	short gr9
 gr8:	cmp	ax,ERR_NOFILE
 	stc
@@ -764,7 +839,7 @@ DEFPROC	get_parent,DOS
 	push	ds
 	push	di
 	mov	bx,[scb_active]
-	mov	es:[bx].SCB_DIRCLN,dx
+	X32	<mov es:[bx].SCB_DIRCLN,dx>
 	lea	di,[bx].SCB_FILENAME+1
 	mov	ax,'..'
 	stosw
@@ -776,9 +851,16 @@ DEFPROC	get_parent,DOS
 	mov	bl,DIRATTR_SUBDIR
 	call	get_dirent		; DS:SI -> ".." DIRENT
 	jc	gt8
+	IFDEF	DOS32
+	X32	<mov cx,dx>
+	call	get_dcln
+	X32	<xchg dx,cx>
+	X32	<xchg ax,cx>		; EAX = parent
+	ELSE
 	mov	ax,[si].DIR_CLN		; AX = parent
+	ENDIF
 	mov	bx,[scb_active]
-	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	push	di
 	lea	di,[bx].SCB_FILENAME+1
 	mov	al,'?'
@@ -790,7 +872,14 @@ gt2:	mov	bl,DIRATTR_SUBDIR
 	call	get_dirent		; AX = DIRENT #, DS:SI -> DIRENT
 	jc	gt8
 	inc	ax			; AX = next DIRENT # (if no match)
+	IFDEF	DOS32
+	X32	<mov cx,dx>
+	call	get_dcln
+	X32	<xchg dx,cx>
+	X32	<cmp cx,dx>		; is this the subdirectory?
+	ELSE
 	cmp	[si].DIR_CLN,dx		; is this the subdirectory?
+	ENDIF
 	jne	gt2			; no
 	cmp	[si].DIR_NAME,'.'	; ("." and ".." don't count)
 	je	gt2
@@ -802,7 +891,7 @@ gt2:	mov	bl,DIRATTR_SUBDIR
 	pop	di
 	lea	ax,[bx].SCB_FILENAME
 	sub	cx,ax			; CX = length of name
-	mov	ax,es:[bx].SCB_DIRCLN	; AX = parent (and carry is clear)
+	X32	<mov ax,es:[bx].SCB_DIRCLN>; AX = parent (and carry is clear)
 	jmp	short gt9
 gt8:	cmp	ax,ERR_NOFILE
 	stc
@@ -878,10 +967,10 @@ DEFPROC	dsk_chdir,DOS
 	jc	cd8
 	call	get_dir			; AX = directory
 	jc	cd8
-	xchg	cx,ax			; CX = directory
+	X32	<xchg cx,ax>		; CX = directory
 	mov	al,dl
 	call	get_cdir		; BX -> drive's current directory
-	mov	es:[bx],cx
+	X32	<mov es:[bx],cx>
 	jmp	short cd9
 cd8:	mov	[bp].REG_AX,ax
 cd9:	UNLOCK_SCB_RET
@@ -962,12 +1051,12 @@ cw1:	mov	ax,ERR_BADDRIVE
 	jc	cw0c			; no
 	mov	al,dl
 	call	get_cdir		; BX -> drive's current directory
-	mov	cx,cs:[bx]		; CX = current directory
+	X32	<mov cx,cs:[bx]>	; CX = current directory
 	jmp	short cw0a
 cw0:	les	di,cs:[bx].SCB_DTA	; ES:DI -> DTA (FFB)
 	mov	dl,es:[di].FFB_DRIVE	; DL = drive #
-	mov	cx,es:[di].FFB_DIRCLN	; CX = directory searched
-cw0a:	jcxz	cw1b			; the root doesn't require a fresh BPB
+	X32	<mov cx,es:[di].FFB_DIRCLN>	; CX = directory searched
+cw0a:	JCXZ32	cw1b			; the root doesn't require a fresh BPB
 ;
 ; If this is the directory whose path we built last (with the same drive #
 ; and path char), then we return that path without a fresh BPB, because on a
@@ -979,7 +1068,7 @@ cw0a:	jcxz	cw1b			; the root doesn't require a fresh BPB
 	mov	bx,[scb_active]
 	mov	al,dl
 	mov	ah,[bx].SCB_PATHCHAR	; AX = drive # and path char
-	cmp	cx,[cwd_cln]		; same directory?
+	X32	<cmp cx,[cwd_cln]>	; same directory?
 	jne	cw1a			; no
 	cmp	ax,[cwd_key]		; same drive # and path char?
 	jne	cw1a			; no
@@ -994,9 +1083,9 @@ cw1a:	push	ax
 	call	get_bpb			; DI -> BPB (this may zero cwd_cln)
 	pop	bx			; BX = drive # and path char
 cw0c:	jc	cw8
-	mov	[cwd_cln],cx		; cw6 saves this directory's path
+	X32	<mov [cwd_cln],cx>	; cw6 saves this directory's path
 	mov	[cwd_key],bx		; (and cw8 zeros cwd_cln on failure)
-cw1b:	mov	dx,cx			; DX = current directory
+cw1b:	X32	<mov dx,cx>		; DX = current directory
 	mov	bx,[bp].REG_SI
 	add	bx,63			; BX -> last byte of buffer
 	mov	es,[bp].REG_DS
@@ -1004,7 +1093,7 @@ cw1b:	mov	dx,cx			; DX = current directory
 	mov	byte ptr es:[bx],0
 cw2:	mov	es,cs:[dos_data]
 	ASSUME	ES:DOS
-	test	dx,dx			; at the root yet?
+	X32	<test dx,dx>		; at the root yet?
 	jz	cw6			; yes
 	call	get_parent		; AX = parent, CX = length of name
 	jc	cw8
@@ -1012,7 +1101,7 @@ cw2:	mov	es,cs:[dos_data]
 	dec	bx			; BX -> room for SCB_PATHCHAR and name
 	cmp	bx,[bp].REG_SI		; is there enough room?
 	jb	cw7			; no
-	xchg	dx,ax			; DX = parent
+	X32	<xchg dx,ax>		; DX = parent
 	push	di
 	mov	di,bx
 	mov	es,[bp].REG_DS
@@ -1027,7 +1116,7 @@ cw2:	mov	es,cs:[dos_data]
 
 cw7:	mov	ax,ERR_NOPATH
 	stc
-cw8:	mov	[cwd_cln],0		; (this doesn't affect carry)
+cw8:	X32I	<mov [cwd_cln],0>,0	; (this doesn't affect carry)
 	mov	[bp].REG_AX,ax
 cw9:	UNLOCK_SCB_RET
 

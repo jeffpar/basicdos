@@ -36,24 +36,36 @@
 	IF A$ = "" AND L$ = "" THEN END
 	' Find the root directory (R records into the volume, with NR entries):
 	' the boot sector gives the bytes per sector, reserved sectors, number
-	' of FATs, root directory entries, and sectors per FAT
+	' of FATs, root directory entries, and sectors per FAT; if that's zero,
+	' it's a FAT32 volume, whose root directory is a chain of clusters (RC
+	' is the next one, and NR is the entries in each) that follows the FATs
+	' (which begin F0 records into the volume) like any other
 	OPEN D$ AS #1 LEN = 32
 	FIELD #1, 32 AS E$
 	GET #1, 1
 	S = CVI(MID$(E$, 12, 2)) \ 32 : NR = CVI(MID$(E$, 18, 2))
-	R = (CVI(MID$(E$, 15, 2)) + ASC(MID$(E$, 17)) * CVI(MID$(E$, 23, 2))) * S
+	F0 = CVI(MID$(E$, 15, 2)) * S : NF = ASC(MID$(E$, 17)) * S
+	R = F0 + NF * CVI(MID$(E$, 23, 2)) : RC = 0
+	IF R > F0 THEN GOTO 22
+	NR = ASC(MID$(E$, 14)) * S
+	GET #1, 2 : RC = CVL(MID$(E$, 13, 4))
+	R0 = F0 + NF * CVL(MID$(E$, 5, 4)) - 2 * NR : R = R0 + RC * NR
 	' Look for the current label's entry (LE) and the first free one (FE):
 	' E5h means deleted, and 0 means that it and the rest are unused
-	LE = 0 : FE = 0
-	FOR I = 1 TO NR
-	GET #1, R + I
+22	LE = 0 : FE = 0
+25	FOR I = R + 1 TO R + NR
+	GET #1, I
 	C = ASC(E$) : Y = ASC(MID$(E$, 12))
 	IF (C = 0 OR C = &HE5) AND FE = 0 THEN FE = I
 	IF C = 0 THEN GOTO 30
 	IF C <> &HE5 AND (Y AND 8) <> 0 AND Y <> 15 THEN LE = I
 	NEXT
+	IF RC = 0 THEN GOTO 30
+	GET #1, F0 + RC \ 8 + 1
+	RC = CVL(MID$(E$, (RC AND 7) * 4 + 1, 4)) AND &HFFFFFFF : R = R0 + RC * NR
+	IF RC < &HFFFFFF8 THEN GOTO 25
 30	IF A$ <> "" THEN GOTO 40
-	IF LE THEN GET #1, R + LE : LSET E$ = CHR$(&HE5) + MID$(E$, 2) : PUT #1, R + LE
+	IF LE THEN GET #1, LE : LSET E$ = CHR$(&HE5) + MID$(E$, 2) : PUT #1, LE
 	CLOSE
 	END
 40	IF LE THEN FE = LE
@@ -65,7 +77,7 @@
 	Y = (VAL(MID$(Y$, 7)) - 1980) * 512 + VAL(Y$) * 32 + VAL(MID$(Y$, 4))
 	E2$ = MKI$(T) + MKI$(Y) + MKI$(0) + MKL$(0)
 	LSET E$ = LEFT$(A$ + SPACE$(11), 11) + CHR$(8) + STRING$(10, 0) + E2$
-	PUT #1, R + FE
+	PUT #1, FE
 	CLOSE
 	END
 80	' Get the current label (L$, or empty if none), which DIR$ (attribute 8

@@ -294,9 +294,10 @@ ENDPROC	cmdLoad
 ; cmdList
 ;
 ; Process "LIST [line][-[line]]", which lists the specified range of lines
-; (or all lines).  LIST FILES lists the open files, LIST MODULES the loaded
-; libraries, and LIST VARS variable values and array dimensions, each with the
-; function in its OPTION_TOKENS entry (which isn't in the core).
+; (or all lines).  LIST DRIVES lists the drives, LIST FILES the open files,
+; LIST MODULES the loaded libraries, and LIST VARS variable values and array
+; dimensions, each with the function in its OPTION_TOKENS entry (which isn't
+; in the core).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP

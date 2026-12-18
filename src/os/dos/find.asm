@@ -66,11 +66,11 @@ DEFPROC	dsk_ffirst,DOS
 	mov	cx,size FCB_NAME
 	lea	si,[bx].SCB_FILENAME + 1; FFB_FILESPEC
 	REPS	MOVS,ES,CS,BYTE
-	mov	ax,cs:[bx].SCB_DIRCLN
-	stosw				; FFB_DIRCLN
+	X32	<mov ax,cs:[bx].SCB_DIRCLN>
+	X32	<stosw>			; FFB_DIRCLN
 	pop	si
 	pop	cx
-	add	di,size FFB_RESERVED
+	add	di,size FFB_RESERVED + 2 - CLN_SIZE
 ;
 ; The DTA can be anywhere (eg, EXISTS uses one on the stack), so verify at
 ; assembly time that the fields stored above leave DI at FFB_DIRNUM.
@@ -128,8 +128,8 @@ DEFPROC	dsk_fnext,DOS
 	mov	cx,size FFB_FILESPEC
 	rep	movsb
 	ASSERT	<FFB_FILESPEC + size FFB_FILESPEC>,EQ,<FFB_DIRCLN>
-	lodsw				; AX = FFB_DIRCLN
-	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<lodsw>			; AX = FFB_DIRCLN
+	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	pop	si
 	call	get_bpb			; DL = drive #
 	jc	fn8

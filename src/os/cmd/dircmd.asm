@@ -146,7 +146,9 @@ di7:	call	dirSpec			; restore the original filespec
 ; Nothing matched, but if everything was requested ("*.*"), then this is an
 ; empty root directory (every other directory has "." and ".."), which is
 ; listed like any other directory, with no files.  Since there's no match,
-; we fill in the FFB's drive and directory for dirHeader ourselves.
+; we fill in the FFB's drive and directory for dirHeader ourselves (including
+; the first word of FFB_RESERVED, which BASDOS32 uses as the directory's high
+; cluster word).
 ;
 	cmp	word ptr [dirPat],'*' OR ('.' SHL 8)
 	jne	di7b
@@ -160,7 +162,9 @@ di7:	call	dirSpec			; restore the original filespec
 	mov	ah,DOS_DSK_GETDRV
 	int	21h			; AL = current drive #
 di7a:	mov	ds:[PSP_DTA].FFB_DRIVE,al
-	mov	ds:[PSP_DTA].FFB_DIRCLN,0
+	sub	ax,ax
+	mov	ds:[PSP_DTA].FFB_DIRCLN,ax
+	mov	word ptr ds:[PSP_DTA].FFB_RESERVED,ax
 	or	[dirFlags],DIRF_EMPTY
 	call	dirList
 	jnc	di5

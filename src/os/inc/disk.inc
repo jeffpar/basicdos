@@ -27,10 +27,48 @@ BOOT_BPB	equ	3		; BPB offset within boot sector
 BOOT_CFGFILE	equ	3Eh		; CFG_FILE offset in the BPB+file copy
 BOOT_GETLBA	equ	69h		; get_lba offset in the BPB+file copy
 BOOT_RDSECT	equ	79h		; read_sector offset (likewise)
+;
+; The boot code that begins BASDEV.COM (see boot.asm) isn't used on a FAT32
+; volume, whose boot code is BOOT32.BIN (see boot32.asm): after its first 512
+; bytes, the rest (beginning with BOOT32_SIG) is in sector BOOT32_LBA.
+;
+BOOT2_LEN	equ	318		; length of the boot code in BASDEV.COM
+BOOT32_LBA	equ	3		; reserved, and unused by Windows
+BOOT32_SIG	equ	3233h		; "32"
 
 ;
-; The venerable BIOS Parameter Block (BPB).
+; The venerable BIOS Parameter Block (BPB).  BASDOS32 renames the 16-bit fields
+; that BPBEX has 32-bit copies of, in separate definitions of BPB and BPBEX,
+; since MASM 4.00 doesn't allow conditionals inside a STRUC.
 ;
+	IFDEF	DOS32
+BPB		struc
+BPB_OEM		db	"PCJS.ORG"	; 00h: OEM signature
+BPB_SECBYTES	dw	?		; 08h: bytes per sector (eg, 0x200)
+BPB_CLUSSECS	db	?		; 0Ah: sectors per cluster (eg, 1)
+BPB_RESSECS	dw	?		; 0Bh: reserved (boot) sectors
+BPB_FATS	db	?		; 0Dh: FAT copies (eg, 2)
+BPB_DIRENTS	dw	?		; 0Eh: root directory entries
+BPB_DISKSECS16	dw	?		; 10h: (see BPBEX)
+BPB_MEDIA	db	?		; 12h: media ID; should match FAT ID
+BPB_FATSECS16	dw	?		; 13h
+BPB_TRACKSECS	dw	?		; 15h: sectors per track (eg, 8)
+BPB_DRIVEHEADS	dw	?		; 17h: number of heads (eg, 1)
+BPB_HIDDENSECS	dd	?		; 19h: number of hidden sectors
+BPB_LARGESECS	dd	?		; 1Dh: if DISKSECS is 0 (see DOS 3.31)
+;
+; Our on-disk additions to the BPB, which make it easier for the boot code
+; to do its job, among other things.
+;
+; Note that external legacy BPBs won't have these, so the FDD must calculate
+; and add them as part of the BUILDBPB process.
+;
+BPB_DRIVE	db	?		; 21h: drive # (filled in by boot code)
+BPB_CYLSECS	dw	?		; 22h: sectors per cylinder (eg, 8)
+BPB_LBAROOT16	dw	?		; 24h
+BPB_LBADATA16	dw	?		; 26h
+BPB		ends
+	ELSE
 BPB		struc
 BPB_OEM		db	"PCJS.ORG"	; 00h: OEM signature
 BPB_SECBYTES	dw	?		; 08h: bytes per sector (eg, 0x200)
@@ -57,11 +95,37 @@ BPB_CYLSECS	dw	?		; 22h: sectors per cylinder (eg, 8)
 BPB_LBAROOT	dw	?		; 24h: LBA of 1st root dir sector
 BPB_LBADATA	dw	?		; 26h: LBA of 1st data sector
 BPB		ends
+	ENDIF
 ;
 ; Beyond our on-disk additions to the BPB, we also have internal additions,
 ; hence the extended BPB (BPBEX) structure.  We do this instead of defining yet
 ; another structure -- like, say, a Drive Parameter Block (DPB).
 ;
+; BASDOS32 (see X32 in dos.inc) keeps 32-bit copies of a volume's numbers at
+; the end, since drivers know only the 16-bit ones (see set_bpb32).
+;
+	IFDEF	DOS32
+BPBEX		struc			; our internal structure for bpb_table
+BPB_STRUC	db	size BPB dup (?)
+BPB_TIMESTAMP	dd	?		; 28h: ticks from last refresh
+BPB_DEVICE	dd	?		; 2Ch: device driver
+BPB_SIG		db	?		; 30h: (holds SIG_BPB in DEBUG builds)
+BPB_CLUSLOG2	db	?		; 31h: shift count for CLUSSECS
+BPB_CLUSBYTES	dw	?		; 32h: BPB_CLUSSECS * BPB_SECBYTES
+BPB_CLUSTERS16	dw	?		; 34h
+BPB_FREECLNS16	dw	?		; 36h
+BPB_FIXED	dw	?		; 38h: non-zero if the drive is fixed
+BPB_FSINFO	dw	?		; 3Ah: LBA of the FSINFO sector, if any
+BPB_DISKSECS	dw	2 dup (?)	; 3Ch
+BPB_FATSECS	dw	2 dup (?)	; 40h
+BPB_LBAROOT	dw	2 dup (?)	; 44h
+BPB_LBADATA	dw	2 dup (?)	; 48h
+BPB_CLUSTERS	dw	2 dup (?)	; 4Ch
+BPB_FREECLNS	dw	2 dup (?)	; 50h
+BPB_NEXTCLN	dw	2 dup (?)	; 54h
+BPB_ROOTCLN	dw	2 dup (?)	; 58h: root directory (0 if not FAT32)
+BPBEX		ends
+	ELSE
 BPBEX		struc			; our internal structure for bpb_table
 BPB_STRUC	db	size BPB dup (?)
 BPB_TIMESTAMP	dd	?		; 28h: ticks from last refresh
@@ -74,6 +138,7 @@ BPB_FREECLNS	dw	?		; 36h: cached free clusters (-1 if unknown)
 BPB_FIXED	dw	?		; 38h: non-zero for non-removable drives
 BPB_NEXTCLN	dw	?		; 3Ah: where alloc_cln starts (0 if unknown)
 BPBEX		ends
+	ENDIF
 SIG_BPB		equ	'B'
 
 ;
@@ -123,6 +188,27 @@ DIR_DATE	dw	?		; 18h: date of last write (see below)
 DIR_CLN		dw	?		; 1Ah: first cluster number of file
 DIR_SIZE	dd	?		; 1Ch: 32-bit file size
 DIRENT		ends
+
+DIR_CLNHI	equ	DIR_PAD + 8	; 14h: upper half of DIR_CLN (FAT32)
+;
+; The sector that BPB_FSINFO locates on a FAT32 volume; its counts are hints,
+; and -1 is unknown (see set_bpb32 and fat_count).
+;
+FSINFO		struc
+FSI_SIG1	dw	2 dup (?)	; 000h: "RRaA"
+FSI_RSVD	db    480 dup (?)	; 004h
+FSI_SIG2	dw	2 dup (?)	; 1E4h: "rrAa"
+FSI_FREE	dw	2 dup (?)	; 1E8h: # of free clusters
+FSI_NEXT	dw	2 dup (?)	; 1ECh: cluster to start looking from
+FSINFO		ends
+;
+; FAT32 fields in a boot sector, beyond the BPB fields that every FAT has.
+;
+BS_FAT32	equ	24h		; start of the FAT32 fields
+BS_FATSECS32	equ	24h		; dword: sectors per FAT
+BS_ROOTCLN	equ	2Ch		; dword: 1st cluster of root directory
+BS_FSINFO	equ	30h		; word: LBA of the FSINFO sector
+BS_END32	equ	5Ah		; end of the FAT32 fields
 ;
 ;   Time:   Bits 0-4 = seconds/2, bits 5-10 = minute, 11-15 = hour
 ;   Date:   Bits 0-4 = day, bits 5-8 = month, bits 9-15 = year-1980

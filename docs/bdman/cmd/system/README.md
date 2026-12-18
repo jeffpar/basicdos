@@ -63,6 +63,7 @@ KILL without a session number is a syntax error.
 ### LIST
 
 > LIST [*line*][-[*line*]]  
+> LIST DRIVES  
 > LIST FILES  
 > LIST MODULES  
 > LIST VARS
@@ -70,6 +71,15 @@ KILL without a session number is a syntax error.
 Lists all lines of the currently loaded BAS or BAT program, or the specified range of lines (eg, `LIST 100`, `LIST 100-200`, `LIST 100-`, or `LIST -200`).  Lines without line numbers are listed with the numbered line that precedes them.  Each line is listed as [SAVE](../disk/#save) writes it (a line number is followed by one space), so the listing lines up the same way as the saved file does with [TYPE](../disk/#type) (eg, a line indented with a tab starts at the next tab stop).
 
 `LIST VARS` lists preserved string variables such as `PATH$` first, followed by the current session's ordinary variables and their values in allocation order.  Names include `%`, `#`, or `$` to identify their types, and string values are quoted.  Arrays show each dimension's lower and upper bounds (eg, `A%(0 TO 2, 0 TO 3)`), without listing their elements.  A function defined with [DEF](../basic/def/) shows its return type's suffix and its number of parameters (eg, `ADD%(2) = function`), since its parameter names aren't kept.  The listing can be redirected (eg, `LIST VARS > VARS.TXT` at the prompt) or paged with `LIST VARS | MORE`.  
+`LIST DRIVES` lists every drive in the system, under headings: its letter, its type (`Diskette`, `Hard disk`, `CD-ROM`, `RAM disk` for a [VDISK](../../cfg/#device), `Network` for a network drive, or for any other driver, the driver's name), and if there's a disk in the drive that BASIC-DOS can use, the disk's capacity in kilobytes and its volume label, if it has one.  The capacity is the space for files and directories (the same space that [DIR](../disk/#dir)'s totals count), so it's a little less than the size of the disk.  A drive with no disk, or with a disk that BASIC-DOS can't use (eg, a hard disk that hasn't been formatted), has no capacity or label, and listing it doesn't display a `Not ready` error.  For example, with no diskette in drive B:
+
+	[A:\]LIST DRIVES
+	Drive  Type       Capacity  Label
+	A:     Diskette       354K  BD-DISK1
+	B:     Diskette
+	C:     Hard disk    20800K  BD-20MB
+	D:     CD-ROM      665600K  WOLF3D
+
 `LIST FILES` lists every file and device that's open in the system, by any session: its name, whether it's open for reading (`R`), writing (`W`), or both (`RW`), and each program that's using it, with its session's number (see [START](#start)), followed by `*` if it's the current session.  If more than one program is using it, each one after the first has a line of its own.  For example, while session 2 runs a BASIC program that has DATA.TMP open:
 
 	[A:\]LIST FILES
@@ -93,7 +103,7 @@ Each session's console is a device that's open, and so are its AUX and PRN devic
 	DOSCALLS           4   LINK386   A:\BD\DLL\DOSCALLS.DLL
 	4 modules loaded
 
-Like LIST VARS, both lists can be redirected or paged (eg, `LIST FILES | MORE`, which also lists the pipe and MORE).  When BASIC-DOS loads only COMMAND.COM's core (see [Low Memory](../../lang/#low-memory)), LIST FILES, LIST MODULES, and LIST VARS display `Not enough memory`.
+Like LIST VARS, these lists can be redirected or paged (eg, `LIST FILES | MORE`, which also lists the pipe and MORE).  When BASIC-DOS loads only COMMAND.COM's core (see [Low Memory](../../lang/#low-memory)), LIST DRIVES, LIST FILES, LIST MODULES, and LIST VARS display `Not enough memory`.
 
 ### LLIST
 
@@ -103,7 +113,7 @@ Lists all lines (or the specified range of lines) like [LIST](#list), but to the
 
 ### MEM
 
-> MEM
+> MEM [/D]
 
 Displays the total memory ("bytes total") and the memory available for running external programs ("bytes available").
 
@@ -111,11 +121,26 @@ The available memory includes the transient portion of COMMAND.COM, since it's s
 
 A line follows for anything that's unavailable: `Floating-point disabled` when the FPU driver was skipped or couldn't be loaded, and `Features limited (see HELP CORE)` when there wasn't enough memory for all of COMMAND.COM (see [Low Memory](../../lang/#low-memory) for what's left out).
 
-To see every device driver and memory block, use the DM command of [DEBUG.COM](../external/debug/#dm).
+With `/D`, MEM first lists how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for the disk buffers (see [BUFFERS=](../../cfg/#buffers)) and the open file table (see [FILES=](../../cfg/#files)).  A driver's memory doesn't include any memory that it allocates later (eg, a console's screen buffer), and on a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
 
 	MEM
 	  262144 bytes total
-	  208080 bytes available
+	  191440 bytes available
+
+	MEM /D
+	    1312 bytes for CPU:
+	      32 bytes for NUL:
+	    5504 bytes for COM1:
+	      64 bytes for COM2:
+	     208 bytes for LPT1:
+	    1008 bytes for CLOCK:
+	    1744 bytes for FDD:
+	     752 bytes for PIPE:
+	    6000 bytes for FPU:
+	    2112 bytes for 4 buffers
+	    1080 bytes for 20 files
+	  262144 bytes total
+	  191440 bytes available
 
 ### NEW
 

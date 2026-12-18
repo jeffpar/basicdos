@@ -19,7 +19,8 @@
 FILE_MAX	equ	4		; max OPEN files (#1-#4)
 FILE_SLOT	equ	10		; size of each file's slot
 FS_RLEN		equ	FILE_DATA+2	; record length (byte)
-FS_REC		equ	FILE_DATA+4	; last record # (word)
+FS_RECHI	equ	FILE_DATA+3	; bits 16-23 of last record # (byte)
+FS_REC		equ	FILE_DATA+4	; bits 0-15 of last record # (word)
 FS_FIELDS	equ	FILE_DATA+6	; FIELD table (dword; see setField)
 FILE_CUR	equ	FILE_DATA+40	; handle for INPUT (see selectInput)
 FILE_POS	equ	FILE_DATA+42	; position in the INPUT line (byte)

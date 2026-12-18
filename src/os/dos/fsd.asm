@@ -474,7 +474,7 @@ DEFPROC	fsd_rmdir,DOS
 	mov	bx,offset dsk_rmdir
 	call	fsd_path		; (returns only if a driver changes it)
 	LOCK_SCB
-	mov	[cwd_cln],0		; (a removed directory's ID is reused)
+	X32I	<mov [cwd_cln],0>,0	; (a removed directory's ID is reused)
 	call	fsd_dirpath		; DL = drive #, DI -> BPB, ES = DOS
 	jc	frm9
 	mov	ax,-1
@@ -605,7 +605,7 @@ DEFPROC	fsd_rename,DOS
 	mov	bx,offset dsk_rename
 	call	fsd_path		; (returns only if a driver changes it)
 	LOCK_SCB
-	mov	[cwd_cln],0		; a renamed directory has a new path
+	X32I	<mov [cwd_cln],0>,0	; a renamed directory has a new path
 	mov	si,di
 	mov	ds,[bp].REG_ES		; DS:SI -> new name
 	ASSUME	DS:NOTHING
@@ -625,8 +625,8 @@ frn1:	cmp	ax,ERR_NOFILE		; but was the new name valid?
 ; on the stack, since the next chk_filename call will overwrite them.
 ;
 	mov	bx,cs:[scb_active]
-	lea	si,[bx].SCB_DIRCLN + size SCB_FILENAME + 2
-	mov	cx,(size SCB_FILENAME + 2) SHR 1
+	lea	si,[bx].SCB_DIRCLN + size SCB_FILENAME + CLN_SIZE
+	mov	cx,(size SCB_FILENAME + CLN_SIZE) SHR 1
 frn2:	dec	si
 	dec	si
 	push	word ptr cs:[si]
@@ -634,7 +634,7 @@ frn2:	dec	si
 	call	fsd_file		; DS:SI -> DIRENT, AL = drive #
 	jc	frn8
 	mov	di,sp			; SS:DI -> new directory, drive #, etc
-	cmp	al,ss:[di+2]		; same drive?
+	cmp	al,ss:[di+CLN_SIZE]	; same drive?
 	mov	ax,ERR_NOTSAME
 	jne	frn7			; no
 	mov	al,ERR_ACCDENIED
@@ -645,21 +645,21 @@ frn2:	dec	si
 	test	[si].DIR_ATTR,DIRATTR_SUBDIR
 	jnz	frn3			; directories have no open file SFB
 	mov	bl,MODE_ACC_RW
-	mov	al,ss:[di+2]
+	mov	al,ss:[di+CLN_SIZE]
 	call	sfb_chkopen		; is the file open?
 	jc	frn8			; yes
-frn3:	mov	al,ss:[di+2]		; AL = drive #
+frn3:	mov	al,ss:[di+CLN_SIZE]	; AL = drive #
 	mov	ah,DOS_DSK_RENAME
 	mov	dx,ss:[di]		; DX = new directory
 	push	ss
 	pop	es
-	add	di,3			; ES:DI -> new name
+	add	di,CLN_SIZE+1		; ES:DI -> new name
 	mov	bx,cs:[scb_active]
 	mov	bx,cs:[bx].SCB_DIRCLN	; BX = existing directory
 	call	fsd_request		; the driver renames it
 	jmp	short frn8
 frn7:	stc
-frn8:	mov	cx,(size SCB_FILENAME + 2) SHR 1
+frn8:	mov	cx,(size SCB_FILENAME + CLN_SIZE) SHR 1
 frn8a:	pop	dx			; discard the saved name
 	loop	frn8a			; (without affecting carry)
 frn9:	jmp	fsd_ret

@@ -567,6 +567,9 @@ msg2:
 	je	msg3			; no
 	call	r3_ctrlc		; yes (see r3_ctrlc)
 msg3:	mov	sp,bp
+	IFDEF	DOS32
+	LOAD32
+	ENDIF
 	pop	bp
 	pop	di
 	pop	es
@@ -577,6 +580,9 @@ msg3:	mov	sp,bp
 	pop	cx
 	pop	bx
 	pop	ax
+	IFDEF	DOS32
+	add	sp,WS_SIZE32		; skip WS_EAX through WS_EDI
+	ENDIF
 	ret
 ENDPROC	msc_sigctrlc
 

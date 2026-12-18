@@ -15,7 +15,7 @@
 ;
 
 VERSION_MAJOR	equ	2	; eg, MS-DOS 3.20 return 3 (03h)
-VERSION_MINOR	equ	21	; eg, MS-DOS 3.20 returns 20 (14h)
+VERSION_MINOR	equ	32	; eg, MS-DOS 3.20 returns 20 (14h)
 VERSION_REV	equ	0	; 0 (none) or 1-26 (A-Z)
 
 	IF VERSION_REV

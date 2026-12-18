@@ -388,7 +388,11 @@ ld10d:	push	cx
 ld10e:	DBGINIT	STRUCT,es:[di],BPB
 	mov	es:[di].BPB_DRIVE,al
 	mov	es:[di].BPB_DEVICE._SEG,dx
+	IFDEF	DOS32
+	mov	es:[di].BPB_FREECLNS16,-1
+	ELSE
 	mov	es:[di].BPB_FREECLNS,-1
+	ENDIF
 	mov	es:[di].BPB_FIXED,1
 	add	di,size BPBEX
 	inc	ax

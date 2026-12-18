@@ -7,13 +7,14 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; KILL, which ends a session, LIST FILES, which lists the open files, LIST
-; MODULES, which lists the loaded libraries, and MEM /D, which lists the memory
-; that the drivers, buffers, and files use.
+; KILL, which ends a session, LIST DRIVES, which lists the drives, LIST FILES,
+; which lists the open files, LIST MODULES, which lists the loaded libraries,
+; and MEM /D, which lists the memory that the drivers, buffers, and files use.
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM).
 ;
 	DOSFUNC equ 1
+	DOSFFB equ 1
 	include	cmd.inc
 	include	bios.inc
 	include	dos.inc
@@ -23,7 +24,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<getToken,usageError,printCRLF,memTotal>
+	EXTNEAR	<getToken,usageError,printCRLF,memTotal,splitName>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -77,6 +78,117 @@ kl7:	PRINTF	<"Invalid session",13,10>
 	stc
 kl9:	ret
 ENDPROC	cmdKill
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; listDrives
+;
+; LIST DRIVES lists every drive in the system: its letter, its type (from
+; the first letter of its driver's name, or the name itself, for a driver we
+; don't know), and if there's a disk in it that DOS can use, the disk's
+; capacity (that of its clusters, as DIR's totals are) and volume label.  DOS
+; checks for a disk without reporting a hard error (see item_query), so an
+; empty drive is listed without a prompt.
+;
+; Inputs:
+;	DS = ES = SS
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	OPTION_TOKENS (through cmdList)
+;
+LD_BUF		equ	16		; room for a name or a filespec
+
+DEFPROC	listDrives
+	push	bp
+	sub	sp,LD_BUF
+	mov	bp,sp			; BP -> buffer
+	PRINTF	<"Drive  Type       Capacity  Label",13,10>
+	sub	cx,cx			; CX = drive #
+ld1:	mov	di,bp			; ES:DI -> where the name goes
+	push	cx
+	DOSUTIL	QRYSCB,6		; CX = zero if there's a disk
+	pop	dx			; DX = drive #
+	jnc	ld2
+	add	sp,LD_BUF		; no more drives
+	pop	bp
+	clc
+	ret
+ld2:	push	dx
+	push	cx
+	add	dl,'A'
+	PRINTF	<"%c:     ">,dx
+	mov	al,[bp]			; AL = 1st letter of the driver's name
+	cmp	al,'F'			; FDD?
+	jne	ld2a
+	PRINTF	<"Diskette   ">
+	jmp	short ld3
+ld2a:	cmp	al,'H'			; HDD?
+	jne	ld2b
+	PRINTF	<"Hard disk  ">
+	jmp	short ld3
+ld2b:	cmp	al,'C'			; CDD?
+	jne	ld2c
+	PRINTF	<"CD-ROM     ">
+	jmp	short ld3
+ld2c:	cmp	al,'V'			; VDISK?
+	jne	ld2d
+	PRINTF	<"RAM disk   ">
+	jmp	short ld3
+ld2d:	cmp	al,'S'			; SMB?
+	jne	ld2e
+	PRINTF	<"Network    ">
+	jmp	short ld3
+ld2e:	PRINTF	<"%-11.8s">,bp		; some other driver, so list its name
+ld3:	pop	cx
+	pop	dx
+	push	dx			; DX = drive # again
+	test	cx,cx			; is there a disk?
+	jnz	ld7			; no
+	inc	dx			; DL = drive # (from 1)
+	mov	ah,DOS_DSK_GETINFO
+	int	21h			; AX, CX, DX = sizes (see dsk_getinfo)
+	jc	ld7
+	push	dx
+	mul	cx			; AX = bytes per cluster
+	pop	dx
+	mul	dx			; DX:AX = bytes
+	mov	cx,10
+ld4:	shr	dx,1
+	rcr	ax,1
+	loop	ld4			; DX:AX = Kb
+	PRINTF	<"%7ldK  ">,ax,dx
+	pop	ax
+	push	ax			; AL = drive # again
+	mov	di,bp			; ES:DI -> where the filespec goes
+	add	al,'A'
+	mov	ah,':'
+	stosw				; the drive
+	mov	bx,ds:[PSP_HEAP]
+	mov	al,[bx].PATH_CHAR
+	mov	ah,'*'
+	stosw				; its root
+	mov	ax,'*.'
+	stosw				; and every name (ie, "*.*")
+	mov	al,0
+	stosb
+	mov	dx,bp			; DS:DX -> filespec
+	mov	cx,DIRATTR_VOLUME
+	mov	ah,DOS_DSK_FFIRST
+	int	21h			; is there a volume label?
+	jc	ld7			; no
+	call	splitName		; AX = name length, SI, DI
+	PRINTF	<"%-8.*s%s">,ax,si,di
+ld7:	call	printCRLF
+	pop	cx
+	inc	cx			; CX = next drive #
+	jmp	ld1
+ENDPROC	listDrives
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

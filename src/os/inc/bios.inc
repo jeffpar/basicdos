@@ -199,6 +199,24 @@ DPT		ends
 ; buffers (FAT_BUFHDR and DIR_BUFHDR below, plus any extra BUFFERS) form a
 ; circular chain, from most recently used (buf_head) to least recently used.
 ;
+; In BASDOS32 (see X32 in dos.inc), BUF_LBA is 32 bits; BUF_DIRCLN moves to
+; make room (and has only the lower half of the directory's cluster, since it's
+; a hint), and every buffer is 512 bytes.  It's a separate definition, since
+; MASM 4.00 doesn't allow conditionals inside a STRUC (see WS_TEMP in dos.inc).
+;
+	IFDEF	DOS32
+BUFHDR		struc		; 16-byte buffer header
+BUF_PREV	dw	?	; 00h: prev buffer header paragraph
+BUF_NEXT	dw	?	; 02h: next buffer header paragraph
+BUF_DIRCLN	dw	?	; 04h: directory of data (DIR_BUF only)
+BUF_DRIVE	db	?	; 06h: drive number of buffer data
+BUF_SIG		db	?	; 07h: (holds SIG_BUF in DEBUG builds)
+BUF_DIRTY	db	?	; 08h: non-zero if buffer data must be written
+BUF_TYPE	db	?	; 09h: 0 for FAT, 1 for file, 10h for DIR data
+BUF_LBA		dw	2 dup (?); 0Ah: LBA of buffer data
+BUF_DIRREL	dw	?	; 0Eh: relative sector # (DIR_BUF only)
+BUFHDR		ends
+	ELSE
 BUFHDR		struc		; 16-byte buffer header
 BUF_PREV	dw	?	; 00h: prev buffer header paragraph
 BUF_NEXT	dw	?	; 02h: next buffer header paragraph
@@ -211,6 +229,7 @@ BUF_LBA		dw	?	; 0Ah: LBA of buffer data
 BUF_DIRCLN	dw	?	; 0Ch: directory of data (DIR_BUF only)
 BUF_DIRREL	dw	?	; 0Eh: relative sector # (DIR_BUF only)
 BUFHDR		ends
+	ENDIF
 SIG_BUF		equ	'B'
 
 ;
@@ -414,7 +433,8 @@ CPU_ARENA	dd	?		; 514h: CPU arena (see cpu.inc)
 HOT_KEY		db	?		; 518h: HOTKEY= character (0 if none)
 CDD_UNITS	db	?		; 519h: # CD-ROM drives
 CDD_SEG		dw	?		; 51Ah: CDD driver header segment
-		db	6 dup (?)	; 51Ch: reserved
+DOS_CPU		db	?		; 51Ch: CPUTYPE_80386 for BASDOS32
+		db	5 dup (?)	; 51Dh: reserved
 DPT_ACTIVE	DPT	<>		; 522h: active DPT
 BOOT_KEY	dw	?		; 52Dh: set by boot sector
 		db	1 dup (?)	; 52Fh: paragraph padding

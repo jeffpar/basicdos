@@ -14,6 +14,7 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
+	include	disk.inc
 	include	query.inc
 	include	nemod.inc
 
@@ -21,10 +22,10 @@ DOS	segment word public 'CODE'
 
 	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
-	EXTNEAR	<qry_ses,scb_release>
+	EXTNEAR	<qry_ses,scb_release,get_bpb>
 	EXTWORD	<dos_data,ne_mods>
-	EXTBYTE	<scb_locked>
-	EXTLONG	<sfb_table,dev_head>
+	EXTBYTE	<scb_locked,err_active>
+	EXTLONG	<sfb_table,dev_head,bpb_table>
 
 ;
 ; A machine with 64K or less has only one console, and a second session only
@@ -32,8 +33,9 @@ DOS	segment word public 'CODE'
 ; which follows fcb_code (see basdos.lrf), and set_fault makes each jump to it
 ; fall through instead: in chk_devname, so that a name like "@2" is an
 ; ordinary name, in mem_session, so that a BASIC program's name stays zero,
-; and in utl_qryscb, so that every query is about a session (only LIST FILES,
-; LIST MODULES, and MEM /D make any others, and they aren't in COMMAND's core).
+; and in utl_qryscb, so that every query is about a session (only LIST DRIVES,
+; LIST FILES, LIST MODULES, and MEM /D make any others, and they aren't in
+; COMMAND's core).
 ;
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -213,7 +215,7 @@ ENDPROC	ses_home
 ;
 ; item_query
 ;
-; utl_qryscb jumps here first, for the queries (REG_AL = 3, 4, or 5) that
+; utl_qryscb jumps here first, for the queries (REG_AL = 3, 4, 5, or 6) that
 ; aren't about a session; the rest go back to it (qry_ses).
 ;
 ; Inputs:
@@ -222,8 +224,10 @@ ENDPROC	ses_home
 ; Outputs:
 ;	On success, carry clear, and the caller's buffer is filled
 ;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
-;	On failure, carry set, AX = error code (ie, no such file, library, or
-;	driver)
+;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
+;	error code if not (eg, ERR_NOTREADY), and the rest as with REG_AL = 5
+;	On failure, carry set, AX = error code (ie, no such file, library,
+;	driver, or drive)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -266,6 +270,7 @@ iq1:	LOCK_SCB
 ;
 iq4:	cmp	al,5			; a driver?
 	je	iqd			; yes
+	ja	iqv			; no, a drive
 	mov	bl,cl
 	call	mem_pmode		; protected mode?
 	jnc	iq8			; no
@@ -295,10 +300,34 @@ iq9:	UNLOCK_SCB_RET
 ; A driver's number is its position in the driver list (DEVICE= drivers come
 ; first), and the caller's buffer gets its DDH_NAME (8 characters).
 ;
+;
+; A drive's number is zero for A:, and the caller gets its driver's name (and
+; size), as for a driver, after we check for a disk (with a media check, as
+; any other request for the drive would start with), without reporting an
+; error as a hard error (see dev_error), since the caller just wants to know.
+;
+iqv:	mov	al,size BPBEX
+	mul	cl
+	mov	si,[bpb_table]._OFF
+	add	si,ax			; SI -> the drive's BPB
+	cmp	si,[bpb_table]._SEG	; is there one?
+	jae	iq8			; no
+	inc	[err_active]		; treat hard errors as FAIL
+	mov	dl,cl
+	call	get_bpb			; AX = error code if carry set
+	dec	[err_active]		; (carry is unchanged)
+	jc	iqv1
+	sub	ax,ax
+iqv1:	mov	[bp].REG_CX,ax
+	lds	si,[si].BPB_DEVICE	; DS:SI -> the drive's driver
+	ASSUME	DS:NOTHING
+	jmp	short iqd2
+	ASSUME	DS:DOS
 iqd:	mov	ch,0			; CX = driver #
 	lds	si,[dev_head]		; DS:SI -> 1st driver
 	ASSUME	DS:NOTHING
 iqd1:	cmp	si,-1			; end of the list?
+	stc				; (carry set if so)
 	je	iqd8			; yes
 	jcxz	iqd2			; this is the one
 	dec	cx

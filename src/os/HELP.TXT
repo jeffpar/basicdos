@@ -42,7 +42,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  A volume with more than about 520,000 clusters can't be checked.
 Options:\
 	~V  List every file
 
@@ -80,13 +80,13 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
 [c]COPY *input* [*output*] [~S] [~Y]
-Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S needs all of COMMAND (see HELP CORE).
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S and asking need all of COMMAND (see HELP CORE).
 Options:\
 	~S  Copy subdirectories also\
 	~Y  Overwrite files without asking
 
 CORE
-On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, file operations, less common statements and functions, support for tokenized BAS files, DIR's ~F, ~N, ~R, ~S, ~T, and ~Z options, COPY's ~S option (and asking before it overwrites files), KILL, and START (except START ~R) may be unavailable.  This affects the following features:
+On low memory systems, BASIC-DOS loads only core features, so floating-point support, graphics operations, and less common statements, functions, and command options may be unavailable.  The core features include:
 
 [f]COS(*x*)
 Returns the cosine of *x*, where *x* is in radians.
@@ -242,7 +242,7 @@ Returns *x* truncated to an integer (eg, FIX(-2.5) is -2).  See also INT.
 Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1) to the *variable* each time, until it passes the *limit*.
 
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8]
-Formats the diskette or hard disk volume in *drive*.  ~1 and ~8 are only for 360K diskettes.
+Formats the diskette or hard disk volume in *drive*.  ~1 and ~8 are only for 360K diskettes.  A new hard disk volume over 32Mb (which requires BASDOS32.COM, on an 80386) is a FAT32 volume.
 Options:\
 	~S        Run SYS to make it bootable\
 	~V        Ask for a label\
@@ -267,15 +267,15 @@ Calls the subroutine at the line with the specified label number; the subroutine
 [b]GOTO *label*
 Transfers program control to the line with the specified label number.
 
-[e]HELP [*keyword*|ALL|BASIC|CORE|FUNC|CMD|EXT]
+[e]HELP [*keyword*|ALL|BASIC|CORE|EXT|FUNC|INT|KEYS]
 Prints help for *keyword* (eg, HELP MID$) or the specified category.
 Categories:\
-	ALL    Every keyword\
+	ALL    All features\
 	BASIC  BASIC statements\
-	CORE   Not in low memory\
-	FUNC   Functions\
-	CMD    Internal commands\
+	CORE   Essential features\
 	EXT    External commands\
+	FUNC   Functions\
+	INT    Internal commands\
 	KEYS   Line-editing keys
 
 [f+]HEX$(*n*)
@@ -353,8 +353,9 @@ Assigns the value of the *expression* to the *variable*.  LET is optional (eg, A
 Draws a line (or with B, a box; or with BF, a filled box) in a graphics mode.  If the first point is omitted, the last point is used.
 LINE INPUT [*prompt*;]*variable$* (or LINE INPUT #*n*,*variable$*) reads a whole line from the keyboard (or file *n*) into the string variable.
 
-[b]LIST [*line*][-[*line*]] or LIST FILES|MODULES|VARS
+[b]LIST [*line*][-[*line*]] or LIST DRIVES|FILES|MODULES|VARS
 Lists the lines (or the specified range of lines) of the loaded BAS or BAT program.  LIST VARS lists the variables and their values.
+LIST DRIVES lists every drive and its type, with the capacity and volume label of the disk in it, if any.
 LIST FILES lists every open file and device, and LIST MODULES lists every loaded library (DLL), with the programs that are using each one.
 To add a line to the program (or replace the line with the same number), type the line with its line number at the prompt.
 
@@ -362,7 +363,7 @@ To add a line to the program (or replace the line with the same number), type th
 Lists program lines like LIST, but to the printer (PRN, normally LPT1).
 
 [b]LOAD *file* or LOAD *drive*: [*disk*|*n*]
-Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC.  LOAD can't be used in a program.
+Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC (which needs all of COMMAND; see HELP CORE).  LOAD can't be used in a program.
 In PCjs, LOAD *drive*: puts the *disk* whose name has the specified words (or which has the specified file, eg, ADVENT.EXE) in the drive, or lists the matches (*n* picks one); without a *disk*, it prints the drive's disk.
 
 [f+]LOC(*n*)
@@ -409,7 +410,7 @@ Creates a new directory.
 [c]MEM [~D]
 Prints the total and available memory, and any unavailable features (eg, floating-point; see HELP CORE).
 Options:\
-	~D  Print the memory used by each driver, the buffers, and the files
+	~D  Print memory usage by drivers, buffers, and files
 
 [b+]MERGE *file*
 Adds the numbered lines of the specified BAS file (searching PATH$ if necessary) to the loaded program, replacing any lines with the same numbers.  In a program, use CHAIN MERGE instead.
@@ -653,7 +654,7 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 Returns the square root of *x*, which must not be negative.
 
 [c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]] or START ~R
-Runs *program* in a new session, with its own console.  Use ~A to specify a different monitor (eg, ~A:CGA) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can use KILL to kill the session.
+Runs *program* in a new session, with its own console.  Use ~A to specify a different monitor (eg, ~A:CGA) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can use KILL to kill the session.  Only START ~R is available in low memory (see HELP CORE).
 Options:\
 	~A:*adapter* (MDA/xGA/COMn)\
 	~B  Start in the background\
@@ -672,7 +673,7 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 Exchanges the values of two variables (or array elements) of the same type.
 
 [e]SYS *drive*: [~B] [~D]
-Copies the startup files and the BD directory from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.
+Copies the startup files and the BD directory from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT16 volume over 32Mb can't be made bootable, and a FAT32 volume boots only on an 80386.
 Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
@@ -780,7 +781,7 @@ Options:\
 	~C  Print only byte counts
 
 [e]WEB [~D:*date*] [[http://]*host*[:*port*][/*path*]]
-Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it prints the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.
+Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it prints the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.  On the release diskettes, WEB is on Disk 2.
 Options:\
 	~D:*date*  As of yyyy[-mm[-dd]]
 

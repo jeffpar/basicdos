@@ -136,6 +136,8 @@ The Session Control Block is internal to DOS; there's one for each session (see 
 | 40h | SCB_MAPSEL | DOS_UTL_MAPSEG selector, if any |
 | 42h | SCB_SP0 | Ring 0 stack of the session's current program, at ring 3 (see [Ring 3](../mmu/#ring3)) |
 
+In BASDOS32.COM, the kernel for an 80386 or later (see [Components](../arch/#components)), cluster numbers are 32 bits, so SCB_DIRCLN (4 bytes) and SCB_FILENAME move to the end, at 46h and 4Ah, and an SCB is 56h bytes; the other fields don't move.
+
 ### FFB
 
 The Find File Block is stored in the DTA by DOS_DSK_FFIRST and DOS_DSK_FNEXT.
@@ -146,7 +148,7 @@ The Find File Block is stored in the DTA by DOS_DSK_FFIRST and DOS_DSK_FNEXT.
 | 01h | FFB_SATTR | Search attributes |
 | 02h | FFB_FILESPEC | Filespec (11 characters) |
 | 0Dh | FFB_DIRCLN | Directory (first cluster, or 0 for the root) being searched |
-| 0Fh | FFB_RESERVED | Reserved |
+| 0Fh | FFB_RESERVED | Reserved (in BASDOS32.COM, its first word is the upper half of the directory's first cluster) |
 | 13h | FFB_DIRNUM | Directory entry # |
 | 15h | FFB_ATTR | File attributes |
 | 16h | FFB_TIME | File time |
@@ -180,6 +182,8 @@ The System File Block is internal to DOS; there's one for each open file or devi
 | 30h | SFB_DIRCLN | Directory (first cluster, or 0 for the root) of the directory entry (files only) |
 | 32h | SFB_HINTCLN | A cluster known to be in the file (0 if none), so that seeks rarely walk the cluster chain from the start (files only) |
 | 34h | SFB_HINTIDX | Cluster index of SFB_HINTCLN within the file (files only) |
+
+In BASDOS32.COM, the cluster fields are 32 bits, at the end: SFB_CLN (30h), SFB_CURCLN (34h), SFB_DIRCLN (38h), SFB_HINTCLN (3Ch), and SFB_HINTIDX (40h), so an SFB is 44h bytes; the other fields don't move (the word at 1Ah has only the lower half of the first cluster, as the directory entry does, and the word at 24h is unused).
 
 ### FCB
 

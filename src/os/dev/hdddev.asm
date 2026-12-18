@@ -10,8 +10,9 @@
 ; This driver supports IBM PC XT (model 5160) and PC AT (model 5170) hard
 ; disks, by way of the ROM BIOS (INT 13h with drive numbers 80h and up).  At
 ; initialization, it reads the Master Boot Record (MBR) of every hard disk, and
-; every FAT12/FAT16 partition becomes a "volume" (ie, a unit of this driver),
-; which the kernel presents as drives C:, D:, etc (see sysinit).
+; every FAT partition becomes a "volume" (ie, a unit of this driver), which
+; the kernel presents as drives C:, D:, etc (see sysinit).  Volumes with more
+; than 65535 sectors (and FAT32 volumes) require BASDOS32 (see DOS_CPU).
 ;
 ; Compared to the FDD driver, this driver is simpler in some respects (eg, no
 ; media changes), and more complicated in others (eg, every LBA is relative
@@ -71,9 +72,13 @@ PART_TYPE	equ	4		; offset of partition type in entry
 PART_LBA	equ	8		; offset of partition LBA in entry
 PART_FAT12	equ	01h		; FAT12 partition type
 PART_FAT16	equ	04h		; FAT16 with fewer than 65536 sectors
+PART_FAT16B	equ	06h		; FAT16 with 65536 or more
+PART_FAT32	equ	0Bh		; FAT32
+PART_FAT32L	equ	0Ch		; FAT32 (for LBA requests)
 
 	DEFBYTE	hdd_base,2		; drive # of the first volume
 	DEFBYTE	hdd_vols,0		; # volumes
+	DEFBYTE	hdd_big,0		; non-zero if BASDOS32 (see DOS_CPU)
 	DEFLBL	vol_table,byte
 	db	(size VOL) * MAX_VOLS dup (0)
 
@@ -157,8 +162,8 @@ ENDPROC	ddhdd_mediachk
 ; using the drive geometry and volume location that we found during
 ; initialization.
 ;
-; Since the kernel currently supports only FAT12/FAT16 volumes with 16-bit sector
-; numbers, any other volume is reported as unknown media.
+; BASDOS supports only FAT12/FAT16 volumes with 16-bit sector numbers, so for
+; that kernel, any other volume is reported as unknown media.
 ;
 ; Inputs:
 ;	ES:DI -> DDP (in particular, DDPRW_BPB -> BPB)
@@ -226,9 +231,13 @@ ENDPROC	ddhdd_buildbpb
 ; support the volume (512-byte sectors, 16-bit sector numbers, and a
 ; power-of-two number of sectors per cluster).
 ;
+; If it has 32-bit sector numbers and the kernel is BASDOS32, we supply only
+; BPB_LARGESECS, BPB_CLUSLOG2, and BPB_CLUSBYTES, and the kernel does the rest
+; (see set_bpb32 in fat32.asm).
+;
 ; Inputs:
 ;	CS:BX -> VOL
-;	DS:SI -> BPB data (at least BPB_HIDDENSECS bytes)
+;	DS:SI -> BPB data (BPB_HIDDENSECS bytes, or through BPB_LARGESECS)
 ;	ES:DI -> BPB to initialize
 ;
 ; Outputs:
@@ -259,14 +268,35 @@ DEFPROC	init_bpb
 	mov	es:[di].BPB_TIMESTAMP._SEG,cx
 ;
 ; Make sure we can support the volume (512-byte sectors, 16-bit sector
-; numbers, and a power-of-two number of sectors per cluster).
+; numbers unless the kernel is BASDOS32, and a power-of-two number of sectors
+; per cluster).
 ;
 	cmp	es:[di].BPB_SECBYTES,512
-	jne	bb7
+	jne	bb5
 	mov	dx,es:[di].BPB_DISKSECS
 	test	dx,dx			; more than 65535 sectors?
-	jz	bb7			; yes
-	sub	cx,cx
+	jnz	bb5b			; no
+	cmp	cs:[hdd_big],dl		; yes, does the kernel support it?
+	je	bb5			; no
+;
+; The BIOS can't reach cylinder 1024 or beyond, so make sure that the volume
+; ends before that.
+;
+	mov	bx,[si+BPB_LARGESECS-BPB_HIDDENSECS].LW
+	mov	cx,[si+BPB_LARGESECS-BPB_HIDDENSECS].HW
+	mov	es:[di].BPB_LARGESECS.LW,bx
+	mov	es:[di].BPB_LARGESECS.HW,cx
+	add	bx,es:[di].BPB_HIDDENSECS.LW
+	adc	cx,es:[di].BPB_HIDDENSECS.HW
+	jc	bb5
+	mov	ax,1024
+	mul	es:[di].BPB_CYLSECS	; DX:AX = # sectors it can reach
+	sub	ax,bx
+	sbb	dx,cx
+	jnc	bb5a
+bb5:	jmp	bb7
+bb5a:	sub	dx,dx			; DX = 0 (32-bit sector numbers)
+bb5b:	sub	cx,cx
 	mov	al,es:[di].BPB_CLUSSECS
 	test	al,al			; calculate LOG2 of CLUSSECS
 	jz	bb7
@@ -279,6 +309,8 @@ bb6a:	jnz	bb7			; CLUSSECS isn't a power-of-two
 	mov	ax,512
 	shl	ax,cl			; use CLUSLOG2 to calculate CLUSBYTES
 	mov	es:[di].BPB_CLUSBYTES,ax
+	test	dx,dx
+	jz	bb6b			; the kernel does the rest
 ;
 ; Calculate the LBAs of the root directory and the first data sector.
 ;
@@ -309,7 +341,7 @@ bb6a:	jnz	bb7			; CLUSSECS isn't a power-of-two
 	jae	bb7			; FAT32 is not supported
 	mov	ax,512
 	mov	es:[di].BPB_SECBYTES,ax	; the BPB is valid now
-	clc
+bb6b:	clc
 	ret
 bb7:	mov	es:[di].BPB_SECBYTES,0	; the BPB isn't valid
 	mov	ax,DDERR_UNKMEDIA
@@ -549,12 +581,10 @@ gp1:	stosw				; PI_DRIVE, PI_VALID
 	push	si
 	add	si,PART_TABLE		; DS:SI -> partition table
 	mov	cx,4
-gp2:	mov	al,0			; AL = no drive letter
-	cmp	byte ptr [si+PART_TYPE],PART_FAT12
-	je	gp3
-	cmp	byte ptr [si+PART_TYPE],PART_FAT16
-	jne	gp4
-gp3:	call	find_vol		; AL = drive letter, if any
+gp2:	mov	al,[si+PART_TYPE]
+	test	al,al			; no drive letter if it's unused
+	jz	gp4
+	call	find_vol		; AL = drive letter, if any
 gp4:	stosb				; PI_LETTERS
 	add	si,16
 	loop	gp2
@@ -689,15 +719,14 @@ stp0:	cmp	es:[di].DDPRW_LENGTH,64	; a whole partition table?
 	pop	bx			; CS:BX -> VOL again
 	jc	stp9
 ;
-; Make the unit the first FAT partition in the table (the only one FORMAT
-; creates); if there isn't one, the unit remains the whole disk.
+; Make the unit the first partition in the table (the only one FORMAT creates,
+; which is always a FAT partition); if there isn't one, the unit remains the
+; whole disk.
 ;
 	lds	si,es:[di].DDPRW_ADDR
 	mov	cx,4
-stp3:	cmp	byte ptr [si+PART_TYPE],PART_FAT12
-	je	stp4
-	cmp	byte ptr [si+PART_TYPE],PART_FAT16
-	je	stp4
+stp3:	cmp	byte ptr [si+PART_TYPE],ch ; (CH is zero)
+	jne	stp4
 	add	si,16
 	loop	stp3
 	jmp	short stp7		; (carry is clear)
@@ -832,8 +861,8 @@ ENDPROC	get_vol
 ; For every hard disk, get the drive geometry, read the MBR (with fdd_mbr,
 ; so that the FDD driver's INT 13h work-arounds apply, and copy it to the
 ; scratch buffer that devinit provides at DDPI_BUFPTR, since add_vol reads
-; boot sectors into the FDD driver's buffer), and add a volume for every
-; FAT12/FAT16 partition.  If there are no volumes, the driver isn't needed.
+; boot sectors into the FDD driver's buffer), and add a volume for every FAT
+; partition.  If there are no volumes, the driver isn't needed.
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -888,6 +917,8 @@ hi0:	pop	ds
 	jae	hi1
 	mov	al,2
 hi1:	mov	[hdd_base],al
+	mov	al,[DOS_CPU]
+	mov	[hdd_big],al
 	ASSUME	ES:NOTHING
 	mov	bp,sp
 	mov	es,[bp+2]		; ES:BX -> DDPI again
@@ -934,8 +965,9 @@ ENDPROC	ddhdd_init
 ;
 ; add_vols
 ;
-; Adds a volume for each FAT12 or FAT16 primary partition of a hard disk (or
-; one for the whole disk, if it has none).
+; Adds a volume for each FAT primary partition of a hard disk (or one for the
+; whole disk, if it has none).  A partition that only BASDOS32 supports is
+; skipped if the kernel is BASDOS.
 ;
 ; Inputs:
 ;	DL = BIOS drive #
@@ -1002,9 +1034,18 @@ av0:	inc	dh			; DH = # heads
 	jne	av7			; not a valid MBR
 	lea	si,[bp+PART_TABLE]	; ES:SI -> first partition entry
 	mov	ah,4			; AH = # partition entries
-av1:	cmp	byte ptr es:[si+PART_TYPE],PART_FAT12
-	je	av2			; accept FAT12 primary partitions
-	cmp	byte ptr es:[si+PART_TYPE],PART_FAT16 ; FAT16 with 16-bit sector numbers?
+av1:	mov	ch,es:[si+PART_TYPE]
+	cmp	ch,PART_FAT12
+	je	av2			; every kernel supports FAT12
+	cmp	ch,PART_FAT16		; and FAT16 with 16-bit sector numbers
+	je	av2
+	cmp	ds:[hdd_big],0		; is the kernel BASDOS32?
+	je	av8			; no
+	cmp	ch,PART_FAT16B
+	je	av2
+	cmp	ch,PART_FAT32
+	je	av2
+	cmp	ch,PART_FAT32L
 	jne	av8			; skip other partition types
 av2:	push	ax
 	mov	ax,es:[si+PART_LBA]

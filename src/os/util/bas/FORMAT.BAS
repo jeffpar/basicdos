@@ -23,6 +23,9 @@
 	' formatting), and if it has no partition table, FORMAT offers to
 	' create one (IOCTL &HF4) with a single volume of the requested size.
 	'
+	' With BASDOS32.COM (K3), a new volume can exceed 32Mb, as a FAT32
+	' volume (F3); an existing FAT16 partition stays FAT16.
+	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	D$ = "" : S = 0 : H = 2 : T = 9 : V = 0 : VC$ = "" : FS = 0
@@ -48,7 +51,8 @@
 	DOS &H3704 : A = DOS(3) : V$ = CHR$(A \ 256) + ":" : PC$ = CHR$(A AND 255)
 	IF D$ = LEFT$(CURDIR$, 2) THEN PRINT "Cannot format the current drive" : END 1
 	IF D$ = V$ THEN PRINT "Cannot format the system drive" : END 1
-	Z = 0 : U = 0
+	Z = 0 : F3 = 0 : RS = 1
+	DEF SEG = 0 : K3 = (PEEK(&H51C) = 3) : DEF SEG
 	ON ERROR GOTO 900
 	OPEN D$ FOR OUTPUT AS #1
 	P$ = IOCTL$(1, &HF3)
@@ -95,35 +99,52 @@
 	' entries for an even number of clusters, from the sectors on the
 	' volume (an overestimate, like PC DOS 2.x).  Larger hard disk volumes
 	' (more than 32680 sectors) get 2K clusters and a 16-bit FAT, like PC
-	' DOS 3.x.  The root directory (R sectors) follows the two FATs, so B
-	' sectors are used by the system, and the FAT ID (Y bytes) begins each
-	' FAT.
+	' DOS 3.x (or larger ones, if needed).  The root directory (R sectors)
+	' follows the RS reserved sectors and the two FATs, so B sectors are
+	' used by the system, and the FAT ID (Y bytes) begins each FAT.  FAT32
+	' has 32 reserved sectors and 1-sector clusters (8 over 260Mb).
 	K = 1 : E = 64 : Y = 3
 	IF N > 512 THEN K = 2 : E = 112
 	IF N > 2048 THEN K = 4 : E = 256
 	IF N > 8192 THEN K = 8 : E = 512
 	IF N > 32768 THEN K = 16 : E = 1024
 	F = ((((N + K - 1) \ K + 1) AND -2) * 3 \ 2 + 511) \ 512
-	IF N > 32680 THEN K = 4 : E = 512 : Y = 4 : F = ((N \ K + 2) * 2 + 511) \ 512
+	IF N <= 32680 THEN GOTO 52
+	K = 4 : E = 512 : Y = 4 : WHILE N \ K > 65524 : K = K * 2 : WEND
+	F = ((N \ K + 2) * 2 + 511) \ 512
+	IF F3 = 0 THEN GOTO 52
+	K = 1 : E = 0 : RS = 32 : IF N > 532480 THEN K = 8
+	F = ((N \ K + 2) * 4 + 511) \ 512
+52	'
 	' A 1.2M diskette gets PC DOS 3.x's layout: 1-sector clusters, 224 root
 	' entries, and 7-sector FATs
 	IF N = 2400 AND HS = 0 THEN K = 1 : E = 224 : F = 7
-	R = E \ 16 : B = 1 + 2 * F + R
+	R = E \ 16 : B = RS + 2 * F + R : CN = (N - B) \ K
+	IF K > 64 OR (F3 <> 0 AND CN < 65525) THEN PRINT : GOTO 930
 	' Copy the boot sector from the system drive, replacing its BPB; the
 	' BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on; then give
 	' the volume the BPB (so that it can be written, if its media was
-	' unknown)
-	OPEN V$ AS #2 LEN = 255
-	FIELD #2, 255 AS R$
-	GET #2, 1 : B1$ = R$
-	GET #2, 2 : B2$ = R$
-	GET #2, 3 : B3$ = LEFT$(R$, 2)
-	CLOSE #2
-	P$ = MID$(B1$, 4, 8) + MKI$(512) + CHR$(K) + MKI$(1) + CHR$(2) + MKI$(E)
-	P$ = P$ + MKI$(N) + CHR$(M) + MKI$(F) + MKI$(T) + MKI$(H) + MKL$(HS) + MKL$(0)
+	' unknown).  If only one volume is FAT32, the boot code is in BD\SYS
+	' (see SYS.BAS)
+	A$ = V$ : GOSUB 95
+	A$ = V$ + PC$ + "BD" + PC$ + "SYS" + PC$ + "BOOT16.BIN"
+	IF F3 THEN MID$(A$, LEN(A$) - 5) = "32"
+	IF F3 OR CVI(MID$(B1$, 23, 2)) = 0 THEN GOSUB 95
+	N1 = N : N2 = 0 : F1 = F : IF N > 65535 THEN N1 = 0 : N2 = N
+	IF F3 THEN F1 = 0
+	P$ = MID$(B1$, 4, 8) + MKI$(512) + CHR$(K) + MKI$(RS) + CHR$(2) + MKI$(E)
+	P$ = P$ + MKI$(N1) + CHR$(M) + MKI$(F1) + MKI$(T) + MKI$(H) + MKL$(HS) + MKL$(N2)
+	IF F3 THEN GOTO 54
 	P$ = P$ + CHR$(0) + MKI$(H * T) + MKI$(1 + 2 * F) + MKI$(B)
-	B1$ = LEFT$(B1$, 3) + P$ + MID$(B1$, 44)
+	GOTO 56
+	' FAT32's BPB adds the FAT size, the root cluster (2), the FSINFO (1)
+	' and backup (6) sectors, the drive, serial number, label, and type
+54	GOSUB 420
+	P$ = P$ + MKL$(F) + MKL$(0) + MKL$(2) + MKI$(1) + MKI$(6) + STRING$(12, 0)
+	P$ = P$ + MKI$(&H80) + CHR$(&H29) + MKI$(TM) + MKI$(DM)
+	P$ = P$ + "NO NAME    FAT32   "
+56	B1$ = LEFT$(B1$, 3) + P$ + MID$(B1$, 4 + LEN(P$))
 	' The boot message (either of these 20-character strings, since the
 	' diskette message starts with a CR) names the volume's media, so a
 	' hard disk volume (media ID F8h) gets J$
@@ -143,10 +164,19 @@
 	' (which rebuilds its BPB from the new boot sector)
 	Z$ = STRING$(255, 0)
 	PRINT #1, B1$; B2$; B3$;
+	Y$ = CHR$(M) + STRING$(Y - 1, 255) : L = R * 512
+	IF F3 = 0 THEN GOTO 72
+	' FAT32: FSINFO, boot code (sector 3), copies of sectors 0 and 1 (6
+	' and 7), and an entry in each FAT for the root's cluster
+	GOSUB 78 : L = 512 : GOSUB 75
+	PRINT #1, B4$; B5$; B6$; : L = 1024 : GOSUB 75
+	PRINT #1, B1$; B2$; B3$; : GOSUB 78 : L = (RS - 8) * 512 : GOSUB 75
+	Y$ = MKL$(&HFFFFFF8) + MKL$(&HFFFFFFF) + MKL$(&HFFFFFFF) : L = K * 512
+72	RL = L
 	FOR I = 1 TO 2
-	PRINT #1, CHR$(M); STRING$(Y - 1, 255); : L = F * 512 - Y : GOSUB 75
+	PRINT #1, Y$; : L = F * 512 - LEN(Y$) : GOSUB 75
 	NEXT
-	L = R * 512 : GOSUB 75
+	L = RL : GOSUB 75
 	CLOSE #1
 	PRINT "Format complete"
 	RETURN
@@ -154,22 +184,42 @@
 	WHILE L > 255 : PRINT #1, Z$; : L = L - 255 : WEND
 	IF L > 0 THEN PRINT #1, LEFT$(Z$, L);
 	RETURN
+78	' Write FSINFO (its free clusters, and the next one to use)
+	PRINT #1, "RRaA"; : L = 480 : GOSUB 75
+	PRINT #1, "rrAa"; MKL$(CN - 1); MKL$(3); STRING$(14, 0); CHR$(85); CHR$(170);
+	RETURN
 80	' Label the volume (/V), run SYS to transfer the system (/S), whose
 	' exit code (X) is ours, too, and report the space on the volume (DOS
-	' function &H3600 returns the available clusters in BX); SYS's /F
-	' switch copies only the files, since the boot sector is already there
+	' function &H3600 returns the available clusters in BX, or for FAT32,
+	' FSINFO); SYS's /F switch copies only the files, since the boot
+	' sector is already there
 	ON ERROR GOTO 0
 	IF V THEN GOSUB 400
-	X = 0 : U = 0 : L = ((N - B) \ K) * K * 512
+	X = 0 : U = 0 : IF F3 THEN CN = CN - 1
 	IF S = 0 THEN GOTO 85
 	O$ = W$ + "F"
 	SYS D$ O$
 	X = ERRORLEVEL
-	DOS &H3600, 0, 0, ASC(D$) - 64 : U = L - (DOS(1) AND 65535) * K * 512
+	DOS &H3600, 0, 0, ASC(D$) - 64 : U = CN - (DOS(1) AND 65535)
+	IF F3 = 0 THEN GOTO 85
+	' The free count is at offset 1E8h of sector 1
+	OPEN D$ AS #2 LEN = 8 : FIELD #2, 4 AS Q$
+	GET #2, 126 : U = CN - CVL(Q$)
+	CLOSE #2
 85	PRINT
-	PRINT L; "bytes total disk space"
-	IF S THEN PRINT U; "bytes used by system"
-	PRINT L - U; "bytes available on disk"
+	L# = K * 512
+	PRINT CN * L#; "bytes total disk space"
+	IF S THEN PRINT U * L#; "bytes used by system"
+	PRINT (CN - U) * L#; "bytes available on disk"
+	RETURN
+95	' Read boot code from a drive or file (A$; see 800 in SYS.BAS)
+	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN PRINT : PRINT "Unable to find "; A$ : END 1
+	OPEN A$ AS #2 LEN = 255
+	FIELD #2, 255 AS R$
+	GET #2, 1 : B1$ = R$ : GET #2, 2 : B2$ = R$
+	GET #2, 3 : B3$ = LEFT$(R$, 2) : B4$ = MID$(R$, 3)
+	GET #2, 4 : B5$ = R$ : GET #2, 5 : B6$ = LEFT$(R$, 4)
+	CLOSE #2
 	RETURN
 100	' Hard disk: P$ holds the disk's cylinders, heads, and sectors per
 	' track, its BIOS drive number, whether its MBR is valid, the drive
@@ -187,7 +237,8 @@
 	Y = ASC(MID$(E$, 5))
 	IF Y = 0 THEN GOTO 110
 	T$ = RIGHT$("  " + HEX$(Y), 2) + "h  "
-	IF Y = 1 THEN T$ = "FAT12" ELSE IF Y = 4 THEN T$ = "FAT16"
+	IF Y = 1 THEN T$ = "FAT12" ELSE IF Y = 4 OR Y = 6 THEN T$ = "FAT16"
+	IF Y = 11 OR Y = 12 THEN T$ = "FAT32"
 	L$ = MID$(P$, 7 + I, 1)
 	IF L$ = CHR$(0) THEN L$ = "" ELSE NV = NV + 1 : L$ = L$ + ":"
 	SS = CVL(MID$(E$, 9, 4)) : NS = CVL(MID$(E$, 13, 4))
@@ -212,6 +263,10 @@
 	A$ = MID$(P$, 6 + I, 1) + ":"
 	IF A$ <> D$ THEN CLOSE #1 : D$ = A$ : OPEN D$ FOR OUTPUT AS #1
 	E$ = MID$(P$, 11 + (I - 1) * 16, 16)
+	Y = ASC(MID$(E$, 5)) : F3 = (Y = 11 OR Y = 12)
+	L = (CVL(MID$(E$, 13, 4)) > 65535)
+	IF (F3 OR L) AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
+	IF S AND L AND F3 = 0 THEN PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
 	PRINT "WARNING: all data on drive "; D$; " will be lost!"
 	PRINT "Proceed with format (Y/N)? ";
 	GOSUB 60 : PRINT A$
@@ -219,25 +274,28 @@
 	GOTO 300
 200	' Create a partition table with one volume: the volume starts at the
 	' second track (the first holds the MBR) and ends at a cylinder
-	' boundary, and like PC DOS, it can't have more than 65535 sectors
-	' (32Mb)
+	' boundary, and without BASDOS32.COM, it can't have more than 65535
+	' sectors (32Mb), like PC DOS
 	PRINT "Create a partition table (Y/N)? ";
 	GOSUB 60 : PRINT A$
 	IF A$ <> "Y" THEN END
 	CS = H * T : MC = (65535 + T) \ CS
-	IF MC > CY THEN MC = CY
+	IF MC > CY OR K3 THEN MC = CY
 	MM = (MC * CS - T) \ 2048
 	PRINT "Size of the volume in Mb (1-"; MID$(STR$(MM), 2); ", ENTER for all)";
 	INPUT L$
 	C = MC
 	IF L$ <> "" THEN L = VAL(L$) : C = (L * 2048 + T) \ CS
-	IF C < 1 OR C > MC THEN PRINT "Invalid size" : END 1
+	IF C < 1 OR C > MC THEN GOTO 930
 	HS = T : N = C * CS - T
+	' Barely over 32Mb is too small for FAT32, so make it 32Mb
+	IF N > 65535 AND N < 66600 THEN C = (65535 + T) \ CS : N = C * CS - T
 	' The entry has the status (80h = active), the CHS address of the first
 	' and last sectors (head, sector in bits 0-5 and cylinder bits 8-9 in
 	' bits 6-7, and cylinder bits 0-7), the type (01h = FAT12, 04h =
-	' FAT16), and the starting LBA and sector count
+	' FAT16, 0Bh = FAT32), and the starting LBA and sector count
 	Y = 1 : IF N > 32680 THEN Y = 4
+	F3 = (N > 65535) : IF F3 THEN Y = 11
 	E$ = CHR$(&H80) + CHR$(1) + CHR$(1) + CHR$(0) + CHR$(Y)
 	E$ = E$ + CHR$(H - 1) + CHR$(T + ((C - 1) \ 256) * 64) + CHR$((C - 1) AND 255)
 	E$ = E$ + MKL$(HS) + MKL$(N)
@@ -263,17 +321,20 @@
 	NEXT
 	GOTO 409
 408	PRINT "Invalid characters in volume label" : GOTO 410
-409	T$ = TIME$ : Y$ = DATE$
-	TM = VAL(T$) * 2048 + VAL(MID$(T$, 4)) * 32 + VAL(MID$(T$, 7)) \ 2
-	DM = (VAL(MID$(Y$, 7)) - 1980) * 512 + VAL(Y$) * 32 + VAL(MID$(Y$, 4))
+409	GOSUB 420
 	OPEN D$ AS #2 LEN = 32
 	FIELD #2, 32 AS Q$
 	Q2$ = MKI$(TM) + MKI$(DM) + MKI$(0) + MKL$(0)
 	LSET Q$ = LEFT$(VL$ + SPACE$(11), 11) + CHR$(8) + STRING$(10, 0) + Q2$
-	PUT #2, (1 + 2 * F) * 16 + 1
+	PUT #2, (RS + 2 * F) * 16 + 1
 	CLOSE #2
 	RETURN
 410	VL$ = "" : GOTO 401
+420	' Get the time (TM) and date (DM), as a directory entry has them
+	T$ = TIME$ : Y$ = DATE$
+	TM = VAL(T$) * 2048 + VAL(MID$(T$, 4)) * 32 + VAL(MID$(T$, 7)) \ 2
+	DM = (VAL(MID$(Y$, 7)) - 1980) * 512 + VAL(Y$) * 32 + VAL(MID$(Y$, 4))
+	RETURN
 900	' Report a runtime error (eg, a write-protected diskette), whose number
 	' (ERR) is the exit code
 	CLOSE
@@ -286,4 +347,5 @@
 	PRINT "Format failed (error"; ERR; ")" : END ERR
 910	PRINT "Drive "; D$; " can't format" + STR$(FS) + "K diskettes" : END 1
 920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, or "; W$; "F:1200)" : END 1
+930	PRINT "Invalid size" : END 1
 990	END 80 ' BERR_USAGE

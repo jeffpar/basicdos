@@ -782,6 +782,7 @@ print2		label	near
 	DEFLBL	PART2_END
 
 	ASSERT 	<offset PART2_END - offset part2>,LE,512
+	ASSERT	<offset PART2_COPY - offset part2>,EQ,BOOT2_LEN
 
 BOOT	ends
 

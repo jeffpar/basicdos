@@ -18,6 +18,9 @@ DOS	segment word public 'CODE'
 	EXTWORD	<dos_data>
 	EXTNEAR	<read_buffer,get_bpb,get_wcln,scb_release>
 	EXTBYTE	<scb_locked>
+	IFDEF	DOS32
+	EXTNEAR	<get_cln32,set_cln32>
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -104,6 +107,12 @@ ENDPROC	fat_pos
 ;
 DEFPROC	set_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	IFDEF	DOS32
+	X32	<cmp word ptr cs:[di].BPB_ROOTCLN,0>
+	je	sc1			; not FAT32 (so CLNs are 16 bits)
+	jmp	set_cln32
+sc1:
+	ENDIF
 	push	bx
 	push	cx
 	push	dx
@@ -115,7 +124,7 @@ DEFPROC	set_cln,DOS
 ;
 ; Invalidate before changing the FAT, including a partially failed update.
 ;
-	mov	[di].BPB_FREECLNS,-1
+	X32I	<mov [di].BPB_FREECLNS,-1>,-1
 	call	fat_pos			; BX = byte offset, CL = shift, BP = entry mask
 	and	ax,bp			; mask the value to the FAT's entry width
 	shl	ax,cl			; position its bits within the two bytes
@@ -191,50 +200,50 @@ ENDPROC	set_cln
 ;
 DEFPROC	alloc_cln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	bx
-	push	cx
+	X32	<push bx>
+	X32	<push cx>
 	push	ds
 	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
-	mov	bx,dx			; BX = previous CLN
-	mov	cx,[di].BPB_CLUSTERS	; CX = # clusters to check
-	mov	dx,[di+BPB_NEXTCLN]	; DX = first CLN to check
-ac1:	mov	ax,dx
-	sub	ax,2
-	cmp	ax,[di].BPB_CLUSTERS	; is DX past the end (or unknown)?
+	X32	<mov bx,dx>		; BX = previous CLN
+	X32	<mov cx,[di].BPB_CLUSTERS>	; CX = # clusters to check
+	X32	<mov dx,[di+BPB_NEXTCLN]>	; DX = first CLN to check
+ac1:	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,[di].BPB_CLUSTERS>; is DX past the end (or unknown)?
 	jb	ac1a			; no
-	mov	dx,2			; yes, so wrap around to the first
-ac1a:	push	dx
+	X32I	<mov dx,2>,0		; yes, so wrap around to the first
+ac1a:	X32	<push dx>
 	call	get_cln			; DX = FAT entry for CLN
 	jc	ac7
-	test	dx,dx			; is the cluster free?
-	pop	dx
+	X32	<test dx,dx>		; is the cluster free?
+	X32	<pop dx>
 	jz	ac2			; yes
-	inc	dx			; no, advance to the next CLN
-	loop	ac1
+	X32	<inc dx>		; no, advance to the next CLN
+	LOOP32	ac1
 	mov	ax,ERR_DISKFULL
 	stc
 	jmp	short ac9
-ac7:	pop	dx
+ac7:	X32	<pop dx>
 	jmp	short ac9
 
-ac2:	mov	ax,CLN_LAST
+ac2:	X32I	<mov ax,CLN_LAST>,0FFFh
 	call	set_cln			; mark new CLN as the end of a chain
 	jc	ac9
-	mov	ax,dx
-	inc	ax
-	mov	[di+BPB_NEXTCLN],ax	; the next search starts after it
-	test	bx,bx			; was a previous CLN specified?
+	X32	<mov ax,dx>
+	X32	<inc ax>
+	X32	<mov [di+BPB_NEXTCLN],ax>; the next search starts after it
+	X32	<test bx,bx>		; was a previous CLN specified?
 	jz	ac9			; no (and carry is clear)
-	mov	ax,dx			; AX = new CLN
-	xchg	dx,bx			; DX = previous CLN, BX = new CLN
+	X32	<mov ax,dx>		; AX = new CLN
+	X32	<xchg dx,bx>		; DX = previous CLN, BX = new CLN
 	call	set_cln			; link previous CLN to new CLN
-	xchg	dx,bx			; DX = new CLN
+	X32	<xchg dx,bx>		; DX = new CLN
 
 ac9:	pop	ds
 	ASSUME	DS:NOTHING
-	pop	cx
-	pop	bx
+	X32	<pop cx>
+	X32	<pop bx>
 	ret
 ENDPROC	alloc_cln
 
@@ -262,27 +271,27 @@ ENDPROC	alloc_cln
 ;
 DEFPROC	free_clns,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	bx
-	push	cx
-	mov	cx,cs:[di].BPB_CLUSTERS	; CX = limit (in case of a bad chain)
-fc1:	mov	ax,dx
-	sub	ax,2
-	cmp	ax,cs:[di].BPB_CLUSTERS	; is CLN a valid data cluster?
+	X32	<push bx>
+	X32	<push cx>
+	X32	<mov cx,cs:[di].BPB_CLUSTERS>; CX = limit (for a bad chain)
+fc1:	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; is CLN a valid data cluster?
 	jae	fc8			; no, so we're done
-	mov	bx,dx			; BX = current CLN
+	X32	<mov bx,dx>		; BX = current CLN
 	call	get_cln			; DX = next CLN
 	jc	fc9
-	test	dx,dx			; is the current CLN already free?
+	X32	<test dx,dx>		; is the current CLN already free?
 	jz	fc9			; yes (and carry is clear)
-	xchg	dx,bx			; DX = current CLN, BX = next CLN
-	mov	ax,CLN_FREE
+	X32	<xchg dx,bx>		; DX = current CLN, BX = next CLN
+	X32I	<mov ax,CLN_FREE>,0
 	call	set_cln			; mark current CLN free
 	jc	fc9
-	mov	dx,bx			; DX = next CLN
-	loop	fc1
+	X32	<mov dx,bx>		; DX = next CLN
+	LOOP32	fc1
 fc8:	clc
-fc9:	pop	cx
-	pop	bx
+fc9:	X32	<pop cx>
+	X32	<pop bx>
 	ret
 ENDPROC	free_clns
 
@@ -308,9 +317,9 @@ ENDPROC	free_clns
 ;
 DEFPROC	find_cln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
-	push	cx
+	X32	<push cx>
 	call	walk_cln		; DX = CLN
-	pop	cx
+	X32	<pop cx>
 	ret
 ENDPROC	find_cln
 
@@ -346,43 +355,53 @@ ENDPROC	find_cln
 ;
 DEFPROC	walk_cln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	IFDEF	DOS32
+	X32	<mov ax,[bx].SFB_CURPOS.LW>
+	X32	<sub dx,dx>
+	mov	cx,[di].BPB_CLUSBYTES
+	ZX32	cx
+	X32	<div cx>		; AX = cluster index of CURPOS
+	ELSE
 	mov	ax,[bx].SFB_CURPOS.LW
 	mov	dx,[bx].SFB_CURPOS.HW
 	cmp	dx,[di].BPB_CLUSBYTES	; would the division overflow?
 	jae	wc8			; yes (the position is far too large)
 	div	[di].BPB_CLUSBYTES	; AX = cluster index of CURPOS
-	xchg	cx,ax			; CX = target index
-	mov	si,[bx+SFB_HINTIDX]	; SI = hint index
-	mov	dx,[bx+SFB_HINTCLN]	; DX = hint CLN
-	test	dx,dx			; is there a hint?
+	ENDIF
+	X32	<xchg cx,ax>		; CX = target index
+	X32	<mov si,[bx+SFB_HINTIDX]>; SI = hint index
+	X32	<mov dx,[bx+SFB_HINTCLN]>; DX = hint CLN
+	X32	<test dx,dx>		; is there a hint?
 	jz	wc1			; no
-	cmp	si,cx			; is the hint beyond the target?
+	X32	<cmp si,cx>		; is the hint beyond the target?
 	jbe	wc2			; no
-wc1:	sub	si,si
-	mov	dx,[bx].SFB_CLN		; start with the first CLN (index 0)
-wc2:	push	cx			; save the target index
-	sub	cx,si			; CX = # clusters to advance
-	jcxz	wc6
-wc3:	mov	si,dx			; SI = current CLN
+wc1:	X32	<sub si,si>
+	X32	<mov dx,[bx].SFB_CLN>	; start with the first CLN (index 0)
+wc2:	X32	<push cx>		; save the target index
+	X32	<sub cx,si>		; CX = # clusters to advance
+	JCXZ32	wc6
+wc3:	X32	<mov si,dx>		; SI = current CLN
 	call	get_cln			; DX = next CLN
 	jc	wc7
-	mov	ax,dx
-	sub	ax,2
-	cmp	ax,[di].BPB_CLUSTERS	; is the next CLN valid?
+	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,[di].BPB_CLUSTERS>; is the next CLN valid?
 	jae	wc5			; no (the chain ended)
-	loop	wc3
+	LOOP32	wc3
 	jmp	short wc6
-wc5:	mov	dx,si			; DX = last CLN of the chain
-wc6:	pop	ax
-	sub	ax,cx			; AX = index of DX (and carry is clear)
-	mov	[bx+SFB_HINTIDX],ax
-	mov	[bx+SFB_HINTCLN],dx
+wc5:	X32	<mov dx,si>		; DX = last CLN of the chain
+wc6:	X32	<pop ax>
+	X32	<sub ax,cx>		; AX = index of DX (and carry is clear)
+	X32	<mov [bx+SFB_HINTIDX],ax>
+	X32	<mov [bx+SFB_HINTCLN],dx>
 	ret
-wc7:	pop	cx
+wc7:	X32	<pop cx>
 	ret
+	IFNDEF	DOS32
 wc8:	mov	ax,ERR_DISKFULL
 	stc
 	ret
+	ENDIF
 ENDPROC	walk_cln
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -410,17 +429,17 @@ ENDPROC	walk_cln
 ;
 DEFPROC	next_hint,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
-	push	ax
-	sub	ax,2
-	cmp	ax,[di].BPB_CLUSTERS	; is the next CLN valid?
-	pop	ax
+	X32	<push ax>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,[di].BPB_CLUSTERS>; is the next CLN valid?
+	X32	<pop ax>
 	jb	nh1			; yes
-	sub	ax,ax			; no (and carry is clear)
+	X32	<sub ax,ax>		; no (and carry is clear)
 	ret
-nh1:	cmp	[bx+SFB_HINTCLN],dx	; is the hint the current CLN?
+nh1:	X32	<cmp [bx+SFB_HINTCLN],dx>	; is the hint the current CLN?
 	jne	nh9			; no
-	mov	[bx+SFB_HINTCLN],ax	; yes, so advance it
-	inc	word ptr [bx+SFB_HINTIDX]
+	X32	<mov [bx+SFB_HINTCLN],ax>	; yes, so advance it
+	X32	<inc word ptr [bx+SFB_HINTIDX]>
 nh9:	clc
 	ret
 ENDPROC	next_hint
@@ -453,17 +472,17 @@ DEFPROC	advance_cln,DOS
 	dec	ax
 	test	[bx].SFB_CURPOS.LW,ax	; is CURPOS at a cluster boundary?
 	jnz	anc9			; no (and carry is clear)
-	push	dx
-	sub	dx,dx
-	xchg	dx,[bx].SFB_CURCLN	; DX = current CLN (and zero CURCLN)
-	push	dx
+	X32	<push dx>
+	X32	<sub dx,dx>
+	X32	<xchg dx,[bx].SFB_CURCLN>; DX = current CLN (and zero CURCLN)
+	X32	<push dx>
 	call	get_cln
-	xchg	ax,dx			; AX = next CLN
-	pop	dx			; DX = current CLN
+	X32	<xchg ax,dx>		; AX = next CLN
+	X32	<pop dx>		; DX = current CLN
 	jc	anc8
 	call	next_hint		; AX = next CLN (zero if none)
-	mov	[bx].SFB_CURCLN,ax
-anc8:	pop	dx
+	X32	<mov [bx].SFB_CURCLN,ax>
+anc8:	X32	<pop dx>
 anc9:	ret
 ENDPROC	advance_cln
 
@@ -493,21 +512,21 @@ ENDPROC	advance_cln
 ;
 DEFPROC	merge_clns,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
-	push	dx
-	mov	si,[bx].SFB_CURCLN	; SI = current CLN
+	X32	<push dx>
+	X32	<mov si,[bx].SFB_CURCLN>	; SI = current CLN
 	mov	ax,[di].BPB_CLUSBYTES
 	sub	ax,dx			; AX = bytes available through SI
 mc1:	cmp	cx,ax			; are enough bytes available?
 	jbe	mc9			; yes
 	push	ax
-	mov	dx,si
+	X32	<mov dx,si>
 	call	get_cln			; DX = next CLN
-	xchg	ax,dx			; AX = next CLN
-	mov	dx,si			; DX = current CLN
-	inc	si			; SI = next cluster on disk
+	X32	<xchg ax,dx>		; AX = next CLN
+	X32	<mov dx,si>		; DX = current CLN
+	X32	<inc si>		; SI = next cluster on disk
 	jc	mc6			; stop at a FAT error (reported later)
 	call	next_hint		; AX = next CLN (zero if none)
-	cmp	ax,si			; is the next CLN next on disk too?
+	X32	<cmp ax,si>		; is the next CLN next on disk too?
 	jne	mc6			; no
 	pop	ax
 	add	ax,[di].BPB_CLUSBYTES	; AX = bytes available through SI
@@ -515,9 +534,9 @@ mc1:	cmp	cx,ax			; are enough bytes available?
 	sub	ax,[di].BPB_CLUSBYTES
 	push	ax
 mc6:	pop	ax
-	dec	si			; SI = last CLN that can be read
+	X32	<dec si>		; SI = last CLN that can be read
 	mov	cx,ax			; CX = bytes available
-mc9:	pop	dx
+mc9:	X32	<pop dx>
 	ret
 ENDPROC	merge_clns
 
@@ -544,6 +563,12 @@ ENDPROC	merge_clns
 ;
 DEFPROC	get_cln,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
+	IFDEF	DOS32
+	X32	<cmp word ptr cs:[di].BPB_ROOTCLN,0>
+	je	gc1			; not FAT32 (so CLNs are 16 bits)
+	jmp	get_cln32
+gc1:
+	ENDIF
 	push	bx
 	push	cx
 	push	si
@@ -610,8 +635,8 @@ ENDPROC	get_cln
 DEFPROC	resize_file,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	LOCK_SCB
-	push	cx
-	push	si
+	X32	<push cx>
+	X32	<push si>
 	mov	dl,[bx].SFB_DRIVE
 	call	get_bpb			; DI -> BPB
 	mov	ax,[bx].SFB_CURPOS.LW
@@ -619,8 +644,8 @@ DEFPROC	resize_file,DOS
 	push	cx
 	push	ax
 	jc	rz8
-	sub	dx,dx
-	mov	[bx].SFB_CURCLN,dx
+	X32	<sub dx,dx>
+	X32	<mov [bx].SFB_CURCLN,dx>
 	or	dx,ax
 	or	dx,cx			; is the new size zero?
 	jz	rz3			; yes, so free every cluster
@@ -641,15 +666,15 @@ DEFPROC	resize_file,DOS
 ;
 rz1:	call	find_cln		; DX = new last CLN
 	jc	rz8
-	push	dx
+	X32	<push dx>
 	call	get_cln			; DX = next CLN
-	pop	si			; SI = new last CLN
+	X32	<pop si>		; SI = new last CLN
 	jc	rz8
-	push	dx
-	mov	dx,si
-	mov	ax,CLN_LAST
+	X32	<push dx>
+	X32	<mov dx,si>
+	X32I	<mov ax,CLN_LAST>,0FFFh
 	call	set_cln			; end the chain at the new last CLN
-	pop	dx			; DX = 1st CLN to free
+	X32	<pop dx>		; DX = 1st CLN to free
 	jc	rz8
 	call	free_clns
 	jmp	short rz8
@@ -662,20 +687,20 @@ rz2:	call	get_wcln
 ; The new size is zero (and so is DX), so the file no longer has clusters.
 ;
 rz3:	mov	[bx].SFB_CONTEXT,dx
-	xchg	dx,[bx].SFB_CLN		; DX = 1st CLN (and zero SFB_CLN)
+	X32	<xchg dx,[bx].SFB_CLN>	; DX = 1st CLN (and zero SFB_CLN)
 	call	free_clns
 rz8:	pop	cx
 	pop	dx			; DX:CX = new size
 	mov	[bx].SFB_CURPOS.LW,cx	; restore CURPOS
 	mov	[bx].SFB_CURPOS.HW,dx
-	mov	[bx].SFB_CURCLN,0
-	mov	word ptr [bx+SFB_HINTCLN],0	; the chain may be shorter now
+	X32I	<mov [bx].SFB_CURCLN,0>,0
+	X32I	<mov word ptr [bx+SFB_HINTCLN],0>,0 ; (it may be shorter now)
 	jc	rz9
 	mov	[bx].SFB_SIZE.LW,cx
 	mov	[bx].SFB_SIZE.HW,dx
 	or	[bx].SFB_FLAGS,SFBF_DIRTY ; (and carry is clear)
-rz9:	pop	si
-	pop	cx
+rz9:	X32	<pop si>
+	X32	<pop cx>
 	UNLOCK_SCB_RET
 ENDPROC	resize_file
 

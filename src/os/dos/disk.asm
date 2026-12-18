@@ -26,6 +26,9 @@ DOS	segment word public 'CODE'
 	EXTLONG	<bpb_table,cdir_table>
 	EXTBYTE	<bpb_total>
 	EXTNEAR	<find_dirent>
+	IFDEF	DOS32
+	EXTNEAR	<get_dcln,set_bpb32>
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -59,13 +62,13 @@ DEFPROC	dsk_flush,DOS
 	call	flush_buffers		; write any modified buffers first
 	jc	df9			; a write failed (if not, AL = -1)
 	DEFLBL	drv_flush,near		; otherwise, flush only drive # in AL
-	push	cx
-	push	dx
-	sub	dx,dx			; DX = 1st LBA
-	mov	cx,-1			; CX = # LBAs (all)
+	X32	<push cx>
+	X32	<push dx>
+	X32	<sub dx,dx>		; DX = 1st LBA
+	X32I	<mov cx,-1>,-1		; CX = # LBAs (all)
 	call	zap_buffers
-	pop	dx
-	pop	cx
+	X32	<pop dx>
+	X32	<pop cx>
 df9:
 	ret
 ENDPROC	dsk_flush
@@ -221,8 +224,8 @@ gi1:	call	get_bpb			; DL = drive #
 ;
 ; Count all the clusters on the disk, using SI.
 ;
-	sub	si,si			; SI = cluster count
-	mov	cx,[di].BPB_CLUSTERS
+	X32	<sub si,si>		; SI = cluster count
+	X32	<mov cx,[di].BPB_CLUSTERS>
 	mov	[bp].REG_DX,cx
 ;
 ; Only fixed drives may reuse a count from a previous request.
@@ -230,24 +233,52 @@ gi1:	call	get_bpb			; DL = drive #
 ;
 	cmp	[di].BPB_FIXED,0
 	je	gi1a
-	mov	si,[di].BPB_FREECLNS
-	cmp	si,-1
+	X32	<mov si,[di].BPB_FREECLNS>
+	X32	<cmp si,-1>
 	jne	gi4
-gi1a:	sub	si,si
-	mov	bx,2			; BX = starting cluster #
-gi2:	mov	dx,bx			; DX = cluster # for get_cln
+gi1a:	X32	<sub si,si>
+	X32I	<mov bx,2>,0		; BX = starting cluster #
+gi2:	X32	<mov dx,bx>		; DX = cluster # for get_cln
 	call	get_cln			; get the CLN
 	jc	gi8			; error
-	test	dx,dx			; cluster in use?
+	X32	<test dx,dx>		; cluster in use?
 	jnz	gi3			; yes
-	inc	si			; increment free count
-gi3:	inc	bx			; advance cluster #
-	loop	gi2			; loop until all clusters checked
-	mov	[di].BPB_FREECLNS,si
-gi4:	clc				; cached-count comparisons may set carry
+	X32	<inc si>		; increment free count
+gi3:	X32	<inc bx>		; advance cluster #
+	LOOP32	gi2			; loop until all clusters checked
+	X32	<mov [di].BPB_FREECLNS,si>
+gi4:
+	IFDEF	DOS32
+;
+; The caller gets only 16-bit values, so if there are too many clusters, they
+; become larger ones, up to 32K (the most that callers can multiply); if there
+; are still too many, we return the most that we can (ie, 2Gb).
+;
+	X32	<mov dx,[di].BPB_CLUSTERS>
+	mov	al,[di].BPB_CLUSSECS
+	mov	ah,0
+gi5:	X32I	<mov cx,0FFFFh>,0
+	X32	<cmp dx,cx>
+	jbe	gi6
+	cmp	al,64
+	jae	gi5a
+	shl	al,1
+	X32	<shr dx,1>
+	X32	<shr si,1>
+	jmp	gi5
+gi5a:	mov	dx,cx
+	X32	<cmp si,cx>
+	jbe	gi6
+	mov	si,cx
+gi6:	clc
+	mov	[bp].REG_DX,dx
+	mov	[bp].REG_BX,si
+	ELSE
+	clc				; cached-count comparisons may set carry
 	mov	[bp].REG_BX,si
 	mov	al,[di].BPB_CLUSSECS
 	cbw
+	ENDIF
 	jmp	short gi9
 
 gi8:	sbb	ax,ax			; set AX to FFFFh on error
@@ -321,9 +352,15 @@ cf5:	call	get_dirent
 ; DS:SI -> DIRENT.  Get the cluster number as the context for the SFB.
 ;
 	xchg	cx,ax			; CX = DIRENT #
+	IFDEF	DOS32
+	mov	al,dl			; AL = drive #
+	call	get_dcln		; EDX = CLN from DIRENT
+	les	di,es:[di].BPB_DEVICE	; ES:DI -> driver
+	ELSE
 	les	di,es:[di].BPB_DEVICE	; ES:DI -> driver
 	mov	al,dl			; AL = drive #
 	mov	dx,[si].DIR_CLN		; DX = CLN from DIRENT
+	ENDIF
 
 cf9:	inc	sp			; add sp,2 without affecting carry
 	inc	sp
@@ -423,11 +460,15 @@ gb7:	push	ds
 	ASSUME	DS:DOS
 	cmp	cl,byte ptr [cwd_key]	; did dsk_getcwd save a path for this
 	jne	gb7a			; drive?
-	mov	[cwd_cln],0		; yes, and it may be for another disk
+	X32I	<mov [cwd_cln],0>,0	; yes, and it may be for another disk
 gb7a:	mov	bx,sp
 	mov	bx,ss:[bx+6]		; saved BPB ptr (past BX, DS, and ES)
+	IFDEF	DOS32
+	mov	[bx].BPB_FREECLNS16,-1	; (see set_bpb32)
+	ELSE
 	mov	[bx].BPB_FREECLNS,-1
 	mov	word ptr [bx+BPB_NEXTCLN],0	; (the media may have changed)
+	ENDIF
 	pop	bx
 	pop	ds
 	ASSUME	DS:NOTHING
@@ -437,6 +478,12 @@ gb7a:	mov	bx,sp
 	jc	gb8
 	mov	al,cl			; AL = drive #
 	call	drv_flush		; flush any buffers with data from drive
+	IFDEF	DOS32
+	pop	es
+	pop	di			; DI -> BPB
+	call	set_bpb32		; set its 32-bit values
+	jmp	short gb9
+	ENDIF
 gb8:	pop	es
 	pop	di
 gb9:	pop	dx
@@ -482,7 +529,7 @@ DEFPROC	get_dirent,DOS
 	jne	gd0			; yes
 	jmp	find_dirent		; no, so its driver has the DIRENTs
 	DEFLBL	get_fatent,near		; (see set_fault)
-gd0:	push	dx
+gd0:	X32	<push dx>
 	push	bp
 	sub	bp,bp			; BP = 1st relative sector to search
 	sub	cx,cx
@@ -511,7 +558,7 @@ gd1a:	cmp	ds:[BUF_TYPE],(offset DIR_BUFHDR - offset FAT_BUFHDR) AND 0FFh
 	jne	gd1b			; not a DIR buffer
 	cmp	ds:[BUF_DRIVE],al
 	jne	gd1b
-	cmp	ds:[BUF_LBA],0		; is the buffer valid?
+	X32	<cmp ds:[BUF_LBA],0>	; is the buffer valid?
 	je	gd1b			; no
 	cmp	ds:[BUF_DIRCLN],si	; is the buffer from this directory?
 	jne	gd1b			; no
@@ -529,7 +576,7 @@ gd3:	call	dir_lba			; AX = LBA of relative sector DX
 	jnc	gd3a
 	jmp	gd6a
 gd3a:	push	dx
-	xchg	dx,ax			; DX = LBA
+	X32	<xchg dx,ax>		; DX = LBA
 	mov	al,es:[di].BPB_DRIVE
 	mov	si,offset DIR_BUFHDR
 	call	read_buffer		; AL = drive #, DX = LBA
@@ -632,7 +679,7 @@ gd8:	lea	si,[si-11]		; rewind SI to matching DIRENT
 	clc				; make sure carry is still clear
 
 gd9:	pop	bp
-	pop	dx
+	X32	<pop dx>
 	ret
 ENDPROC	get_dirent
 
@@ -658,7 +705,7 @@ DEFPROC	get_dircln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	bx
 	mov	bx,cs:[scb_active]
-	mov	ax,cs:[bx].SCB_DIRCLN
+	X32	<mov ax,cs:[bx].SCB_DIRCLN>
 	pop	bx
 	ret
 ENDPROC	get_dircln
@@ -687,15 +734,21 @@ ENDPROC	get_dircln
 ;
 DEFPROC	dir_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	bx
-	push	cx
-	push	dx
+	X32	<push bx>
+	X32	<push cx>
+	X32	<push dx>
+	ZX32	dx
 	call	get_dircln		; AX = directory
-	test	ax,ax			; root directory?
+	X32	<test ax,ax>		; root directory?
 	jnz	dl2			; no
-	xchg	ax,dx			; AX = relative sector #
-	add	ax,cs:[di].BPB_LBAROOT
-	cmp	ax,cs:[di].BPB_LBADATA	; still within the root?
+	IFDEF	DOS32
+	X32	<mov ax,cs:[di].BPB_ROOTCLN>
+	X32	<test ax,ax>		; a FAT32 root (ie, a cluster chain)?
+	jnz	dl2			; yes
+	ENDIF
+	X32	<xchg ax,dx>		; AX = relative sector #
+	X32	<add ax,cs:[di].BPB_LBAROOT>
+	X32	<cmp ax,cs:[di].BPB_LBADATA>; still within the root?
 	jb	dl8			; yes
 	jmp	short dl7
 
@@ -703,10 +756,10 @@ dl2:	mov	bx,dx			; BX = relative sector #
 	mov	cl,cs:[di].BPB_CLUSLOG2
 	shr	dx,cl
 	xchg	cx,dx			; CX = cluster index
-	xchg	dx,ax			; DX = 1st cluster
-dl3:	mov	ax,dx
-	sub	ax,2
-	cmp	ax,cs:[di].BPB_CLUSTERS	; valid cluster?
+	X32	<xchg dx,ax>		; DX = 1st cluster
+dl3:	X32	<mov ax,dx>
+	X32I	<sub ax,2>,0
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; valid cluster?
 	jae	dl7			; no, so we've reached the end
 	jcxz	dl4
 	call	get_cln			; DX = next cluster
@@ -714,22 +767,23 @@ dl3:	mov	ax,dx
 	dec	cx
 	jmp	dl3
 dl4:	mov	cl,cs:[di].BPB_CLUSLOG2
-	shl	ax,cl
-	add	ax,cs:[di].BPB_LBADATA	; AX = cluster's 1st LBA
+	X32	<shl ax,cl>
+	X32	<add ax,cs:[di].BPB_LBADATA>; AX = cluster's 1st LBA
 	mov	dl,cs:[di].BPB_CLUSSECS
 	dec	dl			; DL = mask for sector within cluster
 	and	bl,dl
 	mov	bh,0
-	add	ax,bx			; AX = LBA
+	ZX32	bx
+	X32	<add ax,bx>		; AX = LBA
 	jmp	short dl8
 
 dl7:	mov	ax,ERR_NOFILE
 	stc
 	jmp	short dl9
 dl8:	clc
-dl9:	pop	dx
-	pop	cx
-	pop	bx
+dl9:	X32	<pop dx>
+	X32	<pop cx>
+	X32	<pop bx>
 	ret
 ENDPROC	dir_lba
 
@@ -763,6 +817,9 @@ DEFPROC	get_cdir,DOS
 	add	al,dl
 	adc	ah,0			; AX = drive's entry #
 	add	ax,ax
+	IF	CLN_SIZE EQ 4
+	add	ax,ax
+	ENDIF
 	add	ax,cs:[cdir_table]._OFF
 	xchg	bx,ax
 	pop	dx

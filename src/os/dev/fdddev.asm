@@ -201,9 +201,7 @@ DEFPROC	ddfdd_buildbpb
 ;
 bb1:	mov	[si].BPB_CYLSECS,8
 	mov	byte ptr [si].BPB_TRACKSECS,8	; (only its low byte is used)
-	mov	bx,(FDC_READ SHL 8) OR 1
-	les	bp,[ddbuf_ptr]	; ES:BP -> our own buffer
-	call	readwrite_sectors
+	call	read_ddbuf	; ES:BP -> our own buffer
 	jc	bb8
 ;
 ; Our buffer now holds LBA DX of the drive (the boot sector, or if it had no
@@ -370,7 +368,8 @@ ENDPROC	init_bpb
 ; Reads or writes a request's sectors.  DOS reads and writes parts of sectors
 ; through its own buffers (see file_request), so a request is always for whole
 ; sectors, with an offset of zero; on an error, the packet is unchanged, so
-; RETRY simply reissues it.
+; RETRY simply reissues it.  Since the offset is always zero, the HDD driver's
+; requests can use it for the upper half of a 32-bit LBA.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDC_READ or DDC_WRITE)
@@ -387,7 +386,6 @@ ENDPROC	init_bpb
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdd_rw
 	push	es
-	ASSERT	Z,<cmp es:[di].DDPRW_OFFSET,0>
 	mov	bl,byte ptr es:[di].DDPRW_LENGTH.HB
 	shr	bl,1		; BL = # sectors
 	mov	bh,FDC_READ
@@ -402,6 +400,7 @@ DEFPROC	ddfdd_rw
 drw1:	lds	si,es:[di].DDPRW_BPB
 	ASSUME	DS:NOTHING	; DS:SI -> BPB
 	mov	dx,es:[di].DDPRW_LBA
+	mov	cx,es:[di].DDPRW_OFFSET	; CX:DX = LBA
 	les	bp,es:[di].DDPRW_ADDR
 	call	readwrite_sectors
 	pop	es
@@ -674,7 +673,7 @@ ENDPROC	set_dpt
 ;	Carry clear if successful
 ;
 ; Modifies:
-;	AX, BX, DX, BP
+;	AX, BX, CX, DX, BP
 ;
 ; Called by:
 ;	fdd_rdbuf
@@ -687,9 +686,7 @@ DEFPROC	read_buffer
 	cmp	dx,[ddbuf_lba]
 	je	rb9		; skipping the read (we've already got it)
 rb1:	push	es
-	mov	bx,(FDC_READ SHL 8) OR 1
-	les	bp,[ddbuf_ptr]	; ES:BP -> our own buffer
-	call	readwrite_sectors
+	call	read_ddbuf	; ES:BP -> our own buffer
 	jc	rb8		; TODO: can errors damage the buffer contents?
 	mov	al,[si].BPB_DRIVE
 	mov	es:[ddbuf_drv],al
@@ -697,6 +694,32 @@ rb1:	push	es
 rb8:	pop	es
 rb9:	ret
 ENDPROC	read_buffer
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; read_ddbuf
+;
+; Reads 1 sector into our own buffer, with readwrite_sectors.
+;
+; Inputs:
+;	DX = LBA (the upper half is zero)
+;	DS:SI -> BPB
+;
+; Outputs:
+;	Same as readwrite_sectors, and ES:BP -> our own buffer
+;
+; Modifies:
+;	AX, BX, CX, BP, ES
+;
+; Called by:
+;	ddfdd_buildbpb, read_buffer
+;
+DEFPROC	read_ddbuf
+	ASSUME	DS:NOTHING
+	sub	cx,cx
+	mov	bx,(FDC_READ SHL 8) OR 1
+	les	bp,[ddbuf_ptr]
+ENDPROC	read_ddbuf			; (falls into readwrite_sectors)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -728,7 +751,7 @@ ENDPROC	read_buffer
 ; Inputs:
 ;	BH = BIOS cmd (FDC_READ or FDC_WRITE)
 ;	BL = # sectors
-;	DX = LBA (relative to the volume; see BPB_HIDDENSECS)
+;	CX:DX = LBA (relative to the volume; see BPB_HIDDENSECS)
 ;	DS:SI -> BPB
 ;	ES:BP -> buffer
 ;	CS:[rw_drive] = BIOS drive #
@@ -746,7 +769,7 @@ ENDPROC	read_buffer
 ; at most FF00h bytes at offset 100h).
 ;
 ; Called by:
-;	ddfdd_buildbpb, ddfdd_rw, read_buffer
+;	ddfdd_rw, read_ddbuf (falls into it)
 ;
 DEFPROC	readwrite_sectors
 	ASSUME	DS:NOTHING
@@ -759,10 +782,11 @@ DEFPROC	readwrite_sectors
 	mov	al,byte ptr [si].BPB_TRACKSECS
 	call	set_dpt			; set the DPT's sectors per track
 
-rw1:	push	dx			; save LBA
+rw1:	push	cx			; save LBA
+	push	dx
 	push	bx			; save BIOS cmd and # sectors
 	mov	ax,dx
-	sub	dx,dx
+	mov	dx,cx
 	test	cs:[rw_drive],80h	; hard disk?
 	jz	rw1a			; no (diskettes have no hidden sectors)
 	add	ax,[si].BPB_HIDDENSECS.LW
@@ -817,14 +841,16 @@ rw2c:	push	ax
 rw3:	pop	cx
 	mov	ch,0			; CX = # sectors this iteration
 	pop	bx			; BL = total # sectors
-	pop	dx			; DX = LBA again
+	pop	dx			; DX = lower half of LBA again
 	jc	rw8
 	sub	bl,cl			; any sectors remaining?
 	jbe	rw9			; no
-	add	dx,cx			; advance LBA in DX
+	add	dx,cx			; advance LBA in CX:DX
 	xchg	ax,cx
-	mov	cl,9			; (512-byte sectors)
-	shl	ax,cl			; AX = # bytes in request
+	pop	cx
+	adc	cx,0
+	xchg	ah,al
+	shl	ax,1			; AX = # bytes in request
 	add	bp,ax			; advance transfer address in BP
 	jmp	rw1
 ;
@@ -883,7 +909,8 @@ rw8:	mov	al,ah
 	mov	ah,0			; AX = driver error code
 	stc
 
-rw9:	pop	bp
+rw9:	pop	cx			; discard upper half of LBA
+	pop	bp
 	pop	dx
 	pop	cx
 	pop	bx

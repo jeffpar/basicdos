@@ -1190,6 +1190,9 @@ si0b:	mov	[bx].SCB_LDT,al
 	call	get_cdir		; BX -> previous SCB's directories
 	mov	cl,[bpb_total]
 	mov	ch,0
+	IFDEF	DOS32
+	shl	cx,1			; (CLN_SIZE SHR 1 words per drive)
+	ENDIF
 	push	si
 	lea	ax,[si].SCB_CURDRV	; AX -> previous SCB's settings
 	mov	si,bx

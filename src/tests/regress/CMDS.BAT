@@ -263,6 +263,9 @@ C$ = "LIST FILES" : M$ = ":E.TMP           RW         1*  COMMAND" : GOSUB 900
 M$ = " files open" : GOSUB 900
 LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900
+LIST DRIVES > E.TMP
+IF ERRORLEVEL THEN PRINT "LIST DRIVES failed" : FAILS = FAILS + 1
+C$ = "LIST DRIVES" : M$ = "A:     Diskette   " : GOSUB 900
 LIST FILES X > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "LIST FILES X failed" : FAILS = FAILS + 1
 COPY /B T.TMP T1.TMP

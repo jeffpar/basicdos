@@ -560,7 +560,7 @@ ENDPROC	reset_keys
 ;
 DEFPROC	dev_request,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	bx
+	X32	<push bx>
 	push	bp
 	sub	sp,DDP_MAXSIZE
 	mov	bp,sp			; packet created on stack
@@ -606,6 +606,22 @@ dr4:	mov	ah,size BPBEX		; AL still contains the unit #
 	mul	ah
 	add	ax,[bpb_table]._OFF	; AX = BPB address
 	mov	[bp].DDPRW_BPB._OFF,ax	; save it in the request packet
+	IFDEF	DOS32
+;
+; On a volume with a FAT, an LBA has 32 bits, and its upper half is where the
+; offset would be, which is always zero (the 16-bit drivers of small volumes
+; ignore it).  The upper half of EBX isn't valid for anything else.
+;
+	push	bx
+	xchg	bx,ax
+	cmp	cs:[bx].BPB_FATS,0
+	pop	bx
+	je	dr4a
+	test	dx,dx
+	jnz	dr4a
+	X32	<mov [bp].DDPRW_LBA,bx>
+dr4a:
+	ENDIF
 	mov	ax,cs:[dos_data]
 	mov	[bp].DDPRW_BPB._SEG,ax
 
@@ -620,20 +636,26 @@ dr5:	push	es			; create far pointer to DDH_REQUEST
 ; there were some they already didn't need to preserve in BASIC-DOS (ie, AX,
 ; BX, DX, and ES), so by adding 5 more registers, we can simplify the rules.
 ;
-	push	cx
-	push	si
-	push	di
+	X32	<push cx>
+	X32	<push si>
+	X32	<push di>
 	push	bp
 	push	ds
+	IFDEF	DOS32
+	X32	<push dx>		; (a BIOS may change the upper half)
+	ENDIF
 
 	ASSERT	NZ,<cmp word ptr [bp-2],0>
 	call	dword ptr [bp-4]	; far call to DDH_REQUEST
 
+	IFDEF	DOS32
+	X32	<pop dx>
+	ENDIF
 	pop	ds
 	pop	bp
-	pop	di
-	pop	si
-	pop	cx
+	X32	<pop di>
+	X32	<pop si>
+	X32	<pop cx>
 
 	pop	ax			; toss DDH_REQUEST pointer offset
 	pop	es			; ES restored
@@ -720,7 +742,7 @@ dr8f:	add	sp,DDP_MAXSIZE
 	stc
 
 dr9:	pop	bp
-	pop	bx
+	X32	<pop bx>
 	ret
 ENDPROC	dev_request
 
@@ -780,11 +802,11 @@ dev_errs	db	DDERR_WP,ERR_WRPROTECT, DDERR_UNKUNIT,ERR_BADUNIT
 ;
 DEFPROC	dev_error,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	bx
-	push	cx
-	push	dx
-	push	si
-	push	di
+	X32	<push bx>
+	X32	<push cx>
+	X32	<push dx>
+	X32	<push si>
+	X32	<push di>
 	push	bp
 	push	ds
 	push	es
@@ -812,13 +834,18 @@ he0:	mov	si,di			; SI = DDH offset (for BP:SI)
 ;
 he1:	or	cl,CRERR_IGNOREOK OR CRERR_AREA
 	mov	bx,[bp].DDPRW_BPB._OFF	; BX -> BPB (in the DOS segment)
-	mov	dx,[bp].DDPRW_LBA	; DX = LBA of the failing sector
-	cmp	dx,[bx].BPB_LBADATA	; data area?
+	X32	<mov dx,[bp].DDPRW_LBA>	; DX = LBA of the failing sector
+	X32	<cmp dx,[bx].BPB_LBADATA>	; data area?
 	jae	he2			; yes
 	sub	cl,2			; no, directory?
-	cmp	dx,[bx].BPB_LBAROOT
+	X32	<cmp dx,[bx].BPB_LBAROOT>
 	jae	he2			; yes
 	sub	cl,2			; no, FAT?
+	IFDEF	DOS32
+	db	66h,0F7h,0C2h		; TEST EDX,0FFFF0000h
+	dw	0,-1
+	jnz	he2			; yes
+	ENDIF
 	cmp	dx,[bx].BPB_RESSECS
 	jae	he2			; yes
 	sub	cl,2			; no, reserved area
@@ -884,11 +911,11 @@ he8:	pop	es
 	pop	ds
 	ASSUME	DS:NOTHING
 	pop	bp
-	pop	di
-	pop	si
-	pop	dx
-	pop	cx
-	pop	bx
+	X32	<pop di>
+	X32	<pop si>
+	X32	<pop dx>
+	X32	<pop cx>
+	X32	<pop bx>
 	UNLOCK_SCB_RET		; unlock the SCB and return
 ENDPROC	dev_error
 

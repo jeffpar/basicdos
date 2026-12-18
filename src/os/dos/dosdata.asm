@@ -77,7 +77,7 @@ DOS	segment word public 'CODE'
 ; something changes: cwd_cln is the path's directory (1st cluster, or 0 if
 ; there is no path), and cwd_key is its drive # (low byte) and path char.
 ;
-	DEFWORD	cwd_cln,0
+	DEFWORD	cwd_cln,0,CLN_SIZE/2
 	DEFWORD	cwd_key,0
 	DEFBYTE	cwd_path,0,64
 	DEFBYTE	sfh_debug,-1		; system file handle for DEBUG device

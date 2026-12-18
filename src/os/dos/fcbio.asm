@@ -651,8 +651,8 @@ DEFPROC	write_fcb
 	push	bx
 	push	cx
 	mov	si,[scb_active]
-	mov	ax,[bx].SFB_DIRCLN
-	mov	[si].SCB_DIRCLN,ax	; SCB_DIRCLN = directory of DIRENT
+	X32	<mov ax,[bx].SFB_DIRCLN>
+	X32	<mov [si].SCB_DIRCLN,ax>; SCB_DIRCLN = directory of DIRENT
 	mov	al,[bx].SFB_DRIVE	; AL = drive #
 	mov	cx,[bx].SFB_DIRNUM	; CX = DIRENT #
 	mov	bl,MODE_ACC_RO		; BL = mode (to check for writers only)
@@ -953,9 +953,9 @@ nf1:	stosb				; store drive # in the filename buffer
 	call	copy_name
 	mov	al,dl
 	call	get_cdir		; BX -> drive's current directory
-	mov	ax,es:[bx]
+	X32	<mov ax,es:[bx]>
 	mov	bx,[scb_active]
-	mov	es:[bx].SCB_DIRCLN,ax
+	X32	<mov es:[bx].SCB_DIRCLN,ax>
 	jmp	get_bpb			; DI -> BPB
 ENDPROC	name_fcb
 

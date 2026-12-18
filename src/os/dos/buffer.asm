@@ -52,7 +52,7 @@ DEFPROC	zap_buffers,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	ah,DDC_WRITE
 	DEFLBL	sync_buffers,near
-	push	si
+	X32	<push si>
 	push	ds
 	mov	si,[buf_head]
 zb1:	mov	ds,si
@@ -60,24 +60,24 @@ zb1:	mov	ds,si
 	jl	zb2
 	cmp	ds:[BUF_DRIVE],al
 	jne	zb3
-zb2:	mov	si,ds:[BUF_LBA]
-	sub	si,dx
-	cmp	si,cx			; is the LBA within the range?
+zb2:	X32	<mov si,ds:[BUF_LBA]>
+	X32	<sub si,dx>
+	X32	<cmp si,cx>		; is the LBA within the range?
 	jae	zb3			; no
 ;
 ; We use zero to zap BUF_LBA because we never read LBA 0 into our buffers;
 ; the disk driver will read LBA 0, but only when it needs to rebuild the BPB.
 ;
-	sub	si,si			; DS:SI -> BUFHDR
+	X32	<sub si,si>		; DS:SI -> BUFHDR
 	cmp	ah,DDC_READ		; keep the buffer?
 	je	zb4			; yes
-	mov	[si].BUF_LBA,si		; use 0 to invalidate the LBA
+	X32	<mov [si].BUF_LBA,si>	; use 0 to invalidate the LBA
 	mov	[si].BUF_DIRTY,0	; and discard any unwritten data
 zb3:	mov	si,ds:[BUF_NEXT]
 	cmp	si,[buf_head]		; looped back around?
 	jne	zb1			; no (if so, carry is clear)
 zb9:	pop	ds
-	pop	si
+	X32	<pop si>
 	ret
 zb4:	call	write_buffer		; write the buffer if it's dirty
 	jnc	zb3
@@ -130,7 +130,7 @@ DEFPROC	read_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	ah,DDC_READ
 	DEFLBL	new_buffer,near		; (AH = 0 to skip the read)
-	push	bx
+	X32	<push bx>
 	push	cx
 	push	bp
 	xchg	cx,si
@@ -141,11 +141,11 @@ DEFPROC	read_buffer,DOS
 rb1:	mov	ds,si
 	cmp	ds:[BUF_DRIVE],al
 	jne	rb2
-	test	dx,dx			; LBA 0?
+	X32	<test dx,dx>		; LBA 0?
 	jz	rb2			; yes, so no buffer has it
-	cmp	ds:[BUF_LBA],dx
+	X32	<cmp ds:[BUF_LBA],dx>
 	je	rb6			; we found the sector
-rb2:	cmp	ds:[BUF_LBA],0		; an invalid buffer
+rb2:	X32	<cmp ds:[BUF_LBA],0>	; an invalid buffer
 	je	rb3			; can always be reused
 	cmp	ds:[BUF_TYPE],cl	; and so can a buffer of the same type
 	je	rb3
@@ -161,12 +161,12 @@ rb4:	mov	si,ds:[BUF_NEXT]
 	call	write_buffer		; write the buffer first if it's dirty
 	jc	rb9
 	mov	[si].BUF_DRIVE,al
-	mov	[si].BUF_LBA,dx
+	X32	<mov [si].BUF_LBA,dx>
 	mov	ch,-1			; CH = -1 (read the sector)
 	jmp	short rb7
 rb9:	pop	bp
 	pop	cx
-	pop	bx
+	X32	<pop bx>
 	ret
 rb6:	mov	bx,si			; BX = buffer with the sector
 	mov	ch,0			; CH = 0 (no read required)
@@ -203,21 +203,25 @@ rb8:	mov	si,size BUFHDR		; DS:SI -> data buffer
 	and	ch,ah			; read the sector?
 	jz	rb9			; no (and carry is clear)
 	push	cx
-	push	dx
+	X32	<push dx>
 	push	di
 	push	es
 	ASSERT	Z,<cmp al,cs:[di].BPB_DRIVE>
+	IFDEF	DOS32
+	mov	cx,512			; CX = byte count
+	ELSE
 	mov	cx,ds:[BUF_SIZE]	; CX = byte count
-	mov	bx,dx			; BX = LBA
+	ENDIF
+	X32	<mov bx,dx>		; BX = LBA
 	sub	dx,dx			; DX = offset (0)
 	les	di,cs:[di].BPB_DEVICE
 	call	dev_request		; AH = DDC_READ, AL = drive #
 	pop	es
 	pop	di
-	pop	dx
+	X32	<pop dx>
 	pop	cx
 	jnc	rb9
-	mov	[si-size BUFHDR].BUF_LBA,0 ; invalidate the buffer on error
+	X32I	<mov [si-size BUFHDR].BUF_LBA,0>,0 ; invalidate it on error
 	stc
 	jmp	rb9
 ENDPROC	read_buffer
@@ -254,7 +258,7 @@ DEFPROC	write_buffer,DOS
 	cmp	[si].BUF_DIRTY,0	; any modified data?
 	je	wb9a			; no (and carry is clear)
 	push	ax
-	push	bx
+	X32	<push bx>
 	push	cx
 	push	dx
 	push	di
@@ -266,13 +270,20 @@ DEFPROC	write_buffer,DOS
 	mov	di,cs:[bpb_table]._OFF
 	add	di,ax			; DI -> BPB
 	ASSERT	STRUCT,cs:[di],BPB
-	mov	bx,[si].BUF_LBA		; BX = LBA
-	test	bx,bx			; was the buffer discarded?
+	X32	<mov bx,[si].BUF_LBA>	; BX = LBA
+	X32	<test bx,bx>		; was the buffer discarded?
 	jz	wb8			; yes
 	mov	bp,1			; BP = # copies to write (default is 1)
+	IFDEF	DOS32
+	mov	ax,cs:[di].BPB_RESSECS
+	ZX32	ax
+	X32	<sub ax,bx>
+	X32	<neg ax>
+	ELSE
 	mov	ax,bx
 	sub	ax,cs:[di].BPB_RESSECS
-	cmp	ax,cs:[di].BPB_FATSECS	; is the LBA within the first FAT?
+	ENDIF
+	X32	<cmp ax,cs:[di].BPB_FATSECS>; is the LBA within the first FAT?
 	jae	wb2			; no
 	mov	al,cs:[di].BPB_FATS	; yes, so write every copy of the FAT
 	cbw
@@ -280,7 +291,11 @@ DEFPROC	write_buffer,DOS
 
 wb2:	mov	al,[si].BUF_DRIVE
 	mov	ah,DDC_WRITE
+	IFDEF	DOS32
+	mov	cx,512			; CX = byte count
+	ELSE
 	mov	cx,[si].BUF_SIZE	; CX = byte count
+	ENDIF
 	sub	dx,dx			; DX = offset (0)
 	push	si
 	push	di
@@ -290,7 +305,7 @@ wb2:	mov	al,[si].BUF_DRIVE
 	pop	di
 	pop	si
 	jc	wb9
-	add	bx,cs:[di].BPB_FATSECS	; advance LBA to the next FAT copy
+	X32	<add bx,cs:[di].BPB_FATSECS>; advance LBA to the next FAT copy
 	dec	bp			; any more copies?
 	jnz	wb2			; yes
 wb8:	and	[si].BUF_DIRTY,0	; every copy was written (carry clear)
@@ -300,7 +315,7 @@ wb9:	pop	es
 	pop	di
 	pop	dx
 	pop	cx
-	pop	bx
+	X32	<pop bx>
 	jc	wb9b
 	pop	ax			; restore AX on success
 wb9a:	ret
@@ -343,6 +358,20 @@ db2:	add	bx,size SFB
 	cmp	bx,[sfb_table]._SEG	; checked every SFB?
 	jb	db1			; no
 	call	drv_flush
+	IFDEF	DOS32
+	push	ax
+	push	ds
+	mov	ds,[dos_data]
+	ASSUME	DS:DOS
+	mov	ah,size BPBEX
+	mul	ah
+	add	ax,[bpb_table]._OFF
+	xchg	bx,ax			; BX -> BPB
+	X32I	<mov [bx].BPB_FREECLNS,-1>,-1 ; its FAT isn't what we counted
+	pop	ds
+	ASSUME	DS:NOTHING
+	pop	ax
+	ENDIF
 db9:	pop	bx
 	ret
 ENDPROC	drop_buffers

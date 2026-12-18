@@ -258,6 +258,9 @@ DEFPROC	sel_wait,DOS
 	push	di
 	push	bp
 	mov	bp,sp
+	IFDEF	DOS32
+	SAVE32
+	ENDIF
 	IF REG_CHECK
 	push	offset dos_check	; (the marker that dos_leave checks)
 	ENDIF

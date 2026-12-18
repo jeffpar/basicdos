@@ -532,7 +532,9 @@ ENDPROC	utl_qrymem
 ;	and the buffer is a PROGINFO
 ;
 ;	With REG_AL = 3 or 4, REG_CL is the number of a file (SFH) or library
-;	instead, and the buffer is a FILEINFO or an NEMOD (NM_SIZE bytes)
+;	instead, and the buffer is a FILEINFO or an NEMOD (NM_SIZE bytes);
+;	with REG_AL = 5 or 6, it's the number of a driver or drive, and the
+;	buffer gets the driver's name (see item_query)
 ;
 ;	With REG_CL = -1, REG_AL isn't used, and the buffer is a SYSINFO
 ;

@@ -147,31 +147,35 @@ ENDPROC	setField
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genGetFile, seekRecord (via frX)
+;	genGetFile
 ;
 DEFPROC	fileRecord,FAR
 	ARGVAR	lRecNum,dword
 	ARGVAR	lRecRec,dword
 	ARGVAR	wRecPut,word
-	LOCVAR	frLast,word
 	ENTER
 	push	ds
 	mov	ax,[lRecNum].LW
 	mov	dl,FM_RANDOM
 	call	getFile			; SS:BX -> slot
-	mov	dx,word ptr ss:[bx].FS_REC
-	mov	[frLast],dx		; retain the last completed record on error
 	mov	ax,[lRecRec].LW
-	mov	cx,[lRecRec].HW
+	mov	dx,[lRecRec].HW
+	mov	cx,dx
 	inc	cx			; next record?
 	jnz	fr1			; no
-	sub	ax,ax
-	jmp	short fr2
-fr1:	dec	cx			; is the record # 1-65535?
+	mov	ax,word ptr ss:[bx].FS_REC
+	mov	dl,ss:[bx].FS_RECHI
+	mov	dh,ch			; DX:AX = last record #
+	add	ax,1
+	adc	dx,cx
+	mov	[lRecRec].LW,ax
+	mov	[lRecRec].HW,dx
+fr1:	test	dh,dh			; does the record # fit in 24 bits?
 	jnz	frX			; no
-	test	ax,ax
-	jz	frX
-fr2:	call	seekRecord		; CX = record length
+	sub	ax,1
+	sbb	dx,0			; DX:AX = record # - 1
+	jc	frX			; the record # is zero
+	call	seekRecord		; CX = record length
 	jc	frIO
 	push	ss
 	pop	ds
@@ -210,7 +214,11 @@ fr4:	mov	bl,ss:[bx].FILE_DATA
 	jmp	short frErr
 fr5:	sub	ax,ax			; AL = 0 for GET's doFields
 	call	doFields		; yes, so set the variables
-fr9:	pop	ds
+fr9:	mov	ax,[lRecRec].LW		; now it's the last record #
+	mov	word ptr ss:[bx].FS_REC,ax
+	mov	al,byte ptr [lRecRec].HW
+	mov	ss:[bx].FS_RECHI,al
+	pop	ds
 	LEAVE
 	RETURN
 frX:	mov	al,BERR_RECNUM		; "Bad record number"
@@ -219,21 +227,17 @@ frIO:	cmp	al,ERR_ACCDENIED	; a PUT to a read-only file?
 	mov	al,BERR_ACCESS		; "Permission denied"
 	je	frErr			; yes
 	mov	al,BERR_DEVIO		; "Device I/O error"
-frErr:	mov	dx,[frLast]
-	mov	word ptr ss:[bx].FS_REC,dx
-	jmp	rtError
+frErr:	jmp	rtError
 ENDPROC	fileRecord
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; seekRecord
 ;
-; Positions the slot's file at the specified record (or at the record after the
-; last one used) and makes it the last record used; if there's no next record,
-; it's a "Bad record number" error.
+; Positions the slot's file at the specified record.
 ;
 ; Inputs:
-;	AX = record # (or 0 for the record after the last one used)
+;	DX:AX = record # - 1 (at most 24 bits, so a position can't overflow)
 ;	SS:BX -> slot
 ;
 ; Outputs:
@@ -246,18 +250,16 @@ ENDPROC	fileRecord
 ;	fileRecord
 ;
 DEFPROC	seekRecord
-	test	ax,ax
-	jnz	sr1
-	mov	ax,word ptr ss:[bx].FS_REC
-	inc	ax
-	jz	frX			; there's no next record
-sr1:	mov	word ptr ss:[bx].FS_REC,ax
-	dec	ax
 	mov	cl,ss:[bx].FS_RLEN
 	mov	ch,0
 	push	cx
+	xchg	dx,ax
+	mul	cl			; AX = upper half * length
+	xchg	dx,ax
+	push	dx
 	mul	cx
-	mov	cx,dx
+	pop	cx
+	add	cx,dx
 	xchg	dx,ax			; CX:DX = position of the record
 	push	bx
 	mov	bl,ss:[bx].FILE_DATA

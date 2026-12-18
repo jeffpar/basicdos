@@ -37,6 +37,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE, and VOL are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
+- BOOT16.BIN and BOOT32.BIN (in **BD\\SYS**, on the 1.44M release diskette): the boot code that [FORMAT](format/#large-volumes) and [SYS](sys/) give FAT32 volumes, and other volumes when the system drive is a FAT32 volume (not commands)
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
 - [CLAUDE.BAS](claude/) (in **BD\\DEMOS**, on the hard disk and release Disk 2): asks Claude a question, through a gateway on COM2
 - [COMMAND.COM](command/): the BASIC-DOS Command Shell
@@ -81,7 +82,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [WC.COM](wc/): a filter that counts lines, words, and bytes
 - [WEB.BAS](web/): browses web pages as text, including the Internet Archive's pages from any date
 
-Every BASIC-DOS startup diskette also contains the system files BASDEV.COM (device drivers) and BASDOS.COM (the kernel), which are read-only hidden system files.  These files must not be run.
+Every BASIC-DOS startup diskette also contains the system files BASDEV.COM (device drivers) and BASDOS.COM (the kernel), which are read-only hidden system files.  The 1.44M release diskette also has BASDOS32.COM, the kernel that an 80386 or later loads instead, which supports larger volumes (see [Large Volumes](format/#large-volumes)).  These files must not be run.
 
 Utilities that don't need the speed of assembly language are BASIC programs, written in the style BASIC-DOS lists them in: every line indented with a tab, after a line number only where one is needed as a label.  Their switches start with the switch character (`/`, unless [SWITCHAR](../../cfg/#switchar) changes it, eg, to `-`), and when a required argument is missing or an argument isn't valid (eg, an unknown switch), it's a [usage error](../#usage-errors): the utility ends with `END 80`, and COMMAND displays the utility's usage (and sets ERRORLEVEL to 1).  A utility that fails in any other way ends with the number of the runtime error that stopped it (eg, 71 if a drive wasn't ready; see [Exit Codes](../#exit-codes)), or with 1.  Each one handles its errors at the end of the file: an [ON ERROR](../basic/#on-error) handler at line 900, any other failure messages at 910 and up, and `990 END 80` last.
 

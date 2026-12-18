@@ -212,7 +212,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - KILL, and every form of START except `START /R`
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
 
-Everything else, including INPUT and LINE INPUT from the keyboard and WRITE to the screen, is still available.  `HELP CORE` lists the same keywords (HELP.TXT marks each one with a "+" after its category tag).
+Everything else, including INPUT and LINE INPUT from the keyboard and WRITE to the screen, is still available.  `HELP CORE` lists the BASIC keywords, functions, and internal commands that are still available (HELP.TXT marks each unavailable one with a "+" after its category tag), and the HELP entries for DIR, COPY, LOAD, and START say which of their options or forms are unavailable.
 
 ### Differences from Microsoft BASIC
 

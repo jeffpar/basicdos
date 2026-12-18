@@ -594,7 +594,7 @@ so5:	add	si,size SFB
 	pop	ds
 	pop	cx			; CX = DIRENT # (if any)
 	test	bx,bx			; was there a free SFB?
-	jz	so8			; no, tell the driver sorry
+	JNEAR	z,so8			; no, tell the driver sorry
 	push	di
 	push	es
 	mov	es,cs:[dos_data]
@@ -602,8 +602,8 @@ so5:	add	si,size SFB
 	mov	es:[bx].SFB_DIRNUM,cx
 	push	si
 	mov	si,es:[scb_active]
-	mov	cx,es:[si].SCB_DIRCLN
-	mov	es:[bx].SFB_DIRCLN,cx
+	X32	<mov cx,es:[si].SCB_DIRCLN>
+	X32	<mov es:[bx].SFB_DIRCLN,cx>
 	pop	si
 	mov	di,bx			; ES:DI -> SFB (a superset of DIRENT)
 	test	al,al			; was a DIRENT provided?
@@ -641,13 +641,16 @@ so5b:	push	es
 	mov	[bx].SFB_DEVICE._SEG,es
 	mov	[bx].SFB_CONTEXT,dx	; set DRIVE (AL) and MODE (AH) next
 	mov	word ptr [bx].SFB_DRIVE,ax
-	sub	ax,ax
+	X32	<sub ax,ax>
 	mov	[bx].SFB_REFS,1		; one handle reference initially
 	mov	[bx].SFB_CURPOS.LW,ax	; zero the initial file position
 	mov	[bx].SFB_CURPOS.HW,ax
-	mov	[bx].SFB_CURCLN,dx	; initial position cluster
-	mov	[bx+SFB_HINTCLN],dx	; which is also the initial hint
-	mov	[bx+SFB_HINTIDX],ax	; (at cluster index 0)
+	IFDEF	DOS32
+	X32	<mov [bx].SFB_CLN,dx>	; (the DIRENT has only half of it)
+	ENDIF
+	X32	<mov [bx].SFB_CURCLN,dx>; initial position cluster
+	X32	<mov [bx+SFB_HINTCLN],dx>; which is also the initial hint
+	X32	<mov [bx+SFB_HINTIDX],ax>; (at cluster index 0)
 	mov	word ptr [bx].SFB_FLAGS,ax ; zero FLAGS and WRERR
 	cmp	[bx].SFB_DRIVE,al	; is it a device?
 	jl	so9			; yes, return new SFB (carry clear)
@@ -759,7 +762,7 @@ cv2:	mov	al,dl			; AL = drive #
 	jc	cv9
 	mov	si,di			; DS:SI -> BPB
 	les	di,[di].BPB_DEVICE	; ES:DI -> driver
-	sub	dx,dx			; DX = 0 (carry clear, ZF set)
+	X32	<sub dx,dx>		; DX = 0 (carry clear, ZF set)
 cv9:	ret
 	ASSUME	DS:NOTHING
 ENDPROC	chk_volume
@@ -866,10 +869,10 @@ ENDPROC	chk_fsd
 ;
 DEFPROC	sfb_chkopen,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	push	dx
+	X32	<push dx>
 	push	si
 	mov	si,cs:[scb_active]
-	mov	dx,cs:[si].SCB_DIRCLN	; DX = directory of DIRENT
+	X32	<mov dx,cs:[si].SCB_DIRCLN>	; DX = directory of DIRENT
 	mov	si,cs:[sfb_table]._OFF
 sco1:	cmp	cs:[si].SFB_REFS,0	; is this SFB open?
 	je	sco2			; no
@@ -881,7 +884,7 @@ sco1:	cmp	cs:[si].SFB_REFS,0	; is this SFB open?
 	jnz	sco1a			; the volume is open, so we match
 	cmp	cs:[si].SFB_DIRNUM,cx
 	jne	sco2
-	cmp	cs:[si].SFB_DIRCLN,dx
+	X32	<cmp cs:[si].SFB_DIRCLN,dx>
 	jne	sco2			; not the same file
 sco1a:	test	bl,MODE_ACC_WO OR MODE_ACC_RW
 	jnz	sco8			; we want write access, so deny it
@@ -894,7 +897,7 @@ sco2:	add	si,size SFB
 sco8:	mov	ax,ERR_SHARE
 	stc
 sco9:	pop	si
-	pop	dx
+	X32	<pop dx>
 	ret
 ENDPROC	sfb_chkopen
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1015,12 +1018,12 @@ sr0b:	call	lim_count		; limit CX to the current file size
 sr1:	test	cx,cx			; anything to read (and carry clear)?
 	jnz	sr1b			; yes
 	jmp	sr5			; no (eg, an empty file)
-sr1b:	mov	dx,[bx].SFB_CURCLN
-	test	dx,dx
+sr1b:	X32	<mov dx,[bx].SFB_CURCLN>
+	X32	<test dx,dx>
 	jnz	sr1a
 	call	find_cln		; find cluster # for CURPOS
 	jc	sr0e			; return the lookup error before using DX
-	mov	[bx].SFB_CURCLN,dx
+	X32	<mov [bx].SFB_CURCLN,dx>
 
 sr1a:	push	cx			; save byte count
 	mov	ah,DDC_READ
@@ -1133,15 +1136,22 @@ DEFPROC	vol_io,DOS
 	pop	si			; SI = request (in high byte)
 	sub	ax,ax			; AX = 0 (and carry clear)
 	jcxz	vi9			; nothing to transfer
+	IFDEF	DOS32
+	X32	<mov ax,[bx].SFB_CURPOS.LW>
+	mov	dx,ax
+	and	dx,511			; DX = offset
+	db	66h,0C1h,0E8h,9		; SHR EAX,9 (EAX = LBA)
+	ELSE
 	mov	ax,[bx].SFB_CURPOS.LW
 	mov	dx,[bx].SFB_CURPOS.HW
 	div	[di].BPB_SECBYTES	; AX = LBA, DX = offset
-	push	bx
-	xchg	bx,ax			; BX = LBA
+	ENDIF
+	X32	<push bx>
+	X32	<xchg bx,ax>		; BX = LBA
 	xchg	ax,si			; AH = request
 	mov	al,DDC_READ OR 80h	; AL = 80h for a volume (see
 	call	file_request		; file_request)
-	pop	bx
+	X32	<pop bx>
 	jc	vi9
 	add	[bx].SFB_CURPOS.LW,cx
 	adc	[bx].SFB_CURPOS.HW,0
@@ -1154,7 +1164,9 @@ ENDPROC	vol_io
 ; vol_size
 ;
 ; Sets the size of a volume's SFB from its BPB; the size is zero if the
-; media is unknown (BPB_SECBYTES is zero).
+; media is unknown (BPB_SECBYTES is zero).  BASDOS32 uses the BPB's original
+; fields, since IOCTL_SETPARMS doesn't set the 32-bit ones (see set_bpb32),
+; and only the first 4GB of a larger volume can be read (or written).
 ;
 ; Inputs:
 ;	BX -> SFB
@@ -1171,10 +1183,24 @@ ENDPROC	vol_io
 ;
 DEFPROC	vol_size,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	IFDEF	DOS32
+	X32	<sub ax,ax>
+	X32	<sub dx,dx>
+	mov	ax,[di].BPB_DISKSECS16
+	test	ax,ax
+	jnz	vs1
+	X32	<mov ax,[di].BPB_LARGESECS.LW>
+vs1:	mov	dx,[di].BPB_SECBYTES
+	X32	<mul dx>
+	jnc	vs2
+	X32I	<mov ax,-512>,-1	; it's 4GB or more
+vs2:	X32	<mov [bx].SFB_SIZE.LW,ax>
+	ELSE
 	mov	ax,[di].BPB_DISKSECS
 	mul	[di].BPB_SECBYTES
 	mov	[bx].SFB_SIZE.LW,ax
 	mov	[bx].SFB_SIZE.HW,dx
+	ENDIF
 	ret
 ENDPROC	vol_size
 
@@ -1238,7 +1264,11 @@ DEFPROC	sfb_seek,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	push	si
 	sub	si,si
-	mov	[bx].SFB_CURCLN,si	; invalidate SFB_CURCLN
+	IFDEF	DOS32			; invalidate SFB_CURCLN
+	X32I	<mov [bx].SFB_CURCLN,0>,0
+	ELSE
+	mov	[bx].SFB_CURCLN,si
+	ENDIF
 ;
 ; Check the method against the middle value (SEEK_CUR).  It's presumed to
 ; be SEEK_BEG if less than and SEEK_END if greater than.  Unlike PC DOS, we

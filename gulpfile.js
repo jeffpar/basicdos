@@ -136,6 +136,12 @@ const DIQUIET = VERBOSE? "" : " --quiet";
  * folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
 const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
+/*
+ * A diskette marked "dos32" (eg, BASICDOS-1440K) also has BASDOS32.COM, the kernel for an 80386 or later, in its root,
+ * after BASDOS.COM, as a read-only hidden system file, too; pc.js adds it to a hard disk only if the hard disk is a FAT32
+ * volume (see "files32" in tools/pc/pc.json5).
+ */
+const DOS32 = SRC + "/os/dos32/obj/BASDOS32.COM";
 const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM";
 const manifest = {};
 let section;
@@ -342,6 +348,7 @@ function stageDisk(diskName, mode)
             /^SHELL=/i.test(line) && /\bAUTOEXEC(?:\.BAT)?\b/i.test(line));
         if (disk.autoexec && launchesAutoexec) copyFiles([disk.autoexec], dirStage, "AUTOEXEC.BAT", true);
     }
+    if (disk.dos32 && !disk.data && !disk.hd) copyFiles([DOS32], dirStage, undefined, true);
     /*
      * MK.BAT (in SRC, and in SRC\SDK) builds FINAL binaries unless there's an MKDEBUG file in the root directory, so
      * the hard disk gets one if its binaries are DEBUG.
@@ -439,7 +446,8 @@ function buildDisk(diskName, mode, diskImage)
                   " --order=" + entries.map(entry => path.basename(entry)).join(",") + "," + SYSORDER + " --save=" + diskNew;
         } else {
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files " + entries.join(",") +
-                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS) +
+                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS +
+                    (disks[diskName].dos32? ",BASDOS32.COM:RHS" : "")) +
                   " --order=" + SYSORDER + " --output " + diskNew +
                   " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" + DIQUIET;
         }
@@ -551,6 +559,7 @@ function diskSources(diskName, mode)
     let sources = [disk.config, disk.autoexec];
     if (!disk.data && !disk.hd) {
         sources.push(...manifest.ROOT.filter(file => file != "CONFIG.BD"), SRC + "/os/boot/obj/BOOT1.COM");
+        if (disk.dos32) sources.push(DOS32);
     }
     for (let folder in disk.folders) {
         let files = disk.folders[folder];

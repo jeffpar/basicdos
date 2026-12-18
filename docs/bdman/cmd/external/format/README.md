@@ -49,7 +49,7 @@ For a hard disk drive, FORMAT first displays the disk's geometry and partition t
 
 If the disk has FAT volumes, FORMAT formats the drive named on the command line (or if that drive is the whole disk, asks which volume to format), after a warning that all data on the drive will be lost.  The volume's boot sector displays `Hard disk loading...` instead of a diskette's `Diskette loading...` (see [Starting BASIC-DOS](../../../intro/#starting-basic-dos)).  If the disk has no FAT volumes, there's nothing to format, which FORMAT reports.
 
-If the disk has no partition table (eg, a new hard disk, which BASIC-DOS gives a drive letter anyway, with "unknown media"), FORMAT offers to create one, with a single volume (starting at the second track and ending at a cylinder boundary) of the size you choose in Mb, up to 32Mb (65535 sectors) or the size of the disk; it then writes a master boot record (with the hard disk driver's boot code) and formats the new volume.
+If the disk has no partition table (eg, a new hard disk, which BASIC-DOS gives a drive letter anyway, with "unknown media"), FORMAT offers to create one, with a single volume (starting at the second track and ending at a cylinder boundary) of the size you choose in Mb, up to 32Mb (65535 sectors) or the size of the disk; it then writes a master boot record (with the hard disk driver's boot code) and formats the new volume.  With the 80386 kernel (see [Large Volumes](#large-volumes)), the volume can be as large as the disk, and one over 32Mb is a FAT32 volume.
 
 A volume's layout depends on its size.  Up to 32680 sectors, it follows the PC DOS 2.x rules; a larger volume gets a 16-bit FAT, as PC DOS 3.x did.
 
@@ -60,8 +60,19 @@ A volume's layout depends on its size.  Up to 32680 sectors, it follows the PC D
 | Up to 4Mb | 2K | 256 | 12-bit |
 | Up to 32680 sectors (about 16Mb) | 4K | 512 | 12-bit |
 | Up to 65535 sectors (32Mb) | 2K | 512 | 16-bit |
+| Over 32Mb, an existing FAT16 partition | 2K, doubled until there are at most 65524 clusters | 512 | 16-bit |
+| Over 32Mb, a new partition, up to 260Mb | 512 | Not limited | 32-bit |
+| Over 260Mb, a new partition | 4K | Not limited | 32-bit |
 
 Hard disk volumes aren't verified, and extended partitions aren't supported.
+
+### Large Volumes
+
+BASDOS.COM, the kernel that every BASIC-DOS startup diskette has, supports volumes of up to 65535 sectors (32Mb), like PC DOS 3.x.  On an 80386 or later, if the startup drive's root directory also has BASDOS32.COM (as the 1.44M release diskette does), BASIC-DOS loads it instead.  BASDOS32.COM also supports larger FAT16 volumes (eg, those created by a later DOS) and FAT32 volumes, up to the hard disk driver's limit of 1024 cylinders (eg, about 8Gb with 255 heads and 63 sectors per track).  Without it, a larger volume is "unknown media", and FORMAT displays `Drive` *drive* `requires BASDOS32.COM`.
+
+A new partition over 32Mb is a FAT32 volume, whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
+
+An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to need no more than 65524 of them, but its boot sector can't load BASIC-DOS, so it's for data only: `/S` displays `Cannot transfer the system to a FAT16 volume over 32Mb`, without formatting it.
 
 ### Messages
 
@@ -70,6 +81,9 @@ Hard disk volumes aren't verified, and extended partitions aren't supported.
 - `Cannot format drive` *drive* `(files are open)`
 - `Drive` *drive* `can't format` *size*`K diskettes`: the drive's size doesn't allow it
 - `Invalid size (use /F:360, /F:720, or /F:1200)`, or for a new hard disk volume, `Invalid size`
+- `Drive` *drive* `requires BASDOS32.COM`, for a volume over 32Mb when BASDOS.COM is running
+- `Cannot transfer the system to a FAT16 volume over 32Mb`, for `/S`
+- `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
 - `No such volume`: the drive you chose isn't one of the disk's volumes
 - `/1 and /8 are only for 360K`
 - `Write protect error`

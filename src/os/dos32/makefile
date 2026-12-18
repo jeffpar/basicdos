@@ -1,0 +1,164 @@
+#
+# BASDOS32 Makefile
+#
+# @author Jeff Parsons <Jeff@pcjs.org>
+# @copyright (c) 2020-2026 Jeff Parsons
+# @license MIT <https://basicdos.com/LICENSE.txt>
+#
+# This file is part of BASIC-DOS, a pcjs.org retro-programming project
+#
+# BASDOS32.COM is the kernel for 80386 systems: the same modules as BASDOS.COM
+# (see ..\DOS), assembled with DOS32 defined, plus FAT32.ASM.
+#
+# MASM5 is MASM 5.10B; use ASM=MASM on MAKE's command line to assemble with
+# MASM 4.00 instead.
+#
+ASM=MASM5
+LINK=LINK
+EXE2BIN=EXE2BIN
+AFLAGS=/MX /R /D$(REL) /DDOS32 /I..\INC /I..\DOS
+#
+# Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
+#
+LST=NUL
+
+#
+# Every module depends on OBJ\INCS, a file that's re-created whenever
+# any include file changes, so that every module is rebuilt then, too (MAKE
+# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
+# The exception is VERSION.INC: only the modules that include it depend on
+# it, so that a new version rebuilds only those.
+#
+OBJ\INCS: ..\INC\8086.INC ..\INC\BIOS.INC ..\INC\CPU.INC ..\INC\DEV.INC \
+	..\INC\DEVAPI.INC ..\INC\DISK.INC ..\INC\DOS.INC ..\INC\DOSAPI.INC \
+	..\INC\FPU.INC ..\INC\MACROS.INC ..\INC\PARSER.INC ..\INC\UART.INC \
+	..\INC\UTIL.INC ..\INC\V86.INC \
+	..\INC\NEMOD.INC ..\INC\QUERY.INC
+	VER > OBJ\INCS
+
+#
+# Inference rules in the DOS MAKE utility apparently work only if the files
+# are in the same folder.  So for now, each dependency must copy these rules.
+#
+.ASM.OBJ:
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DOSDATA.OBJ: ..\DOS\DOSDATA.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DOSINTS.OBJ: ..\DOS\DOSINTS.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\CONIO.OBJ: ..\DOS\CONIO.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\BUFFER.OBJ: ..\DOS\BUFFER.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DEVICE.OBJ: ..\DOS\DEVICE.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DISK.OBJ: ..\DOS\DISK.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FIND.OBJ: ..\DOS\FIND.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FAT.OBJ: ..\DOS\FAT.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FAT32.OBJ: ..\DOS\FAT32.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FCBIO.OBJ: ..\DOS\FCBIO.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\MULTI.OBJ: ..\DOS\MULTI.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FSD.OBJ: ..\DOS\FSD.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DEVLOAD.OBJ: ..\DOS\DEVLOAD.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FILE.OBJ: ..\DOS\FILE.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\PATH.OBJ: ..\DOS\PATH.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\HANDLE.OBJ: ..\DOS\HANDLE.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\MEMORY.OBJ: ..\DOS\MEMORY.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\MATH.OBJ: ..\DOS\MATH.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\MISC.OBJ: ..\DOS\MISC.ASM OBJ\INCS ..\INC\VERSION.INC
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\PROCESS.OBJ: ..\DOS\PROCESS.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\SESSION.OBJ: ..\DOS\SESSION.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\SPRINTF.OBJ: ..\DOS\SPRINTF.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\UTILITY.OBJ: ..\DOS\UTILITY.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\UTILSYS.OBJ: ..\DOS\UTILSYS.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\FAULT.OBJ: ..\DOS\FAULT.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\NELOAD.OBJ: ..\DOS\NELOAD.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\UTILPM.OBJ: ..\DOS\UTILPM.ASM ..\INC\SM.INC OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\R3SUPP.OBJ: ..\DOS\R3SUPP.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\R3PROG.OBJ: ..\DOS\R3PROG.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\LELOAD.OBJ: ..\DOS\LELOAD.ASM ..\DOS\LELOAD.INC OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\LEHOST.OBJ: ..\DOS\LEHOST.ASM ..\DOS\LELOAD.INC OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\SYSINIT.OBJ: ..\DOS\SYSINIT.ASM OBJ\INCS ..\INC\VERSION.INC
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\SYSHELP.OBJ: ..\DOS\SYSHELP.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\DRVINIT.OBJ: ..\DOS\DRVINIT.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\SYSTAIL.OBJ: ..\DOS\SYSTAIL.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
+
+OBJ\BASDOS32.COM: OBJ\DOSDATA.OBJ OBJ\DOSINTS.OBJ OBJ\CONIO.OBJ OBJ\DEVICE.OBJ \
+	OBJ\DISK.OBJ OBJ\FIND.OBJ OBJ\BUFFER.OBJ OBJ\PATH.OBJ \
+	OBJ\FAT.OBJ OBJ\FAT32.OBJ OBJ\FCBIO.OBJ OBJ\FILE.OBJ OBJ\HANDLE.OBJ \
+	OBJ\MATH.OBJ OBJ\MEMORY.OBJ OBJ\MISC.OBJ OBJ\MULTI.OBJ \
+	OBJ\PROCESS.OBJ OBJ\SESSION.OBJ OBJ\SPRINTF.OBJ OBJ\UTILITY.OBJ \
+	OBJ\UTILSYS.OBJ OBJ\FSD.OBJ OBJ\DEVLOAD.OBJ \
+	OBJ\FAULT.OBJ OBJ\NELOAD.OBJ OBJ\UTILPM.OBJ OBJ\R3SUPP.OBJ \
+	OBJ\R3PROG.OBJ OBJ\LELOAD.OBJ OBJ\LEHOST.OBJ \
+	OBJ\SYSINIT.OBJ OBJ\SYSHELP.OBJ \
+	OBJ\DRVINIT.OBJ OBJ\SYSTAIL.OBJ \
+	BASDOS32.LRF
+	$(LINK) @$*.LRF
+	$(EXE2BIN) OBJ\$*.EXE $@
+	DEL OBJ\$*.EXE

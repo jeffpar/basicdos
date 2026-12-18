@@ -503,6 +503,7 @@ fl0:	xchg	ax,di			; DX:AX = position
 	mov	bx,si
 	mov	ax,word ptr ss:[bx].FS_REC
 	sub	dx,dx
+	mov	dl,ss:[bx].FS_RECHI
 	jmp	short fl9
 fl1:	mov	cx,7
 fl2:	shr	dx,1

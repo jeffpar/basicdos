@@ -602,7 +602,7 @@ ENDPROC	r3_ctrlc
 ;	r3_ctrlc (sets REG_WS.JMP_IP to it)
 ;
 DEFPROC	r3_iret,DOSFAR
-	add	sp,size WS_TEMP - 4	; skip REG_WS's RET_IP, RET_CS, RET_FL
+	add	sp,RET_FL + 2 - RET_IP	; skip REG_WS's RET_IP, RET_CS, RET_FL
 	iret
 ENDPROC	r3_iret
 

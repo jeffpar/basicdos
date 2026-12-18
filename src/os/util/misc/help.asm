@@ -39,7 +39,7 @@ HELP_TEXTLEN	equ	256
 ; HELP's entry point.  If a keyword is specified, display help for that
 ; keyword, or if it's a category (ALL, BASIC, FUNC, CMD, or EXT), list the
 ; keywords in that category (see findHelp), or for CORE, display help for CORE
-; and then list the keywords that aren't in COMMAND's core; otherwise, display
+; and then list COMMAND's keywords that are in its core; otherwise, display
 ; help for HELP, which describes the categories.  Categories are checked
 ; first, so a category hides any keyword with the same name.  The exit code
 ; is 1 if there's no help for the keyword (or HELP.TXT can't be read), or
@@ -143,7 +143,7 @@ hpc3:	mov	ch,ah			; CH = tag
 	push	cx
 	call	doHelp			; yes, so display help for CORE first
 	pop	cx
-	mov	ch,'+'			; and list the entries tagged "+"
+	mov	ch,'+'			; and list the core entries
 	jmp	short hpc3b		; (CORE's help ended with a blank line)
 hpc3a:	call	printCRLF		; start the list with a blank line
 hpc3b:	mov	cl,0			; CL = 0 to list entries
@@ -349,8 +349,8 @@ HELP_BUFLEN	equ	128
 ; An entry can begin with tags in brackets (eg, "[b+]"), which aren't part of
 ; the entry: a category (a lower-case letter, such as "b" for BASIC; see
 ; main), and "+" if it isn't in COMMAND's core.  A listing of one category
-; (or of tag "+", for CORE, the entries tagged "+") lists only the entries
-; that have that tag.
+; lists only the entries that have that tag, and a listing of tag "+" (for
+; CORE) lists the entries of COMMAND's categories without it.
 ;
 ; Inputs:
 ;	BX = handle
@@ -520,8 +520,8 @@ fh14:	push	ax
 ; At the start of an entry, skip its tags and their brackets, recording the
 ; tags in [bp-9] (the category letter, and bit 7 for "+"), and since the next
 ; character may be a tag, too, it's also the start of the entry.  After the
-; tags, if we're listing one category (or the "+" entries), skip the entry if
-; it isn't in it.
+; tags, if we're listing one category (or for CORE, the core entries), skip
+; the entry if it isn't in it.
 ;
 fh16:	cmp	ah,'+'			; not in the core?
 	jne	fh16a			; no
@@ -539,13 +539,19 @@ fh16c:	mov	al,[bp-3]		; AL = category to list (0 for all)
 	jne	fh16e			; no
 	test	al,al			; all of them?
 	jz	fh16e			; yes
-	cmp	al,'+'			; the entries that aren't in the core?
+	cmp	al,'+'			; the core entries?
+	mov	al,[bp-9]		; AL = tags
 	jne	fh16d			; no
-	test	byte ptr [bp-9],80h	; is this one of them?
-	jnz	fh16e			; yes
+	cmp	al,'e'			; an external command?
+	je	fh16x			; yes, so it isn't part of COMMAND
+;
+; DEC leaves the sign set for an entry without tags (a topic) or with "+",
+; leaving only the core entries.
+;
+	dec	al
+	jns	fh16e
 	jmp	short fh16x
-fh16d:	mov	al,[bp-9]
-	and	al,7Fh
+fh16d:	and	al,7Fh
 	cmp	al,[bp-3]		; is the entry in the category?
 	je	fh16e			; yes
 fh16x:	mov	byte ptr [bp-9],0

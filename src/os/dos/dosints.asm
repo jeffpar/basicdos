@@ -412,6 +412,9 @@ DEFPROC	dos_func,DOSFAR
 	push	di
 	push	bp
 	mov	bp,sp
+	IFDEF	DOS32
+	SAVE32
+	ENDIF
 
 dc0:	IF REG_CHECK			; in DEBUG builds, use CALL to push
 	call	dos_check		; a marker ("dos_check") onto the stack
@@ -525,6 +528,10 @@ dc5:	call	func_none		; report an unsupported function
 	jmp	dc3
 
 	DEFLBL	dos_leave2,near
+	IFDEF	DOS32
+	mov	bp,sp
+	LOAD32
+	ENDIF
 	pop	bp
 	pop	di
 	pop	es
