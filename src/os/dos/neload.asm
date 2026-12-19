@@ -68,8 +68,10 @@ NM_MAXUSERS	equ	(NEBUF - NM_USERS) / 2
 ; the program ends, or by load_program if loading fails), and its own selector
 ; (for a code segment, the block's code alias).  The program must be marked
 ; NEF_PROTMODE (or be an OS/2 program, which gets OS/2's starting registers
-; instead; see ne_os2) and have only FIXED segments, and it starts with DS
-; and ES addressing its PSP, as an MZ program does.
+; instead; see ne_os2), and it starts with DS and ES addressing its PSP, as
+; an MZ program does.  A MOVEABLE segment is loaded like a FIXED one, since
+; nothing changes a selector, and relocations can refer to a module's own
+; moveable entries (see ne_own).
 ;
 ; Its relocations can also refer to functions in libraries, by ordinal (see
 ; ne_lib), which every program shares (see NEMOD); a library's entry point
@@ -304,7 +306,7 @@ nl0d:
 	mov	cx,ds:[NEBUF].NE_NSEGS
 	sub	dx,dx			; DX = segment #
 nl1:	inc	dx
-	test	[si].NES_FLAGS,NESF_ITERATED OR NESF_MOVEABLE
+	test	[si].NES_FLAGS,NESF_ITERATED
 	jnz	nl3			; (not supported)
 	push	cx
 	push	bx
@@ -430,7 +432,7 @@ ENDPROC	ne_load
 ; and a DLL extension, in the directory that a "LIBPATH=" line in CONFIG.BD
 ; names (lib_path, which sysinit sets), or by default, BD\DLL on the system
 ; drive (see def_drive; eg, DOSCALLS is C:\BD\DLL\DOSCALLS.DLL), that's
-; marked NEF_PROTMODE and NEF_LIBRARY and has only FIXED segments.  Any
+; marked NEF_PROTMODE and NEF_LIBRARY.  Any
 ; failure continues at ne_err or ne_fail (see load_ne).
 ;
 ; Inputs:
@@ -860,17 +862,23 @@ nd4:	cmp	si,di			; any more bundles?
 	jcxz	nd7			; no more bundles
 	test	ah,ah			; are the ordinals unused?
 	jz	nd4			; yes
-	cmp	ah,0FFh			; moveable entries?
-	je	nd7			; yes (a library has none; see ne_lib)
+	sub	dx,dx			; DX = 0 for fixed entries
+	inc	ah			; moveable entries?
+	jnz	nd5			; no
+	mov	dl,3			; DX = 3 (see ne_imp)
 nd5:	test	byte ptr [si],NEEF_GATE	; does this one have a gate?
 	jz	nd6			; no
 	push	cx
-	mov	bx,[si+1]
+	push	dx
+	mov	bx,dx
+	mov	bx,[bx+si+1]
 	mov	cx,1
 	mov	ah,CPU_UNMAP
 	call	far ptr DDINT_CPU	; free it
+	pop	dx
 	pop	cx
 nd6:	add	si,3
+	add	si,dx
 	loop	nd5
 	jmp	nd4
 nd7:	pop	ds
@@ -1304,9 +1312,7 @@ nf2:	mov	al,[si].NER_FLAGS
 	jne	nf8			; no
 	call	ne_imp			; AX:DX = target
 	jmp	short nf2b
-nf2a:	mov	ax,[si].NER_SEG
-	call	ne_sel			; AX = selector of target segment
-	mov	dx,[si].NER_OFFSET	; AX:DX = target
+nf2a:	call	ne_own			; AX:DX = target
 nf2b:	jc	nf8
 	mov	di,[si].NER_SOURCE	; ES:DI -> first source
 	mov	bp,8000h		; BP = most sources a segment can have
@@ -1362,6 +1368,16 @@ ENDPROC	ne_fix
 ; (see MEMF_GATE); its selector replaces the entry's offset (NEEF_GATE), for
 ; any other program that imports it, until ne_drop frees the library.
 ;
+; A moveable entry (in a bundle of type FFh, which LINK produces for an IOPL
+; segment, even a FIXED one) has 6 bytes, not 3: its flags, an INT 3Fh, its
+; segment #, and its offset, so DI+1 addresses either kind's offset.
+;
+; ne_own returns the address that an internal reference refers to: a segment
+; # and an offset, or segment FFh and the ordinal of one of the module's own
+; entries (as LINK refers to a function in an IOPL segment), which needn't be
+; exported, and which gets no gate (it's the address that a reference to the
+; entry's segment and offset would get; see ne_sel).
+;
 ; Inputs:
 ;	DS:SI -> record (DS = module's block)
 ;
@@ -1374,7 +1390,20 @@ ENDPROC	ne_fix
 ; Called by:
 ;	ne_fix
 ;
-DEFPROC	ne_imp
+DEFPROC	ne_own
+	mov	ax,[si].NER_SEG
+	cmp	al,0FFh			; one of the module's own entries?
+	je	no1			; yes
+	call	ne_sel			; AX = selector of target segment
+	mov	dx,[si].NER_OFFSET	; AX:DX = target
+	ret
+no1:	push	bx
+	push	cx
+	push	si
+	push	ds
+	mov	dx,[si].NER_OFFSET	; DX = ordinal
+	jmp	short ni0
+	DEFLBL	ne_imp,near
 	push	bx
 	push	cx
 	push	si
@@ -1387,7 +1416,7 @@ DEFPROC	ne_imp
 	shl	bx,1
 	add	bx,ds:[NEBUF].NE_MODTAB
 	mov	ds,[bx]			; DS = library's block
-	mov	si,ds:[NEBUF].NE_ENTTAB	; DS:SI -> entry table
+ni0:	mov	si,ds:[NEBUF].NE_ENTTAB	; DS:SI -> entry table
 	mov	di,si
 	add	di,ds:[NEBUF].NE_ENTLEN	; DI -> end of entry table
 	dec	dx			; DX = ordinal - next bundle's first
@@ -1397,33 +1426,53 @@ ni1:	cmp	si,di			; any more bundles?
 	mov	cl,al
 	mov	ch,0
 	jcxz	ni8			; no more bundles
-	cmp	ah,0FFh			; moveable entries?
-	je	ni8			; yes (not supported)
 	cmp	dx,cx			; is the ordinal in this bundle?
 	jb	ni2			; yes
 	sub	dx,cx
 	test	ah,ah			; any entries to skip?
 	jz	ni1			; no (the ordinals are unused)
-	add	si,cx
+	inc	ah			; moveable entries?
+	jnz	ni1a			; no
+	shl	cx,1			; yes, and they're twice the size
+ni1a:	add	si,cx
 	add	si,cx
 	add	si,cx
 	jmp	ni1
+ni8:	stc
+	jmp	short ni9
 ni2:	test	ah,ah			; is the ordinal unused?
 	jz	ni8			; yes
-	add	si,dx
-	add	si,dx
-	add	si,dx			; DS:SI -> entry (flags and offset)
+	mov	bx,dx
+	shl	bx,1
+	add	bx,dx			; BX = size of DX fixed entries
+	sub	cx,cx			; CX = 0 for a fixed entry
+	cmp	ah,0FFh			; a moveable entry?
+	jne	ni2a			; no
+	add	si,bx			; yes, so they're twice the size
+	mov	cl,3			; CX = 3
+ni2a:	add	si,bx			; DS:SI -> entry (flags)
 	cmp	si,di			; within the table?
 	jae	ni8			; no
+	mov	di,si
+	jcxz	ni2b
+	add	di,cx
+	mov	ah,[di]			; AH = segment #
+ni2b:	pop	cx
+	push	cx			; CX = the module with the record
+	mov	bx,ds
+	cmp	bx,cx			; is the entry its own (see ne_own)?
+	je	ni2c			; yes
 	test	byte ptr [si],NEEF_EXPORTED
 	jz	ni8			; it isn't exported
 	test	byte ptr [si],NEEF_GATE	; is there a gate already?
 	jnz	ni3			; yes
-	mov	dx,[si+1]		; DX = offset
+ni2c:	mov	dx,[di+1]		; DX = offset
 	mov	al,ah
 	mov	ah,0			; AX = segment #
 	call	ne_sel			; AX = selector
 	jc	ni9
+	cmp	bx,cx			; its own entry?
+	je	ni9			; yes (and carry is clear)
 	test	al,1			; RPL 3?
 	jnz	ni9			; yes (and carry is clear)
 	test	al,2			; RPL 2 (code at ring 2), not 0?
@@ -1434,18 +1483,16 @@ ni2:	test	ah,ah			; is the ordinal unused?
 	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_GATE OR MEMF_USER
 	call	far ptr DDINT_CPU	; AX = its gate
 	jc	ni9
-	mov	[si+1],ax
+	mov	[di+1],ax
 	or	byte ptr [si],NEEF_GATE
-ni3:	mov	ax,[si+1]		; AX = gate
+ni3:	mov	ax,[di+1]		; AX = gate
 	sub	dx,dx			; DX = 0 (and carry is clear)
-	jmp	short ni9
-ni8:	stc
 ni9:	pop	ds
 	pop	si
 	pop	cx
 	pop	bx
 	ret
-ENDPROC	ne_imp
+ENDPROC	ne_own
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

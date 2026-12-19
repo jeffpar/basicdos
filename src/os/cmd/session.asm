@@ -82,8 +82,8 @@ ENDPROC	cmdKill
 ;
 ; LIST DRIVES lists every drive in the system: its letter, its type (from
 ; the first letter of its driver's name, or the name itself, for a driver we
-; don't know; for a diskette drive whose type DOS knows, the largest diskette
-; it takes instead, from FD_TYPES), and if there's a disk in it that DOS can
+; don't know; for a diskette drive, the largest diskette that it takes
+; instead, from FD_TYPES), and if there's a disk in it that DOS can
 ; use, the disk's capacity (all of its sectors, so a 360K diskette is 360K)
 ; and volume label.  DOS checks for a disk without reporting a hard error
 ; (see item_query), so an empty drive is listed without a prompt.
@@ -103,15 +103,15 @@ ENDPROC	cmdKill
 LD_BUF		equ	16		; room for a name or a filespec
 ;
 ; The diskette drive types that IOCTL_GETPART returns (1-4; see ddfdd_ioctl),
-; each named for the largest diskette that the drive takes, after the name
-; for a type that isn't known (0, as on a PC or XT) or that we don't know.
+; each named for the largest diskette that the drive takes.  A type that
+; isn't known (0, as on a PC or XT) or that we don't know is listed as the
+; first (360K).
 ;
-FD_LEN		equ	9
-FD_TYPES	db	"Diskette",0
-		db	"360K",0,0,0,0,0
-		db	"1.2M",0,0,0,0,0
-		db	"720K",0,0,0,0,0
-		db	"1.44M",0,0,0,0
+FD_LEN		equ	6
+FD_TYPES	db	"360K",0,0
+		db	"1.2M",0,0
+		db	"720K",0,0
+		db	"1.44M",0
 FD_TOTAL	equ	($ - FD_TYPES) / FD_LEN
 
 DEFPROC	listDrives
@@ -138,7 +138,8 @@ ld2:	push	ax
 	mov	al,[bp]			; AL = 1st letter of the driver's name
 	cmp	al,'F'			; FDD?
 	jne	ld2a
-	cmp	bx,FD_TOTAL		; is the type one that we know?
+	dec	bx			; BX = the type, from zero
+	cmp	bx,FD_TOTAL		; is it one that we know?
 	sbb	ax,ax
 	and	ax,bx			; AX = the type if so, or else zero
 	mov	bl,FD_LEN
@@ -156,7 +157,7 @@ ld2b:	cmp	al,'C'			; CDD?
 	jmp	short ld3
 ld2c:	cmp	al,'V'			; VDISK?
 	jne	ld2d
-	PRINTF	<"RAM disk ">
+	PRINTF	<"RAM      ">
 	jmp	short ld3
 ld2d:	cmp	al,'S'			; SMB?
 	jne	ld2e

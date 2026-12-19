@@ -2,7 +2,8 @@
 ; BASIC-DOS NE Library Tests: module definitions for LINK, which builds
 ; DLLTESTS.EXE as an NE program (see the TESTS makefile) whose stub is a
 ; real-mode program that says the tests were skipped.  IMPORTS names the
-; library functions it calls, by module and ordinal.
+; library functions it calls, by module and ordinal, and IOPL_TEXT is
+; IOPL so that the call to its function refers to an entry of our own.
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -15,6 +16,8 @@ STUB	'OBJ\DLLTESTS.EXE'
 PROTMODE
 CODE	FIXED
 DATA	FIXED
+SEGMENTS
+	IOPL_TEXT		IOPL
 IMPORTS
 	DOSEXIT=DOSCALLS.5
 	DOSSETSIGHANDLER=DOSCALLS.14

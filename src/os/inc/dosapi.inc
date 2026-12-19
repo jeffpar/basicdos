@@ -613,7 +613,7 @@ NESEG		ends
 
 NESF_DATA	equ	0001h	; data segment (otherwise code)
 NESF_ITERATED	equ	0008h	; iterated data (not supported)
-NESF_MOVEABLE	equ	0010h	; moveable (not supported)
+NESF_MOVEABLE	equ	0010h	; moveable (loaded like a fixed one)
 NESF_RELOCS	equ	0100h	; relocation records follow the data
 NESF_DPL	equ	0C00h	; the segment's DPL (in bits 11-10)
 NESF_IOPL	equ	0800h	; NESF_DPL of an IOPL segment (see ne_sel)
@@ -630,9 +630,10 @@ NESF_IOPL	equ	0800h	; NESF_DPL of an IOPL segment (see ne_sel)
 ; name of its file (eg, DOSCALLS is DOSCALLS.DLL).  The library's entry table
 ; gives each ordinal's segment # and offset, in bundles of consecutive
 ; ordinals (the first is 1): a count (0 ends the table) and a type (0 if the
-; ordinals are unused; otherwise a segment #, or FFh for moveable entries,
-; which aren't supported), and then, unless they're unused, 3 bytes for each
-; ordinal: NEEF_* flags and the offset.
+; ordinals are unused; otherwise a segment #, or FFh for moveable entries),
+; and then, unless they're unused, 3 bytes for each ordinal: NEEF_* flags and
+; the offset (or 6 for a moveable entry: NEEF_* flags, an INT 3Fh, a segment
+; #, and the offset).
 ;
 NEREL		struc
 NER_TYPE	db	?	; 00h: NERT_* source type

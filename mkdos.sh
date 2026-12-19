@@ -110,7 +110,7 @@ masm4() {
     rm -rf "$dir" "$dir.json"
     tr -d '\r' < "$log" | awk -v min=$MINFREE -v mode=$1 -v mins=$(((SECONDS - start + 30) / 60)) '
         / (MASM|masm) .*\.(ASM|asm),/ { for (i = 1; i <= NF; i++) if ($i ~ /\.(ASM|asm),/) { split($i, a, ","); mod = a[1] }; n++ }
-        /Out of memory|\) ?: (error|Error)| - error [0-9]+ \(ignored\)/ { bad[mod] = bad[mod] ? bad[mod] : $0 }
+        /Out of memory|\) ?: (error|Error)| [-:] error [0-9]+ \(ignored\)/ { bad[mod] = bad[mod] ? bad[mod] : $0 }
         /Bytes symbol space free/ { free[mod] = $1 }
         / [1-9][0-9]* Severe +Errors/ { if (!bad[mod]) bad[mod] = $0 }
         END {

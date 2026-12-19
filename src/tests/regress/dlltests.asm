@@ -81,6 +81,20 @@ STACK	segment	stack
 STACK	ends
 
 DGROUP	group	_DATA,STACK
+
+;
+; A function in an IOPL segment (see DLLTESTS.DEF), which LINK gives a
+; moveable entry in our entry table, so main's far call to it is a reference
+; to one of our own entries, by ordinal (see ne_own).  A program's IOPL
+; segment runs at the program's ring; only a library's runs at ring 2.
+;
+IOPL_TEXT segment word public 'CODE'
+	ASSUME	CS:IOPL_TEXT, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	movfn,far
+	sub	ax,ax
+	ret
+ENDPROC	movfn
+IOPL_TEXT ends
 	ENDIF
 
 CODE	segment word public 'CODE'
@@ -408,6 +422,11 @@ DEFPROC	main
 	push	1
 	call	DOSDEVIOCTL
 	call	chkerr
+;
+; A far call to a function in our IOPL segment.
+;
+	call	far ptr movfn
+	call	chk0
 ;
 ; Every function must have removed its parameters.
 ;

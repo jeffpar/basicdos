@@ -8,7 +8,6 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 	BIOSAPI equ 1
-	BIOSKEY equ 1
 	DOSFUNC equ 1
 	include	macros.inc
 	include	bios.inc
@@ -17,7 +16,6 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	condev.inc
-	include	sm.inc
 
 DEV	group	CODE,DATA
 
