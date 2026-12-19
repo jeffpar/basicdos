@@ -43,9 +43,10 @@
 #define INFO_Y          (WIN_Y + WIN_ROWS * 8 + 24)
 
 /*
- * Drafting a room offers DRAFTS programs from PATH (up to MAX_PROGS of
- * them, from up to MAX_DIRS directories), each on a card in the window,
- * and starts the one chosen in a new session, on a console of DRAFT_CON.
+ * Drafting a room offers DRAFTS programs from PATH, which are BAS files or
+ * COMMAND (up to MAX_PROGS of them, from up to MAX_DIRS directories), each
+ * on a card in the window, and starts the one chosen in a new session, on a
+ * console of DRAFT_CON.
  */
 #define DRAFTS          3
 #define MAX_PROGS       96
@@ -54,6 +55,7 @@
 #define CARD_H          96
 #define CARD_Y          (WIN_Y + 40)
 #define DRAFT_CON       "CON:40,25,0,2,0"
+#define COMMAND         "COMMAND.COM"
 #define FFB_NAME        30      /* the name's offset in an FFB (43 bytes) */
 
 /*
@@ -108,6 +110,7 @@ int  sm_sysinfo(struct sysinfo *);
 int  sm_qryscb(int, char *, long *);
 int  sm_getcsn(void);
 int  sm_isshell(void);
+int  sm_sysdrive(void);
 int  sm_getmode(int);
 int  sm_setmode(int);
 int  sm_mouse(int, int *, int *, int *);

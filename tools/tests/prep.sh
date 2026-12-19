@@ -67,6 +67,13 @@ if [ "$(basename "$dir")" = fpe ]; then
     files_bin=($(manifest BD/BIN | grep -v -E '/(COMMAND\.COM|DEBUG\.COM|HELP\.TXT|SERVER\.COM)$'))
 fi
 #
+# The fpu configuration, which has HELP.TXT instead, leaves out TESTS\MISC (which no script runs there; use fpe for
+# those programs), so that there's enough free space for CMDS (eg, the directories its COPY /S test creates).
+#
+if [ "$(basename "$dir")" = fpu ]; then
+    files_misc=()
+fi
+#
 # MSBASIC.EXE isn't needed in a test configuration (bench.sh copies its own), and leaving it out keeps enough free
 # space on a 360K test floppy for FCBTESTS, which writes a 16643-byte file.  No test uses SYMDEB.EXE either, so a
 # diskette configuration leaves it out too, to keep enough free space for HARDERR, which extends a file to 12288 bytes.
@@ -107,7 +114,7 @@ copy BD/BAS "${files_bas[@]}"
 copy BD/DLL "${files_dll[@]}"
 copy TESTS "${files_tests[@]}"
 copy TESTS/REGRESS "${files_regress[@]}"
-copy TESTS/MISC "${files_misc[@]}"
+[ ${#files_misc[@]} -gt 0 ] && copy TESTS/MISC "${files_misc[@]}"
 copy TOOLS "${files_tools[@]}"
 if [ ! -f "$dir/TESTS/REGRESS/DOSTESTS.COM" ]; then
     echo "error: DOSTESTS.COM is missing from $dir/TESTS/REGRESS" >&2

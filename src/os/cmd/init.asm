@@ -279,7 +279,8 @@ ENDPROC	cmdInit
 ;
 ; Sets PATH$ from our own environment's PATH, if any (eg, when MAKE runs
 ; "COMMAND /C", or from CONFIG.BD; see shell_env), and checks the command
-; tail for /C, which runs the rest of the tail as a command and then exits.
+; tail for /C, which runs the rest of the tail as a command and then exits,
+; or /W, which waits for a key before it exits (see batNext).
 ;
 ; Every other variable in the environment, except COMSPEC (our own path),
 ; becomes a string variable (eg, LIB=C:\LIB sets LIB$), which envNext sets
@@ -292,7 +293,7 @@ ENDPROC	cmdInit
 ;	DS = ES = SS
 ;
 ; Outputs:
-;	CMD_SINGLE set in CMD_FLAGS if /C was specified
+;	CMD_SINGLE set in CMD_FLAGS if /C was specified (and CMD_WAIT if /W)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI, ES
@@ -371,12 +372,16 @@ ie8:	cmp	al,'/'			; "/C" (as the C runtime uses)?
 	jne	ie9
 ie8a:	mov	al,[si]
 	or	al,20h
+	mov	ah,CMD_SINGLE
 	cmp	al,'c'
+	je	ie8b
+	mov	ah,CMD_SINGLE OR CMD_WAIT
+	cmp	al,'w'			; or "/W"?
 	jne	ie9
-	cmp	byte ptr [si+1],CHR_SPACE
+ie8b:	cmp	byte ptr [si+1],CHR_SPACE
 	ja	ie9
 	mov	word ptr [si-1],(CHR_SPACE SHL 8) OR CHR_SPACE
-	or	[bx].CMD_FLAGS,CMD_SINGLE; blank the switch and set the flag
+	or	[bx].CMD_FLAGS,ah	; blank the switch and set the flag(s)
 ie9:	ret
 ENDPROC	initEnv
 

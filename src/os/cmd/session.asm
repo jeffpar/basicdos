@@ -244,14 +244,14 @@ ENDPROC	listDrives
 ;	OPTION_TOKENS (through cmdList)
 ;
 LF_FILE		equ	size PROGINFO	; offset of FILEINFO (or NEMOD) from BP
-LF_COL		equ	22		; width of a file's first columns
+LF_COL		equ	20		; width of a file's first columns
 LM_COL		equ	11		; and a library's (see listUsers)
 
 DEFPROC	listFiles
 	push	bp
 	sub	sp,LF_FILE + size FILEINFO
 	mov	bp,sp			; BP -> PROGINFO
-	PRINTF	<"File/Device       Mode  Session  Program",13,10>
+	PRINTF	<"Device/File     Mode  Session  Program",13,10>
 	sub	bx,bx			; BX = # of open files
 	mov	cx,-1
 lf1:	inc	cx			; CX = file #
@@ -303,7 +303,7 @@ lf4:	mov	al,0
 lf5:	test	al,MODE_ACC_WO
 	jz	lf6
 	mov	si,'W'			; write-only
-lf6:	PRINTF	<"%-18s%c%c  ">,bp,si,dx; (LF_COL columns)
+lf6:	PRINTF	<"%-16s%c%c  ">,bp,si,dx; (LF_COL columns)
 	pop	dx
 	push	dx			; DL = file #
 	mov	dh,-LF_COL

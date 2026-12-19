@@ -172,6 +172,11 @@ ENDPROC	envNext
 ; is on), and asking again if MSDOS ran it itself (eg, SET), so that main
 ; runs it, as if it had been typed, in INPUTBUF.
 ;
+; When there's none, and this is COMMAND /W, its command is done, so if our
+; exit will close the session (ie, we're its first program, but not a SHELL),
+; and with it the console, we wait for a key, so that the last screen can be
+; read (as V86 does; see do_exit).
+;
 ; Inputs:
 ;	AL = 1 if CTRL-C ended the last command (see ctrlc), or 0
 ;	BX -> CMDHEAP
@@ -219,8 +224,19 @@ bn2:	mov	ch,0
 	mov	ds:[PSP_BASIC],al
 	mov	byte ptr ds:[PSP_FCB1+1],ch; (CH is zero)
 	ret
-bn8:	stc
-bn9:	ret
+bn8:
+bn9:	test	[bx].CMD_FLAGS,CMD_WAIT
+	jz	bn10			; not COMMAND /W
+	and	[bx].CMD_FLAGS,NOT CMD_WAIT; (just once, even after a CTRL-C)
+	cmp	word ptr ds:[PSP_PARENT],0; are we the first program?
+	jne	bn10			; no
+	cmp	ds:[PSP_SHELL],0	; a SHELL (see cmdExit)?
+	jne	bn10			; yes
+	PRINTF	<"Press any key to close this session">
+	mov	ah,DOS_TTY_IN
+	int	21h			; wait for a key
+bn10:	stc
+	ret
 ENDPROC	batNext
 
 CODE	ENDS

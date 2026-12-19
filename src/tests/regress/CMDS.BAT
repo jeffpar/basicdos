@@ -262,7 +262,7 @@ IF ERRORLEVEL THEN PRINT "LIST SESSIONS failed" : FAILS = FAILS + 1
 C$ = "LIST SESSIONS" : M$ = "COMMAND CMDS" : GOSUB 900
 LIST FILES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST FILES failed" : FAILS = FAILS + 1
-C$ = "LIST FILES" : M$ = ":E.TMP           RW         1*  COMMAND" : GOSUB 900
+C$ = "LIST FILES" : M$ = ":E.TMP         RW         1*  COMMAND" : GOSUB 900
 M$ = " files open" : GOSUB 900
 LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900

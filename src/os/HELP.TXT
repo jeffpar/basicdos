@@ -67,11 +67,12 @@ Clears the console and moves the cursor to the top left corner.
 [b]COLOR [*foreground*][,[*background*][,*border*]]
 Sets the foreground (0-15, or 16-31 to blink), background (0-7), and border (0-255) colors of the console.  In SCREEN 1, the values are the background color (0-15) and palette (0 or 1) instead.  On a VT100 terminal, COLOR 0,7 is reverse video.
 
-[e]COMMAND [~C] [~Q] [*command*[:*command*]...]
+[e]COMMAND [~C] [~Q] [~W] [*command*[:*command*]...]
 Starts another copy of the command shell, which runs any *commands* first.
 Options:\
 	~C  Exit after the commands\
-	~Q  Skip date and time prompts
+	~Q  Skip date and time prompts\
+	~W  Like ~C, but if the session will close, wait for a key first
 
 [b+]COMMON *var*[()][,*var*[()]]...
 Lists the variables (and with (), arrays) that CHAIN passes to the next program.  It must come before the CHAIN.
@@ -268,15 +269,15 @@ Calls the subroutine at the line with the specified label number; the subroutine
 [b]GOTO *label*
 Transfers program control to the line with the specified label number.
 
-[e]HELP [*keyword*|ALL|BASIC|CORE|EXT|FUNC|INT|KEYS]
+[e]HELP [*keyword*|ALL|BASIC|CMD|CORE|EXT|FUNC|KEYS]
 Prints help for *keyword* (eg, HELP MID$) or the specified category.
 Categories:\
 	ALL    All features\
 	BASIC  BASIC statements\
+	CMD    Internal commands\
 	CORE   Essential features\
 	EXT    External commands\
 	FUNC   Functions\
-	INT    Internal commands\
 	KEYS   Line-editing keys
 
 [f+]HEX$(*n*)
@@ -328,9 +329,9 @@ CTRL-A  Left Word   CTRL-F  Right Word\
 CTRL-G  Del Char    CTRL-K  Del to End\
 DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
-At the prompt, Up and Down recall older and newer commands (that begin with any characters typed first).
-CTRL-S or CTRL-NUM LOCK pauses a console's output, and any other key continues it.
-CTRL-BREAK or CTRL-ALT-DELETE ends a program (MSBASIC handles CTRL-BREAK itself), KILL ends sessions, and START ~R restarts the system.
+At the prompt, Up and Down arrow keys recall previous commands.
+CTRL-S or CTRL-NUM-LOCK pauses a console's output; any other key continues.
+CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the same but cannot be intercepted.
 
 [c+]KILL *session*
 Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by CONFIG.BD.

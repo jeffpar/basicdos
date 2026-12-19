@@ -17,11 +17,12 @@
  * while the manager keeps the screen and the mouse (see enter), until the
  * switch hotkey (SHIFT-TAB) gives the keyboard back, or another room is
  * entered.
- * Entering an empty room drafts a new one: it offers 3 programs from PATH,
- * and starts the one chosen in a new session, whose room it is (see
- * draft_open).  Esc exits, back to the console's original mode, unless the
- * manager is the SHELL of a session that sysinit loaded (eg, SHELL=SM.EXE),
- * whose exit would close the session (see sm_isshell), so it can't exit.
+ * Entering an empty room drafts a new one: it offers 3 programs from PATH
+ * (BAS files, or COMMAND), and starts the one chosen in a new session, whose
+ * room it is (see draft_open).  Esc exits, back to the console's original
+ * mode, unless the manager is the SHELL of a session that sysinit loaded
+ * (eg, SHELL=SM.EXE), whose exit would close the session (see sm_isshell),
+ * so it can't exit.
  */
 
 #include <stdio.h>
@@ -63,10 +64,9 @@ unsigned vcells[CELLS_MAX];
 int vkbd;                       /* nonzero if the console has the keyboard */
 
 /*
- * The programs that drafting offers: every COM, EXE, BAT, and BAS file in
- * PATH's directories (except SM.EXE, since there's one manager per system),
- * found the first time (nprogs is -1 until then), and the DRAFTS that the
- * window offers (offers[], while drafting is nonzero).
+ * The programs that drafting offers: COMMAND.COM and every BAS file in
+ * PATH's directories, found the first time (nprogs is -1 until then), and
+ * the DRAFTS that the window offers (offers[], while drafting is nonzero).
  */
 struct prog {
     char name[13];
@@ -82,7 +82,7 @@ char pathbuf[128], cmdline[160];
  * it's hidden (INT 33h function 02h) around anything we draw, and shown
  * again (function 01h) afterward.
  */
-void ptr_hide()
+void ptr_hide(void)
 {
     int b, x, y;
 
@@ -92,7 +92,7 @@ void ptr_hide()
     }
 }
 
-void ptr_show()
+void ptr_show(void)
 {
     int b, x, y;
 
@@ -102,8 +102,7 @@ void ptr_show()
     }
 }
 
-void frame(x, y, w, h, color)
-int x, y, w, h, color;
+void frame(int x, int y, int w, int h, int color)
 {
     GfxFill(x, y, w, 1, color);
     GfxFill(x, y + h - 1, w, 1, color);
@@ -115,8 +114,7 @@ int x, y, w, h, color;
  * draw_cell() draws a cell of the grid: an empty cell is an outline, and a
  * room has walls (yellow if it's selected) around its name and session #.
  */
-void draw_cell(r, c)
-int r, c;
+void draw_cell(int r, int c)
 {
     struct room *rm = &grid[r][c];
     int x = GRID_X + c * CELL, y = GRID_Y + r * CELL;
@@ -147,7 +145,7 @@ int r, c;
  * window's frame is yellow, and the line below the details says how to get
  * the keyboard back.
  */
-void draw_kbd()
+void draw_kbd(void)
 {
     struct room *rm = &grid[selrow][selcol];
 
@@ -169,8 +167,7 @@ void draw_kbd()
  * c1 of rows r0 to r1) that the window shows, and the cursor, if it's in
  * the rectangle.
  */
-void view_cells(c0, r0, c1, r1)
-int c0, r0, c1, r1;
+void view_cells(int c0, int r0, int c1, int r1)
 {
     int r, cols = (vdim & 0xFF) + 1, cx = vcur & 0xFF, cy = vcur >> 8;
     unsigned *p;
@@ -203,8 +200,7 @@ int c0, r0, c1, r1;
  * moves, and when the console's dimensions change.  A console that has no
  * cells (eg, in a graphics mode) says so instead.
  */
-void view_update(all)
-int all;
+void view_update(int all)
 {
     int pos, dim, cols, rows, x, y, cx, cy, ocur;
     unsigned tl, br;
@@ -285,8 +281,7 @@ int all;
  * is in a graphics mode, so the Entrance Hall has nothing to show, and an
  * empty room has no console.  Returns nonzero if the window shows one.
  */
-int view_open(rm)
-struct room *rm;
+int view_open(struct room *rm)
 {
     if (vh >= 0) {
         if (rm->ses == vses && rm->psp == vpsp)
@@ -316,7 +311,7 @@ struct room *rm;
  * draw_info() fills the window and the details panel for the selected
  * cell.
  */
-void draw_info()
+void draw_info(void)
 {
     struct room *rm = &grid[selrow][selcol];
     int y = INFO_Y;
@@ -343,7 +338,7 @@ void draw_info()
     GfxText(WIN_X, y += 12, buf, C_WHITE, C_BLUE);
 }
 
-void draw_all()
+void draw_all(void)
 {
     int r, c;
 
@@ -364,8 +359,7 @@ void draw_all()
  * (the manager's own gets the Entrance Hall), and a room whose session has
  * ended is emptied.  Returns nonzero if the selected cell changed.
  */
-int refresh(draw)
-int draw;
+int refresh(int draw)
 {
     int n, r, c, psp, sel = 0;
     long mem;
@@ -429,8 +423,7 @@ int draw;
     return sel;
 }
 
-void select(r, c)
-int r, c;
+void select(int r, int c)
 {
     int r0 = selrow, c0 = selcol;
 
@@ -447,7 +440,7 @@ int r, c;
  * find_progs() finds the programs in PATH's directories (see progs[]), each
  * name once (the first that PATH finds, as COMMAND would).
  */
-void find_progs()
+void find_progs(void)
 {
     char *p, *q, *name, spec[80], ffb[44];
     int i, n, len;
@@ -473,9 +466,7 @@ void find_progs()
         for (n = sm_find(spec, ffb, 0); !n && nprogs < MAX_PROGS;
              n = sm_find(spec, ffb, 1)) {
             char *ext = strchr(name, '.');
-            if (!ext || (strcmp(ext, ".COM") && strcmp(ext, ".EXE") &&
-                         strcmp(ext, ".BAT") && strcmp(ext, ".BAS")) ||
-                !strcmp(name, "SM.EXE"))
+            if (!ext || strcmp(ext, ".BAS") && strcmp(name, COMMAND))
                 continue;
             for (i = 0; i < nprogs; i++)
                 if (!strcmp(progs[i].name, name))
@@ -493,8 +484,7 @@ void find_progs()
  * draw_card() draws offer i: its number, its program's name, and what kind
  * of program it is.
  */
-void draw_card(i)
-int i;
+void draw_card(int i)
 {
     struct prog *pg = &progs[offers[i]];
     int x = WIN_X + 6 + i * (CARD_W + 6);
@@ -508,7 +498,7 @@ int i;
     buf[ext - pg->name] = 0;
     GfxText(x + 6, CARD_Y + 40, buf, C_WHITE, -1);
     GfxText(x + 6, CARD_Y + 56, !strcmp(ext, ".BAS")? "BASIC program" :
-            !strcmp(ext, ".BAT")? "Batch file" : "Program", C_LTCYAN, -1);
+            "Program", C_LTCYAN, -1);
 }
 
 /*
@@ -516,7 +506,7 @@ int i;
  * in the window, for the selected (empty) room; the manager takes the
  * keyboard back, so that 1-3 can choose one (or Esc, cancel).
  */
-void draft_open()
+void draft_open(void)
 {
     int i, j, n;
 
@@ -549,29 +539,32 @@ void draft_open()
 
 /*
  * draft_room() starts offer i in a new session, on a console of its own
- * (DRAFT_CON), with a COMMAND.COM (COMSPEC) that runs the program and then
- * stays, with our PATH as its PATH$ (if the command line has room), so that
- * the room lasts until its session ends; the selected room is the session's,
- * which then gets the keyboard.
+ * (DRAFT_CON), with a COMMAND.COM that runs the program, and then waits for a
+ * key (/W) before its session (and the room) closes, or if the offer is
+ * COMMAND itself, that stays until EXIT.  It gets our PATH as its PATH$ (if
+ * its command tail, which is limited to 126 characters, has room).  The
+ * selected room is the session's, which then gets the keyboard.  COMMAND.COM
+ * is on the system drive, as in START; we can't rely on COMSPEC, which
+ * COMMAND sets for the programs it runs, but which a SHELL (see sm_isshell)
+ * doesn't have.
  */
-void draft_room(i)
-int i;
+void draft_room(int i)
 {
     struct prog *pg = &progs[offers[i]];
     struct room *rm = &grid[selrow][selcol];
-    char *dir = dirs[pg->dir], *cmd = getenv("COMSPEC");
-    char *sep = (dir[strlen(dir) - 1] == '\\' ||
-                 dir[strlen(dir) - 1] == ':')? "" : "\\";
-    int n, len = strlen(dir) + strlen(sep) + strlen(pg->name);
+    char *dir = dirs[pg->dir], prog[96];
+    int n, len = strlen(dir);
 
-    if (!cmd)
-        cmd = "COMMAND.COM";
-    if (strlen(cmd) + len + strlen(path) + 16 < sizeof(cmdline) &&
-        len + strlen(path) + 12 <= 126)
-        sprintf(cmdline, "%s PATH$=\"%s\": %s%s%s", cmd, path, dir, sep,
+    prog[0] = 0;
+    if (strcmp(pg->name, COMMAND))
+        sprintf(prog, "%s%s%s", dir,
+                (dir[len - 1] == '\\' || dir[len - 1] == ':')? "" : "\\",
                 pg->name);
-    else
-        sprintf(cmdline, "%s %s%s%s", cmd, dir, sep, pg->name);
+    n = sprintf(cmdline, "%c:\\BD\\BIN\\%s %s", sm_sysdrive(), COMMAND,
+                prog[0]? "/W " : "");
+    if (strlen(path) + strlen(prog) + 14 <= 126)
+        n += sprintf(cmdline + n, "PATH$=\"%s\": ", path);
+    strcpy(cmdline + n, prog);
     n = sm_start(DRAFT_CON, cmdline);
     if (n < 0) {
         ptr_hide();
@@ -596,7 +589,7 @@ int i;
  * manager's own console; an empty room drafts a new one instead.  The next
  * view_update() shows which has it.
  */
-void enter()
+void enter(void)
 {
     if (grid[selrow][selcol].ses < 0) {
         draft_open();
@@ -606,7 +599,7 @@ void enter()
     view_update(0);
 }
 
-main()
+int main(void)
 {
     int r, c, key, mode, b, x, y, ticks = 0, hidden = 0;
     int tick, last = -1;

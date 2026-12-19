@@ -105,11 +105,11 @@
     },
     "BASICDOS-1440K": {
       "comment": [
-        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus SM.EXE and GFX.DLL (see",
-        "BASICDOS-360K-SM), BASDOS32.COM, and in BD/SYS, the boot code that FORMAT and SYS write to FAT32 volumes",
-        "(BOOT32.BIN) and, when the system drive is FAT32, to other volumes (BOOT16.BIN).  It has its own CONFIG.BD,",
-        "whose configurations are Disk 1's plus the demos.  It's a download, and the MS-DOS 3.30 demo boots it, but it",
-        "has no title, since an FDC's list doesn't omit diskettes its drives can't read."
+        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus BASDOS32.COM, and in BD/SYS,",
+        "the boot code that FORMAT and SYS write to FAT32 volumes (BOOT32.BIN) and, when the system drive is FAT32, to",
+        "other volumes (BOOT16.BIN).  It has its own CONFIG.BD, whose configurations are Disk 1's plus the demos.  It's",
+        "a download, and the MS-DOS 3.30 demo boots it, but it has no title, since an FDC's list doesn't omit diskettes",
+        "its drives can't read."
       ],
       "config": "./disks/release/1440K/CONFIG.BD",
       "label": "BASIC-DOS",
@@ -117,8 +117,6 @@
       "dos32": true,
       "folders": [ "bd", {
         "BD/SYS": [ "[BD/SYS]", "src/os/boot/obj/BOOT16.BIN", "src/os/boot/obj/BOOT32.BIN" ],
-        "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
-        "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
         "BD/DEMOS": [ "@allDemos" ],
         "BD/SAMPLES": [ "[BD/SAMPLES]" ]
       } ],
@@ -145,9 +143,9 @@
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.BD", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-360K-SM": {
       "comment": [
-        "The Session Manager diskette is a demo diskette with SM.EXE (which only the 1.44M release and the hard disk",
-        "also have), in BD/BIN, and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2",
-        "doesn't have it, so its CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
+        "The Session Manager diskette is a demo diskette with SM.EXE (which only the hard disk also has), in BD/BIN,",
+        "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
+        "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",

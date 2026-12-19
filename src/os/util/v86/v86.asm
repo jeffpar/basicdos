@@ -560,7 +560,7 @@ m8b:	pop	ax
 	cmp	word ptr ds:[PSP_PARENT],0	; are we the first program?
 	jne	m9			; no
 	push	ax
-	PRINTF	<"Press any key to return to your original prompt">
+	PRINTF	<"Press any key to close this session">
 	mov	ah,DOS_TTY_IN
 	int	21h			; wait for a key
 	pop	ax

@@ -39,4 +39,4 @@ The multitasking was real, and the device driver model and overall system archit
 
  7. **It was strictly a real-mode operating system.**  That was always the initial target, and BASIC-DOS still boots in a [64K machine](/machines/demos/bd/m64/pc/).  But on an 80286 or 80386, BASIC-DOS can now run in protected mode, using extended memory and running COMMAND.COM and its programs at ring 3, where a misbehaving program can't overwrite memory that isn't its own.
 
-There are still a few items on the [Project Status](/#project-status) list, but compared to the machine above, that list is short.  The 2021 preview showed what BASIC-DOS *could* be, and I'm happy to report that it's now very close to being exactly that.
+There are still a few items on the [Project Status](/status) list, but compared to the machine above, that list is short.  The 2021 preview showed what BASIC-DOS *could* be, and I'm happy to report that it's now very close to being exactly that.

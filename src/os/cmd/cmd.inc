@@ -240,7 +240,8 @@ GEN_FRAME	equ	80h		; DEF block has a frame (genFnBlock)
 ; ECHO is ON by default, a "NOECHO" bit must be set to turn it OFF.
 ;
 CMD_NOECHO	equ	01h		; set if ECHO turned off
-CMD_SINGLE	equ	02h		; set if /C (exit after the command)
+CMD_SINGLE	equ	02h		; set if /C or /W (exit when done)
+CMD_WAIT	equ	04h		; set if /W (wait for a key first)
 
 ;
 ; BASIC error numbers (the same as MSBASIC's), which rtError and compError

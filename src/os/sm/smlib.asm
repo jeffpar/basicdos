@@ -129,6 +129,22 @@ _sm_isshell endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; int sm_sysdrive(void)
+;
+; Returns the letter of the system drive, where COMMAND.COM is (see
+; DOS_MSC_GETPCH).
+;
+	public	_sm_sysdrive
+_sm_sysdrive proc near
+	mov	ax,DOS_MSC_GETPCH
+	int	21h			; DH = system drive
+	mov	al,dh
+	cbw
+	ret
+_sm_sysdrive endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; int sm_getmode(int cl)
 ;
 ; Returns what IOCTL_GETMODE returns in DX for STDOUT's console (CL = 0 for

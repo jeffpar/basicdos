@@ -7,17 +7,18 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Runtime functions for READ and RESTORE (see genmisc.asm).  This module is
-; linked after INIT.OBJ, so it's outside COMMAND's core (see CMD.LRF):
-; genCommands reports "Not enough memory" for these statements if only the
-; core was loaded.
+; Runtime functions for READ and RESTORE (see genmisc.asm), and TIMER.  This
+; module is linked after INIT.OBJ, so it's outside COMMAND's core (see
+; CMD.LRF): genCommands (or for TIMER, genFuncExpr) reports "Not enough
+; memory" for these if only the core was loaded.
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
+	include	fpu.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<allocStr,rtError>
+	EXTNEAR	<allocStr,rtError,fpuOp>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -300,6 +301,77 @@ rst9:	pop	ds
 rst8:	mov	al,BERR_NOLINE		; "Undefined line number"
 	jmp	rtError
 ENDPROC	restoreData
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getTimer (TIMER)
+;
+; Returns the number of seconds since midnight, with hundredths (from the
+; DOS time, like TIME$), as a double; without the FPU driver, there are no
+; doubles, so it returns whole seconds instead (see genFuncExpr).
+;
+; Inputs:
+;	pointer to double result (in a slot), or 32-bit return value if there's
+;	no FPU driver
+;
+; Outputs:
+;	double (or 32-bit) result updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	TIMER_DATA (TIMER)
+;
+DEFPROC	getTimer,FAR
+	RETVAR	pTimer,dword
+	LOCVAR	timerBuf,byte,16
+	ENTER
+	mov	ah,DOS_MSC_GETTIME
+	int	21h			; CH,CL,DH,DL = hour,min,sec,1/100s
+	mov	bx,dx			; BH = seconds, BL = hundredths
+	mov	al,60
+	mul	ch
+	mov	ch,0
+	add	ax,cx			; AX = minutes since midnight
+	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
+	jne	gt1			; FPU driver present
+	mov	cx,60
+	mul	cx
+	add	al,bh
+	adc	ah,0
+	adc	dx,0			; DX:AX = seconds since midnight
+	mov	[pTimer].LW,ax
+	mov	[pTimer].HW,dx
+	jmp	short gt9
+gt1:	mov	cx,6000
+	mul	cx			; DX:AX = minutes in hundredths
+	xchg	cx,ax
+	mov	al,100
+	mul	bh
+	add	al,bl
+	adc	ah,0
+	add	ax,cx
+	adc	dx,0			; DX:AX = hundredths since midnight
+	push	dx
+	push	ax			; push that long
+	sub	cx,cx
+	push	cx
+	mov	cl,100
+	push	cx			; and 100
+	push	ss
+	pop	es
+	lea	di,[timerBuf]		; ES:DI -> two doubles
+	mov	bx,FPU_CVT2LD
+	call	fpuOp			; convert both longs to doubles
+	les	di,[pTimer]		; ES:DI -> result
+	mov	bx,FPU_DIV
+	call	fpuOp			; and divide them
+	pop	ax
+	pop	ax			; discard the result's far pointer
+gt9:	LEAVE
+	RETURN
+ENDPROC	getTimer
 
 CODE	ENDS
 

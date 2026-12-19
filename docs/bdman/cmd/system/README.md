@@ -84,12 +84,12 @@ Lists all lines of the currently loaded BAS or BAT program, or the specified ran
 `LIST FILES` lists every file and device that's open in the system, by any session: its name, whether it's open for reading (`R`), writing (`W`), or both (`RW`), and each program that's using it, with its session's number (see [START](#start)), followed by `*` if it's the current session.  If more than one program is using it, each one after the first has a line of its own.  For example, while session 2 runs a BASIC program that has DATA.TMP open:
 
 	[A:\]LIST FILES
-	File/Device       Mode  Session  Program
-	COM1:             RW         1*  COMMAND
-	                             2   COMMAND
-	COM1:             RW         1*  COMMAND
-	COM1:             RW         2   COMMAND
-	A:DATA.TMP        RW         2   COMMAND
+	Device/File     Mode  Session  Program
+	COM1:           RW         1*  COMMAND
+	                           2   COMMAND
+	COM1:           RW         1*  COMMAND
+	COM1:           RW         2   COMMAND
+	A:DATA.TMP      RW         2   COMMAND
 	4 of 20 files open
 
 Each session's console is a device that's open, and so are its AUX and PRN devices, if any (here, every console is on COM1's terminal, and the first line is the AUX device that the sessions share).  A file's directory isn't listed, since DOS doesn't keep it, and a drive by itself (eg, `A:`) is an entire volume.  A file that a program opened with the DOS functions for FCBs is listed with `FCB` instead of a session and program, since DOS doesn't keep a handle for it.  The last line's total is the number that [FILES=](../../cfg/#files) sets.
@@ -189,7 +189,7 @@ With `/A:`*adapter*, the new console goes on that adapter instead of the current
 
 With `/B` (background), the new console doesn't get the focus, so the program starts while you keep working in the current console (press **Shift-Tab** to switch to it), and START displays the new session's number (eg, `Started session 3`, for [KILL](#kill) or `> @3`).  `/A` and `/B` must come before *program*, since any switches after *program* are the program's own; for example, `START /B V86 /M:256 DEBUG` starts [V86](../external/v86/) in the background, which runs DEBUG in a 256K V86 machine.  Any other switch before *program*, an *adapter* other than those above, or more than 3 settings for a video adapter, is a [usage error](../#usage-errors).  Since START's switches are used as typed, a BASIC program that chooses an adapter at run time can run START with [COMMAND](../external/command/) /C, whose arguments can be string variables (eg, `COMMAND /C START A$ PROG.COM`, after `A$ = "/A:CGA"`; see [Command Arguments](../../lang/#command-arguments)).
 
-Like a session that CONFIG.BD starts, the new session doesn't get the current session's handles (eg, its redirection) or environment, but it does start on the current drive and in the current directories.  A new COMMAND.COM (or [V86](../external/v86/)) does get the current [PATH$](../basic/func/#path), which START puts ahead of any *arguments*, as a SHELL= line can (eg, `START COMMAND FIBO.BAS` runs `COMMAND PATH$="A:\BD\BIN":FIBO.BAS`), so a PATH$ assignment in its arguments (eg, `START COMMAND PATH$="A:\"`) replaces it.  A COMMAND /C goes ahead of PATH$ (eg, `START COMMAND /C FIBO.BAS` runs `COMMAND /C PATH$="A:\BD\BIN":FIBO.BAS`), so the session ends when the command does, and a BAT or BAS *program* is run that way, by the COMMAND.COM on the system drive, with the full name START found (eg, `START FIBO.BAS` runs `A:\COMMAND.COM /C PATH$="A:\BD\BIN":A:\FIBO.BAS`).  The tail of a command line holds at most 126 characters.  In protected mode, its programs' memory is in an LDT of its own (see [Protected Mode](../../../bdtech/mmu/)).
+Like a session that CONFIG.BD starts, the new session doesn't get the current session's handles (eg, its redirection) or environment, but it does start on the current drive and in the current directories.  A new COMMAND.COM (or [V86](../external/v86/)) does get the current [PATH$](../basic/func/#path), which START puts ahead of any *arguments*, as a SHELL= line can (eg, `START COMMAND FIBO.BAS` runs `COMMAND PATH$="A:\BD\BIN":FIBO.BAS`), so a PATH$ assignment in its arguments (eg, `START COMMAND PATH$="A:\"`) replaces it.  A COMMAND /C goes ahead of PATH$ (eg, `START COMMAND /C FIBO.BAS` runs `COMMAND /C PATH$="A:\BD\BIN":FIBO.BAS`), so the session ends when the command does (or with `/W` instead of `/C`, when you press a key after that), and a BAT or BAS *program* is run with `/C`, by the COMMAND.COM on the system drive, with the full name START found (eg, `START FIBO.BAS` runs `A:\COMMAND.COM /C PATH$="A:\BD\BIN":A:\FIBO.BAS`).  The tail of a command line holds at most 126 characters.  In protected mode, its programs' memory is in an LDT of its own (see [Protected Mode](../../../bdtech/mmu/)).
 
 Each START needs a free session (see [SESSIONS=](../../cfg/#sessions)), and its console needs a page of video memory, or a virtual page of system memory (see [CON=](../../cfg/#con)).  Errors include "No sessions available to run *program*", "Not enough memory", and "Unable to load *program*", and switches without a *program* display "No program specified".
 

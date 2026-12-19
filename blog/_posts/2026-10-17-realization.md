@@ -54,7 +54,7 @@ BASIC-DOS can now build itself.  The `mk.sh` script boots BASIC-DOS from a hard 
 
 There's an unattended test suite that boots BASIC-DOS with and without an 8087 and runs a dozen test programs.  There's a [BASIC-DOS Manual](/docs/bdman/) and a [Technical Reference](/docs/bdtech/), and HELP finds every command and function by searching HELP.TXT.  And the [Demos](/machines/demos/) now run on an IBM PC, PC XT, PC AT, and COMPAQ DeskPro 386.
 
-What's left?  Not much.  The [Project Status](/#project-status) on the home page has the complete list, but the project has crossed the line from a demonstration of what *could* have been to a system that actually does those things, which is a milestone I honestly wasn't sure I'd reach.  The [Preview](/machines/demos/preview/) pages have been updated accordingly, so if you haven't looked at BASIC-DOS in a while, now would be a good time.
+What's left?  Not much.  The [Project Status](/status) page has the complete list, but the project has crossed the line from a demonstration of what *could* have been to a system that actually does those things, which is a milestone I honestly wasn't sure I'd reach.  The [Preview](/machines/demos/preview/) pages have been updated accordingly, so if you haven't looked at BASIC-DOS in a while, now would be a good time.
 
 [\*] CASE has since been superseded by TR, a more general filter that can translate, delete, or squeeze any characters.  To upper-case the output of a command, as CASE did, use:
 

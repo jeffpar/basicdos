@@ -13,7 +13,8 @@ Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the
 ### Startup Commands
 
 > COMMAND [/Q] [*command*[:*command*]...]  
-> COMMAND /C *command*
+> COMMAND /C *command*  
+> COMMAND /W *command*
 
 Any commands following COMMAND are run when it starts (eg, `SHELL=BD\BIN\COMMAND.COM AUTOEXEC.BAT`).  There is no automatic AUTOEXEC.BAT; each session's startup commands must be given explicitly.
 
@@ -22,6 +23,8 @@ Before its startup commands, COMMAND.COM sets a string variable from each variab
 On a machine with no real-time clock (eg, an IBM PC or PC XT), the first [SHELL=](../../../cfg/#shell) program prompts for the date and time before running its startup commands, as PC DOS does at boot (press Enter to keep each value).  In PCjs, a PC or PC XT gets the host's date and time when it boots, so there are no prompts, unless a letter was pressed at the boot message (see [Starting BASIC-DOS](../../../intro/)).  `/Q`, which must come before any commands, skips the prompts (eg, `SHELL=BD\BIN\COMMAND.COM /Q PATH$="A:\"`).
 
 `/C` runs *command*, without displaying a banner, and then exits, with ERRORLEVEL as its exit code (eg, `COMMAND /C PRINT 1+2`), unless it's a session's [SHELL=](../../../cfg/#shell) program, which displays the prompt instead (see [EXIT](../../system/#exit)).  It's how the C runtime's system() function runs a command, so a program like MAKE can tell when one fails.  Unlike other switches, it can start with `/` even if [SWITCHAR](../../../cfg/#switchar) has changed the switch character.
+
+`/W` is like `/C`, but if COMMAND.COM is the first program of its session (eg, `START COMMAND /W FIBO.BAS`), whose console closes when it exits, it first displays `Press any key to close this session` and waits for one, so that the last screen can be read, as [V86](../v86/) does.  The BASIC-DOS Session Manager runs programs that way.
 
 Running COMMAND.COM from the prompt starts another copy of the shell; type [EXIT](../../system/#exit) to return to the previous copy.
 
