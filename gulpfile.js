@@ -66,7 +66,7 @@ function checkOutput(task, outputFile)
  *
  * A hard disk image (marked "hd") is built by pc.js (with --sys=bd:2, so it's bootable, and pc.js adds the system
  * files itself, and with --order, so its root entries are in the same order as a diskette's, rather than sorted by
- * name), and every other disk by diskimage.js, which also writes a raw image of a disk marked "img" (eg,
+ * name, and SRC's subdirectories come before its files), and every other disk by diskimage.js, which also writes a raw image of a disk marked "img" (eg,
  * BASICDOS-360K-DISK1.img, which the release page offers for download).  A file spec of the form IMAGE.json/PATH names
  * a file (or files) inside a disk image, which diskimage.js extracts first (eg, the WOLF3D files come from the
  * COMPAQ331-WOLF3D hard disk in the pcjs-harddisks repository, via the same /harddisks/ path that pcjs.org uses).
@@ -442,8 +442,18 @@ function buildDisk(diskName, mode, diskImage)
             //
             // pc.js adds the system files (and CONFIG.BD) itself, so it dates them (see DIST_TIME).
             //
+            // A copied directory (eg, SRC) lists its subdirectories first, so that its files (HELP.TXT and MK.BAT)
+            // are the last entries.
+            //
+            let order = entries.map(entry => path.basename(entry));
+            for (let folder in disks[diskName].folders) {
+                if (typeof disks[diskName].folders[folder] != "string") continue;
+                for (let entry of fs.readdirSync(path.join(dirStage, folder), { withFileTypes: true })) {
+                    if (entry.isDirectory()) order.push(folder + "/" + entry.name);
+                }
+            }
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
-                  " --order=" + entries.map(entry => path.basename(entry)).join(",") + "," + SYSORDER + " --save=" + diskNew;
+                  " --order=" + order.join(",") + "," + SYSORDER + " --save=" + diskNew;
         } else {
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files " + entries.join(",") +
                   (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS +

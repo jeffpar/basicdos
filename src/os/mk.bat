@@ -13,6 +13,11 @@
 	IF M$ <> "FINAL" AND M$ <> "DEBUG" THEN 200
 	C$ = UCASE$(ARG$(2))
 	IF C$ <> "" AND C$ <> "CLEAN" THEN 200
+	REM If the tools aren't in PATH$ (eg, after booting a diskette),
+	REM add ..\TOOLS\BIN, using CURDIR$ there for its full path.
+	D$ = CURDIR$ : T = INSTR(UCASE$(PATH$), "\TOOLS\BIN") = 0
+	IF T THEN T = EXISTS("..\TOOLS\BIN\MAKE.EXE")
+	IF T THEN CD ..\TOOLS\BIN : PATH$ = PATH$ + ";" + CURDIR$ : CD D$
 	CD BOOT : GOSUB 300
 	IF E = 0 THEN OBJ\WBOOT OBJ\BOOT1.COM OBJ\BOOT2.COM /N : E = ERRORLEVEL
 	IF E = 0 THEN CD ..\DEV : GOSUB 300 : CD ..

@@ -4,8 +4,7 @@
 	REM hard disk with DEBUG binaries; CLEAN deletes the programs, and any
 	REM files that a failed build left, for a clean build).
 	REM Builds the SDK programs (MEM32.EXE, FIND16.EXE, and FIND32.EXE) on
-	REM BASIC-DOS (in SRC\SDK on BASICDOS-20MB), in protected mode, with
-	REM TOOLS\BIN in PATH$.
+	REM BASIC-DOS (in SRC\SDK on BASICDOS-20MB), in protected mode.
 	REM NOTE: MAKE can't tell when the mode changes, so use CLEAN to
 	REM rebuild everything in a new mode.  ERRORLEVEL is 1 if MK fails.
 	M$ = UCASE$(ARG$(1))
@@ -14,6 +13,11 @@
 	IF M$ <> "FINAL" AND M$ <> "DEBUG" THEN 200
 	C$ = UCASE$(ARG$(2))
 	IF C$ <> "" AND C$ <> "CLEAN" THEN 200
+	REM If the tools aren't in PATH$ (eg, after booting a diskette),
+	REM add ..\..\TOOLS\BIN, using CURDIR$ there for its full path.
+	D$ = CURDIR$ : T = INSTR(UCASE$(PATH$), "\TOOLS\BIN") = 0
+	IF T THEN T = EXISTS("..\..\TOOLS\BIN\MAKE.EXE")
+	IF T THEN CD ..\..\TOOLS\BIN : PATH$ = PATH$ + ";" + CURDIR$ : CD D$
 	IF C$ = "CLEAN" THEN GOSUB 300
 	IF M$ = "DEBUG" THEN MAKE REL=DEBUG MAKEFILE : GOTO 100
 	MAKE REL=FINAL MAKEFILE
