@@ -24,6 +24,12 @@ Attributes:\
 [b+]AUTO [*line*][,*increment*]
 Prompts for program lines, starting with *line* (default 10) and adding *increment* (default 10) each time.  Press ENTER with nothing after the line number, or CTRL-C, to stop.
 
+[e]BDARC DIR *archive* [~S] or BDARC COPY *archive* [*output*] [~S] [~Y]
+Lists or extracts files in an ARC or ZIP file, for DIR ~X and COPY ~X (which need about 50K of free memory).  *archive* can end with a path and wildcards (eg, FOO.ZIP\DOCS\*.TXT).
+Options:\
+	~S  Include subdirectories\
+	~Y  Overwrite files without asking
+
 [b+]BEEP
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
@@ -80,10 +86,11 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 [e]COMP *file1* *file2*
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
-[c]COPY *input* [*output*] [~S] [~Y]
+[c]COPY *input* [*output*] [~S] [~X] [~Y]
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S and asking need all of COMMAND (see HELP CORE).
 Options:\
 	~S  Copy subdirectories also\
+	~X  Extract from an ARC or ZIP file (eg, COPY FOO.ZIP~X~S SUBDIR; see BDARC)\
 	~Y  Overwrite files without asking
 
 CORE
@@ -149,7 +156,7 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 [b]DIM *array*(*bounds*)[,*array*(*bounds*)]...
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
-[c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~W] [~Z]
+[c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~W] [~X] [~Z]
 Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  Only one of ~N, ~T, and ~Z can be used, and ~F can't be used with ~W.  Some options need all of COMMAND (see HELP CORE).
 Options:\
 	~A  List hidden files\
@@ -159,6 +166,7 @@ Options:\
 	~S  Search subdirectories also\
 	~T  Sort by time, newest first\
 	~W  List only names, in columns\
+	~X  List an ARC or ZIP file (with ~S only; see BDARC)\
 	~Z  Sort by size, largest first
 
 [f]DIR$[(*filespec*[,*attributes*])]
@@ -221,7 +229,7 @@ Returns e (2.71828...) raised to the power of *x*.
 Constant equal to 0.  See also TRUE.
 
 [e]FETCH [~H] [http://]*host*[:*port*][/*path*]
-Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").
+Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").  On the release diskettes, FETCH is on Disk 2.
 Options:\
 	~H  Include the status and headers
 
@@ -257,7 +265,7 @@ Options:\
 Compacts string memory and returns the number of bytes available, or if *x* is negative, the number of bytes owned by this session.
 
 [e]FTP [*host*]
-Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands (eg, DIR, CD *dir*, GET *file* [*local*], and QUIT).
+Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands (eg, DIR, CD *dir*, GET *file* [*local*], and QUIT).  On the release diskettes, FTP is on Disk 2.
 
 [b+]GET (*x1*,*y1*)-(*x2*,*y2*),*array* or GET #*n*[,*record*]
 Stores the pixels of the specified rectangle in an integer or double *array* (see PUT).
@@ -431,16 +439,22 @@ Returns a 4-byte string containing the integer *n* (see CVL), for a random acces
 
 [e]MODE [*options*]
 Video options:\
-	40|80|132|BW40|BW80|CO40|CO80[,*rows*]\
+	40|80|132|BW40|BW80|CO40|CO80[,*rows*] [FONT=[*id*|*file*]]\
 	BW or CO controls color on color monitors\
 	*columns* can be 80, 40 on color monitors, or 132 on VT100s\
 	*rows* can be 25, 43 on EGA or VGA, or 50 on VGA\
-	FONT [*file*|*id*] loads *file* or best *id* font, or reloads adapter's font
+	CON: [COLS=*columns*] [LINES=*rows*] [FONT=[*id*|*file*]]\
+	FONT loads an EGA or VGA font from BD\FNT (eg, IBM, OS2)\
+	With FONT, *rows* can be 25-50\
+	FONT= alone reloads the adapter's own font
 Serial port options:\
-	COM*n*:*baud*[,*parity*[,*data*[,*stop*]]] sets a serial port\
+	COM*n*:*baud*[,*parity*[,*data*[,*stop*]]]\
+	COM*n*: BAUD=*baud* [PARITY=*parity*] [DATA=*data*] [STOP=*stop*]\
 	Example: MODE COM1:9600,N,8,1
 Parallel port options:\
-	LPT*n*:[*cols*][,*lines*] sets a printer's columns and lines per inch
+	LPT*n*:[*cols*][,*lines*]\
+	LPT*n*: [COLS=*cols*] [LINES=*lines*]\
+	*cols* can be 80 or 132, and *lines* (per inch) can be 6 or 8
 Sound options:\
 	SOUND *frequency*[,*duration*] plays a tone\
 	SOUND OFF stops any session's sound
@@ -463,7 +477,7 @@ Options:\
 	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
 
 [e]NET USE [*drive*: \\*host*\*share* [*password*|*] [~U:*user*]|*drive*: ~D] or NET STAT
-Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.  On the release diskettes, NET is on Disk 2.
 Options:\
 	~D  Disconnect the drive
 	~U:*user*  Log in as *user*
@@ -498,7 +512,7 @@ Contains directories separated by semicolons (eg, PATH$ = "A:\BD\BIN;A:\BD\BAS")
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
 
 [e]PING [~N:*count*] *host*
-Sends *count* (4 by default) ICMP echo requests to *host*, a second apart, and prints the time of each reply, through the network (see FETCH).
+Sends *count* (4 by default) ICMP echo requests to *host*, a second apart, and prints the time of each reply, through the network (see FETCH).  On the release diskettes, PING is on Disk 2.
 Options:\
 	~N  The number of requests
 
@@ -795,7 +809,7 @@ Ends a WHILE loop.
 Executes the lines up to the matching WEND repeatedly, as long as the *expression* is TRUE (non-zero).
 
 [b+]WIDTH 40|80|132[,*rows*] or WIDTH *device*,*width*
-Sets the number of text columns (which clears the screen) and *rows* (25, 43, or 50).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  A *device* other than "CON:" or "SCRN:" is accepted, but ignored.
+Sets the number of text columns (which clears the screen) and *rows* (25, 43, or 50, or those of a font that MODE loaded).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  A *device* other than "CON:" or "SCRN:" is accepted, but ignored.
 
 [b+]WINDOW [[SCREEN] (*x1*,*y1*)-(*x2*,*y2*)]
 Defines the world coordinates of the viewport (or screen) for graphics statements, where y increases upward (or with SCREEN, downward).  WINDOW alone ends world coordinates.

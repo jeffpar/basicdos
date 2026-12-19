@@ -53,6 +53,16 @@ DDP_PTR		dd	?	; 08h: optional driver-specific pointer
 DDP_SIG		db	?	; 0Ch (holds SIG_DDP in DEBUG builds)
 DDP		ends
 SIG_DDP		equ	'D'
+;
+; In a request that SMB.SYS makes of TCP.SYS, DDP_UNIT is DDPU_FINISH, so that
+; a CTRLC doesn't interrupt it, and TCP.SYS polls for the reply (see wait_more
+; in tcp.asm).  It's greater than any value that the kernel uses for a
+; character device (see IO_RAW in dos.inc).  SMB.SYS looks for a CTRLC itself,
+; at DDSCB_CTRLC in the active SCB (SCB_CTRLC_ACT in dos.inc, which is too
+; large for drivers to include; see msc_readctrlc).
+;
+DDPU_FINISH	equ	2
+DDSCB_CTRLC	equ	2Bh
 
 DDSTAT_ERROR	equ	8000h
 DDSTAT_DONE	equ	0100h

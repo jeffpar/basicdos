@@ -7,13 +7,13 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The DIR options that aren't part of COMMAND's core: /S (subdirectories),
-; /N, /T, and /Z (sorting by name, by date and time, or by size), /R
-; (reversing the sort), and /F (full names only).  This module is linked
-; after INIT.OBJ (see CMD.LRF), so cmdDir reaches dirOpts through genUpper,
-; which reports "Not enough memory" if only the core was loaded; the other
-; procedures here are reached only when dirOpts has returned the flags that
-; select them.
+; The DIR options that aren't part of COMMAND's core: /S (subdirectories), /N,
+; /T, and /Z (sorting by name, by date and time, or by size), /R (reversing the
+; sort), /F (full names only), and /X (archives; see arcFile).  This module is
+; linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches dirOpts through
+; genUpper, which reports "Not enough memory" if only the core was loaded; the
+; other procedures here are reached only when dirOpts has returned the flags
+; that select them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -22,7 +22,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<dirFirst,dirTree,freeEnv,usageError>
+	EXTNEAR	<arcFile,dirFirst,dirTree,freeEnv,usageError>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -52,15 +52,17 @@ SORT_SIZE	equ	size FFB - FFB_ATTR
 ; dirOpts
 ;
 ; Check DIR's /F, /N, /R, /S, /T, and /Z switches, and convert them to DIRF_*
-; flags.  Only one of /N, /T, and /Z can be used, and /F can't be used with
-; /W; /R without a sort option has no effect.
+; flags; for /X, arcFile runs BDARC (which checks the other switches, since it
+; accepts only /S) instead of cmdDir.  Only one of /N, /T, and /Z can be used,
+; and /F can't be used with /W; /R without a sort option has no effect.
 ;
 ; Inputs:
-;	AL = PSP_LETTERS bits of /F, /R, /S, and /T (DIRF_FULL, DIRF_REV,
-;	DIRF_SUBS, and DIRF_TIME), AH = 02h for /Z, 20h for /N
+;	AL = PSP_LETTERS bits of /F, /R, /S, /T, and /X (DIRF_FULL, DIRF_REV,
+;	DIRF_SUBS, DIRF_TIME, and DIRF_ARC), AH = 02h for /Z, 20h for /N
 ;
 ; Outputs:
 ;	If carry clear, AL = DIRF_* flags; otherwise, it's a usage error
+;	(for /X, we return to cmdDir's caller instead)
 ;
 ; Modifies:
 ;	AX, DX
@@ -69,7 +71,11 @@ SORT_SIZE	equ	size FFB - FFB_ATTR
 ;	cmdDir (through genUpper)
 ;
 DEFPROC	dirOpts
-	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
+	test	al,al			; /X?
+	jns	do1			; no
+	pop	ax			; yes, so discard cmdDir's address
+	jmp	arcFile
+do1:	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
 	or	al,ah			; AL = DIRF_* flags
 	mov	ah,al
 	and	ah,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; AH = the sort flags
@@ -226,8 +232,7 @@ sb2:	jc	sb8			; no (more) entries
 	mov	sp,si
 	pop	di
 	jc	sb9
-sb7:	mov	ah,DOS_DSK_FNEXT
-	int	21h
+sb7:	call	dirNext
 	jmp	sb2
 sb8:	clc
 sb9:	ret
@@ -258,8 +263,7 @@ sb11:	jc	sb14			; no (more) entries
 sb12:	mov	si,PSP_DTA + FFB_NAME
 	mov	cx,SUB_NAME SHR 1
 	rep	movsw			; it's the smallest name so far
-sb13:	mov	ah,DOS_DSK_FNEXT
-	int	21h
+sb13:	call	dirNext
 	jmp	sb11
 ;
 ; List the subdirectory found (if any), and then search for the next one,
@@ -296,6 +300,22 @@ sb17:	lodsb
 	mov	al,[bx].PATH_CHAR
 	stosb
 	jmp	dirTree
+;
+; Find the next entry, but first, check for a CTRLC: DOS does that when a
+; program writes to a device, and when nothing matches, a listing of many
+; subdirectories writes nothing.  Writing zero bytes is enough (to STDERR,
+; since on STDOUT, it would end a pipe's input).
+;
+	DEFLBL	dirNext,near
+	push	bx
+	sub	cx,cx
+	mov	bx,STDERR
+	mov	ah,DOS_HDL_WRITE
+	int	21h
+	pop	bx
+	mov	ah,DOS_DSK_FNEXT
+	int	21h
+	ret
 ENDPROC	dirSubs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

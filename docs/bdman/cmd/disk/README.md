@@ -53,7 +53,7 @@ Changes the current directory of *drive* (or the current drive) to *path*.  If n
 
 ### COPY
 
-> COPY *input* [*output*] [/S] [/Y]
+> COPY *input* [*output*] [/S] [/X] [/Y]
 
 Copies the contents of the input file or device to the output file or device.  The output file is created, or truncated if it already exists, and like PC DOS, it gets the input file's date and time.  If the output is a drive or directory (or is omitted, which means the current directory), the input's filename (without any drive or path) is used.  With wildcards (? and *), every matching file is copied, and its name is displayed; the output must then be a drive or directory (or omitted).  A file cannot be copied onto itself, or onto a file that another session has open.  If the disk fills up, COPY reports "Insufficient disk space".  COPY stops at the first file it can't copy.
 
@@ -63,12 +63,15 @@ If the output file already exists, a COPY typed at the prompt asks before overwr
 
 `/S` copies the matching files in every subdirectory of the input directory, too, to subdirectories with the same names in the output directory.  The *input* can also be just a drive or directory, which copies all its files.  The *output* is always a directory (or omitted, for the current directory), and it's created if it doesn't exist (but the directory that contains it must exist).  Subdirectories are created as needed: if every file is being copied (`*.*`, or just a directory), that's all of them, including empty ones, and otherwise only those with matching files.  Hidden and system files and directories aren't copied.  If the output directory is inside the input directory (eg, `COPY \ \BACKUP /S`), it isn't copied into itself.  COPY stops with "Not enough memory" if subdirectories are nested too deeply (10 levels are always fine).
 
-On a machine with too little memory for all of COMMAND.COM (eg, 64K), COPY overwrites files without asking, and `/S` displays "Not enough memory" (see [Low Memory](../../lang/#low-memory)).
+`/X` extracts files from an ARC or ZIP file; see [Archives](#archives).
+
+On a machine with too little memory for all of COMMAND.COM (eg, 64K), COPY overwrites files without asking, and `/S` and `/X` display "Not enough memory" (see [Low Memory](../../lang/#low-memory)).
 
 	COPY PRIMES.BAS B:
 	COPY B:\*.BAS
 	COPY B:\*.BAS /Y
 	COPY \BD\DEMOS B:\DEMOS /S
+	COPY FOO.ZIP/X/S SUBDIR
 
 ### DEL
 
@@ -78,7 +81,7 @@ Deletes the specified file.  With the wildcards `?` and `*` (as in [DIR](#dir)),
 
 ### DIR
 
-> DIR [*filespec*] [/A] [/F] [/N] [/R] [/S] [/T] [/W] [/Z]
+> DIR [*filespec*] [/A] [/F] [/N] [/R] [/S] [/T] [/W] [/X] [/Z]
 
 Displays a directory listing of all files matching the given *filespec* (or all files if none is specified).  The listing begins with the drive's volume label (eg, `Volume in drive A is BD-S80`, or `Volume in drive A has no label`), the full path of the directory (eg, `Directory of A:\BD\DEMOS`), and a blank line (unlike DOS 2.x, there's no blank line before the volume label, and neither line is indented), and it ends with the number of files listed, the bytes they occupy, and the bytes free; an empty root directory is listed the same way, with `0 files`.  The *filespec* can contain the wildcards `?` (any character) and `*` (any characters to the end of the name or extension).  Sizes get 8 columns, so that a line fits in 37 columns (a 40-column console with borders has 38), so a hidden file's asterisk can touch a size of 8 or more digits, and a size of 9 digits (only on a CD-ROM) makes its line 38 columns; subdirectories are listed with `<DIR>` in place of a size, and if *filespec* is a directory (eg, `DIR SUBDIR` or `DIR /`), the files in that directory are listed.  Use `DIR | MORE` to pause after each screenful of output.
 
@@ -90,13 +93,30 @@ Files with the hidden attribute (eg, BASDEV.COM and BASDOS.COM) are listed only 
 
 `/N` sorts each directory's files by name (comparing the whole name, period included, so `FOO.BAS` comes before `FOO1.BAS`), `/T` sorts them by date and time, newest first, and `/Z` sorts them by size, largest first (subdirectories have a size of 0); files with the same date and time (or size) stay in the order the directory has them.  With `/S`, `/N` also lists the subdirectories in name order (otherwise, they're listed in the order the directory has them).  `/R` reverses the sorted listing (eg, `DIR /T /R` lists the oldest first, and `DIR /N /R` lists names from Z to A), and has no effect without a sort option.  Only one of `/N`, `/T`, and `/Z` can be used.  LS uses the same letters for the same options (and always sorts by name otherwise).  Sorting needs memory for every matching file in a directory (22 bytes each), so a directory with too many displays "Not enough memory".
 
-On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`, `/R`, `/S`, `/T`, and `/Z` aren't available, and DIR displays "Not enough memory" instead (see [Low Memory](../../lang/#low-memory)).
+On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`, `/R`, `/S`, `/T`, `/X`, and `/Z` aren't available, and DIR displays "Not enough memory" instead (see [Low Memory](../../lang/#low-memory)).
 
 	DIR *.BAS
 	DIR /S *.BAS
 	DIR /T /R *.BAS
 	DIR /F /S \*.BAT
 	DIR /W \BD\BIN
+	DIR FOO.ZIP/X
+
+#### Archives {#archives}
+
+With `/X`, DIR and COPY treat an ARC or ZIP file as if it were a directory.  `DIR FOO.ZIP/X` lists the files and directories at the top of FOO.ZIP, and with `/S`, every file in it, each directory with its own `Directory of` line and totals.  `COPY FOO.ZIP/X` extracts the files at the top into the current directory, or into an output directory, and with `/S`, it extracts every file, creating the output directory and any subdirectories:
+
+	DIR FOO.ZIP/X
+	DIR FOO.ZIP/S/X
+	COPY FOO.ZIP/X/S SUBDIR
+
+The archive's name can be followed by the path of a directory or file in it, including wildcards:
+
+	DIR FOO.ZIP\SRC/X
+	COPY FOO.ZIP\SRC\*.ASM/X B:
+	COPY FOO.ZIP\README.TXT/X CON:
+
+Without `/X`, an archive is a file like any other (eg, `COPY FOO.ZIP B:`).  The only other switches that can be used with `/X` are `/S` and, for COPY, `/Y`.  COMMAND runs [BDARC.COM](../external/bdarc/) to do the work, so BDARC.COM must be in the current directory or [PATH$](../basic/func/#path), with about 50K of free memory; see its page for the kinds of archives it can read.
 
 ### LOAD
 

@@ -28,7 +28,7 @@ DEV	group	CODE
 CODE	segment byte public 'CODE'
 
 	EXTBYTE	<adapters,bios_lock,max_cols,req_switch,shown_page>
-	EXTBYTE	<one_con,mode_hid,font_cell,vio_ses>
+	EXTBYTE	<one_con,mode_hid,font_cell,font_rows,vio_ses>
 	EXTWORD	<bios_ctx,con_place,ct_focus,ct_head,mode_ctx>
 	EXTWORD	<save_seg,save_addr,vga_addr,vga_state,font_seg>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
@@ -284,7 +284,10 @@ DEFPROC	set_curtype
 	jc	sct9
 	call	update_biosdata
 	mov	cx,ds:[CT_CURTYPE]
-	mov	ah,VIDEO_SETCTYPE
+	cmp	[font_rows],0		; a font with rows of its own?
+	je	sct1			; no
+	call	font_cursor		; yes, so adjust CX for its lines
+sct1:	mov	ah,VIDEO_SETCTYPE
 	pushf
 	call	[video_int]
 sct9:	ret
@@ -705,13 +708,14 @@ ENDPROC	update_biosdata
 ; set_rows
 ;
 ; If ddcon_setmode asked for more than 25 rows (CT_ROWS, which applies only
-; to this mode set), the BIOS gives us those rows when we load its 8x8 font
-; (while the BIOS data still describes this context).  An EGA's BIOS assumes
-; 14-line characters when it converts cursor types, which would hide the
-; cursor in 8-line characters, so its cursor emulation is turned off as long
-; as the rows are displayed (bit 0 of EGA_MISC_INFO), and a VGA goes back to
-; 400 scan lines at its next mode set, whoever sets it.  With the usual rows,
-; a font from set_font, if any, replaces the BIOS's (see load_font).
+; to this mode set), the BIOS gives us those rows when we load its 8x8 font,
+; or the font from set_font that has them (see load_rows), while the BIOS data
+; still describes this context.  An EGA's BIOS assumes 14-line characters when
+; it converts cursor types, which would hide the cursor in shorter characters,
+; so its cursor emulation is turned off as long as the rows are displayed (bit
+; 0 of EGA_MISC_INFO), and a VGA goes back to 400 scan lines at its next mode
+; set, whoever sets it.  With the usual rows, a font from set_font for those,
+; if any, replaces the BIOS's (see load_font).
 ;
 ; Inputs:
 ;	DS = CONSOLE context (whose mode the BIOS just set)
@@ -747,11 +751,15 @@ DEFPROC	set_rows
 sr7:	mov	ch,bl
 	or	[EGA_MISC_INFO],1
 	ASSUME	ES:NOTHING
-	mov	ax,VIDEO_FONT8X8
+	cmp	[font_cell],0		; is there a font?
+	je	sr7a			; no
+	call	load_rows		; did it have the rows?
+	jnc	sr7b			; yes
+sr7a:	mov	ax,VIDEO_FONT8X8
 	mov	bl,0			; (font block 0)
 	pushf
 	call	[video_int]
-	mov	ax,(VIDEO_ALTSEL SHL 8) OR 2
+sr7b:	mov	ax,(VIDEO_ALTSEL SHL 8) OR 2
 	mov	bl,VALT_SCANLINES
 	pushf
 	call	[video_int]
@@ -2877,10 +2885,10 @@ DEFPROC	set_mode
 	cmp	ah,25			; more than 25?
 	jbe	smd1			; no
 	mov	ds:[CT_ROWS],ah		; yes (see set_rows)
-	mov	al,2			; a VGA displays 400 scan lines for 50
-	cmp	ah,50
-	je	smd0
-	dec	ax			; and 350 for 43
+	mov	al,2			; a VGA displays 350 scan lines for 43
+	cmp	ah,43
+	jne	smd0
+	dec	ax			; and 400 for any others
 smd0:	mov	ah,VIDEO_ALTSEL
 	mov	bl,VALT_SCANLINES
 	pushf
@@ -2905,13 +2913,22 @@ ENDPROC	set_mode
 ; adapter's characters (14 on an EGA, 16 on a VGA) gets blank lines above and
 ; below each character, except that a line-drawing or block character
 ; (B0h-DFh) repeats its top and bottom lines, so it still meets its
-; neighbors.  The only console has no fonts (see ddcon_init).
+; neighbors.
+;
+; Or if bit 7 of DH is set, the font is for as many rows as the adapter's scan
+; lines have room for (font_rows), so it's kept as it is, and only a mode set
+; that asks for those rows loads it (see ddcon_setmode and load_rows); until
+; then, and in other consoles, 25-row modes use the adapter's own font.  Such
+; a font has at least 8 lines, for 50 rows at most.  There's only one font at
+; a time, whichever kind it is.  The only console has no fonts (see
+; ddcon_init).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_ADDR -> the characters' lines)
 ;	CX = length of the lines
 ;	DL = first character
-;	DH = lines per character (0 for the adapter's own font)
+;	DH = lines per character (0 for the adapter's own font), with bit 7
+;	set for a font with rows of its own
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -2937,9 +2954,17 @@ fn2:	mov	ax,VIDEO_GETDCC
 	cmp	al,1Ah			; a VGA?
 	jne	fn3			; no
 	mov	bx,(16 SHL 8) OR 4	; yes
-fn3:	cmp	dh,bh			; more lines than the adapter's?
+fn3:	mov	al,dh
+	and	al,7Fh			; AL = the font's lines
+	cmp	al,bh			; more than the adapter's?
 	ja	fn1			; yes
-	push	di
+	cmp	al,dh			; a font with rows of its own?
+	je	fn3b			; no
+	cmp	al,bh			; yes, so it must have fewer lines
+	je	fn1
+	cmp	al,8			; but no fewer than 8
+	jb	fn1
+fn3b:	push	di
 	push	es
 	push	bp
 	push	ds
@@ -2950,6 +2975,7 @@ fn3:	cmp	dh,bh			; more lines than the adapter's?
 	jnz	fn4			; no
 	sub	cx,cx
 	mov	[font_cell],cl		; (no font; see set_rows)
+	mov	[font_rows],cl
 	xchg	cx,[font_seg]		; CX = our font, if any
 	jcxz	fn3a
 	call	free_buf
@@ -2966,8 +2992,18 @@ fn4:	mov	bp,cx			; BP = length of the lines
 	call	alloc_sys		; AX = its segment
 	jc	fn10
 	mov	[font_seg],ax
-fn5:	mov	[font_cell],bh
-	mov	es,ax
+fn5:	push	ax
+	mov	al,0
+	test	dh,dh			; does it have rows of its own?
+	jns	fn5a			; no
+	and	dh,7Fh
+	mov	al,25
+	mul	bh			; AX = the adapter's scan lines
+	div	dh			; AL = the font's rows
+	mov	bh,dh			; BH = its lines (so none are added)
+fn5a:	mov	[font_rows],al
+	mov	[font_cell],bh
+	pop	es			; ES = the font's segment
 	ASSUME	ES:NOTHING
 	mov	al,dl
 	mul	bh
@@ -2997,7 +3033,9 @@ fn6:	mov	al,dh
 	rep	stosb
 	inc	dl			; was that the last character?
 	jnz	fn6			; no
-	call	font_regs		; yes, so load the font
+	cmp	[font_rows],0		; yes; does it have rows of its own?
+	jne	fn8			; yes, so wait for a mode with them
+	call	font_regs		; no, so load the font
 ;
 ; The font is loaded now if the adapter is in a 25-row text mode (ie, no
 ; context has another mode), or otherwise when one is set (see load_font).
@@ -3025,7 +3063,8 @@ ENDPROC	set_font
 ; load_font
 ;
 ; Loads our font (see set_font) after the BIOS has set a 25-row mode (see
-; set_rows), if it's a text mode, since every mode set loads the BIOS's font.
+; set_rows), if it's a text mode, since every mode set loads the BIOS's font,
+; and if the font is for 25 rows.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (whose mode the BIOS just set)
@@ -3044,6 +3083,8 @@ ENDPROC	set_font
 DEFPROC	load_font
 	cmp	[CRT_MODE],MODE_CO80	; a text mode (0-3)?
 	ja	lf9			; no
+	cmp	[font_rows],0		; does the font have rows of its own?
+	jne	lf9			; yes
 	push	cx
 	push	dx
 	push	bp
@@ -3055,6 +3096,93 @@ DEFPROC	load_font
 	pop	cx
 lf9:	ret
 ENDPROC	load_font
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; load_rows
+;
+; Loads our font (see set_font) after the BIOS has set a text mode for more
+; than 25 rows (see set_rows), if the font has those rows, which the BIOS then
+; gives us.  An 8-line font replaces the BIOS's 8x8 font for any rows (eg, for
+; a VGA's 43 rows, since they have 350 scan lines instead of 400).
+;
+; Inputs:
+;	CH = rows
+;	DS = CONSOLE context (whose mode the BIOS just set)
+;
+; Outputs:
+;	Carry clear if the font was loaded, set if it doesn't have the rows
+;
+; Modifies:
+;	AX, BX, ES
+;
+; Called by:
+;	set_rows
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	load_rows
+	cmp	ch,[font_rows]		; are these the font's rows?
+	je	lr1			; yes
+	cmp	[font_cell],8		; no, but does it have 8 lines?
+	stc
+	jne	lr9			; no
+lr1:	push	cx
+	push	dx
+	push	bp
+	call	font_regs
+	mov	al,VIDEO_FONTROWS AND 0FFh
+	pushf
+	call	[video_int]
+	mov	cx,ds:[CT_DEFTYPE]	; the mode set the cursor's type, too
+	call	fit_cursor		; (see update_mode)
+	mov	ah,VIDEO_SETCTYPE
+	pushf
+	call	[video_int]
+	pop	bp
+	pop	dx
+	pop	cx
+	clc
+lr9:	ret
+ENDPROC	load_rows
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; font_cursor
+;
+; If the context has the rows of our font (see set_font), converts a cursor
+; type for 8-line characters to the font's lines, since the BIOS's cursor
+; emulation is off (see set_rows): the bottom scan line moves down by the
+; difference, and so does the top one, unless it's in the top half.
+; fit_cursor does that whatever the context's rows are.
+;
+; Inputs:
+;	CX = cursor type (CH = top scan line, CL = bottom scan line)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	CX = cursor type
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	load_rows (fit_cursor), set_curtype
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	font_cursor
+	mov	al,ds:[CT_CONDIM].HB
+	inc	ax			; AL = rows
+	cmp	al,[font_rows]		; the font's rows?
+	jne	fc9			; no
+	DEFLBL	fit_cursor,near
+	mov	al,[font_cell]
+	sub	al,8			; AL = lines more than 8
+	add	cl,al
+	cmp	ch,4			; top scan line in the top half?
+	jb	fc9			; yes
+	add	ch,al
+fc9:	ret
+ENDPROC	font_cursor
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3073,7 +3201,7 @@ ENDPROC	load_font
 ;	AX, BX, CX, DX, BP, ES
 ;
 ; Called by:
-;	load_font, set_font
+;	load_font, load_rows, set_font
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	font_regs

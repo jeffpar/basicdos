@@ -34,9 +34,10 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE, and VOL are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TREE, VOL, and WEB are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
+- [BDARC.COM](bdarc/): lists and extracts the files in ARC and ZIP files, for [DIR /X and COPY /X](../disk/#archives)
 - BOOT16.BIN and BOOT32.BIN (in **BD\\SYS**, on the 1.44M release diskette): the boot code that [FORMAT](format/#large-volumes) and [SYS](sys/) give FAT32 volumes, and other volumes when the system drive is a FAT32 volume (not commands)
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
 - [CLAUDE.BAS](claude/) (in **BD\\DEMOS**, on the hard disk and release Disk 2): asks Claude a question, through a gateway on COM2
@@ -48,6 +49,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - E100.SYS (in **BD\\SYS**): the driver for an Intel PRO/100 network adapter, which a [DEVICE=](../../cfg/#e100) line loads (not a command)
 - [FETCH.BAS](fetch/): displays a web page, from the BASIC-DOS network
 - [FIND.COM](find/): a filter that displays the lines containing a string or matching a regular expression
+- FNT files (in **BD\\FNT**): the fonts that [MODE](mode/#fonts) loads, such as OS214.FNT (not commands)
 - [FORMAT.BAS](format/): formats a diskette or hard disk volume
 - [FTP.BAS](ftp/): gets files from an FTP server, such as ftp.bitsavers.org on the BASIC-DOS network
 - [HELP.COM](help/): displays help for commands and functions
@@ -60,7 +62,6 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
 - NE2000.SYS (in **BD\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
 - [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
-- OS2-0814.FNT (in **BD\\FNT**): the 8x14 font of OS/2 2.0's windowed sessions, which [MODE FONT](mode/#fonts) loads (not a command; fonts have a directory of their own)
 - [PING.BAS](ping/): checks that a host answers on the network, and how quickly
 - RTL8139.SYS (in **BD\\SYS**): the driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+), which a [DEVICE=](../../cfg/#rtl8139) line loads (not a command)
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command

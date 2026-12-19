@@ -714,12 +714,13 @@ ENDPROC	tcp_ioctl
 DEFPROC	tcp_read
 	ASSUME	DS:CODE
 	call	tcp_lock
+	call	wait_start		; (for wait_more)
 tr1:	call	poll_rx
 	call	pull_ring		; CX = bytes still wanted
 	jcxz	tr8			; none
 	cmp	es:[CT_STATE],TS_OPEN	; could more arrive?
 	jne	tr8			; no
-	call	wait_rx
+	call	wait_more
 	jnc	tr1
 	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_RDFAULT
 	jmp	short tr9
@@ -787,7 +788,7 @@ tw0a:	lds	bx,es:[CT_PKT]
 tw0:	call	tcp_lock
 	mov	ax,es:[CT_SNDNXT].LW
 	mov	es:[CT_WBASE],ax
-	mov	es:[CT_TRIES],0
+	call	wait_start		; (for resend_due and wait_more)
 	jmp	short tw1
 tw6:	mov	es:[CT_STATE],TS_RESET	; no answer, so the connection is over
 tw7:	mov	dx,DDSTAT_DONE + DDSTAT_ERROR + DDERR_WRFAULT
@@ -867,7 +868,7 @@ tw4:	mov	al,TCP_ACK + TCP_PSH
 	mov	ax,es:[CT_SNDNXT].LW
 	mov	es:[CT_SNDMAX],ax
 tw4a:	jmp	tw2
-tw5:	call	wait_rx
+tw5:	call	wait_more
 	jc	tw5a			; (interrupted)
 	jmp	tw1
 tw5a:	jmp	tw7
@@ -1280,6 +1281,62 @@ ENDPROC	tcp_unlock
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; wait_more
+;
+; Waits for a frame (see wait_rx) during a READ or WRITE.  For a request from
+; SMB.SYS (see DDPU_FINISH), which has the session locked, we first poll an
+; Ethernet adapter for up to POLL_TICKS, since a server usually answers long
+; before a sleep would end.  And if a CTRLC interrupts the wait, the request
+; goes on anyway, until TIMEOUT after it began, so that a CTRLC ends it only if
+; the server isn't answering.
+;
+; Inputs:
+;	DS = our data
+;	ES = context (CT_TIME = the tick count when the request began)
+;
+; Outputs:
+;	Carry set if the request was interrupted
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	tcp_read, tcp_write
+;
+DEFPROC	wait_more
+	ASSUME	DS:CODE
+	push	ds
+	lds	bx,es:[CT_PKT]
+	ASSUME	DS:NOTHING
+	cmp	[bx].DDP_UNIT,DDPU_FINISH ; a request from SMB.SYS?
+	pop	ds
+	ASSUME	DS:CODE
+	jne	wait_rx			; no
+	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	je	wm3			; no
+	call	get_ticks
+	push	ax
+wm1:	call	eth_poll
+	cmp	[rx_ready],0		; is a frame waiting?
+	jne	wm2			; yes
+	call	get_ticks
+	pop	bx
+	push	bx
+	sub	ax,bx
+	cmp	ax,POLL_TICKS		; should we keep polling?
+	jb	wm1			; yes
+wm2:	pop	ax
+wm3:	call	wait_rx
+	jnc	wm9
+	call	get_ticks
+	sub	ax,es:[CT_TIME]
+	cmp	ax,TIMEOUT		; carry set if there's time left
+	cmc
+wm9:	ret
+ENDPROC	wait_more
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; wait_rx
 ;
 ; Waits (DOSUTIL WAIT) until tcp_int has a frame for poll_rx, unless it
@@ -1296,7 +1353,7 @@ ENDPROC	tcp_unlock
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	tcp_ioctl, tcp_open, tcp_read, tcp_write
+;	tcp_ioctl, tcp_open, wait_more
 ;
 DEFPROC	wait_rx
 	ASSUME	DS:CODE
@@ -1409,7 +1466,8 @@ ENDPROC	poll_tick
 ;	AX
 ;
 ; Called by:
-;	arp_resolve, dhcp, dns_lookup, tcp_in, tcp_open
+;	arp_resolve, dhcp, dns_lookup, tcp_in, tcp_open, tcp_read,
+;	tcp_write
 ;
 DEFPROC	wait_start
 	call	get_ticks
@@ -1525,7 +1583,7 @@ ENDPROC	go_back
 ;
 ; Called by:
 ;	dns_lookup, poll_tick, resend_due, tcp_in, tcp_init, tcp_ioctl,
-;	tcp_write, wait_start
+;	tcp_write, wait_more, wait_start
 ;
 DEFPROC	get_ticks
 	push	ds

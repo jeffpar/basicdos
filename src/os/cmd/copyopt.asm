@@ -8,10 +8,11 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
-; overwrites a file (unless /Y was specified), and /S (subdirectories).  This
-; module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
-; loaded, copyOpen overwrites files without asking, and cmdType reaches
-; copySubs through genUpper, which reports "Not enough memory".
+; overwrites a file (unless /Y was specified), /S (subdirectories), and /X
+; (archives, which BDARC.COM reads; DIR /X uses that, too).  This module is
+; linked after INIT.OBJ (see CMD.LRF), so if only the core was loaded, copyOpen
+; overwrites files without asking, and cmdType reaches copySubs through
+; genUpper, which reports "Not enough memory".
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -19,8 +20,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkDir,closeInput,copySelf,copyWild,fileError,openError>
-	EXTNEAR	<openOutput,printCRLF,scanSpec,walkFiles>
+	EXTNEAR	<chkDir,closeInput,cmdFile,copySelf,copyWild,fileError>
+	EXTNEAR	<openError,openOutput,printCRLF,scanSpec,walkFiles>
 	EXTBYTE	<VERB_MD>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -38,6 +39,12 @@ CT_INPUT	equ	0
 CT_OUTPUT	equ	2
 CT_FFB		equ	4
 CT_SIZE		equ	(size FFB + 1) AND NOT 1
+;
+; arcFile's command line: "BDARC ", "/Y ", the original command (copyArgs
+; allows no more than 126 characters after a program's name), and a null.
+;
+ARC_MAX		equ	126
+ARC_SIZE	equ	(6 + 3 + ARC_MAX + 1 + 1) AND NOT 1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -113,11 +120,86 @@ ENDPROC	askCopy
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; copyArc
+;
+; For /X, the input is an archive, or part of one (eg, "FOO.ZIP\SRC\*.ASM"),
+; so run BDARC.COM with the command we were given (eg, "COPY FOO.ZIP/X/S SUB"
+; runs "BDARC COPY FOO.ZIP/X/S SUB"), which does the rest; if the command isn't
+; supposed to ask before overwriting a file (see askCopy), then add /Y to it.
+; DIR /X uses the arcFile entry.
+;
+; BDARC checks the arguments, and if they're invalid, its exit code is
+; ERR_USAGE, so parseDOS displays the usage of COPY (or DIR), not BDARC.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	TOKENBUF contains the command, which ends with a CR or a null
+;
+; Outputs:
+;	See cmdFile
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	copySubs, dirOpts (via arcFile)
+;
+DEFPROC	copyArc
+	cmp	ds:[PSP_BASIC],0	; is a program running?
+	jne	ca1			; yes
+	test	[bx].CMD_FLAGS,CMD_SINGLE
+	jz	ca2			; not COMMAND /C
+ca1:	or	byte ptr ds:[PSP_LETTERS+3],1 SHL ('Y'-'Q'-8)
+	DEFLBL	arcFile,near
+ca2:	sub	sp,ARC_SIZE
+	mov	di,sp
+	mov	ax,'B' OR ('D' SHL 8)
+	stosw
+	mov	ax,'A' OR ('R' SHL 8)
+	stosw
+	mov	ax,'C' OR (' ' SHL 8)
+	stosw
+	TESTSW	<'Y'>			; /Y? (never, for DIR)
+	jz	ca3			; no
+	mov	al,[bx].SWITCH_CHAR
+	mov	ah,'Y'
+	stosw
+	mov	al,' '
+	stosb
+ca3:	mov	si,[bx].TOKENBUF.TOK_DATA[0].TOKLET_OFF
+	mov	cx,ARC_MAX
+ca4:	lodsb
+	cmp	al,CHR_RETURN		; the end?
+	jbe	ca5			; yes
+	cmp	al,'/'			; a switch right after a name?
+	jne	ca4a			; (no other switch char can be)
+	cmp	al,[bx].SWITCH_CHAR
+	jne	ca4a			; no
+	mov	byte ptr [di],' '	; separate them, in case the name is a
+	inc	di			; string variable (see copyArgs)
+	dec	cx
+	jz	ca5
+ca4a:	stosb
+	loop	ca4
+ca5:	mov	al,0
+	stosb
+	mov	si,sp			; SI -> "BDARC"
+	mov	cx,5
+	mov	[bx].CMD_ARG,ch		; it's the first command, so cmdFile
+	call	cmdFile			; waits for it
+	mov	si,sp
+	lea	sp,[si+ARC_SIZE]	; (carry unchanged)
+	ret
+ENDPROC	copyArc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; copySubs
 ;
-; For /S, copy the files matching the input filespec (or all the files, if
-; it's a directory), and those in every subdirectory, to the same directories
-; of the output directory, which is created if it doesn't exist.
+; For /S (without /X; see copyArc), copy the files matching the input filespec
+; (or all the files, if it's a directory), and those in every subdirectory, to
+; the same directories of the output directory, which is created if it doesn't
+; exist.
 ;
 ; A directory's first cluster is FFB_DIRCLN, and the first word of
 ; FFB_RESERVED, which only BASDOS32 (whose cluster numbers are 32 bits) sets,
@@ -146,6 +228,8 @@ DEFPROC	copySubs
 	LOCVAR	cpPat,byte,14		; last component of the input filespec
 	LOCVAR	cpDrive,byte		; output directory's drive #
 	LOCVAR	cpFound,byte		; non-zero if any file matched
+	TESTSW	<'X'>			; /X?
+	jnz	copyArc			; yes
 	ENTER
 	mov	[cpOut],cx
 	mov	[cpFound],0

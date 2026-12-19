@@ -1254,12 +1254,12 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('D'-'A')),0FFFFh
 	db	4			; TIME /D /P
 	dw	NOT ((1 SHL ('D'-'A')) OR (1 SHL ('P'-'A'))),0FFFFh
-	db	20			; COPY /B /S /Y
+	db	20			; COPY /B /S /X /Y
 	dw	NOT (1 SHL ('B'-'A'))
-	dw	NOT ((1 SHL ('S'-'Q')) OR (1 SHL ('Y'-'Q')))
-	db	21			; DIR /A /F /N /R /S /T /W /Z
+	dw	NOT 0184h		; (S, X, and Y: bits 2, 7, and 8)
+	db	21			; DIR /A /F /N /R /S /T /W /X /Z
 	dw	NOT 2021h		; (A, F, and N: bits 0, 5, and 13)
-	dw	NOT 024Eh		; (R, S, T, W, and Z: bits 1-3, 6, 9)
+	dw	NOT 02CEh		; (R, S, T, W, X, and Z)
 	db	0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

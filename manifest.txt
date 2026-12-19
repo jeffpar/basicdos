@@ -14,7 +14,9 @@
 #            VDISK.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS), or which
 #            the kernel loads the first time their device is opened (eg,
 #            TCP.SYS for "TCP:") (distribution)
-#   BD/FNT   the fonts that MODE FONT loads (eg, OS2-0814.FNT) (distribution)
+#   BD/FNT   the fonts that MODE loads (eg, OS214.FNT) (distribution); only
+#            the hard disk has the rest of src/os/fonts (see
+#            disks/disks.json)
 #   BD/BAS   the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   BD/DLL   the NE libraries (DLL files), which the kernel's NE loader looks
@@ -83,6 +85,7 @@ src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
 src/os/util/server/obj/SERVER.COM
+src/os/util/arc/obj/BDARC.COM
 src/os/dd/dbg/obj/DEBUG.COM
 src/os/HELP.TXT
 
@@ -115,8 +118,8 @@ src/os/dd/e100/obj/E100.SYS
 src/os/dd/rtl8139/obj/RTL8139.SYS
 
 [BD/FNT]
-src/os/fonts/IBM-0808.FNT
-src/os/fonts/OS2-0814.FNT
+src/os/fonts/IBM08.FNT
+src/os/fonts/OS214.FNT
 
 [BD/DLL]
 src/os/dll/os2/obj/DOSCALLS.DLL
@@ -146,6 +149,9 @@ src/tests/regress/OBJ/HARDERR.COM
 src/tests/regress/OBJ/IOERR.COM
 src/tests/regress/OBJ/PRINTF.COM
 src/tests/regress/OBJ/R3TESTS.COM
+src/tests/regress/ARCS.ARC
+src/tests/regress/ARCS.BAS
+src/tests/regress/ARCS.ZIP
 src/tests/regress/ARRAYS.BAS
 src/tests/regress/ATTRS.BAS
 src/tests/regress/CMDS.BAT

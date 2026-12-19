@@ -80,9 +80,9 @@
     {
       "type": "chrome",
       "request": "launch",
-      "name": "BASIC-DOS Protected Mode",
-      "url": "http://localhost:4040/machines/demos/bd/hd/at/?debug=true&speaker=false",
-      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/hd/at/?debug=true&speaker=false"],
+      "name": "BASIC-DOS with Networking (PC AT)",
+      "url": "http://localhost:4040/machines/demos/bd/net/at/?debug=true&speaker=false&autoType=NET%20USE%20D:%20%5C%5C%5C%5CBASIC-DOS.COM%5C%5CMAC%5Cr#gateway=ws://localhost:5151",
+      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/net/at/?debug=true&speaker=false&autoType=NET%20USE%20D:%20%5C%5C%5C%5CBASIC-DOS.COM%5C%5CMAC%5Cr#gateway=ws://localhost:5151"],
       "webRoot": "${workspaceFolder}"
     },
     {

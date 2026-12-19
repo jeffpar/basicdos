@@ -79,6 +79,14 @@ Only the names that are valid DOS names (8 characters and an extension of up to 
 
 On this site's demo pages that have a network (eg, [Networking](/machines/demos/bd/net/pc/)), the server has two shares: WORK, whose files (up to 8Mb) are kept in your browser, so they're still there the next time you open any of those pages, and GAMES, whose folders are disks from the PCjs diskette library (CASTLE, with Castle Adventure, and MORIA, with Moria); a game can save its files there, but they last only as long as the page.  Every machine on a page connects to the same server, so on the [Shared Network Drive](/machines/demos/bd/net/shared/at/) demo, two machines side by side can use each other's files.
 
+A page's machines can use your computer's directories, too, if the page comes from a web server on the same computer (eg, a local copy of this site).  Start the gateway with `--ws=`*port* instead of connecting it to pc.js, and add `#gateway=` and its address to the page's (and reload the page, if it was already open):
+
+	node tools/net/gateway.js --ws=5151 --share=WORK=/home/user/dos
+
+	http://localhost:4040/machines/demos/bd/net/at/#gateway=ws://localhost:5151
+
+The machines then use that gateway's network instead of the page's, so its shares are the only ones (see [The Network](../fetch/#the-network)).  If the gateway isn't running, NET USE can't find the server, but you can start (or restart) the gateway without reloading the page; connect the drive again afterward.
+
 ### Samba {#samba}
 
 Samba refuses the core dialect, and by default it also refuses LANMAN 1.0 and its passwords.  These lines in the [global] section of a server's smb.conf allow them (for every client, so use them only on a network that you trust):
@@ -93,7 +101,7 @@ Samba makes up a short name for any file whose name isn't a valid DOS name (eg, 
 
 ### Limits
 
-Each file system request is a message to the server and a reply, so the drive is much slower than a local one, and while a request waits for the server, every session waits.  A connection can have 15 files open at once, and the drive keeps track of up to 32 subdirectories that it has seen (eg, listed by DIR, or named in a path); one seen past that limit appears empty (and can't be changed) until the drive is connected again.  FCBs can open, read, and write files on the drive, but not create, delete, or rename them, and the drive can't be opened as a volume (eg, by [CHKDSK](../chkdsk/) or [FORMAT](../format/)).
+Each file system request is a message to the server and a reply, so the drive is much slower than a local one, and while a request waits for the server, every session waits.  CTRL-C stops a program between requests (or, in a long read or write, between its messages, which displays a `Read fault` or `Write fault` error), and the drive stays connected, unless the server has stopped answering.  A connection can have 15 files open at once.  FCBs can open, read, and write files on the drive, but not create, delete, or rename them, and the drive can't be opened as a volume (eg, by [CHKDSK](../chkdsk/) or [FORMAT](../format/)).
 
 ### Errors
 

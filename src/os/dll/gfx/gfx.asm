@@ -41,7 +41,7 @@ fnt_sel	dw	0		; the 8x8 font (see GFXINIT)
 fnt_off	dw	0
 FONT_AB	db	30h,78h,0CCh,0CCh,0FCh,0CCh,0CCh,00h	; "A" in the 8x8 font
 	db	0FCh,66h,66h,7Ch,66h,66h,0FCh,00h	; and "B"
-FNT_PATH db	"?:\BD\FNT\IBM-0808.FNT",0	; (the system drive's)
+FNT_PATH db	"?:\BD\FNT\IBM08.FNT",0	; (the system drive's)
 _DATA	ends
 _BSS	segment word public 'BSS'
 fnt_buf	db	FNT_LEN dup(?)	; the font, if FNT_PATH has it
@@ -58,7 +58,7 @@ CODE	segment word public 'CODE'
 ; GFXINIT (int GfxInit(void), ordinal 1)
 ;
 ; Gets the video memory selector of STDOUT's console (in the mode that it's
-; in now, which must be SM_MODE) and an 8x8 font: IBM-0808.FNT in the system
+; in now, which must be SM_MODE) and an 8x8 font: IBM08.FNT in the system
 ; drive's BD\FNT folder (FNT_PATH), where BASIC-DOS keeps its fonts, or else
 ; the VGA's own, which is in its ROM: ring 3 can't ask the BIOS where (INT
 ; 10h function 1130h), so we look for the glyphs of "A" and "B" (FONT_AB) in

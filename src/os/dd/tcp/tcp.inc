@@ -19,6 +19,7 @@ TCP_MSS		equ	FRAME_MAX - 40	; largest TCP data we send or receive
 RING_SIZE	equ	1024	; receive buffer size (a power of 2)
 RAW_RING	equ	2048	; a raw context's (it must hold a whole frame)
 TIMEOUT		equ	91	; ticks (5 seconds) to wait for an answer
+POLL_TICKS	equ	2	; ticks to poll before sleeping (see wait_more)
 RTO		equ	18	; ticks (1 second) before the first resend
 TRIES		equ	6	; resends before a write fails
 

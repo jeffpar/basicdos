@@ -1,0 +1,62 @@
+	REM ARCS.BAS: tests DIR and COPY with /X, which run BDARC.COM.
+	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
+	REM compressed with a different method (its name says which).
+	FAILS = 0
+	DIR ARCS.ZIP/X/S > ARCS.TMP
+	IF ERRORLEVEL THEN DEL ARCS.TMP : PRINT "ARCS skipped (unable to run BDARC)" : END
+	M$ = "DIR /X/S" : W = 8 : GOSUB 100
+	DIR ARCS.ZIP\S*.TXT/X > ARCS.TMP
+	M$ = "DIR /X wildcard" : W = 2 : GOSUB 100
+	F$ = "ARCS.ARC"
+	DIR F$/X > ARCS.TMP
+	M$ = "DIR /X variable" : W = 9 : GOSUB 100
+	DEL ARCS.TMP
+	DIR ARCS.BAS/X
+	IF ERRORLEVEL = 0 THEN PRINT "DIR /X bad archive failed" : FAILS = FAILS + 1
+	COPY ARCS.ZIP/X/S ARCT
+	IF ERRORLEVEL THEN PRINT "COPY /X/S failed" : FAILS = FAILS + 1
+	COPY ARCS.ARC/X ARCT
+	IF ERRORLEVEL THEN PRINT "COPY /X failed" : FAILS = FAILS + 1
+	COPY ARCS.ZIP\SUB\DEFLATE.TXT/X ARCT\ONE.TXT
+	IF ERRORLEVEL THEN PRINT "COPY /X file failed" : FAILS = FAILS + 1
+	REM Every copy must match ARCT\STORE.TXT, which is deleted last
+	READ F$
+	WHILE F$ <> ""
+	F$ = "ARCT\" + F$ : GOSUB 200
+	DEL F$
+	READ F$
+	WEND
+	DEL ARCT\STORE.TXT
+	RD ARCT\SUB
+	RD ARCT
+	IF ERRORLEVEL THEN PRINT "RD failed" : FAILS = FAILS + 1
+	IF FAILS THEN PRINT "ARCS failed" ELSE PRINT "ARCS passed"
+	END
+	DATA "SHRINK.TXT", "REDUCE1.TXT", "REDUCE2.TXT", "REDUCE3.TXT"
+	DATA "REDUCE4.TXT", "IMPLODE.TXT", "SUB\DEFLATE.TXT", "ONE.TXT"
+	DATA "STORE1.TXT", "STORE2.TXT", "PACK3.TXT", "SQUEEZE4.TXT"
+	DATA "CRUNCH5.TXT", "CRUNCH6.TXT", "CRUNCH7.TXT", "CRUNCH8.TXT"
+	DATA "SQUASH9.TXT", ""
+	REM Count the files (all 1758 bytes) listed in ARCS.TMP; W is how many
+	REM there should be
+100	N = 0
+	OPEN "ARCS.TMP" FOR INPUT AS #1
+	WHILE NOT EOF(1)
+	LINE INPUT #1, L$
+	IF MID$(L$, 10, 12) = "TXT     1758" THEN N = N + 1
+	WEND
+	CLOSE #1
+	IF N <> W THEN PRINT M$; " failed:"; N; "files" : FAILS = FAILS + 1
+	RETURN
+	REM Compare F$ with ARCT\STORE.TXT
+200	OPEN F$ FOR INPUT AS #1
+	OPEN "ARCT\STORE.TXT" FOR INPUT AS #2
+	D = LOF(1) <> LOF(2)
+	WHILE NOT (D OR EOF(1))
+	LINE INPUT #1, A$
+	LINE INPUT #2, B$
+	D = A$ <> B$
+	WEND
+	CLOSE
+	IF D THEN PRINT F$; " failed" : FAILS = FAILS + 1
+	RETURN

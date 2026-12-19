@@ -1,0 +1,641 @@
+;
+; BASIC-DOS Archive Utility Input and Output
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+; What all the decoders share.  While a file is being decoded, these registers
+; are reserved:
+;
+;	SI -> next input byte (see getByte)
+;	DI -> next output byte (see putByte)
+;	DX = input bits, the next one in bit 0, and CH = how many (see getBits)
+;
+; A decoder just runs until it's interrupted: once the last byte of a file has
+; been written, flush discards everything that the decoder has on the stack and
+; returns to decode's caller, as do decBad and the input and output errors.
+;
+	DOSFUNC equ 1
+	include	macros.inc
+	include	devapi.inc
+	include	dosapi.inc
+	include	arc.inc
+
+CODE	segment word public 'CODE'
+
+	EXTNEAR	<unstore,unpack,unsqueeze,uncrunch5,uncrunch6,uncrunch7>
+	EXTNEAR	<uncrush,unsquash,unshrink,unreduce,explode,inflate>
+	EXTBYTE	<crcTab,inEnd,work,outTop>
+	EXTBYTE	<entMethod,VERB_READ,VERB_WRITE>
+	EXTWORD	<arcHdl,outHdl,errVerb>
+	EXTLONG	<entPos,entCSize,entSize,entCRC,crcPoly>
+
+	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; decode
+;
+; Decompress the current entry's data to the output file, and check its CRC.
+;
+; Inputs:
+;	entMethod, entPos, entCSize, entSize, and entCRC describe the data
+;	arcHdl and outHdl = handles
+;
+; Outputs:
+;	Carry clear if successful; otherwise, carry set and AX = 0 if the data
+;	is bad, or an error code (and errVerb -> the verb for its message)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	extract
+;
+DEFPROC	decode
+	push	bp
+	mov	[decSP],sp
+	mov	dx,[entPos].LW
+	mov	cx,[entPos].HW
+	mov	[inPos],dx
+	mov	bx,[arcHdl]
+	mov	ax,DOS_HDL_SEEKBEG
+	int	21h
+	jc	rdErr
+	mov	si,offset entCSize
+	mov	di,offset inLeft
+	mov	cx,4
+	rep	movsw			; set inLeft and outLeft
+	sub	ax,ax
+	stosw				; clear inDone, rleFlag, and rleLast
+	stosw
+	call	crcFix
+	stosw				; and set crc's initial value
+	stosw
+	mov	ax,WIN_MAX
+	call	setWin
+	mov	si,offset inEnd		; (nothing has been read yet)
+	mov	ax,[outLeft].LW
+	or	ax,[outLeft].HW		; is the file empty?
+	jz	decDone			; yes
+	mov	bl,[entMethod]
+	mov	bh,0
+	add	bx,bx
+	call	[METHODS+bx]		; (it returns only if the data ends
+	jmp	short decBad		; before the file does)
+;
+; Everything has been written, so check the CRC.
+;
+decDone:call	crcFix			; AX = the final CRC's inversion
+	mov	dx,ax
+	xor	ax,[crc].LW
+	xor	dx,[crc].HW
+	cmp	ax,[entCRC].LW
+	jne	decBad
+	cmp	dx,[entCRC].HW		; does it match? (carry clear if so)
+	je	dc9			; yes
+	DEFLBL	decBad,near
+	sub	ax,ax			; AX = 0 (bad data)
+decErr:	stc
+dc9:	mov	sp,[decSP]
+	pop	bp
+	ret
+ENDPROC	decode
+
+rdErr:	mov	[errVerb],offset VERB_READ
+	jmp	decErr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; crcFix
+;
+; ZIP's CRC starts as all ones, and all of its bits are inverted at the end;
+; ARC's starts as zero, and nothing is inverted.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = 0FFFFh for ZIP's CRC (which has a 32-bit polynomial), or 0 for
+;	ARC's
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	decode
+;
+DEFPROC	crcFix
+	mov	al,byte ptr [crcPoly+3]
+	cbw
+	mov	al,ah
+	ret
+ENDPROC	crcFix
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getByte
+;
+; Get the next byte of input.
+;
+; Inputs:
+;	SI -> next input byte
+;
+; Outputs:
+;	AL = byte, SI updated
+;
+; Modifies:
+;	AL, SI
+;
+; Called by:
+;	dropBits, getCode12, uncrush, unpack, unsqueeze
+;
+DEFPROC	getByte
+	cmp	si,offset inEnd		; is the buffer empty?
+	je	gb1			; yes
+	lodsb
+	ret
+gb1:	call	fill
+	lodsb
+	ret
+ENDPROC	getByte
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fill
+;
+; Read more input, so that it ends at the end of the buffer (inEnd), and so
+; that the next read starts at a sector boundary in the file.
+;
+; The bits that a decoder looks at (see getBits) can extend past the end of the
+; input, so after the last byte, there are a few zeros; a decoder that uses all
+; of those, too, has bad data.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	SI -> next input byte
+;
+; Modifies:
+;	SI
+;
+; Called by:
+;	getByte, rawCopy
+;
+DEFPROC	fill
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	mov	ax,[inPos]
+	and	ax,511
+	mov	cx,INBUF_LEN
+	sub	cx,ax			; CX = bytes to read
+	cmp	[inLeft].HW,0
+	jne	fi1
+	cmp	cx,[inLeft].LW
+	jbe	fi1
+	mov	cx,[inLeft].LW		; (no more than there are)
+	jcxz	fi3
+fi1:	mov	si,offset inEnd
+	sub	si,cx
+	mov	dx,si			; DS:DX -> buffer
+	mov	bx,[arcHdl]
+	mov	ah,DOS_HDL_READ
+	int	21h
+	jc	rdErr
+	cmp	ax,cx			; is the archive too short?
+	jne	fi4			; yes
+	add	[inPos],ax
+	sub	[inLeft].LW,ax
+	sbb	[inLeft].HW,0
+fi2:	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	ret
+fi3:	cmp	[inDone],cl		; have we already supplied zeros?
+	jne	fi4			; yes
+	inc	[inDone]
+	mov	si,offset inEnd - 4
+	mov	[si],cx
+	mov	[si+2],cx
+	jmp	fi2
+fi4:	jmp	decBad
+ENDPROC	fill
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; rawCopy
+;
+; Copy bytes from the input to the output.
+;
+; Inputs:
+;	CX = number of bytes
+;	SI -> next input byte
+;	DI -> next output byte
+;
+; Outputs:
+;	SI and DI updated
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	inflate, unstore
+;
+DEFPROC	rawCopy
+	jcxz	rc9
+	cmp	si,offset inEnd		; is the buffer empty?
+	jne	rc1			; no
+	call	fill
+rc1:	mov	ax,offset inEnd
+	sub	ax,si			; AX = bytes in the buffer
+	cmp	ax,cx
+	jbe	rc2
+	mov	ax,cx
+rc2:	sub	cx,ax
+	push	cx
+	xchg	cx,ax
+	call	putBytes
+	pop	cx
+	jmp	rawCopy
+rc9:	ret
+ENDPROC	rawCopy
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; copyMatch
+;
+; Copy earlier output to the output, from the circular window that the output
+; buffer is (which can overlap the copy; eg, at a distance of 1, the last byte
+; is repeated).
+;
+; Inputs:
+;	AX = distance (from 1 to the size of the window)
+;	CX = number of bytes
+;	DI -> next output byte
+;
+; Outputs:
+;	DI updated
+;
+; Modifies:
+;	AX, BX, CX, DI
+;
+; Called by:
+;	explode, inflate, unreduce
+;
+DEFPROC	copyMatch
+	push	si
+	mov	si,di
+	sub	si,ax			; SI -> the first byte
+	jc	cm1			; (below the segment)
+	mov	bx,[outStart]
+	cmp	si,bx			; is it in the buffer?
+	jae	cm2			; yes
+cm1:	add	si,offset outTop	; no, so it's at the other end
+	sub	si,[outStart]
+cm2:	mov	ax,offset outTop
+	sub	ax,si			; AX = bytes before the buffer's end
+	cmp	cx,ax
+	jbe	cm3
+	sub	cx,ax
+	xchg	cx,ax
+	push	ax
+	call	putBytes		; copy those, and then start over
+	pop	cx
+	mov	si,[outStart]
+cm3:	call	putBytes
+	pop	si
+	ret
+ENDPROC	copyMatch
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; putBytes
+;
+; Output a string of bytes.
+;
+; Inputs:
+;	SI -> bytes
+;	CX = number of bytes
+;	DI -> next output byte
+;
+; Outputs:
+;	SI and DI updated
+;
+; Modifies:
+;	AX, CX, SI, DI
+;
+; Called by:
+;	copyMatch, lzOut, rawCopy
+;
+DEFPROC	putBytes
+	mov	ax,[outEnd]
+	sub	ax,di			; AX = room in the buffer
+	cmp	cx,ax			; does that leave any?
+	jb	pb1			; yes
+	sub	cx,ax
+	xchg	cx,ax
+	rep	movsb
+	xchg	cx,ax			; CX = bytes left
+	call	flush
+	jmp	putBytes
+pb1:	rep	movsb
+	ret
+ENDPROC	putBytes
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; putByte
+;
+; Output a byte.
+;
+; Inputs:
+;	AL = byte
+;	DI -> next output byte
+;
+; Outputs:
+;	DI updated
+;
+; Modifies:
+;	DI
+;
+; Called by:
+;	explode, inflate, putRLE, unreduce
+;
+DEFPROC	putByte
+	stosb
+	cmp	di,[outEnd]		; is the buffer full?
+	je	flush			; yes (fall into flush)
+	ret
+ENDPROC	putByte
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; flush
+;
+; Add the output buffer to the CRC, and write it.  If that's the end of the
+; file, then so is decode.
+;
+; Inputs:
+;	DI = outEnd
+;
+; Outputs:
+;	DI -> start of the output buffer
+;
+; Modifies:
+;	DI
+;
+; Called by:
+;	putByte (falls into it), putBytes
+;
+DEFPROC	flush
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	mov	si,[outStart]
+	mov	cx,di
+	sub	cx,si			; CX = bytes to write (never zero)
+	push	cx
+	push	si
+	mov	ax,[crc].LW
+	mov	dx,[crc].HW
+	mov	bh,0
+fl1:	mov	bl,[si]
+	inc	si
+	xor	bl,al
+	mov	al,ah
+	mov	ah,dl
+	mov	dl,dh
+	xor	al,crcTab[bx]
+	xor	ah,crcTab[bx+100h]
+	xor	dl,crcTab[bx+200h]
+	mov	dh,crcTab[bx+300h]
+	loop	fl1
+	mov	[crc].LW,ax
+	mov	[crc].HW,dx
+	pop	dx			; DS:DX -> buffer
+	pop	cx
+	mov	bx,[outHdl]
+	mov	ah,DOS_HDL_WRITE
+	int	21h
+	jc	fl8
+	cmp	ax,cx
+	mov	ax,ERR_DISKFULL
+	jne	fl8
+	sub	[outLeft].LW,cx
+	sbb	[outLeft].HW,0
+	call	setOut
+	cmp	di,[outEnd]		; was that the end of the file?
+	je	fl7			; yes
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	ret
+fl7:	jmp	decDone
+fl8:	mov	[errVerb],offset VERB_WRITE
+	jmp	decErr
+ENDPROC	flush
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setWin
+;
+; Set the size of the output buffer, or (setOut) start at its beginning again,
+; and set outEnd to the end of it, or to where the file will end, if that comes
+; first.
+;
+; Inputs:
+;	For setWin, AX = size
+;
+; Outputs:
+;	DI -> start of the output buffer
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	decode, flush (via setOut), lzw, uncrunch5, unreduce
+;
+DEFPROC	setWin
+	neg	ax
+	add	ax,offset outTop
+	mov	[outStart],ax
+	DEFLBL	setOut,near
+	mov	di,[outStart]
+	mov	ax,offset outTop
+	sub	ax,di
+	cmp	[outLeft].HW,0
+	jne	sw1
+	cmp	ax,[outLeft].LW
+	jbe	sw1
+	mov	ax,[outLeft].LW
+sw1:	add	ax,di
+	mov	[outEnd],ax
+	ret
+ENDPROC	setWin
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getBits
+;
+; Get bits from the input, where the first bit is always the low bit of a byte
+; (and the low bit of the result).  There are always at least 8 bits in DX, so
+; that huffDecode can look at them.  initBits starts with the next byte.
+;
+; Inputs:
+;	CL = number of bits (0-16)
+;	DX = bits, CH = number of bits in DX
+;	SI -> next input byte
+;
+; Outputs:
+;	AX = bits; CH, DX, and SI updated
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	explode, getVal, huffDecode, inflate, lzGet, nextReduce, readLens,
+;	unreduce
+;
+DEFPROC	getBits
+	cmp	cl,8			; more than 8?
+	ja	gt1			; yes
+	mov	ax,0FF00h
+	rol	ax,cl			; AL = mask
+	and	al,dl
+	mov	ah,0
+	jmp	short dropBits
+gt1:	push	bx
+	mov	bl,cl
+	sub	bl,8
+	mov	cl,8
+	call	getBits			; AL = first 8
+	mov	bh,al
+	mov	cl,bl
+	call	getBits			; and the rest
+	mov	ah,al
+	mov	al,bh
+	pop	bx
+	ret
+	DEFLBL	initBits,near
+	sub	dx,dx
+	mov	cx,dx			; (fall into dropBits)
+ENDPROC	getBits
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dropBits
+;
+; Remove bits from DX, and then add a byte if there are fewer than 8 left.
+;
+; Inputs:
+;	CL = number of bits (0-8)
+;	DX = bits, CH = number of bits in DX
+;	SI -> next input byte
+;
+; Outputs:
+;	CH, DX, and SI updated
+;
+; Modifies:
+;	CX, DX, SI
+;
+; Called by:
+;	getBits (also via initBits, falls into it), huffDecode, inflate
+;
+DEFPROC	dropBits
+	shr	dx,cl
+	sub	ch,cl
+	cmp	ch,8
+	jae	db9
+	push	ax
+	call	getByte
+	mov	ah,0
+	mov	cl,ch
+	shl	ax,cl
+	or	dx,ax
+	add	ch,8
+	pop	ax
+db9:	ret
+ENDPROC	dropBits
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; initCRC
+;
+; Build the CRC table for a polynomial, as 4 tables with a byte of each entry.
+; ARC's 16-bit CRC uses the same code, since the high word of its polynomial
+; (and so of every entry) is zero.
+;
+; Inputs:
+;	crcPoly = polynomial
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	main
+;
+DEFPROC	initCRC
+	sub	bx,bx
+ic1:	mov	ax,bx
+	sub	dx,dx
+	mov	cx,8
+ic2:	shr	dx,1
+	rcr	ax,1
+	jnc	ic3
+	xor	ax,[crcPoly].LW
+	xor	dx,[crcPoly].HW
+ic3:	loop	ic2
+	mov	crcTab[bx],al
+	mov	crcTab[bx+100h],ah
+	mov	crcTab[bx+200h],dl
+	mov	crcTab[bx+300h],dh
+	inc	bl
+	jnz	ic1
+	ret
+ENDPROC	initCRC
+
+;
+; The decoder for each entMethod (METH_NONE never gets this far, and there's
+; no ZIP method 7)
+;
+	DEFLBL	METHODS,word
+	dw	0
+	dw	unstore,unstore,unpack,unsqueeze
+	dw	uncrunch5,uncrunch6,uncrunch7,uncrush,unsquash
+	dw	unstore,unshrink,unreduce,unreduce,unreduce,unreduce
+	dw	explode,0,inflate
+
+	even
+decSP		dw	0		; SP to restore when decoding ends
+inPos		dw	0		; low word of the input's file position
+outStart	dw	0		; -> start of the output buffer
+outEnd		dw	0		; -> where flush is needed
+;
+; decode initializes everything from here on, in this order.
+;
+inLeft		dd	0		; bytes of input not yet read
+outLeft		dd	0		; bytes of output not yet written
+inDone		db	0		; nonzero after the end of the input
+		db	0
+rleFlag		db	0		; nonzero if putRLE expects a count
+rleLast		db	0		; the byte that it would repeat
+crc		dd	0		; CRC of what has been written
+	public	outEnd,rleFlag,rleLast
+
+CODE	ends
+
+	end

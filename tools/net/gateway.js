@@ -14,6 +14,14 @@
  *
  *      pc.js ... --ne2000="node tools/net/gateway.js --ethernet"
  *
+ * With --ws, it connects to the machines on web pages instead, through WebSockets (see websocket.js), for any page
+ * whose machine has a network (see _includes/modem.html) and whose address names the gateway:
+ *
+ *      node tools/net/gateway.js --ws=5151 --share=WORK=tools/pc/disks/tmp-share
+ *      http://localhost:4040/machines/demos/bd/net/at/#gateway=ws://localhost:5151
+ *
+ * Each machine has a gateway of its own, but they all have the same shares and pipes.
+ *
  * Its web server's pages are files in a directory (by default, the site that Jekyll builds in _site);
  * a path that names a directory gets its index.html.  Every other host's pages are the Wayback Machine's
  * captures (from the era that a request's Accept-Datetime header asks for, or else --era), unless --noweb
@@ -41,6 +49,10 @@
  *                      server on BASIC-DOS, SERVER.COM; separate several with commas)
  *      --log=file      append a log of connections, requests, and errors to file
  *      --ethernet      the frames are Ethernet frames (from an NE2000) instead of IP packets
+ *      --ws=port       listen at the host's port (on its loopback address only) for web pages' WebSockets, instead
+ *                      of using stdin and stdout (each page says whether its frames are Ethernet frames)
+ *      --origin=a,b    with --ws, the origins of web sites whose pages can connect (eg, https://basicdos.com),
+ *                      besides this computer's own (eg, http://localhost:4040); they can use every share
  */
 
 import fs from "fs";
@@ -50,6 +62,7 @@ import { fileURLToPath } from "url";
 import { NetGateway, PC_IP, PipeHub, SERVER_IP, contentType, getWayback } from "../../assets/js/net-gateway.js";
 import { getRemote } from "../../assets/js/net-ftp.js";
 import { DiskShare, dosName } from "../../assets/js/net-smb.js";
+import { listen } from "./websocket.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const args = {};
@@ -60,6 +73,11 @@ for (let arg of process.argv.slice(2)) {
         process.exit(1);
     }
     args[match[1]] = match[2] ?? true;
+}
+
+if (args.ws && (!/^\d+$/.test(args.ws) || args.listen || args.ethernet)) {
+    process.stderr.write("gateway.js: --ws needs a port, and can't be used with --listen or --ethernet\n");
+    process.exit(1);
 }
 
 const root = path.resolve(typeof args.root == "string"? args.root : path.join(here, "../../_site"));
@@ -244,8 +262,17 @@ if (typeof args.share == "string") {
     }
 }
 
-let gateway = new NetGateway({
-    send: (bytes) => process.stdout.write(Buffer.from(bytes)),
+const log = typeof args.log == "string"? (s) => fs.appendFileSync(args.log, new Date().toISOString() + " " + s + "\n") : null;
+const pipes = new PipeHub();
+
+/**
+ * newGateway(options)
+ *
+ * @param {Object} options (the NetGateway options for the link: send or sendFrame, and ethernet)
+ * @returns {NetGateway}
+ */
+const newGateway = (options) => new NetGateway({
+    ...options,
     getPage,
     hosts: typeof args.hosts == "string"? args.hosts.split(",") : undefined,
     getWeb: args.noweb? null : (url, time) => getWayback(url, time),
@@ -254,9 +281,13 @@ let gateway = new NetGateway({
     ftpSite: typeof args.ftpsite == "string"? args.ftpsite : undefined,
     ftpHost: typeof args.ftphost == "string"? args.ftphost : undefined,
     shares,
-    pipes: new PipeHub(),
-    ethernet: !!args.ethernet,
-    log: typeof args.log == "string"? (s) => fs.appendFileSync(args.log, new Date().toISOString() + " " + s + "\n") : null
+    pipes,
+    log
+});
+
+let gateway = args.ws? null : newGateway({
+    send: (bytes) => process.stdout.write(Buffer.from(bytes)),
+    ethernet: !!args.ethernet
 });
 
 const BACKLOG = 64 * 1024;      // bytes for the PC past which we stop reading a socket for a while
@@ -309,6 +340,40 @@ if (typeof args.listen == "string") {
     }
 }
 
-process.stdin.on("data", (data) => gateway.receive(data));
-process.stdin.on("end", () => process.exit(0));
-process.stdout.on("error", () => process.exit(0));
+/**
+ * connectSocket(url, send)
+ *
+ * Connects a web page's WebSocket to a gateway of its own (see RemoteGateway in net-gateway.js, the other end).
+ *
+ * @param {string} url ("/?ethernet", whose messages are Ethernet frames, or "/?serial", whose messages are SLIP bytes)
+ * @param {function(Uint8Array)} send
+ * @returns {Object} (see listen)
+ */
+function connectSocket(url, send)
+{
+    let ethernet = url.endsWith("?ethernet");
+    let gateway = newGateway(ethernet? {ethernet, sendFrame: send} : {send: (bytes) => send(Uint8Array.from(bytes))});
+    if (log) log("page connected (" + (ethernet? "ethernet" : "serial") + ")");
+    return {
+        receive: (data) => ethernet? gateway.receiveFrame(data) : gateway.receive(data),
+        close: function() {
+            gateway.reset();
+            if (log) log("page disconnected");
+        }
+    };
+}
+
+if (args.ws) {
+    let refuse = function(origin) {
+        process.stderr.write("gateway.js: refused a page from " + origin + " (see --origin)\n");
+    };
+    let ready = () => process.stdout.write("Add #gateway=ws://localhost:" + args.ws + " to a page's address to connect it\n");
+    listen(+args.ws, typeof args.origin == "string"? args.origin.split(",") : [], connectSocket, refuse, ready).on("error", function(err) {
+        process.stderr.write("gateway.js: " + err.message + "\n");
+        process.exit(1);
+    });
+} else {
+    process.stdin.on("data", (data) => gateway.receive(data));
+    process.stdin.on("end", () => process.exit(0));
+    process.stdout.on("error", () => process.exit(0));
+}

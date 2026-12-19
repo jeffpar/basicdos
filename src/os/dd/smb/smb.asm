@@ -28,9 +28,10 @@
 ; The drive's volume has no FAT (BPB_FATS is zero), so the kernel asks us for
 ; its DIRENTs (DDC_FINDENT), and since we have DDATTR_OPEN, to change it
 ; (DDC_FILEOP); see dev.inc.  A directory's number (its DIR_CLN, which the
-; kernel gives back as the directory of a request) is its entry in dir_tbl,
+; kernel gives back as the directory of a request) has its entry in dir_tbl,
 ; which holds each directory's parent and name, so that put_path can build
-; any directory's path for the server.  An open file's position on the
+; any directory's path for the server; a full table's entries are recycled
+; (see dt_new), except for those still in use.  An open file's position on the
 ; volume has its slot in fid_tbl in its top 4 bits, so a READ or WRITE finds
 ; the file's SMB file ID (FID) there, and the rest is its offset in the file.
 ;
@@ -100,11 +101,16 @@ RX_WC_MAX	equ	16	; most words in a reply
 UNC_MAX		equ	48	; size of unc (eg, "\\HOST\SHARE")
 
 ;
-; A dir_tbl entry (free if DT_NAME is zero)
+; A dir_tbl entry (free if DT_NAME is zero).  A directory # is its entry's
+; position in the table (from 1) and DT_GEN (in the high byte), which changes
+; whenever another directory gets the entry, so that a number the kernel or a
+; program still has for the old one (eg, in an FFB) isn't valid.
 ;
 DTE		struc
 DT_PARENT	dw	?	; 00h: parent directory (0 for the root)
 DT_NAME		db	11 dup (?) ; 02h: name (as in a DIRENT)
+DT_GEN		db	?	; 0Dh: generation
+DT_USED		dw	?	; 0Eh: dt_clock when it was last used
 DTE		ends
 ;
 ; An open file's key (its directory and name, as k_dir and ent hold them) and
@@ -146,6 +152,9 @@ SENTRY		ends
 	DEFBYTE	rw_cmd,0		; SC_READ or SC_WRITE
 	DEFWORD	rw_fid,0		; the file's FID
 	DEFLONG	rw_pos,0		; position in the file
+	DEFWORD	dos_vars,0		; DOS_MSC_GETVARS's BX
+	DEFWORD	dos_scb,0		; DOS_MSC_GETVARS's DX
+	DEFWORD	dt_clock,0		; uses of dir_tbl (see dt_ptr)
 	DEFWORD	new_dir,0		; a rename's new directory
 	DEFBYTE	new_name,0,11		; and its new name
 ;
@@ -177,7 +186,7 @@ LM_KEY		equ	sr_buf		; lm_resp's work area (see lmresp.inc)
 
 lk_buf		db	size SENTRY dup (0) ; a search for one name (and for
 					; smb_connect, a user and password)
-tcp_pkt		db	size DDPRW dup (0)
+tcp_pkt		db	size DDPRW,DDPU_FINISH,(size DDPRW - 2) dup (0)
 unc		db	UNC_MAX dup (0)	; the share's name (eg, "\\HOST\SHARE")
 tx_buf		db	TX_MAX dup (0)	; a message to send
 tx_end		equ	$
@@ -512,7 +521,9 @@ ENDPROC	smb_write
 ; messages of at most smb_chunk bytes.  A short READ reply is the end of the
 ; file, and a short WRITE reply means the server's disk is full, so either
 ; ends the request; a WRITE of no bytes sets the file's size.  Any other
-; position (eg, a sector of the volume) is an unknown command.
+; position (eg, a sector of the volume) is an unknown command.  A CTRLC ends
+; the request after the current message, as a read or write fault, if there
+; are more to send.
 ;
 ; Inputs:
 ;	AL = SC_READ or SC_WRITE
@@ -594,7 +605,13 @@ rw5:	les	bx,[req_pkt]
 	cmp	ax,cx			; were they all transferred?
 	jb	rw7			; no
 	cmp	es:[bx].DDPRW_LENGTH,0	; any left?
-	jne	rw1			; yes
+	je	rw7			; no
+	mov	es,es:[bx].DDPRW_BPB._SEG ; ES = the kernel's data
+	mov	di,[dos_scb]
+	mov	di,es:[di]		; ES:DI -> active SCB
+	cmp	byte ptr es:[di+DDSCB_CTRLC],0 ; was there a CTRLC?
+	jne	rw8			; yes
+	jmp	rw1
 rw7:	clc
 	ret
 rw8:	mov	ax,DDERR_RDFAULT
@@ -1299,7 +1316,10 @@ DEFPROC	search
 	cbw
 	stosw				; the most entries
 	mov	al,[ent.DIR_ATTR]
-	stosw				; and the attributes
+	test	al,al			; any attributes?
+	jnz	se0			; yes
+	mov	al,SA_ALL		; no, so any entry matches (see REN)
+se0:	stosw				; and the attributes
 	call	begin_bytes
 	mov	bx,[k_dir]
 	mov	si,offset ent
@@ -1407,10 +1427,15 @@ ENDPROC	conv_ent
 ;
 ; Returns the directory # of a subdirectory (ent's name) of directory k_dir:
 ; the same directory for ".", its parent for "..", and otherwise its entry in
-; dir_tbl, which gets a free entry if it doesn't have one (or if none is
-; free, its directory # is 0FFFFh, which no request can use).
+; dir_tbl.  If it doesn't have one, only an exact name (eg, in a path) gets a
+; new entry (see dt_new), since a search for wildcards (eg, DIR) could match
+; any number of directories, and the kernel doesn't use their numbers (except
+; to find one that it already has; see get_parent); the others, and any
+; directory when there's no entry for it, are 0FFFFh, which no request can
+; use.
 ;
 ; Inputs:
+;	SI -> SENTRY (lk_buf for an exact name)
 ;	DS = ES = our data
 ;
 ; Outputs:
@@ -1435,50 +1460,208 @@ DEFPROC	dt_get
 	ret
 dg1:	push	dx
 	push	bp
+	mov	dx,si			; DX -> SENTRY
 	mov	bx,offset dir_tbl
-	mov	cx,1			; CX = directory #
-	sub	bp,bp			; BP = free directory # (if any)
+	mov	cx,DT_MAX
 dg2:	cmp	[bx].DT_NAME,0		; a free entry?
+	je	dg3			; yes
+	cmp	[bx].DT_PARENT,ax	; the same parent?
 	jne	dg3			; no
-	test	bp,bp			; the first?
-	jnz	dg4			; no
-	mov	bp,cx
-	mov	dx,bx			; DX -> free entry
-	jmp	short dg4
-dg3:	cmp	[bx].DT_PARENT,ax	; the same parent?
-	jne	dg4			; no
-	lea	di,[bx].DT_NAME
-	mov	si,offset ent.DIR_NAME
 	push	cx
-	mov	cx,size DIR_NAME
+	call	dt_regs
 	repe	cmpsb			; the same name?
 	pop	cx
-	je	dg8			; yes
-dg4:	add	bx,size DTE
-	inc	cx
-	cmp	cx,DT_MAX
-	jbe	dg2
-	mov	cx,-1
-	test	bp,bp			; a free entry?
-	jz	dg8			; no
-	mov	cx,bp
-	mov	di,dx
-	stosw				; DT_PARENT
-	mov	si,offset ent.DIR_NAME
-	mov	cl,size DIR_NAME
+	je	dg5			; yes
+dg3:	add	bx,size DTE
+	loop	dg2
+	cmp	dx,offset lk_buf	; an exact name?
+	jne	dg4			; no
+	call	dt_new			; BX -> entry
+	jc	dg4			; (none)
+	mov	ax,[k_dir]
+	mov	[bx].DT_PARENT,ax
+	inc	[bx].DT_GEN
+	call	dt_regs
 	rep	movsb			; DT_NAME
-	mov	cx,bp
-dg8:	xchg	ax,cx
-	pop	bp
+dg5:	call	dt_num			; AX = directory #
+	call	dt_ptr			; (it's been used now)
+	jmp	short dg8
+dg4:	mov	ax,-1
+dg8:	pop	bp
 	pop	dx
 dg9:	ret
 ENDPROC	dt_get
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; dt_regs
+;
+; Sets up the registers to compare or copy ent's name with an entry's.
+;
+; Inputs:
+;	BX -> DTE
+;
+; Outputs:
+;	SI -> ent's name, DI -> the entry's name, CX = length
+;
+; Modifies:
+;	CX, SI, DI
+;
+; Called by:
+;	dt_get
+;
+DEFPROC	dt_regs
+	lea	di,[bx].DT_NAME
+	mov	si,offset ent.DIR_NAME
+	mov	cx,size DIR_NAME
+	ret
+ENDPROC	dt_regs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dt_new
+;
+; Finds a dir_tbl entry for another directory: a free one, or else the least
+; recently used one that isn't in use (see dt_inuse).
+;
+; Inputs:
+;	k_dir = the new directory's parent
+;	DS = our data
+;
+; Outputs:
+;	If carry clear, BX -> DTE
+;	Otherwise, every entry is in use
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	dt_get
+;
+DEFPROC	dt_new
+	ASSUME	DS:CODE
+	sub	bp,bp			; BP -> the best entry so far (if any)
+	sub	dx,dx			; DX = its age
+	mov	bx,offset dir_tbl
+	mov	cx,DT_MAX
+dn1:	cmp	[bx].DT_NAME,0		; a free entry?
+	je	dn9			; yes (and carry is clear)
+	mov	ax,[dt_clock]
+	sub	ax,[bx].DT_USED		; AX = the entry's age
+	cmp	ax,dx			; older than the best entry?
+	jbe	dn2			; no
+	push	ax
+	call	dt_inuse		; is it in use?
+	pop	ax
+	je	dn2			; yes
+	xchg	dx,ax
+	mov	bp,bx
+dn2:	add	bx,size DTE
+	loop	dn1
+	mov	bx,bp
+	cmp	bx,1			; carry set if there's no such entry
+dn9:	ret
+ENDPROC	dt_new
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dt_inuse
+;
+; Checks whether a directory's number must remain valid: it's the directory
+; being searched (k_dir), another entry's parent (and so, part of its path),
+; an open file's directory (see file_num), or a session's current directory.
+; The last is any word in the kernel's table of them, which holds every
+; drive's (as words, or in BASDOS32, dwords), so another drive's directory
+; can only keep an entry that could have been recycled.
+;
+; Inputs:
+;	BX -> DTE
+;	DS = our data
+;
+; Outputs:
+;	ZF set if the directory is in use
+;
+; Modifies:
+;	AX, SI, DI
+;
+; Called by:
+;	dt_new
+;
+DEFPROC	dt_inuse
+	ASSUME	DS:CODE
+	push	cx
+	call	dt_num			; AX = directory #
+	cmp	ax,[k_dir]		; is it being searched?
+	je	du9			; yes
+	mov	di,offset dir_tbl
+	mov	cx,DT_MAX
+du1:	cmp	[di].DT_PARENT,ax	; is it this entry's parent?
+	je	du9			; yes
+	add	di,size DTE
+	loop	du1
+	mov	si,offset fid_tbl
+	mov	di,offset fk_tbl
+	mov	cl,FID_MAX
+du2:	cmp	word ptr [si],0		; is the slot's file open?
+	je	du3			; no
+	cmp	[di].FK_DIR,ax		; is this its directory?
+	je	du9			; yes
+du3:	inc	si
+	inc	si
+	add	di,size FKEY
+	loop	du2
+	push	es
+	les	di,[req_pkt]
+	mov	es,es:[di].DDPRW_BPB._SEG ; ES = the kernel's data
+	ASSUME	ES:NOTHING
+	mov	di,[dos_vars]
+	mov	cx,es:[di+DV_CDIR_TABLE-DV_MEM_SIZE]._SEG
+	mov	di,es:[di+DV_CDIR_TABLE-DV_MEM_SIZE]._OFF
+	sub	cx,di
+	shr	cx,1			; CX = words in the table
+	repne	scasw			; is it a current directory?
+	pop	es
+du9:	pop	cx
+	ret
+ENDPROC	dt_inuse
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dt_num
+;
+; Returns the directory # of a dir_tbl entry.
+;
+; Inputs:
+;	BX -> DTE
+;	DS = our data
+;
+; Outputs:
+;	AX = directory #
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	dt_get, dt_inuse
+;
+DEFPROC	dt_num
+	ASSUME	DS:CODE
+	push	cx
+	lea	ax,[bx+size DTE]
+	sub	ax,offset dir_tbl
+	ASSERT	<size DTE>,EQ,<16>
+	mov	cl,4
+	shr	ax,cl			; AL = position in the table (from 1)
+	mov	ah,[bx].DT_GEN
+	pop	cx
+	ret
+ENDPROC	dt_num
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; dt_ptr
 ;
-; Returns a directory's entry in dir_tbl.
+; Returns a directory's entry in dir_tbl, and records its use (for dt_new).
 ;
 ; Inputs:
 ;	AX = directory #
@@ -1496,19 +1679,26 @@ ENDPROC	dt_get
 ;
 DEFPROC	dt_ptr
 	ASSUME	DS:CODE
-	mov	bx,ax
-	dec	bx
-	cmp	bx,DT_MAX		; is it in dir_tbl?
+	push	ax
+	dec	al
+	cmp	al,DT_MAX		; is it in dir_tbl?
 	cmc
 	jc	dp9			; no
-	push	ax
-	mov	al,size DTE
-	mul	bl
+	mov	bl,size DTE
+	xchg	bl,ah			; BL = generation
+	mul	ah
 	add	ax,offset dir_tbl
-	xchg	bx,ax
-	pop	ax
-	cmp	[bx].DT_NAME,1		; carry set if the entry is free
-dp9:	ret
+	xchg	bx,ax			; BX -> entry, AL = generation
+	cmp	[bx].DT_GEN,al		; does it have another directory now?
+	stc
+	jne	dp9			; yes
+	cmp	[bx].DT_NAME,1		; is the entry free?
+	jc	dp9			; yes
+	inc	[dt_clock]		; (INC doesn't change carry)
+	mov	ax,[dt_clock]
+	mov	[bx].DT_USED,ax
+dp9:	pop	ax
+	ret
 ENDPROC	dt_ptr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2470,7 +2660,10 @@ ENDPROC	rx_part				; (falls into tcp_call)
 ; tcp_call
 ;
 ; Makes a request of TCP's driver for our connection: an OPEN (with DX:SI ->
-; descriptor), or a READ or WRITE of all CX bytes at DX:SI, or a CLOSE.
+; descriptor), or a READ or WRITE of all CX bytes at DX:SI, or a CLOSE.  A
+; CTRLC doesn't interrupt a READ or WRITE (see DDPU_FINISH in tcp_pkt), since a
+; message or reply that's only partly sent or received would end the
+; connection.
 ;
 ; Inputs:
 ;	AH = DDC_OPEN, DDC_READ, DDC_WRITE, or DDC_CLOSE
@@ -2499,7 +2692,6 @@ DEFPROC	tcp_call
 	push	bp
 	push	es
 	mov	bx,offset tcp_pkt
-	mov	[bx].DDP_LEN,size DDPRW
 	mov	[bx].DDP_CMD,ah
 	mov	[bx].DDP_STATUS,0
 	mov	ax,[tcp_conn]
@@ -2562,6 +2754,16 @@ ENDPROC	tcp_call
 ;	SMB (DDH_REQUEST, for DDC_INIT)
 ;
 DEFPROC	smb_init,far
+	push	es
+	push	bx
+	mov	ah,DOS_MSC_GETVARS
+	int	21h			; BX = offset in the kernel's data
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[dos_vars],bx		; (see dt_inuse)
+	mov	[dos_scb],dx		; DX = scb_active's offset (see smb_rw)
+	pop	bx
+	pop	es
 	mov	ax,DOS_MSC_GETSWC
 	int	21h			; DL = switch char
 	mov	dh,0			; DH = nonzero for /N

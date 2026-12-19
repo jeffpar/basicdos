@@ -35,6 +35,9 @@
  * PC's frames come from.  Ethernet frames go to receiveFrame() and to the sendFrame() function given to
  * the constructor, if any; otherwise, they're SLIP-encoded, too (as tools/net/gateway.js --ethernet does, since a
  * pipe has no frames of its own).
+ *
+ * A page's machines can use a gateway outside the page instead (tools/net/gateway.js --ws, whose shares can be
+ * directories of the computer it's running on), through a WebSocket (see RemoteGateway).
  */
 
 import { connectLine } from "./serial-line.js";
@@ -1258,6 +1261,145 @@ function pagePipes()
 }
 
 /**
+ * hashValue(name)
+ *
+ * @param {string} name
+ * @returns {string} (the value of "name=" in the page's fragment, or "")
+ */
+function hashValue(name)
+{
+    return decodeURIComponent((window.location.hash.match(new RegExp("[#&]" + name + "=([^&]*)")) || ["", ""])[1]);
+}
+
+const REMOTE_RETRY = 1000;              // ms to wait before connecting to a remote gateway again
+const REMOTE_QUEUE = 16;                // frames to hold while connecting to it
+
+/**
+ * RemoteGateway
+ *
+ * Stands in for a NetGateway on a page whose fragment has #gateway=, the URL of a WebSocket (eg,
+ * ws://localhost:5151) that leads to one in another program (see tools/net/gateway.js --ws).  Each message is a frame:
+ * an Ethernet frame, or a SLIP frame, including the END that follows it (or from the gateway, any SLIP bytes).
+ *
+ * The connection is made again when there's a frame to send and no connection, so the other program can start (or
+ * restart) after the page does; frames are dropped in the meantime, as on a real network, and TCP.SYS resends them.
+ */
+class RemoteGateway {
+    /**
+     * constructor(url, send, ethernet)
+     *
+     * @this {RemoteGateway}
+     * @param {string} url
+     * @param {function(Uint8Array)} send (sends a message's bytes to the machine)
+     * @param {boolean} [ethernet]
+     */
+    constructor(url, send, ethernet = false)
+    {
+        this.url = url;
+        this.send = send;
+        this.search = ethernet? "?ethernet" : "?serial";
+        this.socket = null;
+        this.retry = 0;
+        this.queue = [];
+        this.frame = [];
+    }
+
+    /**
+     * open()
+     *
+     * Starts connecting, unless there's a connection already, or the last one ended (or failed) just now.
+     *
+     * @this {RemoteGateway}
+     */
+    open()
+    {
+        if (this.socket || Date.now() < this.retry) return;
+        this.retry = Date.now() + REMOTE_RETRY;
+        let socket, opened = false;
+        try {
+            let url = new URL(this.url);
+            url.search = this.search;
+            socket = new WebSocket(url);
+        } catch (err) {
+            console.log("net-gateway: " + err.message);
+            return;
+        }
+        this.socket = socket;
+        socket.binaryType = "arraybuffer";
+        socket.onopen = () => {
+            opened = true;
+            if (this.socket != socket) return;
+            console.log("net-gateway: connected to " + this.url);
+            for (let frame of this.queue) socket.send(frame);
+            this.queue = [];
+        };
+        socket.onmessage = (event) => {
+            if (this.socket == socket) this.send(new Uint8Array(event.data));
+        };
+        socket.onclose = () => {
+            if (this.socket != socket) return;
+            console.log("net-gateway: " + (opened? "disconnected from " : "unable to connect to ") + this.url);
+            this.socket = null;
+            this.queue = [];
+            this.retry = Date.now() + REMOTE_RETRY;
+        };
+    }
+
+    /**
+     * reset()
+     *
+     * Ends the connection, if any, and with it, the other gateway's connections (eg, when a modem call begins or ends).
+     *
+     * @this {RemoteGateway}
+     */
+    reset()
+    {
+        let socket = this.socket;
+        this.socket = null;
+        this.retry = 0;
+        this.queue = [];
+        this.frame = [];
+        if (socket) socket.close();
+    }
+
+    /**
+     * receive(bytes)
+     *
+     * Collects the serial port's bytes, and sends each complete SLIP frame.
+     *
+     * @this {RemoteGateway}
+     * @param {Array.<number>|Uint8Array} bytes
+     */
+    receive(bytes)
+    {
+        for (let b of bytes) {
+            if (this.frame.length < (MTU + 1) * 2) this.frame.push(b);
+            if (b != SLIP_END) continue;
+            let frame = this.frame;
+            this.frame = [];
+            if (frame.length > 1 && frame[frame.length - 1] == SLIP_END) this.receiveFrame(Uint8Array.from(frame));
+        }
+    }
+
+    /**
+     * receiveFrame(frame)
+     *
+     * @this {RemoteGateway}
+     * @param {Uint8Array} frame
+     */
+    receiveFrame(frame)
+    {
+        this.open();
+        if (!this.socket) return;
+        if (this.socket.readyState == WebSocket.OPEN) {
+            this.socket.send(frame);
+        } else if (this.queue.length < REMOTE_QUEUE) {
+            this.queue.push(frame);
+        }
+    }
+}
+
+/**
  * webOptions(era)
  *
  * Returns the web mapping, FTP, SMB, and pipe options of a gateway on a web page, whose captures and FTP files come
@@ -1269,11 +1411,10 @@ function pagePipes()
  */
 function webOptions(era)
 {
-    let hash = (name) => decodeURIComponent((window.location.hash.match(new RegExp("[#&]" + name + "=([^&]*)")) || ["", ""])[1]);
-    let proxy = hash("webproxy") || WAYBACK_PROXY;
+    let proxy = hashValue("webproxy") || WAYBACK_PROXY;
     return {
         getWeb: (url, time) => getWayback(url, time, proxy),
-        era: hash("webera") || era || ERA,
+        era: hashValue("webera") || era || ERA,
         getFile: (url, start, end) => getRemote(url, start, end, proxy),
         shares: pageShares(),
         pipes: pagePipes()
@@ -1285,7 +1426,8 @@ function webOptions(era)
  *
  * Connects a NetGateway to a machine's serial port on a web page, directly or (with a number) through the port's
  * modem (see serial-line.js); the web server's pages are the site's own, and any other host's are captures from
- * the era (see webOptions).
+ * the era (see webOptions).  If the page's fragment has #gateway=, the port gets that gateway instead (see
+ * RemoteGateway).
  *
  * @param {string} machineID
  * @param {string} [portID] (default "com2")
@@ -1294,7 +1436,8 @@ function webOptions(era)
  */
 export function connectPage(machineID, portID = "com2", number = "", era = "")
 {
-    let gateway = new NetGateway(Object.assign({
+    let remote = hashValue("gateway");
+    let gateway = remote? new RemoteGateway(remote, (bytes) => line.send(Array.from(bytes))) : new NetGateway(Object.assign({
         send: (bytes) => line.send(bytes),
         getPage
     }, webOptions(era)));
@@ -1306,6 +1449,7 @@ export function connectPage(machineID, portID = "com2", number = "", era = "")
  *
  * Connects a NetGateway (with the ethernet option) to a machine's network adapter (eg, an NE2000 or an E100) on a web
  * page; the web server's pages are the site's own, and any other host's are captures from the era (see webOptions).
+ * If the page's fragment has #gateway=, the adapter gets that gateway instead (see RemoteGateway).
  *
  * @param {string} machineID
  * @param {string} [nicID] (default "ne2000")
@@ -1313,10 +1457,11 @@ export function connectPage(machineID, portID = "com2", number = "", era = "")
  */
 export function connectNIC(machineID, nicID = "ne2000", era = "")
 {
-    let nic = null;
-    let gateway = new NetGateway(Object.assign({
+    let nic = null, remote = hashValue("gateway");
+    let sendFrame = (frame) => nic['exports']['receiveFrame'].call(nic, frame);
+    let gateway = remote? new RemoteGateway(remote, sendFrame, true) : new NetGateway(Object.assign({
         ethernet: true,
-        sendFrame: (frame) => nic['exports']['receiveFrame'].call(nic, frame),
+        sendFrame,
         getPage
     }, webOptions(era)));
     let id = machineID + "." + nicID;
@@ -1329,6 +1474,8 @@ export function connectNIC(machineID, nicID = "ne2000", era = "")
         }
         if (!nic['exports']['bind'].call(nic, gateway, (frame) => gateway.receiveFrame(Uint8Array.from(frame)))) {
             console.log("net-gateway: " + id + " is already connected");
+        } else if (remote) {
+            gateway.open();
         }
     };
     attach();

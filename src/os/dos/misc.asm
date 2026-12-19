@@ -486,6 +486,7 @@ DEFPROC	msc_sigctrlc,DOSFAR
 	DEFLBL	msc_readctrlc,near
 	ASSERT	STRUCT,[bx],SCB
 	sub	di,di			; DI = 0 (echo the CTRLC)
+	ASSERT	<SCB_CTRLC_ACT>,EQ,<DDSCB_CTRLC>
 	cmp	[bx].SCB_CTRLC_ACT,0
 	je	msg1
 msg0:	mov	[bx].SCB_CTRLC_ACT,0

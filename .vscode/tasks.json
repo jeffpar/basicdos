@@ -30,6 +30,23 @@
       }
     },
     {
+      "type": "shell",
+      "label": "net gateway --ws=5151",
+      "command": "node tools/net/gateway.js --ws=5151 --share=MAC=$HOME/Disks",
+      "problemMatcher": [],
+      "presentation": {
+        "echo": true,
+        "reveal": "silent",
+        "focus": false,
+        "panel": "dedicated",
+        "showReuseMessage": true,
+        "clear": false
+      },
+      "runOptions": {
+        "runOn": "folderOpen"
+      }
+    },
+    {
       "type": "gulp",
       "label": "gulp build",
       "task": "build",

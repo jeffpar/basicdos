@@ -71,15 +71,15 @@
   "disks": {
     "BASICDOS-360K-DISK1": {
       "comment": [
-        "Release Disk 1 is bootable, with every BD file but 8 utilities (COMP, DISKCOPY, HEXDUMP, LABEL, LS, TREE,",
-        "VOL, and WEB), the fonts, and the libraries (all on Disk 2, to leave room); its CONFIG.BD uses only its own",
-        "files (no folders of drive B:, and no demos, which are all on Disk 2).  Its title includes the version, which",
-        "also lists it first."
+        "Release Disk 1 is bootable, with every BD file but 12 utilities (COMP, DISKCOPY, FETCH, FTP, HEXDUMP,",
+        "LABEL, LS, NET, PING, TREE, VOL, and WEB), the fonts, and the libraries (all on Disk 2, to leave room); its",
+        "CONFIG.BD uses only its own files (no folders of drive B:, and no demos, which are all on Disk 2).  Its title",
+        "includes the version, which also lists it first."
       ],
       "config": "./disks/release/CONFIG.BD",
       "label": "BASIC-DOS",
       "title": "BASIC-DOS {VERSION} (Disk 1)",
-      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ], "BD/FNT": null, "BD/DLL": null } ],
+      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ], "BD/FNT": null, "BD/DLL": null } ],
       "img": true,
       "listing": true,
       "final": true
@@ -91,8 +91,9 @@
       "data": true,
       "folders": {
         "BD/BAS": [
-          "src/os/util/bas/COMP.BAS", "src/os/util/bas/DISKCOPY.BAS", "src/os/util/bas/HEXDUMP.BAS", "src/os/util/bas/LABEL.BAS",
-          "src/os/util/bas/LS.BAS", "src/os/util/bas/TREE.BAS", "src/os/util/bas/VOL.BAS", "src/os/util/bas/WEB.BAS"
+          "src/os/util/bas/COMP.BAS", "src/os/util/bas/DISKCOPY.BAS", "src/os/util/bas/FETCH.BAS", "src/os/util/bas/FTP.BAS",
+          "src/os/util/bas/HEXDUMP.BAS", "src/os/util/bas/LABEL.BAS", "src/os/util/bas/LS.BAS", "src/os/util/bas/NET.BAS",
+          "src/os/util/bas/PING.BAS", "src/os/util/bas/TREE.BAS", "src/os/util/bas/VOL.BAS", "src/os/util/bas/WEB.BAS"
         ],
         "BD/FNT": [ "[BD/FNT]" ],
         "BD/DLL": [ "[BD/DLL]" ],
@@ -145,27 +146,29 @@
       "comment": [
         "The Session Manager diskette is a demo diskette with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
-        "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers)."
+        "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers).  To leave room, it also",
+        "leaves out BDARC.COM, and COMP.BAS (on release Disk 2, which its demo page loads in drive B:)."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",
       "folders": [ "demo", {
-        "BD/BIN": [ "[BD/BIN]", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
+        "BD/BIN": [ "[BD/BIN]", "-BDARC.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
+        "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
         "BD/SYS": null,
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
       } ]
     },
     "BASICDOS-360K-NET": {
-      "comment": "The Networking diskette has every BD file but FORMAT.BAS, the 7 utilities that are on release Disk 2 (which its demo pages load in drive B:), the fonts, and the libraries (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
+      "comment": "The Networking diskette has every BD file but FORMAT.BAS, SYS.BAS, the 7 utilities that aren't for networking on release Disk 2 (which its demo pages load in drive B:), the fonts, and the libraries (which leaves room in its DEBUG copy), including the networking programs and drivers that the other demo diskettes leave out.",
       "config": "./machines/demos/bd/net/CONFIG.BD",
       "title": "BASIC-DOS Networking Demo",
-      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FORMAT.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-TREE.BAS", "-VOL.BAS" ], "BD/FNT": null, "BD/DLL": null } ]
+      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FORMAT.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-SYS.BAS", "-TREE.BAS", "-VOL.BAS" ], "BD/FNT": null, "BD/DLL": null } ]
     },
     "BASICDOS-360K-NETDEBUG": {
       "comment": "The Networking Debugger diskette is the Networking diskette with DEBUG.COM on COM3 (the modem is on COM2, and the mouse, if any, on COM1).",
       "config": "./machines/demos/bd/net/debug/CONFIG.BD",
       "title": "BASIC-DOS Networking Debugger Demo",
-      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FORMAT.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-TREE.BAS", "-VOL.BAS" ], "BD/FNT": null, "BD/DLL": null } ]
+      "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FORMAT.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-SYS.BAS", "-TREE.BAS", "-VOL.BAS" ], "BD/FNT": null, "BD/DLL": null } ]
     },
     "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/CONFIG.BD", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },
     "BASICDOS-360K-CDDUALDEBUG": { "config": "./machines/demos/bd/cdrom/dual/debug/CONFIG.BD", "title": "BASIC-DOS CD-ROM Dual-Monitor Debugger Demo", "label": "BD-CDUALDBG" },
@@ -193,7 +196,8 @@
     },
     "BASICDOS-20MB": {
       "comment": [
-        "The hard disk has everything, including SM.EXE and GFX.DLL (see BASICDOS-360K-SM), WOLF3D (with WOLF3D.BAT in",
+        "The hard disk has everything, including every font (the diskettes have only [BD/FNT]'s, which leaves room),",
+        "SM.EXE and GFX.DLL (see BASICDOS-360K-SM), WOLF3D (with WOLF3D.BAT in",
         "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",
         "on BASIC-DOS), and the build tools.  TOOLS/BIN has the tools in src/tools/dos and src/tools/os2 (see",
         "src/tools/README.TXT), overlaid with the BASIC-DOS versions in src/tools/bd (eg, MASM, MAKE, and LINK; mk.sh",
@@ -212,6 +216,7 @@
       "config": "./machines/demos/bd/hd/CONFIG.BD",
       "folders": [ "bd", {
         "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
+        "BD/FNT": [ "src/os/fonts/*.FNT" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
         "BD/DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],
         "BD/DEMOS/WOLF3D": [ "[BD/DEMOS/WOLF3D]" ],

@@ -8,10 +8,10 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
-; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and
-; the options that aren't part of the core (/F, /N, /R, /S, /T, and /Z) are
-; in diropt.asm.  (START /R, cmdRestart, is here only because dir.asm is out
-; of symbol space.)
+; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and the
+; options that aren't part of the core (/F, /N, /R, /S, /T, /X, and /Z) are in
+; diropt.asm.  (START /R, cmdRestart, is here only because dir.asm is out of
+; symbol space.)
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
@@ -46,9 +46,9 @@ CODE    SEGMENT
 ; console has room for (eg, 5 in 80).  /N, /T, and /Z sort each directory's
 ; listing by name, by date and time, or by size, and /R reverses the sort
 ; (see dirSort).  /F lists only the full name of each match, one per line
-; (see dirFull).  /F, /N, /R, /S, /T, and /Z aren't part of the core, so
-; dirOpts checks them through genUpper, which reports "Not enough memory" if
-; it isn't loaded.
+; (see dirFull).  /X lists the contents of an archive (see arcFile).  /F, /N,
+; /R, /S, /T, /X, and /Z aren't part of the core, so dirOpts checks them
+; through genUpper, which reports "Not enough memory" if it isn't loaded.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -73,15 +73,16 @@ DEFPROC	cmdDir
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 	LOCVAR	dirPat,byte,14		; last component of the filespec
 ;
-; Any of /F, /N, /R, /S, /T, and /Z (whose PSP_LETTERS bits are the DIRF_*
+; Any of /F, /N, /R, /S, /T, /X, and /Z (whose PSP_LETTERS bits are DIRF_*
 ; flags; see dircmd.inc) goes to dirOpts, which checks them and returns the
-; flags.  /A and /F are the only letters from A to H, and /N the only one from
-; I to P, that DIR accepts (see CMD_SWITCHES), so the low word of PSP_LETTERS
-; can be merged with the high word (/A's bit is masked off).
+; flags (or for /X, returns to our caller).  /A and /F are the only letters
+; from A to H, and /N the only one from I to P, that DIR accepts (see
+; CMD_SWITCHES), so the low word of PSP_LETTERS can be merged with the high
+; word (/A's bit is masked off).
 ;
 	mov	ax,word ptr ds:[PSP_LETTERS+2]
 	or	ax,word ptr ds:[PSP_LETTERS]; AL = /F bit, AH = /N and /Z bits
-	and	ax,DIRF_FULL OR DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR DIRF_AH
+	and	ax,DIRF_AL OR DIRF_AH
 	jz	di0			; no (AX = 0)
 	mov	dx,offset dirOpts
 	call	genUpper		; AL = their DIRF_* flags

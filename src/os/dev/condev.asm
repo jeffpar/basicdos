@@ -87,6 +87,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFWORD	bios_ctx,0	; context for our own INT 10h call (see scroll)
 	DEFWORD	font_seg,0	; font for EGA/VGA text modes (see set_font)
 	DEFBYTE	font_cell,0	; and its lines per character (0 if none)
+	DEFBYTE	font_rows,0	; and its rows, if it's not for 25 rows
 ;
 ; Where the next context goes on each adapter (primary, then alternate; see
 ; ddcon_open): the position (X,Y) of its top left, followed by its page (LO)
@@ -872,10 +873,11 @@ ENDPROC	ddcon_getmode
 ; (or with it again, when the original mode is requested).
 ;
 ; A text mode (0-3) can also have 43 rows on an EGA or VGA, or 50 rows on a
-; VGA, using the adapter's 8x8 font, which update_mode loads as soon as the
-; mode is set (see CT_ROWS).  A VGA displays 350 scan lines for 43 rows and
-; 400 for 50, which it must be told before the mode is set; only its BIOS has
-; that function, so that's also how we know that it's a VGA.
+; VGA, using the adapter's 8x8 font, or as many rows as set_font's font gives
+; (see font_rows), which update_mode loads as soon as the mode is set (see
+; CT_ROWS).  A VGA displays 350 scan lines for 43 rows and 400 for any others,
+; which it must be told before the mode is set; only its BIOS has that
+; function, so that's also how we know that it's a VGA.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -946,18 +948,20 @@ dsm2:	test	ch,ch			; rows omitted?
 	ja	dsm8
 	test	[adapters],ADAPTER_EGA	; on an EGA or VGA
 	jz	dsm8
-	mov	ax,(VIDEO_ALTSEL SHL 8) OR 2
-	cmp	ch,50			; 50 rows (400 scan lines)?
-	je	dsm3			; yes
+	mov	ax,(VIDEO_ALTSEL SHL 8) OR 1
 	cmp	ch,43			; 43 rows (350 scan lines)?
+	je	dsm3			; yes
+	inc	ax			; no, 400 scan lines
+	cmp	ch,[font_rows]		; our font's rows?
+	je	dsm3			; yes
+	cmp	ch,50			; or 50 rows?
 	jne	dsm8			; no, and those are the only choices
-	dec	ax
 dsm3:	mov	bl,VALT_SCANLINES
 	push	cx
 	call	video_ctx		; AL = 12h if it's a VGA
 	pop	cx
 	sub	al,VIDEO_ALTSEL		; AL = 0 if so
-	cmp	ch,50			; 43 rows work on either adapter,
+	cmp	ch,50			; other rows work on either adapter,
 	jne	dsm4
 	test	al,al			; but 50 rows need the VGA
 	jnz	dsm8

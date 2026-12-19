@@ -22,8 +22,10 @@ IF ERRORLEVEL THEN PRINT "R3TESTS failed"
 REM DLLTESTS is skipped in real mode
 DLLTESTS
 IF ERRORLEVEL THEN PRINT "DLLTESTS failed"
+REM ARCS is skipped without BDARC.COM (eg, on the test diskettes)
 STRFUN
 STRPOOL
+ARCS
 ARRAYS
 FLOW
 EXPRERR

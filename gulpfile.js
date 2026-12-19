@@ -37,7 +37,8 @@ function run(cmd)
  * Returns a gulp task function that runs the given task and then fails if the output file wasn't updated,
  * since diskimage.js reports some errors (eg, "file(s) too large") without returning a non-zero exit code.
  * A failure also names the output file on the console, since the errors of diskimage.js don't name the disk,
- * and "gulp watch" runs gulp with --silent, which hides the name of the task that failed.
+ * and "gulp watch" runs gulp with --silent, which hides the name of the task that failed.  That also hides any
+ * exception that the task throws (eg, when stageDisk() can't find a file), so its message is displayed, too.
  *
  * @param {function(function(Error=))} task
  * @param {string} outputFile
@@ -47,13 +48,19 @@ function checkOutput(task, outputFile)
 {
     return function(done) {
         let msStart = Date.now() - 1000;
-        task(function(err) {
+        let finish = function(err) {
             if (!err && !(fs.existsSync(outputFile) && fs.statSync(outputFile).mtimeMs >= msStart)) {
                 err = new Error("unable to update " + outputFile);
             }
             if (err) console.error("error: unable to update " + outputFile);
             done(err);
-        });
+        };
+        try {
+            task(finish);
+        } catch (err) {
+            console.error("error: " + err.message);
+            finish(err);
+        }
     };
 }
 
@@ -74,8 +81,8 @@ function checkOutput(task, outputFile)
  * The PC DOS 1.00 BASIC samples in BD/SAMPLES each get the date of the matching file on the PC DOS 1.00 diskette
  * (PCDOS100), at 12:00 AM (see stageDisk()).
  *
- * A ZIP file in a list of files (eg, PUBLIC.zip) is extracted into the folder itself, preserving the original
- * timestamps of its files, and so is a self-extracting archive in SFX_FILES (eg, PKZ102.EXE).
+ * An archive in EXTRACT_FILES (PUBLIC.zip and the self-extracting PKZ102.EXE) is extracted into the folder itself,
+ * preserving the original timestamps of its files; any other (eg, the BDARC test's ARCS.ZIP) is copied like any file.
  *
  * Every disk has two sets of images (see SETS): disks/current, with FINAL binaries, which the web site uses, and
  * disks/debug, with DEBUG binaries, except for the disks marked "final" (the release diskettes and the 64K demos, which
@@ -155,10 +162,11 @@ for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
     }
 }
 /*
- * Self-extracting archives whose files go in the folder instead (see stageDisk): PKZIP 1.02's PKZ102.EXE puts PKZIP and
- * its documentation in TOOLS/BIN (except its README.DOC, which the MASM package's, copied after it, replaces).
+ * Archives whose files go in the folder instead (see stageDisk): PUBLIC.zip's are demos, and PKZIP 1.02's PKZ102.EXE,
+ * which is self-extracting, puts PKZIP and its documentation in TOOLS/BIN (except its README.DOC, which the MASM
+ * package's, copied after it, replaces).
  */
-const SFX_FILES = [ SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(file));
+const EXTRACT_FILES = [ SRC + "/demos/other/PUBLIC.zip", SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(file));
 
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the SAMPLES
@@ -323,7 +331,7 @@ function stageDisk(diskName, mode)
                  */
                 if (fileSpec.indexOf('*') >= 0 && fs.statSync(file).isDirectory()) continue;
                 let target = path.join(dirTarget, name || path.basename(file));
-                if (!name && (path.extname(file).toLowerCase() == ".zip" || SFX_FILES.includes(path.resolve(file)))) {
+                if (!name && EXTRACT_FILES.includes(path.resolve(file))) {
                     execSync("unzip -q -o \"" + file + "\" -d \"" + dirTarget + "\"");
                 } else {
                     fs.cpSync(file, target, { preserveTimestamps: true });
@@ -706,7 +714,10 @@ gulp.task("watch", function() {
             if (readMode() != mode) {
                 files.add("*");
             } else if (code) {
-                print("error: unable to update the disks (run \"npx gulp demos\" for details)");
+                //
+                // The disks may be from either set, and "gulp demos" updates only the current mode's.
+                //
+                print("error: unable to update the disks (run \"npx gulp build\" for details)");
             }
             if (files.size) schedule(); else setBusy(false);
         });
