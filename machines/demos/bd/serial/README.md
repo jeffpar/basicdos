@@ -53,8 +53,9 @@ Changes to the hard disk are lost when you leave the page.  Use **Save HD** to d
 - [IBM PC XT with Networking](../net/xt/)
 - [IBM PC XT with Parallel Printer](../parallel/)
 
-### CONFIG.BD from the BASIC-DOS HD Serial Port Demo diskette
+### **CONFIG.BD** from the BASIC-DOS HD Serial Port Demo Diskette
 
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

@@ -259,7 +259,7 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"DI [vec]",9,"dump IDT",13,10
 	db	"DL [n [sel]]",9,"dump LDT for session",13,10
 	db	"DM",9,9,"dump memory blocks",13,10
-	db	"DS drive: sec",9,"dump sector",13,10
+	db	"DS drv: s [n]",9,"dump sector(s)",13,10
 	db	"E addr [list]",9,"edit memory",13,10
 	db	"G [addr]",9,"go (to address)",13,10
 	db	"GT",9,9,"go, passing on any trap",13,10

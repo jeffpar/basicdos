@@ -101,7 +101,7 @@ Samba makes up a short name for any file whose name isn't a valid DOS name (eg, 
 
 ### Limits
 
-Each file system request is a message to the server and a reply, so the drive is much slower than a local one, and while a request waits for the server, every session waits.  CTRL-C stops a program between requests (or, in a long read or write, between its messages, which displays a `Read fault` or `Write fault` error), and the drive stays connected, unless the server has stopped answering.  A connection can have 15 files open at once.  FCBs can open, read, and write files on the drive, but not create, delete, or rename them, and the drive can't be opened as a volume (eg, by [CHKDSK](../chkdsk/) or [FORMAT](../format/)).
+Each file system request is a message to the server and a reply, so the drive is much slower than a local one, and while a request waits for the server, every session waits.  CTRL-C stops a program between requests (or, in a long read or write, between its messages, which displays a `Read fault` or `Write fault` error), and the drive stays connected, unless the server has stopped answering.  If the server doesn't answer for 30 seconds (or 5 seconds, after a CTRL-C), the request fails (eg, with a `Not ready` error) and the drive is disconnected, so use NET USE to connect it again.  A connection can have 15 files open at once.  FCBs can open, read, and write files on the drive, but not create, delete, or rename them, and the drive can't be opened as a volume (eg, by [CHKDSK](../chkdsk/) or [FORMAT](../format/)).
 
 ### Errors
 

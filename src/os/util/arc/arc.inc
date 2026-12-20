@@ -24,6 +24,7 @@ WIN_REDUCE	equ	4000h	; and "reduce" (which needs 4K)
 
 INBUF_LEN	equ	4096	; (a multiple of the sector size)
 NAME_LEN	equ	250	; longest name in an archive
+DIR_MAX		equ	200	; subdirectories that listArc keeps track of
 
 ;
 ; The LZW decoders' tables, in the work area: each code's prefix code (a word;
@@ -71,3 +72,33 @@ METH_MAX	equ	METH_ZIP + 8
 ENTF_CRYPT	equ	01h	; encrypted
 ENTF_BIT1	equ	02h	; implode: 8K window (instead of 4K)
 ENTF_BIT2	equ	04h	; implode: the literals have a tree, too
+
+;
+; Values of swFlags: each switch's bit is 1 SHL the number of letters that
+; follow it in SWITCHES (see getArgs).
+;
+SW_F		equ	200h	; full names only
+SW_N		equ	100h	; sort by name
+SW_R		equ	80h	; reverse the sort
+SW_T		equ	40h	; sort by time, newest first
+SW_Z		equ	20h	; sort by size, largest first
+SW_V		equ	10h	; verify
+SW_W		equ	08h	; names only, in columns
+SW_S		equ	04h	; subdirectories, too
+SW_Y		equ	02h	; overwrite files without asking
+SW_B		equ	01h	; (COPY allows this, but ignores it)
+SW_COPY		equ	SW_Y OR SW_B		; for COPY only
+SW_DIR		equ	NOT (SW_COPY OR SW_S)	; for DIR only
+SW_SORT		equ	SW_N OR SW_T OR SW_Z	; DIR allows one of these,
+SW_SHOW		equ	SW_F OR SW_V OR SW_W	; and one of these
+
+;
+; DIR's record for an entry, if it has to sort them (see addRec)
+;
+KEY_NAME	equ	13		; (8 + 3 characters, a period, and 0)
+SORTREC		struc
+REC_NEXT	dw	?		; 00h: next record, or 0
+REC_DIR		dw	?		; 02h: directory (a DIRREC, or 0)
+REC_POS		dd	?		; 04h: position of the entry's header
+REC_KEY		db KEY_NAME dup (?)	; 08h: name; or time or size (4 bytes)
+SORTREC		ends

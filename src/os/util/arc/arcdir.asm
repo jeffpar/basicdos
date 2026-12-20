@@ -614,8 +614,8 @@ entTime		dw	0		; its time
 entDate		dw	0		; and date
 entMethod	db	0		; method (METH_*)
 entFlags	db	0		; flags (ENTF_*)
-	public	crcPoly,entPos,entCSize,entSize,entCRC,entTime,entDate
-	public	entMethod,entFlags
+	public	arcPos,arcLeft,crcPoly,entPos,entCSize,entSize,entCRC
+	public	entTime,entDate,entMethod,entFlags
 
 CODE	ends
 

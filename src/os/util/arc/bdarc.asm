@@ -7,20 +7,21 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage: BDARC DIR archive[\path] [/S]
+; Usage: BDARC DIR archive[\path] [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]
 ;	 BDARC COPY archive[\path] [output] [/S] [/Y]
 ;
 ; Lists the files in an ARC or ZIP file, or decompresses and copies them, as
 ; DIR and COPY do for the files in a directory.
 ;
 ; The first argument is always a command, and the second is always an archive.
-; DIR and COPY need /X to say that a file is an archive; here, it's implied.
-; They run BDARC with the command they were given (see arcFile in COMMAND's
-; copyopt.asm), so /X is allowed (as is COPY's /B), but it has no effect.
+; COMMAND's DIR and COPY run BDARC, with the command they were given, for a
+; path that goes into a file (eg, "DIR FOO.ZIP\*.TXT"; see arcSpec in
+; copyopt.asm), so COPY's /B is allowed, but it has no effect.
 ;
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
-; entries in an archive; arcio.asm, which reads and writes their data; and
-; unarc.asm and unzip.asm, which decompress it.
+; entries in an archive; arcsort.asm, which sorts them for DIR; arcio.asm,
+; which reads and writes their data; and unarc.asm and unzip.asm, which
+; decompress it.
 ;
 	DOSFUNC equ 1
 	DOSPSP	equ 1
@@ -32,10 +33,11 @@
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<decode,findData,nextEntry,openArc,rewind>
-	EXTWORD	<entTime,entDate>
-	EXTLONG	<entSize>
-	EXTBYTE	<entMethod,entFlags,work,argBuf,innerDir,patFCB,entBuf>
+	EXTNEAR	<addRec,decode,findData,nextEntry,openArc,rewind,setSum>
+	EXTNEAR	<sortInit,sortRecs>
+	EXTWORD	<arcLeft,entTime,entDate,sortSeg>
+	EXTLONG	<arcPos,entSize,recPos>
+	EXTBYTE	<entMethod,entFlags,dirTab,argBuf,innerDir,patFCB,entBuf>
 	EXTBYTE	<entName,entFCB,lastDir,outName>
 
 	org	100h
@@ -78,7 +80,8 @@ DEFPROC	main
 	jnz	m2
 	PRINTF	<"Invalid file format",13,10>
 	jmp	short m3
-m1:	call	setInner
+m1:	mov	[lastDir],0		; (see newDir)
+	call	setInner
 	jc	m2
 	mov	ax,offset listArc
 	cmp	[isCopy],0
@@ -158,13 +161,13 @@ ga7:	lodsb
 	and	al,0DFh			; upper-case the letter
 	push	di
 	mov	di,offset SWITCHES
-	mov	cx,4
+	mov	cx,SWITCHES_LEN
 	repne	scasb
 	pop	di
 	jne	ga9
-	mov	al,1
-	shl	al,cl
-	or	byte ptr [swFlags],al
+	mov	ax,1
+	shl	ax,cl
+	or	[swFlags],ax
 	lodsb
 	cmp	al,CHR_SPACE
 	jbe	ga2
@@ -191,8 +194,17 @@ ga10:	mov	si,[args]
 	jne	ga11
 	cmp	bx,offset args + 4	; DIR needs exactly 1 argument,
 	jne	ga9
-	test	byte ptr [swFlags],SW_COPY; and not any of COPY's switches
+	mov	ax,[swFlags]		; not any of COPY's switches,
+	test	al,SW_COPY
 	jnz	ga9
+	mov	dx,SW_SORT		; and no more than one of these
+	call	ga12
+	mov	dx,SW_SHOW		; (or these)
+ga12:	and	dx,ax
+	mov	cx,dx
+	dec	cx
+	and	cx,dx			; is more than one bit set?
+	jnz	ga9			; yes
 	ret
 ga11:	mov	di,offset CMD_COPY
 	mov	cl,5
@@ -200,6 +212,8 @@ ga11:	mov	di,offset CMD_COPY
 	jne	ga9
 	cmp	bx,offset args + 4	; COPY needs 1 or 2 arguments
 	jb	ga9
+	test	[swFlags],SW_DIR	; and not any of DIR's switches
+	jnz	ga9
 	inc	[isCopy]
 	ret
 ENDPROC	getArgs
@@ -272,7 +286,7 @@ ENDPROC	findArc
 ;	AX = error code, or 0 if it's bad data
 ;	SI -> name of the file
 ;	errVerb -> verb, for an error that isn't one of these: ERR_NOFILE and
-;	ERR_NOPATH (eg, "Unable to find X"), and ERR_BADDRIVE
+;	ERR_NOPATH (eg, "Unable to find X"), ERR_BADDRIVE, and ERR_NOMEMORY
 ;
 ; Outputs:
 ;	exitCode = 1
@@ -297,7 +311,11 @@ ae1:	cmp	al,ERR_BADDRIVE
 	jne	ae2
 	PRINTF	<"Invalid drive",13,10>
 	ret
-ae2:	mov	dx,[errVerb]
+ae2:	cmp	al,ERR_NOMEMORY
+	jne	ae2a
+	PRINTF	<"Not enough memory",13,10>
+	ret
+ae2a:	mov	dx,[errVerb]
 	cmp	al,ERR_NOFILE
 	je	ae3
 	cmp	al,ERR_NOPATH
@@ -531,8 +549,16 @@ ENDPROC	newDir
 ; that COMMAND's DIR uses (see dirList in dircmd.asm).  With /S, whenever a
 ; file is in a different directory than the last one, there are totals and
 ; another header; without it, there's one line for each subdirectory, even
-; though most archives don't have entries for them, so the ones listed so far
-; are in the work area.
+; though most archives don't have entries for them, so dirTab has the ones
+; listed so far.  If it fills up, we keep replacing the last one, so then a
+; subdirectory could be listed again, but only if its files aren't together.
+;
+; With /V, each file is verified, and its CRC is printed, too.  /W and /F print
+; only names, in columns, or with their entire path.  With /N, /T, or /Z, we
+; have to go through all the entries first (see addRec).
+;
+; Like DIR's, our lines take 38 columns, unless the console has only 38, where
+; sizes get 8 columns instead of 9.
 ;
 ; Inputs:
 ;	None
@@ -547,94 +573,302 @@ ENDPROC	newDir
 ;	main
 ;
 DEFPROC	listArc
-	test	byte ptr [swFlags],SW_S
-	jnz	li0
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDIM
+	mov	bx,STDOUT
+	int	21h			; DL = # columns
+	jnc	li1
+	mov	dl,80			; (STDOUT isn't a console)
+li1:	cmp	dl,39
+	sbb	byte ptr [sizeCols],0
+	mov	cl,4
+	shr	dl,cl
+	mov	[rowCols],dl		; # of 16-character columns, for /W
+	mov	[rowLeft],dl
+	mov	ax,[swFlags]
+	test	al,SW_V
+	jz	li2
+	call	setSum
+li2:	test	[swFlags],SW_F
+	jz	li3
+	call	setFull
+	jc	li9
+li3:	test	[swFlags],SW_SORT
+	jz	li4
+	call	sortInit
+	jc	li9
+li4:	test	byte ptr [swFlags],SW_S
+	jnz	li5
 	cmp	[patAll],0
-	je	li0
-	mov	si,offset innerDir	; list everything in innerDir, even if
-	mov	di,offset entName	; that's nothing
+	je	li5
+	mov	si,offset innerDir
+	cmp	byte ptr [si],0
+	jne	li5
+	mov	di,offset entName	; list the root, even if it's empty
 	call	copyStr
 	mov	[entLast],di
 	call	newDir
 	call	listHeader
-li0:	call	nextEntry
-	jnc	li1
+li5:	mov	si,offset arcPos
+	mov	di,offset recPos	; (see addRec)
+	movsw
+	movsw
+	call	nextEntry
+	jnc	li10
 	stc
-	jnz	li0a
-	cmp	[listed],0		; that was the last one
-	je	li0b			; (and none of them matched)
+	jnz	li9
+	test	[swFlags],SW_SORT	; that was the last one
+	jnz	li20			; now we can list them
+li6:	cmp	[listed],0
+	je	li7			; (none of them matched)
 	call	listTotals
 	clc
-li0a:	ret
-li0b:	jmp	noMatch
-li1:	call	matchDir
-	jc	li0
-	mov	dl,0			; DL = 0 for a file
-	test	byte ptr [swFlags],SW_S
-	jnz	li3
-	mov	si,[entRel]
-	cmp	byte ptr [si],dl
-	je	li0			; (it's the directory that we want)
-	mov	[entLast],si
-li2:	lodsb
-	cmp	al,[pathChar]
-	je	li2a
-	test	al,al
-	jnz	li2
-	jmp	short li3
-li2a:	mov	byte ptr [si-1],dl	; it's in a subdirectory, so we want
-	inc	dx			; only the subdirectory's name
-li3:	push	dx
-	call	matchName
-	pop	dx
-	jne	li0
+	ret
+li7:	jmp	noMatch
+li9:	ret
+li10:	call	pickEntry
+	jne	li5
 	test	dl,dl			; a subdirectory?
-	jz	li5			; no
-	mov	di,offset work
+	jz	li15			; no
+	mov	di,offset dirTab
 	mov	cx,[dirCount]
-	jcxz	li4a
-li4:	push	cx
+	jcxz	li12
+li11:	push	cx
 	push	di
 	mov	si,offset entFCB + FCB_NAME
 	mov	cx,11
 	repe	cmpsb
 	pop	di
 	pop	cx
-	je	li0			; it's already in the list
+	je	li5			; it's already in the list
 	add	di,11
-	loop	li4
-li4a:	cmp	di,offset work + WORK_LEN - 11
-	ja	li5			; (the list is full)
-	mov	si,offset entFCB + FCB_NAME
+	loop	li11
+li12:	cmp	di,offset dirTab + DIR_MAX * 11
+	jb	li13
+	sub	di,11			; (it's full)
+	dec	[dirCount]
+li13:	mov	si,offset entFCB + FCB_NAME
 	mov	cl,11
 	rep	movsb
 	inc	[dirCount]
-li5:	push	dx
+li15:	mov	ax,offset listEntry
+	test	[swFlags],SW_SORT
+	jz	li16
+	mov	ax,offset addRec
+li16:	call	ax
+	jnc	li5
+	ret
+;
+; Now that we have a record for everything that we want, sort them, and then
+; get each one's entry again.
+;
+li20:	test	byte ptr [swFlags],SW_S
+	jz	li21
+	mov	[lastDir],0		; (addRec used this, too)
+li21:	call	sortRecs		; SI -> first record (0 if none)
+li22:	test	si,si
+	jz	li6
+	mov	es,[sortSeg]
+	push	es:[si].REC_NEXT
+	mov	ax,es:[si].REC_POS.LW
+	mov	[arcPos].LW,ax
+	mov	ax,es:[si].REC_POS.HW
+	mov	[arcPos].HW,ax
+	push	ds
+	pop	es
+	mov	[arcLeft],1
+	call	nextEntry
+	jc	li23
+	call	pickEntry
+	call	listEntry
+li23:	pop	si
+	jnc	li22
+	ret
+ENDPROC	listArc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pickEntry
+;
+; Check whether the current entry is one that DIR should list.  Without /S, an
+; entry in a subdirectory of the one that we want stands for the subdirectory,
+; so the rest of its name is removed.
+;
+; Inputs:
+;	See matchDir
+;
+; Outputs:
+;	ZF set if so, with the name in entFCB, entLast -> the name (empty if
+;	the entry is just a directory), and DL nonzero if it's a subdirectory
+;
+; Modifies:
+;	AX, BX, CX, DL, SI, DI
+;
+; Called by:
+;	listArc
+;
+DEFPROC	pickEntry
+	call	matchDir
+	jc	pk9			; (ZF is clear)
+	mov	dl,0			; DL = 0 for a file
+	test	byte ptr [swFlags],SW_S
+	jnz	pk3
+	mov	si,[entRel]
+	cmp	byte ptr [si],dl
+	je	pk3			; (it's the directory that we want)
+	mov	[entLast],si
+pk1:	lodsb
+	cmp	al,[pathChar]
+	je	pk2
+	test	al,al
+	jnz	pk1
+	jmp	short pk3
+pk2:	mov	byte ptr [si-1],dl	; it's in a subdirectory, so we want
+	inc	dx			; only the subdirectory's name
+pk3:	push	dx
+	call	matchName
+	pop	dx
+pk9:	ret
+ENDPROC	pickEntry
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; listEntry
+;
+; List the current entry, after a header, if its directory is a new one.
+;
+; Inputs:
+;	See pickEntry's outputs
+;
+; Outputs:
+;	See verify (carry is clear without /V)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	listArc
+;
+DEFPROC	listEntry
+	push	dx
 	call	newDir
-	je	li6
+	je	le1
 	call	listHeader
-li6:	pop	dx
+le1:	pop	dx
 	mov	si,[entLast]
 	cmp	byte ptr [si],0		; is it just a directory (with /S)?
-	je	li8			; yes
-	mov	si,offset entFCB + FCB_NAME
-	mov	di,offset entFCB + FCB_NAME + 8
-	PRINTF	<"%.8s %.3s ">,si,di
+	je	le9			; yes (carry clear)
 	inc	[fileCount]
 	test	dl,dl
-	jz	li7
-	PRINTF	<"   ",3Ch,"DIR",3Eh,13,10>
-li8:	jmp	li0
-li7:	mov	ax,[entSize].LW
-	mov	dx,[entSize].HW
+	jnz	le2
+	mov	ax,[entSize].LW
 	add	[byteCount].LW,ax
-	adc	[byteCount].HW,dx
-	PRINTF	<"%8ld">,ax,dx
+	mov	ax,[entSize].HW
+	adc	[byteCount].HW,ax
+le2:	mov	ax,[swFlags]
+	test	ah,SW_F SHR 8
+	jz	le3
+	mov	ax,offset outName
+	mov	cl,[pathChar]
+	mov	si,offset entName
+	PRINTF	<"%s%c%s",13,10>,ax,cx,si
+	jmp	short le8
+le3:	test	al,SW_W
+	jz	le6
+;
+; Like DIR /W, a name (with a path char after it, if it's a subdirectory) has
+; 16 columns, except that the last one in a row has 13.
+;
+	mov	bx,si
+	mov	ax,17
+le4:	dec	ax			; AX = width of what follows the name
+	inc	bx
+	cmp	byte ptr [bx-1],0
+	jne	le4
+	dec	[rowLeft]
+	jnz	le5
+	sub	ax,3
+le5:	mov	cl,' '
+	test	dl,dl
+	jz	le5a
+	mov	cl,[pathChar]
+le5a:	PRINTF	<"%s%-*c">,si,ax,cx
+	cmp	[rowLeft],0
+	jne	le8
+	call	endRow
+le8:	clc
+le9:	ret
+le6:	mov	si,offset entFCB + FCB_NAME
+	mov	di,offset entFCB + FCB_NAME + 8
+	PRINTF	<"%.8s %.3s ">,si,di
+	mov	bx,[sizeCols]
+	test	dl,dl
+	jz	le7
+	sub	bx,4
+	mov	cl,3Ch
+	PRINTF	<"%*cDIR",3Eh,13,10>,bx,cx
+	jmp	le8
+le7:	mov	ax,[entSize].LW
+	mov	dx,[entSize].HW
+	PRINTF	<"%*ld">,bx,ax,dx
 	mov	dx,[entDate]
 	mov	cx,[entTime]
-	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
-	jmp	li0
-ENDPROC	listArc
+	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
+	test	byte ptr [swFlags],SW_V
+	jz	le7a
+	jmp	verify
+le7a:	call	printCRLF
+	jmp	le8
+ENDPROC	listEntry
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; setFull
+;
+; For /F, get the archive's full name (eg, "C:\FILES\FOO.ZIP"), in the same way
+; that DIR does (see dirFull in diropt.asm).
+;
+; Inputs:
+;	args+2 -> archive
+;
+; Outputs:
+;	If carry clear, outName is set; otherwise, AX = error code
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	listArc
+;
+DEFPROC	setFull
+	mov	dx,[args+2]
+	mov	cx,06h			; DIRATTR_HIDDEN and DIRATTR_SYSTEM
+	mov	ah,DOS_DSK_FFIRST
+	int	21h
+	jc	sf9
+	mov	di,offset outName
+	mov	al,entBuf.FFB_DRIVE	; (entBuf is the DTA)
+	add	al,'A'
+	stosb
+	mov	al,':'
+	mov	ah,[pathChar]
+	stosw
+	mov	si,di			; DS:SI -> path buffer
+	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
+	mov	ah,DOS_DSK_GETCWD
+	int	21h
+	jc	sf9
+	cmp	byte ptr [di],0		; is it the root?
+	je	sf2			; yes
+sf1:	inc	di
+	cmp	byte ptr [di],0
+	jne	sf1
+	mov	al,[pathChar]
+	stosb
+sf2:	mov	si,offset entBuf + FFB_NAME
+	call	copyStr
+	clc
+sf9:	ret
+ENDPROC	setFull
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -683,14 +917,18 @@ ENDPROC	noMatch
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	listArc
+;	listArc, listEntry (and askCopy, endRow, and verify, via printCRLF)
 ;
 DEFPROC	listHeader
 	cmp	[listed],0
+	mov	[listed],1
 	je	lh0
 	call	listTotals
+	test	[swFlags],SW_F
+	jnz	lh2
 	call	printCRLF
-lh0:	mov	[listed],1
+lh0:	test	[swFlags],SW_F		; /F?
+	jnz	lh2			; yes, so there aren't any headers
 	mov	si,[args+2]
 	PRINTF	<"Directory of %s">,si
 	mov	si,offset entName
@@ -708,14 +946,14 @@ lh0:	mov	[listed],1
 lh1:	call	printCRLF
 	DEFLBL	printCRLF,near
 	PRINTF	<13,10>
-	ret
+lh2:	ret
 ENDPROC	listHeader
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; listTotals
 ;
-; Print the totals of the last directory listed.
+; Print the totals of the last directory listed (but not with /F).
 ;
 ; Inputs:
 ;	fileCount and byteCount
@@ -730,16 +968,26 @@ ENDPROC	listHeader
 ;	listArc, listHeader
 ;
 DEFPROC	listTotals
-	mov	di,offset byteCount
+	mov	al,[rowLeft]
+	cmp	al,[rowCols]		; is a /W row unfinished?
+	je	lt1			; no
+	call	endRow
+lt1:	mov	di,offset byteCount
+	test	[swFlags],SW_F
+	jnz	lt2
 	mov	ax,[di].LW
 	mov	dx,[di].HW
 	mov	cx,[fileCount]
 	PRINTF	<"%8d files %10ld bytes",13,10>,cx,ax,dx
-	sub	ax,ax
+lt2:	sub	ax,ax
 	stosw
 	stosw
 	stosw
 	ret
+	DEFLBL	endRow,near		; end a /W row
+	mov	al,[rowCols]
+	mov	[rowLeft],al
+	jmp	printCRLF
 ENDPROC	listTotals
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -776,7 +1024,7 @@ ca1:	call	nextEntry
 ca9:	ret
 ca2:	call	matchDir
 	jc	ca1
-	mov	al,[swFlags]
+	mov	al,byte ptr [swFlags]
 	je	ca3			; (it's not in a subdirectory)
 	test	al,SW_S
 	jz	ca1
@@ -981,21 +1229,11 @@ DEFPROC	extract
 	cmp	[patWild],0
 	je	ex1
 	PRINTF	<"%s",13,10>,si
-ex1:	mov	dx,offset VERB_DECRYPT
-	test	[entFlags],ENTF_CRYPT
-	jnz	ex2
-	mov	dx,offset VERB_DECOMP
-	cmp	[entMethod],METH_NONE
-	jne	ex3
-ex2:	mov	[errVerb],dx
-	mov	al,ERR_BADFORMAT
-ex2a:	call	arcError
-	clc
-	ret
-ex3:	mov	si,offset outName
+ex1:	call	chkEntry
+	jc	ex2a
+	mov	si,offset outName
 	call	askCopy
 	jc	ex2c			; (the answer was no)
-	mov	[errVerb],offset VERB_READ
 	call	findData
 	jc	ex7
 	mov	si,offset outName
@@ -1009,28 +1247,13 @@ ex3:	mov	si,offset outName
 	call	arcError		; (the next one may be different)
 ex2c:	clc
 	ret
-ex3a:	mov	[bugFix],0
-ex4:	call	decode
+ex2a:	call	arcError
+	clc
+	ret
+ex3a:	call	decodeFix
 	mov	bx,[outHdl]
-	jnc	ex5
-;
-; If the data is bad, it could be because of the bug that bugFix is for (see
-; explode), but only if exactly one of these flags is set.
-;
-	test	ax,ax
-	jnz	ex6
-	cmp	[entMethod],METH_IMPLODE
-	jne	ex6
-	test	[entFlags],ENTF_BIT1 OR ENTF_BIT2
-	jpe	ex6
-	xor	byte ptr [bugFix],1		; have we already tried it?
-	jz	ex6			; yes
-	sub	cx,cx
-	sub	dx,dx
-	mov	ax,DOS_HDL_SEEKBEG
-	int	21h			; start the output over
-	jmp	ex4
-ex5:	mov	cx,[entTime]
+	jc	ex6
+	mov	cx,[entTime]
 	mov	dx,[entDate]
 	mov	ax,DOS_HDL_SETTIME
 	int	21h
@@ -1055,6 +1278,131 @@ ex8:	call	arcError
 	stc
 	ret
 ENDPROC	extract
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; verify
+;
+; For DIR /V, decompress the current entry's file without writing it anywhere,
+; and print its CRC at the end of its line.
+;
+; Inputs:
+;	outHdl = 0
+;
+; Outputs:
+;	Carry clear to continue with the next file (even if there was an error
+;	in this one), set to stop (the error was reported)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	listArc
+;
+DEFPROC	verify
+	call	chkEntry
+	jc	vf1
+	call	findData
+	jc	vf1
+	call	decodeFix
+	jc	vf1
+	PRINTF	<" %08lx",13,10>,ax,dx
+	clc
+	ret
+vf1:	push	ax
+	call	printCRLF
+	pop	ax
+	mov	si,offset entName	; SI -> name of the entry, if its data
+	test	ax,ax			; is bad
+	jz	vf2
+	cmp	al,ERR_BADFORMAT	; or if chkEntry rejected it
+	je	vf2
+	mov	si,[args+2]		; or the archive
+	call	arcError
+	stc
+	ret
+vf2:	call	arcError
+	clc
+	ret
+ENDPROC	verify
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkEntry
+;
+; Make sure that the current entry is one that we can decompress.
+;
+; Inputs:
+;	entFlags and entMethod
+;
+; Outputs:
+;	Carry clear if so (and errVerb -> VERB_READ); otherwise, AX = error
+;	code, and errVerb -> the verb for its message
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	extract, verify
+;
+DEFPROC	chkEntry
+	mov	ax,ERR_BADFORMAT
+	mov	dx,offset VERB_DECRYPT
+	test	[entFlags],ENTF_CRYPT
+	jnz	ce8
+	mov	dx,offset VERB_DECOMP
+	cmp	[entMethod],METH_NONE
+	je	ce8
+	mov	dx,offset VERB_READ
+	stc
+ce8:	mov	[errVerb],dx
+	cmc
+	ret
+ENDPROC	chkEntry
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; decodeFix
+;
+; Decompress the current entry's data.  If it's bad, it could be because of the
+; bug that bugFix is for (see explode), but only if exactly one of the implode
+; flags is set, and then we try again.
+;
+; Inputs:
+;	See decode
+;
+; Outputs:
+;	See decode
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	extract, verify
+;
+DEFPROC	decodeFix
+	mov	[bugFix],0
+df1:	call	decode
+	jnc	df9
+	test	ax,ax
+	jnz	df8
+	cmp	[entMethod],METH_IMPLODE
+	jne	df8
+	test	[entFlags],ENTF_BIT1 OR ENTF_BIT2
+	jpe	df8
+	xor	byte ptr [bugFix],1	; have we already tried it?
+	jz	df8			; yes
+	mov	bx,[outHdl]
+	test	bx,bx			; is there an output file?
+	jz	df1			; no
+	sub	cx,cx
+	sub	dx,dx
+	mov	ax,DOS_HDL_SEEKBEG
+	int	21h			; start it over
+	jmp	df1
+df8:	stc
+df9:	ret
+ENDPROC	decodeFix
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1110,10 +1458,8 @@ ENDPROC	askCopy
 ALL_FILES	db	"*.*",0
 CMD_DIR		db	"DIR",0
 CMD_COPY	db	"COPY",0
-SWITCHES	db	"SXYB"		; each one's bit in swFlags is 1 SHL
-SW_S		equ	8		; the number of letters after it
-SW_Y		equ	2
-SW_COPY		equ	3		; (switches for COPY only)
+SWITCHES	db	"FNRTZVWSYB"	; (see arc.inc's SW_* values)
+SWITCHES_LEN	equ	$ - SWITCHES
 	DEFBYTE	VERB_READ,<"read",0>
 	DEFBYTE	VERB_WRITE,<"write",0>
 VERB_CREATE	db	"create",0
@@ -1124,22 +1470,25 @@ VERB_OPEN	db	"open",0
 
 	DEFBYTE	pathChar,0
 	DEFBYTE	bugFix,0		; nonzero if it's on (see explode)
-swFlags		db	0		; switches (SW_*)
+rowCols		db	0		; number of names in a /W row,
+rowLeft		db	0		; and how many more this one can have
 isCopy		db	0		; nonzero for COPY
 exitCode	db	0
 patWild		db	0		; nonzero if patFCB has any wildcards
 patAll		db	0		; SW_S if patFCB matches every name
 listed		db	0		; nonzero if anything matched
 	DEFWORD	arcHdl,0
+	DEFWORD	swFlags,0		; switches (SW_*)
 	DEFWORD	outHdl,0
+	DEFWORD	entLast,0		; -> last part of entName
 	DEFWORD	errVerb,<offset VERB_OPEN>
 MAX_ARGS	equ	3
 args		dw	MAX_ARGS dup (0) ; -> arguments (0 if none)
 inner		dw	0		; -> end of the archive's name
 entRel		dw	0		; -> entName, without innerDir
-entLast		dw	0		; -> last part of entName
 outDir		dw	0		; see getOutput
 dirCount	dw	0		; number of subdirectories listed
+sizeCols	dw	9		; width of a file's size
 byteCount	dd	0		; totals for the last header
 fileCount	dw	0		; (must follow byteCount)
 

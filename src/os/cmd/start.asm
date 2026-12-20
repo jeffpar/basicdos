@@ -724,24 +724,27 @@ ENDPROC	startV86
 ; (ERR_BADMODE), add how to run it, if the processor has V86 mode.
 ;
 ; Inputs:
-;	None
+;	The error code is in the AX that fileError saved, before its DX
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
-;	None
+;	AX
 ;
 ; Called by:
 ;	openError (calls it if it was loaded)
 ;
 DEFPROC	v86Hint
-	push	ax
+	push	bp
+	mov	bp,sp
+	cmp	byte ptr [bp+6],ERR_BADMODE ; a real-mode program?
+	pop	bp
+	jne	vh9			; no
 	call	chkV86			; V86 mode?
 	jc	vh9			; no
 	PRINTF	<"Run MSDOS first",13,10>
-vh9:	pop	ax
-	ret
+vh9:	ret
 ENDPROC	v86Hint
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -15,7 +15,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<getFileName,getToken,chkStrVar,newStr>
 	EXTNEAR	<printCRLF,findFile,addString,releaseStr,rtError,usageError>
-	EXTNEAR	<v86Hint,memMsg>
+	EXTNEAR	<v86Hint,memMsg,callUpper>
 	EXTBYTE	<CMD_PATH>
 	EXTSTR	<DIR_DEF,PIPE_NAME,COM_EXT,BAS_EXT>
 
@@ -1216,22 +1216,16 @@ fer4:	cmp	al,ERR_NOFILE		; file not found?
 	jne	fer6			; no
 fer5:	mov	dx,offset VERB_FIND	; yes, so report "Unable to find X"
 fer6:	EPRINTF	<"Unable to %ls %s">,<13,10>,ax,dx,cs,si
-fer2:	pop	dx
-	pop	ax
 ;
 ; Protected mode can't run a real-mode program, but a V86 machine can, so
 ; v86Hint (which isn't part of the core; see genUpper) says how, if it's
-; loaded and there can be one.
+; loaded, that's the error, and there can be one.
 ;
-	cmp	al,ERR_BADMODE		; a real-mode program?
-	jne	fer9			; no
-	push	dx
-	mov	dx,offset v86Hint
-	cmp	dx,ds:[PSP_CODESIZE]	; is v86Hint loaded?
-	jae	fer8			; no
-	call	dx
-fer8:	pop	dx
-fer9:	stc
+fer2:	mov	ax,offset v86Hint	; (it looks at the AX on the stack)
+	call	callUpper
+	pop	dx
+	pop	ax
+	stc
 	ret
 ENDPROC	openError
 
@@ -1274,140 +1268,6 @@ op1:	pop	ds
 	pop	dx
 	ret
 ENDPROC	openPipe
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pipeStages
-;
-; Count the commands of the pipeline that follow the current command (ie,
-; the command fed by its output pipe, plus one for every '|' after that), so
-; that DOS can set aside memory for the sessions they will need (see
-; load_program).  The symbol following the current command has been
-; null-terminated (see parseDOS), which is why HDL_OUTPIPE accounts for it.
-;
-; Inputs:
-;	BP -> CMDHEAP
-;
-; Outputs:
-;	CH = number of commands that follow, CL = 0
-;
-; Modifies:
-;	CX
-;
-; Called by:
-;	cmdFile
-;
-DEFPROC	pipeStages
-	push	ax
-	push	bx
-	push	si
-	push	di
-	sub	cx,cx
-	cmp	[bp].HDL_OUTPIPE,cx	; is our output a pipe?
-	je	pst1			; no
-	inc	ch			; yes, count the command it feeds
-pst1:	lea	di,[bp].TOKENBUF	; DI -> TOKENBUF
-	mov	al,[bp].CMD_ARG
-	mov	ah,0
-	add	ax,ax
-	add	ax,ax
-	ASSERT	<size TOKLET>,EQ,4	; AX = offset of our 1st TOKLET
-	xchg	bx,ax
-	mov	al,[di].TOK_CNT
-	mov	ah,0
-	add	ax,ax
-	add	ax,ax			; AX = end of TOKLETs
-pst2:	cmp	bx,ax
-	jae	pst9
-	cmp	[di].TOK_DATA[bx].TOKLET_CLS,CLS_SYM
-	jne	pst3
-	mov	si,[di].TOK_DATA[bx].TOKLET_OFF
-	cmp	byte ptr [si],'|'	; another pipe symbol?
-	jne	pst3			; no
-	inc	ch
-pst3:	add	bx,size TOKLET
-	jmp	pst2
-pst9:	pop	di
-	pop	si
-	pop	bx
-	pop	ax
-	ret
-ENDPROC	pipeStages
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; endPipes
-;
-; Wait for every session running a command of the current pipeline (see
-; PIPE_SCB) to end, after ending them if AL is non-zero (eg, when another
-; command of the pipeline failed).  Its waitPipes entry only waits.
-;
-; Inputs:
-;	AL = non-zero to end the sessions first
-;	BX -> CMDHEAP
-;
-; Outputs:
-;	PIPE_SCB is zero, carry clear
-;
-; Modifies:
-;	CX
-;
-; Called by:
-;	ctrlc, parseDOS
-;
-DEFPROC	waitPipes
-	mov	al,0
-	DEFLBL	endPipes,near
-	mov	cx,32			; CL = SCB # (counting down from 32)
-ep1:	dec	cx
-	shl	[bx].PIPE_SCB.LW,1
-	rcl	[bx].PIPE_SCB.HW,1
-	jnc	ep3
-	push	ax
-	test	al,al
-	jz	ep2
-	DOSUTIL	END,0			; end the program in session CL
-ep2:	DOSUTIL	WAITEND			; and wait for the session to end
-	pop	ax
-ep3:	jcxz	ep9
-	jmp	ep1
-ep9:	clc
-	ret
-ENDPROC	waitPipes
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; addPipe
-;
-; Record a session running a command of the current pipeline (see endPipes).
-;
-; Inputs:
-;	BP -> CMDHEAP
-;	CL = SCB #
-;
-; Outputs:
-;	The SCB's bit set in PIPE_SCB
-;
-; Modifies:
-;	AX, DX
-;
-; Called by:
-;	cmdFile
-;
-DEFPROC	addPipe
-	push	cx
-	mov	ch,0
-	mov	ax,1
-	cwd				; DX:AX = 1
-	jcxz	ap2
-ap1:	shl	ax,1
-	rcl	dx,1
-	loop	ap1
-ap2:	or	[bp].PIPE_SCB.LW,ax
-	or	[bp].PIPE_SCB.HW,dx
-	pop	cx
-	ret
-ENDPROC	addPipe
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1727,6 +1587,7 @@ VERB_DEL	db	"delete",0
 	public	VERB_FIND
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
+	public	VERB_READ
 VERB_READ	db	"read",0
 VERB_WRITE	db	"write",0
 	public	VERB_MD

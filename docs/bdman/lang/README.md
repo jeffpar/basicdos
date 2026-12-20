@@ -207,8 +207,9 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC)
 - LIST FILES, LIST MODULES, LIST SESSIONS, and LIST VARS
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
-- DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/X`, and `/Z` options
-- COPY's `/S` and `/X` options (and COPY overwrites files without asking first)
+- DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` options
+- COPY's `/S` option (and COPY overwrites files without asking first)
+- DIR and COPY of the files in an ARC or ZIP file
 - KILL, and every form of START except `START /R`
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
 

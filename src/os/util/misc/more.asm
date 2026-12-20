@@ -11,7 +11,8 @@
 ;
 ; Displays input (or the specified file) one screen at a time.  After each
 ; screen, "-- More --" is displayed, and a key is read from STDERR (since
-; STDIN is usually a pipe); press any key to continue, or CTRL-C to stop.
+; STDIN is usually a pipe); press ENTER to display one more line, any other key
+; to display another screen, or CTRL-C to stop.
 ;
 	include	utilvars.inc
 
@@ -70,7 +71,14 @@ m3:	call	readLine		; DX -> line, CX = length
 	call	waitKey
 	pop	dx
 	pop	cx
-	call	countRows		; it will start the new page
+;
+; ENTER displays only this line, so it fills the page, and the next line (if
+; any) will wait for another key.
+;
+	cmp	al,CHR_RETURN		; was ENTER pressed?
+	mov	al,[bp].UV_ROWS
+	je	m4			; yes
+	call	countRows		; no, so this line starts a new page
 m4:	mov	[bp].UV_USED,al
 	call	writeOut
 	jmp	m3
@@ -133,7 +141,7 @@ ENDPROC	countRows
 ;	None
 ;
 ; Outputs:
-;	None
+;	AL = the key (never CHR_RETURN if the read failed)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
@@ -157,10 +165,12 @@ wk1:	push	ax
 	jnz	wk2			; no
 	test	dl,dl			; non-ASCII key (null + scan code)?
 	jz	wk1			; yes, so read its scan code, too
-wk2:
+wk2:	push	dx
 	mov	dx,offset ERASE_MSG
 	mov	cx,ERASE_LEN
-	jmp	writeOut
+	call	writeOut
+	pop	ax			; AL = the key
+	ret
 ENDPROC	waitKey
 
 MORE_MSG	db	"-- More --"

@@ -486,7 +486,7 @@ function buildDisk(diskName, mode, diskImage)
             fs.rmSync(dirNew, { recursive: true, force: true });
             fs.rmSync(dirStage, { recursive: true, force: true });
             let raw = /\.img$/.test(diskImage);
-            if (disks[diskName].listing && mode == "FINAL" && !raw) writeListing(diskName, diskImage);
+            if (mode == "FINAL" && !raw) writeListing(diskName, diskImage);
             if (!disks[diskName].img || raw) {
                 done();
                 return;
@@ -502,10 +502,10 @@ function buildDisk(diskName, mode, diskImage)
 /**
  * writeListing(diskName, diskImage)
  *
- * Writes the directory listing of a disk marked "listing" (eg, the release diskettes) to LISTINGS/diskName.json, as
- * { "listing": text }, if it changed; since Jekyll's data_dir is "machines", a page can display it (eg,
- * {{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK1"].listing }}).  Only the FINAL set's disks (the ones
- * the web site uses) are listed.
+ * Writes a disk's directory listing to LISTINGS/diskName.json, as { "listing": text }, if it changed; since Jekyll's
+ * data_dir is "machines", a page can display it (eg, the release page, with
+ * {{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK1"].listing }}, and the demo pages, with
+ * _includes/listings.html).  Only the FINAL set's disks (the ones the web site uses) are listed.
  *
  * @param {string} diskName
  * @param {string} diskImage

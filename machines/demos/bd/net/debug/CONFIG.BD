@@ -1,8 +1,9 @@
-REM The Networking Demo configuration, with the serial debugger exclusively
-REM on COM3 (since the mouse, if any, is on COM1, and the modem is on COM2)
+REM Demonstration of networking support, with the serial debugger exclusively
+REM on COM3
 DEVICE=BD\BIN\DEBUG.COM COM3:9600,N,8,1
 DEVICE=BD\SYS\NE2000.SYS
 DEVICE=BD\SYS\E100.SYS
+DEVICE=BD\SYS\RTL8139.SYS
 DEVICE=BD\SYS\SMB.SYS
 INCLUDE=MODE
 INCLUDE=PATH

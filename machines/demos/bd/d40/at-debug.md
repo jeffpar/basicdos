@@ -41,3 +41,4 @@ Use **SHIFT-TAB** to toggle focus.  Wait for the debugger's startup message on t
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-D40DEBUG"] }}
 ```
+{% include listings.html %}

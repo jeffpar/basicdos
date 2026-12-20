@@ -7,9 +7,10 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; get_line, which reads a command line, and the functions that parse its
-; registers, values, addresses, and ranges, and the D commands that dump
-; memory and disk sectors (see dump_memory and dump_sec).  It's resident, and
+; get_line, which reads a command line (program mode uses com_line instead),
+; and the functions that parse its registers, values, addresses, and ranges,
+; and the D commands that dump memory and disk sectors (see dump_memory and
+; dump_sec).  It's resident, and
 ; it's separate because dbgdev.asm has no symbol space for it.
 ;
 	include	macros.inc
@@ -34,7 +35,7 @@ CODE	segment word public 'CODE'
 	EXTWORD	<dump_base,dump_off,dump_seg>
 	EXTABS	<CMD_MAX,CPU_DUAL,R_IP,SEC_BYTES>
 	public	gl1			; (patched by dbginit.asm)
-	public	dsc5,dsc6,dsc7		; (see com_ds, in dbginit.asm)
+	public	rsc5,rsc6,rsc7		; (see com_ds, in dbginit.asm)
 
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 
@@ -87,16 +88,7 @@ gl1a:	cmp	al,CHR_RETURN
 	cmp	bx,CMD_MAX
 	jae	gl1
 	call	put_char
-	call	quote
-	test	cl,cl			; inside quotes?
-	jnz	gl2			; yes
-	cmp	al,'a'
-	jb	gl2
-	cmp	al,'z'
-	ja	gl2
-	sub	al,'a'-'A'
-gl2:	mov	command[bx],al
-	inc	bx
+	call	put_cmd
 	jmp	gl1
 gl3:	test	bx,bx
 	jz	gl1
@@ -129,6 +121,40 @@ ENDPROC	get_line
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; put_cmd
+;
+; Adds a character to command, in upper case unless it's inside quotes.
+;
+; Inputs:
+;	AL = character
+;	BX = its position
+;	CL = 1 inside quotes, 0 otherwise
+;
+; Outputs:
+;	BX and CL updated
+;
+; Modifies:
+;	AL, BX, CL
+;
+; Called by:
+;	com_line, get_line
+;
+DEFPROC	put_cmd
+	call	quote
+	test	cl,cl			; inside quotes?
+	jnz	pcm1			; yes
+	cmp	al,'a'
+	jb	pcm1
+	cmp	al,'z'
+	ja	pcm1
+	sub	al,'a'-'A'
+pcm1:	mov	command[bx],al
+	inc	bx
+	ret
+ENDPROC	put_cmd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; quote
 ;
 ; Toggles the quote state in CL if AL is a quote (" or ').
@@ -144,7 +170,7 @@ ENDPROC	get_line
 ;	CL
 ;
 ; Called by:
-;	get_line
+;	get_line, put_cmd
 ;
 DEFPROC	quote				; toggle CL if AL is a quote
 	cmp	al,'"'
@@ -171,9 +197,9 @@ ENDPROC	quote
 ;	SI
 ;
 ; Called by:
-;	asm_line, cmd_b, cmd_r, cmd_v, com_l, dump_sec, end_command, get_num,
+;	asm_line, cmd_b, cmd_r, cmd_v, com_l, com_rd, end_command, get_num,
 ;	h32_term, hex_term, monitor, parse_addr, parse_opnd, parse_range,
-;	store_list
+;	parse_sec, store_list
 ;
 DEFPROC	skip_space
 ss1:	cmp	byte ptr [si],' '
@@ -363,7 +389,7 @@ ENDPROC	reg_val32
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmd_r, dump_sec, parse_addr
+;	cmd_r, parse_addr, parse_sec
 ;
 DEFPROC	parse_h32
 	call	h32_term
@@ -522,8 +548,8 @@ ENDPROC	sel_lin
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmd_p, cmd_r, com_rd, dump_tbl, parse_addr, parse_num, parse_range,
-;	store_list
+;	cmd_p, cmd_r, com_rd, dump_sec, dump_tbl, parse_addr, parse_num,
+;	parse_range, store_list
 ;
 DEFPROC	parse_hex
 	call	hex_term
@@ -887,10 +913,96 @@ ENDPROC	io_port
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; parse_sec
+;
+; Parses the drive and sector that follow DS or LS.
+;
+; Inputs:
+;	SI -> command text after DS or LS
+;
+; Outputs:
+;	If carry clear, BX = drive # (0 for A:), DX:AX = sector, and
+;	SI -> next character
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	com_rd, dump_sec
+;
+DEFPROC	parse_sec
+	call	skip_space
+	lodsw				; AL = drive letter, AH = colon
+	sub	ax,(':' SHL 8) + 'A'
+	cmp	ax,26			; are they?
+	cmc
+	jc	psc9			; no
+	push	ax
+	call	parse_h32		; DX:AX = sector
+	pop	bx			; BX = drive #
+psc9:	ret
+ENDPROC	parse_sec
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; dump_sec
 ;
-; DS drive: sector reads a sector of a FAT volume into our sector buffer and
-; dumps it as bytes, with offsets in place of addresses (see dump_rows).
+; DS drive: sector [count] dumps sectors of a FAT volume (one by default),
+; each with read_sec, until one can't be read.
+;
+; Inputs:
+;	SI -> command text after DS
+;
+; Outputs:
+;	Carry set if the command was invalid; otherwise, carry clear (after
+;	displaying the sectors, or a message)
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	dump_memory
+;
+DEFPROC	dump_sec
+	call	parse_sec		; BX = drive #, DX:AX = sector
+	jc	dsc9
+	push	dx
+	push	ax
+	call	end_command
+	mov	ax,1			; AX = number of sectors, by default
+	jnc	dsc1
+	call	parse_hex
+	jc	dsc1
+	call	end_command
+dsc1:	xchg	cx,ax			; CX = number of sectors
+	pop	ax
+	pop	dx
+	jc	dsc9
+	stc
+	jcxz	dsc9			; (there must be at least one sector)
+dsc2:	push	cx
+	push	bx
+	push	dx
+	push	ax
+	call	read_sec
+	pop	ax
+	pop	dx
+	pop	bx
+	pop	cx
+	jc	dsc3			; it couldn't be read
+	add	ax,1
+	adc	dx,0			; DX:AX = the next sector
+	loop	dsc2
+dsc3:	clc
+dsc9:	ret
+ENDPROC	dump_sec
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; read_sec
+;
+; Reads a sector of a FAT volume into our sector buffer and dumps it as
+; bytes, with offsets in place of addresses (see dump_rows).
 ; Program mode reads it with DOS (see com_ds), and rejoins us to dump it or
 ; display our messages.  A driver could be stopped anywhere, even in DOS, so
 ; we send the request to the drive's driver ourselves, as DOS would (see
@@ -910,82 +1022,69 @@ ENDPROC	io_port
 ; resident_end).
 ;
 ; Inputs:
-;	SI -> command text after DS
+;	BX = drive # (0 for A:)
+;	DX:AX = sector
 ;
 ; Outputs:
-;	Carry set if the command was invalid; otherwise, carry clear (after
-;	displaying the sector, or a message)
+;	Carry clear if successful, set if not (after displaying a message)
 ;
 ; Modifies:
 ;	Any
 ;
 ; Called by:
-;	dump_memory
+;	dump_sec
 ;
 	ASSERT	<size DDPRW>,EQ,28	; (see the STOSWs below)
-DEFPROC	dump_sec
-	call	skip_space
-	lodsw				; AL = drive letter, AH = colon
-	sub	ax,(':' SHL 8) + 'A'
-	cmp	ax,26			; are they?
-	jb	dsc0			; yes
-dsc8:	stc
-dsc9:	ret
-dsc0:	push	ax			; save the drive #
-	call	parse_h32		; DX:AX = sector
-	pop	bx			; BL = drive #
-	jc	dsc9
-	call	end_command
-	jc	dsc9
+DEFPROC	read_sec
 	cmp	[CMD_Q],0		; program mode?
-	je	dsc0a			; no
+	je	rsc0			; no
 	jmp	com_ds			; yes, so DOS reads the sector
 ;
 ; Find the drive's BPB in DOS's table, whose entries are larger in BASDOS32
 ; (see get_sizes).
 ;
-dsc0a:	push	ax
+rsc0:	push	ax
 	mov	ax,BIOS
 	mov	es,ax
 	mov	al,size BPBEX
 	cmp	byte ptr es:[DOS_CPU],0	; is the kernel BASDOS32?
-	je	dsc1			; no
+	je	rsc1			; no
 	mov	al,BPBEX_SIZE32
-dsc1:	mul	bl			; AX = the BPB's offset in the table
+rsc1:	mul	bl			; AX = the BPB's offset in the table
 	mov	es,[dos_seg]
 	mov	di,[dos_vars]
 	mov	si,es:[di+DV_BPB_TABLE-DV_MEM_SIZE]._OFF
 	add	si,ax			; ES:SI -> the drive's BPB
 	pop	ax			; DX:AX = sector again
 	cmp	si,es:[di+DV_BPB_TABLE-DV_MEM_SIZE]._SEG
-	jae	dsc6			; there's no such drive
+	jae	rsc6			; there's no such drive
 	mov	di,[dos_scb]		; ES:DI -> scb_active
 	cmp	word ptr es:[di+SCB_LOCKOFF],-1	; could a driver be busy?
-	jne	dsc7			; yes
+	jne	rsc7			; yes
 	cmp	es:[si].BPB_SECBYTES,SEC_BYTES	; a valid BPB, and sector size?
-	jne	dsc7			; no
+	jne	rsc7			; no
 	cmp	es:[si].BPB_FATS,0	; a FAT volume?
-	je	dsc7			; no
+	je	rsc7			; no
 	mov	cx,es:[si].BPB_DISKSECS
 	sub	di,di			; DI:CX = the volume's sectors
 	test	cx,cx
-	jnz	dsc2
+	jnz	rsc2
 	mov	cx,es:[si].BPB_LARGESECS.LW
 	mov	di,es:[si].BPB_LARGESECS.HW
-dsc2:	cmp	ax,cx
+rsc2:	cmp	ax,cx
 	mov	cx,dx
 	sbb	cx,di			; is the sector one of them?
-	jb	dsc3			; yes
-dsc7:	mov	si,offset UNABLE_MSG
+	jb	rsc3			; yes
+rsc7:	mov	si,offset UNABLE_MSG
 	call	put_string
 	call	put_string		; (SI -> READ_MSG, and then "sector")
-dsc7a:	call	put_string
+rsc7a:	call	put_string
 	call	newline
-	clc
+	stc
 	ret
-dsc6:	mov	si,offset DRIVE_MSG
-	jmp	dsc7a
-dsc3:	les	di,es:[si].BPB_DEVICE	; ES:DI -> the driver's DDH
+rsc6:	mov	si,offset DRIVE_MSG
+	jmp	rsc7a
+rsc3:	les	di,es:[si].BPB_DEVICE	; ES:DI -> the driver's DDH
 	mov	cx,es:[di].DDH_REQUEST
 	mov	bp,es			; BP:CX -> its request routine
 ;
@@ -1056,15 +1155,15 @@ dsc3:	les	di,es:[si].BPB_DEVICE	; ES:DI -> the driver's DDH
 	pop	ax
 	pop	sp			; the monitor's stack again
 	test	byte ptr [dsec_pkt].DDP_STATUS+1,DDSTAT_ERROR SHR 8
-	jz	dsc5
-	jmp	dsc7
-dsc5:	mov	ax,ds
+	jz	rsc5
+	jmp	rsc7
+rsc5:	mov	ax,ds
 	call	ax_mem			; the memory to dump is ours
 	mov	di,[dump_base]
 	mov	cx,SEC_BYTES
 	mov	ah,1			; (bytes)
 	jmp	short dump_rows
-ENDPROC	dump_sec
+ENDPROC	read_sec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -23,11 +23,13 @@ ARG_LEN		equ	132			; a command line
 ENT_LEN		equ	NAME_LEN + 64		; a header, and a name
 OUT_LEN		equ	ARG_LEN + NAME_LEN + 4	; an output filename
 CRC_LEN		equ	400h
+DIR_LEN		equ	DIR_MAX * 11
 STACK_LEN	equ	512
 
 HEAP_LEN1	equ	ARG_LEN * 2 + ENT_LEN + (NAME_LEN + 2) * 2 + OUT_LEN
-HEAP_LEN2	equ	size FCB * 2 + CRC_LEN + 2 + INBUF_LEN + WORK_LEN
-	COMHEAP	<HEAP_LEN1 + HEAP_LEN2 + STACK_LEN>
+HEAP_LEN2	equ	size FCB * 2 + CRC_LEN * 2 + DIR_LEN + 2
+HEAP_LEN3	equ	INBUF_LEN + WORK_LEN
+	COMHEAP	<HEAP_LEN1 + HEAP_LEN2 + HEAP_LEN3 + STACK_LEN>
 
 argBuf		equ	$			; arguments (see getArgs)
 innerDir	equ	argBuf + ARG_LEN	; see setInner
@@ -38,12 +40,14 @@ outName		equ	lastDir + NAME_LEN + 2	; output filename
 patFCB		equ	outName + OUT_LEN	; see setInner
 entFCB		equ	patFCB + size FCB	; see matchName
 crcTab		equ	entFCB + size FCB	; see initCRC
-inBuf		equ	crcTab + CRC_LEN + 2	; (after a byte for inflate)
+sumTab		equ	crcTab + CRC_LEN	; (for verify)
+dirTab		equ	sumTab + CRC_LEN	; see listArc
+inBuf		equ	dirTab + DIR_LEN + 2	; (after a byte for inflate)
 inEnd		equ	inBuf + INBUF_LEN	; (where getByte needs more)
 work		equ	inBuf + INBUF_LEN	; work area
 outTop		equ	work + WORK_LEN
 	public	argBuf,innerDir,entBuf,entName,lastDir,outName,patFCB,entFCB
-	public	crcTab,inEnd,work,outTop
+	public	crcTab,sumTab,dirTab,inEnd,work,outTop
 
 CODE	ends
 

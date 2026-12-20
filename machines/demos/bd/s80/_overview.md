@@ -17,3 +17,4 @@ For comparison, **MSBASIC** (built from Microsoft's GW-BASIC sources) is on the 
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

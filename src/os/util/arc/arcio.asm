@@ -28,7 +28,7 @@ CODE	segment word public 'CODE'
 
 	EXTNEAR	<unstore,unpack,unsqueeze,uncrunch5,uncrunch6,uncrunch7>
 	EXTNEAR	<uncrush,unsquash,unshrink,unreduce,explode,inflate>
-	EXTBYTE	<crcTab,inEnd,work,outTop>
+	EXTBYTE	<crcTab,sumTab,inEnd,work,outTop>
 	EXTBYTE	<entMethod,VERB_READ,VERB_WRITE>
 	EXTWORD	<arcHdl,outHdl,errVerb>
 	EXTLONG	<entPos,entCSize,entSize,entCRC,crcPoly>
@@ -39,21 +39,23 @@ CODE	segment word public 'CODE'
 ;
 ; decode
 ;
-; Decompress the current entry's data to the output file, and check its CRC.
+; Decompress the current entry's data to the output file, if there is one, and
+; check its CRC.
 ;
 ; Inputs:
 ;	entMethod, entPos, entCSize, entSize, and entCRC describe the data
-;	arcHdl and outHdl = handles
+;	arcHdl and outHdl = handles (outHdl is 0 if there's no output file)
 ;
 ; Outputs:
-;	Carry clear if successful; otherwise, carry set and AX = 0 if the data
-;	is bad, or an error code (and errVerb -> the verb for its message)
+;	Carry clear if successful, and DX:AX = the CRC (the 32-bit one, if
+;	setSum was called); otherwise, carry set and AX = 0 if the data is
+;	bad, or an error code (and errVerb -> the verb for its message)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	extract
+;	decodeFix
 ;
 DEFPROC	decode
 	push	bp
@@ -75,6 +77,9 @@ DEFPROC	decode
 	call	crcFix
 	stosw				; and set crc's initial value
 	stosw
+	mov	ax,-1
+	stosw				; and sum's
+	stosw
 	mov	ax,WIN_MAX
 	call	setWin
 	mov	si,offset inEnd		; (nothing has been read yet)
@@ -95,8 +100,15 @@ decDone:call	crcFix			; AX = the final CRC's inversion
 	xor	dx,[crc].HW
 	cmp	ax,[entCRC].LW
 	jne	decBad
-	cmp	dx,[entCRC].HW		; does it match? (carry clear if so)
-	je	dc9			; yes
+	cmp	dx,[entCRC].HW		; does it match?
+	jne	decBad			; no
+	cmp	[sumOn],0		; (carry clear)
+	je	dc9
+	mov	ax,[sum].LW		; it's an ARC file's, but DIR /V wants
+	mov	dx,[sum].HW		; the other one
+	not	ax
+	not	dx
+	jmp	short dc9
 	DEFLBL	decBad,near
 	sub	ax,ax			; AX = 0 (bad data)
 decErr:	stc
@@ -379,8 +391,8 @@ ENDPROC	putByte
 ;
 ; flush
 ;
-; Add the output buffer to the CRC, and write it.  If that's the end of the
-; file, then so is decode.
+; Add the output buffer to the CRC, and write it, if there's an output file.
+; If that's the end of the file, then so is decode.
 ;
 ; Inputs:
 ;	DI = outEnd
@@ -403,34 +415,25 @@ DEFPROC	flush
 	mov	si,[outStart]
 	mov	cx,di
 	sub	cx,si			; CX = bytes to write (never zero)
-	push	cx
-	push	si
-	mov	ax,[crc].LW
-	mov	dx,[crc].HW
-	mov	bh,0
-fl1:	mov	bl,[si]
-	inc	si
-	xor	bl,al
-	mov	al,ah
-	mov	ah,dl
-	mov	dl,dh
-	xor	al,crcTab[bx]
-	xor	ah,crcTab[bx+100h]
-	xor	dl,crcTab[bx+200h]
-	mov	dh,crcTab[bx+300h]
-	loop	fl1
-	mov	[crc].LW,ax
-	mov	[crc].HW,dx
-	pop	dx			; DS:DX -> buffer
-	pop	cx
-	mov	bx,[outHdl]
+	mov	bx,offset crc
+	mov	di,offset crcTab
+	call	addCRC
+	cmp	[sumOn],0		; do we need the other CRC, too?
+	je	fl1			; no
+	mov	bx,offset sum
+	mov	di,offset sumTab
+	call	addCRC
+fl1:	mov	bx,[outHdl]
+	test	bx,bx			; is there an output file?
+	jz	fl2			; no
+	mov	dx,si			; DS:DX -> buffer
 	mov	ah,DOS_HDL_WRITE
 	int	21h
 	jc	fl8
 	cmp	ax,cx
 	mov	ax,ERR_DISKFULL
 	jne	fl8
-	sub	[outLeft].LW,cx
+fl2:	sub	[outLeft].LW,cx
 	sbb	[outLeft].HW,0
 	call	setOut
 	cmp	di,[outEnd]		; was that the end of the file?
@@ -445,6 +448,53 @@ fl7:	jmp	decDone
 fl8:	mov	[errVerb],offset VERB_WRITE
 	jmp	decErr
 ENDPROC	flush
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; addCRC
+;
+; Add a string of bytes to a CRC.
+;
+; Inputs:
+;	SI -> bytes
+;	CX = number of bytes (not zero)
+;	BX -> CRC
+;	DI -> its table (see initCRC)
+;
+; Outputs:
+;	The CRC is updated
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	flush
+;
+DEFPROC	addCRC
+	push	cx
+	push	si
+	push	bx
+	mov	ax,[bx].LW
+	mov	dx,[bx].HW
+	mov	bh,0
+ac1:	mov	bl,[si]
+	inc	si
+	xor	bl,al
+	mov	al,ah
+	mov	ah,dl
+	mov	dl,dh
+	xor	al,[bx+di]
+	xor	ah,[bx+di+100h]
+	xor	dl,[bx+di+200h]
+	mov	dh,[bx+di+300h]
+	loop	ac1
+	pop	bx
+	mov	[bx].LW,ax
+	mov	[bx].HW,dx
+	pop	si
+	pop	cx
+	ret
+ENDPROC	addCRC
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -576,37 +626,50 @@ ENDPROC	dropBits
 ; ARC's 16-bit CRC uses the same code, since the high word of its polynomial
 ; (and so of every entry) is zero.
 ;
+; DIR /V displays ZIP's CRC for the files in an ARC file, too, so for that,
+; setSum builds another table, which makes decode calculate both.
+;
 ; Inputs:
-;	crcPoly = polynomial
+;	For initCRC, crcPoly = polynomial
 ;
 ; Outputs:
-;	None
+;	For setSum, sumOn is nonzero
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	main
+;	listArc (via setSum), openArc
 ;
-DEFPROC	initCRC
-	sub	bx,bx
+DEFPROC	setSum
+	call	crcFix
+	test	ax,ax			; is it a ZIP file?
+	jnz	ic9			; yes, so there's only one CRC
+	inc	[sumOn]
+	mov	si,offset ZIP_POLY
+	mov	di,offset sumTab
+	jmp	short ic0
+	DEFLBL	initCRC,near
+	mov	si,offset crcPoly
+	mov	di,offset crcTab
+ic0:	sub	bx,bx
 ic1:	mov	ax,bx
 	sub	dx,dx
 	mov	cx,8
 ic2:	shr	dx,1
 	rcr	ax,1
 	jnc	ic3
-	xor	ax,[crcPoly].LW
-	xor	dx,[crcPoly].HW
+	xor	ax,[si].LW
+	xor	dx,[si].HW
 ic3:	loop	ic2
-	mov	crcTab[bx],al
-	mov	crcTab[bx+100h],ah
-	mov	crcTab[bx+200h],dl
-	mov	crcTab[bx+300h],dh
+	mov	[bx+di],al
+	mov	[bx+di+100h],ah
+	mov	[bx+di+200h],dl
+	mov	[bx+di+300h],dh
 	inc	bl
 	jnz	ic1
-	ret
-ENDPROC	initCRC
+ic9:	ret
+ENDPROC	setSum
 
 ;
 ; The decoder for each entMethod (METH_NONE never gets this far, and there's
@@ -634,6 +697,10 @@ inDone		db	0		; nonzero after the end of the input
 rleFlag		db	0		; nonzero if putRLE expects a count
 rleLast		db	0		; the byte that it would repeat
 crc		dd	0		; CRC of what has been written
+sum		dd	0		; and ZIP's CRC of it, if sumOn is set
+
+ZIP_POLY	dd	0EDB88320h	; (see setSum)
+sumOn		db	0
 	public	outEnd,rleFlag,rleLast
 
 CODE	ends

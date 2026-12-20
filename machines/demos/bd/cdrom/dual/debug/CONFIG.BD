@@ -1,4 +1,4 @@
-REM The CD-ROM Dual-Monitor Demo configuration, with the serial debugger
+REM Demonstration of a CD-ROM drive and dual monitors, with the serial debugger
 REM exclusively on COM2
 LIBPATH=C:\BD\DLL
 SESSIONS=4

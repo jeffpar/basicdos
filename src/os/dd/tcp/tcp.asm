@@ -1284,18 +1284,24 @@ ENDPROC	tcp_unlock
 ; wait_more
 ;
 ; Waits for a frame (see wait_rx) during a READ or WRITE.  For a request from
-; SMB.SYS (see DDPU_FINISH), which has the session locked, we first poll an
-; Ethernet adapter for up to POLL_TICKS, since a server usually answers long
-; before a sleep would end.  And if a CTRLC interrupts the wait, the request
-; goes on anyway, until TIMEOUT after it began, so that a CTRLC ends it only if
-; the server isn't answering.
+; SMB.SYS (see DDPU_FINISH), which has the session locked, so that no other
+; session can run, we poll for up to POLL_TICKS before each sleep, since a
+; server usually answers long before a sleep would end.  A CTRLC ends every
+; sleep, but not the request, unless TIMEOUT has passed without any progress
+; (see CT_TIME in tcp_in); without a CTRLC, STALL_TICKS ends it.
+;
+; The limits are signed comparisons because the tick count starts over at
+; midnight, which can make the time since CT_TIME negative.
+;
+; On a serial link, we wait until there's a frame, since a write resends only
+; when other frames arrive.
 ;
 ; Inputs:
 ;	DS = our data
-;	ES = context (CT_TIME = the tick count when the request began)
+;	ES = context (CT_TIME = the tick count when it began or progressed)
 ;
 ; Outputs:
-;	Carry set if the request was interrupted
+;	Carry set if the request was interrupted (or ran out of time)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
@@ -1312,27 +1318,29 @@ DEFPROC	wait_more
 	pop	ds
 	ASSUME	DS:CODE
 	jne	wait_rx			; no
-	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
-	je	wm3			; no
-	call	get_ticks
-	push	ax
-wm1:	call	eth_poll
-	cmp	[rx_ready],0		; is a frame waiting?
-	jne	wm2			; yes
-	call	get_ticks
+wm1:	call	get_ticks
+	xchg	bx,ax			; BX = when we began to poll
+wm2:	push	bx
+	call	eth_poll
 	pop	bx
-	push	bx
+	cmp	[rx_ready],0		; is a frame waiting?
+	jne	wm9			; yes (and carry is clear)
+	call	get_ticks
 	sub	ax,bx
 	cmp	ax,POLL_TICKS		; should we keep polling?
-	jb	wm1			; yes
-wm2:	pop	ax
-wm3:	call	wait_rx
-	jnc	wm9
-	call	get_ticks
+	jb	wm2			; yes
+	call	wait_tick
+	mov	bx,TIMEOUT
+	jc	wm3			; (interrupted)
+	mov	bx,STALL_TICKS
+wm3:	call	get_ticks
 	sub	ax,es:[CT_TIME]
-	cmp	ax,TIMEOUT		; carry set if there's time left
-	cmc
-wm9:	ret
+	cmp	ax,bx			; is there time left?
+	stc
+	jge	wm9			; no
+	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	je	wm1			; no
+wm9:	ret				; (and carry is clear)
 ENDPROC	wait_more
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

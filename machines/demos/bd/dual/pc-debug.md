@@ -41,3 +41,4 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DUALDEBUG"] }}
 ```
+{% include listings.html %}

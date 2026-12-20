@@ -20,6 +20,7 @@ RING_SIZE	equ	1024	; receive buffer size (a power of 2)
 RAW_RING	equ	2048	; a raw context's (it must hold a whole frame)
 TIMEOUT		equ	91	; ticks (5 seconds) to wait for an answer
 POLL_TICKS	equ	2	; ticks to poll before sleeping (see wait_more)
+STALL_TICKS	equ	546	; ticks (30 seconds) without progress (ditto)
 RTO		equ	18	; ticks (1 second) before the first resend
 TRIES		equ	6	; resends before a write fails
 
@@ -81,7 +82,7 @@ CT_RCVNXT	dd	?	; 10h: next sequence number to receive
 CT_HEAD		dw	?	; 14h: offset of the next byte to read
 CT_TAIL		dw	?	; 16h: offset of the next byte to write
 CT_WIN		dw	?	; 18h: window last advertised
-CT_TIME		dw	?	; 1Ah: tick count when a wait began
+CT_TIME		dw	?	; 1Ah: ticks when a wait (re)started
 CT_PKT		dd	?	; 1Ch: the current request's packet
 CT_MODE		dw	?	; 20h: NOWAIT (see tcp_ioctl; -1 if listening)
 CT_SNDUNA	dd	?	; 22h: first sequence number not acknowledged

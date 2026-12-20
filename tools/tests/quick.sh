@@ -9,7 +9,7 @@
 # on a machine with an 8087 (like ./boot.sh fpu), and runs FPUTESTS, VARS, STRFUN, and CMDS (again, for the HELP tests
 # that the first floppy skips, since it has no HELP.TXT; see prep.sh).
 # Finally, it boots a hard disk with both floppy drives empty (like ./boot.sh hd),
-# and runs HARDERR from C:\TESTS\REGRESS to check hard disk data and metadata recovery, and ARCS (DIR /X and COPY /X).
+# and runs HARDERR from C:\TESTS\REGRESS to check hard disk data and metadata recovery, and ARCS (DIR and COPY of archives).
 # IOERR checks BASIC file errors and VI save failures on both disk types.
 # It's a very quick (and dirty) set of confidence tests.
 # The exit code is non-zero if any test failed.

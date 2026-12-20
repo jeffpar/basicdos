@@ -9,3 +9,4 @@ Consoles fill the screen from the top left corner, so once the first console fil
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

@@ -539,7 +539,7 @@ gcs1L:	pop	ax			; discard saved BX
 gcs1a:	pop	bx
 	jnz	gcs1c			; not alone (ZF set if alone)
 	mov	ax,offset isStrVar
-	call	gcs3u			; string variable? (CX = genPrintArgs)
+	call	callUpper		; string variable? (CX = genPrintArgs)
 	jnc	gcs3			; yes
 gcs1c:	jmp	short gcs1b
 
@@ -600,7 +600,8 @@ gcs3n:	push	cx
 	jnc	gcs1d			; yes
 gcs3q:	ret				; no, so it's a syntax error
 gcs3p:	mov	ax,offset isProgram
-gcs3u:	cmp	ax,ds:[PSP_CODESIZE]	; is it loaded (see genUpper)?
+	DEFLBL	callUpper,near		; (call AX if it's loaded)
+	cmp	ax,ss:[PSP_CODESIZE]	; is it loaded (see genUpper)?
 	cmc				; (carry set if not)
 	jc	gcs3q			; no
 	jmp	ax

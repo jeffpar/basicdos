@@ -9,3 +9,4 @@ Both consoles are configured with borders, and a double-wide border indicates wh
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

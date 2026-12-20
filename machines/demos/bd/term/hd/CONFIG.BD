@@ -1,4 +1,4 @@
-REM No video: one console on a VT100 connected to COM1, with its shell on the hard disk
+REM Demonstration of a VT100 console on COM1, with no video
 LIBPATH=C:\BD\DLL
 SKIP=VKD
 PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN"

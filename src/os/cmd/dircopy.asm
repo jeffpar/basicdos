@@ -44,8 +44,9 @@ CODE    SEGMENT
 ; output file, which must be specified (see copyCat).  Files are always copied
 ; whole, as binary data, so /B (see CMD_SWITCHES) has no effect.
 ;
-; With /S, copySubs copies the files in subdirectories, too, and with /X, it
-; copies from an archive (see copyArc); it isn't part of the core.
+; With /S, copySubs (which isn't part of the core) copies the files in
+; subdirectories, too.  If the input is in an archive, we don't get here (see
+; arcSpec).
 ;
 ; cmdType uses cmdCopy with STDOUT as the output (so wildcards work, too),
 ; and like DOS, CTRLZ ends the output of every file (see copyData).
@@ -107,7 +108,7 @@ cp1a:	sub	cx,cx			; (no default)
 cp2:	mov	cx,di			; CX = output data for copyFile
 	pop	si
 	mov	dx,offset copySubs
-	TESTSW	<'S','X'>		; /S or /X?
+	TESTSW	<'S'>			; /S?
 	jz	cp2b			; no
 	jmp	genUpper		; yes
 cp2b:	push	si

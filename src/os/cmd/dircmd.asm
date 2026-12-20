@@ -9,7 +9,7 @@
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
 ; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and the
-; options that aren't part of the core (/F, /N, /R, /S, /T, /X, and /Z) are in
+; options that aren't part of the core (/F, /N, /R, /S, /T, /V, and /Z) are in
 ; diropt.asm.  (START /R, cmdRestart, is here only because dir.asm is out of
 ; symbol space.)
 ;
@@ -26,7 +26,8 @@
 CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
-	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs>
+	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs,dirSum>
+	EXTNEAR	<callUpper>
 	EXTNEAR	<askSure,cmdStartSes,getToken,restartMsg>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
@@ -46,9 +47,10 @@ CODE    SEGMENT
 ; console has room for (eg, 5 in 80).  /N, /T, and /Z sort each directory's
 ; listing by name, by date and time, or by size, and /R reverses the sort
 ; (see dirSort).  /F lists only the full name of each match, one per line
-; (see dirFull).  /X lists the contents of an archive (see arcFile).  /F, /N,
-; /R, /S, /T, /X, and /Z aren't part of the core, so dirOpts checks them
-; through genUpper, which reports "Not enough memory" if it isn't loaded.
+; (see dirFull).  /V verifies each file, by reading it, and prints its CRC (see
+; dirSum).  /F, /N, /R, /S, /T, /V, and /Z aren't part of the core, so dirOpts
+; checks them through genUpper, which reports "Not enough memory" if it isn't
+; loaded.  If the filespec is in an archive, we don't get here (see arcSpec).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -73,12 +75,11 @@ DEFPROC	cmdDir
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 	LOCVAR	dirPat,byte,14		; last component of the filespec
 ;
-; Any of /F, /N, /R, /S, /T, /X, and /Z (whose PSP_LETTERS bits are DIRF_*
+; Any of /F, /N, /R, /S, /T, /V, and /Z (whose PSP_LETTERS bits are DIRF_*
 ; flags; see dircmd.inc) goes to dirOpts, which checks them and returns the
-; flags (or for /X, returns to our caller).  /A and /F are the only letters
-; from A to H, and /N the only one from I to P, that DIR accepts (see
-; CMD_SWITCHES), so the low word of PSP_LETTERS can be merged with the high
-; word (/A's bit is masked off).
+; flags.  /A and /F are the only letters from A to H, and /N the only one from
+; I to P, that DIR accepts (see CMD_SWITCHES), so the low word of PSP_LETTERS
+; can be merged with the high word (/A's bit is masked off).
 ;
 	mov	ax,word ptr ds:[PSP_LETTERS+2]
 	or	ax,word ptr ds:[PSP_LETTERS]; AL = /F bit, AH = /N and /Z bits
@@ -322,19 +323,21 @@ dl5:	mov	al,16			; (AH and CH are zero)
 dl5a:	sub	al,cl			; AX = width of the char's field
 	PRINTF	<"%s%-*c">,si,ax,dx
 	cmp	[dirCol],ch		; was it the last column?
-	jne	dl6c			; no
+	jne	dl5b			; no
 	mov	al,[dirWide]
 	mov	[dirCol],al		; yes, so start a new row
 	call	printCRLF
-	jmp	short dl6c
+dl5b:	jmp	dl6c
 	IFDEF	DIRDOTS
 ;
 ; Otherwise, each entry is its entire name and its '*' or space, followed by
-; its size (or <DIR>) right-aligned to end in column 21, so that a line takes
-; 37 columns (unless a long name and a large size need more).
+; its size (or <DIR>) right-aligned to end in column 22, so that a line takes
+; 38 columns (unless a long name and a large size need more), or one column
+; less if the console has only 38 (see below).
 ;
-dl6:	mov	al,20			; (AH and CH are zero)
-	sub	al,cl			; AX = width of the size field
+dl6:	mov	ax,21
+	cmp	[bx].CON_COLS,39	; (CH is zero)
+	sbb	ax,cx			; AX = width of the size field
 	test	dh,10h			; DIRATTR_SUBDIR?
 	jnz	dl6a			; yes
 	PRINTF	<"%s%c%*ld">,si,dx,ax,ds:[PSP_DTA].FFB_SIZE,:2
@@ -342,27 +345,33 @@ dl6:	mov	al,20			; (AH and CH are zero)
 dl6a:	sub	al,4			; AX = width of the '<' field
 	mov	cl,3Ch			; CX = '<'
 	PRINTF	<"%s%c%*cDIR",3Eh>,si,dx,ax,cx
-dl6b:	mov	dx,ds:[PSP_DTA].FFB_DATE
-	mov	cx,ds:[PSP_DTA].FFB_TIME
 	ELSE
 ;
 ; Otherwise, each entry is its name and extension in PC DOS's columns (eg,
 ; "CONFIG   SYS", with the extension in column 10) and its '*' or space,
-; followed by its size (or <DIR>) in 8 columns, so that a line takes 37
-; columns, one less than PC DOS, for 40-column consoles with borders (an
-; 8-digit size touches a hidden file's '*', and a 9-digit size, which only
-; a CD-ROM can have, makes the line a column longer).
+; followed by its size (or <DIR>) in 9 columns, so that a line takes 38
+; columns.  But a 40-column console with borders has only 38, where a line
+; that long is followed by a blank line, so there, sizes get 8 columns.
 ;
 dl6:	PRINTF	<"%-8.*s %-3s%c">,ax,si,di,dx
-	test	dh,10h			; DIRATTR_SUBDIR? (MOVs don't change
-	mov	dx,ds:[PSP_DTA].FFB_DATE ; the flags)
-	mov	cx,ds:[PSP_DTA].FFB_TIME
+	mov	ax,9
+	cmp	[bx].CON_COLS,39
+	sbb	al,ah			; AX = width of the size field
+	test	dh,10h			; DIRATTR_SUBDIR?
 	jnz	dl6a			; yes
-	PRINTF	<"%8ld">,ds:[PSP_DTA].FFB_SIZE,:2
+	PRINTF	<"%*ld">,ax,ds:[PSP_DTA].FFB_SIZE,:2
 	jmp	short dl6b
-dl6a:	PRINTF	<"   ",3Ch,"DIR",3Eh>
+dl6a:	sub	al,4			; AX = width of the '<' field
+	mov	cl,3Ch			; CX = '<' (%c ignores CH)
+	PRINTF	<"%*cDIR",3Eh>,ax,cx
 	ENDIF
-dl6b:	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
+dl6b:	mov	dx,ds:[PSP_DTA].FFB_DATE
+	mov	cx,ds:[PSP_DTA].FFB_TIME
+	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
+	mov	ax,offset dirSum
+	call	callUpper		; print the file's CRC, for /V
+	call	printCRLF
+	DEFLBL	dirNoSum,near		; (or if there isn't one, an error)
 ;
 ; Update our totals
 ;
@@ -579,11 +588,9 @@ DEFPROC	cmdRestart
 	jne	re8			; no (it has more than one letter)
 	call	getToken		; any program?
 	jnc	re8			; yes
-	mov	dx,offset restartMsg
-	cmp	dx,ds:[PSP_CODESIZE]	; is restartMsg loaded (see genUpper)?
-	jae	re1			; no
-	call	dx
-re1:	call	askSure
+	mov	ax,offset restartMsg
+	call	callUpper		; (if it's loaded)
+	call	askSure
 	jnz	re9			; no (and carry is clear)
 	DOSUTIL	RESTART			; this shouldn't return
 re8:	mov	dx,offset cmdStartSes

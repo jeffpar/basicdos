@@ -1,24 +1,39 @@
-	REM ARCS.BAS: tests DIR and COPY with /X, which run BDARC.COM.
+	REM ARCS.BAS: tests DIR and COPY of archives, which run BDARC.COM,
+	REM and DIR /V.
 	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
 	REM compressed with a different method (its name says which).
 	FAILS = 0
-	DIR ARCS.ZIP/X/S > ARCS.TMP
+	V$ = ""
+	DIR ARCS.ZIP\ /S > ARCS.TMP
 	IF ERRORLEVEL THEN DEL ARCS.TMP : PRINT "ARCS skipped (unable to run BDARC)" : END
-	M$ = "DIR /X/S" : W = 8 : GOSUB 100
-	DIR ARCS.ZIP\S*.TXT/X > ARCS.TMP
-	M$ = "DIR /X wildcard" : W = 2 : GOSUB 100
-	F$ = "ARCS.ARC"
-	DIR F$/X > ARCS.TMP
-	M$ = "DIR /X variable" : W = 9 : GOSUB 100
+	M$ = "DIR /S" : W = 8 : GOSUB 100
+	DIR ARCS.ZIP\*.TXT > ARCS.TMP
+	M$ = "DIR root" : W = 7 : GOSUB 100
+	DIR ARCS.ZIP\S*.TXT > ARCS.TMP
+	M$ = "DIR wildcard" : W = 2 : GOSUB 100
+	DIR ARCS.ZIP\*.TXT /S /V > ARCS.TMP
+	V$ = " 98045851"
+	M$ = "DIR /S/V" : W = 8 : GOSUB 100
+	F$ = "ARCS.ARC\"
+	DIR F$/V > ARCS.TMP
+	M$ = "DIR variable" : W = 9 : GOSUB 100
+	DIR ARCS.ZIP\ /S /N /R /F > ARCS.TMP
+	OPEN "ARCS.TMP" FOR INPUT AS #1
+	LINE INPUT #1, A$
+	WHILE NOT EOF(1) : LINE INPUT #1, B$ : WEND
+	CLOSE #1
+	IF RIGHT$(A$, 19) <> "\ARCS.ZIP\STORE.TXT" OR RIGHT$(B$, 16) <> "\SUB\DEFLATE.TXT" THEN PRINT "DIR sort failed" : FAILS = FAILS + 1
+	DIR ARCS.BAS\
+	IF ERRORLEVEL = 0 THEN PRINT "DIR bad archive failed" : FAILS = FAILS + 1
+	COPY ARCS.ZIP\ ARCT /S
+	IF ERRORLEVEL THEN PRINT "COPY /S failed" : FAILS = FAILS + 1
+	COPY ARCS.ARC\ ARCT
+	IF ERRORLEVEL THEN PRINT "COPY failed" : FAILS = FAILS + 1
+	COPY ARCS.ZIP\SUB\DEFLATE.TXT ARCT\ONE.TXT
+	IF ERRORLEVEL THEN PRINT "COPY file failed" : FAILS = FAILS + 1
+	DIR ARCT /S /V > ARCS.TMP
+	M$ = "DIR /V" : W = 18 : GOSUB 100
 	DEL ARCS.TMP
-	DIR ARCS.BAS/X
-	IF ERRORLEVEL = 0 THEN PRINT "DIR /X bad archive failed" : FAILS = FAILS + 1
-	COPY ARCS.ZIP/X/S ARCT
-	IF ERRORLEVEL THEN PRINT "COPY /X/S failed" : FAILS = FAILS + 1
-	COPY ARCS.ARC/X ARCT
-	IF ERRORLEVEL THEN PRINT "COPY /X failed" : FAILS = FAILS + 1
-	COPY ARCS.ZIP\SUB\DEFLATE.TXT/X ARCT\ONE.TXT
-	IF ERRORLEVEL THEN PRINT "COPY /X file failed" : FAILS = FAILS + 1
 	REM Every copy must match ARCT\STORE.TXT, which is deleted last
 	READ F$
 	WHILE F$ <> ""
@@ -37,13 +52,13 @@
 	DATA "STORE1.TXT", "STORE2.TXT", "PACK3.TXT", "SQUEEZE4.TXT"
 	DATA "CRUNCH5.TXT", "CRUNCH6.TXT", "CRUNCH7.TXT", "CRUNCH8.TXT"
 	DATA "SQUASH9.TXT", ""
-	REM Count the files (all 1758 bytes) listed in ARCS.TMP; W is how many
-	REM there should be
+	REM Count the files (all 1758 bytes) listed in ARCS.TMP with the CRC V$;
+	REM W is how many there should be
 100	N = 0
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	WHILE NOT EOF(1)
 	LINE INPUT #1, L$
-	IF MID$(L$, 10, 12) = "TXT     1758" THEN N = N + 1
+	IF MID$(L$, 10, 13) = "TXT      1758" AND MID$(L$, 39) = V$ THEN N = N + 1
 	WEND
 	CLOSE #1
 	IF N <> W THEN PRINT M$; " failed:"; N; "files" : FAILS = FAILS + 1

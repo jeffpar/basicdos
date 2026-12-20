@@ -29,8 +29,9 @@ A successful build (`./mkdos.sh` or `./mk.sh`, with or without `debug`) updates 
 
 {{ include.options }}
 
-### **CONFIG.BD** from the BASIC-DOS Serial Debugger Demo diskette
+### **CONFIG.BD** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {% include_relative debug/CONFIG.BD %}
 ```
+{% include listings.html %}

@@ -31,7 +31,7 @@ G runs the program, and when it terminates, DEBUG reports `Program terminated no
 
 If the program can't be loaded, DEBUG displays `Unable to find` or `Unable to load` and its name (or `Invalid drive`, if its drive doesn't exist), and exits.
 
-Without a program, the registers are DEBUG's own, and since CS:IP holds a RET, G exits; the [L](#l) command then loads a program, as if it had been named on DEBUG's command line.
+Without a program, DEBUG allocates 32K of memory (or less, if that's all there is), and CS, DS, and ES are its segment, so it's free for the [A](#a), [E](#e), and [LS](#ls) commands to use at any offset from 100 (eg, `A 100` or `LS A: 0 1 100`).  CS:IP is offset 100, which holds a RET, so G exits; the [L](#l) command frees that memory and loads a program, as if it had been named on DEBUG's command line.
 
 A command can also be given as a switch, which DEBUG performs (without displaying the registers) before exiting; eg, `DEBUG /DB 40:0` dumps the BIOS data area, `DEBUG /DM` displays the memory map, and `DEBUG /?` lists the commands.  `/H` changes nothing, since DEBUG always halts at the prompt.
 
@@ -65,7 +65,7 @@ See the [DEBUG demo](/machines/demos/bd/hd/at/debug/) for a machine with the dri
 
 ### Typing Commands
 
-A command line can have up to 79 characters.  BACKSPACE (or DEL) erases a character, CTRL-C cancels the line, and any other control characters and non-ASCII keys (eg, cursor keys) are ignored.  Letters are converted to upper case, except inside quotes.  A command that isn't valid displays `?`.
+A command line can have up to 79 characters.  As a program, DEBUG has the same [editing keys](../../../intro/#typing-commands) as the command prompt, except that **Up Arrow** (or F3) recalls only the last line that was typed (at any of DEBUG's prompts), **Down Arrow** erases the line, and **Tab** counts as a space.  The driver can't use DOS to read a line, so it's simpler: BACKSPACE (or DEL) erases a character, and any other control characters and non-ASCII keys (eg, cursor keys) are ignored, except [CTRL-A](#ctrl-a).  Either way, CTRL-C cancels the line.  Letters are converted to upper case, except inside quotes.  A command that isn't valid displays `?`.
 
 All numbers in commands are hexadecimal, and any number may also be a 16-bit register name, such as DS or DX, or a sum or difference of numbers and register names, with no spaces (eg, `IP+2` or `SP-6`).  An *address* is [*segment*:]*offset* (eg, `DS:DX`), and a *range* is *address* [*end* \| L *count*].  Bytes that can't be read (eg, past the end of a segment) are displayed as `??`.
 
@@ -73,7 +73,7 @@ On an 80286 or later, unless real mode is requested (see [CPU](../../../cfg/#cpu
 
 ### Commands
 
-The L and Q commands exist only in program mode, the commands marked "Driver" exist only in the driver, and the commands marked "Not at ring 3" aren't available in program mode in [protected mode](#ring-3).  [?](#help) lists the commands that are available.
+The L, LS, and Q commands exist only in program mode, the commands marked "Driver" exist only in the driver, and the commands marked "Not at ring 3" aren't available in program mode in [protected mode](#ring-3).  [?](#help) lists the commands that are available.
 
 | Command | Description | Available |
 |---------|-------------|-----------|
@@ -86,13 +86,14 @@ The L and Q commands exist only in program mode, the commands marked "Driver" ex
 | [DI](#di) | Display the IDT | Driver, in protected mode |
 | [DL](#dl) | Display a session's LDT | Driver, in protected mode |
 | [DM](#dm) | Display the memory map | Always |
-| [DS](#ds) | Display a disk sector | Always |
+| [DS](#ds) | Display disk sectors | Always |
 | [E](#e) | Store bytes and strings in memory | Always |
 | [G](#g) | Resume, optionally to an address | Always |
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
 | [I, IW](#i-and-iw) | Read an I/O port | Not at ring 3 |
-| [L](#l) | Load a program or disk sectors | Program mode |
+| [L](#l) | Load a program | Program mode |
 | [LN](#ln) | Name the memory at an address | Not at ring 3 |
+| [LS](#ls) | Load disk sectors | Program mode |
 | [O, OW](#o-and-ow) | Write an I/O port | Not at ring 3 |
 | [P, PR](#p-and-pr) | Step over an instruction | Always |
 | [Q](#q) | Quit | Program mode |
@@ -103,7 +104,7 @@ The L and Q commands exist only in program mode, the commands marked "Driver" ex
 | [VL](#vl) | List traps | Not at ring 3 |
 | [VT](#vt) | Set traps | Not at ring 3 |
 | [?](#help) | List the commands | Always |
-| [CTRL-A](#ctrl-a) | Repeat the last command | Always |
+| [CTRL-A](#ctrl-a) | Repeat the last command | Driver |
 | [CTRL-C](#ctrl-c) | Stop a command's output | Always |
 
 #### A
@@ -235,15 +236,15 @@ As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the
 
 #### DS
 
-> DS *drive*: *sector*
+> DS *drive*: *sector* [*count*]
 
-Reads one sector of a drive and displays it as [DB](#d-db-and-dw) displays bytes, with each row's offset in the sector (0000 through 01F0) in place of an address.  *sector* is in hex, and relative to the start of the volume, as [L](#l)'s is (eg, 0 is the boot sector).  The sector is read into a buffer of DEBUG's own, so no memory changes, and D still continues from where it left off (as bytes).  `Unable to read sector` means that the sector couldn't be read (eg, it's past the end of the volume), and `Invalid drive` means that there's no such drive.
+Reads *count* sectors of a drive (1 by default), starting at *sector*, and displays them as [DB](#d-db-and-dw) displays bytes, with each row's offset in its sector (0000 through 01F0) in place of an address.  Both numbers are in hex, and *sector* is relative to the start of the volume, as [LS](#ls)'s is (eg, 0 is the boot sector).  Each sector is read into a buffer of DEBUG's own, so no memory changes, and D still continues from where it left off (as bytes).  `Unable to read sector` means that a sector couldn't be read (eg, it's past the end of the volume), which ends the command, and `Invalid drive` means that there's no such drive.
 
 	-DS A: 0
 	0000 E9 96 00 50 43 4A 53 2E-4F 52 47 00 02 02 01 00  ...PCJS.ORG.....
 	0010 02 70 00 D0 02 FD 02 00-09 00 02 00 00 00 00 00  .p..............
 
-As a program, DEBUG reads the sector with DOS, as L does, so an empty drive displays the usual `Abort, Retry, Fail?` prompt first, and a drive with a file open for writing can't be read.
+As a program, DEBUG reads the sectors with DOS, as LS does, so an empty drive displays the usual `Abort, Retry, Fail?` prompt first, and a drive with a file open for writing can't be read.
 
 The driver can't use DOS, so it asks the drive's own driver for the sector, which is safe only when the machine wasn't stopped while DOS was using a disk (or doing anything else that can't be interrupted), or while a hardware interrupt was being handled.  If it was (eg, at a breakpoint in a disk driver, or when a CTRL-C interrupted a DIR), DS displays `Unable to read sector`; resume with G and stop again (eg, when the system is waiting at a prompt).  The driver displays the same message for a diskette drive that BASIC-DOS hasn't used yet (eg, drive B: before the first DIR B:), and for a drive that isn't a FAT volume with 512-byte sectors (eg, a CD-ROM or network drive).
 
@@ -274,18 +275,21 @@ Reads a byte (or with IW, a word) from I/O port *port* and displays it (eg, `I 2
 
 #### L
 
-> L *program* [*arguments*]  
-> L *drive*: *sector* *count* *address*
+> L *program* [*arguments*]
 
-Available only in program mode.  The first form loads a program, if none is loaded, as if it had been named on DEBUG's command line.  If it can't be loaded, the error is displayed, and DEBUG stops again, with no program.
-
-The second form reads disk sectors, whether or not a program is loaded (eg, `L A: 0 1 2000:0`): it opens the drive for reading, reads *count* 512-byte sectors, starting at logical sector *sector* of the drive's volume (0 is its boot sector), into memory at *address*, and closes the drive ([DS](#ds) displays a sector instead, without storing it).  As with E, an *address* without a segment uses DS, which is DEBUG's own without a program, so choose an address that's free.  `Invalid drive` means that there's no such drive, and `Unable to read A:` means that the drive couldn't be opened (eg, a file on it is open for writing) or a sector couldn't be read (eg, it's past the end of the volume), in which case any earlier sectors have been stored.  An empty drive displays the usual `Abort, Retry, Fail?` prompt first.  An invalid *count* or *address* (eg, sectors that wouldn't fit in the segment) displays `?`.
+Available only in program mode.  L loads a program, if none is loaded, as if it had been named on DEBUG's command line.  If it can't be loaded, the error is displayed, and DEBUG stops again, with no program.
 
 #### LN
 
 > LN [*address*]
 
 "List near" displays *address* (CS:IP by default), its linear address, and the name of the memory it's in, as DM shows it (eg, `0E2F:0106 00E3F6 SLEEP`).
+
+#### LS
+
+> LS *drive*: *sector* *count* *address*
+
+Available only in program mode, whether or not a program is loaded.  "Load sectors" opens the drive for reading, reads *count* 512-byte sectors, starting at logical sector *sector* of the drive's volume (0 is its boot sector), into memory at *address*, and closes the drive (eg, `LS A: 0 1 100`; [DS](#ds) displays sectors instead, without storing them).  As with E, an *address* without a segment uses DS; without a program, that's [memory that DEBUG allocated](#running-debug-as-a-program), and otherwise, choose an address that the program isn't using.  `Invalid drive` means that there's no such drive, and `Unable to read A:` means that the drive couldn't be opened (eg, a file on it is open for writing) or a sector couldn't be read (eg, it's past the end of the volume), in which case any earlier sectors have been stored.  An empty drive displays the usual `Abort, Retry, Fail?` prompt first.  An invalid *count* or *address* (eg, sectors that wouldn't fit in the segment) displays `?`.
 
 #### O and OW
 
@@ -415,7 +419,7 @@ Lists the commands that are available.
 
 #### CTRL-A
 
-At an empty prompt, CTRL-A displays the last command and performs it again, so pressing CTRL-A repeatedly repeats a command (eg, T or P).
+In the driver, CTRL-A at an empty prompt displays the last command and performs it again, so pressing CTRL-A repeatedly repeats a command (eg, T or P).  As a program, DEBUG uses DOS's [editing keys](#typing-commands), where CTRL-A moves the cursor left one word, so press **Up Arrow** and then **Enter** instead.
 
 #### CTRL-C
 

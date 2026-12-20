@@ -616,6 +616,7 @@ ti6:	test	bl,TCP_ACK		; an acknowledgment?
 	adc	es:[CT_SNDUNA].HW,0
 	call	get_ticks
 	mov	es:[CT_SENT],ax
+	mov	es:[CT_TIME],ax		; (progress; see wait_more)
 	call	in_flight		; has SNDUNA passed SNDNXT?
 	jns	ti6b			; no
 	call	go_back			; yes
@@ -679,7 +680,9 @@ ti7b:	pop	dx			; DX = data length
 	jz	ti7f			; no
 	mov	es:[CT_STATE],TS_CLOSED
 	inc	cx			; (FIN counts as a byte)
-ti7f:	mov	ax,es:[CT_RCVNXT].LW
+ti7f:	call	get_ticks
+	mov	es:[CT_TIME],ax		; (progress; see wait_more)
+	mov	ax,es:[CT_RCVNXT].LW
 	mov	dx,es:[CT_RCVNXT].HW
 ti7c:	add	ax,cx
 	adc	dx,0

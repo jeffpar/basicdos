@@ -12,11 +12,12 @@
 ;
 
 ;
-; dirFlags values (DIRF_*).  DIRF_REV, DIRF_SUBS, DIRF_TIME, and DIRF_ARC are
-; the bits of /R, /S, /T, and /X in the high word of PSP_LETTERS, DIRF_FULL is
-; the bit of /F in its low byte, merged with them, and DIRF_SIZE and DIRF_NAME
-; are the bits of /Z there and of /N in the low word's high byte, merged and
-; shifted (DIRF_AH, which dirOpts shifts right 1; see cmdDir).
+; dirFlags values (DIRF_*).  DIRF_REV, DIRF_SUBS, and DIRF_TIME are the bits of
+; /R, /S, and /T in the high word of PSP_LETTERS, DIRF_FULL is the bit of /F in
+; its low byte, merged with them (it's also the bit of /V in the high word, so
+; dirOpts has to check which it is), and DIRF_SIZE and DIRF_NAME are the bits
+; of /Z there and of /N in the low word's high byte, merged and shifted
+; (DIRF_AH, which dirOpts shifts right 1; see cmdDir).
 ;
 DIRF_SIZE	equ	01h		; /Z (sort by size, largest first)
 DIRF_REV	equ	02h		; /R (reverse the sort order)
@@ -26,8 +27,7 @@ DIRF_NAME	equ	10h		; /N (sort by name)
 DIRF_FULL	equ	20h		; /F (list only full names)
 DIRF_LISTED	equ	40h		; a directory has been listed
 DIRF_EMPTY	equ	80h		; an empty root is being listed
-DIRF_ARC	equ	80h		; /X (for dirOpts only; see arcFile)
-DIRF_AL		equ	DIRF_FULL OR DIRF_REV OR DIRF_SUBS OR DIRF_TIME OR 80h
+DIRF_AL		equ	DIRF_FULL OR DIRF_REV OR DIRF_SUBS OR DIRF_TIME
 DIRF_AH		equ	(DIRF_SIZE OR DIRF_NAME) SHL 9 ; /Z and /N in AH
 
 ;

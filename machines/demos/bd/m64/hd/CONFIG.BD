@@ -1,4 +1,4 @@
-REM Real mode (eg, for MZ programs like WOLF3D.EXE), using a shell on the hard disk
+REM Demonstration of a single-console hard disk configuration in real mode
 LIBPATH=C:\BD\DLL
 CPU=8088
 PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN"

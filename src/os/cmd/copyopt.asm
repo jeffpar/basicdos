@@ -8,11 +8,12 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
-; overwrites a file (unless /Y was specified), /S (subdirectories), and /X
-; (archives, which BDARC.COM reads; DIR /X uses that, too).  This module is
-; linked after INIT.OBJ (see CMD.LRF), so if only the core was loaded, copyOpen
-; overwrites files without asking, and cmdType reaches copySubs through
-; genUpper, which reports "Not enough memory".
+; overwrites a file (unless /Y was specified), /S (subdirectories), and copying
+; from archives (which BDARC.COM reads; see arcSpec, which DIR uses, too).
+; This module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
+; loaded, copyOpen overwrites files without asking, cmdType reaches copySubs
+; through genUpper, which reports "Not enough memory", and a path that goes
+; into an archive is just one that doesn't exist.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -20,7 +21,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkDir,closeInput,cmdFile,copySelf,copyWild,fileError>
+	EXTNEAR	<chkDir,closeInput,cmdCopy,cmdDir,cmdFile,copySelf>
+	EXTNEAR	<copyWild,fileError>
 	EXTNEAR	<openError,openOutput,printCRLF,scanSpec,walkFiles>
 	EXTBYTE	<VERB_MD>
 
@@ -40,11 +42,12 @@ CT_OUTPUT	equ	2
 CT_FFB		equ	4
 CT_SIZE		equ	(size FFB + 1) AND NOT 1
 ;
-; arcFile's command line: "BDARC ", "/Y ", the original command (copyArgs
-; allows no more than 126 characters after a program's name), and a null.
+; arcSpec's command line: "BDARC ", "/Y ", the command's name (at most 4
+; characters) and a space, its arguments (copyArgs allows no more than 126
+; characters after a program's name), and a null.
 ;
 ARC_MAX		equ	126
-ARC_SIZE	equ	(6 + 3 + ARC_MAX + 1 + 1) AND NOT 1
+ARC_SIZE	equ	(6 + 3 + 5 + ARC_MAX + 1 + 1) AND NOT 1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -120,38 +123,84 @@ ENDPROC	askCopy
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; copyArc
+; arcSpec
 ;
-; For /X, the input is an archive, or part of one (eg, "FOO.ZIP\SRC\*.ASM"),
-; so run BDARC.COM with the command we were given (eg, "COPY FOO.ZIP/X/S SUB"
-; runs "BDARC COPY FOO.ZIP/X/S SUB"), which does the rest; if the command isn't
-; supposed to ask before overwriting a file (see askCopy), then add /Y to it.
-; DIR /X uses the arcFile entry.
+; Check whether DIR's filespec, or COPY's input, goes into an archive (or in
+; other words, through a file: eg, "FOO.ZIP\", "FOO.ZIP\*.TXT", or
+; "FOO.ZIP\SRC\*.ASM").  If so, run BDARC.COM with the command we were given
+; (eg, "DIR FOO.ZIP\ /S" runs "BDARC DIR FOO.ZIP\ /S"), which does the rest; if
+; it's a COPY that isn't supposed to ask before overwriting a file (see
+; askCopy), then add /Y to it.
 ;
-; BDARC checks the arguments, and if they're invalid, its exit code is
-; ERR_USAGE, so parseDOS displays the usage of COPY (or DIR), not BDARC.
+; We know only that it's a file; BDARC checks that it's an archive.  It also
+; checks the arguments, and if they're invalid, its exit code is ERR_USAGE, so
+; parseDOS displays the usage of DIR (or COPY), not BDARC.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
-;	TOKENBUF contains the command, which ends with a CR or a null
+;	DI -> TOKENBUF (the command, which ends with a CR or a null)
+;	DS:SI -> filespec in LINEBUF, with length CX
+;	The address of the command's handler is on the stack
 ;
 ; Outputs:
-;	See cmdFile
+;	If it's not an archive, nothing; otherwise, we return to cmdDOS's
+;	caller instead (see cmdFile)
 ;
 ; Modifies:
-;	Any
+;	AX, DX (or any, if it's an archive)
 ;
 ; Called by:
-;	copySubs, dirOpts (via arcFile)
+;	cmdDOS (calls it if it was loaded)
 ;
-DEFPROC	copyArc
+DEFPROC	arcSpec
+	pop	ax
+	pop	dx			; DX = the command's handler
+	push	dx
+	push	ax
+	cmp	dx,offset cmdDir
+	je	as0
+	cmp	dx,offset cmdCopy
+	jne	as9
+as0:	push	cx
+	push	si
+	push	di
+	mov	di,si			; DI -> filespec
+	mov	al,'+'			; is it a list of files to concatenate?
+	repne	scasb
+	mov	di,si
+	je	as8			; yes
+as1:	lodsb
+	test	al,al			; the end?
+	jz	as8			; yes
+	cmp	al,[bx].PATH_CHAR
+	jne	as1
+	mov	byte ptr [si-1],0
+	mov	dx,di			; DS:DX -> everything before it
+	mov	ax,DOS_DSK_GETATTR
+	int	21h			; CX = attributes, if it exists
+	mov	al,[bx].PATH_CHAR	; (MOVs don't change the carry)
+	mov	[si-1],al
+	jc	as1			; (eg, it's a drive, or nothing)
+	test	cl,10h			; DIRATTR_SUBDIR?
+	jnz	as1			; yes
+	jmp	short as1a		; no
+as8:	pop	di
+	pop	si
+	pop	cx
+as9:	ret
+as1a:	add	sp,8			; discard everything we pushed,
+	pop	ax			; our return address, and the handler
+	mov	dl,0			; DL = 0 (no /Y)
+	TESTSW	<'Y'>			; /Y?
+	jnz	as2			; yes
+	cmp	ax,offset cmdCopy
+	jne	as3			; (DIR doesn't have one)
 	cmp	ds:[PSP_BASIC],0	; is a program running?
-	jne	ca1			; yes
-	test	[bx].CMD_FLAGS,CMD_SINGLE
-	jz	ca2			; not COMMAND /C
-ca1:	or	byte ptr ds:[PSP_LETTERS+3],1 SHL ('Y'-'Q'-8)
-	DEFLBL	arcFile,near
-ca2:	sub	sp,ARC_SIZE
+	jne	as2			; yes
+	test	[bx].CMD_FLAGS,CMD_SINGLE ; COMMAND /C?
+	jz	as3			; no
+as2:	inc	dx			; DL = 1 (/Y)
+as3:	sub	sp,ARC_SIZE
 	mov	di,sp
 	mov	ax,'B' OR ('D' SHL 8)
 	stosw
@@ -159,47 +208,52 @@ ca2:	sub	sp,ARC_SIZE
 	stosw
 	mov	ax,'C' OR (' ' SHL 8)
 	stosw
-	TESTSW	<'Y'>			; /Y? (never, for DIR)
-	jz	ca3			; no
+	test	dl,dl			; /Y?
+	jz	as4			; no
 	mov	al,[bx].SWITCH_CHAR
 	mov	ah,'Y'
 	stosw
 	mov	al,' '
 	stosb
-ca3:	mov	si,[bx].TOKENBUF.TOK_DATA[0].TOKLET_OFF
-	mov	cx,ARC_MAX
-ca4:	lodsb
+as4:	mov	si,[bx].TOKENBUF.TOK_DATA[0].TOKLET_OFF
+	mov	ch,0
+	mov	cl,[bx].TOKENBUF.TOK_DATA[0].TOKLET_LEN
+	rep	movsb			; copy the command's name, separately,
+	mov	al,' '			; since a path char can follow it
+	stosb
+	mov	cl,ARC_MAX
+as5:	lodsb
 	cmp	al,CHR_RETURN		; the end?
-	jbe	ca5			; yes
+	jbe	as7			; yes
 	cmp	al,'/'			; a switch right after a name?
-	jne	ca4a			; (no other switch char can be)
+	jne	as6			; (no other switch char can be)
 	cmp	al,[bx].SWITCH_CHAR
-	jne	ca4a			; no
+	jne	as6			; no
 	mov	byte ptr [di],' '	; separate them, in case the name is a
 	inc	di			; string variable (see copyArgs)
 	dec	cx
-	jz	ca5
-ca4a:	stosb
-	loop	ca4
-ca5:	mov	al,0
+	jz	as7
+as6:	stosb
+	loop	as5
+as7:	mov	al,0
 	stosb
 	mov	si,sp			; SI -> "BDARC"
 	mov	cx,5
+	lea	di,[bx].TOKENBUF
 	mov	[bx].CMD_ARG,ch		; it's the first command, so cmdFile
 	call	cmdFile			; waits for it
 	mov	si,sp
 	lea	sp,[si+ARC_SIZE]	; (carry unchanged)
 	ret
-ENDPROC	copyArc
+ENDPROC	arcSpec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; copySubs
 ;
-; For /S (without /X; see copyArc), copy the files matching the input filespec
-; (or all the files, if it's a directory), and those in every subdirectory, to
-; the same directories of the output directory, which is created if it doesn't
-; exist.
+; For /S, copy the files matching the input filespec (or all the files, if it's
+; a directory), and those in every subdirectory, to the same directories of the
+; output directory, which is created if it doesn't exist.
 ;
 ; A directory's first cluster is FFB_DIRCLN, and the first word of
 ; FFB_RESERVED, which only BASDOS32 (whose cluster numbers are 32 bits) sets,
@@ -228,8 +282,6 @@ DEFPROC	copySubs
 	LOCVAR	cpPat,byte,14		; last component of the input filespec
 	LOCVAR	cpDrive,byte		; output directory's drive #
 	LOCVAR	cpFound,byte		; non-zero if any file matched
-	TESTSW	<'X'>			; /X?
-	jnz	copyArc			; yes
 	ENTER
 	mov	[cpOut],cx
 	mov	[cpFound],0

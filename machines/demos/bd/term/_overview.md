@@ -9,8 +9,9 @@ BASIC-DOS doesn't require one either.  {% if include.hw == "at" %}The diskette's
 
 {% if hd %}The hard disk's **BD\\SAMPLES** directory contains text copies of the BASIC samples from the IBM PC DOS 1.00 diskette (eg, DONKEY.BAS), but most of them use graphics{% else %}DONKEY.BAS, the BASIC game from the IBM PC DOS 1.00 diskette, uses graphics{% endif %}, so try the [Color (with FPU)](../../s80/{{ include.hw }}/) machine demo instead.
 
-### **CONFIG.BD** from the BASIC-DOS {% if include.hw == "at" %}HD Dual Terminal{% elsif hd %}HD Terminal Only{% else %}Terminal Only{% endif %} Demo Diskette
+### **CONFIG.BD** from the BASIC-DOS {% if include.hw == "at" %}HD Multi-Terminal{% elsif hd %}HD Terminal{% else %}Terminal{% endif %} Demo Diskette
 
 ```
 {% if include.hw == "at" %}{% include_relative dual/CONFIG.BD %}{% elsif hd %}{% include_relative hd/CONFIG.BD %}{% else %}{% include_relative CONFIG.BD %}{% endif %}
 ```
+{% include listings.html %}

@@ -37,7 +37,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TREE, VOL, and WEB are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
-- [BDARC.COM](bdarc/): lists and extracts the files in ARC and ZIP files, for [DIR /X and COPY /X](../disk/#archives)
+- [BDARC.COM](bdarc/): lists and extracts the files in ARC and ZIP files, for [DIR and COPY](../disk/#archives)
 - BOOT16.BIN and BOOT32.BIN (in **BD\\SYS**, on the 1.44M release diskette): the boot code that [FORMAT](format/#large-volumes) and [SYS](sys/) give FAT32 volumes, and other volumes when the system drive is a FAT32 volume (not commands)
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
 - [CLAUDE.BAS](claude/) (in **BD\\DEMOS**, on the hard disk and release Disk 2): asks Claude a question, through a gateway on COM2

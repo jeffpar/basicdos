@@ -38,3 +38,9 @@
     color: #ffcc00;
   }
 }
+
+/* a long directory listing (eg, a hard disk's; see _includes/listings.html) scrolls */
+.disk-listing pre {
+  max-height: 480px;
+  overflow-y: auto;
+}

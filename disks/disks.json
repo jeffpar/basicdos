@@ -26,8 +26,7 @@
     "  hd           a hard disk, which pc.js builds",
     "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
     "  final        built only with FINAL binaries (so it's only in disks/current)",
-    "  kb           its size, if not 360",
-    "  listing      writes its directory listing (see writeListing() in gulpfile.js), for the release page"
+    "  kb           its size, if not 360"
   ],
   "lists": {
     "allDemos": {
@@ -81,7 +80,6 @@
       "title": "BASIC-DOS {VERSION} (Disk 1)",
       "folders": [ "bd", { "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ], "BD/FNT": null, "BD/DLL": null } ],
       "img": true,
-      "listing": true,
       "final": true
     },
     "BASICDOS-360K-DISK2": {
@@ -101,7 +99,6 @@
         "BD/SAMPLES": [ "[BD/SAMPLES]" ]
       },
       "img": true,
-      "listing": true,
       "final": true
     },
     "BASICDOS-1440K": {
@@ -147,13 +144,13 @@
         "The Session Manager diskette is a demo diskette with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
         "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers).  To leave room, it also",
-        "leaves out BDARC.COM, and COMP.BAS (on release Disk 2, which its demo page loads in drive B:)."
+        "leaves out BDARC.COM, and COMP.BAS and DISKCOPY.BAS (on release Disk 2, which its demo page loads in drive B:)."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",
       "folders": [ "demo", {
         "BD/BIN": [ "[BD/BIN]", "-BDARC.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
-        "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
+        "BD/BAS": [ "[BD/BAS]", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-WEB.BAS" ],
         "BD/SYS": null,
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
       } ]

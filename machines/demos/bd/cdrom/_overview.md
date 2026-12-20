@@ -14,7 +14,7 @@ To test how BASIC-DOS copes with the programs on a disc, run `\TESTS\MISC\CDTEST
 {{ include.options }}
 
 {% if include.dual %}
-### **CONFIG.BD** from the BASIC-DOS CD-ROM Dual-Monitor Demo diskette
+### **CONFIG.BD** from the BASIC-DOS CD-ROM Dual-Monitor Demo Diskette
 
 ```
 {% include_relative dual/CONFIG.BD %}
@@ -26,3 +26,4 @@ To test how BASIC-DOS copes with the programs on a disc, run `\TESTS\MISC\CDTEST
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}
 ```
 {% endif %}
+{% include listings.html %}

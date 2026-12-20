@@ -9,11 +9,11 @@
 ;
 ; The DIR options that aren't part of COMMAND's core: /S (subdirectories), /N,
 ; /T, and /Z (sorting by name, by date and time, or by size), /R (reversing the
-; sort), /F (full names only), and /X (archives; see arcFile).  This module is
-; linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches dirOpts through
-; genUpper, which reports "Not enough memory" if only the core was loaded; the
-; other procedures here are reached only when dirOpts has returned the flags
-; that select them.
+; sort), /F (full names only), and /V (verifying the files, and printing their
+; CRCs).  This module is linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches
+; dirOpts through genUpper, which reports "Not enough memory" if only the core
+; was loaded; the other procedures here (but for dirSum) are reached only when
+; dirOpts has returned the flags that select them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -22,7 +22,9 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<arcFile,dirFirst,dirTree,freeEnv,usageError>
+	EXTNEAR	<closeInput,dirFirst,dirNoSum,dirTree,fileError,freeEnv>
+	EXTNEAR	<openInput,printCRLF,usageError>
+	EXTBYTE	<VERB_READ>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -44,25 +46,31 @@ SORT_NEXT	equ	0		; offset of the next entry for dirPull
 SORT_COUNT	equ	2		; number of entries left for dirPull
 SORT_STEP	equ	4		; dirPull's step (negated for /R)
 SORT_LIMIT	equ	4		; end of the block, while it's filled
-SORT_ENTRY	equ	6		; offset of the first entry
+SORT_SUM	equ	6		; end of the entries (see dirSum)
+SORT_ENTRY	equ	8		; offset of the first entry
 SORT_SIZE	equ	size FFB - FFB_ATTR
+;
+; For /V, dirSum needs a CRC table and a buffer, in a block of its own, or if
+; the matches are sorted, at the end of their block.
+;
+SUM_TABLE	equ	256 * 4
+SUM_BUFFER	equ	2000h
+SUM_SIZE	equ	SUM_TABLE + SUM_BUFFER
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; dirOpts
 ;
-; Check DIR's /F, /N, /R, /S, /T, and /Z switches, and convert them to DIRF_*
-; flags; for /X, arcFile runs BDARC (which checks the other switches, since it
-; accepts only /S) instead of cmdDir.  Only one of /N, /T, and /Z can be used,
-; and /F can't be used with /W; /R without a sort option has no effect.
+; Check DIR's /F, /N, /R, /S, /T, /V, and /Z switches, and convert them (but
+; for /V; see dirSum) to DIRF_* flags.  Only one of /N, /T, and /Z can be used,
+; and only one of /F, /V, and /W; /R without a sort option has no effect.
 ;
 ; Inputs:
-;	AL = PSP_LETTERS bits of /F, /R, /S, /T, and /X (DIRF_FULL, DIRF_REV,
-;	DIRF_SUBS, DIRF_TIME, and DIRF_ARC), AH = 02h for /Z, 20h for /N
+;	AL = PSP_LETTERS bits of /F or /V, /R, /S, and /T (DIRF_FULL, DIRF_REV,
+;	DIRF_SUBS, and DIRF_TIME), AH = 02h for /Z, 20h for /N
 ;
 ; Outputs:
 ;	If carry clear, AL = DIRF_* flags; otherwise, it's a usage error
-;	(for /X, we return to cmdDir's caller instead)
 ;
 ; Modifies:
 ;	AX, DX
@@ -71,11 +79,7 @@ SORT_SIZE	equ	size FFB - FFB_ATTR
 ;	cmdDir (through genUpper)
 ;
 DEFPROC	dirOpts
-	test	al,al			; /X?
-	jns	do1			; no
-	pop	ax			; yes, so discard cmdDir's address
-	jmp	arcFile
-do1:	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
+	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
 	or	al,ah			; AL = DIRF_* flags
 	mov	ah,al
 	and	ah,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; AH = the sort flags
@@ -83,9 +87,14 @@ do1:	shr	ah,1			; AH = DIRF_SIZE and DIRF_NAME bits
 	dec	dx
 	and	dl,ah			; is more than one sort flag set?
 	jnz	do8			; yes
-	test	al,DIRF_FULL		; /F? (carry clear)
+	test	al,DIRF_FULL		; /F or /V? (carry clear)
 	jz	do9			; no
-	TESTSW	<'W'>			; /W, too? (carry clear)
+	TESTSW	<'W'>			; /W, too?
+	jnz	do8			; yes
+	TESTSW	<'V'>			; /V? (carry clear)
+	jz	do9			; no
+	and	al,NOT DIRF_FULL
+	TESTSW	<'F'>			; /F, too? (carry clear)
 	jz	do9			; no
 do8:	jmp	usageError
 do9:	ret
@@ -301,20 +310,26 @@ sb17:	lodsb
 	stosb
 	jmp	dirTree
 ;
-; Find the next entry, but first, check for a CTRLC: DOS does that when a
-; program writes to a device, and when nothing matches, a listing of many
-; subdirectories writes nothing.  Writing zero bytes is enough (to STDERR,
-; since on STDOUT, it would end a pipe's input).
+; Find the next entry, but first, check for a CTRLC, since when nothing
+; matches, a listing of many subdirectories writes nothing.
 ;
 	DEFLBL	dirNext,near
+	call	chkCtrlC
+	mov	ah,DOS_DSK_FNEXT
+	int	21h
+	ret
+;
+; DOS checks for a CTRLC when a program writes to a device.  Writing zero bytes
+; is enough (to STDERR, since on STDOUT, it would end a pipe's input).  This
+; changes AX and CX (to zero).
+;
+	DEFLBL	chkCtrlC,near
 	push	bx
 	sub	cx,cx
 	mov	bx,STDERR
 	mov	ah,DOS_HDL_WRITE
 	int	21h
 	pop	bx
-	mov	ah,DOS_DSK_FNEXT
-	int	21h
 	ret
 ENDPROC	dirSubs
 
@@ -399,8 +414,12 @@ so2:	add	si,SORT_SIZE		; does the block exceed 64K?
 	mov	ah,DOS_DSK_FNEXT
 	int	21h
 	jnc	so2
-	mov	cl,4
 	mov	bx,si
+	TESTSW	<'V'>			; /V?
+	jz	so2a			; no
+	add	bx,SUM_SIZE		; yes, so make room for dirSum, too
+	jc	so4
+so2a:	mov	cl,4
 	shr	bx,cl			; BX = # of paragraphs
 	mov	ax,DOS_MEM_ALLOC SHL 8
 	int	21h			; AX = segment of the block
@@ -419,6 +438,7 @@ so5:	pop	bx
 	mov	es,ax
 	sub	si,15
 	mov	es:[SORT_LIMIT],si
+	mov	es:[SORT_SUM],si
 	mov	word ptr es:[SORT_COUNT],0
 	call	dirFirst		; find the first match again
 	jnc	so6
@@ -559,6 +579,161 @@ pl8:	pop	es
 	stc
 pl9:	ret
 ENDPROC	dirPull
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirSum
+;
+; For /V, after dirList prints an entry, read the entire file, and print its
+; CRC, which is the same CRC-32 that a ZIP file has for each of its files, and
+; that BDARC prints for DIR /V.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DTA -> the entry's FFB
+;	dirList's CX, DX, and DI (the end of the directory part of the filespec
+;	in LINEBUF) are on the stack
+;
+; Outputs:
+;	None (if there's an error, it's reported, ERRORLEVEL is set, and we
+;	return to dirNoSum instead)
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	dirList (calls it if it was loaded)
+;
+DEFPROC	dirSum
+	TESTSW	<'V'>			; /V?
+	jz	su0			; no
+	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
+	jz	su1			; no
+su0:	ret
+su1:	push	bp
+	mov	bp,sp
+	mov	di,[bp+8]		; DI -> end of the directory part
+	mov	bp,bx			; BP -> CMDHEAP
+	mov	si,PSP_DTA + FFB_NAME
+	mov	cx,size FFB - FFB_NAME
+	rep	movsb			; append the file's name
+	lea	si,[bx].LINEBUF
+	mov	dx,offset VERB_READ
+	push	dx
+	call	openInput
+	jc	su8
+	mov	ax,[bx].EXECDATA.EPB_ENVSEG
+	test	ax,ax			; did dirSort allocate a block?
+	jz	su1a			; no
+	mov	es,ax
+	mov	di,es:[SORT_SUM]	; yes, so there's room at the end
+	jmp	short su2
+su1a:	mov	bx,SUM_SIZE SHR 4
+	mov	ax,DOS_MEM_ALLOC SHL 8
+	int	21h
+	mov	bx,bp
+	jnc	su1b
+;
+; Close the file, and then report the error, if there was one.
+;
+su7:	pushf
+	push	ax
+	call	closeInput
+	pop	ax
+	popf
+su8:	pop	dx			; DX = VERB_READ
+	pop	bp
+	jnc	su9
+	push	ax
+	call	printCRLF
+	pop	ax
+	lea	si,[bx].LINEBUF
+	call	fileError		; report "Unable to read X"
+	mov	[bx].EXIT_CODE,1
+	pop	ax			; discard our return address
+	jmp	dirNoSum
+su9:	ret
+;
+; Calculate the CRC.
+;
+su1b:	mov	[bx].EXECDATA.EPB_ENVSEG,ax
+	mov	es,ax
+	sub	di,di			; (DI = 0 if the block is ours)
+su2:	push	di
+;
+; Build the table: each entry is what 8 bits of data do to the CRC.
+;
+	sub	bx,bx
+su3:	mov	ax,bx
+	cwd				; (AH is zero, so DX is, too)
+	mov	cx,8
+su4:	shr	dx,1
+	rcr	ax,1
+	jnc	su5
+	xor	ax,8320h
+	xor	dx,0EDB8h		; (the polynomial is EDB88320h)
+su5:	loop	su4
+	stosw
+	xchg	ax,dx
+	stosw
+	inc	bl
+	jnz	su3
+	push	es
+	pop	ds
+	mov	si,di			; DS:SI -> buffer
+	sub	di,SUM_TABLE		; DI -> table
+	mov	ax,-1
+	cwd				; DX:AX = initial CRC
+su6:	push	ax
+	push	dx
+	call	chkCtrlC
+	mov	dx,si
+	mov	cx,SUM_BUFFER
+	mov	bx,ss:[bp].HDL_INPUT
+	mov	ah,DOS_HDL_READ
+	int	21h
+	xchg	cx,ax			; CX = bytes read (or error code)
+	pop	dx
+	pop	ax
+	jc	su6b
+	jcxz	su6c			; that's the end of the file
+	push	si
+su6a:	mov	bl,[si]
+	inc	si
+	xor	bl,al
+	mov	bh,0
+	shl	bx,1
+	shl	bx,1			; BX = offset of the entry
+	mov	al,ah
+	mov	ah,dl
+	mov	dl,dh
+	mov	dh,0
+	xor	ax,[bx+di]
+	xor	dx,[bx+di+2]
+	loop	su6a
+	pop	si
+	jmp	su6
+su6b:	xchg	ax,cx			; AX = error code
+su6c:	pushf
+	push	ss
+	pop	ds
+	push	ss
+	pop	es
+	mov	bx,bp			; BX -> CMDHEAP
+	popf
+	pop	di
+	jc	su6d
+	not	ax
+	not	dx
+	PRINTF	<" %08lx">,ax,dx
+	clc
+su6d:	pushf
+	test	di,di			; is the block ours?
+	jnz	su6e			; no
+	call	freeEnv
+su6e:	popf
+	jmp	su7			; close the file
+ENDPROC	dirSum
 
 CODE	ENDS
 

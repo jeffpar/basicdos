@@ -32,3 +32,4 @@ The diskette's **CONFIG.BD** starts only **SM.EXE**, the BASIC-DOS Session Manag
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

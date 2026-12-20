@@ -46,3 +46,4 @@ To set up the hard disk, type `FORMAT C: /S`: since the disk has no partition ta
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}
 ```
+{% include listings.html %}

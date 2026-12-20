@@ -7,3 +7,4 @@ The BASIC-DOS Multi-Console Demo diskette's **CONFIG.BD** runs FOUR consoles, tw
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

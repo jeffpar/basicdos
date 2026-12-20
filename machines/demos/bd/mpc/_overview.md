@@ -11,3 +11,4 @@ After you quit the game, the CD-ROM drive (drive D:) has the same discs as the [
 ```
 {% include_relative CONFIG.BD %}
 ```
+{% include listings.html %}

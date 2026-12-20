@@ -21,6 +21,7 @@ CODE    SEGMENT
 	ENDIF
 	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,cmdLoad,chkProgram>
 	EXTNEAR	<freeIdleVars,resetVars,findVar,cmdPipe,runLine,usageError>
+	EXTNEAR	<arcSpec,callUpper>
 	EXTNEAR	<enterLine,editPrompt,genUpper,runFile,showPrompt,readCmd>
 	EXTNEAR	<saveChains,restoreChains,compactStrs,cmdInit>
 	EXTNEAR	<saveMode,restoreMode,runTransient,transParas,resSum,resParas>
@@ -1170,6 +1171,13 @@ cd1a:	push	ax			; program are START's (see utl_parsesw)
 	mov	si,offset DIR_DEF
 	mov	cx,DIR_DEF_LEN - 1
 	call	getFileName
+;
+; If arcSpec is loaded, and the command is DIR or COPY, and the filespec goes
+; into an archive (eg, "FOO.ZIP\*.TXT"), arcSpec runs BDARC instead, and then
+; returns to our caller.
+;
+	mov	ax,offset arcSpec
+	call	callUpper
 
 cd8:	pop	dx			; DX = handler again
 	test	dx,dx
@@ -1254,12 +1262,12 @@ CMD_SWITCHES	label	byte
 	dw	NOT (1 SHL ('D'-'A')),0FFFFh
 	db	4			; TIME /D /P
 	dw	NOT ((1 SHL ('D'-'A')) OR (1 SHL ('P'-'A'))),0FFFFh
-	db	20			; COPY /B /S /X /Y
+	db	20			; COPY /B /S /Y
 	dw	NOT (1 SHL ('B'-'A'))
-	dw	NOT 0184h		; (S, X, and Y: bits 2, 7, and 8)
-	db	21			; DIR /A /F /N /R /S /T /W /X /Z
+	dw	NOT 0104h		; (S and Y: bits 2 and 8)
+	db	21			; DIR /A /F /N /R /S /T /V /W /Z
 	dw	NOT 2021h		; (A, F, and N: bits 0, 5, and 13)
-	dw	NOT 02CEh		; (R, S, T, W, X, and Z)
+	dw	NOT 026Eh		; (R, S, T, V, W, and Z)
 	db	0
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

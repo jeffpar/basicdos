@@ -24,11 +24,8 @@ Attributes:\
 [b+]AUTO [*line*][,*increment*]
 Prompts for program lines, starting with *line* (default 10) and adding *increment* (default 10) each time.  Press ENTER with nothing after the line number, or CTRL-C, to stop.
 
-[e]BDARC DIR *archive* [~S] or BDARC COPY *archive* [*output*] [~S] [~Y]
-Lists or extracts files in an ARC or ZIP file, for DIR ~X and COPY ~X (which need about 50K of free memory).  *archive* can end with a path and wildcards (eg, FOO.ZIP\DOCS\*.TXT).
-Options:\
-	~S  Include subdirectories\
-	~Y  Overwrite files without asking
+[e]BDARC DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or BDARC COPY *archive* [*output*] [~S] [~Y]
+Lists or extracts files in an ARC or ZIP file, with the same options as DIR and COPY, which run it (in about 53K of memory) if their input is in an archive (eg, FOO.ZIP\ or FOO.ZIP\DOCS\*.TXT).
 
 [b+]BEEP
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
@@ -86,11 +83,10 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 [e]COMP *file1* *file2*
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
-[c]COPY *input* [*output*] [~S] [~X] [~Y]
-Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S and asking need all of COMMAND (see HELP CORE).
+[c]COPY *input* [*output*] [~S] [~Y]
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B:).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S and asking need all of COMMAND (see HELP CORE).
 Options:\
 	~S  Copy subdirectories also\
-	~X  Extract from an ARC or ZIP file (eg, COPY FOO.ZIP~X~S SUBDIR; see BDARC)\
 	~Y  Overwrite files without asking
 
 CORE
@@ -156,8 +152,8 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 [b]DIM *array*(*bounds*)[,*array*(*bounds*)]...
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
-[c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~W] [~X] [~Z]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  Only one of ~N, ~T, and ~Z can be used, and ~F can't be used with ~W.  Some options need all of COMMAND (see HELP CORE).
+[c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z]
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  An ARC or ZIP file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR FOO.ZIP\*.TXT ~S).  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
 Options:\
 	~A  List hidden files\
 	~F  List only full names\
@@ -165,8 +161,8 @@ Options:\
 	~R  Reverse the sort order\
 	~S  Search subdirectories also\
 	~T  Sort by time, newest first\
+	~V  Verify each file, and print its CRC-32\
 	~W  List only names, in columns\
-	~X  List an ARC or ZIP file (with ~S only; see BDARC)\
 	~Z  Sort by size, largest first
 
 [f]DIR$[(*filespec*[,*attributes*])]
@@ -439,14 +435,14 @@ Returns a 4-byte string containing the integer *n* (see CVL), for a random acces
 
 [e]MODE [*options*]
 Video options:\
-	40|80|132|BW40|BW80|CO40|CO80[,*rows*] [FONT=[*id*|*file*]]\
+	40|80|132|BW40|BW80|CO40|CO80[,*rows*] [FONT=*id*|*file*|ROM]\
 	BW or CO controls color on color monitors\
 	*columns* can be 80, 40 on color monitors, or 132 on VT100s\
 	*rows* can be 25, 43 on EGA or VGA, or 50 on VGA\
-	CON: [COLS=*columns*] [LINES=*rows*] [FONT=[*id*|*file*]]\
+	CON: [COLS=*columns*] [LINES=*rows*] [FONT=*id*|*file*|ROM]\
 	FONT loads an EGA or VGA font from BD\FNT (eg, IBM, OS2)\
 	With FONT, *rows* can be 25-50\
-	FONT= alone reloads the adapter's own font
+	FONT=ROM reloads the adapter's own font
 Serial port options:\
 	COM*n*:*baud*[,*parity*[,*data*[,*stop*]]]\
 	COM*n*: BAUD=*baud* [PARITY=*parity*] [DATA=*data*] [STOP=*stop*]\
@@ -460,7 +456,7 @@ Sound options:\
 	SOUND OFF stops any session's sound
 
 [e]MORE [*file*]
-Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), waiting for a key after each screen.
+Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), waiting for a key after each screen: ENTER displays one more line, and any other key displays another screen.
 
 [b+]MOUSE ON|OFF
 Resets a PS/2 or serial mouse and shows (ON) or hides (OFF) its pointer; OFF also turns the mouse off until it's used again.  If there's no mouse, nothing happens.

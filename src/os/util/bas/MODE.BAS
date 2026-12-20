@@ -5,12 +5,12 @@
 	'         sound options]
 	'
 	' Video options:
-	'   40|80|132|BW40|BW80|CO40|CO80[,rows] [FONT=[file|id]]
+	'   40|80|132|BW40|BW80|CO40|CO80[,rows] [FONT=file|id|ROM]
 	'                                         columns (and color), rows, and
 	'                                         the font (EGA or VGA) that has
 	'                                         the closest number of rows, or
-	'                                         the adapter's own font
-	'   CON: [COLS=columns] [LINES=rows] [FONT=[file|id]]
+	'                                         the adapter's own (ROM)
+	'   CON: [COLS=columns] [LINES=rows] [FONT=file|id|ROM]
 	'                                         the same, without color
 	' Serial port options:
 	'   COMn:baud[,parity[,data[,stop]]]      eg, COM1:9600,N,8,1
@@ -93,7 +93,7 @@
 310	A$ = UCASE$(ARG$(I)) : IF A$ = "" THEN GOTO 330
 	J = INSTR(A$, "=") : K$ = LEFT$(A$, J) : V$ = MID$(A$, J + 1)
 	IF LEN(V$) > 1 AND LEFT$(V$, 1) = CHR$(34) THEN V$ = MID$(V$, 2, LEN(V$) - 2)
-	IF K$ = "FONT=" AND X = 0 THEN X = 1 : F$ = V$ : GOTO 320
+	IF K$ = "FONT=" AND X = 0 AND V$ <> "" THEN X = 1 : F$ = V$ : GOTO 320
 	IF V$ = "132" AND K$ = "COLS=" AND W = 0 THEN W = 132 : GOTO 320
 	IF LEN(V$) <> 2 THEN GOTO 990
 	N = VAL(V$) : IF V$ <> MID$(STR$(N), 2) THEN GOTO 990
@@ -112,7 +112,7 @@
 	IF W = 0 THEN W = 80 : IF C <= 40 THEN W = 40 ELSE IF C > 80 THEN W = 132
 	IF X = 0 THEN GOTO 380
 	OPEN "CON:" FOR OUTPUT AS #1
-	IF F$ <> "" THEN GOTO 340
+	IF F$ <> "ROM" THEN GOTO 340
 	' The adapter's own fonts have only 25, 43, or 50 rows, so the current
 	' rows (S = 2) may have to change
 	IOCTL #1, &HDE, 0, 0

@@ -35,16 +35,16 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<arm,cg1,cpu_call,ct1v,ct2a,dbg_brk,dbg_fault,dbgdev_com>
 	EXTNEAR	<cmd_help,cmd_l,disarm,ip_mem,peek_b,resume,skip_space,step>
 	EXTNEAR	<chk_over,end_command,parse_addr,parse_hex,poke_b>
-	EXTNEAR	<get_char,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp,newline>
-	EXTNEAR	<cmd_reset,put_char,put_raw,put_string>
-	EXTNEAR	<dc_0f,dc_386,op_sreg,dsc5,dsc6,dsc7,parse_h32>
+	EXTNEAR	<get_char,get_line,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
+	EXTNEAR	<cmd_reset,newline,put_char,put_cmd,put_raw,put_string>
+	EXTNEAR	<dc_0f,dc_386,op_sreg,parse_sec,rsc5,rsc6,rsc7>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
 	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG>
 	EXTWORD	<VEC_DRV,dump_base,dump_seg,prog_chars,start_hook>
 	EXTWORD	<com_port,dos_scb,dos_seg,dos_vars,mem_seg,vec_save>
 	EXTLONG	<old_com,old_fault>
-	EXTABS	<BP_SET,BP_GO>
+	EXTABS	<BP_SET,BP_GO,CMD_MAX>
 
 CMD_TAIL	equ	80h	; PSP_CMDTAIL (see com_main)
 CMD_MODE	equ	55h	; PSP_MODE (see com_main)
@@ -52,6 +52,8 @@ SEC_BYTES	equ	512	; bytes per sector (see com_rd)
 DSEC_STACK	equ	512	; DS's stack (see dump_sec)
 DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
 	public	SEC_BYTES
+INP_BYTES	equ	128	; bytes per line buffer (see com_line)
+NOPROG_PARAS	equ	800h	; memory without a program (see com_mem)
 
 	DEFLBL	resident_end
 ;
@@ -71,7 +73,7 @@ DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
 ; Program entry (via the DDH and in_buf).  Rebase CS so that offset 0 is the
 ; start of the file, as it is for the driver (see com_sels), and DDH_DATA is
 ; a data segment (or selector) for the same memory,
-; then patch put_char and get_char to use DOS console I/O, enable Q, hook
+; then patch put_char and get_line to use DOS console I/O, enable Q, hook
 ; INT 00h, 01h, and 03h (unless there's a switch), and run the monitor on our
 ; own stack (just below the frame) rather than its small one (DOS calls run
 ; on the caller's stack).
@@ -86,13 +88,14 @@ DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
 ; the instruction after the EXEC1 call (see PSP_EXIT), with our stack as it
 ; was and the other registers unknown, so com_runs tells the two apart.
 ;
-; Without a program, we enter the monitor as if PSP:0100h had been
-; interrupted, after storing a RET there (over the DDH's JMP, which is done),
-; so G pops the zero that DOS pushed on our stack and runs the INT 20h at
-; PSP:0000h (psp_restvec then restores INT 00h, 01h, and 03h).  That "program"
-; shares our stack, so the monitor's stack leaves it 200h bytes (beyond the
-; frame), enough for a stop inside a DOS call (and for resume's copy of the
-; registers below it).
+; Without a program, we enter the monitor as if offset 0100h of a block of
+; memory (see com_mem) had been interrupted, after storing a RET there, so G
+; pops the zero that DOS pushed on our stack and runs the INT 20h at offset 0
+; (psp_restvec then restores INT 00h, 01h, and 03h); for a switch, that's our
+; PSP instead (over the DDH's JMP, which is done), so that /DM doesn't list
+; the block.  That "program" shares our stack, so the monitor's stack leaves
+; it 200h bytes (beyond the frame), enough for a stop inside a DOS call (and
+; for resume's copy of the registers below it).
 ;
 ; A /H switch is skipped, since we halt at the prompt anyway (as a driver
 ; does only with /H; see dbgdev_init).  A tail that starts with any other
@@ -125,7 +128,7 @@ DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
 ;
 ; Called by:
 ;	com_exec2 (via cm8), COM_JMPS (patches cm5c),
-;	com_l (via cm1t, via cm5a), com_quit (via cm9),
+;	com_l (via cm1t, via cm5b), com_quit (via cm9),
 ;	in_buf (its JMP, which the DDH's COM_JMP reaches), DOS (program entry)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -145,6 +148,7 @@ cm1:	mov	ds,dx
 	mov	[com_cs],bp
 	inc	[com_runs]
 	mov	[CMD_Q],'Q'
+	mov	word ptr [com_last],CMD_MAX+1	; (INP_MAX; no line yet)
 	mov	bl,es:[CMD_MODE]
 	mov	bh,0
 	add	bx,bx
@@ -297,12 +301,13 @@ cm4t:	mov	ss,[epb_sp]._SEG	; (MOV SS holds interrupts for MOV SP)
 	jmp	short cm5c
 	ASSUME	DS:CODE
 cm5:	call	hook_vecs
-cm5a:	mov	byte ptr es:[100h],0C3h	; RET
-	push	[com_cs]		; (the PSP's code segment)
-	push	es			; ES = PSP
+cm5b:	call	com_mem			; AX = code segment, ES = its data segment
+	jmp	short cm5f
+cm5a:	mov	ax,[com_cs]		; (our PSP's code segment)
+cm5f:	mov	byte ptr es:[100h],0C3h	; RET
+	push	es
 	pop	ds
 	ASSUME	DS:NOTHING
-	pop	ax
 	pushf
 	push	ax
 	mov	ax,100h
@@ -354,13 +359,14 @@ cm9c:	mov	ah,DOS_PSP_GET
 ;
 ; Free the segments (or selectors) from com_sels, after switching SS, DS,
 ; and ES to our PSP, and CS to the PSP's code segment, since reloading a
-; freed selector would fault.
+; freed selector would fault.  We may be on the monitor's stack (eg, for Q)
+; or already on com_main's (if the program ended), so we start the latter over.
 ;
 	mov	dx,cs
 	mov	cx,cs:[0].DDH_DATA	; DX and CX to free
 	cli
 	mov	ss,bx
-	add	sp,100h			; (the same stack, through our PSP)
+	mov	sp,[com_sp]
 	sti
 	mov	ds,bx
 	mov	es,bx
@@ -390,6 +396,54 @@ MODE_CHARS	db	"<>[]()"	; for PSPMODE_REAL, PROT, and V86
 	ENDIF
 	DEFLBL	TERM_MSG,byte
 	db	"Program terminated normally",0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; com_mem
+;
+; Allocates memory for the registers to point to when there's no program, so
+; that commands whose addresses default to DS or CS (eg, A, E, and LS) don't
+; overwrite our own, and copies our PSP to it (for the INT 20h at offset 0).
+;
+; Inputs:
+;	DS = our data, ES = our PSP
+;
+; Outputs:
+;	AX = code segment, ES = data segment (our PSP's, if there's no memory)
+;
+; Modifies:
+;	AX, BX, CX, SI, DI, ES
+;
+; Called by:
+;	com_main
+;
+DEFPROC	com_mem
+	mov	bx,NOPROG_PARAS
+	mov	cx,2
+cmm1:	mov	ax,DOS_MEM_ALLOC SHL 8
+	int	21h			; AX = segment
+	jnc	cmm2
+	cmp	bx,20h			; is enough available?
+	jb	cmm8			; no
+	loop	cmm1			; yes, so try that (once)
+	jmp	short cmm8
+cmm2:	mov	[com_blk],ax		; (see com_l)
+	xchg	bx,ax			; BX = the block
+	DOSUTIL	ALIAS,0			; AX = its code segment
+	jc	cmm8
+	push	ds
+	push	es
+	pop	ds			; DS = our PSP
+	mov	es,bx
+	sub	si,si
+	sub	di,di
+	mov	cx,80h
+	rep	movsw			; copy our PSP to the block
+	pop	ds
+	ret
+cmm8:	mov	ax,[com_cs]
+	ret
+ENDPROC	com_mem
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -479,8 +533,8 @@ ENDPROC	com_exec2
 ; (since com_main hooks them again), com_main parses it on its original
 ; stack; if the program can't be loaded, com_main comes back to com_lf, which
 ; stops again, as it does with no program.  LN is still cmd_l's, except at
-; ring 3, where it needs CPU.  With a drive in place of a file, L reads
-; sectors instead (see com_rd), whether or not a program is loaded.
+; ring 3, where it needs CPU, and LS reads sectors (see com_rd), whether or
+; not a program is loaded.
 ;
 ; Inputs:
 ;	SI -> command text after the L
@@ -501,12 +555,10 @@ DEFPROC	com_l
 	cmp	[com_r3],0		; at ring 3?
 	jne	ld9			; yes (no LN)
 	jmp	cmd_l
-ld1:	call	skip_space
-	cmp	byte ptr [si+1],':'	; a drive letter and a colon?
-	jne	ld1a			; no
-	cmp	byte ptr [si+2],' '	; and no filename after them?
-	jbe	com_rd			; right
-ld1a:	cmp	[com_runs],1		; is a program loaded?
+ld1:	cmp	byte ptr [si],'S'	; LS?
+	je	com_rd			; yes
+	call	skip_space
+	cmp	[com_runs],1		; is a program loaded?
 	jne	ld9			; yes
 	mov	ax,DOS_MSC_GETSWC
 	int	21h			; DL = switch char
@@ -528,7 +580,17 @@ ld2:	lodsb
 	sub	al,CMD_TAIL+2
 	mov	es:[CMD_TAIL],al	; AL = its length
 	call	swap_vecs		; (cm4 hooks them again)
-	mov	[com_runs],0		; (an L command is loading it)
+	sub	ax,ax
+	mov	[com_runs],al		; (an L command is loading it)
+	xchg	ax,[com_blk]
+	test	ax,ax			; did we allocate a block (see com_mem)?
+	jz	ld2a			; no
+	push	es
+	mov	es,ax
+	mov	ah,DOS_MEM_FREE		; yes, so the program can have it
+	int	21h
+	pop	es
+ld2a:
 ;
 ; Re-enter com_main's command parsing (cm2) to load the program as if we were
 ; invoked with it, on com_main's stack rather than the monitor's small one
@@ -549,21 +611,21 @@ ld9:	stc
 ; com_lf
 ;
 ; com_main comes here when an L command's program couldn't be loaded, to stop
-; with no program, as at cm5a (where the vectors are hooked).
+; with no program, as at cm5b (where the vectors are hooked).
 ;
 	DEFLBL	com_lf,near
 	inc	[com_runs]		; (running, with no program)
 	mov	ah,DOS_PSP_GET
 	int	21h			; BX = our PSP
 	mov	es,bx
-	jmp	cm5a
+	jmp	cm5b
 ENDPROC	com_l
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; com_rd
 ;
-; L drive: sector count address reads sectors to memory, opening the drive as
+; LS drive: sector count address reads sectors to memory, opening the drive as
 ; a volume (a filename that's only a drive), whose file offsets are sector
 ; numbers times SEC_BYTES (which all of our disk drivers assume; see
 ; sec_seek), and closing it afterward.  The default segment is the same as
@@ -571,7 +633,7 @@ ENDPROC	com_l
 ; E can store it.  A failure leaves any sectors already stored.
 ;
 ; Inputs:
-;	SI -> drive letter, followed by a colon and then a space or null
+;	SI -> command text after the L
 ;
 ; Outputs:
 ;	Carry set if the command or the memory is invalid; otherwise, carry
@@ -584,10 +646,11 @@ ENDPROC	com_l
 ;	com_l
 ;
 DEFPROC	com_rd
-	mov	bx,si			; BX -> drive name
 	inc	si
-	inc	si
-	call	parse_h32		; DX:AX = first sector
+	call	skip_space
+	push	si
+	call	parse_sec		; DX:AX = first sector
+	pop	bx			; BX -> drive name
 	jc	ld9
 	mov	word ptr [sec_buf],ax	; (which isn't in use yet)
 	mov	word ptr [sec_buf+2],dx
@@ -745,22 +808,23 @@ ENDPROC	sec_seek
 ;
 ; com_ds
 ;
-; Program mode's DS drive: sector, which dump_sec has parsed: reads the sector
-; into sec_buf as com_rd does, through a volume handle, and returns to
-; dump_sec to dump it there, or to display the driver's messages.
+; Program mode's read_sec (for DS): reads the sector into sec_buf as com_rd
+; does, through a volume handle (closed before the dump, since a CTRL-C can
+; end that), and returns to read_sec to dump it there, or to display the
+; driver's messages.
 ;
 ; Inputs:
 ;	BX = drive # (0 for A:)
 ;	DX:AX = sector
 ;
 ; Outputs:
-;	Carry clear
+;	Carry clear if successful, set if not (see read_sec)
 ;
 ; Modifies:
 ;	Any
 ;
 ; Called by:
-;	dump_sec
+;	read_sec
 ;
 DEFPROC	com_ds
 	push	dx
@@ -791,11 +855,11 @@ cds7:	pushf
 	int	21h
 	popf
 	jc	cds9			; no
-	jmp	dsc5
+	jmp	rsc5
 cds8:	cmp	bx,ERR_BADDRIVE		; no such drive?
 	jne	cds9			; no
-	jmp	dsc6
-cds9:	jmp	dsc7
+	jmp	rsc6
+cds9:	jmp	rsc7
 ENDPROC	com_ds
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -803,8 +867,10 @@ ENDPROC	com_ds
 ; com_help
 ;
 ; Program mode's ? command (in place of cmd_help): HELP_MSG's lines, merged in
-; order with our own (com_lines, for L and Q), except at ring 3, the lines for
-; the commands that we don't support there (R3_NOHELP), which are skipped.
+; order with our own (com_lines, for L, LS, and Q), except at ring 3, the
+; lines for the commands that we don't support there (R3_NOHELP), which are
+; skipped, and for the last line (for CTRL-A, which DOS's line editing uses),
+; which com_lines' last line (for UP) replaces.
 ;
 ; Inputs:
 ;	DS = our data
@@ -813,7 +879,7 @@ ENDPROC	com_ds
 ;	Carry clear
 ;
 ; Modifies:
-;	AX, BX, CX, SI, ES
+;	AX, BX, CX, DX, SI, ES
 ;
 ; Called by:
 ;	COM_JMPS (makes cmd_help a JMP to it)
@@ -826,8 +892,11 @@ DEFPROC	com_help
 	mov	bx,offset com_lines	; BX -> our next line
 ch1:	cmp	si,offset HELP_END	; the last line?
 	je	ch5			; yes
-	mov	al,[bx]
-	cmp	al,[si]			; does our next line come first?
+	mov	ax,[bx]
+	mov	dx,[si]
+	xchg	al,ah
+	xchg	dl,dh
+	cmp	ax,dx			; does our next line come first?
 	ja	ch2			; no
 	xchg	bx,si
 	call	ch_line
@@ -849,7 +918,8 @@ ch2a:	repne	scasw			; one we don't support?
 	jmp	ch1
 ch3:	call	ch_line			; display the line
 	jmp	ch1
-ch5:	jmp	put_string		; (which returns carry clear)
+ch5:	lea	si,[bx+1]		; SI -> com_lines' last line
+	jmp	put_string		; (which returns carry clear)
 ch_line:lodsb				; display (unless muted) up to a LF
 	call	put_char
 	cmp	al,CHR_LINEFEED
@@ -1362,28 +1432,63 @@ ENDPROC	dos_put
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; dos_get
+; com_line
 ;
-; Program version of get_char: reads without checking for Ctrl-C, so that
-; Ctrl-C cancels a line, as it does on the serial port.
+; Program version of get_line: reads a command with DOS_TTY_INPUT, so that
+; DOS's line editing works, with the last line that wasn't empty as the one
+; that UP (or F3) recalls.  CTRL-C goes back to the prompt (see com_ctrlc).
+; Tabs become spaces, and any other control characters (eg, the LF of a line
+; from a file) are ignored.
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	AL = next byte
+;	command contains a null-terminated line
 ;
 ; Modifies:
-;	AX
+;	AX, BX, CX, DX
 ;
 ; Called by:
-;	COM_JMPS (makes get_char a JMP to it)
+;	COM_JMPS (makes get_line a JMP to it)
 ;
-DEFPROC	dos_get
-	mov	ah,DOS_TTY_IN
+DEFPROC	com_line
+	push	si
+	push	di
+	push	es
+	push	ds
+	pop	es
+	mov	si,offset com_last
+	mov	di,offset com_inp
+	mov	dx,di			; DS:DX -> INPBUF
+	mov	cx,INP_BYTES/2
+	rep	movsw
+	mov	ah,DOS_TTY_INPUT
 	int	21h
-	ret
-ENDPROC	dos_get
+	mov	si,dx
+	sub	bx,bx
+	mov	dl,[si+1]		; DL = # characters (INP_CNT)
+	test	dl,dl			; an empty line?
+	jz	cln3			; yes
+	mov	di,offset com_last
+	mov	cl,INP_BYTES/2		; (CX was zero)
+	rep	movsw
+	mov	si,offset com_inp+2	; SI -> INP_DATA
+cln1:	lodsb				; (CL = 0 for put_cmd)
+	cmp	al,CHR_TAB
+	jne	cln1a
+	mov	al,' '
+cln1a:	cmp	al,' '
+	jb	cln2
+	call	put_cmd
+cln2:	dec	dl
+	jnz	cln1
+cln3:	mov	command[bx],dl
+	pop	es
+	pop	di
+	pop	si
+	jmp	newline			; (DOS displayed only a CR)
+ENDPROC	com_line
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1965,15 +2070,18 @@ ENDPROC	swap_vecs
 	DEFWORD	com_cs,0		; our PSP's code segment (see com_main)
 	DEFWORD	com_ss,0		; com_main's stack (see com_exec2)
 	DEFWORD	com_sp,0		; com_main's entry SP (see com_l)
+	DEFWORD	com_blk,0		; memory without a program (see com_mem)
 ;
 ; Program mode's own commands, in order, for com_help (0FFh comes after any
-; other line), and the commands that it skips (each as two characters): the
-; driver's, and at ring 3, those that need CPU.
+; other line, and is followed by the line that replaces HELP_MSG's last one),
+; and the commands that it skips (each as two characters): the driver's, and
+; at ring 3, those that need CPU.
 ;
 	DEFLBL	com_lines,byte
 	db	"L file [args]",9,"load program",13,10
-	db	"L drv: s n addr",9,"load sectors",13,10
+	db	"LS drv: s n a",9,"load sector(s)",13,10
 	db	"Q",9,9,"quit",13,10,0FFh
+	db	"UP",9,9,"recall last line",13,10,0
 	DEFLBL	R3_NOHELP,byte
 	db	"DGDIDLGTLNVCVLVTI[O["
 COM_NNOHELP	equ	3
@@ -1982,7 +2090,7 @@ R3_NNOHELP	equ	10
 ; The instructions that com_main makes JMPs (see set_jmp), each paired with
 ; its new target: COM_NJMPS of them in any mode, and R3_NJMPS more at ring 3.
 ;
-	DEFWORD	COM_JMPS,<put_raw,dos_put,get_char,dos_get,cmd_help,com_help>
+	DEFWORD	COM_JMPS,<put_raw,dos_put,get_line,com_line,cmd_help,com_help>
 	dw	cpu_call,r3_cpu,ct1v,ct2a,cg1,r3_go,cm5c,dbg_brk
 COM_NJMPS	equ	3
 R3_NJMPS	equ	4
@@ -1998,12 +2106,14 @@ R3_NJMPS	equ	4
 	DEFPTR	epb_ip			; EPB_INIT_IP (returned)
 ;
 ; The COMDATA tells the loader that we need only a small heap (for com_rd's
-; and com_ds's sector buffer and the stack in program mode); without it, we'd
-; get half of the available memory.  As a driver, everything past DS's area
-; (see dsec_end) is discarded anyway.
+; and com_ds's sector buffer, com_line's line buffers, and the stack in
+; program mode); without it, we'd get half of the available memory.  As a
+; driver, everything past DS's area (see dsec_end) is discarded anyway.
 ;
-	COMHEAP	<SEC_BYTES+2048>
+	COMHEAP	<SEC_BYTES+2*INP_BYTES+2048>
 sec_buf	equ	$
+com_inp	equ	$+SEC_BYTES
+com_last equ	$+SEC_BYTES+INP_BYTES
 
 CODE	ends
 

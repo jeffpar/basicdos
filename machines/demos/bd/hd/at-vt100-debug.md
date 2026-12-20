@@ -50,3 +50,4 @@ Wait for the debugger's startup message on the debugger VT100 (on the right), th
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-VTDEBUG"] }}
 ```
+{% include listings.html %}

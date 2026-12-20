@@ -1,0 +1,80 @@
+{%- comment -%}
+Directory listings of the disks that a demo page's machines use, each under a heading (eg, "Directory of the BASIC-DOS
+Networking Demo Diskette"), to follow the page's CONFIG.BD.  The diskettes are the ones that the page (or else the
+machine's configuration file) auto-mounts in drives A: and B:, and the hard disk is included only if the machine boots
+from it, or if the CONFIG.BD of the diskette in drive A: uses drive C:.  A disk that several machines use is listed once.
+
+"gulp demos" writes the listings (see writeListing() in gulpfile.js) to machines/pcx86/diskettes/listings, for the disks
+in disks/current only, so any other disk (eg, a CD-ROM or an empty hard disk) has none.
+{%- endcomment -%}
+{%- assign listing_disks = "," -%}
+{%- for candidate in page.machines -%}
+  {%- unless candidate.config contains "/machines/pcx86/" -%}{%- continue -%}{%- endunless -%}
+  {%- assign listing_data = site.data -%}
+  {%- assign listing_keys = candidate.config | replace: "/machines/", "" | replace: ".json", "" | split: "/" -%}
+  {%- for key in listing_keys -%}{%- assign listing_data = listing_data[key] -%}{%- endfor -%}
+  {%- assign listing_A = candidate.autoMount.A -%}
+  {%- assign listing_B = candidate.autoMount.B -%}
+  {%- assign listing_C = nil -%}
+  {%- for item in listing_data.components -%}
+    {%- assign listing_component = item -%}
+    {%- assign listing_file = item.config -%}
+    {%- unless listing_file or item.class -%}{%- assign listing_file = item -%}{%- endunless -%}
+    {%- if listing_file -%}
+      {%- assign listing_component = site.data -%}
+      {%- assign listing_keys = listing_file | replace: "/machines/", "" | replace: ".json", "" | split: "/" -%}
+      {%- for key in listing_keys -%}{%- assign listing_component = listing_component[key] -%}{%- endfor -%}
+    {%- endif -%}
+    {%- if listing_component.class == "fdc" -%}
+      {%- assign listing_A = listing_A | default: listing_component.autoMount.A -%}
+      {%- assign listing_B = listing_B | default: listing_component.autoMount.B -%}
+    {%- elsif listing_component.class == "hdc" and listing_component.type != "ATAPI" -%}
+      {%- assign listing_C = listing_component.drives[0] -%}
+    {%- endif -%}
+  {%- endfor -%}
+  {%- assign listing_config = "C:" -%}
+  {%- assign listing_drives = "A,B,C" | split: "," -%}
+  {%- for drive in listing_drives -%}
+    {%- case drive -%}
+      {%- when "A" -%}{%- assign listing_disk = listing_A -%}
+      {%- when "B" -%}{%- assign listing_disk = listing_B -%}
+      {%- when "C" -%}{%- assign listing_disk = listing_C -%}
+    {%- endcase -%}
+    {%- unless listing_disk -%}{%- continue -%}{%- endunless -%}
+    {%- comment -%}A diskette is a title, or an object with a "name" (its title) or "path".{%- endcomment -%}
+    {%- assign listing_path = listing_disk.path -%}
+    {%- assign listing_title = listing_disk.name | default: listing_disk -%}
+    {%- if listing_path -%}
+      {%- assign listing_title = site.data.pcx86.diskettes.basic-dos[listing_path] -%}
+    {%- else -%}
+      {%- for diskette in site.data.pcx86.diskettes.basic-dos -%}
+        {%- if diskette[1] == listing_title -%}{%- assign listing_path = diskette[0] -%}{%- break -%}{%- endif -%}
+      {%- endfor -%}
+    {%- endif -%}
+    {%- unless listing_path contains "/disks/current/" -%}{%- continue -%}{%- endunless -%}
+    {%- assign listing_name = listing_path | split: "/" | last | replace: ".json", "" -%}
+    {%- if drive == "A" -%}{%- assign listing_config = site.data.pcx86.diskettes.basic-dos["@configs"][listing_name] -%}{%- endif -%}
+    {%- if drive == "C" -%}
+      {%- unless listing_config contains "C:" -%}{%- continue -%}{%- endunless -%}
+      {%- capture listing_title -%}the {{ listing_name }} Hard Disk{%- endcapture -%}
+    {%- elsif listing_title contains "(Disk " -%}
+      {%- capture listing_title -%}BASIC-DOS {{ listing_title | split: "(" | last | remove: ")" }}{%- endcapture -%}
+    {%- else -%}
+      {%- capture listing_title -%}the {{ listing_title }} Diskette{%- endcapture -%}
+    {%- endif -%}
+    {%- assign listing_text = site.data.pcx86.diskettes.listings[listing_name].listing -%}
+    {%- capture listing_key -%},{{ listing_name }},{%- endcapture -%}
+    {%- if listing_text == nil or listing_disks contains listing_key -%}{%- continue -%}{%- endif -%}
+    {%- capture listing_disks -%}{{ listing_disks }}{{ listing_name }},{%- endcapture -%}
+    {%- comment -%}Every diskette's listing says drive A, whichever drive it's in here.{%- endcomment -%}
+    {%- if drive == "B" -%}{%- assign listing_text = listing_text | replace: "drive A", "drive B" | replace: "of A:", "of B:" -%}{%- endif %}
+
+### Directory of {{ listing_title }}
+
+```
+{{ listing_text }}```
+{%- if drive == "C" %}
+{: .disk-listing}
+{%- endif %}
+{% endfor -%}
+{%- endfor %}

@@ -12,8 +12,8 @@ Sets the display (its mode or its font), a serial port, or a printer, or plays o
 
 ### Video Options
 
-> MODE 40\|80\|132\|BW40\|BW80\|CO40\|CO80[,*rows*] [FONT=[*id*\|*file*]]  
-> MODE CON: [COLS=*columns*] [LINES=*rows*] [FONT=[*id*\|*file*]]
+> MODE 40\|80\|132\|BW40\|BW80\|CO40\|CO80[,*rows*] [FONT=*id*\|*file*\|ROM]  
+> MODE CON: [COLS=*columns*] [LINES=*rows*] [FONT=*id*\|*file*\|ROM]
 
 The first form sets the display to 40 or 80 columns.  BW turns color off, as `SCREEN 0,0` does, and CO turns it on.  `MODE 132` selects 132 columns, which only a console on a VT100 terminal has (with 24 rows if the terminal has the Advanced Video Option, or 14 rows if not).  The display is always cleared, with the default colors (white on black), even if its mode doesn't change (eg, `MODE CO80` on a display that's already in 80-column color mode), whereas SCREEN and WIDTH do nothing then.
 
@@ -40,7 +40,7 @@ The second form, like the MODE command of DOS 4.0 and later, sets any of the con
 - `MODE CON: FONT=HOWARD` loads HOWARD16.FNT on a VGA, or HOWARD14.FNT on an EGA
 - `MODE CON: FONT=HOWARD LINES=40` loads HOWARD10.FNT on a VGA, for 40 rows, or HOWARD09.FNT on an EGA, for 38 rows
 - `MODE CO80,40 FONT=HOWARD` does the same, in 80-column color mode
-- `MODE CON: FONT=` returns to the adapter's own font (and to 25 rows, unless there are 43 or 50)
+- `MODE CON: FONT=ROM` returns to the adapter's own font (and to 25 rows, unless there are 43 or 50)
 
 With *rows* (or if the console already has more than 25), the font is the one that gives the closest number of rows; if two are equally close, it's the taller one.  These are the rows for each height:
 

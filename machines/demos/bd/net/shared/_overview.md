@@ -15,3 +15,4 @@ Each machine boots the BASIC-DOS Networking Demo diskette, with release Disk 2 i
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-NET"] }}
 ```
+{% include listings.html %}
