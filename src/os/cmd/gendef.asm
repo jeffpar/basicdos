@@ -47,8 +47,9 @@ CODE    SEGMENT
 	EXTNEAR	<genLong,clearVars>
 	EXTNEAR	<dimArray,getElemPtr,getElemVal,eraseArray,setOptBase>
 	EXTNEAR	<genPushSlot,genPushLong>
-	EXTNEAR	<readData,strToLong,strVal,setStr,setVarLong>
+	EXTNEAR	<fileItem,strToLong,strVal,setStr,setVarLong>
 	EXTNEAR	<genPushImmByteAH>
+	EXTBYTE	<OVL_IN>
 	EXTABS	<TOK_BASE>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -261,6 +262,8 @@ gd4:	call	setVar
 	jmp	gd4
 
 gd5:	pop	di			; ES:DI -> generated code
+	mov	al,cs:[OVL_IN]		; does it need COMMAND's overlay (see
+	mov	es:[BLK_PAD],al		; tail.asm) whenever it's called?
 	mov	ax,di
 	call	setVar
 	mov	ax,es
@@ -817,13 +820,13 @@ grd7:	pop	cx
 	ret
 ;
 ; Generate a call to the item function (on the stack, below the var type),
-; pushing the var type first for any function but readData.
+; pushing the var type first if it's fileItem.
 ;
 grdItem:
 	mov	si,sp
 	mov	cx,[si+4]		; CX = item function
-	cmp	cx,offset readData
-	je	gri1
+	cmp	cx,offset fileItem
+	jne	gri1			; (readData may be in the overlay)
 	mov	ah,[si+3]		; AH = var type
 	GENPUSHB ah
 	mov	si,sp

@@ -27,13 +27,13 @@ The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 808
 Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.BD** in the root directory
-- **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, BDARC, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
+- **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, ARCHIVE, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
 - **BD\\BAS**, with external BASIC-DOS BASIC utilities (ATTRIB, CHKDSK, FORMAT, MODE, SYS, and TERM)
 - **BD\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
 Disk 2 contains:
 
-- **BD\\BAS**, with more BASIC utilities (COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TREE, VOL, and WEB), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
+- **BD\\BAS**, with more BASIC utilities (ATTRIB, COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TERM, TREE, VOL, and WEB), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
 - **BD\\FNT**, with fonts that MODE loads (eg, `MODE CON: FONT="B:\BD\FNT\OS2"`)
 - **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.BD)
 - **BD\\DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)

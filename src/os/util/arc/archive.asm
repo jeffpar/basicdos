@@ -7,15 +7,16 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage: BDARC DIR archive[\path] [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]
-;	 BDARC COPY archive[\path] [output] [/S] [/Y]
+; Usage: ARCHIVE DIR archive[\path] [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]
+;	 ARCHIVE COPY archive[\path] [output] [/S] [/Y]
+;	 ARCHIVE TYPE archive[\path]
 ;
-; Lists the files in an ARC or ZIP file, or decompresses and copies them, as
-; DIR and COPY do for the files in a directory.
+; Lists the files in an ARC or ZIP file, or decompresses and copies them (or
+; prints them), as DIR, COPY, and TYPE do for the files in a directory.
 ;
 ; The first argument is always a command, and the second is always an archive.
-; COMMAND's DIR and COPY run BDARC, with the command they were given, for a
-; path that goes into a file (eg, "DIR FOO.ZIP\*.TXT"; see arcSpec in
+; COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the command they were given,
+; for a path that goes into a file (eg, "DIR FOO.ZIP\*.TXT"; see arcSpec in
 ; copyopt.asm), so COPY's /B is allowed, but it has no effect.
 ;
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
@@ -35,8 +36,8 @@ CODE	segment word public 'CODE'
 
 	EXTNEAR	<addRec,decode,findData,nextEntry,openArc,rewind,setSum>
 	EXTNEAR	<sortInit,sortRecs>
-	EXTWORD	<arcLeft,entTime,entDate,sortSeg>
-	EXTLONG	<arcPos,entSize,recPos>
+	EXTWORD	<arcLeft,entTime,entDate,outMax,sortSeg>
+	EXTLONG	<arcPos,entCSize,entSize,recPos>
 	EXTBYTE	<entMethod,entFlags,dirTab,argBuf,innerDir,patFCB,entBuf>
 	EXTBYTE	<entName,entFCB,lastDir,outName>
 
@@ -208,14 +209,31 @@ ga12:	and	dx,ax
 	ret
 ga11:	mov	di,offset CMD_COPY
 	mov	cl,5
+	push	si
 	repe	cmpsb
-	jne	ga9
+	pop	si
+	jne	ga13
 	cmp	bx,offset args + 4	; COPY needs 1 or 2 arguments
 	jb	ga9
 	test	[swFlags],SW_DIR	; and not any of DIR's switches
 	jnz	ga9
-	inc	[isCopy]
+ga12a:	inc	[isCopy]
 	ret
+ga13:	mov	di,offset CMD_TYPE
+	mov	cl,5
+	repe	cmpsb
+	jne	ga14
+	cmp	bx,offset args + 4	; TYPE needs exactly 1 argument,
+	jne	ga14
+	cmp	[swFlags],cx		; and no switches
+	jne	ga14
+	or	[swFlags],SW_TYPE
+	mov	[outMax],TYPE_LEN
+	mov	si,offset NAME_FILE	; (for "Unable to write file")
+	mov	di,offset outName
+	call	copyStr
+	jmp	ga12a
+ga14:	jmp	ga9
 ENDPROC	getArgs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -553,12 +571,16 @@ ENDPROC	newDir
 ; listed so far.  If it fills up, we keep replacing the last one, so then a
 ; subdirectory could be listed again, but only if its files aren't together.
 ;
-; With /V, each file is verified, and its CRC is printed, too.  /W and /F print
-; only names, in columns, or with their entire path.  With /N, /T, or /Z, we
-; have to go through all the entries first (see addRec).
+; Each file's compressed size follows its size, in parentheses that are
+; right-justified in a field of the same width.  With /V, each file is
+; verified, and its CRC is printed after the time, too.  /W and /F print only
+; names, in columns, or with their entire path.
+; With /N, /T, or /Z, we have to go through all the entries first (see addRec).
 ;
-; Like DIR's, our lines take 38 columns, unless the console has only 38, where
-; sizes get 8 columns instead of 9.
+; Our lines take 47 columns (or 38, like DIR's, without the compressed sizes,
+; which a console with fewer than 48 columns doesn't get, since the lines would
+; wrap there), unless the console has only 38, where sizes get 8 columns
+; instead of 9.
 ;
 ; Inputs:
 ;	None
@@ -580,6 +602,9 @@ DEFPROC	listArc
 	mov	dl,80			; (STDOUT isn't a console)
 li1:	cmp	dl,39
 	sbb	byte ptr [sizeCols],0
+	cmp	dl,51			; is there room for compressed sizes?
+	sbb	al,al
+	mov	[narrow],al		; (nonzero if not)
 	mov	cl,4
 	shr	dl,cl
 	mov	[rowCols],dl		; # of 16-character columns, for /W
@@ -810,13 +835,40 @@ le6:	mov	si,offset entFCB + FCB_NAME
 le7:	mov	ax,[entSize].LW
 	mov	dx,[entSize].HW
 	PRINTF	<"%*ld">,bx,ax,dx
-	mov	dx,[entDate]
-	mov	cx,[entTime]
-	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
-	test	byte ptr [swFlags],SW_V
+	cmp	[narrow],0		; any room for the compressed size?
+	jne	le7c			; no
+;
+; The compressed size has room for as many digits as the size, after a space
+; and inside parentheses, so count its digits to find how many spaces go
+; before it (PRINTF's %c prints one even with a width of zero, which only
+; a 10-digit compressed size would need).
+;
+	mov	cx,bx
+	inc	cx			; CX = spaces + digits
+	mov	ax,[entCSize].LW
+	mov	dx,[entCSize].HW
+	mov	bx,10
+le7b:	dec	cx			; one less space for each digit
+	push	ax
+	xchg	ax,dx
+	sub	dx,dx
+	div	bx			; divide the high word by 10,
+	pop	di
+	xchg	ax,di			; and then the low word (with the
+	div	bx			; remainder), so DI:AX = DX:AX / 10
+	mov	dx,di
+	or	di,ax			; any more digits?
+	jnz	le7b			; yes
+	mov	ax,[entCSize].LW
+	mov	dx,[entCSize].HW
+	mov	bl,' '
+	PRINTF	<"%*c(%ld)">,cx,bx,ax,dx
+le7c:	test	byte ptr [swFlags],SW_V
 	jz	le7a
-	jmp	verify
-le7a:	call	printCRLF
+	call	verify			; (returns to our caller if an error)
+le7a:	mov	dx,[entDate]
+	mov	cx,[entTime]
+	PRINTF	<" %2M-%02D-%02X %2G:%02N%A",13,10>,dx,dx,dx,cx,cx,cx
 	jmp	le8
 ENDPROC	listEntry
 
@@ -917,7 +969,7 @@ ENDPROC	noMatch
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	listArc, listEntry (and askCopy, endRow, and verify, via printCRLF)
+;	listArc (and askCopy, endRow, and verify, via printCRLF)
 ;
 DEFPROC	listHeader
 	cmp	[listed],0
@@ -999,6 +1051,8 @@ ENDPROC	listTotals
 ; A file that has bad data, or that we can't decompress, is reported, and then
 ; we continue with the next one; an error reading or writing is the end.
 ;
+; TYPE is a COPY to STDOUT (and never has /S).
+;
 ; Inputs:
 ;	None
 ;
@@ -1013,6 +1067,8 @@ ENDPROC	listTotals
 ;	main
 ;
 DEFPROC	copyArc
+	test	byte ptr [swFlags+1],SW_TYPE SHR 8
+	jnz	ca1			; (outDir is 0)
 	call	getOutput
 ca1:	call	nextEntry
 	jnc	ca2
@@ -1134,7 +1190,7 @@ ENDPROC	getOutput
 ;	AL, SI, DI
 ;
 ; Called by:
-;	getOutput, listArc, setOutput
+;	getArgs, getOutput, listArc, setFull, setOutput
 ;
 DEFPROC	copyStr
 	lodsb
@@ -1211,8 +1267,12 @@ ENDPROC	setOutput
 ; one file, print each one's name, and unless there's a /Y, ask before
 ; replacing a file.
 ;
+; For TYPE, the output is STDOUT, and we make sure that each file ends with a
+; complete line if it's on the console, so that what follows (eg, an error, or
+; the name of the next file) starts on a new one.
+;
 ; Inputs:
-;	outName = output file
+;	outName = output file (or for TYPE, what an error should call it)
 ;
 ; Outputs:
 ;	Carry clear to continue with the next file (even if there was an error
@@ -1231,6 +1291,8 @@ DEFPROC	extract
 	PRINTF	<"%s",13,10>,si
 ex1:	call	chkEntry
 	jc	ex2a
+	test	byte ptr [swFlags+1],SW_TYPE SHR 8
+	jnz	ex4
 	mov	si,offset outName
 	call	askCopy
 	jc	ex2c			; (the answer was no)
@@ -1262,6 +1324,23 @@ ex3a:	call	decodeFix
 	int	21h
 	jc	ex7			; (it couldn't be written)
 	ret
+ex4:	call	findData
+	jc	ex7
+	mov	[outHdl],STDOUT		; (flush may have changed it)
+	call	decodeFix
+	pushf
+	push	ax
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETPOS
+	mov	bx,STDOUT
+	int	21h			; DL = column
+	jc	ex4a			; (STDOUT isn't a console)
+	test	dl,dl
+	jz	ex4a
+	call	printCRLF
+ex4a:	pop	ax
+	popf
+	jc	ex7
+	ret
 ex6:	push	ax
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
@@ -1284,7 +1363,8 @@ ENDPROC	extract
 ; verify
 ;
 ; For DIR /V, decompress the current entry's file without writing it anywhere,
-; and print its CRC at the end of its line.
+; and print its CRC, after its sizes, or if there's an error, report it in
+; place of the rest of the line, and return to listEntry's caller.
 ;
 ; Inputs:
 ;	outHdl = 0
@@ -1297,7 +1377,7 @@ ENDPROC	extract
 ;	Any
 ;
 ; Called by:
-;	listArc
+;	listEntry
 ;
 DEFPROC	verify
 	call	chkEntry
@@ -1306,10 +1386,11 @@ DEFPROC	verify
 	jc	vf1
 	call	decodeFix
 	jc	vf1
-	PRINTF	<" %08lx",13,10>,ax,dx
+	PRINTF	<" %08lx">,ax,dx
 	clc
 	ret
-vf1:	push	ax
+vf1:	pop	si			; discard our return address
+	push	ax
 	call	printCRLF
 	pop	ax
 	mov	si,offset entName	; SI -> name of the entry, if its data
@@ -1368,6 +1449,9 @@ ENDPROC	chkEntry
 ; bug that bugFix is for (see explode), but only if exactly one of the implode
 ; flags is set, and then we try again.
 ;
+; We can't take back what TYPE prints, so if it could be affected by that bug,
+; first decompress it without any output, which sets bugFix if necessary.
+;
 ; Inputs:
 ;	See decode
 ;
@@ -1378,10 +1462,18 @@ ENDPROC	chkEntry
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	extract, verify
+;	decodeFix, extract, verify
 ;
 DEFPROC	decodeFix
 	mov	[bugFix],0
+	cmp	[outHdl],STDOUT		; is this TYPE?
+	jne	df1			; no
+	cmp	[entMethod],METH_IMPLODE
+	jne	df1
+	dec	[outHdl]		; outHdl = 0 (no output)
+	call	decodeFix
+	inc	[outHdl]		; (carry unchanged)
+	jc	df9
 df1:	call	decode
 	jnc	df9
 	test	ax,ax
@@ -1458,6 +1550,8 @@ ENDPROC	askCopy
 ALL_FILES	db	"*.*",0
 CMD_DIR		db	"DIR",0
 CMD_COPY	db	"COPY",0
+CMD_TYPE	db	"TYPE",0
+NAME_FILE	db	"file",0
 SWITCHES	db	"FNRTZVWSYB"	; (see arc.inc's SW_* values)
 SWITCHES_LEN	equ	$ - SWITCHES
 	DEFBYTE	VERB_READ,<"read",0>
@@ -1472,11 +1566,12 @@ VERB_OPEN	db	"open",0
 	DEFBYTE	bugFix,0		; nonzero if it's on (see explode)
 rowCols		db	0		; number of names in a /W row,
 rowLeft		db	0		; and how many more this one can have
-isCopy		db	0		; nonzero for COPY
+isCopy		db	0		; nonzero for COPY and TYPE
 exitCode	db	0
 patWild		db	0		; nonzero if patFCB has any wildcards
 patAll		db	0		; SW_S if patFCB matches every name
 listed		db	0		; nonzero if anything matched
+narrow		db	0		; nonzero if a console is too narrow
 	DEFWORD	arcHdl,0
 	DEFWORD	swFlags,0		; switches (SW_*)
 	DEFWORD	outHdl,0

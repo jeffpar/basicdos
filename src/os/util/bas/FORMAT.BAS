@@ -1,14 +1,20 @@
 	' FORMAT.BAS: formats a diskette or a hard disk volume for BASIC-DOS
 	'
-	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8]
+	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8] [/A:size] [/R:entries]
+	'   FORMAT file [size] [/V[:label]] [/A:size] [/R:entries]
 	'
 	' /S runs SYS to transfer the system to the new volume (see SYS.BAS),
 	' and /V gives the volume a label (asked for, unless given as
 	' /V:label).  A diskette's size is 360, 720, 1200, or 1440 (K), with
 	' /F:size, or by default, the drive's own (360K on a PC or XT, whose
 	' BIOS doesn't report it); with 360K, /1 formats one side, and /8
-	' formats 8 sectors per track (for PC DOS 1.x).  Options start with the switch
-	' char (W$), "/" unless CONFIG.BD changes it.
+	' formats 8 sectors per track (for PC DOS 1.x).  /A and /R replace the
+	' cluster size (in bytes) and root directory entries of a hard disk
+	' volume's layout (see 50).  Options start with the switch char (W$),
+	' "/" unless CONFIG.BD changes it.
+	'
+	' A file (anything but a drive) is a disk image of size K (see 500),
+	' which VDISK.SYS and MOUNT can use.
 	'
 	' The drive's volume is opened for writing (an unformatted diskette or
 	' a new hard disk has "unknown media", but can still be opened), and
@@ -29,6 +35,7 @@
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	D$ = "" : S = 0 : H = 2 : T = 9 : V = 0 : VC$ = "" : FS = 0
+	AK = -1 : RE = -1 : IZ = 0
 	I = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
 	O$ = "" : IF LEFT$(A$, 1) = W$ THEN O$ = MID$(A$, 2)
@@ -38,12 +45,28 @@
 	IF O$ = "V" THEN V = 1 : GOTO 5
 	IF LEFT$(O$, 2) = "V:" THEN V = 1 : VC$ = MID$(O$, 3) : GOTO 5
 	IF LEFT$(O$, 2) = "F:" THEN FS = VAL(MID$(O$, 3)) : GOTO 5
-	' Any other option, or a second drive (or anything else), is an error
-	IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" OR D$ <> "" THEN GOTO 990
-	D$ = A$
+	IF LEFT$(O$, 2) = "A:" THEN AK = VAL(MID$(O$, 3)) : GOTO 5
+	IF LEFT$(O$, 2) = "R:" THEN RE = VAL(MID$(O$, 3)) : GOTO 5
+	' Any other option is an error, and so is a third operand, or a second
+	' one after a drive: the first is a drive or a file, and a file's size
+	' (a number, in K) can follow it
+	IF O$ <> "" THEN GOTO 990
+	IF D$ = "" THEN D$ = A$ : GOTO 5
+	IF IZ OR LEN(D$) = 2 AND RIGHT$(D$, 1) = ":" THEN GOTO 990
+	IZ = VAL(A$) : IF IZ < 1 OR STR$(IZ) <> " " + A$ THEN GOTO 990
 5	I = I + 1 : A$ = UCASE$(ARG$(I))
 	WEND
 	IF D$ = "" THEN GOTO 990
+	IM = (LEN(D$) <> 2 OR RIGHT$(D$, 1) <> ":")
+	' /S, /F, /1, and /8 are only for drives
+	IF IM AND (S OR FS OR H = 1 OR T = 8) THEN GOTO 990
+	' /A:size must be a power of two from 512 to 32768 (bytes), which
+	' becomes AK sectors per cluster, and /R:entries must fill whole sectors
+	' (a multiple of 16), up to 1024
+	IF AK < 0 THEN AK = 0 : GOTO 8
+	A = AK \ 512 : IF A * 512 <> AK OR A < 1 OR A > 64 OR (A AND (A - 1)) THEN GOTO 990
+	AK = A
+8	IF RE >= 0 AND (RE < 16 OR RE > 1024 OR (RE AND 15) <> 0) THEN GOTO 990
 	IF FS AND FS <> 360 AND FS <> 720 AND FS <> 1200 AND FS <> 1440 THEN GOTO 920
 	IF FS > 360 AND (H = 1 OR T = 8) THEN PRINT W$; "1 and "; W$; "8 are only for 360K" : END 1
 	' The system drive (V$, which COMMAND.COM was loaded from) and its path
@@ -54,13 +77,20 @@
 	Z = 0 : F3 = 0 : RS = 1
 	DEF SEG = 0 : K3 = (PEEK(&H51C) = 3) : DEF SEG
 	ON ERROR GOTO 900
+	IF IM THEN GOTO 500
 	OPEN D$ FOR OUTPUT AS #1
 	P$ = IOCTL$(1, &HF3)
 	IF LEN(P$) > 1 THEN GOTO 100
+	' A diskette's layout is fixed (PC DOS 2.x knew one only by its media
+	' ID), so /A and /R are only for hard disk volumes
+	IF AK > 0 OR RE > 0 THEN GOTO 990
 	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS
 	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which also
 	' formats 720K)
 	DT = 0 : IF P$ <> "" THEN DT = ASC(P$)
+	' A VDISK.SYS drive's type has its top bit set (&H81 for a RAM disk or
+	' &H82 for a disk image), and FORMAT can't format one
+	IF DT > 127 THEN ERROR 5
 	IF FS = 0 AND DT = 2 THEN FS = 1200
 	IF FS = 0 AND DT = 3 THEN FS = 720
 	IF FS = 0 AND DT >= 4 THEN FS = 1440
@@ -68,20 +98,12 @@
 	IF DT AND ((FS = 1200 AND DT <> 2) OR (FS = 720 AND DT < 3)) THEN GOTO 910
 	IF DT AND FS = 1440 AND DT < 4 THEN GOTO 910
 	IF FS = 360 AND DT >= 3 THEN GOTO 910
-	' Diskette geometry: CY cylinders, H heads, T sectors per track, and N
-	' sectors; the media ID is FE (1 head, 8 sectors), FF (2, 8),
-	' FC (1, 9), FD (2, 9), F9 (720K or 1.2M), or F0 (1.44M)
-	CY = 40
-	IF FS >= 720 THEN CY = 80
-	IF FS = 1200 THEN T = 15
-	IF FS = 1440 THEN T = 18
-	N = CY * H * T : HS = 0
-	M = &HFC - 2 * (T = 8) - (H = 2) : IF CY = 80 THEN M = &HF9
-	IF T = 18 THEN M = &HF0
+	GOSUB 40
 10	PRINT "Insert new diskette for drive "; D$
 	PRINT "and strike any key when ready"
 	GOSUB 60
 	GOSUB 50
+	GOSUB 53
 	PRINT "Formatting...";
 	Z = 1
 	FOR C = 0 TO CY - 1 : FOR I = 0 TO H - 1 : IOCTL #1, &HF2, C, I : NEXT : NEXT
@@ -96,42 +118,64 @@
 	CLOSE
 	OPEN D$ FOR OUTPUT AS #1
 	GOTO 10
+40	' Diskette geometry (for FS K, with H heads and T sectors per track for
+	' 360K): CY cylinders, H heads, T sectors per track, and N sectors; the
+	' media ID is FE (1 head, 8 sectors), FF (2, 8), FC (1, 9), FD (2, 9),
+	' F9 (720K or 1.2M), or F0 (1.44M)
+	CY = 40
+	IF FS >= 720 THEN CY = 80
+	IF FS = 1200 THEN T = 15
+	IF FS = 1440 THEN T = 18
+	N = CY * H * T : HS = 0
+	M = &HFC - 2 * (T = 8) - (H = 2) : IF CY = 80 THEN M = &HF9
+	IF T = 18 THEN M = &HF0
+	RETURN
 50	' Choose the cluster size (K sectors), root directory entries (E), and
 	' FAT size (F sectors) for N sectors: PC DOS 2.x used 1-sector clusters
 	' and 64 entries up to 256K, 2 and 112 up to 1Mb, 4 and 256 up to 4Mb,
-	' 8 and 512 up to 16Mb, and 16 and 1024 above that; with 12-bit FAT
+	' and 8 and 512 up to 32680 sectors (about 16Mb); with 12-bit FAT
 	' entries for an even number of clusters, from the sectors on the
 	' volume (an overestimate, like PC DOS 2.x).  Larger hard disk volumes
-	' (more than 32680 sectors) get 2K clusters and a 16-bit FAT, like PC
-	' DOS 3.x (or larger ones, if needed).  The root directory (R sectors)
-	' follows the RS reserved sectors and the two FATs, so B sectors are
-	' used by the system, and the FAT ID (Y bytes) begins each FAT.  FAT32
-	' has 32 reserved sectors and 1-sector clusters (8 over 260Mb).
+	' get 2K clusters and a 16-bit FAT, like PC DOS 3.x (or larger ones, if
+	' needed).  The root directory (R sectors) follows the RS reserved
+	' sectors and the two FATs, so B sectors are used by the system, and the
+	' FAT ID (Y bytes) begins each FAT.  FAT32 has 32 reserved sectors and
+	' 1-sector clusters (8 over 260Mb).
 	K = 1 : E = 64 : Y = 3
 	IF N > 512 THEN K = 2 : E = 112
 	IF N > 2048 THEN K = 4 : E = 256
 	IF N > 8192 THEN K = 8 : E = 512
-	IF N > 32768 THEN K = 16 : E = 1024
-	F = ((((N + K - 1) \ K + 1) AND -2) * 3 \ 2 + 511) \ 512
-	IF N <= 32680 THEN GOTO 52
+	IF N <= 32680 THEN GOTO 51
 	K = 4 : E = 512 : Y = 4 : WHILE N \ K > 65524 : K = K * 2 : WEND
-	F = ((N \ K + 2) * 2 + 511) \ 512
-	IF F3 = 0 THEN GOTO 52
+	IF F3 = 0 THEN GOTO 51
 	K = 1 : E = 0 : RS = 32 : IF N > 532480 THEN K = 8
-	F = ((N \ K + 2) * 4 + 511) \ 512
-52	'
+51	' /A and /R replace the cluster size and root entries (a FAT32 root
+	' directory has no fixed size), before the FAT is sized
+	IF AK THEN K = AK
+	IF RE > 0 AND F3 THEN GOTO 990
+	IF RE > 0 THEN E = RE
+	F = ((((N + K - 1) \ K + 1) AND -2) * 3 \ 2 + 511) \ 512
+	IF Y = 4 THEN F = ((N \ K + 2) * 2 + 511) \ 512
+	IF F3 THEN F = ((N \ K + 2) * 4 + 511) \ 512
 	' A 1.2M or 1.44M diskette gets PC DOS 3.x's layout: 1-sector clusters,
 	' 224 root entries, and 7-sector (or for 1.44M, 9-sector) FATs
 	IF N = 2400 AND HS = 0 THEN K = 1 : E = 224 : F = 7
 	IF N = 2880 AND HS = 0 THEN K = 1 : E = 224 : F = 9
 	R = E \ 16 : B = RS + 2 * F + R : CN = (N - B) \ K
-	IF K > 64 OR (F3 <> 0 AND CN < 65525) THEN PRINT : GOTO 930
+	IF K > 64 OR CN < 1 OR (F3 <> 0 AND CN < 65525) THEN GOTO 930
+	' The clusters must suit the FAT, which PC DOS 3.x chooses by the
+	' number of sectors: a FAT12 volume (up to 32680 sectors) must have
+	' fewer than 4085 clusters, and a FAT16 volume 4085 to 65524 (only /A
+	' can make them unsuitable)
+	IF Y = 3 AND CN > 4084 OR F3 = 0 AND Y = 4 AND (CN < 4085 OR CN > 65524) THEN GOTO 940
+	RETURN
+53	'
 	' Copy the boot sector from the system drive, replacing its BPB; the
 	' BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on; then give
-	' the volume the BPB (so that it can be written, if its media was
-	' unknown).  If only one volume is FAT32, the boot code is in BD\SYS
-	' (see SYS.BAS)
+	' the volume (but not an image file) the BPB (so that it can be
+	' written, if its media was unknown).  If only one volume is FAT32, the
+	' boot code is in BD\SYS (see SYS.BAS)
 	A$ = V$ : GOSUB 95
 	A$ = V$ + PC$ + "BD" + PC$ + "SYS" + PC$ + "BOOT16.BIN"
 	IF F3 THEN MID$(A$, LEN(A$) - 5) = "32"
@@ -157,7 +201,7 @@
 	J = INSTR(B2$, G$) + INSTR(B2$, J$)
 	IF M = &HF8 THEN G$ = J$
 	IF J THEN B2$ = LEFT$(B2$, J - 1) + G$ + MID$(B2$, J + 20)
-	IOCTL #1, &HF1, P$
+	IF IM = 0 THEN IOCTL #1, &HF1, P$
 	RETURN
 60	' Wait for a key (in A$), discarding any keys already typed
 	WHILE INKEY$ <> "" : WEND
@@ -181,8 +225,15 @@
 	FOR I = 1 TO 2
 	PRINT #1, Y$; : L = F * 512 - LEN(Y$) : GOSUB 75
 	NEXT
-	L = RL : GOSUB 75
+	' PC DOS 1.x needs every unused entry in the root directory of an
+	' 8-sector diskette (media ID FE or FF) to start with E5h, not 00h
+	L = RL : IF M < &HFE THEN GOTO 73
+	FOR I = 1 TO E : PRINT #1, CHR$(229); LEFT$(Z$, 31); : NEXT : L = 0
+73	GOSUB 75
 	CLOSE #1
+	' An image file needs all N sectors (see make_image in VDISK.SYS), so
+	' write its last 128 bytes, which allocates the rest
+	IF IM THEN OPEN D$ AS #1 LEN = 128 : FIELD #1, 128 AS Q$ : LSET Q$ = Z$ : PUT #1, N * 4 : CLOSE #1
 	PRINT "Format complete"
 	RETURN
 75	' Write L zero bytes to the volume
@@ -211,11 +262,30 @@
 	OPEN D$ AS #2 LEN = 8 : FIELD #2, 4 AS Q$
 	GET #2, 126 : U = CN - CVL(Q$)
 	CLOSE #2
-85	PRINT
+85	' Report the layout, and the rules that chose it (see 50)
+	PRINT
+	Y$ = "12" : IF Y = 4 THEN Y$ = "16"
+	G$ = "PC DOS 2.x rules: FAT12 up to 32680 sectors"
+	IF Y = 4 THEN G$ = "PC DOS 3.x rules: FAT16 over 32680 sectors"
+	IF F3 THEN Y$ = "32" : G$ = "FAT32 over 65535 sectors"
+	IF M <> &HF8 THEN G$ = "standard" + STR$(N \ 2) + "K diskette layout"
+	IF AK THEN G$ = G$ + ", " + W$ + "A"
+	IF RE > 0 THEN G$ = G$ + ", " + W$ + "R"
+	PRINT "FAT"; Y$; ","; CN; "clusters of"; K * 512; "bytes";
+	IF F3 = 0 THEN PRINT ","; E; "root entries";
+	PRINT
+	PRINT "("; G$; ")"
 	L# = K * 512
 	PRINT CN * L#; "bytes total disk space"
 	IF S THEN PRINT U * L#; "bytes used by system"
 	PRINT (CN - U) * L#; "bytes available on disk"
+	RETURN
+90	' Warn that the data X$ (on a drive or in a file) will be lost, and
+	' end unless Y is typed
+	PRINT "WARNING: all data "; X$; " will be lost!"
+	PRINT "Proceed with format (Y/N)? ";
+	GOSUB 60 : PRINT A$
+	IF A$ <> "Y" THEN END
 	RETURN
 95	' Read boot code from a drive or file (A$; see 800 in SYS.BAS)
 	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN PRINT : PRINT "Unable to find "; A$ : END 1
@@ -272,10 +342,8 @@
 	L = (CVL(MID$(E$, 13, 4)) > 65535)
 	IF (F3 OR L) AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
 	IF S AND L AND F3 = 0 THEN PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
-	PRINT "WARNING: all data on drive "; D$; " will be lost!"
-	PRINT "Proceed with format (Y/N)? ";
-	GOSUB 60 : PRINT A$
-	IF A$ <> "Y" THEN END
+	GOSUB 310
+	X$ = "on drive " + D$ : GOSUB 90
 	GOTO 300
 200	' Create a partition table with one volume: the volume starts at the
 	' second track (the first holds the MBR) and ends at a cylinder
@@ -304,16 +372,20 @@
 	E$ = CHR$(&H80) + CHR$(1) + CHR$(1) + CHR$(0) + CHR$(Y)
 	E$ = E$ + CHR$(H - 1) + CHR$(T + ((C - 1) \ 256) * 64) + CHR$((C - 1) AND 255)
 	E$ = E$ + MKL$(HS) + MKL$(N)
+	GOSUB 310
 	IOCTL #1, &HF4, E$ + STRING$(48, 0)
 	PRINT "Partition table created"
-300	' Format the hard disk volume described by the entry in E$ (HS = its
-	' first sector, N = its size), which needs no track formatting
-	HS = CVL(MID$(E$, 9, 4)) : N = CVL(MID$(E$, 13, 4)) : M = &HF8
+300	' Format the hard disk volume, which needs no track formatting
 	PRINT "Formatting...";
-	GOSUB 50
+	GOSUB 53
 	GOSUB 70
 	GOSUB 80
 	END X
+310	' Choose the layout (see 50) of the hard disk volume described by the
+	' entry in E$ (HS = its first sector, N = its size), before anything is
+	' written to the disk
+	HS = CVL(MID$(E$, 9, 4)) : N = CVL(MID$(E$, 13, 4)) : M = &HF8
+	GOTO 50
 400	' Give the volume a label (VC$, from /V:label, or one that's typed),
 	' with a root directory entry that has attribute 8 (the first entry)
 	VL$ = VC$
@@ -340,12 +412,45 @@
 	TM = VAL(T$) * 2048 + VAL(MID$(T$, 4)) * 32 + VAL(MID$(T$, 7)) \ 2
 	DM = (VAL(MID$(Y$, 7)) - 1980) * 512 + VAL(Y$) * 32 + VAL(MID$(Y$, 4))
 	RETURN
+500	' Format a disk image file (D$), which keeps its size, unless a size
+	' (IZ, in K) is given, which a new file needs; an existing file's data
+	' is lost, so there's a warning.  The size of a diskette (160, 180, 320,
+	' 360, 720, 1200, or 1440) gets that diskette's layout (see 40), and
+	' any other size, up to 65535 sectors (VDISK.SYS's limit), a hard disk
+	' volume's (see 50), with 17 sectors per track and 4 heads, which only
+	' its BPB records
+	N = IZ * 2 : EX = EXISTS(D$)
+	IF N = 0 AND EX = 0 THEN GOTO 990
+	IF N = 0 THEN OPEN D$ FOR INPUT AS #1 : N = LOF(1) \ 512 : CLOSE #1
+	IF N < 1 OR N > 65535 THEN GOTO 930
+	FS = N \ 2
+	IF FS = 160 OR FS = 180 THEN H = 1
+	IF FS = 160 OR FS = 320 THEN T = 8
+	IF H = 1 OR T = 8 THEN FS = 360
+	IF FS = 360 OR FS = 720 OR FS = 1200 OR FS = 1440 THEN GOSUB 40 : GOTO 510
+	T = 17 : H = 4 : M = &HF8 : FS = 0
+	' /A and /R are only for a hard disk volume's layout
+510	IF FS > 0 AND (AK > 0 OR RE > 0) THEN GOTO 990
+	GOSUB 50
+	X$ = "in " + D$ : IF EX THEN GOSUB 90
+	' The boot sector comes first, since the system drive's volume can't be
+	' opened while a file on it (eg, the image) is open
+	GOSUB 53
+	OPEN D$ FOR OUTPUT AS #1
+	PRINT "Formatting...";
+	GOSUB 70
+	GOSUB 80
+	END X
 900	' Report a runtime error (eg, a write-protected diskette), whose number
 	' (ERR) is the exit code
 	CLOSE
 	PRINT
-	IF ERR = 55 THEN PRINT "Cannot format drive "; D$; " (files are open)" : END ERR ' BERR_FILEOPEN
+	G$ = "drive " + D$ + " (files are open)" : IF IM THEN G$ = D$ + " (file is open)"
+	IF ERR = 55 THEN PRINT "Cannot format "; G$ : END ERR ' BERR_FILEOPEN
+	IF ERR = 61 THEN PRINT "Disk full" : END ERR ' BERR_DISKFULL
+	IF ERR = 70 AND IM THEN PRINT "Access denied to "; D$ : END ERR ' BERR_ACCESS
 	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
+	IF ERR = 75 THEN PRINT "Unable to find "; D$ : END ERR ' BERR_PATHFILE
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 72 AND Z THEN PRINT "Track"; C; "bad - disk unusable" : END ERR ' BERR_MEDIA
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
@@ -353,4 +458,5 @@
 910	PRINT "Drive "; D$; " can't format" + STR$(FS) + "K diskettes" : END 1
 920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, "; W$; "F:1200, or "; W$; "F:1440)" : END 1
 930	PRINT "Invalid size" : END 1
+940	PRINT "Invalid cluster size" : END 1
 990	END 80 ' BERR_USAGE

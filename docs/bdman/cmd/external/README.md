@@ -34,10 +34,10 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TREE, VOL, and WEB are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), ATTRIB, COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TERM, TREE, VOL, and WEB are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
+- [ARCHIVE.COM](archive/): lists, extracts, and displays the files in ARC and ZIP files, for [DIR, COPY, and TYPE](../disk/#archives)
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
-- [BDARC.COM](bdarc/): lists and extracts the files in ARC and ZIP files, for [DIR and COPY](../disk/#archives)
 - BOOT16.BIN and BOOT32.BIN (in **BD\\SYS**, on the 1.44M release diskette): the boot code that [FORMAT](format/#large-volumes) and [SYS](sys/) give FAT32 volumes, and other volumes when the system drive is a FAT32 volume (not commands)
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
 - [CLAUDE.BAS](claude/) (in **BD\\DEMOS**, on the hard disk and release Disk 2): asks Claude a question, through a gateway on COM2
@@ -59,6 +59,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [LS.BAS](ls/): lists files and directories like the UNIX `ls` command
 - [MODE.BAS](mode/): sets the display, a serial port, or a printer
 - [MORE.COM](more/): a filter that displays its input one screen at a time
+- [MOUNT.COM](mount/): gives a VDISK.SYS drive a new RAM disk or disk image
 - [MSDOS.COM](msdos/): runs a command with DOS services that some real-mode programs need (eg, Load Overlay)
 - NE2000.SYS (in **BD\\SYS**): the driver for an NE2000 network adapter, which a [DEVICE=](../../cfg/#ne2000) line loads (not a command)
 - [NET.BAS](net/): connects the network drive to a shared directory on a server, or displays the network's statistics
@@ -77,7 +78,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [TREE.BAS](tree/): displays a directory tree
 - [UNIQ.COM](uniq/): a filter that removes repeated lines
 - [V86.COM](v86/): runs a real-mode program in a V86 machine
-- VDISK.SYS (in **BD\\SYS**): a RAM disk driver, which a [DEVICE=](../../cfg/#vdisk) line loads (not a command)
+- VDISK.SYS (in **BD\\SYS**): a RAM disk and disk image driver, which a [DEVICE=](../../cfg/#vdisk) line loads (not a command; see [MOUNT](mount/))
 - [VI.COM](vi/): a full-screen text editor
 - [VOL.BAS](vol/): displays a volume label
 - [WC.COM](wc/): a filter that counts lines, words, and bytes
@@ -110,4 +111,4 @@ An empty regular expression in SED (eg, `//` or `s//text/`) reuses the previous 
 
 Source: the `UTILRE` section of [utilproc.inc](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/utilproc.inc)
 
-{% include footer.html prev="Disk Commands:../disk/" next="ATTRIB:attrib/" %}
+{% include footer.html prev="Disk Commands:../disk/" next="ARCHIVE:archive/" %}

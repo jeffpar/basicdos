@@ -8,13 +8,13 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Generates code for DEF SEG, ERROR, ON ... GOTO/GOSUB, ON ERROR GOTO, POKE,
-; PROMPT$ =, RANDOMIZE, RESUME, SCREEN, SWAP, and WIDTH, whose runtime
-; functions are in upmisc.asm, for READ and RESTORE, whose runtime
-; functions are in sys.asm (function blocks are in genblk.asm).  This module
-; is linked after INIT.OBJ, so it's outside COMMAND's core (see CMD.LRF):
-; genCommands reports "Not enough memory" for these statements if only the
-; core was loaded, and genDef and genLet check DEF SEG and PROMPT$ with
-; genUpper.
+; RANDOMIZE, RESUME, SCREEN, and WIDTH, whose runtime functions are in
+; upmisc.asm, and for READ and RESTORE, whose runtime functions are in sys.asm
+; (function blocks are in genblk.asm, and PROMPT$ = and SWAP in genrec.asm).
+;
+; This module is part of COMMAND's overlay (see tail.asm), so although it's
+; outside COMMAND's core (see CMD.LRF), it's also available to programs on a
+; 64K machine.  genDef checks DEF SEG with genUpper.
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -25,18 +25,17 @@
 CODE	SEGMENT
 
 	EXTNEAR	<genExpr,getNextToken,peekNextSymbol,peekNextToken>
-	EXTNEAR	<getNextSymbol,genCallCS,genCvtType,genPushImm,genPushImmLong>
-	EXTNEAR	<genPushImmByte,genPushImmByteAL,genPushImmByteAH>
-	EXTNEAR	<genArgs,genUpper,genWidthDev,genArrayRef,addVar>
-	EXTNEAR	<genPushVarPtr,genLong>
-	EXTNEAR	<defSeg,defSegBasic,pokeByte,randomize,setScreen,setWidth>
-	EXTNEAR	<swapVars,setPrompt,genReadVars,readData,restoreData>
-	EXTNEAR	<genGoto,genSubJmp,ensureRoom,doGosub,compError>
-	EXTNEAR	<onError,offError,resumeErr,raiseError>
-	EXTNEAR	<genOnEvent>
+	EXTNEAR	<getNextSymbol,genCvtType,genPushImmLong,genArgs,genUpper>
+	EXTNEAR	<genWidthDev,genLong,defSeg,defSegBasic,pokeByte,randomize>
+	EXTNEAR	<setScreen,setWidth,genReadVars,readData,restoreData,genGoto>
+	EXTNEAR	<genSubJmp,ensureRoom,doGosub,compError,onError,offError>
+	EXTNEAR	<resumeErr,raiseError,genOnEvent>
+	EXTNEAR	<genCallCS,genPushImm,genPushImmLong>
 	EXTABS	<TOK_ERROR,TOK_GOTO,TOK_GOSUB,TOK_KEY,TOK_TIMER>
 
 	ASSUME	CS:CODE, DS:DATA, ES:DATA, SS:DATA
+
+	DEFLBL	OVL_BEG,byte		; start of the overlay (see tail.asm)
 
 OP_OR_DX_DX	equ	0D20Bh		; OR  DX,DX (see genOn)
 
@@ -198,126 +197,6 @@ ENDPROC	genWidth
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; genSwap
-;
-; Generate code for "SWAP var1,var2", which exchanges the values of two
-; variables (or array elements) of the same type (see swapVars).
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	KEYWORD_TOKENS (SWAP)
-;
-DEFPROC	genSwap
-	call	genVarRef		; push pointer to the 1st variable
-	jc	gsw9
-	push	ax			; AH = its type
-	call	getNextSymbol
-	jbe	gsw8
-	cmp	al,','
-	jne	gsw8
-	call	genVarRef		; push pointer to the 2nd variable
-	pop	dx			; DH = type of the 1st
-	jc	gsw9
-	cmp	ah,dh			; are the types the same?
-	jne	gsw7			; no
-	GENPUSHB ah			; push the type
-	GENCALL	swapVars
-	clc
-	ret
-gsw8:	pop	ax
-gsw7:	stc
-gsw9:	ret
-ENDPROC	genSwap
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genVarRef
-;
-; Generate code to push a pointer to a variable (or array element), for
-; FIELD, LSET, RSET, and SWAP.
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	If carry clear, AH = type of the variable (VAR_LONG, VAR_STR, etc)
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	genStrVar, genSwap
-;
-DEFPROC	genVarRef
-	mov	al,CLS_VAR
-	call	getNextToken
-	jbe	gvr8
-	and	ah,VAR_TYPE		; convert CLS_VAR_* to VAR_*
-	mov	al,ARRAY_PTR
-	call	genArrayRef		; array element?
-	jc	gvr9			; error
-	jnz	gvr7			; yes (AH = element type)
-	call	addVar			; DX:SI -> var data
-	jc	gvr9
-	mov	cx,cs
-	cmp	dx,cx			; constants (in CS) can't be set
-	je	gvr8
-	push	ax
-	call	genPushVarPtr
-	pop	ax
-gvr7:	clc
-	ret
-gvr8:	stc
-gvr9:	ret
-ENDPROC	genVarRef
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; genSetPrompt
-;
-; Generate code for "PROMPT$ = string" (after genLet has consumed PROMPT$).
-;
-; Inputs:
-;	DS:BX -> TOKLETs
-;	ES:DI -> code block
-;
-; Outputs:
-;	Carry clear if successful, set if error
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	genLet
-;
-DEFPROC	genSetPrompt
-	call	getNextSymbol
-	jbe	gsp9
-	cmp	al,'='
-	jne	gsp9
-	call	genExpr
-	jc	gsp9
-	mov	al,VAR_STR
-	call	genCvtType
-	jc	gsp9
-	GENCALL	setPrompt
-	ret
-gsp9:	stc
-	ret
-ENDPROC	genSetPrompt
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; genRead
 ;
 ; Generate code for "READ var[,var]...", which assigns the next DATA item to
@@ -424,7 +303,8 @@ DEFPROC	genOn
 	je	gonK			; yes
 	cmp	al,TOK_TIMER		; ON TIMER?
 	jne	gonR			; no
-gonK:	jmp	genOnEvent		; (see evhelp.asm)
+gonK:	mov	dx,offset genOnEvent	; (see evhelp.asm)
+	jmp	genUpper
 gonR:	cmp	al,TOK_ERROR		; ON ERROR?
 	jne	gonE			; no
 	mov	si,ds:[PSP_HEAP]
@@ -520,7 +400,10 @@ gon4:	push	cx
 	mov	ax,offset genGoto
 	test	cl,cl			; GOSUB?
 	jz	gon4a			; no
-	mov	ax,offset genSubJmp	; yes (for a function block)
+	mov	si,ds:[PSP_HEAP]
+	test	[si].GEN_FLAGS,GEN_FRAME; in a function block?
+	jz	gon4a			; no
+	mov	ax,offset genSubJmp
 gon4a:	call	ax			; JMP line (always 5 bytes)
 	pop	si
 	pop	cx

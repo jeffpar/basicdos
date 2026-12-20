@@ -18,7 +18,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<genExpr,genCvtType,genPushSlot,getVar,holdStr,swapArgs>
 	EXTNEAR	<genCallCS,genCallFar,genPushImmLong,genPushBPOffset>
-	EXTNEAR	<genPushLong,genPushZeroLong>
+	EXTNEAR	<genPushLong,genPushZeroLong,chkUpper,loadOvl>
 	EXTNEAR	<getNextSymbol,peekNextSymbol,memError,codeSeg>
 	EXTBYTE	<STR_DATA,VAL_DATA,TIMER_DATA>
 
@@ -198,14 +198,23 @@ gfe7:	call	loadFuncData		; AX = function address offset
 	xchg	dx,ax
 	test	dx,dx
 	jz	gfe7a
-	call	codeSeg			; DX = function block's code segment
+	push	es
+	mov	es,dx
+	cmp	es:[BLK_PAD],0		; does it need the overlay?
+	pop	es
+	je	gfe7b			; no
+	call	loadOvl			; (see genDefFn)
+	jc	gfeM
+gfe7b:	call	codeSeg			; DX = function block's code segment
 	jmp	short gfe8
 ;
 ; A predefined function outside COMMAND's core isn't there if only the core
-; was loaded (see genUpper).
+; was loaded, unless it's in the overlay (see genUpper).
 ;
-gfe7a:	cmp	cx,ds:[PSP_CODESIZE]	; is the function loaded?
-	jae	gfeM			; no
+gfe7a:	xchg	dx,cx
+	call	chkUpper		; is the function loaded?
+	xchg	dx,cx			; (CX = its address)
+	jc	gfeM			; no
 	mov	dx,cs
 gfe8:	GENCALL	dx,cx			; generate call to function DX:CX
 	mov	ah,[nFuncType]		; AH = return type

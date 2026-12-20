@@ -145,23 +145,41 @@ Loads an installable device driver, passing it any *arguments*.  DEVICE lines ar
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
-BASIC-DOS includes several installable drivers.  Five are in the BD\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk, [NE2000.SYS](#ne2000), [E100.SYS](#e100), and [RTL8139.SYS](#rtl8139), the drivers for NE2000, Intel PRO/100, and Realtek RTL8139 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in BD\\BIN, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
+BASIC-DOS includes several installable drivers.  Five are in the BD\\SYS directory: [VDISK.SYS](#vdisk), a RAM disk or disk image, [NE2000.SYS](#ne2000), [E100.SYS](#e100), and [RTL8139.SYS](#rtl8139), the drivers for NE2000, Intel PRO/100, and Realtek RTL8139 network adapters, and [SMB.SYS](#smb), a network drive.  [DEBUG.COM](../cmd/external/debug/), in BD\\BIN, is a debugger that runs on a terminal connected to a serial port; its argument is the port's settings, using the same format as a COM [CON](#con) (eg, `DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1`), and any switches after them are debugger commands.  The debugger claims the port, so no other program or console can open it.  See [Loading DEBUG as a Driver](../cmd/external/debug/#loading-debug-as-a-driver) for details.
 
 Another driver, [TCP.SYS](#tcp) (the TCP/IP driver for `TCP:` connections), is also in BD\\SYS, where BASIC-DOS finds it the first time a program opens `TCP:`, so it needs a DEVICE= line only to change its settings.
 
 #### VDISK.SYS {#vdisk}
 
-> DEVICE=BD\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]] [/V]
+> DEVICE=BD\\SYS\\VDISK.SYS [*size*] [*sectorsize*] [*entries*] [/E[:*max*]] [/V]  
+> DEVICE=BD\\SYS\\VDISK.SYS *drive*:*file* [/R] [/V]
 
-Makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.
+The first form makes a RAM disk (a *virtual disk*), as PC DOS's VDISK.SYS did: a drive whose files are kept in memory, so they're fast, and lost when the system is restarted.  Each VDISK line makes another drive, which is formatted (with a volume label of VDISK) when the system starts.  [MOUNT](../cmd/external/mount/) can give the drive a new disk (of either kind) later, or empty it.
 
-- *size* is the disk's size in K (64 by default).  It's reduced if there isn't that much memory: in conventional memory, at least 64K is left free.
+- *size* is the disk's size in K.  It's reduced if there isn't that much memory: in conventional memory, at least 64K is left free.  Without a *size* (or any other arguments), the drive is empty, and using it is a `Not ready` error until MOUNT gives it a disk; PC DOS's VDISK made a 64K disk instead.
 - *sectorsize* is accepted for compatibility, but sectors are always 512 bytes (PC DOS's default was 128).
 - *entries* is the number of root directory entries (64 by default, 2-512), rounded up to fill a sector (16 entries).  A small disk may get fewer, so that it has room for files.
 - `/E` puts the disk in extended memory, which needs an 80286 or later in protected mode, and *max* (1-8, or 8 by default) is accepted for compatibility (PC DOS's VDISK copied at most that many sectors at a time with interrupts disabled; BASIC-DOS copies with interrupts enabled).
-- `/V` displays the disk's version, size, and drive when it's loaded (eg, `VDISK 2.15 2048Kb virtual disk D:`), followed by a blank line.
+- `/V` displays the disk's version, size, and drive when it's loaded (eg, `VDISK 2.15 2048K virtual disk D:`), followed by a blank line.
 
 Only the numbers in the arguments count, in order, so words can describe them (eg, `DEVICE=BD\SYS\VDISK.SYS BUFFER=160 SECTOR=512 ENTRIES=32`), and any other switch is ignored.  If there isn't enough memory (or no drive letters are left), VDISK isn't installed, and with or without /V, it displays the same line, followed by `VDISK not installed - insufficient memory` and a blank line.  Each disk's memory is a memory block named VDISK (eg, in [DEBUG](../cmd/external/debug/)'s DM command). 
+
+The second form makes a drive from a disk image: a file containing every sector of a disk, in order, such as an .IMG file made from a diskette.  The drive needs no memory for the disk itself, because its sectors are read from (and written to) the file on the hard disk, so changes to the drive are kept.  For example, `DEVICE=BD\SYS\VDISK.SYS C:\IMAGES\DISK1.IMG` makes the diskette in DISK1.IMG the next drive, and [LIST DRIVES](../cmd/system/#list) lists its type as `Image`.  [FORMAT](../cmd/external/format/#disk-images) makes new disk images, of any size up to 32767K.
+
+- *drive*:*file* is the image's drive, path, and name; the drive letter is what distinguishes it from a RAM disk's arguments.  The file must be on a hard disk (not a diskette or a network drive).
+- `/R` makes the drive read-only, so that changing it is a `Write protect` error.  A file with the read-only [attribute](../cmd/external/attrib/) makes it read-only, too.
+- `/V` displays the same line as for a RAM disk.
+
+The image must have 512-byte sectors and a FAT12 or FAT16 volume that begins with its first sector (so not an image of a partitioned hard disk) and that's smaller than 32M.  160K and 320K images from DOS 1.x, which don't describe their format, work, too, but [CHKDSK](../cmd/external/chkdsk/) and [LABEL](../cmd/external/label/) can't use them.  If the file can't be found or used (or is in more than 93 pieces on the hard disk), a warning is displayed (eg, `Warning: unable to load image C:\IMAGES\DISK1.IMG`), and there's no drive.
+
+While a drive uses it, the image is an open file (so it uses one of [FILES](#files)) that other programs can only read: it can't be deleted, renamed, or replaced, and programs that open files for writing, too (eg, [COMP](../cmd/external/comp/), or CHKDSK for the hard disk that the image is on), can't open it.
+
+Each VDISK drive also uses about 1K of conventional memory for its driver and the drive's tables, whether or not it has a disk.  The CONFIG.BD files on the release diskettes and the demo disks end with a block that gives a machine with at least 640K an empty VDISK drive for MOUNT (see [Conditions](#conditions)):
+
+```
+[COMMON:640K]
+DEVICE=BD\SYS\VDISK.SYS
+```
 
 
 #### NE2000.SYS {#ne2000}

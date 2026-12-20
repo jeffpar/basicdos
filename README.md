@@ -59,14 +59,39 @@ Everything needed to build BASIC-DOS is in this repository, including the PC emu
 
    While `PCJS` is set, `mkdos.sh` also does this after every successful build: FINAL builds update `disks/current`, and DEBUG builds update `disks/debug`.  Without this step, the demos use the disk images that came with the repository.
 
-5. Start your own copy of the web site with [Jekyll](https://jekyllrb.com/), and open [http://localhost:4000](http://localhost:4000):
+5. Start your own copy of the web site with [Jekyll](https://jekyllrb.com/), and open [http://localhost:4040](http://localhost:4040):
 
        bundle install
        bundle exec jekyll serve --config _config.yml,_developer.yml
 
-   Add `?debug=true` to a demo page's URL (eg, `http://localhost:4000/machines/demos/?debug=true`) to use the DEBUG disks in `disks/debug`, if you've built them, and `?speaker=false` to silence its PC speaker.  If you open the repository in VS Code, its tasks start this server (on port 4040) and `gulp watch` for you.
+   Add `?debug=true` to a demo page's URL (eg, `http://localhost:4040/machines/demos/?debug=true`) to use the DEBUG disks in `disks/debug`, if you've built them, and `?speaker=false` to silence its PC speaker.  If you open the repository in VS Code, its tasks start this server and `gulp watch` for you.
 
 Once `mkdos.sh` has built BASIC-DOS, `mk.sh` can build it again on BASIC-DOS itself.  For more about both builds, see the [src](https://github.com/jeffpar/basicdos/blob/main/src/README.md) folder.
+
+## Networking
+
+BASIC-DOS has built-in support for TCP/IP and network drives, so a machine on your own copy of the web site (see step 5 of [Build](#build)) can use a folder on your computer as a drive:
+
+1. In the repository's folder, start the network gateway, with the folder to share in place of `<folder>`:
+
+       node tools/net/gateway.js --ws=5151 --share=MAC=$HOME/<folder>
+
+   `MAC` is the name of the share, and can be any short name without blanks.  Leave the gateway running while you use the drive, and press CTRL-C to stop it.
+
+2. Open the [Networking](machines/demos/bd/net/at/) demo from your local web site, with the gateway's address at the end of the URL (and reload the page if it was already open):
+
+       http://localhost:4040/machines/demos/bd/net/at/#gateway=ws://localhost:5151
+
+3. At the BASIC-DOS prompt, connect drive D: to the share:
+
+       NET USE D: \\BASICDOS.COM\MAC
+       DIR D:
+
+   The network drive is D: on this machine, but it can have another letter on others (eg, C: on the [IBM PC](machines/demos/bd/net/pc/) demo); `NET USE` by itself displays it.
+
+The drive is the folder itself, not a copy, so anything that BASIC-DOS saves, changes, or deletes there changes on your computer, too.  Only files with valid DOS names (up to 8 characters, plus an extension of up to 3) are visible.  The gateway accepts connections only from your own computer, and only from its local web pages.
+
+For more about network drives, including how to use them with `pc.js`, see [NET](docs/bdman/cmd/external/net/).
 
 ## Structure
 

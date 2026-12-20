@@ -21,7 +21,7 @@ CODE    SEGMENT
 	EXTNEAR	<freeAllVars,cmdLoad,freeIdleVars,findVar,saveChains>
 	EXTNEAR	<restoreChains,compactStrs,runTransient,transParas>
 	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86,needTrans>
-	EXTNEAR	<callUpper>
+	EXTNEAR	<callUpper,dropOvl>
 	EXTNEAR	<chkString,cmdDone,cmdNew,cmdRunFlags,cmdStart,getToken>
 	EXTNEAR	<batStart>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT>
@@ -254,6 +254,7 @@ cf4j:	sub	sp,GEN_WORDS * 2
 					; (see restoreChains)
 cf4c:	call	saveChains		; SP -> CHAINS frame
 	mov	bx,bp			; BX -> CMDHEAP again
+	mov	ds:[PSP_BASIC],1	; we'll run what we load (see dropTail)
 	call	cmdLoad			; DS:SI -> filespec (with length CX)
 	jc	cf4e			; don't RUN if LOAD error
 	mov	al,GEN_BASIC
@@ -350,7 +351,8 @@ cf5a:	mov	ax,[bp].HDL_INPIPE
 	jae	cf5b			; no
 	call	cx			; does the program need the memory?
 	jnc	cf5f			; no
-cf5b:	call	runTransient
+cf5b:	call	dropOvl			; (runTransient can't reload it)
+	call	runTransient
 	jc	cf5e
 	call	cmdDone
 	jmp	short cf5d

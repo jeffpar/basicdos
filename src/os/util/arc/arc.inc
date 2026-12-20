@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Included by every module of BDARC.COM.
+; Included by every module of ARCHIVE.COM.
 ;
 
 ;
@@ -23,6 +23,7 @@ WIN_LZW		equ	1000h	; the LZW decoders (which don't need one)
 WIN_REDUCE	equ	4000h	; and "reduce" (which needs 4K)
 
 INBUF_LEN	equ	4096	; (a multiple of the sector size)
+TYPE_LEN	equ	512	; most that TYPE writes at once (see outMax)
 NAME_LEN	equ	250	; longest name in an archive
 DIR_MAX		equ	200	; subdirectories that listArc keeps track of
 
@@ -75,8 +76,9 @@ ENTF_BIT2	equ	04h	; implode: the literals have a tree, too
 
 ;
 ; Values of swFlags: each switch's bit is 1 SHL the number of letters that
-; follow it in SWITCHES (see getArgs).
+; follow it in SWITCHES (see getArgs); SW_TYPE isn't a switch.
 ;
+SW_TYPE		equ	400h	; the command is TYPE
 SW_F		equ	200h	; full names only
 SW_N		equ	100h	; sort by name
 SW_R		equ	80h	; reverse the sort

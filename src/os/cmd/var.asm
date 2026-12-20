@@ -14,7 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<memError,clearVars,compactStrs,evClear,evFree,evRestore>
-	EXTNEAR	<findCache>
+	EXTNEAR	<findCache,dropTail>
 	EXTBYTE	<PREDEF_VARS>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -35,10 +35,10 @@ MIN_BLKSIZE	equ	512
 ; To be as forgiving as possible when memory is low or fragmented, chains
 ; consist of modest blocks that are allocated as needed (rather than large
 ; blocks that must grow).  We never take more than a quarter of the largest
-; free memory block, so that one type of block doesn't starve the others, and
-; if a block of the preferred size (BDEF_SIZE) isn't available, we keep halving
-; the size (down to MIN_BLKSIZE) and trying again.  Callers that care about the
-; size should check BLK_SIZE.
+; free memory block (or MIN_BLKSIZE, if that's larger), so that one type of
+; block doesn't starve the others, and if a block that size isn't available, we
+; take the largest free block, unless that's less than the caller's minimum.
+; Callers that care about the size should check BLK_SIZE.
 ;
 ; allocBlock uses the chain's preferred size and MIN_BLKSIZE, while
 ; allocBlockMin allows the caller to specify the preferred and minimum sizes,
@@ -154,7 +154,7 @@ ENDPROC	allocCode
 DEFPROC	allocBlockMin
 	push	bx
 	push	cx
-	mov	bx,0FFFFh
+ab0a:	mov	bx,0FFFFh
 	mov	ah,DOS_MEM_ALLOC
 	int	21h			; BX = largest free block (in paras)
 	jc	$+8			; unless a block that big was free
@@ -167,6 +167,9 @@ DEFPROC	allocBlockMin
 	mov	ax,bx
 	add	ax,ax
 	add	ax,ax			; AX = 1/4 of largest block (bytes)
+	cmp	ax,MIN_BLKSIZE		; is that a reasonable size?
+	jae	ab0			; yes
+	mov	ax,MIN_BLKSIZE
 ab0:	cmp	cx,ax			; is the preferred size larger?
 	jbe	ab1			; no
 	mov	cx,ax			; yes, so use a quarter instead
@@ -184,7 +187,9 @@ ab1:	mov	bx,cx
 	or	al,MCBTYPE_HIGH		; allocate from the top of memory, so
 	int	21h			; that freed memory below stays contiguous
 	jnc	ab2
-	shr	cx,1			; try half the size
+	mov	cl,4
+	shl	bx,cl
+	mov	cx,bx			; try the largest free block
 	cmp	cx,dx			; unless that's less than the minimum
 	jae	ab1
 	jmp	short ab8
@@ -239,7 +244,12 @@ ab5:	mov	[di],es			; chain updated
 	clc
 	jmp	short ab9
 
-ab8:	call	memError
+ab8:	call	dropTail		; can COMMAND's tail be discarded?
+	jc	ab8a			; no
+	pop	cx
+	push	cx			; CX = preferred size again
+	jmp	ab0a
+ab8a:	call	memError
 
 ab9:	pop	cx
 	pop	bx
@@ -542,16 +552,7 @@ er1:	cmp	es:[BLK_SIG],SIG_CBLK	; code block?
 	push	di
 	add	ax,size CBLK + 5
 	xchg	dx,ax			; DX = minimum size of new block
-;
-; A code block's MCB, header, and JMPF, plus the CODE_ROOM that always goes
-; unused at its end, cost almost 200 bytes, so when memory is low (and the
-; quarter rule in allocBlockMin shrinks each new block), blocks smaller than
-; allocBlock's minimum would hold more overhead than code.
-;
-	cmp	dx,MIN_BLKSIZE		; less than allocBlock's minimum?
-	jae	er1a			; no
-	mov	dx,MIN_BLKSIZE
-er1a:	mov	cx,CBLKLEN		; CX = preferred size
+	mov	cx,CBLKLEN		; CX = preferred size
 	cmp	cx,dx
 	jae	er2
 	mov	cx,dx

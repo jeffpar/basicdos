@@ -18,8 +18,9 @@
 CODE    SEGMENT
 
 	EXTNEAR	<ctrlc,bootTime,addHist>
-	EXTBYTE	<CMD_PATH,MSG_DRIVE,RES_HEAP>
-	EXTWORD	<CMD_REFS,CODE_DS>
+	EXTBYTE	<CMD_PATH,MSG_DRIVE,RES_HEAP,RES_END,OVL_PATH>
+	EXTBYTE	<CORE_TAIL,OVL_BEG,OVL_END>
+	EXTWORD	<CMD_REFS,CODE_DS,TAIL_END>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
@@ -65,7 +66,11 @@ DEFPROC	cmdInit
 ; The core's COMDATA declares no shared code (see CORE_END), since another
 ; copy would run startup code that main has discarded, so the loader leaves
 ; PSP_CODESIZE zero when it loads only the core, and we set it to the end of
-; the code that remains after startup (CORE_INIT).
+; the code that remains after startup (CORE_INIT).  With 64K or less, where
+; nothing else can be loaded right after us (there's only one console, and
+; a pipeline's sessions end before the prompt returns), TAIL_END allows the
+; core's tail to be discarded, too (see dropTail), and OVL_PATH, if the file
+; is there, allows COMMAND's overlay to take the tail's place (see loadOvl).
 ;
 	cmp	word ptr ds:[PSP_HEAP],size PSP
 	je	ci2			; we don't own the shared code
@@ -74,6 +79,21 @@ DEFPROC	cmdInit
 	cmp	word ptr ds:[PSP_CODESIZE],0	; only the core loaded?
 	jne	ci1				; no
 	mov	word ptr ds:[PSP_CODESIZE],offset DGROUP:CORE_INIT
+	int	12h			; AX = memory size (in Kb)
+	cmp	ax,64			; is there more than 64K?
+	ja	ci1			; yes
+	mov	[TAIL_END],offset DGROUP:CORE_INIT
+	mov	ax,DOS_MSC_GETPCH
+	int	21h			; DH = system drive
+	mov	[OVL_PATH],dh
+	mov	dx,offset OVL_PATH
+	mov	ax,DOS_HDL_OPENRO
+	int	21h			; is there an overlay?
+	xchg	bx,ax			; (BX = handle)
+	mov	ah,DOS_HDL_CLOSE
+	jnc	ci0			; yes
+	mov	[OVL_PATH],0
+ci0:	int	21h			; (which fails if it wasn't opened)
 ci1:	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
 	mov	[CMD_PATH],dh		; COMMAND.COM is in its BD\BIN folder
@@ -386,6 +406,13 @@ ie9:	ret
 ENDPROC	initEnv
 
 	DEFSTR	FPU_NAME,<"FPU:",0>
+;
+; MKOVL.COM looks for this in the image, to build COMMAND.OVL (see mkovl.asm).
+;
+	db	"OVL:"
+	dw	offset DGROUP:RES_END,offset DGROUP:CORE_TAIL
+	dw	offset DGROUP:CORE_INIT
+	dw	offset DGROUP:OVL_BEG,offset DGROUP:OVL_END
 ;
 ; This is the end of COMMAND's core.  The modules linked after this one (see
 ; CMD.LRF) are omitted when there isn't enough memory for the entire image,

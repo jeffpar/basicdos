@@ -7,14 +7,14 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Runtime functions for CLOSE, DOS, INPUT #, IOCTL #, KEY n, LINE INPUT #,
-; LPRINT, OPEN, PRINT #, WIDTH device, and WRITE # (see genfile.asm), and for
-; the DOS, EOF, INPUT$, IOCTL$, LOC, LOF, and LPOS functions (FIELD, GET #,
-; PUT #, LSET, RSET, the MID$ statement, and the CVD, CVI, CVL, MKD$, MKI$,
-; and MKL$ functions are in filerec.asm).
-; Like genfile.asm, this is outside COMMAND's core (see CMD.LRF), unlike the
-; INPUT, LINE INPUT, and WRITE functions that files share with the keyboard
-; and screen (see input.asm).
+; Runtime functions for CLOSE, DOS, INPUT #, LINE INPUT #, LPRINT, OPEN,
+; PRINT #, and WRITE # (see genfile.asm), and for the DOS, EOF, INPUT$, LOC,
+; and LOF functions (see filerec.asm and filemisc.asm for the rest).
+;
+; This module is part of COMMAND's overlay (see tail.asm), so although it's
+; outside COMMAND's core (see CMD.LRF), it's also available to programs on a
+; 64K machine, unlike the INPUT, LINE INPUT, and WRITE functions that files
+; share with the keyboard and screen, which are in the core (see input.asm).
 ;
 ; See fileio.inc for the slot that each OPEN file has in FILE_DATA.
 ;
@@ -29,8 +29,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<rtError,allocStr,releaseStr,openMode,strIllegal>
-	EXTNEAR	<getByteArg,newStr,setWidth,evUser>
+	EXTNEAR	<rtError,releaseStr,openMode,strIllegal,getByteArg,newStr>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -667,111 +666,6 @@ ENDPROC	strInput
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; keyDef
-;
-; Used by "KEY n,string", which in MSBASIC makes function key n (1-10) type
-; the string.  BASIC-DOS doesn't assign strings to the function keys (they
-; always return their key codes, as they do after KEY n,"" in MSBASIC), so we
-; only check the key number.  For keys 15-20, which ON KEY(n) can trap, the
-; string's two characters are the key's states and scan code (see evUser).
-;
-; Inputs:
-;	32-bit key number (popped)
-;	string value (popped)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genKeyDef, widthDev (via kdX)
-;
-DEFPROC	keyDef,FAR
-	ARGVAR	lKeyNum,dword
-	ARGVAR	pKeyStr,dword
-	ENTER
-	les	di,[pKeyStr]
-	sub	cx,cx			; CX = 0 (not two characters)
-	test	di,di			; an empty string?
-	jz	kd1			; yes
-	cmp	byte ptr es:[di],2	; two characters?
-	jne	kd1			; no
-	mov	cx,es:[di+1]		; CX = the two characters
-kd1:	call	releaseStr
-	mov	ax,[lKeyNum].LW
-	mov	dx,[lKeyNum].HW
-	call	getByteArg		; AX = key number (0-255)
-	dec	ax
-	cmp	ax,10			; is it 1-10?
-	jb	kd9			; yes
-	sub	ax,14			; is it 15-20?
-	cmp	ax,6
-	jae	kdX			; no
-	jcxz	kdX			; (it needs two characters)
-	call	evUser			; (see evhelp.asm)
-kd9:	LEAVE
-	RETURN
-kdX:	jmp	strIllegal
-ENDPROC	keyDef
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; widthDev
-;
-; Used by "WIDTH device,width", where device is a string (eg, "COM1:"): for
-; the screen ("CON:" or "SCRN:"), it's the same as WIDTH width (see setWidth);
-; BASIC-DOS doesn't insert line breaks in any other device's output, so for
-; any other device, we only check that the width is 1-255 (where 255, as in
-; MSBASIC, means that lines are never broken).
-;
-; Inputs:
-;	string value (popped)
-;	32-bit width (popped)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genWidthDev
-;
-DEFPROC	widthDev,FAR
-	ARGVAR	pDev,dword
-	ARGVAR	lDevWidth,dword
-	ENTER
-	push	ds
-	sub	cx,cx
-	lds	si,[pDev]		; DS:SI -> device name
-	test	si,si			; empty string?
-	jz	wd1			; yes
-	call	chkScrn			; the screen?
-	jne	wd1			; no
-	inc	cx			; CX = 1 for the screen
-wd1:	les	di,[pDev]
-	call	releaseStr
-	pop	ds
-	jcxz	wd2
-	push	[lDevWidth].HW
-	push	[lDevWidth].LW
-	push	cx			; (1 argument; see getArgs)
-	push	cs
-	call	near ptr setWidth	; WIDTH "CON:",n is WIDTH n
-	jmp	short wd9
-wd2:	mov	ax,[lDevWidth].LW
-	mov	dx,[lDevWidth].HW
-	call	getByteArg		; AX = width (0-255)
-	test	ax,ax			; is it 1-255?
-	jz	kdX			; no
-wd9:	LEAVE
-	RETURN
-ENDPROC	widthDev
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; chkScrn
 ;
 ; Checks for one of the screen's names in SCRN_NAMES.
@@ -821,139 +715,6 @@ SCRN_NAMES	db	5,"SCRN",':' AND 0DFh
 		db	4,"CON",':' AND 0DFh
 		db	80h		; (end of SCRN_NAMES)
 CON_NAME	db	4,"CON:"
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; fileIoctl
-;
-; Used by "IOCTL [#]n,code[,value|string[,value]]" to send an IOCTL request
-; (DOS_HDL_IOCTL) to the device or volume open as file n (see genIoctl).
-; A failure is a runtime error: "Permission denied" (70) for a write-protect
-; error, "Disk not ready" (71), "Disk media error" (72) for unknown media or
-; a sector not found, "Illegal function call" (5) for a request the driver
-; doesn't support, and otherwise "Device I/O error" (57).
-;
-; Inputs:
-;	32-bit file number (popped)
-;	32-bit IOCTL code (popped)
-;	32-bit value or string pointer (popped)
-;	32-bit second value (popped)
-;	16-bit type (popped): VAR_STR (low byte) if the first value is a string
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genIoctl
-;
-DEFPROC	fileIoctl,FAR
-	ARGVAR	lIoNum,dword
-	ARGVAR	lIoCode,dword
-	ARGVAR	lIoCX,dword
-	ARGVAR	lIoDX,dword
-	ARGVAR	wIoType,word
-	ENTER
-	push	ds
-	mov	ax,[lIoNum].LW
-	mov	dl,FM_INPUT OR FM_OUTPUT OR FM_APPEND OR FM_RANDOM OR FM_DEVICE
-	call	getFile			; AL = handle
-	mov	bl,al
-	mov	bh,0			; BX = handle
-	mov	cx,[lIoCX].LW		; CX = first value
-	cmp	byte ptr [wIoType],VAR_STR ; is the first value a string?
-	jne	io1			; no
-	lds	si,[lIoCX]		; yes, DS:SI -> string
-	sub	cx,cx
-	test	si,si			; empty string?
-	jz	io1			; yes
-	lodsb
-	mov	cl,al			; CX = length, DS:SI -> data
-io1:	mov	dx,[lIoDX].LW		; DX = second value
-	mov	ax,[lIoCode].LW
-	mov	ah,DOS_HDL_IOCTL
-	int	21h
-	pushf
-	push	ax
-	cmp	byte ptr [wIoType],VAR_STR
-	jne	io2
-	les	di,[lIoCX]
-	call	releaseStr
-io2:	pop	ax
-	popf
-	jc	io8
-	pop	ds
-	LEAVE
-	RETURN
-io8:	jmp	ioctlErr
-ENDPROC	fileIoctl
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; fileIoctlStr (IOCTL$)
-;
-; Used by "IOCTL$(n,code[,value])" to send an IOCTL request to the device or
-; volume open as file n, with LINEBUF as the request's data (CX = 255 and DX =
-; value), and return the data the driver stored there as a string, using the
-; count it returned in DX (eg, a PARTINFO from IOCTL_GETPART); an empty string
-; means the driver returned nothing.  Errors are reported as for IOCTL #.
-;
-; Inputs:
-;	32-bit return value
-;	32-bit file number (popped)
-;	32-bit IOCTL code (popped)
-;	32-bit value (popped)
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	FALSE_DATA (the PREDEF_VARS entry for IOCTL$ that follows it)
-;
-DEFPROC	fileIoctlStr,FAR
-	RETVAR	retIoctl,dword
-	ARGVAR	lIsNum,dword
-	ARGVAR	lIsCode,dword
-	ARGVAR	lIsVal,dword
-	ENTER
-	push	ds
-	mov	ax,[lIsNum].LW
-	mov	dl,FM_INPUT OR FM_OUTPUT OR FM_APPEND OR FM_RANDOM OR FM_DEVICE
-	call	getFile			; AL = handle
-	mov	bl,al
-	mov	bh,0			; BX = handle
-	mov	si,ss:[PSP_HEAP]
-	lea	si,[si].LINEBUF
-	push	ss
-	pop	ds			; DS:SI -> LINEBUF
-	mov	cx,255			; CX = its length
-	mov	dx,[lIsVal].LW
-	mov	ax,[lIsCode].LW
-	mov	ah,DOS_HDL_IOCTL
-	int	21h			; DX = # bytes stored
-	jc	ioctlErr
-	sub	ax,ax
-	mov	[retIoctl]._OFF,ax
-	mov	[retIoctl]._SEG,ax	; return an empty string
-	cmp	dx,255
-	jbe	is1
-	mov	dx,255
-is1:	mov	cx,dx			; CX = # bytes (1-255)
-	jcxz	is9			; none
-	call	allocStr		; ES:DI -> new string
-	mov	[retIoctl]._OFF,di
-	mov	[retIoctl]._SEG,es
-	inc	di
-	rep	movsb			; copy the data from LINEBUF
-is9:	pop	ds
-	LEAVE
-	RETURN
-ENDPROC	fileIoctlStr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1117,45 +878,6 @@ DEFPROC	getDos,FAR
 gdo8:	mov	al,BERR_ILLFUNC		; "Illegal function call"
 	jmp	rtError
 ENDPROC	getDos
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; getLpos (LPOS)
-;
-; Returns the printer's current column (starting at 1), which PRN (LPT1)
-; reports like the console's cursor position (see IOCTL_GETPOS); 1 if there's
-; no printer.  As in early versions of BASICA, the argument is ignored.
-;
-; Inputs:
-;	32-bit return value
-;	32-bit arg (popped)
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	pv4 (the PREDEF_VARS entry for LPOS)
-;
-DEFPROC	getLpos,FAR
-	RETVAR	retLpos,dword
-	ARGVAR	lLpos,dword
-	ENTER
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETPOS
-	mov	bx,STDPRN
-	int	21h			; DL = column (if there's a printer)
-	jnc	glp1
-	sub	dx,dx
-glp1:	mov	al,dl
-	mov	ah,0
-	inc	ax
-	mov	[retLpos].LW,ax
-	mov	[retLpos].HW,0
-	LEAVE
-	RETURN
-ENDPROC	getLpos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

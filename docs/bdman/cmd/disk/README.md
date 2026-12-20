@@ -93,7 +93,7 @@ Files with the hidden attribute (eg, BASDEV.COM and BASDOS.COM) are listed only 
 
 `/N` sorts each directory's files by name (comparing the whole name, period included, so `FOO.BAS` comes before `FOO1.BAS`), `/T` sorts them by date and time, newest first, and `/Z` sorts them by size, largest first (subdirectories have a size of 0); files with the same date and time (or size) stay in the order the directory has them.  With `/S`, `/N` also lists the subdirectories in name order (otherwise, they're listed in the order the directory has them).  `/R` reverses the sorted listing (eg, `DIR /T /R` lists the oldest first, and `DIR /N /R` lists names from Z to A), and has no effect without a sort option.  Only one of `/N`, `/T`, and `/Z` can be used.  LS uses the same letters for the same options (and always sorts by name otherwise).  Sorting needs memory for every matching file in a directory (22 bytes each), so a directory with too many displays "Not enough memory".
 
-`/V` verifies each file, by reading all of it, and displays its CRC-32 as 8 hexadecimal digits after the time (eg, `98045851`), so that copies of a file can be compared.  It's the same checksum that ZIP files use, so a file on a disk has the same one as the file in a ZIP file that it came from.  A file that can't be read is reported (eg, `Unable to read FOO.DAT`), and the listing goes on, but with ERRORLEVEL set to 1.  `/V` works with `/A`, `/S`, and the sort options, but not with `/F` or `/W`.
+`/V` verifies each file, by reading all of it, and displays its CRC-32 as 8 hexadecimal digits between the size and the date (eg, `98045851`), so that copies of a file can be compared.  It's the same checksum that ZIP files use, so a file on a disk has the same one as the file in a ZIP file that it came from.  A file that can't be read is reported (eg, `Unable to read FOO.DAT`), and the listing goes on, but with ERRORLEVEL set to 1.  `/V` works with `/A`, `/S`, and the sort options, but not with `/F` or `/W`.
 
 On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` aren't available, and DIR displays "Not enough memory" instead, and files in an archive can't be found (see [Low Memory](../../lang/#low-memory)).
 
@@ -107,7 +107,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), `/F`, `/N`
 
 #### Archives {#archives}
 
-DIR and COPY treat an ARC or ZIP file as if it were a directory when its name is followed by the path character.  `DIR FOO.ZIP\` lists the files and directories at the top of FOO.ZIP, and with `/S`, every file in it, each directory with its own `Directory of` line and totals.  `COPY FOO.ZIP\` extracts the files at the top into the current directory, or into an output directory, and with `/S`, it extracts every file, creating the output directory and any subdirectories.  Wildcards and the path of a directory or file in the archive work, too:
+DIR, COPY, and TYPE treat an ARC or ZIP file as if it were a directory when its name is followed by the path character.  `DIR FOO.ZIP\` lists the files and directories at the top of FOO.ZIP, and with `/S`, every file in it, each directory with its own `Directory of` line and totals.  `COPY FOO.ZIP\` extracts the files at the top into the current directory, or into an output directory, and with `/S`, it extracts every file, creating the output directory and any subdirectories.  A listing of an archive also shows each file's compressed size, in parentheses after its size (eg, `README   TXT      5045      (3387) 12-19-26  8:39a`), except on a console with fewer than 51 columns, which the line wouldn't fit.  `TYPE FOO.ZIP\README.TXT` displays a file without extracting it.  Wildcards and the path of a directory or file in the archive work, too:
 
 	DIR FOO.ZIP\
 	DIR FOO.ZIP\*.TXT
@@ -116,13 +116,14 @@ DIR and COPY treat an ARC or ZIP file as if it were a directory when its name is
 	DIR FOO.ZIP\SRC
 	COPY FOO.ZIP\ SUBDIR /S
 	COPY FOO.ZIP\SRC\*.ASM B:
-	COPY FOO.ZIP\README.TXT CON:
+	TYPE FOO.ZIP\README.TXT
+	TYPE FOO.ZIP\DOCS\*.TXT | MORE
 
 With `/V`, DIR tests an archive: it decompresses every file that it lists, without writing it anywhere, checks it against the archive's own checksum, and displays the file's CRC-32, as it does for any other file.  (An ARC file has only 16-bit checksums, which are what's checked, but what's displayed is still a CRC-32.)  For example, this tests all of FOO.ZIP, and sets ERRORLEVEL to 1 if any of it is damaged:
 
 	DIR FOO.ZIP\ /S /V
 
-Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR and COPY can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR and COPY's *input* can refer to them (so `TYPE FOO.ZIP\README.TXT` and `COPY README.TXT FOO.ZIP\` don't work).  COMMAND runs [BDARC.COM](../external/bdarc/) to do the work, so BDARC.COM must be in the current directory or [PATH$](../basic/func/#path), with about 53K of free memory; see its page for the kinds of archives it can read, and the errors it reports.
+Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR, COPY, and TYPE can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR, TYPE, and COPY's *input* can refer to them (so `DEL FOO.ZIP\README.TXT` and `COPY README.TXT FOO.ZIP\` don't work).  COMMAND runs [ARCHIVE.COM](../external/archive/) to do the work, so ARCHIVE.COM must be in the current directory or [PATH$](../basic/func/#path), with about 53K of free memory; see its page for the kinds of archives it can read, and the errors it reports.
 
 ### LOAD
 
@@ -184,7 +185,7 @@ An existing destination is never overwritten.  File contents, size, attributes, 
 
 > SAVE *file*
 
-Saves the currently loaded program as a text file, which LOAD can load again.  If no extension is specified, BAS is used.  An existing file with the same name is replaced.  If the program can't be saved completely, SAVE reports "Insufficient disk space" (or "Unable to write file"); the program remains loaded, so you can free some space or save it to another disk.
+Saves the currently loaded program as a text file, which LOAD can load again.  If no extension is specified, BAS is used.  An existing file with the same name is replaced.  If the program can't be saved completely, SAVE reports "Insufficient disk space" (or "Unable to write file"); the program remains loaded, so you can free some space or save it to another disk.  On a machine with 64K, LOAD a program before you change and save it (see [Memory Usage](../external/command/#memory-usage)).
 
 	SAVE B:HELLO
 
@@ -193,5 +194,7 @@ Saves the currently loaded program as a text file, which LOAD can load again.  I
 > TYPE *file*
 
 Displays the contents of the specified file, or with wildcards (? and *), the name and contents of every matching file.  A CTRL-Z ends the contents of each file.  Like COPY, TYPE reads through a temporary block of up to 32K.
+
+The *file* can also be in an ARC or ZIP file (eg, `TYPE FOO.ZIP\README.TXT`); see [Archives](#archives).  Like COPY, TYPE can't find files in an archive on a machine with too little memory for all of COMMAND.COM (eg, 64K).
 
 {% include footer.html prev="Sound Commands:../device/sound/" next="External Commands:../external/" %}

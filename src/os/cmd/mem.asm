@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Memory Display Functions
+; BASIC-DOS MEM and VER Commands
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -7,15 +7,22 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
+; This is the first module of the core's tail (see tail.asm), so it begins
+; with CORE_TAIL.  The prompt (printPrompt) is here, too, since a running
+; program doesn't need it.
+;
 	DOSFUNC equ 1
 	include	cmd.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<transParas,genUpper,memDetail>
+	EXTNEAR	<strFre,transParas,genUpper,memDetail,getCurDir,showPrompt>
 	EXTWORD	<CORE_END>
+	EXTSTR	<VER_FINAL,VER_DEBUG>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+	DEFLBL	CORE_TAIL,byte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -23,7 +30,8 @@ CODE    SEGMENT
 ;
 ; Prints memory usage: the total memory (all of it, including any extended
 ; memory; see SYSINFO) and the available memory (which includes COMMAND's
-; transient portion, if it can be discarded; see transParas).  Then it prints
+; transient portion, if it can be discarded; see transParas), and the memory
+; that's free for BASIC programs (what FRE(0) returns).  Then it prints
 ; a line for anything that's unavailable: floating-point, if the FPU driver
 ; isn't loaded (see PSP_FPUTBL), and the functions outside COMMAND's core, if
 ; only the core was loaded (see CORE_END and genUpper).  /D first lists the
@@ -48,25 +56,23 @@ DEFPROC	cmdMem
 	mov	dx,offset memDetail
 	jmp	genUpper		; (which reports it if it isn't loaded)
 	DEFLBL	memTotal,near
-	push	bp
-	sub	cx,cx			; CX = memory block #
-	mov	bp,cx
-	mov	di,cx			; BP:DI = free bytes
-mem1:	mov	dl,1			; DL = 1 (free blocks only)
-	DOSUTIL	QRYMEM			; SI:DX = size (in bytes)
-	jc	mem2			; (ES is unchanged for free blocks)
-	add	di,dx
-	adc	bp,si
-	inc	cx
-	jmp	mem1
-mem2:	call	transParas		; AX = paras of COMMAND's transient
-	mov	cl,16			; (CH is still zero)
+	sub	ax,ax
+	push	ax
+	push	ax			; room for FRE(0)'s result
+	push	ax
+	push	ax
+	push	cs
+	call	near ptr strFre		; (the result is PRINTF's last arg)
+	call	transParas		; AX = paras of COMMAND's transient
+	mov	cx,16
 	mul	cx			; DX:AX = its size in bytes
-	add	ax,di
-	adc	dx,bp			; DX:AX = free memory for EXEC
-	pop	bp
+	mov	si,sp
+	add	ax,ss:[si]
+	adc	dx,ss:[si+2]		; DX:AX = free memory for EXEC
 	push	dx
-	push	ax			; (PRINTF's last argument)
+	push	ax
+	push	ss
+	pop	es			; (strFre modified ES)
 	sub	sp,size SYSINFO
 	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
 	mov	cl,-1
@@ -76,9 +82,8 @@ mem2:	call	transParas		; AX = paras of COMMAND's transient
 	add	sp,size SYSINFO - 2
 	mov	dx,1024
 	mul	dx			; DX:AX = total memory (in bytes)
-	PRINTF	<"%8ld bytes total",13,10,"%8ld bytes available",13,10>,ax,dx
-	pop	ax
-	pop	ax			; (discard the free memory)
+	PRINTF	<"%8ld bytes total",13,10,"%8ld bytes available",13,10,"%8ld bytes free",13,10>,ax,dx
+	add	sp,8			; (discard the last two)
 	cmp	word ptr ds:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
 	jne	mem3			; yes
 	PRINTF	<"Floating-point disabled",13,10>
@@ -92,43 +97,97 @@ ENDPROC	cmdMem
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; memError
+; cmdVer
 ;
-; Reports a memory error, unless genCode has already reported one (ERR_CODE),
-; since a program that runs out of memory will usually do so repeatedly.
+; Prints the BASIC-DOS version.
 ;
 ; Inputs:
-;	None
+;	BX -> CMDHEAP
+;	DI -> TOKENBUF
 ;
 ; Outputs:
-;	Carry set
+;	None
 ;
 ; Modifies:
-;	AX
+;	AX, BX, CX, DX
 ;
 ; Called by:
-;	allocBlockMin, genCommands, genFuncExpr, genInit, genUpper, insLine,
-;	openError (via memMsg), splitBlock
+;	KEYWORD_TOKENS (VER)
 ;
-DEFPROC	memError
+DEFPROC	cmdVer
+	mov	ah,DOS_MSC_GETVER
+	int	21h			; AL = BASIC-DOS major version
+	mov	dl,ah			; DL = BASIC-DOS minor version
+;
+; The revision letter (CH), if any, is pushed as a string; if there's no
+; letter, the string is empty.
+;
+	mov	bl,ch
+	mov	bh,0
 	push	bx
-	mov	bx,ss:[PSP_HEAP]
-	mov	al,ERR_NOMEMORY
-	xchg	ss:[bx].ERR_CODE,al
-	test	al,al			; already reported?
-	jnz	me9			; yes
-	call	memMsg
-me9:	pop	bx
-	stc
+	mov	bx,sp			; SS:BX -> revision string
+	test	cl,1			; CL bit 0 set if BASIC-DOS DEBUG ver
+	mov	cx,offset VER_FINAL
+	jz	ver1
+	mov	cx,offset VER_DEBUG
+ver1:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%ls%ls",13,10,13,10>,ax,dx,bx,ss,cx,cs
+	pop	bx
 	ret
+ENDPROC	cmdVer
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; memMsg just prints the message (eg, for fileError, when a program can't
-; be loaded).
+; printPrompt
 ;
-	DEFLBL	memMsg,near
-	PRINTF	<"Not enough memory",13,10>
+; Displays the prompt for the next command: the default prompt, or the one
+; that PROMPT$ describes (see showPrompt).
+;
+; Inputs:
+;	BX -> CMDHEAP
+;
+; Outputs:
+;	ES = SS
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	batNext, main
+;
+DEFPROC	printPrompt
+	push	ds
+	lea	di,[bx].LINEBUF
+	call	getCurDir		; SS:SI -> current drive and directory
+;
+; The prompt is bracketed by '<' and '>' in real mode, '[' and ']' in
+; protected mode, or '(' and ')' in V86 mode (see PSP_MODE).
+;
+	mov	al,ds:[PSP_MODE]
+	cbw
+	add	ax,ax
+	xchg	di,ax
+	mov	ax,word ptr cs:MODE_CHARS[di]	; AL = right, AH = left
+;
+; If PROMPT$ has a format (and showPrompt is loaded; see genUpper), it does
+; the rest; otherwise, we display the default prompt, which is the same as
+; PROMPT$ = "%l%d%s%g" (eg, "<A:\>").
+;
+	mov	dx,offset showPrompt
+	cmp	[bx].PROMPT_BUF,0	; does PROMPT$ have a format?
+	je	pp3			; no
+	cmp	dx,ds:[PSP_CODESIZE]	; is showPrompt loaded?
+	jae	pp3			; no
+	call	dx
+	pop	ds
 	ret
-ENDPROC	memError
+pp3:	inc	si			; SS:SI -> characters
+	mov	dl,ah
+	PRINTF	<"%c%s%c">,dx,si,ax
+	pop	ds
+	ret
+ENDPROC	printPrompt
+
+MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 
 CODE	ENDS
 

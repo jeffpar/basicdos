@@ -6,15 +6,18 @@ permalink: /docs/bdman/cmd/external/format/
 
 {% include header.html %}
 
-> FORMAT *drive*: [/S] [/V[:*label*]] [/F:*size*] [/1] [/8]
+> FORMAT *drive*: [/S] [/V[:*label*]] [/F:*size*] [/1] [/8] [/A:*size*] [/R:*entries*]  
+> FORMAT *file* [*size*] [/V[:*label*]] [/A:*size*] [/R:*entries*]
 
-Formats the diskette or hard disk volume in *drive*.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a [disk image](#disk-images) that [VDISK.SYS](../../../cfg/#vdisk) and [MOUNT](../mount/) can use.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
 
 - `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a CONFIG.BD
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
 - `/F:`*size* selects a diskette's size: `360`, `720`, `1200`, or `1440`
 - `/1` formats one side of a 360K diskette
-- `/8` formats 8 sectors per track on a 360K diskette, for PC DOS 1.x
+- `/8` formats 8 sectors per track on a 360K diskette, for PC DOS 1.x, which also needs every unused root directory entry to start with E5h (the mark of a deleted entry), so FORMAT writes them that way (on a 160K or 320K disk image, too)
+- `/A:`*size* replaces the cluster size of a hard disk volume or disk image, in bytes: a power of two from 512 to 32768 (see [Choosing a Layout](#choosing-a-layout))
+- `/R:`*entries* replaces the number of entries in its root directory: a multiple of 16 (so that they fill whole sectors), up to 1024; a FAT32 volume's root directory has no fixed size, so `/R` doesn't go with one
 
 ### Diskettes
 
@@ -44,6 +47,8 @@ A write-protected diskette, an empty drive, or a track that can't be formatted (
 
 	Format another (Y/N)?
 
+Every format ends with a report of the volume's layout: its FAT type, number and size of clusters, and root directory entries, and in parentheses, the rules that chose them (see [Choosing a Layout](#choosing-a-layout)), followed by the space on the volume.
+
 ### Hard Disks
 
 For a hard disk drive, FORMAT first displays the disk's geometry and partition table (each partition's type, starting sector, size, and drive letter, if it's a FAT volume).
@@ -67,6 +72,28 @@ A volume's layout depends on its size.  Up to 32680 sectors, it follows the PC D
 
 Hard disk volumes aren't verified, and extended partitions aren't supported.
 
+### Disk Images
+
+With a *file* instead of a drive (anything but a drive letter and colon), FORMAT makes the file a disk image: a file that holds every sector of a volume, in order, which [VDISK.SYS](../../../cfg/#vdisk) or [MOUNT](../mount/) (eg, `MOUNT D: C:\IMAGES\WORK.IMG`) makes a drive.  *size* is the image's size in K, up to 32767 (just under 32Mb, the largest image VDISK.SYS can use).  A new file needs a *size*; an existing file keeps its size unless one is given, and since its data is lost, FORMAT first asks `Proceed with format (Y/N)?`.
+
+An image of a diskette's size (160, 180, 320, 360, 720, 1200, or 1440) gets that diskette's layout, as if it had been formatted in a drive, so it can be used as a diskette image, too (eg, by PCjs).  Any other size gets a hard disk volume's layout (media ID F8h, with 17 sectors per track and 4 heads, which only its boot sector records).  Nothing is written to the image's data area (which holds whatever the hard disk's clusters held), only its boot sector, FATs, and root directory.
+
+	FORMAT C:\IMAGES\WORK.IMG 2048 /V:WORK
+	Formatting...Format complete
+
+	FAT12, 1018 clusters of 2048 bytes, 256 root entries
+	(PC DOS 2.x rules: FAT12 up to 32680 sectors)
+	 2084864 bytes total disk space
+	 2084864 bytes available on disk
+
+`/S`, `/F`, `/1`, and `/8` don't go with a *file*.  To make a bootable image, MOUNT it and run [SYS](../sys/) on its drive.
+
+### Choosing a Layout
+
+A volume's FAT type follows from its number of clusters: fewer than 4085 clusters need a 12-bit FAT, 4085 to 65524 a 16-bit FAT, and more a 32-bit FAT.  FORMAT chooses the cluster size and root directory size from the tables above (PC DOS 2.x's rules up to 32680 sectors, and PC DOS 3.x's beyond), and the report names the rules it used.  A diskette's layout is fixed, since early versions of DOS recognize a diskette only by its media ID, so `/A` and `/R` are only for hard disk volumes and disk images of other sizes.
+
+`/A` and `/R` change only the cluster size and the root directory size, and FORMAT still chooses the FAT type by the number of sectors, as PC DOS 3.x does when it reads a volume: a volume of up to 32680 sectors has a 12-bit FAT, so its clusters must be large enough that there are fewer than 4085 of them, and a larger volume has a 16-bit FAT, so its clusters must be small enough that there are at least 4085 (and no more than 65524).  Any other cluster size displays `Invalid cluster size`.  For example, a 4Mb image (8192 sectors) can have 1K clusters (`/A:1024`, 4075 of them) instead of 2K, but not 512-byte clusters, which would need a 16-bit FAT, and a 15Mb image can have only 4K or larger clusters.  Smaller clusters also make the FAT larger, and MS-DOS 3.30 can't boot from a volume whose FAT is over 64 sectors (32K).
+
 ### Large Volumes
 
 BASDOS.COM, the kernel that every BASIC-DOS startup diskette has, supports volumes of up to 65535 sectors (32Mb), like PC DOS 3.x.  On an 80386 or later, if the startup drive's root directory also has BASDOS32.COM (as the 1.44M release diskette does), BASIC-DOS loads it instead.  BASDOS32.COM also supports larger FAT16 volumes (eg, those created by a later DOS) and FAT32 volumes, up to the hard disk driver's limit of 1024 cylinders (eg, about 8Gb with 255 heads and 63 sectors per track).  Without it, a larger volume is "unknown media", and FORMAT displays `Drive` *drive* `requires BASDOS32.COM`.
@@ -79,9 +106,13 @@ An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to
 
 - `Cannot format the current drive`
 - `Cannot format the system drive`
-- `Cannot format drive` *drive* `(files are open)`
+- `Cannot format drive` *drive* `(files are open)`, or for a disk image, *file* `(file is open)` (eg, a VDISK drive is using it)
+- `Access denied to` *file*: the disk image is read-only
+- `Unable to find` *file*: the disk image's directory doesn't exist
+- `Disk full`: there isn't room for the disk image
 - `Drive` *drive* `can't format` *size*`K diskettes`: the drive's size doesn't allow it
-- `Invalid size (use /F:360, /F:720, /F:1200, or /F:1440)`, or for a new hard disk volume, `Invalid size`
+- `Invalid size (use /F:360, /F:720, /F:1200, or /F:1440)`, or for a new hard disk volume or disk image, `Invalid size`
+- `Invalid cluster size`: `/A` gives the volume too many or too few clusters for its FAT type (see [Choosing a Layout](#choosing-a-layout))
 - `Drive` *drive* `requires BASDOS32.COM`, for a volume over 32Mb when BASDOS.COM is running
 - `Cannot transfer the system to a FAT16 volume over 32Mb`, for `/S`
 - `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
@@ -95,7 +126,7 @@ An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to
 - `Unable to copy` *file*, from SYS (for `/S`): the file couldn't be copied (eg, because the volume is full), and the rest aren't copied, but the volume is still bootable if it has the three system files, which are copied first
 - `Format failed (error` *n*`)`, for any other error
 
-A missing drive, an unknown switch, or a second drive is a [usage error](../../#usage-errors).
+A missing drive, an unknown switch, a second drive, a new disk image without a *size*, or a switch that doesn't go with the volume (eg, `/A` with a diskette, or `/S` with a disk image) is a [usage error](../../#usage-errors).
 
 Source: [FORMAT.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/FORMAT.BAS)
 

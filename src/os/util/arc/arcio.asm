@@ -44,7 +44,8 @@ CODE	segment word public 'CODE'
 ;
 ; Inputs:
 ;	entMethod, entPos, entCSize, entSize, and entCRC describe the data
-;	arcHdl and outHdl = handles (outHdl is 0 if there's no output file)
+;	arcHdl and outHdl = handles (outHdl is 0 if there's no output file,
+;	or STDOUT for TYPE)
 ;
 ; Outputs:
 ;	Carry clear if successful, and DX:AX = the CRC (the 32-bit one, if
@@ -391,14 +392,18 @@ ENDPROC	putByte
 ;
 ; flush
 ;
-; Add the output buffer to the CRC, and write it, if there's an output file.
-; If that's the end of the file, then so is decode.
+; Add what's new in the output buffer to the CRC, and write it, if there's an
+; output file.  If that's the end of the file, then so is decode.
+;
+; For TYPE, a CTRLZ ends the output, like COMMAND's TYPE, but not the decoding,
+; since the CRC includes what follows it.
 ;
 ; Inputs:
 ;	DI = outEnd
 ;
 ; Outputs:
-;	DI -> start of the output buffer
+;	DI -> next output byte (it's at the start of the output buffer again
+;	if the buffer was full)
 ;
 ; Modifies:
 ;	DI
@@ -412,7 +417,7 @@ DEFPROC	flush
 	push	cx
 	push	dx
 	push	si
-	mov	si,[outStart]
+	mov	si,[outPos]
 	mov	cx,di
 	sub	cx,si			; CX = bytes to write (never zero)
 	mov	bx,offset crc
@@ -423,18 +428,34 @@ DEFPROC	flush
 	mov	bx,offset sum
 	mov	di,offset sumTab
 	call	addCRC
-fl1:	mov	bx,[outHdl]
+fl1:	push	cx
+	mov	bx,[outHdl]
 	test	bx,bx			; is there an output file?
 	jz	fl2			; no
-	mov	dx,si			; DS:DX -> buffer
+	cmp	bl,STDOUT		; is this TYPE?
+	jne	fl1a			; no
+	mov	di,si
+	mov	dx,cx
+	mov	al,CHR_CTRLZ
+	repne	scasb			; any CTRLZ?
+	xchg	cx,dx			; (DX = bytes after it)
+	jne	fl1a			; no
+	sub	cx,dx
+	dec	cx			; CX = bytes before it
+	mov	[outHdl],0		; and there's no more output
+	jcxz	fl2
+fl1a:	mov	dx,si			; DS:DX -> buffer
 	mov	ah,DOS_HDL_WRITE
 	int	21h
 	jc	fl8
 	cmp	ax,cx
 	mov	ax,ERR_DISKFULL
 	jne	fl8
-fl2:	sub	[outLeft].LW,cx
+fl2:	pop	cx
+	sub	[outLeft].LW,cx
 	sbb	[outLeft].HW,0
+	mov	di,si
+	add	di,cx
 	call	setOut
 	cmp	di,[outEnd]		; was that the end of the file?
 	je	fl7			; yes
@@ -500,15 +521,16 @@ ENDPROC	addCRC
 ;
 ; setWin
 ;
-; Set the size of the output buffer, or (setOut) start at its beginning again,
-; and set outEnd to the end of it, or to where the file will end, if that comes
-; first.
+; Set the size of the output buffer, or (setOut) continue after a flush, at its
+; beginning again if it's full, and set outEnd to the end of it, or to where
+; the next outMax bytes or the file will end, if that comes first.
 ;
 ; Inputs:
 ;	For setWin, AX = size
+;	For setOut, DI -> end of the last output
 ;
 ; Outputs:
-;	DI -> start of the output buffer
+;	DI -> next output byte
 ;
 ; Modifies:
 ;	AX, DI
@@ -520,11 +542,18 @@ DEFPROC	setWin
 	neg	ax
 	add	ax,offset outTop
 	mov	[outStart],ax
+	xchg	di,ax
 	DEFLBL	setOut,near
+	cmp	di,offset outTop	; is the buffer full?
+	jb	sw0			; no
 	mov	di,[outStart]
+sw0:	mov	[outPos],di
 	mov	ax,offset outTop
 	sub	ax,di
-	cmp	[outLeft].HW,0
+	cmp	ax,[outMax]
+	jbe	sw0a
+	mov	ax,[outMax]
+sw0a:	cmp	[outLeft].HW,0
 	jne	sw1
 	cmp	ax,[outLeft].LW
 	jbe	sw1
@@ -686,6 +715,8 @@ ENDPROC	setSum
 decSP		dw	0		; SP to restore when decoding ends
 inPos		dw	0		; low word of the input's file position
 outStart	dw	0		; -> start of the output buffer
+outPos		dw	0		; -> first byte that flush hasn't seen
+	DEFWORD	outMax,WIN_MAX		; most bytes to output between flushes
 outEnd		dw	0		; -> where flush is needed
 ;
 ; decode initializes everything from here on, in this order.

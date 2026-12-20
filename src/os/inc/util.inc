@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Included in the code segment by COMMAND (dir.asm) and by the FIND and WC
+; Included in the code segment by COMMAND (dirmisc.asm), and the FIND and WC
 ; utilities (utilproc.inc).  The includer must define DOSFFB (before including
 ; dosapi.inc), and UTIL_PCH as the operand that holds the path char (eg,
 ; byte ptr ss:[bx].PATH_CHAR).  DS and ES must equal SS.
@@ -50,7 +50,7 @@ WF_SIZE	equ	WF_FUNC + 2
 ;	AX, CX, DX, DI, ES (and whatever the function modifies)
 ;
 ; Called by:
-;	cmdDel (in dir.asm), cmdType (in dircopy.asm), eachFile (in
+;	cmdDel (in dirmisc.asm), cmdType (in dircopy.asm), eachFile (in
 ;	utilproc.inc)
 ;
 DEFPROC	walkFiles
@@ -120,7 +120,7 @@ ENDPROC	walkFiles
 ;	AX, DI
 ;
 ; Called by:
-;	cmdDel (in dir.asm), cmdRen, cmdType (in dircopy.asm), copyWild,
+;	cmdDel (in dirmisc.asm), cmdRen, cmdType (in dircopy.asm), copyWild,
 ;	eachFile (in utilproc.inc)
 ;
 DEFPROC	scanSpec

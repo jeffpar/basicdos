@@ -16,7 +16,7 @@ machines:
 
 The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, a serial mouse on COM1, and a Hayes-compatible modem on COM2.
 
-The boot sector displays `Diskette loading...`; press **V** for verbose driver messages, or **?** for the option to skip drivers.
+When the boot disk displays the "loading..." message, you can press **V** for verbose driver messages, or **?** for the option to skip drivers.
 
 {% include machine.html id="ibm5150" name="IBM PC, 640Kb RAM, Dual Floppy Drives, CGA" %}
 {% include modem.html id="ibm5150" %}

@@ -34,4 +34,4 @@ ATTRIB sets attributes with DOS function 4301h (see [DOS](../../basic/#dos)), so
 
 Source: [ATTRIB.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/ATTRIB.BAS)
 
-{% include footer.html prev="External Commands:../" next="BDARC:../bdarc/" %}
+{% include footer.html prev="ARCHIVE:../archive/" next="CHKDSK:../chkdsk/" %}

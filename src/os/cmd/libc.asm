@@ -14,7 +14,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<parseDOS,splitCmd,releaseStr,strIllegal,ctrlc,openVar>
-	EXTNEAR	<allocStr,rtError,endLine,printCRLF,closeError>
+	EXTNEAR	<allocStr,rtError,endLine,printCRLF,closeError,needOvl>
 	EXTSTR	<STR_ON,STR_OFF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -88,6 +88,7 @@ cd1:	push	cx
 	pop	ax			; AX = keyword ID, if any
 	mov	cl,[di].TOK_DATA[0].TOKLET_LEN
 	call	parseDOS		; CX = length of first token only
+	call	needOvl			; the caller may need the overlay back
 	pop	ds
 	LEAVE
 	RETURN

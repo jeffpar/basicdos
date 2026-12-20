@@ -82,7 +82,7 @@ function checkOutput(task, outputFile)
  * (PCDOS100), at 12:00 AM (see stageDisk()).
  *
  * An archive in EXTRACT_FILES (PUBLIC.zip and the self-extracting PKZ102.EXE) is extracted into the folder itself,
- * preserving the original timestamps of its files; any other (eg, the BDARC test's ARCS.ZIP) is copied like any file.
+ * preserving the original timestamps of its files; any other (eg, the ARCHIVE test's ARCS.ZIP) is copied like any file.
  *
  * Every disk has two sets of images (see SETS): disks/current, with FINAL binaries, which the web site uses, and
  * disks/debug, with DEBUG binaries, except for the disks marked "final" (the release diskettes and the 64K demos, which
@@ -136,11 +136,11 @@ const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
  * On every bootable disk, BASDEV.COM and BASDOS.COM are read-only hidden system files in the root, and COMMAND.COM is
- * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) that comes first in BD\BIN (which leaves
- * the root for another DOS's COMMAND.COM; see SYS /D), and BD\BIN comes first in BD, so its files (which a floppy
- * boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js sets them with --attr and --order,
- * and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.  On every disk, the rest of BD's
- * folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
+ * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) in BD\BIN (which leaves the root for
+ * another DOS's COMMAND.COM; see SYS /D).  COMMAND.COM and COMMAND.OVL come first in BD\BIN, and BD\BIN comes first in
+ * BD, so its files (which a floppy boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js
+ * sets them with --attr and --order, and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.
+ * On every disk, the rest of BD's folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
 const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
 /*
@@ -149,7 +149,7 @@ const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
  * volume (see "files32" in tools/pc/pc.json5).
  */
 const DOS32 = SRC + "/os/dos32/obj/BASDOS32.COM";
-const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM";
+const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM,BD/BIN/COMMAND.OVL";
 const manifest = {};
 let section;
 for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {

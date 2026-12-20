@@ -113,6 +113,14 @@ FD_TYPES	db	"360K",0,0
 		db	"720K",0,0
 		db	"1.44M",0
 FD_TOTAL	equ	($ - FD_TYPES) / FD_LEN
+;
+; A VDISK drive's types follow: none (an empty drive), a RAM disk, and a disk
+; image, which are the low bits of the type that VDISK.SYS returns (0, 81h,
+; or 82h; see vd_ioctl).
+;
+		db	"VDISK",0
+		db	"RAM",0,0,0
+		db	"Image",0
 
 DEFPROC	listDrives
 	push	bp
@@ -142,7 +150,7 @@ ld2:	push	ax
 	cmp	bx,FD_TOTAL		; is it one that we know?
 	sbb	ax,ax
 	and	ax,bx			; AX = the type if so, or else zero
-	mov	bl,FD_LEN
+ld2x:	mov	bl,FD_LEN
 	mul	bl
 	add	ax,offset FD_TYPES	; CS:AX -> the type's name
 	PRINTF	<"%-9ls">,ax,cs
@@ -157,8 +165,9 @@ ld2b:	cmp	al,'C'			; CDD?
 	jmp	short ld3
 ld2c:	cmp	al,'V'			; VDISK?
 	jne	ld2d
-	PRINTF	<"RAM      ">
-	jmp	short ld3
+	and	bx,3			; BX = 0 (none), 1 (RAM), or 2 (image)
+	lea	ax,[bx+FD_TOTAL]	; AX = the type (after the diskettes')
+	jmp	ld2x
 ld2d:	cmp	al,'S'			; SMB?
 	jne	ld2e
 	PRINTF	<"Network  ">
@@ -179,7 +188,7 @@ ld3a:	test	dx,dx
 	jnz	ld4
 	cmp	ax,1000			; is it 1M or more?
 	jae	ld4			; yes
-	PRINTF	<"%7dK  ">,ax
+	PRINTF	<"%7dK ">,ax
 	jmp	short ld5
 ld4:	mov	cx,10
 ld4a:	push	ax
@@ -193,9 +202,36 @@ ld4a:	push	ax
 	xor	cl,10 XOR 100		; CX = 100 (or 10 again)
 	cmp	cl,100			; one more time?
 	je	ld4a			; yes
-	PRINTF	<"%4ld.%02dM  ">,ax,dx,bx
+	PRINTF	<"%4ld.%02dM ">,ax,dx,bx
 ld5:	pop	ax
 	push	ax			; AL = drive # again
+	call	printLabel
+ld7:	call	printCRLF
+	pop	cx
+	inc	cx			; CX = next drive #
+	jmp	ld1
+ENDPROC	listDrives
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; printLabel
+;
+; Prints the volume label (if any) of the disk in a drive.
+;
+; Inputs:
+;	AL = drive # (0 for A:)
+;	BP -> buffer (for "d:\*.*")
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	listDrives, memDetail
+;
+DEFPROC	printLabel
 	mov	di,bp			; ES:DI -> where the filespec goes
 	add	al,'A'
 	mov	ah,':'
@@ -212,14 +248,11 @@ ld5:	pop	ax
 	mov	cx,DIRATTR_VOLUME
 	mov	ah,DOS_DSK_FFIRST
 	int	21h			; is there a volume label?
-	jc	ld7			; no
+	jc	pl9			; no
 	call	splitName		; AX = name length, SI, DI
-	PRINTF	<"%-8.*s%s">,ax,si,di
-ld7:	call	printCRLF
-	pop	cx
-	inc	cx			; CX = next drive #
-	jmp	ld1
-ENDPROC	listDrives
+	PRINTF	<" %-8.*s%s">,ax,si,di
+pl9:	ret
+ENDPROC	printLabel
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -370,7 +403,8 @@ ENDPROC	listMods
 ; listUsers
 ;
 ; Lists the programs, in every session, that use something, each with its
-; session's number, followed by "*" if it's the current session.  The caller
+; session's number (under the Session heading's end), preceded by "*" if it's
+; the current session.  The caller
 ; has printed the first columns of the first program's line (which, for LIST
 ; MODULES, we end with the library's path); every other program goes on a line
 ; of its own, and the caller ends the last one.
@@ -424,7 +458,10 @@ lu2:	push	cx
 lu2a:	mov	al,cl
 	cbw
 	inc	ax			; AX = session # (from 1)
-	PRINTF	<"%8d%c  %.8s">,ax,bx,bp
+	mov	di,7
+	cmp	al,10			; one digit?
+	adc	di,0			; DI = marker's width (8 if so)
+	PRINTF	<"%*c%d  %.8s">,di,bx,ax,bp
 	test	dh,dh			; was it the first one?
 	jns	lu3			; no
 	neg	dh			; DH = # of columns (so the next isn't)
@@ -499,8 +536,9 @@ ENDPROC	chkMod
 ; memDetail
 ;
 ; MEM /D lists the memory that each driver keeps (eg, "2288 bytes for FPU:"),
-; in the order of the driver list, and the memory for the buffers (BUFFERS=)
-; and the files (FILES=), and then MEM's totals follow (see memTotal).
+; in the order of the driver list, followed by the volume label of a VDISK
+; drive's disk, and the memory for the buffers (BUFFERS=) and the files
+; (FILES=), and then MEM's totals follow (see memTotal).
 ;
 ; Inputs:
 ;	DS = ES = SS
@@ -520,9 +558,10 @@ DEFPROC	memDetail
 	mov	bp,sp			; BP -> buffer (for a name, or SYSINFO)
 	sub	cx,cx			; CX = driver #
 md1:	mov	di,bp
-	DOSUTIL	QRYSCB,5		; SI:DX = driver's size, and its name
+	DOSUTIL	QRYSCB,5		; SI:DX = size, BX = drive #, and name
 	jc	md2			; no more drivers
 	push	cx
+	push	bx
 	push	si
 	mov	si,di
 	mov	cx,size DDH_NAME
@@ -530,10 +569,21 @@ md1:	mov	di,bp
 	mov	ax,':'
 	stosw				; end the name with a colon
 	pop	si
-	PRINTF	<"%8ld bytes for %s",13,10>,dx,si,bp
+	PRINTF	<"%8ld bytes for %s">,dx,si,bp
+	pop	cx			; CX = the driver's first drive
+	cmp	word ptr [bp],'DV'	; VDISK?
+	jne	md1a			; no
+	push	cx
+	mov	di,bp
+	DOSUTIL	QRYSCB,6		; CX = zero if there's a disk
+	pop	ax			; AL = drive #
+	jcxz	md1b			; there's a disk
+md1a:	call	printCRLF
 	pop	cx
 	inc	cx
 	jmp	md1
+md1b:	call	printLabel
+	jmp	md1a
 md2:	mov	di,bp
 	mov	cl,-1
 	DOSUTIL	QRYSCB			; get the system's SYSINFO

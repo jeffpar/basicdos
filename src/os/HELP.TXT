@@ -1,6 +1,9 @@
 [f]ABS(*x*)
 Returns the absolute value of *x*.
 
+[e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *archive* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive*
+Lists, extracts, or prints files in an ARC or ZIP file, like DIR, COPY, and TYPE, which run it (in about 53K of memory) for input like FOO.ZIP\*.TXT.
+
 [f]ARG$[(*n*)]
 Returns argument *n* of the command line that ran the current BAS or BAT file (0 is the file's name), or all the arguments if *n* is omitted.
 
@@ -14,7 +17,7 @@ Plays Ataxx against the computer, from BD\DEMOS on a console of 30 or more colum
 Returns the arctangent of *x*, in radians.
 
 [e]ATTRIB [+R|-R] [+H|-H] [+S|-S] [+A|-A] [*filespec*]
-Prints the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).
+Prints the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).  On the release diskettes, ATTRIB is on Disk 2.
 Attributes:\
 	R  Read-only\
 	H  Hidden\
@@ -23,9 +26,6 @@ Attributes:\
 
 [b+]AUTO [*line*][,*increment*]
 Prompts for program lines, starting with *line* (default 10) and adding *increment* (default 10) each time.  Press ENTER with nothing after the line number, or CTRL-C, to stop.
-
-[e]BDARC DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or BDARC COPY *archive* [*output*] [~S] [~Y]
-Lists or extracts files in an ARC or ZIP file, with the same options as DIR and COPY, which run it (in about 53K of memory) if their input is in an archive (eg, FOO.ZIP\ or FOO.ZIP\DOCS\*.TXT).
 
 [b+]BEEP
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
@@ -61,7 +61,7 @@ Draws a circle (or ellipse) with radius *r* in a graphics mode, or an arc from t
 [b]CLEAR [[*n*][,[*m*][,*k*]]]
 Resets all variables and erases all arrays.  The values are ignored.
 
-[b+]CLOSE [#*n*][,#*n*]...
+[b]CLOSE [#*n*][,#*n*]...
 Closes the specified files (or all files).  Files that a program leaves open are closed when it ends.
 
 [b]CLS
@@ -98,7 +98,7 @@ Returns the cosine of *x*, where *x* is in radians.
 [f]CSNG(*x*)
 Same as CDBL.
 
-[f+]CSRLIN
+[f]CSRLIN
 Returns the cursor's row, starting at 1.  See also POS.
 
 [f]CURDIR$
@@ -124,7 +124,7 @@ Sets the system date (M-D-Y or M/D/Y) and prints it, or with no *date*, prints t
 Options:\
 	~P  Prompt for a new date
 
-[f+]DATE$
+[f]DATE$
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
@@ -161,7 +161,7 @@ Options:\
 	~R  Reverse the sort order\
 	~S  Search subdirectories also\
 	~T  Sort by time, newest first\
-	~V  Verify each file, and print its CRC-32\
+	~V  Verify each file, and print its CRC\
 	~W  List only names, in columns\
 	~Z  Sort by size, largest first
 
@@ -171,7 +171,7 @@ Returns the first file or directory matching *filespec* (or with no *filespec*, 
 [e]DISKCOPY [*drive1*: [*drive2*:]]
 Copies the diskette in *drive1* (or the current drive) to the diskette in *drive2* (or *drive1*, asking for each diskette in turn), formatting it as it goes.  On the release diskettes, DISKCOPY is on Disk 2.
 
-[b+]DOS *ax*[,*bx*[,*cx*[,*dx*|*string*]]]
+[b]DOS *ax*[,*bx*[,*cx*[,*dx*|*string*]]]
 Calls DOS (INT 21h) with the values in registers AX, BX, CX, and DX (omitted values are zero), or with DS:DX pointing to *string* (eg, DOS &H4301,0,1,F$ makes file F$ read-only).  A DOS error is a runtime error.
 DOS(*n*)
 Returns register AX (*n* = 0), BX (1), CX (2), or DX (3), as DOS returned it to the last DOS statement.
@@ -194,19 +194,19 @@ Displays the specified program line for editing.  Press ENTER to store the edite
 [b]END [*n*]
 Ends the program, and sets ERRORLEVEL to *n* (0-255), or 0 if *n* is omitted.  STOP is the same.
 
-[f+]EOF(*n*)
+[f]EOF(*n*)
 Returns -1 (true) if file *n* is at its end, or 0 (false) if not (eg, WHILE NOT EOF(1)).
 
 [b]ERASE *array*[,*array*]...
 Erases the specified arrays, so that they can be dimensioned again.
 
-[f+]ERL
+[f]ERL
 Returns the line number of the last error (see ON ERROR), or 0 if the program has no line numbers.
 
-[f+]ERR
+[f]ERR
 Returns the number of the last error (see ON ERROR).
 
-[b+]ERROR *n*
+[b]ERROR *n*
 Simulates error *n* (1-255).
 
 [f]ERRORLEVEL
@@ -247,17 +247,20 @@ Returns *x* truncated to an integer (eg, FIX(-2.5) is -2).  See also INT.
 [b]FOR *variable*=*start* TO *limit* [STEP *step*]
 Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1) to the *variable* each time, until it passes the *limit*.
 
-[e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8]
-Formats the diskette or hard disk volume in *drive*.  ~1 and ~8 are only for 360K diskettes.  A new hard disk volume over 32Mb (which requires BASDOS32.COM, on an 80386) is a FAT32 volume.
+[e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*]\
+or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  Hard disk volumes over 32Mb use FAT32, which requires BASDOS32.COM.
 Options:\
-	~S        Run SYS to make it bootable\
-	~V        Ask for a label\
-	~V:*label*  Add a volume label\
-	~F:*size*   360, 720, 1200, or 1440 (K)\
-	~1        Format one side\
-	~8        8 sectors per track
+	~S          Run SYS to make it bootable\
+	~V          Ask for a label\
+	~V:*label*    Add a volume label\
+	~F:*size*     360, 720, 1200, or 1440 (K)\
+	~1          Format one side\
+	~8          8 sectors per track\
+	~A:*size*     Cluster size in bytes (512-32768)\
+	~R:*entries*  Root directory entries (16-1024)
 
-[f+]FRE(*x*)
+[f]FRE(*x*)
 Compacts string memory and returns the number of bytes available, or if *x* is negative, the number of bytes owned by this session.
 
 [e]FTP [*host*]
@@ -284,7 +287,7 @@ Categories:\
 	FUNC   Functions\
 	KEYS   Line-editing keys
 
-[f+]HEX$(*n*)
+[f]HEX$(*n*)
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
@@ -299,13 +302,13 @@ Returns command *n* of this session's history (1 for the latest), or an empty st
 [b]IF *expression* THEN *statement(s)* [ELSE *statement(s)*] or IF *expression* GOTO *label* [ELSE *statement(s)*]
 Executes the statements after THEN if the *expression* is TRUE (non-zero), or otherwise, any statements after ELSE.  A line number by itself (eg, THEN 100) is the same as GOTO 100.
 
-[f+]INKEY$
+[f]INKEY$
 Returns the next key pressed, without waiting (an empty string if no key was pressed).  An extended key (eg, a cursor key) is a null and the key's scan code.
 
 [b]INPUT [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
 Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.
 
-[f+]INPUT$(*n*[,#*f*])
+[f]INPUT$(*n*[,#*f*])
 Returns *n* (1-255) characters read from file *f*, or if *f* is omitted, from the keyboard, without printing them.
 
 [f]INSTR([*start*,]*string1*,*string2*)
@@ -343,7 +346,7 @@ Ends the program(s) in *session* (run START for a list of sessions).  The associ
 [e]LABEL [*drive*:][*label*]
 Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  On the release diskettes, LABEL is on Disk 2.
 
-[f+]LCASE$(*string*)
+[f]LCASE$(*string*)
 Returns *string* with all upper-case letters converted to lower-case.
 
 [f]LEFT$(*string*,*n*)
@@ -371,7 +374,7 @@ Lists program lines like LIST, but to the printer (PRN, normally LPT1).
 Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC (which needs all of COMMAND; see HELP CORE).  LOAD can't be used in a program.
 In PCjs, LOAD *drive*: puts the *disk* whose name has the specified words (or which has the specified file, eg, ADVENT.EXE) in the drive, or lists the matches (*n* picks one); without a *disk*, it prints the drive's disk.
 
-[f+]LOC(*n*)
+[f]LOC(*n*)
 Returns the last record number used by GET # or PUT # for file *n* (or for a sequential file, its position divided by 128).
 
 [b+]LOCAL *variable*[,*variable*]...
@@ -380,7 +383,7 @@ Declares a DEF function block's own variables, which start as zero (or an empty 
 [b]LOCATE [*row*][,[*col*][,*cursor*]]
 Moves the cursor to the specified *row* and *col* (starting at 1,1), and hides (0) or shows (1) the cursor; omitted values are unchanged.
 
-[f+]LOF(*n*)
+[f]LOF(*n*)
 Returns the size of file *n*, in bytes.
 
 [f]LOG(*x*)
@@ -389,7 +392,7 @@ Returns the natural logarithm of *x*, which must be greater than zero.
 [f+]LPOS(*n*)
 Returns the printer's current column, starting at 1 (*n* is ignored).
 
-[b+]LPRINT [*expression*][*separator*][*expression*]...
+[b]LPRINT [*expression*][*separator*][*expression*]...
 Prints like PRINT, but to the printer (PRN, normally LPT1).
 
 [e]LS [~1ALRSTZ] [*filespec*]...
@@ -413,7 +416,7 @@ Constant equal to the largest positive integer.
 Creates a new directory.
 
 [c]MEM [~D]
-Prints the total and available memory, and any unavailable features (eg, floating-point; see HELP CORE).
+Prints the total memory, the memory available for programs, the memory free for BASIC, and any unavailable features (eg, floating-point; see HELP CORE).
 Options:\
 	~D  Print memory usage by drivers, buffers, and files
 
@@ -458,6 +461,9 @@ Sound options:\
 [e]MORE [*file*]
 Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), waiting for a key after each screen: ENTER displays one more line, and any other key displays another screen.
 
+[e]MOUNT *drive*: *size* [*sectorsize*] [*entries*] [~E[:*max*]] [~V] or MOUNT *drive*: *file* [~R] [~V] or MOUNT *drive*: ~D
+Gives a VDISK.SYS drive a new disk, or empties it (~D), unless a file on it is open.
+
 [b+]MOUSE ON|OFF
 Resets a PS/2 or serial mouse and shows (ON) or hides (OFF) its pointer; OFF also turns the mouse off until it's used again.  If there's no mouse, nothing happens.
 MOUSE(*n*)
@@ -472,7 +478,7 @@ Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
 	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
 
-[e]NET USE [*drive*: \\*host*\*share* [*password*|*] [~U:*user*]|*drive*: ~D] or NET STAT
+[e]NET USE [*drive*: \\*host*\*share* [*pw*|*] [~U:*user*]|*drive*: ~D] or NET STAT
 Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.  On the release diskettes, NET is on Disk 2.
 Options:\
 	~D  Disconnect the drive
@@ -484,15 +490,15 @@ Erases the loaded program, functions, and variables (not allowed in a program).
 [b]NEXT [*variable*[,*variable*]...]
 Ends the innermost FOR loop (or, for each *variable*, the FOR loop with that *variable*).
 
-[f+]OCT$(*n*)
+[f]OCT$(*n*)
 Returns the octal representation of the integer *n*.
 
-[b+]ON *expression* GOTO|GOSUB *label*[,*label*]...
+[b]ON *expression* GOTO|GOSUB *label*[,*label*]...
 Goes to (or calls) the Nth label, where N is the *expression*'s value, or if there's no Nth label, continues with the next statement.
 ON ERROR GOTO *label* goes to the label when a runtime error occurs (see ERR and RESUME), and ON ERROR GOTO 0 disables it.
 ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
-[b+]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
+[b]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
 Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:[*host*]:*port*[,NOWAIT]", a network connection, which another computer makes if there's no *host*; see FETCH).  "TCP::RAW[,NOWAIT]" reads and writes a network adapter's frames: each frame read is its length (2 bytes; see CVI), its bytes, and 1 more byte if the length is odd, and each string written is sent as a frame.  A failed write to a TCP device is a "Device fault".
 
 [b]OPTION BASE 0|1
@@ -504,7 +510,7 @@ Fills the area around *x*,*y* with the *paint* color (or tile string), up to the
 [f]PATH$[=*string*]
 Contains directories separated by semicolons (eg, PATH$ = "A:\BD\BIN;A:\BD\BAS") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
-[f+]PEEK(*offset*)
+[f]PEEK(*offset*)
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
 
 [e]PING [~N:*count*] *host*
@@ -521,10 +527,10 @@ Maps the world coordinate *v* (see WINDOW) to a physical x (*n* = 0) or y (*n* =
 [f+]POINT(*x*,*y*) or POINT(*n*)
 Returns the color of the pixel at *x*,*y* in a graphics mode (or -1 if it's outside the screen or viewport), or the last point's physical x (*n* = 0) or y (*n* = 1), or world x (*n* = 2) or y (*n* = 3).
 
-[b+]POKE *offset*,*value*
+[b]POKE *offset*,*value*
 Stores *value* (0-255) at *offset* in the segment set by DEF SEG.  In protected mode, only BASIC-DOS's data segment and the console's own screen can be changed (other POKEs are ignored).
 
-[f+]POS(*n*)
+[f]POS(*n*)
 Returns the cursor's column, starting at 1 (*n* is ignored).  See also CSRLIN.
 
 [b+]PRESET (*x*,*y*)[,*color*]
@@ -555,11 +561,13 @@ Most format codes also take width and precision values (eg, "%5d", "%-8.3s", "%.
 
 [f+]PROMPT$[=*string*]
 Sets the command prompt's PRINTF format, which can use the DATE and TIME format codes (for the current date and time) and these:
-	%d  session number\
+	%c  console number\
+	%d  current drive\
 	%g  close bracket\
 	%l  open bracket\
-	%s  current drive and directory
-The brackets show the processor's mode: <> in real mode, [] in protected mode, or () in V86 mode.  The default is "%l%s%g".
+	%n  session number\
+	%s  current directory
+The brackets show the processor's mode: <> in real mode, [] in protected mode, or () in V86 mode.  The default is "%l%d%s%g".
 
 [b+]PSET (*x*,*y*)[,*color*]
 Draws a point in a graphics mode, using the foreground color if no *color* is specified.
@@ -568,13 +576,13 @@ Draws a point in a graphics mode, using the foreground color if no *color* is sp
 Draws an image stored by GET, combining it with the screen using XOR, unless another action is specified.
 With a file number, writes the FIELD variables of random access file *n* to the specified record (or the next one).
 
-[b+]RANDOMIZE [*seed*]
+[b]RANDOMIZE [*seed*]
 Reseeds the random number generator, so that the same *seed* always produces the same sequence (without a *seed*, the BIOS tick count is used).
 
 [c]RD [*drive*:]*path*
 Removes an empty directory, unless it's the current directory of any session.
 
-[b+]READ *variable*[,*variable*]...
+[b]READ *variable*[,*variable*]...
 Assigns the next DATA item to each variable.  Reading past the last item is an "Out of DATA" error.
 
 [b]REM *remark* or ' *remark*
@@ -583,10 +591,10 @@ Used for program remarks.  The rest of the line is not executed.
 [c]REN *source* *destination*
 Renames or moves one file or directory on the same drive (a *destination* that's a directory keeps the name).  Wildcards, open files, and existing destination files aren't allowed.
 
-[b+]RESTORE [*line*]
+[b]RESTORE [*line*]
 Makes the first DATA item (or the first DATA item at or after *line*) the next item for READ.
 
-[b+]RESUME *label*
+[b]RESUME *label*
 Ends the handling of a runtime error (see ON ERROR) and continues at the specified label.  RESUME without a label and RESUME NEXT aren't supported.
 
 [b]RETURN [*expression*]
@@ -598,7 +606,7 @@ Returns the rightmost *n* characters of *string*.
 [f+]RND[(*n*)]
 Returns a random number from 0 up to (but not including) 1.  *n* has the same effect as with RND%.
 
-[f+]RND%[(*n*)]
+[f]RND%[(*n*)]
 Returns a random integer between 0 and MAXINT, inclusive.  If *n* is negative, it reseeds the generator first, and if *n* is zero, the previous random integer is returned.
 
 [b+]RSET *variable$*=*string*
@@ -616,7 +624,7 @@ Runs the loaded BAS or BAT program, or loads BAS *file* (searching PATH$ if nece
 [b]SAVE *file*
 Saves the loaded program as a text file (if no file extension is specified, BAS is used).
 
-[b+]SCREEN [*mode*][,*burst*]
+[b]SCREEN [*mode*][,*burst*]
 Sets the screen mode: 0 (text), 1 (320x200 graphics), or 2 (640x200 graphics), clearing the screen if the mode changes.  A *burst* of 0 disables color in mode 0, and a *burst* of 1 disables color in mode 1.
 SCREEN(*row*,*col*[,*z*])
 Returns the character code at *row* and *col*, or its attributes if *z* is non-zero.
@@ -692,7 +700,7 @@ Options:\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
 To use the dual-boot feature, press Esc at the "loading..." prompt.
 
-[f+]TAB(*n*)
+[f]TAB(*n*)
 Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
 
 [f]TAN(*x*)
@@ -711,7 +719,7 @@ Options:\
 	~A  Append to *file*
 
 [e]TERM [*port*]
-Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.
+Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.  On the release diskettes, TERM is on Disk 2.
 
 [c]TIME [*time*] [~D] [~P]
 Sets the system time (H:M:S.D, where H is 0-23) and prints it, or with no *time*, prints the current time.
@@ -719,10 +727,10 @@ Options:\
 	~D  Print the elapsed time\
 	~P  Prompt for a new time
 
-[f+]TIME$
+[f]TIME$
 Returns the current time as a string in the form HH:MM:SS.
 
-[f+]TIMER or TIMER ON|OFF|STOP
+[f]TIMER or TIMER ON|OFF|STOP
 Returns the number of seconds since midnight, with hundredths (eg, 45296.17).
 TIMER ON starts the seconds of ON TIMER, which then calls its handler each time they pass, OFF stops them, and STOP keeps counting but waits for TIMER ON to call the handler.
 
@@ -743,9 +751,9 @@ Options:\
 Constant equal to -1, the value that comparisons return when true (so NOT TRUE is FALSE).
 
 [c]TYPE *file*
-Prints the contents of the specified file, or with wildcards, the name and contents of every matching file.
+Prints the contents of *file*, or with wildcards, the name and contents of every matching file, which can be in an ARC or ZIP file (eg, TYPE FOO.ZIP\README.TXT).
 
-[f+]UCASE$(*string*)
+[f]UCASE$(*string*)
 Returns *string* with all lower-case letters converted to upper-case.
 
 [e]UNIQ [~C] [~D] [~I] [~U] [*file*]
@@ -764,10 +772,11 @@ Options:\
 [f]VAL(*string*)
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
-[e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]] [~V]
-A RAM disk driver, which a CONFIG.BD line like DEVICE=BD\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of conventional memory (64 by default, leaving 64K free), and *entries* root directory entries (64 by default, 2-512).  Sectors are always 512 bytes.
+[e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]] [~V] or VDISK.SYS *drive*:*file* [~R] [~V]
+A RAM disk driver, which a CONFIG.BD line like DEVICE=BD\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of memory (less if needed to leave 64K free), 512-byte sectors, and *entries* root directory entries (64 by default, 2-512).  Without *size*, the drive is empty, using no memory for a disk, and is Not ready until MOUNT gives it one; with *drive*:*file*, it's the disk image in that file, on a hard disk.
 Options:\
 	~E[:*max*]  Use extended memory\
+	~R        Don't allow changes to a disk image\
 	~V        Print size and drive; so does V at the boot message, or SWITCHES=~V in CONFIG.BD
 
 [c]VER
@@ -804,7 +813,7 @@ Ends a WHILE loop.
 [b]WHILE *expression*
 Executes the lines up to the matching WEND repeatedly, as long as the *expression* is TRUE (non-zero).
 
-[b+]WIDTH 40|80|132[,*rows*] or WIDTH *device*,*width*
+[b]WIDTH 40|80|132[,*rows*] or WIDTH *device*,*width*
 Sets the number of text columns (which clears the screen) and *rows* (25, 43, or 50, or those of a font that MODE loaded).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  A *device* other than "CON:" or "SCRN:" is accepted, but ignored.
 
 [b+]WINDOW [[SCREEN] (*x1*,*y1*)-(*x2*,*y2*)]

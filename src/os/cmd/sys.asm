@@ -7,10 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Runtime functions for READ and RESTORE (see genmisc.asm), and TIMER.  This
-; module is linked after INIT.OBJ, so it's outside COMMAND's core (see
-; CMD.LRF): genCommands (or for TIMER, genFuncExpr) reports "Not enough
-; memory" for these if only the core was loaded.
+; Runtime functions for READ and RESTORE (see genmisc.asm), and TIMER.
+;
+; This module is part of COMMAND's overlay (see tail.asm), so although it's
+; outside COMMAND's core (see CMD.LRF), it's also available to programs on a
+; 64K machine.
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -372,6 +373,9 @@ gt1:	mov	cx,6000
 gt9:	LEAVE
 	RETURN
 ENDPROC	getTimer
+
+	even
+	DEFLBL	OVL_END,byte		; end of the overlay (see tail.asm)
 
 CODE	ENDS
 

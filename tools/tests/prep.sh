@@ -3,7 +3,7 @@
 # Copies the BASIC-DOS test binaries and batch files into the specified configuration folder
 # (eg, src/configs/console/serial/fpe) before boot.sh (in the repository root) or another script in tools/tests boots it.
 #
-# The files come from manifest.txt (nothing from ROOT or BD/BIN's COMMAND.COM, since pc.js adds the system files, and each configuration
+# The files come from manifest.txt (nothing from ROOT or BD/BIN's COMMAND.COM or COMMAND.OVL, since pc.js adds the system files, and each configuration
 # has its own CONFIG.BD and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the BD/DEMOS and TESTS
 # files together in TESTS (only TESTS on a diskette; see below),
 # the TESTS/REGRESS files (the regression tests) in TESTS\REGRESS, the TESTS/MISC files (other test programs) in
@@ -33,7 +33,7 @@ manifest() {
         echo "$root"/$f
     done
 }
-files_bin=($(manifest BD/BIN | grep -v '/COMMAND\.COM$'))
+files_bin=($(manifest BD/BIN | grep -v -E '/COMMAND\.(COM|OVL)$'))
 files_bas=($(manifest BD/BAS))
 files_sys=($(manifest BD/SYS))
 files_fnt=($(manifest BD/FNT))
@@ -43,7 +43,7 @@ files_regress=($(manifest TESTS/REGRESS))
 files_misc=($(manifest TESTS/MISC))
 #
 # A diskette configuration (whose PATH$ is on A:) leaves out the BD/BAS utilities that work on entire volumes (CHKDSK,
-# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, and TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses), SERVER.COM (which needs a network), BDARC.COM (with the ARCS test, which quick.sh runs on the hard disk), and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the BD/DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
+# DISKCOPY, FORMAT, LABEL, and SYS) or that no diskette test runs (ATTRIB, CLAUDE, COMP, FETCH, FTP, MODE, NET, PING, TERM, and WEB, plus HEXDUMP, whose CMDS.BAT tests are skipped where it isn't found), BD/SYS's drivers (VDISK.SYS, which only the demo machines use, along with BD/BIN's MOUNT.COM, and TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and RTL8139.SYS, which only the network utilities use), BD/FNT's fonts (which only MODE uses), BD/BIN's DEBUG.COM (the largest EXT program, which no diskette test uses), SERVER.COM (which needs a network), ARCHIVE.COM (with the ARCS test, which quick.sh runs on the hard disk), and V86.COM (which only mmutest.sh uses, and which only fpe keeps; see below), the BD/DEMOS files (eg, DIR.BAS and PAINT.BAS), and the TESTS files that only run by
 # hand (BENCH.BAS, STRESS.BAT, GFXTESTS.BAS, MICRO.BAS, PRIMES.BAT, PRIMES.EXE, and CDTESTS.BAS, which needs a CD-ROM
 # drive; bench.sh copies its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
 # and HARDERR; use the hd configuration for them.  It also has only one of the BD\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
@@ -52,7 +52,7 @@ if grep -q 'PATH\$="A:' "$dir/CONFIG.BD"; then
     files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|HEXDUMP|LABEL|MODE|NET|PING|SYS|TERM|WEB)\.BAS$'))
     files_sys=()
     files_fnt=()
-    files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(BDARC\.COM|DEBUG\.COM|SERVER\.COM|V86\.COM)$'))
+    files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(ARCHIVE\.COM|DEBUG\.COM|MOUNT\.COM|SERVER\.COM|V86\.COM)$'))
     files_dll=($(printf '%s\n' "${files_dll[@]}" | grep -E '/DOSCALLS\.DLL$'))
     files_tests=($(manifest TESTS | grep -v -E '/(BENCH\.BAS|STRESS\.BAT)$'))
     files_regress=($(printf '%s\n' "${files_regress[@]}" | grep -v -E '/ARCS\.(ARC|BAS|ZIP)$'))
@@ -65,13 +65,15 @@ fi
 # on the fpu configuration, too.
 #
 if [ "$(basename "$dir")" = fpe ]; then
-    files_bin=($(manifest BD/BIN | grep -v -E '/(BDARC\.COM|COMMAND\.COM|DEBUG\.COM|HELP\.TXT|SERVER\.COM)$'))
+    files_bin=($(manifest BD/BIN | grep -v -E '/(ARCHIVE\.COM|COMMAND\.(COM|OVL)|DEBUG\.COM|HELP\.TXT|MOUNT\.COM|SERVER\.COM)$'))
 fi
 #
 # The fpu configuration, which has HELP.TXT instead, leaves out TESTS\MISC (which no script runs there; use fpe for
-# those programs), so that there's enough free space for CMDS (eg, the directories its COPY /S test creates).
+# those programs), and MSDOS.COM and VI.COM (which no test that quick.sh runs there uses), so that there's enough free
+# space for CMDS (eg, the directories its COPY /S test creates).
 #
 if [ "$(basename "$dir")" = fpu ]; then
+    files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(MSDOS|VI)\.COM$'))
     files_misc=()
 fi
 #

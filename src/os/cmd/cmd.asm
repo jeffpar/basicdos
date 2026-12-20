@@ -13,24 +13,22 @@
 CODE    SEGMENT
 
 	IF DETOK
-	EXTNEAR	<chkExt,getCurDir,chkColon,splitCmd,findProgram>
-	EXTNEAR	<openInput,openError,closeInput,closeError>
-	EXTNEAR	<openHandle,syncFiles,openPipe,addPipe,endPipes>
+	EXTNEAR	<chkColon,splitCmd,openInput,closeInput,closeError>
+	EXTNEAR	<openHandle,syncFiles,openPipe,endPipes>
 	EXTNEAR	<waitPipes>
-	EXTNEAR	<pipeStages>
 	ENDIF
-	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,cmdLoad,chkProgram>
-	EXTNEAR	<freeIdleVars,resetVars,findVar,cmdPipe,runLine,usageError>
+	EXTNEAR	<loadTail>
+	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,chkProgram>
+	EXTNEAR	<resetVars,cmdPipe,runLine,usageError,needTail>
 	EXTNEAR	<arcSpec,callUpper>
-	EXTNEAR	<enterLine,editPrompt,genUpper,runFile,showPrompt,readCmd>
-	EXTNEAR	<saveChains,restoreChains,compactStrs,cmdInit>
-	EXTNEAR	<saveMode,restoreMode,runTransient,transParas,resSum,resParas>
-	EXTNEAR	<showCursor,hideCursor,rtError,compErrMsg,showUsage>
-	EXTNEAR	<buildEnv,freeEnv,cmdFile,getFileName,envNext>
+	EXTNEAR	<enterLine,editPrompt,genUpper,runFile,readCmd>
+	EXTNEAR	<restoreChains,compactStrs,cmdInit,printPrompt>
+	EXTNEAR	<saveMode,restoreMode,resSum,resParas>
+	EXTNEAR	<rtError,compErrMsg,showUsage>
+	EXTNEAR	<freeEnv,cmdFile,getFileName,envNext>
 	EXTWORD	<CMD_REFS,CODE_DS,TRANS_SUM>
 	EXTWORD	<KEYWORD_TOKENS>
-	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT,DIR_DEF>
-	EXTSTR	<VER_FINAL,VER_DEBUG>
+	EXTSTR	<DIR_DEF>
 	EXTABS	<TOK_START>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -85,6 +83,7 @@ m1b:	test	[bx].CMD_FLAGS,CMD_SINGLE
 	jnz	m9			; COMMAND /C is done
 	and	[bx].CMD_FLAGS,NOT CMD_NOECHO
 	mov	ds:[PSP_BASIC],0	; no BASIC program (see setName)
+	call	needTail		; the prompt needs COMMAND's tail
 ;
 ; If there's a program line to edit (see cmdAuto and cmdEdit), editPrompt
 ; displays it for editing instead of prompting for a command.  editPrompt is
@@ -188,60 +187,6 @@ DEFPROC	endInit
 	pop	ax
 ei9:	ret
 ENDPROC	endInit
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; printPrompt
-;
-; Displays the prompt for the next command: the default prompt, or the one
-; that PROMPT$ describes (see showPrompt).
-;
-; Inputs:
-;	BX -> CMDHEAP
-;
-; Outputs:
-;	ES = SS
-;
-; Modifies:
-;	AX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	batNext, main
-;
-DEFPROC	printPrompt
-	push	ds
-	lea	di,[bx].LINEBUF
-	call	getCurDir		; SS:SI -> current drive and directory
-;
-; The prompt is bracketed by '<' and '>' in real mode, '[' and ']' in
-; protected mode, or '(' and ')' in V86 mode (see PSP_MODE).
-;
-	mov	al,ds:[PSP_MODE]
-	cbw
-	add	ax,ax
-	xchg	di,ax
-	mov	ax,word ptr cs:MODE_CHARS[di]	; AL = right, AH = left
-;
-; If PROMPT$ has a format (and showPrompt is loaded; see genUpper), it does
-; the rest; otherwise, we display the default prompt, which is the same as
-; PROMPT$ = "%l%s%g" (eg, "<A:\>").
-;
-	mov	dx,offset showPrompt
-	cmp	[bx].PROMPT_BUF,0	; does PROMPT$ have a format?
-	je	pp3			; no
-	cmp	dx,ds:[PSP_CODESIZE]	; is showPrompt loaded?
-	jae	pp3			; no
-	call	dx
-	pop	ds
-	ret
-pp3:	inc	si			; SS:SI -> characters
-	mov	dl,ah
-	PRINTF	<"%c%s%c">,dx,si,ax
-	pop	ds
-	ret
-ENDPROC	printPrompt
-
-MODE_CHARS	db	"><][)("	; for PSPMODE_REAL, PROT, and V86
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -893,6 +838,7 @@ pd5a:	pop	si
 	mov	[bp].CMD_DEFER[2],dx
 	mov	[bp].CMD_DEFER[4],si
 	mov	[bp].CMD_DEFER[6],cx
+	call	loadTail		; (before another program's in its way)
 	mov	ax,[bp].HDL_OUTPIPE
 	mov	[bp].CMD_DEFER[8],ax
 	jmp	short pd6a
@@ -1172,9 +1118,9 @@ cd1a:	push	ax			; program are START's (see utl_parsesw)
 	mov	cx,DIR_DEF_LEN - 1
 	call	getFileName
 ;
-; If arcSpec is loaded, and the command is DIR or COPY, and the filespec goes
-; into an archive (eg, "FOO.ZIP\*.TXT"), arcSpec runs BDARC instead, and then
-; returns to our caller.
+; If arcSpec is loaded, and the command is DIR, COPY, or TYPE, and the filespec
+; goes into an archive (eg, "FOO.ZIP\*.TXT"), arcSpec runs ARCHIVE instead, and
+; then returns to our caller.
 ;
 	mov	ax,offset arcSpec
 	call	callUpper
@@ -1574,46 +1520,6 @@ ru8:	popf
 	ret
 ru9:	jmp	genCode
 ENDPROC	cmdRun
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cmdVer
-;
-; Prints the BASIC-DOS version.
-;
-; Inputs:
-;	BX -> CMDHEAP
-;	DI -> TOKENBUF
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	KEYWORD_TOKENS (VER)
-;
-DEFPROC	cmdVer
-	mov	ah,DOS_MSC_GETVER
-	int	21h			; AL = BASIC-DOS major version
-	mov	dl,ah			; DL = BASIC-DOS minor version
-;
-; The revision letter (CH), if any, is pushed as a string; if there's no
-; letter, the string is empty.
-;
-	mov	bl,ch
-	mov	bh,0
-	push	bx
-	mov	bx,sp			; SS:BX -> revision string
-	test	cl,1			; CL bit 0 set if BASIC-DOS DEBUG ver
-	mov	cx,offset VER_FINAL
-	jz	ver1
-	mov	cx,offset VER_DEBUG
-ver1:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%ls%ls",13,10,13,10>,ax,dx,bx,ss,cx,cs
-	pop	bx
-	ret
-ENDPROC	cmdVer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

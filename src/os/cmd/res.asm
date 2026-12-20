@@ -25,7 +25,8 @@
 ;
 ; The transient portion ends at PSP_CODESIZE: BEG_HEAP (see heap.asm) when
 ; the entire image was loaded, or CORE_INIT (see init.asm) when the loader
-; loaded only COMMAND's core (see CD_CORESIZE in dosapi.inc).
+; loaded only COMMAND's core (see CD_CORESIZE in dosapi.inc), or CORE_TAIL
+; while the core's tail is discarded, too (see tail.asm).
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -48,6 +49,12 @@ CODE    SEGMENT
 	DEFWORD	CODE_DS,0		; data segment for the shared code
 	DEFWORD	TRANS_SUM,0		; checksum of the transient portion
 	DEFWORD	TRANS_HI,0		; nonzero if it has a copy (resSave)
+	DEFWORD	TAIL_SUM,0		; TRANS_SUM with the tail (dropTail)
+	DEFWORD	TAIL_END,0		; end of the tail, if it can be dropped
+	DEFBYTE	OVL_IN,0		; nonzero if the overlay is loaded
+	DEFBYTE	OVL_ON,0		; nonzero if generated code needs it
+	DEFLBL	OVL_PATH,byte		; (cmdInit sets the drive if it exists)
+	db	0,":\BD\BIN\COMMAND.OVL",0
 	db	"COMSPEC="		; (buildEnv copies it with CMD_PATH)
 	DEFLBL	CMD_PATH,byte		; (main updates the drive)
 	db	"A:\BD\BIN\COMMAND.COM",0
@@ -81,8 +88,7 @@ MSG_NOMEM	db	13,10,"Can't reload COMMAND",13,10,'$'
 DEFPROC	runTransient
 	push	dx
 	mov	dx,offset resCtrlC	; while the program runs, CTRLC must
-	mov	ax,(DOS_MSC_SETVEC SHL 8) + INT_DOSCTRLC
-	int	21h			; not use the transient ctrlc handler
+	call	setCtrlC		; not use the transient ctrlc handler
 	push	bx
 	call	resSave			; save a copy of the transient portion
 	push	ss
@@ -104,8 +110,7 @@ rt1:	pushf
 	push	ax
 	push	dx			; preserve DX for caller's error path
 	mov	dx,offset rcIgnore	; CTRLC must not terminate us, either,
-	mov	ax,(DOS_MSC_SETVEC SHL 8) + INT_DOSCTRLC
-	int	21h			; until the transient portion is back
+	call	setCtrlC		; until the transient portion is back
 	push	ss
 	pop	es			; (our PSP, where CS is its code alias)
 	call	resParas		; BX = paras for the transient, too
@@ -116,6 +121,7 @@ rt1:	pushf
 ; That fails only if something is using the memory (eg, a program that stayed
 ; resident, which transParas tries to avoid), so we can't go on.
 ;
+	DEFLBL	resFail,near		; (see needTail)
 	mov	dx,offset MSG_NOMEM
 	mov	ah,DOS_TTY_PRINT
 	int	21h
@@ -150,43 +156,84 @@ rt2a:	cmp	[TRANS_HI],0		; was a copy made?
 	pop	es			; ES = the copy's block
 	pop	ds
 	call	resFree			; free it
+	call	resDone
 	jmp	short rt5
 rt2c:	mov	ah,DOS_MEM_FREE
 	int	21h			; free the copy's block
-rt2b:
-rt3:	mov	dx,offset CMD_PATH
-	mov	ax,DOS_HDL_OPENRO
-	int	21h			; open COMMAND.COM
-	jc	rt4
-	xchg	bx,ax			; BX = handle
-	mov	dx,offset DGROUP:RES_END - 100h
-	sub	cx,cx			; CX:DX = file offset of RES_END
-	mov	ax,DOS_HDL_SEEKBEG
-	int	21h
-	mov	dx,offset DGROUP:RES_END
-	mov	cx,ss:[PSP_CODESIZE]
-	sub	cx,dx			; CX = size of the transient portion
-	mov	ah,DOS_HDL_READ
-	int	21h			; read the transient portion
-	pushf
-	mov	ah,DOS_HDL_CLOSE
-	int	21h
-	popf
-	jc	rt4
-	call	resSum			; AX = checksum
-	cmp	ax,[TRANS_SUM]		; does it match?
-	je	rt5			; yes
-rt4:	mov	dx,offset MSG_RELOAD	; no, so ask for the right disk
-	call	resPrompt
-	jmp	rt3
-rt5:	mov	dx,offset ctrlc
-	mov	ax,(DOS_MSC_SETVEC SHL 8) + INT_DOSCTRLC
-	int	21h			; restore our CTRLC handler
-	pop	dx
+rt2b:	mov	si,offset DGROUP:RES_END
+	call	resLoad			; reload the transient portion
+rt5:	pop	dx
 	pop	ax
 	popf
 	ret
 ENDPROC	runTransient
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; resLoad
+;
+; Reloads the transient portion (or just the end of it; see loadTail) from
+; COMMAND.COM, asking for its disk until the checksum matches.  It returns
+; through resDone, which restores our CTRLC handler (the caller must have
+; installed rcIgnore, since a partially loaded transient can't run).
+;
+; Inputs:
+;	DS = ES = SS = our PSP
+;	SI -> start of what to reload (it ends at PSP_CODESIZE)
+;	OVL_IN = nonzero to load the overlay (all of COMMAND.OVL) instead
+;	TRANS_SUM = checksum of the entire transient portion
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	loadTail, runTransient (also via resDone)
+;
+DEFPROC	resLoad
+	mov	dx,offset CMD_PATH
+	lea	cx,[si-100h]		; CX = file offset
+	ASSUME	DS:CODE			; (DS = CS, since we own the code)
+	cmp	[OVL_IN],0		; loading the overlay?
+	ASSUME	DS:DATA
+	je	rl1			; no
+	mov	dx,offset OVL_PATH
+	sub	cx,cx
+rl1:	mov	ax,DOS_HDL_OPENRO
+	int	21h			; open COMMAND.COM (or COMMAND.OVL)
+	jc	rl4
+	xchg	bx,ax			; BX = handle
+	mov	dx,cx
+	sub	cx,cx			; CX:DX = file offset
+	mov	ax,DOS_HDL_SEEKBEG
+	int	21h
+	mov	dx,si
+	mov	cx,ss:[PSP_CODESIZE]
+	sub	cx,dx			; CX = # bytes
+	mov	ah,DOS_HDL_READ
+	int	21h
+	pushf
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	popf
+	jc	rl4
+	push	si
+	call	resSum			; AX = checksum
+	pop	si
+	cmp	ax,[TRANS_SUM]		; does it match?
+	je	resDone			; yes
+rl4:	mov	dx,offset MSG_RELOAD	; no, so ask for the right disk
+	call	resPrompt
+	jmp	resLoad
+	DEFLBL	resDone,near
+	mov	dx,offset ctrlc
+	DEFLBL	setCtrlC,near		; DX = CTRLC handler
+	mov	ax,(DOS_MSC_SETVEC SHL 8) + INT_DOSCTRLC
+	int	21h
+	ret
+ENDPROC	resLoad
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -275,8 +322,8 @@ ENDPROC	transParas
 ;	BX, CX
 ;
 ; Called by:
-;	endInit, resAllocHi (via toParas), runTransient (also via toParas),
-;	transParas (also via toParas)
+;	dropTail, endInit, loadTail (via toParas), resAllocHi (via toParas),
+;	runTransient (also via toParas), transParas (also via toParas)
 ;
 DEFPROC	resParas
 	mov	bx,ss:[PSP_CODESIZE]
@@ -304,7 +351,7 @@ ENDPROC	resParas
 ;	AX, CX, SI
 ;
 ; Called by:
-;	endInit, runTransient (also via resSumHi)
+;	dropTail, endInit, resLoad, runTransient (via resSumHi)
 ;
 DEFPROC	resSum
 	push	es
@@ -460,7 +507,7 @@ ENDPROC	resCopy
 DEFPROC	resCtrlC,FAR
 	stc
 	ret
-rcIgnore:
+	DEFLBL	rcIgnore,near
 	clc
 	ret
 ENDPROC	resCtrlC

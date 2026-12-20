@@ -50,6 +50,7 @@ const DONKEY = /Press space bar to continue/;
  *      debug       serial port with the BASIC-DOS debugger, which must show its banner
  *      halt        true if the debugger is loaded with /H, so startup waits at its prompt until we send it a G
  *      keys        false if the keyboard's console isn't at a prompt (or there's no keyboard console)
+ *      overlay     true to also type a command that uses a function in COMMAND.OVL (on a machine with 64K)
  *      cycle       true to press SHIFT-TAB while waiting (for consoles that share one video page)
  *      graphics    true if the demo switches to a graphics mode (eg, from its CONFIG.BD SHELL line)
  *      mouse       true if the machine must have a serial mouse; any machine with one (as most do) must have it
@@ -73,7 +74,7 @@ const DONKEY = /Press space bar to continue/;
  *                  they share the browser's time, so their BIOS keyboard buffers fill sooner)
  */
 const DEMOS = {
-    'm64':          () => ({}),
+    'm64':          () => ({ overlay: true }),
     'term':         (hw) => ({ screen: [], keys: false, com: hw == 'at' ? [1, 2] : [1], claude: hw == 'xt' }),
     's80':          () => ({ screen: [HELLO] }),
     'fpu':          () => ({ screen: [HELLO] }),
@@ -131,6 +132,7 @@ const DEMOS = {
  * dialing the net gateway, comes from the page's server; see _includes/modem.html).
  */
 const COMMAND = 'print 61000-4912\r', ANSWER = /56088/;
+const OVERLAY = 'print time$\r', LOADED = /print time\$\s+\d\d:\d\d:\d\d/i;
 const QUESTION = 'claude zebra quokka\r', ECHO = /zebra quokka[^]*zebra quokka[^]*[A-C]:\\[^ ]*[>\])]/;
 const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
@@ -431,6 +433,12 @@ async function runDemo(demo)
                 await page.evaluate(`__dx.type(${JSON.stringify(COMMAND)}, 0, ${ms})`);
                 if ((await waitFor([{ test: (s) => ANSWER.test(s.screen) }], 45)).length) {
                     failures.push('no answer to a command typed on the keyboard');
+                }
+                if (spec.overlay) {
+                    await page.evaluate(`__dx.type(${JSON.stringify(OVERLAY)}, 0, ${ms})`);
+                    if ((await waitFor([{ test: (s) => LOADED.test(s.screen) }], 45)).length) {
+                        failures.push('no answer to a command that needs COMMAND.OVL');
+                    }
                 }
             }
             for (const n of spec.com || []) {

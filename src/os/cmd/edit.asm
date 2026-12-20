@@ -9,8 +9,8 @@
 ;
 ; Every line of the loaded program is stored in the program's text blocks as
 ; a label # (a word, zero if the line has none), a length (a byte), and the
-; line's text (without the label # or the space following it).  cmdLoad fills
-; the text blocks from a file; the other functions here edit them in place:
+; line's text (without the label # or the space following it).  cmdLoad (see
+; load.asm) fills the text blocks from a file; these functions edit them:
 ; numbered lines typed at the prompt (see enterLine), and AUTO, DELETE, and
 ; EDIT (see editcmd.asm).  LIST and SAVE are here, too.
 ;
@@ -24,270 +24,17 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<allocText,fitText,freeCache,memError,writeStrCRLF>
-	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput,findProgram>
+	EXTNEAR	<allocText,freeCache,memError,writeStrCRLF,usageError>
+	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput>
 	EXTNEAR	<closeOutput>
 	EXTNEAR	<writeOutput,writeError,openError,noFile,syntaxMsg>
 	EXTNEAR	<genUpper>
-	EXTNEAR	<freeAllText,openInput,readInput,closeInput,setName,loadDisk>
-	IF DETOK
-	EXTNEAR	<loadTokens>
-	ENDIF
 	EXTWORD	<OPTION_TOKENS>
-	EXTSTR	<BAS_EXT,BAT_EXT>
+	EXTSTR	<BAS_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
 MAX_LINE	equ	65529		; largest line # (as in MSBASIC)
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cmdLoad
-;
-; Opens the specified file and loads it into one or more text blocks.
-;
-; Inputs:
-;	DS:SI -> filespec (with length CX)
-;	DX -> one of: BAT_EXT, BAS_EXT, or cmdLoad
-;
-; Outputs:
-;	Carry clear if successful, set if error (the main function doesn't
-;	care whether this succeeds, but other callers do)
-;
-; Modifies:
-;	Any except DX
-;
-; Called by:
-;	cmdFile, doChain, mergeFile, runFile, KEYWORD_TOKENS (LOAD)
-;
-DEFPROC	cmdLoad
-	LOCVAR	lineLabel,word		; current line label
-	LOCVAR	lineOffset,word		; current line offset
-	LOCVAR	pTextLimit,word		; current text block limit
-	LOCVAR	pLineBuf,word
-	LOCVAR	lineTerm,byte		; previous line terminator
-	LOCVAR	pFileExt,word
-
-	ENTER
-	ASSUME	DS:DATA
-	mov	[pFileExt],dx
-	mov	[lineTerm],0
-	cmp	dx,offset cmdLoad	; called with an ambiguous name?
-	jne	lf1a			; no
-;
-; LOAD with just a drive (eg, "LOAD A: PC DOS") asks PCjs for a disk, which
-; loadDisk (not in the core) does, even in a program.
-;
-	cmp	word ptr [si+1],':'	; is the name just a drive (eg, "A:")?
-	jne	lf0			; no
-	LEAVE
-	mov	dx,offset loadDisk
-	jmp	genUpper
-;
-; TODO: LOAD inside a running BAS or BAT file would replace the running file's
-; own text (and code), so for now, it's an error.
-;
-lf0:	call	chkProgram		; is a program running?
-	jnc	lf0a			; no
-	jmp	lf13
-lf0a:	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
-	call	findProgram		; as running does (see PATH$)
-	jc	lf1b
-
-lf1a:	call	openInput		; open the specified file
-	jnc	lf1c
-lf1b:	call	openError		; report error (AX) opening file (SI)
-	jmp	lf13
-
-lf1c:	cmp	word ptr ds:[PSP_CODESIZE],offset setName
-	jbe	lf1d			; setName isn't loaded (see genUpper)
-	call	setName			; record the program's name
-lf1d:	call	freeAllText		; free any pre-existing blocks
-	call	allocText		; ES:DI -> new text block
-	jc	lf4y
-	mov	ax,es:[BLK_SIZE]
-	mov	[pTextLimit],ax
-;
-; For every complete line at DS:SI, determine the line label (if any), and
-; then add the label # (2 bytes), line length (1 byte), and line contents
-; (not including any leading space or terminating CR/LF) to the text block.
-;
-; Lines may be terminated by either CR/LF or LF alone.  Either CR or LF ends
-; a line, and whenever a line ends with CR, a LINEFEED immediately following
-; it is skipped; lineTerm remembers the terminator, in case the LINEFEED isn't
-; read until the next readInput.
-;
-	lea	ax,[bx].LINEBUF
-	mov	[pLineBuf],ax
-	sub	cx,cx			; DS:SI contains zero bytes now
-
-lf3:	jcxz	lf4
-	cmp	[lineTerm],CHR_RETURN	; did the previous line end with CR?
-	jne	lf3a			; no
-	mov	[lineTerm],0
-	cmp	byte ptr [si],CHR_LINEFEED
-	jne	lf3a
-	inc	si			; skip LINEFEED from the previous line
-	dec	cx
-	jmp	lf3
-;
-; Check for a signature byte before looking for the end of the line, because
-; a tokenized file may have no CR or LF in the first LINEBUF bytes.
-;
-lf3a:	cmp	byte ptr [si],0FEh	; MSBASIC protected (FEh) files aren't
-	IF DETOK			; supported, but tokenized (FFh) files
-	jb	lf3b			; are (see loadTokens)
-	je	lf4x
-	mov	ax,offset loadTokens
-	cmp	ax,ds:[PSP_CODESIZE]	; is the tokenized file loader loaded?
-	jae	lf4x			; no (see genUpper): invalid file
-	call	loadTokens
-	jc	lf4x
-	jmp	short lf4z
-	ELSE
-	jae	lf4x			; (unless DETOK is zero)
-	ENDIF
-
-lf3b:	push	cx
-	mov	dx,si			; save SI
-lf3c:	lodsb
-	cmp	al,CHR_RETURN
-	je	lf3d
-	cmp	al,CHR_LINEFEED
-	je	lf3d
-	loop	lf3c
-lf3d:	xchg	si,dx			; restore SI; DX is how far we got
-	pop	cx
-	je	lf5			; we found the end of a line
-;
-; The end of the current line is not contained in our buffer, so "slide"
-; everything at DS:SI down to LINEBUF, fill in the rest of LINEBUF, and try
-; again.
-;
-	cmp	si,[pLineBuf]		; is current line already at LINEBUF?
-	je	lf4y			; yes, we're done
-	push	cx
-	push	di
-	push	es
-	push	ds
-	pop	es
-	mov	di,[pLineBuf]
-	rep	movsb
-	pop	es
-	pop	di
-	pop	cx
-lf4:	mov	si,[pLineBuf]		; DS:SI has been adjusted
-;
-; At DS:SI+CX, read (size LINEBUF - CX) more bytes.
-;
-	push	cx
-	push	si
-	add	si,cx
-	mov	ax,size LINEBUF
-	sub	ax,cx
-	xchg	cx,ax
-	call	readInput
-	pop	si
-	pop	cx
-	jc	lf4x
-	add	cx,ax
-	jcxz	lf4y			; if file is exhausted, we're done
-	jmp	lf3
-lf4x:	jmp	short lf10
-;
-; Unless allocText failed, the file has been read, so we shrink its last text
-; block (ES:DI) to fit (see fitText).  An edit that needs more room splits it
-; (see insLine).
-;
-lf4y:	jc	lf4z
-	call	fitText
-lf4z:	jmp	lf12
-;
-; We found the end of another line starting at DS:SI and ending at DX.
-;
-lf5:	mov	[lineOffset],si
-	push	dx
-	DOSUTIL	ATOI32D			; DS:SI -> decimal string
-	ASSERT	Z,<test dx,dx>		; DX:AX is the result but keep only AX
-	mov	[lineLabel],ax
-	pop	dx
-	jc	lf5b			; no label #
-;
-; Digits followed by a backslash start a path (eg, 386\HELLO runs HELLO in a
-; folder named 386), not a label #.
-;
-	cmp	byte ptr [si],'\'
-	jne	lf6			; we found a label #
-	and	[lineLabel],0
-;
-; There's no label #, so keep any leading whitespace (which ATOI32D skipped),
-; so that SAVE and LIST show the line as it was.
-;
-lf5b:	mov	si,[lineOffset]
-	jmp	short lf7
-;
-; We've extracted the label #; skip over one intervening space.
-;
-lf6:	lodsb
-	cmp	al,CHR_SPACE
-	je	lf7
-	dec	si
-
-lf7:	dec	dx			; back up to the line terminator
-	sub	dx,si			; DX = # of chars on line (may be zero)
-;
-; Is there room for DX more bytes at ES:DI?
-;
-	mov	ax,di
-	add	ax,dx
-	add	ax,3
-	cmp	ax,[pTextLimit]		; overflows the current text block?
-	jbe	lf8			; no
-;
-; No, there's not enough room, so allocate another text block.
-;
-	push	cx
-	push	si
-	call	allocText		; ES:DI -> new text block
-	pop	si
-	pop	cx
-	jc	lf11			; unable to allocate enough memory
-	mov	ax,es:[BLK_SIZE]
-	mov	[pTextLimit],ax
-
-lf8:	mov	ax,[lineLabel]
-	stosw
-	mov	al,dl
-	stosb
-	push	cx
-	mov	cx,dx
-	rep	movsb
-	mov	es:[BLK_FREE],di
-	pop	cx
-	mov	ax,si
-	sub	ax,[lineOffset]
-	sub	cx,ax
-;
-; Consume the line terminator and go back for more.
-;
-	lodsb
-	dec	cx
-	mov	[lineTerm],al		; remember terminator (CR or LF)
-	jmp	lf3
-
-lf10:	PRINTF	<"Invalid file format",13,10>
-
-lf11:	call	freeAllText
-	stc
-
-lf12:	pushf
-	call	closeInput
-	popf
-
-lf13:	mov	dx,[pFileExt]		; restore DX for cmdFile calls
-	LEAVE
-	ret
-ENDPROC	cmdLoad
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -339,7 +86,8 @@ ENDPROC	cmdList
 ; cmdSave
 ;
 ; Process "SAVE file", which saves the loaded program as a text file (with
-; a BAS extension if none is specified).
+; a BAS extension if none is specified).  If cmdLoad left out the program's
+; comments and indentation, it's an error, since the file would lack them.
 ;
 ; The file is closed here, rather than by cleanUp, so that we can report a
 ; failure to update the file's directory entry (ie, its size).
@@ -358,6 +106,16 @@ ENDPROC	cmdList
 ;	KEYWORD_TOKENS (SAVE)
 ;
 DEFPROC	cmdSave
+	mov	ax,[bx].TBLKDEF.BDEF_NEXT
+	test	ax,ax			; is a program loaded?
+	jz	sv0			; no
+	mov	es,ax
+	cmp	es:[BLK_PAD],0		; is it complete (see cmdLoad)?
+	push	ds
+	pop	es
+	je	sv0			; yes
+	jmp	memError
+sv0:
 	mov	dl,[bx].CMD_ARG
 	sub	cx,cx			; (no default filename)
 	call	getFileName		; DS:SI -> filename, CX = length
@@ -529,36 +287,6 @@ ENDPROC	saveLine
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; usageError
-;
-; Reports a usage error in a command's arguments, by setting EXIT_CODE to
-; ERR_USAGE, so that parseDOS displays the command's usage once the command
-; line's redirections are undone (see cmdUsage).
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	Carry set
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	chkSwitches, cmdDelete, cmdKill, cmdList, cmdRen, cmdStartSes, dirOpts,
-;	getRange
-;
-DEFPROC	usageError
-	push	bx
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].EXIT_CODE,ERR_USAGE
-	pop	bx
-	stc
-	ret
-ENDPROC	usageError
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; getRange
 ;
 ; Parses the optional range argument of AUTO, DELETE, EDIT, and LIST (eg,
@@ -606,12 +334,13 @@ gr1:	add	cx,si			; CX -> end of token
 	mov	dx,-1			; no, so there's no limit
 gr2:	pop	ax
 	cmp	si,cx			; was the entire token used?
-	jne	usageError		; no
+	jne	gr8		; no
 	ret				; (carry clear, CX non-zero)
 gr3:	cmp	si,cx			; was the entire token used?
-	jne	usageError		; no
+	jne	gr8		; no
 	sub	cx,cx			; CX = 0 (no separator, carry clear)
 	ret
+gr8:	jmp	usageError
 ENDPROC	getRange
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -698,32 +427,6 @@ pn3:	mov	al,CHR_SPACE
 	pop	cx
 	ret
 ENDPROC	putNum
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; chkProgram
-;
-; Used by commands that can't be used while a program is running.
-;
-; Inputs:
-;	BX -> CMDHEAP
-;
-; Outputs:
-;	Carry set if a program is running (and a message was printed)
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	cmdAuto, cmdDelete, cmdEdit, cmdLoad, cmdMerge, cmdNew
-;
-DEFPROC	chkProgram
-	cmp	[bx].CBLKDEF.BDEF_NEXT,0; is a program running?
-	je	cp9			; no (carry clear)
-	PRINTF	<"Not allowed in a program",13,10>
-	stc
-cp9:	ret
-ENDPROC	chkProgram
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

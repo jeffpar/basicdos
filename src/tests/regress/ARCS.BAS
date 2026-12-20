@@ -1,11 +1,11 @@
-	REM ARCS.BAS: tests DIR and COPY of archives, which run BDARC.COM,
-	REM and DIR /V.
+	REM ARCS.BAS: tests DIR, COPY, and TYPE of archives, which run
+	REM ARCHIVE.COM, and DIR /V.
 	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
 	REM compressed with a different method (its name says which).
 	FAILS = 0
-	V$ = ""
+	V$ = " "
 	DIR ARCS.ZIP\ /S > ARCS.TMP
-	IF ERRORLEVEL THEN DEL ARCS.TMP : PRINT "ARCS skipped (unable to run BDARC)" : END
+	IF ERRORLEVEL THEN DEL ARCS.TMP : PRINT "ARCS skipped (unable to run ARCHIVE)" : END
 	M$ = "DIR /S" : W = 8 : GOSUB 100
 	DIR ARCS.ZIP\*.TXT > ARCS.TMP
 	M$ = "DIR root" : W = 7 : GOSUB 100
@@ -14,6 +14,10 @@
 	DIR ARCS.ZIP\*.TXT /S /V > ARCS.TMP
 	V$ = " 98045851"
 	M$ = "DIR /S/V" : W = 8 : GOSUB 100
+	DIR ARCS.ZIP\IMPLODE.TXT /V > ARCS.TMP
+	V$ = "       (868) 98045851 10-01-89"
+	M$ = "DIR compressed size" : W = 1 : GOSUB 100
+	V$ = " 98045851"
 	F$ = "ARCS.ARC\"
 	DIR F$/V > ARCS.TMP
 	M$ = "DIR variable" : W = 9 : GOSUB 100
@@ -33,6 +37,14 @@
 	IF ERRORLEVEL THEN PRINT "COPY file failed" : FAILS = FAILS + 1
 	DIR ARCT /S /V > ARCS.TMP
 	M$ = "DIR /V" : W = 18 : GOSUB 100
+	REM TYPE's output must match, too
+	TYPE ARCS.ZIP\IMPLODE.TXT > ARCS.TMP
+	F$ = "ARCS.TMP" : GOSUB 200
+	TYPE ARCS.ARC\SQUASH9.TXT > ARCS.TMP
+	IF ERRORLEVEL THEN PRINT "TYPE failed" : FAILS = FAILS + 1
+	GOSUB 200
+	TYPE ARCS.ZIP\NONE.TXT > ARCS.TMP
+	IF ERRORLEVEL = 0 THEN PRINT "TYPE missing file failed" : FAILS = FAILS + 1
 	DEL ARCS.TMP
 	REM Every copy must match ARCT\STORE.TXT, which is deleted last
 	READ F$
@@ -52,13 +64,13 @@
 	DATA "STORE1.TXT", "STORE2.TXT", "PACK3.TXT", "SQUEEZE4.TXT"
 	DATA "CRUNCH5.TXT", "CRUNCH6.TXT", "CRUNCH7.TXT", "CRUNCH8.TXT"
 	DATA "SQUASH9.TXT", ""
-	REM Count the files (all 1758 bytes) listed in ARCS.TMP with the CRC V$;
-	REM W is how many there should be
+	REM Count the files (all 1758 bytes) listed in ARCS.TMP whose lines
+	REM contain V$ (eg, a CRC); W is how many there should be
 100	N = 0
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	WHILE NOT EOF(1)
 	LINE INPUT #1, L$
-	IF MID$(L$, 10, 13) = "TXT      1758" AND MID$(L$, 39) = V$ THEN N = N + 1
+	IF MID$(L$, 10, 13) = "TXT      1758" AND INSTR(L$, V$) THEN N = N + 1
 	WEND
 	CLOSE #1
 	IF N <> W THEN PRINT M$; " failed:"; N; "files" : FAILS = FAILS + 1

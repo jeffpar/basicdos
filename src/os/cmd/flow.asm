@@ -15,7 +15,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<ctrlc,restoreMode,firstBlock,nextBlock,codeSeg,printCRLF>
-	EXTNEAR	<ovError>
+	EXTNEAR	<ovError,needOvl>
 	EXTWORD	<CODE_DS>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -408,6 +408,7 @@ DEFPROC	rtError
 	je	re1			; no
 	call	findStmtSP		; SI = SP of the statement
 	mov	sp,si
+	call	needOvl			; (a DOS command may have replaced it)
 	mov	bp,ss:[bx].ERR_SP
 	mov	ds,ss:[bx].VBLKDEF.BLK_NEXT
 	jmp	dword ptr ss:[bx].ERR_ADDR

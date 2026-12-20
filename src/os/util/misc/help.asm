@@ -616,7 +616,8 @@ ENDPROC	readInput
 ;
 ; Outputs:
 ;	AX = # of characters in next non-whitespace sequence (ie, "word")
-;	DL incremented if the word ends with a line-ending backslash
+;	DL incremented for each character in the word that isn't printed (an
+;	asterisk around a word, or a line-ending backslash)
 ;
 ; Modifies:
 ;	AX, DX
@@ -627,7 +628,11 @@ ENDPROC	readInput
 DEFPROC	getWord
 	push	si
 gw1:	lodsb
-	cmp	al,'\'			; a backslash that ends a line must be
+	call	chkStar			; an asterisk around a word isn't
+	jne	gw1a			; printed, so increase the line length
+	inc	dx
+	jmp	gw1
+gw1a:	cmp	al,'\'			; a backslash that ends a line must be
 	jne	gw2			; included in the word length, but we
 	cmp	byte ptr [si],' '	; don't print it, so increase the line
 	jae	gw1			; length (any other backslash is a path
@@ -720,23 +725,8 @@ pr1b:	cmp	al,'~'
 	jne	pr1c
 	mov	al,[SWITCH_CHAR]
 	jmp	short pr2
-;
-; Asterisks around words (eg, *path*) are skipped, but an asterisk that isn't
-; followed by a letter and follows a space or backslash (eg, B:\*.BAS) is a
-; wildcard, so we print it.
-;
-pr1c:	cmp	al,'*'
-	jne	pr2
-	mov	ah,[si]
-	and	ah,0DFh			; AH = next char (upper-cased)
-	sub	ah,'A'
-	cmp	ah,26			; is it a letter?
-	jb	pr8			; yes
-	mov	ah,[si-2]		; AH = previous char
-	cmp	ah,' '
-	jbe	pr2
-	cmp	ah,'\'
-	jne	pr8
+pr1c:	call	chkStar			; skip asterisks around words
+	je	pr8
 pr2:	call	printChar
 pr8:	loop	pr1
 	pop	cx
@@ -744,6 +734,46 @@ pr8:	loop	pr1
 	sub	dl,al			; reduce available chars on line
 	ret
 ENDPROC	printChars
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkStar
+;
+; Checks for an asterisk around a word (eg, *path*), which isn't printed.  An
+; asterisk that isn't followed by a letter and follows a space or backslash
+; (eg, B:\*.BAS) is a wildcard, which is printed.
+;
+; Inputs:
+;	AL = character
+;	DS:SI -> next character
+;
+; Outputs:
+;	ZF set if AL is an asterisk that isn't printed
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	getWord, printChars
+;
+DEFPROC	chkStar
+	cmp	al,'*'
+	jne	cs9			; not an asterisk (ZF clear)
+	mov	ah,[si]
+	and	ah,0DFh			; AH = next char (upper-cased)
+	sub	ah,'A'
+	cmp	ah,26			; is it a letter?
+	jb	cs8			; yes
+	mov	ah,[si-2]		; AH = previous char
+	cmp	ah,' '
+	jbe	cs7
+	cmp	ah,'\'
+	jne	cs8
+cs7:	cmp	al,ah			; ZF clear (a wildcard)
+	ret
+cs8:	cmp	al,al			; ZF set
+cs9:	ret
+ENDPROC	chkStar
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

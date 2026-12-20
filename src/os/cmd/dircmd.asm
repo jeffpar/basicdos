@@ -8,10 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
-; that DIR shares with them (eg, chkDir and fileError), are in dir.asm, and the
-; options that aren't part of the core (/F, /N, /R, /S, /T, /V, and /Z) are in
-; diropt.asm.  (START /R, cmdRestart, is here only because dir.asm is out of
-; symbol space.)
+; that DIR shares with them (eg, chkDir), are in dirmisc.asm, and the options
+; that aren't part of the core (/F, /N, /R, /S, /T, /V, and /Z) are in
+; diropt.asm.  START /R (cmdRestart) is here, too.
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
@@ -365,11 +364,11 @@ dl6a:	sub	al,4			; AX = width of the '<' field
 	mov	cl,3Ch			; CX = '<' (%c ignores CH)
 	PRINTF	<"%*cDIR",3Eh>,ax,cx
 	ENDIF
-dl6b:	mov	dx,ds:[PSP_DTA].FFB_DATE
+dl6b:	mov	ax,offset dirSum
+	call	callUpper		; print the file's CRC, for /V
+	mov	dx,ds:[PSP_DTA].FFB_DATE
 	mov	cx,ds:[PSP_DTA].FFB_TIME
 	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
-	mov	ax,offset dirSum
-	call	callUpper		; print the file's CRC, for /V
 	call	printCRLF
 	DEFLBL	dirNoSum,near		; (or if there isn't one, an error)
 ;

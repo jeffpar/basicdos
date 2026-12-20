@@ -584,9 +584,10 @@ ENDPROC	dirPull
 ;
 ; dirSum
 ;
-; For /V, after dirList prints an entry, read the entire file, and print its
-; CRC, which is the same CRC-32 that a ZIP file has for each of its files, and
-; that BDARC prints for DIR /V.
+; For /V, after dirList prints an entry's size, read the entire file, and
+; print its CRC, which is the same CRC-32 that a ZIP file has for each of its
+; files, and that ARCHIVE prints for DIR /V (or for a directory, the same
+; number of spaces).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -609,6 +610,8 @@ DEFPROC	dirSum
 	jz	su0			; no
 	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
 	jz	su1			; no
+	mov	al,' '			; yes, so pad its line instead, to
+	PRINTF	<"%9c">,ax		; keep the dates lined up
 su0:	ret
 su1:	push	bp
 	mov	bp,sp

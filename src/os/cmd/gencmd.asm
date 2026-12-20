@@ -66,7 +66,7 @@ CODE    SEGMENT
 	EXTNEAR	<setStr,compactStrs,genArrayRef,checkCtl,genRegion>
 	EXTNEAR	<memError,strPath,setPath,callDOS,rtError,printErr>
 	EXTNEAR	<genExpr,genCvtType,genCallCS,genPushImmLong,genFuncExpr>
-	EXTNEAR	<chkLocal>
+	EXTNEAR	<chkLocal,chkUpper>
 	EXTNEAR	<getNextLine,getNextSymbol,getNextToken,peekNextToken>
 	EXTNEAR	<getLineNum,genMidSet,codeSeg,strPrompt,genSetPrompt>
 	EXTNEAR	<printCRLF,isProgram,isStrVar,initRegions>
@@ -564,8 +564,10 @@ gcInit:	mov	dx,bx			; DX -> the command's TOKLETs
 ; by that name (as above, but in PATH$, too).  If the generator isn't
 ; loaded, a keyword that isn't alone is "Not enough memory" (see gcs3).
 ;
-	cmp	cx,ds:[PSP_CODESIZE]	; generator loaded (see genUpper)?
-	jae	gcs3n			; no
+	xchg	dx,cx
+	call	chkUpper		; can the generator be loaded?
+	xchg	dx,cx			; (CX = its address)
+	jc	gcs3n			; no
 	call	gcs3p			; is it a program (CX = generator)?
 	jnc	gcs1d			; yes
 	push	dx			; save the command's TOKLETs
@@ -667,11 +669,12 @@ ENDPROC	genCommands
 ; linked after INIT.ASM; see CMD.LRF and HEAP.ASM).  When there's too little
 ; memory for the entire image, the loader loads only the core (see CD_CORESIZE
 ; in dosapi.inc), and PSP_CODESIZE then ends at the core, so a generator at
-; or beyond it isn't there, and we report "Not enough memory" instead.
+; or beyond it isn't there, and we report "Not enough memory" instead, unless
+; chkUpper can load it (see tail.asm).
 ;
 ; genCommands makes the same check before calling any keyword's generator,
 ; genFuncExpr makes it before calling a predefined function, and LOAD makes
-; it before calling loadTokens (see edit.asm), so this is for keywords whose
+; it before calling loadTokens (see load.asm), so this is for keywords whose
 ; generator chooses between a core function and an upper one (eg, genLine;
 ; see gencon.asm), for cmdDOS, which calls every built-in command's handler
 ; through here (eg, cmdAuto), for LIST VARS (listVars), and for the double
@@ -682,7 +685,8 @@ ENDPROC	genCommands
 ;
 ; Inputs:
 ;	DX = address of the generator (or command handler)
-;	Everything else as the generator expects (eg, DS:BX -> TOKLETs)
+;	Everything else as the generator expects (eg, DS:BX -> TOKLETs), except
+;	AX, which loadTail modifies
 ;
 ; Outputs:
 ;	Whatever the generator returns, or carry set if it isn't loaded
@@ -695,10 +699,10 @@ ENDPROC	genCommands
 ;	genConstDouble, genDef, genInput, genKey, genLet, genLine, genPrint, genWidth, genWrite
 ;
 DEFPROC	genUpper
-	cmp	dx,ss:[PSP_CODESIZE]	; is the generator loaded?
-	jb	gu9			; yes
-	jmp	memError		; no (which sets carry)
-gu9:	jmp	dx
+	call	chkUpper		; is it loaded (or can it be)?
+	jc	gu8			; no
+	jmp	dx
+gu8:	jmp	memError		; (which sets carry)
 ENDPROC	genUpper
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

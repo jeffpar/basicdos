@@ -177,6 +177,7 @@ C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
 MEM /D > E.TMP
 C$ = "MEM /D" : M$ = " bytes for " : GOSUB 900
 M$ = " bytes available" : GOSUB 900
+M$ = " bytes free" : GOSUB 900
 REM HELP.TXT isn't on the fpe test floppy (see prep.sh), so the tests of
 REM HELP, and of the usage lines it displays, are skipped where it isn't found
 IF NOT EXISTS("\BD\BIN\HELP.TXT") THEN GOTO 110
@@ -256,13 +257,13 @@ REM LS and VOL ran before this; see saveChains)
 C$ = "START" : M$ = "COMMAND CMDS" : GOSUB 900
 REM A filter shares the console of the session that started the pipeline
 START | MORE > E.TMP
-C$ = "START | MORE" : M$ = "2        @1 " : GOSUB 900
+C$ = "START | MORE" : M$ = "2       @1 " : GOSUB 900
 LIST SESSIONS > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST SESSIONS failed" : FAILS = FAILS + 1
 C$ = "LIST SESSIONS" : M$ = "COMMAND CMDS" : GOSUB 900
 LIST FILES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST FILES failed" : FAILS = FAILS + 1
-C$ = "LIST FILES" : M$ = ":E.TMP         RW         1*  COMMAND" : GOSUB 900
+C$ = "LIST FILES" : M$ = ":E.TMP         RW         *1  COMMAND" : GOSUB 900
 M$ = " files open" : GOSUB 900
 LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900
@@ -316,7 +317,7 @@ T2 > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "usage ERRORLEVEL failed" : FAILS = FAILS + 1
 IF NOT EXISTS("\BD\BIN\HELP.TXT") THEN GOTO 130
 C$ = "TYPE /Z" : M$ = "Usage: TYPE" : GOSUB 900
-C$ = "TYPE /Z help" : M$ = "contents of the specified" : GOSUB 900
+C$ = "TYPE /Z help" : M$ = "Prints the contents of" : GOSUB 900
 C$ = "FIND /Z" : M$ = "Usage: FIND" : GOSUB 900
 C$ = "HELP /U" : M$ = "Usage: HELP" : GOSUB 900
 130	DEL T2.BAT

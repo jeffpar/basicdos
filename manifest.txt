@@ -6,7 +6,8 @@
 #
 #   ROOT     the root directory, in order; "CONFIG.BD" stands for each disk's own
 #            CONFIG.BD (followed by AUTOEXEC.BAT, if its SHELL lines run one)
-#   BD/BIN   COMMAND.COM (first, which the disks list first, too), the
+#   BD/BIN   COMMAND.COM and COMMAND.OVL (which it uses on a 64K machine),
+#            which the disks list first, too (the rest are sorted), the
 #            external BASIC-DOS commands that are assembly language programs
 #            (including DEBUG.COM, which is also an installable device
 #            driver), and HELP.TXT, which HELP displays (distribution)
@@ -80,12 +81,13 @@ src/os/dos/obj/BASDOS.COM
 
 [BD/BIN]
 src/os/cmd/obj/COMMAND.COM
+src/os/cmd/obj/COMMAND.OVL
 src/os/util/misc/obj/*.COM
 src/os/util/msdos/obj/MSDOS.COM
 src/os/util/vi/obj/VI.COM
 src/os/util/v86/obj/V86.COM
 src/os/util/server/obj/SERVER.COM
-src/os/util/arc/obj/BDARC.COM
+src/os/util/arc/obj/ARCHIVE.COM
 src/os/dd/dbg/obj/DEBUG.COM
 src/os/HELP.TXT
 

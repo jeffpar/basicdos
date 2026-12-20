@@ -9,13 +9,12 @@
 ;
 ; The functions behind the statements in genmisc.asm (except READ and
 ; RESTORE, whose functions are in sys.asm), CSRLIN, ERL, ERR, PEEK, POS,
-; PROMPT$, RND, SCREEN, SGN, TAB, and VIEW PRINT (see gengfx.asm), and the
-; prompt that PROMPT$ describes.  rtError, which runs the ON ERROR handler,
-; stays in the core (see flow.asm).
+; RND%, SCREEN, TAB, and VIEW PRINT (see gengfx.asm).  rtError, which runs the
+; ON ERROR handler, stays in the core (see flow.asm).
 ;
-; This module is linked after INIT.OBJ, so it's outside COMMAND's core (see
-; CMD.LRF): genFuncExpr reports "Not enough memory" for these functions if
-; only the core was loaded, and main uses the default prompt.
+; This module is part of COMMAND's overlay (see tail.asm), so although it's
+; outside COMMAND's core (see CMD.LRF), it's also available to programs on a
+; 64K machine.
 ;
 	DOSFUNC equ 1
 	GFXDEFS equ 1
@@ -24,9 +23,8 @@
 
 CODE	SEGMENT
 
-	EXTNEAR	<getArgs,ioctlCon,mouseCall,strIllegal,allocStr,getFrame>
-	EXTNEAR	<peekBios>
-	EXTNEAR	<rtError,strKeep,setKeep,markCursor,screenCursor,findStmtSP>
+	EXTNEAR	<getArgs,ioctlCon,callUpper,mouseCall,strIllegal,allocStr>
+	EXTNEAR	<getFrame,peekBios,rtError,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -132,14 +130,14 @@ ss4a:	mov	bx,ss:[PSP_HEAP]
 	or	byte ptr ss:[bx].GFX_DATA.GFX_SAVED,80h
 ss5:	push	cx
 	mov	ax,2
-	call	mouseCall		; hide the mouse pointer, if any
+	call	ssMouse			; hide the mouse pointer, if any
 	pop	cx
 	mov	al,IOCTL_SETMODE
 	call	ioctlCon
 	pushf
 	call	screenCursor		; (a new mode displays the cursor again)
 	mov	ax,1
-	call	mouseCall		; and show it again (in the new mode)
+	call	ssMouse			; and show it again (in the new mode)
 	popf
 	jc	ss8			; the adapter doesn't support the mode
 	mov	al,IOCTL_GETDIM
@@ -147,6 +145,10 @@ ss5:	push	cx
 	mov	bx,ss:[PSP_HEAP]
 	mov	ss:[bx].CON_COLS,dl
 ss9a:	ret
+ssMouse:
+	cmp	word ptr ss:[PSP_CODESIZE],offset mouseCall
+	jbe	ss9a			; (the overlay doesn't include it)
+	jmp	mouseCall
 ENDPROC	setScreen
 
 MODE_TBL	db	1,3,0,2,4,6,5,6,6,6,6,6
@@ -505,73 +507,6 @@ ENDPROC	strTab
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getRnd (RND)
-;
-; Returns a pseudo-random double from 0 up to (but not including) 1; the
-; arg is processed like getRndLong's.  The double is the next 31-bit value
-; from nextRnd divided by 2^31, which we build directly (no FPU required).
-;
-; Inputs:
-;	pointer to double result (in a slot)
-;	1 32-bit arg on stack (popped)
-;
-; Outputs:
-;	double result updated
-;
-; Modifies:
-;	AX, BX, CX, DX, DI, ES
-;
-; Called by:
-;	MID_DATA (the PREDEF_VARS entry for RND that follows it)
-;
-DEFPROC	getRnd,FAR
-	RETVAR	pRnd,dword
-	ARGVAR	seedRnd,dword
-	ENTER
-	mov	dx,[seedRnd].HW
-	mov	ax,[seedRnd].LW
-	call	nextRnd			; CX:BX = 0 to MAXINT
-	sub	dx,dx			; DX = high word of the double
-	mov	ax,cx
-	or	ax,bx			; zero?
-	jz	gr9			; yes, so the double is zero, too
-	mov	dx,3FEh			; exponent for values from .5 to 1
-gr1:	test	ch,40h			; is bit 30 set yet?
-	jnz	gr2			; yes
-	shl	bx,1
-	rcl	cx,1
-	dec	dx			; no, so shift and adjust the exponent
-	jmp	gr1
-;
-; Drop bits 31 and 30 (the latter is implied by the exponent), and then
-; shift the remaining 30 bits, along with the exponent in DX, by 4 more bits,
-; so that the top 20 bits are in the low bits of DX and all of CX.
-;
-gr2:	shl	bx,1
-	rcl	cx,1
-	shl	bx,1
-	rcl	cx,1
-	mov	ax,4
-gr3:	shl	bx,1
-	rcl	cx,1
-	rcl	dx,1
-	dec	ax
-	jnz	gr3
-gr9:	les	di,[pRnd]
-	sub	ax,ax
-	stosw
-	xchg	ax,bx
-	stosw
-	xchg	ax,cx
-	stosw
-	xchg	ax,dx
-	stosw
-	LEAVE
-	RETURN
-ENDPROC	getRnd
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; getRndLong (RND%)
 ;
 ; If the arg is negative, it's used to re-seed the generator; if it's zero,
@@ -727,49 +662,6 @@ ENDPROC	randomize
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getSgn (SGN)
-;
-; Returns -1 if x is negative, 0 if x is zero, or 1 if x is positive.
-;
-; Inputs:
-;	32-bit return value
-;	far pointer to double (popped)
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, DX, SI, ES
-;
-; Called by:
-;	MID_DATA (the PREDEF_VARS entry for SGN that follows it)
-;
-DEFPROC	getSgn,FAR
-	RETVAR	retSgn,dword
-	ARGVAR	pSgn,dword
-	ENTER
-	les	si,[pSgn]
-	mov	dx,es:[si+6]
-	and	dh,7Fh			; clear DX's sign too, for signed zero
-	mov	ax,dx
-	or	ax,es:[si+4]
-	or	ax,es:[si+2]
-	or	ax,es:[si]		; zero?
-	jz	sg9			; yes (DX:AX = 0)
-	mov	ax,1
-	cwd				; DX:AX = 1
-	test	es:[si+6],8000h		; negative?
-	jz	sg9			; no
-	neg	ax
-	cwd				; DX:AX = -1
-sg9:	mov	[retSgn].LW,ax
-	mov	[retSgn].HW,dx
-	LEAVE
-	RETURN
-ENDPROC	getSgn
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; defSegBasic
 ;
 ; Used by "DEF SEG" (without a segment), which selects BASIC's own data
@@ -831,7 +723,8 @@ DEFPROC	defSeg,FAR
 	push	cx
 	call	chkWord
 	push	ax
-	call	getFrame		; DL = video mode, AX = video memory
+	mov	ax,offset getFrame	; (which the overlay doesn't include)
+	call	callUpper		; DL = video mode, AX = video memory
 	pop	bx			; BX = segment
 	jc	dfs0a			; the console has no video memory
 	mov	dh,0B0h			; (an MDA's)
@@ -900,6 +793,8 @@ DEFPROC	peekByte,FAR
 	mov	ax,0FFh			; (FFh past its end)
 	jc	pk1
 	mov	al,es:[bx]
+	cmp	word ptr ss:[PSP_CODESIZE],offset peekBios
+	jbe	pk1			; (the overlay doesn't include it)
 	call	peekBios		; (the console's own BIOS video data)
 pk1:	mov	[retPeek].LW,ax
 	mov	[retPeek].HW,0
@@ -1027,281 +922,6 @@ DEFPROC	getSeg
 	.8086
 gs9:	ret
 ENDPROC	getSeg
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; swapVars
-;
-; Used by "SWAP var1,var2", which exchanges the values of two variables (or
-; array elements) of the same type.  A string in the pool records its owner,
-; so after swapping strings, we update their owners.
-;
-; Inputs:
-;	far pointer to 1st variable (popped)
-;	far pointer to 2nd variable (popped)
-;	16-bit type (popped)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, SI, DI, ES
-;
-; Called by:
-;	genSwap
-;
-DEFPROC	swapVars,FAR
-	ARGVAR	pSwapA,dword
-	ARGVAR	pSwapB,dword
-	ARGVAR	wSwapType,word
-	ENTER
-	push	ds
-	lds	si,[pSwapA]
-	les	di,[pSwapB]
-	mov	ax,[wSwapType]
-	mov	cx,2			; CX = # words for a long or string
-	cmp	al,VAR_DOUBLE
-	jne	swv1
-	add	cx,cx			; or 4 for a double
-swv1:	mov	ax,[si]
-	xchg	ax,es:[di]
-	mov	[si],ax
-	inc	si
-	inc	si
-	inc	di
-	inc	di
-	loop	swv1
-	mov	ax,[wSwapType]
-	cmp	al,VAR_STR		; strings?
-	jne	swv9			; no
-	lds	si,[pSwapA]
-	call	swapOwner
-	lds	si,[pSwapB]
-	call	swapOwner
-swv9:	pop	ds
-	LEAVE
-	RETURN
-ENDPROC	swapVars
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; swapOwner
-;
-; Makes the variable at DS:SI the owner of its pool string, if any (or its
-; holder, if the variable is a local; see setStr).
-;
-; Inputs:
-;	DS:SI -> string variable
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, DI, ES
-;
-; Called by:
-;	swapVars
-;
-DEFPROC	swapOwner
-	les	di,[si]			; ES:DI = string value
-	test	di,di			; empty?
-	jz	so9			; yes
-	cmp	es:[BLK_SIG],SIG_SBLK	; in the pool?
-	jne	so9			; no
-	cmp	byte ptr es:[di-STR_HDR],STR_HELD
-	jb	so9			; not owned or held (see setStr)
-	mov	ax,ss
-	mov	cx,ds
-	cmp	ax,cx			; is the variable a local?
-	mov	al,STR_OWNED
-	jne	so1			; no
-	dec	ax			; yes (AL = STR_HELD)
-so1:	mov	es:[di-STR_HDR],al
-	mov	es:[di-STR_HDR+1],si
-	mov	es:[di-STR_HDR+3],ds
-so9:	ret
-ENDPROC	swapOwner
-
-;
-; PROMPT_MAX is the longest prompt format that PROMPT_BUF holds (with its
-; length byte and null).
-;
-PROMPT_MAX	equ	DOS_REGS - PROMPT_BUF - 2
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; strPrompt (PROMPT$)
-;
-; Returns the format of the prompt (see showPrompt), which is kept in CMDHEAP
-; (PROMPT_BUF), like PATH$ (see strPath), so it survives NEW, CLEAR, RUN, etc.
-;
-; Inputs:
-;	32-bit return value
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genLet, pv6 (the PREDEF_VARS entry for PROMPT$)
-;
-DEFPROC	strPrompt,FAR
-	mov	si,PROMPT_BUF
-	jmp	strKeep
-ENDPROC	strPrompt
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; setPrompt (PROMPT$ = string)
-;
-; Copies up to PROMPT_MAX characters of the string to PROMPT_BUF (see setPath).
-;
-; Inputs:
-;	string value (popped)
-;
-; Outputs:
-;	None (the string value is removed from the stack)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	genSetPrompt
-;
-DEFPROC	setPrompt,FAR
-	mov	di,PROMPT_BUF
-	mov	dl,PROMPT_MAX
-	jmp	setKeep
-ENDPROC	setPrompt
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; showPrompt
-;
-; Displays the prompt that PROMPT$ describes.  It's a PRINTF format whose
-; specifiers get their values from their letters: %s is the current drive and
-; directory, %g is the mode character ('>', ']', or ')'; see printPrompt), %l
-; is its left counterpart ('<', '[', or '('), %d (or %u or %x) is the session
-; number, the date letters (%F, %W, %M, %D, %X, and %Y) use today's date, and
-; the time letters (%G, %H, %N, %S, and %A) use the current time.  sprintf
-; has no %g, and its l is a size, so we change both to c in a copy of the
-; format.
-;
-; We pass the values as typed parameters (see DOS_UTL_TPRINTF), and any other
-; specifier that takes a value (%c, %f, or a * width or precision) gets a
-; VAR_NONE value, which sprintf displays as-is, so every specifier gets the
-; value it expects, and none of them reads past the values we pushed.
-;
-; Inputs:
-;	AL = mode character, AH = its left counterpart (see printPrompt)
-;	DS = SS
-;	LINEBUF = current drive and directory (see getCurDir)
-;
-; Outputs:
-;	ES = SS
-;
-; Modifies:
-;	AX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	printPrompt
-;
-DEFPROC	showPrompt
-	push	bx
-	push	bp
-	mov	bp,sp
-	push	ax			; [bp-2] = mode characters
-	DOSUTIL	GETCSN			; CL = session #
-	mov	ch,0
-	inc	cx			; (from 1, as START lists them)
-	push	cx			; [bp-4] = session #
-	DOSUTIL	GETDATE			; AX = date
-	push	ax			; [bp-6] = date
-	DOSUTIL	GETTIME,0		; AX = time
-	push	ax			; [bp-8] = time
-	sub	sp,PROMPT_MAX + 2	; [bp-8-PROMPT_MAX-2] = format copy
-	mov	di,sp
-	push	ss
-	pop	es
-	mov	si,ds:[PSP_HEAP]
-	lea	si,[si].PROMPT_BUF+1
-	mov	cx,PROMPT_MAX + 1
-	rep	movsb			; copy the format and its null
-	mov	si,sp			; DS:SI -> format copy
-	sub	sp,(PROMPT_MAX / 2) * 6	; room for every value
-	mov	bx,sp			; SS:BX -> next value
-	push	cs
-	pop	es
-shp1:	lodsb
-	cmp	al,'%'			; a specifier?
-	je	shp3			; yes
-shp2:	test	al,al			; end of the format?
-	jnz	shp1			; no
-	push	ss
-	pop	es			; (main's ES, which CS isn't in PM)
-	lea	bx,[bp-8-PROMPT_MAX-2]	; DS:BX -> format copy
-	DOSUTIL	TPRINTF
-	mov	sp,bp
-	pop	bp
-	pop	bx
-	ret
-;
-; Look up the specifier's next character.  If it isn't in PROMPT_SPECS (eg,
-; %n, %%, or the null), the specifier ends without a value; otherwise, CX is
-; its distance from the end of PROMPT_SPECS, which tells us what it needs.
-;
-shp3:	lodsb
-	mov	di,offset PROMPT_SPECS
-	mov	cx,PROMPT_SPECLEN
-	repne	scasb
-	jne	shp2			; the specifier ends
-	cmp	cl,14			; a flag, width, precision, or size?
-	jb	shp3			; yes, so the specifier continues
-	sub	ax,ax			; AX = VAR_NONE
-	cmp	cl,17			; %c, %f, or *?
-	jb	shp8			; yes
-	mov	dx,ss
-	mov	di,ds:[PSP_HEAP]
-	lea	di,[di].LINEBUF		; DX:DI -> current directory
-	mov	al,VAR_STR
-	je	shp8			; %s
-	mov	al,VAR_LONG
-	sub	dx,dx
-	mov	di,[bp-2]		; the mode character
-	cmp	cl,20			; %g or %l?
-	jae	shp4			; no
-	mov	byte ptr [si-1],'c'	; yes, so sprintf sees %c
-	cmp	cl,18			; %g?
-	je	shp8			; yes
-	mov	di,[bp-1]		; no, %l (only the low byte matters)
-	jmp	short shp8
-shp4:	mov	di,[bp-4]		; the session #
-	cmp	cl,23			; %d, %u, or %x?
-	jb	shp8			; yes
-	mov	di,[bp-6]		; the date
-	cmp	cl,29			; a date letter?
-	jb	shp8			; yes
-	mov	di,[bp-8]		; the time
-shp8:	mov	[bx],ax			; type
-	mov	[bx+2],di		; value
-	mov	[bx+4],dx
-	add	bx,6
-	jmp	shp1
-ENDPROC	showPrompt
-;
-; The characters that can follow a '%', in order of decreasing CX (see shp3).
-;
-PROMPT_SPECS	db	"GHNSA"		; time letters (29-33)
-		db	"FWMDXY"	; date letters (23-28)
-		db	"dux"		; session # (20-22)
-		db	"l"		; left character (19)
-		db	"g"		; mode character (18)
-		db	"s"		; current directory (17)
-		db	"cf*"		; no value (14-16)
-		db	"-#.b0123456789"; flags, width, precision, size (0-13)
-PROMPT_SPECLEN	equ	$ - PROMPT_SPECS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

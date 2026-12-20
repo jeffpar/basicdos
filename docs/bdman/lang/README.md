@@ -190,28 +190,30 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), the graphi
 
 ### Low Memory
 
-On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS loads only its core, and [MEM](../cmd/system/#mem) displays `Some features disabled (see HELP CORE)`.  The following are then unavailable, and using one of them displays "Not enough memory":
+On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS loads only its core, and [MEM](../cmd/system/#mem) displays `Features limited (see HELP CORE)`.  The following are then unavailable, and using one of them displays "Not enough memory":
 
 - The graphics commands: CIRCLE, DRAW, PAINT, PRESET, PSET, VIEW, WINDOW, and the graphics forms of GET, LINE, and PUT, and the PMAP and POINT functions
 - The MOUSE command and function
 - The sound commands: BEEP, PLAY, and SOUND
-- PRINTF, LPRINT, LLIST, the LPOS function, the MID$ statement, and KEY *n*,*string*
-- ON *n* GOTO and GOSUB, and error handling: ON ERROR GOTO, RESUME, ERROR, and the ERR and ERL functions (a runtime error still ends the program with its message)
+- PRINTF, LLIST, the LPOS function, the MID$ statement, and KEY *n*,*string*
 - Event trapping: ON KEY, ON TIMER, KEY(*n*) ON, OFF, and STOP, and TIMER ON, OFF, and STOP
 - Function blocks (multi-line DEF functions), although single-line DEF functions are still available
-- Less common statements (DEF SEG, LOCAL, POKE, RANDOMIZE, READ, RESTORE, SCREEN, SWAP, and WIDTH) and functions (CSRLIN, DATE$, FRE, HEX$, INKEY$, LCASE$, OCT$, PEEK, POS, RND, RND%, SCREEN, SGN, TAB, TIME$, and UCASE$)
+- The LOCAL and SWAP statements, the WIDTH *device* statement, and the RND and SGN functions (but not RND%)
 - The program editing commands AUTO, DELETE, and EDIT (lines can still be entered and deleted by number)
-- The file statements (OPEN, CLOSE, FIELD, GET, PUT, LSET, RSET, IOCTL, and the # forms of INPUT, LINE INPUT, PRINT, and WRITE) and file functions (CVD, CVI, CVL, EOF, INPUT$, IOCTL$, LOC, LOF, MKD$, MKI$, and MKL$)
-- The DOS statement and function
+- File records (FIELD, GET, PUT, LSET, RSET, CVD, CVI, CVL, MKD$, MKI$, and MKL$), IOCTL, and IOCTL$
 - CHAIN, COMMON, MERGE, RUN *file*, and RUN in a program
 - LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC)
 - LIST FILES, LIST MODULES, LIST SESSIONS, and LIST VARS
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
 - DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` options
 - COPY's `/S` option (and COPY overwrites files without asking first)
-- DIR and COPY of the files in an ARC or ZIP file
+- DIR, COPY, and TYPE of the files in an ARC or ZIP file
 - KILL, and every form of START except `START /R`
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
+
+Some other statements and functions (the file statements, such as OPEN, and CSRLIN, DATE$, DEF SEG, the DOS statement and function, ERROR, HEX$, INKEY$, LCASE$, LPRINT, OCT$, ON *n* GOTO and GOSUB, ON ERROR GOTO, PEEK, POKE, POS, RANDOMIZE, READ, RESTORE, RESUME, RND%, SCREEN, TAB, TIME$, TIMER, UCASE$, and WIDTH) aren't part of the core, either, but on a machine with 64K, they're loaded when they're needed, from COMMAND.OVL (see [Memory Usage](../cmd/external/command/#memory-usage)).
+
+A program that doesn't use any of those, and that needs more memory than is free at the prompt, can use the memory that the DOS commands use, too, but a program that large may no longer be loaded after it ends.
 
 Everything else, including INPUT and LINE INPUT from the keyboard and WRITE to the screen, is still available.  `HELP CORE` lists the BASIC keywords, functions, and internal commands that are still available (HELP.TXT marks each unavailable one with a "+" after its category tag), and the HELP entries for DIR, COPY, LOAD, and START say which of their options or forms are unavailable.
 

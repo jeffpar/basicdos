@@ -72,7 +72,7 @@ KILL without a session number is a syntax error.
 Lists all lines of the currently loaded BAS or BAT program, or the specified range of lines (eg, `LIST 100`, `LIST 100-200`, `LIST 100-`, or `LIST -200`).  Lines without line numbers are listed with the numbered line that precedes them.  Each line is listed as [SAVE](../disk/#save) writes it (a line number is followed by one space), so the listing lines up the same way as the saved file does with [TYPE](../disk/#type) (eg, a line indented with a tab starts at the next tab stop).
 
 `LIST VARS` lists preserved string variables such as `PATH$` first, followed by the current session's ordinary variables and their values in allocation order.  Names include `%`, `#`, or `$` to identify their types, and string values are quoted.  Arrays show each dimension's lower and upper bounds (eg, `A%(0 TO 2, 0 TO 3)`), without listing their elements.  A function defined with [DEF](../basic/def/) shows its return type's suffix and its number of parameters (eg, `ADD%(2) = function`), since its parameter names aren't kept.  The listing can be redirected (eg, `LIST VARS > VARS.TXT` at the prompt) or paged with `LIST VARS | MORE`.  
-`LIST DRIVES` lists every drive in the system, under headings: its letter, its type (for a diskette drive, the largest diskette that it takes: `360K`, `1.2M`, `720K`, or `1.44M`; a machine whose ROM can't tell, such as a PC or XT, lists `360K`; `Fixed` for a fixed disk, `CD-ROM`, `RAM` for a [VDISK](../../cfg/#device), `Network` for a network drive, or for any other driver, the driver's name), and if there's a disk in the drive that BASIC-DOS can use, the disk's capacity (which can be less than the drive's; eg, a 360K diskette in a 1.2M drive) and its volume label, if it has one.  The capacity is the size of the whole disk (or of a hard disk's partition), in kilobytes, or for 1000K or more, in megabytes with two decimal places, where 1M is 1000K, as in the names of the diskette formats; so a 360K diskette is listed as `360K`, and a 1.44M diskette (1440K) as `1.44M`; the space for files and directories, which [DIR](../disk/#dir)'s totals count, is a little less, since every disk sets some aside for its file system.  A drive with no disk, or with a disk that BASIC-DOS can't use (eg, a hard disk that hasn't been formatted), has no capacity or label, and listing it doesn't display a `Not ready` error.  For example, with no diskette in drive B:
+`LIST DRIVES` lists every drive in the system, under headings: its letter, its type (for a diskette drive, the largest diskette that it takes: `360K`, `1.2M`, `720K`, or `1.44M`; a machine whose ROM can't tell, such as a PC or XT, lists `360K`; `Fixed` for a fixed disk, `CD-ROM`, `RAM` for a [VDISK](../../cfg/#vdisk) RAM disk, `Image` for a VDISK disk image, `VDISK` for an empty VDISK drive, `Network` for a network drive, or for any other driver, the driver's name), and if there's a disk in the drive that BASIC-DOS can use, the disk's capacity (which can be less than the drive's; eg, a 360K diskette in a 1.2M drive) and its volume label, if it has one.  The capacity is the size of the whole disk (or of a hard disk's partition), in kilobytes, or for 1000K or more, in megabytes with two decimal places, where 1M is 1000K, as in the names of the diskette formats; so a 360K diskette is listed as `360K`, and a 1.44M diskette (1440K) as `1.44M`; the space for files and directories, which [DIR](../disk/#dir)'s totals count, is a little less, since every disk sets some aside for its file system.  A drive with no disk, or with a disk that BASIC-DOS can't use (eg, a hard disk that hasn't been formatted), has no capacity or label, and listing it doesn't display a `Not ready` error.  For example, with no diskette in drive B:
 
 	[A:\]LIST DRIVES
 	Drive  Type         Disk  Label
@@ -81,15 +81,15 @@ Lists all lines of the currently loaded BAS or BAT program, or the specified ran
 	C:     Fixed      20.87M  BD-20MB
 	D:     CD-ROM    665.60M  WOLF3D
 
-`LIST FILES` lists every file and device that's open in the system, by any session: its name, whether it's open for reading (`R`), writing (`W`), or both (`RW`), and each program that's using it, with its session's number (see [START](#start)), followed by `*` if it's the current session.  If more than one program is using it, each one after the first has a line of its own.  For example, while session 2 runs a BASIC program that has DATA.TMP open:
+`LIST FILES` lists every file and device that's open in the system, by any session: its name, whether it's open for reading (`R`), writing (`W`), or both (`RW`), and each program that's using it, with its session's number (see [START](#start)), preceded by `*` if it's the current session.  If more than one program is using it, each one after the first has a line of its own.  For example, while session 2 runs a BASIC program that has DATA.TMP open:
 
 	[A:\]LIST FILES
 	Device/File     Mode  Session  Program
-	COM1:           RW         1*  COMMAND
-	                           2   COMMAND
-	COM1:           RW         1*  COMMAND
-	COM1:           RW         2   COMMAND
-	A:DATA.TMP      RW         2   COMMAND
+	COM1:           RW         *1  COMMAND
+	                            2  COMMAND
+	COM1:           RW         *1  COMMAND
+	COM1:           RW          2  COMMAND
+	A:DATA.TMP      RW          2  COMMAND
 	4 of 20 files open
 
 Each session's console is a device that's open, and so are its AUX and PRN devices, if any (here, every console is on COM1's terminal, and the first line is the AUX device that the sessions share).  A file's directory isn't listed, since DOS doesn't keep it, and a drive by itself (eg, `A:`) is an entire volume.  A file that a program opened with the DOS functions for FCBs is listed with `FCB` instead of a session and program, since DOS doesn't keep a handle for it.  The last line's total is the number that [FILES=](../../cfg/#files) sets.
@@ -118,17 +118,18 @@ Lists all lines (or the specified range of lines) like [LIST](#list), but to the
 
 > MEM [/D]
 
-Displays the total memory ("bytes total") and the memory available for running external programs ("bytes available").
+Displays the total memory ("bytes total"), the memory available for running external programs ("bytes available"), and the memory that's free for BASIC programs ("bytes free", the same amount as [FRE(0)](../basic/func/#fre)).
 
-The available memory includes the transient portion of COMMAND.COM, since it's set aside while an external program that needs the memory runs, but which BASIC programs need (it compiles and runs them), and which stays in memory while the programs of a pipeline are loaded (see [Memory Usage](../external/command/#memory-usage)), so BASIC programs have that much less.  When more than one session is running, every session shares the same COMMAND.COM code, so the transient portion can't be set aside (nor can it in protected mode, unless CONFIG.BD has `RING=0`).
+The available memory includes the transient portion of COMMAND.COM, since it's set aside while an external program that needs the memory runs, but which BASIC programs need (it compiles and runs them), and which stays in memory while the programs of a pipeline are loaded (see [Memory Usage](../external/command/#memory-usage)), so less is free for BASIC programs.  When more than one session is running, every session shares the same COMMAND.COM code, so the transient portion can't be set aside (nor can it in protected mode, unless CONFIG.BD has `RING=0`).
 
 A line follows for anything that's unavailable: `Floating-point disabled` when the FPU driver was skipped or couldn't be loaded, and `Features limited (see HELP CORE)` when there wasn't enough memory for all of COMMAND.COM (see [Low Memory](../../lang/#low-memory) for what's left out).
 
-With `/D`, MEM first lists how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for the disk buffers (see [BUFFERS=](../../cfg/#buffers)) and the open file table (see [FILES=](../../cfg/#files)).  A driver's memory doesn't include any memory that it allocates later (eg, a console's screen buffer), and on a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
+With `/D`, MEM first lists how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for the disk buffers (see [BUFFERS=](../../cfg/#buffers)) and the open file table (see [FILES=](../../cfg/#files)).  A driver's memory includes any other memory that belongs to it, such as a VDISK.SYS RAM disk (even one in extended memory), and a VDISK.SYS line ends with the volume label of the drive's disk, if it has one (eg, `66480 bytes for VDISK: VDISK`).  On a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
 
 	MEM
 	  262144 bytes total
 	  191440 bytes available
+	  144400 bytes free
 
 	MEM /D
 	    1312 bytes for CPU:
@@ -144,6 +145,7 @@ With `/D`, MEM first lists how much memory each device driver keeps (in the orde
 	    1080 bytes for 20 files
 	  262144 bytes total
 	  191440 bytes available
+	  144400 bytes free
 
 ### NEW
 
@@ -166,20 +168,20 @@ With *file*, RUN runs that BAS file, as in Microsoft BASIC.  If the file isn't i
 > START [/A:*adapter*[,*settings*]] [/B] [*program* [*arguments*]]  
 > START /R
 
-`START` alone (or [LIST SESSIONS](#list)) lists every session that's running a program, under headings: its number, the console it uses (`@` and the number of the session that the console belongs to), how much memory it's using (in K, for all of its programs; eg, a COMMAND.COM and the program it's running), and its current program (or `UNKNOWN`, if that can't be determined), followed by the BAS or BAT file that the program is running, if any (eg, `COMMAND DONKEY`, while a COMMAND.COM runs DONKEY.BAS, or the latest BASIC program that a BAT file started), with `*` after the current session's number.  Copies of COMMAND.COM share one copy of its code, which is counted in only one session (the first that shares it):
+`START` alone (or [LIST SESSIONS](#list)) lists every session that's running a program, under headings: its number, the console it uses (`@` and the number of the session that the console belongs to), how much memory it's using (in K, for all of its programs; eg, a COMMAND.COM and the program it's running), and its current program (or `UNKNOWN`, if that can't be determined), followed by the BAS or BAT file that the program is running, if any (eg, `COMMAND DONKEY`, while a COMMAND.COM runs DONKEY.BAS, or the latest BASIC program that a BAT file started), with `*` before the current session's number.  Copies of COMMAND.COM share one copy of its code, which is counted in only one session (the first that shares it):
 
 	<C:\>START
 	Session  Console  Memory  Program
-	     1*       @1     59K  COMMAND
-	     2        @2      4K  COMMAND DONKEY
-	     3        @3    675K  V86
+	     *1       @1     59K  COMMAND
+	      2       @2      4K  COMMAND DONKEY
+	      3       @3    675K  V86
 
 The session numbers are the ones that [KILL](#kill) takes.  `@`*n* is also the name to use to display output on that console (eg, `PRINT "Hello" > @2`; see [Programs, Sessions, and Consoles](../../intro/#sessions)).  A session that START creates has its own console, but the sessions of a pipeline all use the console it was typed on:
 
 	<C:\>START | MORE
 	Session  Console  Memory  Program
-	     1*       @1     59K  COMMAND
-	     2        @1      3K  MORE
+	     *1       @1     59K  COMMAND
+	      2       @1      3K  MORE
 
 `START` *program* runs *program* (a COM, EXE, BAT, or BAS file, found the way any external command is, including in the directories of PATH$) with any *arguments* (and their switches) in a new session, on a new full-screen console (on the same monitor as the current console, if the machine has two), which gets the focus (press **Shift-Tab** to switch back).  On a serial console, the new console is on the same terminal (see [CON=](../../cfg/#con)), where the key is **Ctrl-\\** instead, and if the terminal can't have another console, START reports `Not enough memory`.  When the program ends, its session and its console close, and if that console had the focus, it goes back to the console that had it before (or if that console has closed, to the console that one got it from, and so on).  For example, `START COMMAND` starts another command shell, which, unlike the shell that a [SHELL=](../../cfg/#shell) line starts, can [EXIT](#exit).
 

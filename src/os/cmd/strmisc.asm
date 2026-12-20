@@ -8,15 +8,19 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The string functions that don't extract, search, or convert strings (HEX$,
-; OCT$, UCASE$, LCASE$, INKEY$, DATE$, TIME$, and FRE) moved here from
+; OCT$, UCASE$, LCASE$, INKEY$, DATE$, and TIME$) moved here from
 ; STRHELP.ASM when it reached MASM's symbol space limit.
+;
+; This module is part of COMMAND's overlay (see tail.asm), so although it's
+; outside COMMAND's core (see CMD.LRF), it's also available to programs on a
+; 64K machine.
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<allocStr,compactStrs,isTempStr,newStr,getStrLen>
+	EXTNEAR	<allocStr,isTempStr,newStr,getStrLen>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -370,55 +374,6 @@ DEFPROC	put2Digits
 	stosw
 	ret
 ENDPROC	put2Digits
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; strFre (FRE)
-;
-; Compacts the string pool and then returns the amount of free memory, in
-; bytes, or if the argument is negative (eg, FRE(-1)), the amount of memory
-; owned by this session (ie, by our PSP), which other sessions can't change
-; (eg, for leak checks while other sessions are running).
-;
-; Inputs:
-;	32-bit return value
-;	32-bit value (popped)
-;
-; Outputs:
-;	32-bit return value updated
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	PREDEF_VARS
-;
-DEFPROC	strFre,FAR
-	RETVAR	retFre,dword
-	ARGVAR	freArg,dword
-	LOCVAR	freType,word
-	ENTER
-	push	ds
-	call	compactStrs
-	mov	ax,1			; AX = 1 (free blocks)
-	cmp	[freArg].HW,0		; negative argument?
-	jge	fr0			; no
-	mov	al,3			; AX = 3 (our own blocks)
-fr0:	mov	[freType],ax
-	sub	cx,cx			; CX = memory block #
-	mov	[retFre].LW,cx
-	mov	[retFre].HW,cx		; total bytes (none yet)
-fr1:	mov	dx,[freType]		; DL = type of block
-	DOSUTIL	QRYMEM			; SI:DX = size (in bytes)
-	jc	fr8
-	add	[retFre].LW,dx
-	adc	[retFre].HW,si
-	inc	cx
-	jmp	fr1
-fr8:	pop	ds
-	LEAVE
-	RETURN
-ENDPROC	strFre
 
 CODE	ENDS
 

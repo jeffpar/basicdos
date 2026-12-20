@@ -108,7 +108,8 @@ IOCTL_SETPART	equ	0F4h	; HDD: write new MBR with table at DS:SI
 ;
 ; IOCTL_GETPART fills in a PARTINFO; the FDD driver, since diskettes have no
 ; partition table, stores only the drive's type (one byte: 1 = 360K, 2 =
-; 1.2M, 3 = 720K, or 4 = 1.44M), or nothing if the BIOS can't tell.
+; 1.2M, 3 = 720K, or 4 = 1.44M), or nothing if the BIOS can't tell, and
+; VDISK.SYS stores 81h for a RAM disk or 82h for a disk image (see vd_ioctl).
 ;
 PARTINFO	struc
 PI_CYLS		dw	?	; 00h: cylinders

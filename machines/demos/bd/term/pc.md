@@ -31,7 +31,7 @@ The machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088, 64K of memory, 
 
 Wait a few seconds for the BASIC-DOS banner to appear on the VT100, then type a command, such as `DIR` or `PRINT "Hello from the VT100"` (the VT100 has keyboard focus when the page loads; click its screen to give it focus again).  Use the **MEM** command to display current memory usage.  The PC has no screen of its own, so its diskette drive and Reset controls are below the VT100.
 
-With only 64K of memory, there isn't room for all of COMMAND.COM, so BASIC-DOS loads only its *core*: the graphics statements (CIRCLE, DRAW, GET, LINE, PAINT, PRESET, PSET, and PUT), the sound statements (PLAY and SOUND), the file statements (eg, OPEN and CLOSE), less common statements and functions (eg, INKEY$, PEEK, RND, SCREEN, and TAB), and LOAD's support for tokenized BAS files are left out, and using one of them reports `Not enough memory`.  There is no floating-point either: numbers are 32-bit integers, and numeric functions like SQR are unavailable.
+With only 64K of memory, BASIC-DOS loads only core functionality; see **HELP CORE** for details.  Using non-core features reports `Not enough memory`.
 
 The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, but at 64K, WIDTH is one of the statements left out, so the VT100 stays at 80 columns.  The [Hard Disk](../../hd/xt/) demo's [VT100 Console](../../hd/xt/vt100/noavo/) configuration also has a VT100 without the AVO.
 

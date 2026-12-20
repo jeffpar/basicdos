@@ -57,6 +57,9 @@ OBJ\TIME.OBJ: TIME.ASM OBJ\INCS
 OBJ\DIR.OBJ: DIR.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
+OBJ\DIRMISC.OBJ: DIRMISC.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
 OBJ\DIRCMD.OBJ: DIRCMD.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
@@ -123,10 +126,16 @@ OBJ\GENGFX.OBJ: GENGFX.ASM OBJ\INCS
 OBJ\GENFILE.OBJ: GENFILE.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
+OBJ\GENREC.OBJ: GENREC.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
 OBJ\FILEIO.OBJ: FILEIO.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\FILEREC.OBJ: FILEREC.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
+OBJ\FILEMISC.OBJ: FILEMISC.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\INPUT.OBJ: INPUT.ASM OBJ\INCS
@@ -183,6 +192,12 @@ OBJ\LIBC.OBJ: LIBC.ASM OBJ\INCS
 OBJ\LONG.OBJ: LONG.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
+OBJ\LOAD.OBJ: LOAD.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
+OBJ\TAIL.OBJ: TAIL.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
+
 OBJ\MEM.OBJ: MEM.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
@@ -233,19 +248,23 @@ OBJ\HEAP.OBJ: HEAP.ASM OBJ\INCS
 
 #
 # The link order (see CMD.LRF) matters: every module through INIT.OBJ is the
-# core (and INIT.OBJ, its startup portion, is discarded after startup when
-# only the core is loaded), the modules after it (less common statements and
-# functions, graphics and MOUSE, sound, the tokenized file loader, PRINTF,
-# AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, KILL, command history,
-# DIR's /R, /S, /T, and /Z, COPY's /S, and event trapping) are loaded only when
-# memory allows (see HEAPDEF in CMD.INC), and HEAP.OBJ must be last.
+# core (INIT.OBJ, its startup portion, is discarded after startup when only
+# the core is loaded, and MEM.OBJ through TIME.OBJ, its tail, when a program
+# on a 64K machine needs the memory; see TAIL.ASM), the modules after it (less
+# common statements and functions, graphics and MOUSE, sound, the tokenized
+# file loader, PRINTF, AUTO/DELETE/EDIT, file I/O, CHAIN/MERGE, START, KILL,
+# command history, DIR's /R, /S, /T, and /Z, COPY's /S, and event trapping)
+# are loaded only when memory allows (see HEAPDEF in CMD.INC), and HEAP.OBJ
+# must be last.
 #
 OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	OBJ\DIR.OBJ \
+	OBJ\DIRMISC.OBJ OBJ\LOAD.OBJ OBJ\TAIL.OBJ \
 	OBJ\DIRCMD.OBJ OBJ\DIRCOPY.OBJ OBJ\GENCMD.OBJ OBJ\GENTOK.OBJ \
 	OBJ\GENEXP.OBJ OBJ\GENFUNC.OBJ OBJ\GENEMIT.OBJ OBJ\GENFLOW.OBJ \
 	OBJ\GENCON.OBJ OBJ\GENFPU.OBJ OBJ\GENDEF.OBJ OBJ\GENSYS.OBJ \
 	OBJ\GENGFX.OBJ OBJ\GENFILE.OBJ OBJ\FILEIO.OBJ OBJ\FILEREC.OBJ \
+	OBJ\GENREC.OBJ OBJ\FILEMISC.OBJ \
 	OBJ\INPUT.OBJ \
 	OBJ\ARR.OBJ OBJ\FLOW.OBJ OBJ\GFX.OBJ OBJ\GFXPAINT.OBJ \
 	OBJ\GFXDRAW.OBJ \
@@ -263,3 +282,21 @@ OBJ\COMMAND.COM: OBJ\RES.OBJ OBJ\CMD.OBJ OBJ\CMDFILE.OBJ OBJ\TIME.OBJ \
 	$(LINK) @CMD.LRF
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.EXE
+
+OBJ\MKOVL.COM: MKOVL.ASM OBJ\INCS
+	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,NUL;
+	$(EXE2BIN) OBJ\$*.EXE $@
+	DEL OBJ\$*.OBJ
+	DEL OBJ\$*.EXE
+
+#
+# COMMAND.OVL is GENMISC.OBJ through SYS.OBJ, linked in the tail's place (see
+# TAIL.ASM): OVL.LRF differs from CMD.LRF only in where it lists them.
+#
+OBJ\COMMAND.OVL: OBJ\COMMAND.COM OBJ\MKOVL.COM OVL.LRF
+	$(LINK) @OVL.LRF
+	$(EXE2BIN) OBJ\OVL.EXE OBJ\OVL.COM
+	DEL OBJ\OVL.EXE
+	OBJ\MKOVL
+	DEL OBJ\OVL.COM

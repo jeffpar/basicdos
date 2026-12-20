@@ -9,7 +9,8 @@
 ;
 ; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
 ; overwrites a file (unless /Y was specified), /S (subdirectories), and copying
-; from archives (which BDARC.COM reads; see arcSpec, which DIR uses, too).
+; from archives (which ARCHIVE.COM reads; see arcSpec, which DIR and TYPE use,
+; too).
 ; This module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
 ; loaded, copyOpen overwrites files without asking, cmdType reaches copySubs
 ; through genUpper, which reports "Not enough memory", and a path that goes
@@ -21,8 +22,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkDir,closeInput,cmdCopy,cmdDir,cmdFile,copySelf>
-	EXTNEAR	<copyWild,fileError>
+	EXTNEAR	<chkDir,closeInput,cmdCopy,cmdDir,cmdFile,cmdType>
+	EXTNEAR	<copySelf,copyWild,fileError>
 	EXTNEAR	<openError,openOutput,printCRLF,scanSpec,walkFiles>
 	EXTBYTE	<VERB_MD>
 
@@ -42,12 +43,12 @@ CT_OUTPUT	equ	2
 CT_FFB		equ	4
 CT_SIZE		equ	(size FFB + 1) AND NOT 1
 ;
-; arcSpec's command line: "BDARC ", "/Y ", the command's name (at most 4
+; arcSpec's command line: "ARCHIVE ", "/Y ", the command's name (at most 4
 ; characters) and a space, its arguments (copyArgs allows no more than 126
 ; characters after a program's name), and a null.
 ;
 ARC_MAX		equ	126
-ARC_SIZE	equ	(6 + 3 + 5 + ARC_MAX + 1 + 1) AND NOT 1
+ARC_SIZE	equ	(8 + 3 + 5 + ARC_MAX + 1 + 1) AND NOT 1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -125,16 +126,16 @@ ENDPROC	askCopy
 ;
 ; arcSpec
 ;
-; Check whether DIR's filespec, or COPY's input, goes into an archive (or in
-; other words, through a file: eg, "FOO.ZIP\", "FOO.ZIP\*.TXT", or
-; "FOO.ZIP\SRC\*.ASM").  If so, run BDARC.COM with the command we were given
-; (eg, "DIR FOO.ZIP\ /S" runs "BDARC DIR FOO.ZIP\ /S"), which does the rest; if
-; it's a COPY that isn't supposed to ask before overwriting a file (see
+; Check whether DIR's or TYPE's filespec, or COPY's input, goes into an archive
+; (or in other words, through a file: eg, "FOO.ZIP\", "FOO.ZIP\*.TXT", or
+; "FOO.ZIP\SRC\*.ASM").  If so, run ARCHIVE.COM with the command we were given
+; (eg, "DIR FOO.ZIP\ /S" runs "ARCHIVE DIR FOO.ZIP\ /S"), which does the rest;
+; if it's a COPY that isn't supposed to ask before overwriting a file (see
 ; askCopy), then add /Y to it.
 ;
-; We know only that it's a file; BDARC checks that it's an archive.  It also
+; We know only that it's a file; ARCHIVE checks that it's an archive.  It also
 ; checks the arguments, and if they're invalid, its exit code is ERR_USAGE, so
-; parseDOS displays the usage of DIR (or COPY), not BDARC.
+; parseDOS displays the usage of that command, not ARCHIVE.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -158,6 +159,8 @@ DEFPROC	arcSpec
 	push	dx
 	push	ax
 	cmp	dx,offset cmdDir
+	je	as0
+	cmp	dx,offset cmdType
 	je	as0
 	cmp	dx,offset cmdCopy
 	jne	as9
@@ -194,7 +197,7 @@ as1a:	add	sp,8			; discard everything we pushed,
 	TESTSW	<'Y'>			; /Y?
 	jnz	as2			; yes
 	cmp	ax,offset cmdCopy
-	jne	as3			; (DIR doesn't have one)
+	jne	as3			; (the others don't have one)
 	cmp	ds:[PSP_BASIC],0	; is a program running?
 	jne	as2			; yes
 	test	[bx].CMD_FLAGS,CMD_SINGLE ; COMMAND /C?
@@ -202,11 +205,13 @@ as1a:	add	sp,8			; discard everything we pushed,
 as2:	inc	dx			; DL = 1 (/Y)
 as3:	sub	sp,ARC_SIZE
 	mov	di,sp
-	mov	ax,'B' OR ('D' SHL 8)
-	stosw
 	mov	ax,'A' OR ('R' SHL 8)
 	stosw
-	mov	ax,'C' OR (' ' SHL 8)
+	mov	ax,'C' OR ('H' SHL 8)
+	stosw
+	mov	ax,'I' OR ('V' SHL 8)
+	stosw
+	mov	ax,'E' OR (' ' SHL 8)
 	stosw
 	test	dl,dl			; /Y?
 	jz	as4			; no
@@ -237,8 +242,8 @@ as6:	stosb
 	loop	as5
 as7:	mov	al,0
 	stosb
-	mov	si,sp			; SI -> "BDARC"
-	mov	cx,5
+	mov	si,sp			; SI -> "ARCHIVE"
+	mov	cx,7
 	lea	di,[bx].TOKENBUF
 	mov	[bx].CMD_ARG,ch		; it's the first command, so cmdFile
 	call	cmdFile			; waits for it

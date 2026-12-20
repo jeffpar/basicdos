@@ -22,9 +22,9 @@ DOS	segment word public 'CODE'
 
 	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
-	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type>
+	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type,mem_pmb>
 	EXTWORD	<dos_data,ne_mods>
-	EXTBYTE	<scb_locked,err_active>
+	EXTBYTE	<scb_locked,err_active,pmb_buf>
 	EXTLONG	<sfb_table,dev_head,bpb_table>
 
 ;
@@ -223,7 +223,8 @@ ENDPROC	ses_home
 ;
 ; Outputs:
 ;	On success, carry clear, and the caller's buffer is filled
-;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
+;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes), and
+;	REG_BX = the drive # of its first drive (or -1 if it has none)
 ;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
 ;	error code if not (eg, ERR_NOTREADY), REG_SI:REG_DX = the disk's
 ;	size (in K), and REG_BX = the drive's type, if its driver has one
@@ -301,7 +302,8 @@ iq8:	mov	ax,ERR_BADHANDLE
 iq9:	UNLOCK_SCB_RET
 ;
 ; A driver's number is its position in the driver list (DEVICE= drivers come
-; first), and the caller's buffer gets its DDH_NAME (8 characters).
+; first), and the caller's buffer gets its DDH_NAME (8 characters).  The
+; driver's first drive is the first BPB whose BPB_DEVICE is the driver.
 ;
 	ASSUME	DS:DOS
 iqd:	mov	ch,0			; CX = driver #
@@ -325,6 +327,23 @@ iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
 	call	drv_size		; DX:AX = its size
 	mov	[bp].REG_DX,ax
 	mov	[bp].REG_SI,dx
+	mov	ax,ds			; AX:SI -> driver
+	mov	es,cs:[dos_data]
+	ASSUME	ES:DOS
+	mov	di,es:[bpb_table]._OFF	; ES:DI -> 1st BPB
+	mov	cx,-1			; CX = drive # (none yet)
+iqd3:	inc	cx
+	cmp	di,es:[bpb_table]._SEG	; any more BPBs?
+	jae	iqd4			; no
+	add	di,size BPBEX
+	cmp	es:[di-(size BPBEX)].BPB_DEVICE._OFF,si
+	jne	iqd3
+	cmp	es:[di-(size BPBEX)].BPB_DEVICE._SEG,ax
+	jne	iqd3			; not the driver's
+	jmp	short iqd5
+iqd4:	mov	cx,-1			; no drive
+iqd5:	mov	[bp].REG_BX,cx
+	ASSUME	ES:NOTHING
 	clc
 iqd8:	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
@@ -397,7 +416,9 @@ ENDPROC	item_query
 ; fit_sels), and a DEVICE= driver's alias covers its block.  In real mode, a
 ; DEVICE= driver has a block that owns itself (see load_devices), and any
 ; other driver ends where the next one in the list begins, or where DOS does,
-; since devinit puts them in memory order, followed by DOS.
+; since devinit puts them in memory order, followed by DOS.  Either way, we
+; add every other block that the driver's data segment (or selector) owns
+; (eg, a RAM disk's memory).
 ;
 ; Inputs:
 ;	DS:SI -> driver (DS = its segment or selector)
@@ -420,7 +441,7 @@ DEFPROC	drv_size,DOS
 	sub	dx,dx
 	add	ax,1
 	adc	dx,dx			; DX:AX = size
-	ret
+	jmp	short ds4
 ds2:	lea	ax,[bx-1]
 	mov	es,ax			; ES:0 -> its MCB, if any
 	mov	ax,es:[MCB_PARAS]
@@ -433,6 +454,26 @@ ds2:	lea	ax,[bx-1]
 ds2a:	sub	ax,bx			; AX = # of paragraphs
 ds3:	mov	dx,16
 	mul	dx			; DX:AX = size (in bytes)
+ds4:	push	cx
+	push	di
+	mov	cx,[si].DDH_DATA	; CX = owner of the driver's blocks
+	cmp	cx,MCBOWNER_SYSTEM	; a real owner (not free or system)?
+	jbe	ds9			; no
+	mov	es,cs:[dos_data]
+	mov	di,offset pmb_buf	; ES:DI -> PMB buffer
+	sub	bx,bx			; BX = PMB #
+ds5:	call	mem_pmb
+	jc	ds9			; no more
+	cmp	es:[di].PMB_OWNER,cx	; is the block the driver's?
+	jne	ds6			; no
+	cmp	es:[di].PMB_SEL,cx	; and not the driver itself?
+	je	ds6			; no
+	add	ax,es:[di].PMB_LEN.LW
+	adc	dx,es:[di].PMB_LEN.HW
+ds6:	inc	bx
+	jmp	ds5
+ds9:	pop	di
+	pop	cx
 	ret
 ENDPROC	drv_size
 
