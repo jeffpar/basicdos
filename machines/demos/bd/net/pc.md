@@ -29,6 +29,5 @@ The boot sector displays `Diskette loading...`; press **V** for verbose driver m
 - [IBM PC XT with Networking](../xt/)
 - [IBM PC AT with Networking](../at/)
 - [COMPAQ DeskPro 386 with Networking](../386/)
-- [COMPAQ DeskPro 386 with NE2000 Networking](../386/ne2000/)
 {% endcapture %}
 {% include_relative _overview.md hw="pc" options=options %}

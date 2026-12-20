@@ -269,7 +269,6 @@ function getDemos()
     demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
     for (const hw of ['pc', 'xt', 'at', '386']) demos.push({ path: `bd/dual/multi/${hw}/`, key: 'dual/multi', hw });
     for (const path of ['serial', 'parallel', 'hd/at/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
-    for (const key of ['net', 'net/shared']) demos.push({ path: `bd/${key}/386/ne2000/`, key, hw: '386' });
     return demos;
 }
 

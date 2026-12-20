@@ -35,6 +35,5 @@ The boot sector displays `Diskette loading...`; press **P** for protected-mode, 
 - **IBM PC AT with Shared Network Drive**
 - [IBM PC AT with Shared Network Drive and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with Shared Network Drive](../386/)
-- [COMPAQ DeskPro 386 with NE2000 Shared Network Drive](../386/ne2000/)
 {% endcapture %}
 {% include_relative _overview.md hw="at" options=options %}

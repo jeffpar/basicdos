@@ -39,8 +39,10 @@
   }
 }
 
-/* a long directory listing (eg, a hard disk's; see _includes/listings.html) scrolls */
-.disk-listing pre {
+/* a long directory listing or CONFIG.BD (ie, the block below a heading like "Directory of..." or "CONFIG.BD from...") scrolls */
+[id^="directory-of-"] + div pre,
+[id^="configbd-"] + div pre,
+[id^="configsys-"] + div pre {
   max-height: 480px;
   overflow-y: auto;
 }

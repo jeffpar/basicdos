@@ -36,7 +36,6 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC AT with Networking](../../at/)
 - [COMPAQ DeskPro 386 with Networking](../)
 - **COMPAQ DeskPro 386 with Networking and VT100 Debugger**
-- [COMPAQ DeskPro 386 with NE2000 Networking](../ne2000/)
 
 ### **CONFIG.BD** from the BASIC-DOS Networking Debugger Demo Diskette
 
