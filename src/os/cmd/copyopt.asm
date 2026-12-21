@@ -9,8 +9,8 @@
 ;
 ; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
 ; overwrites a file (unless /Y was specified), /S (subdirectories), and copying
-; from archives (which ARCHIVE.COM reads; see arcSpec, which DIR and TYPE use,
-; too).
+; from and to archives (which ARCHIVE.COM reads and writes; see arcSpec, which
+; DIR and TYPE use, too).
 ; This module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
 ; loaded, copyOpen overwrites files without asking, cmdType reaches copySubs
 ; through genUpper, which reports "Not enough memory", and a path that goes
@@ -22,8 +22,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkDir,closeInput,cmdCopy,cmdDir,cmdFile,cmdType>
-	EXTNEAR	<copySelf,copyWild,fileError>
+	EXTNEAR	<chkDir,chkStrVar,closeInput,cmdCopy,cmdDir,cmdFile,cmdType>
+	EXTNEAR	<copySelf,copyWild,fileError,getToken>
 	EXTNEAR	<openError,openOutput,printCRLF,scanSpec,walkFiles>
 	EXTBYTE	<VERB_MD>
 
@@ -128,10 +128,11 @@ ENDPROC	askCopy
 ;
 ; Check whether DIR's or TYPE's filespec, or COPY's input, goes into an archive
 ; (or in other words, through a file: eg, "FOO.ZIP\", "FOO.ZIP\*.TXT", or
-; "FOO.ZIP\SRC\*.ASM").  If so, run ARCHIVE.COM with the command we were given
-; (eg, "DIR FOO.ZIP\ /S" runs "ARCHIVE DIR FOO.ZIP\ /S"), which does the rest;
-; if it's a COPY that isn't supposed to ask before overwriting a file (see
-; askCopy), then add /Y to it.
+; "FOO.ZIP\SRC\*.ASM"), or whether COPY's output does (where a ZIP or ARC file
+; that doesn't exist yet counts, too: eg, "NEW.ZIP\").  If so, run ARCHIVE.COM
+; with the command we were given (eg, "DIR FOO.ZIP\ /S" runs "ARCHIVE DIR
+; FOO.ZIP\ /S"), which does the rest; if it's a COPY that isn't supposed to ask
+; before overwriting a file (see askCopy), then add /Y to it.
 ;
 ; We know only that it's a file; ARCHIVE checks that it's an archive.  It also
 ; checks the arguments, and if they're invalid, its exit code is ERR_USAGE, so
@@ -167,31 +168,105 @@ DEFPROC	arcSpec
 as0:	push	cx
 	push	si
 	push	di
+	push	dx
 	mov	di,si			; DI -> filespec
 	mov	al,'+'			; is it a list of files to concatenate?
 	repne	scasb
-	mov	di,si
 	je	as8			; yes
-as1:	lodsb
+	mov	di,si
+	sub	ax,ax			; (no new archives)
+	call	chkPath
+	jc	as0c			; it doesn't go into an archive
+as0x:	jmp	as1a
+as0c:	pop	dx
+	push	dx
+	cmp	dx,offset cmdCopy
+	jne	as8
+;
+; Find COPY's output, the next argument that isn't a switch (as cmdCopy does),
+; and check a copy of it, in the half of LINEBUF that cmdCopy uses next.
+;
+	lea	di,[bx].TOKENBUF
+	mov	dl,[bx].CMD_ARG
+as0a:	inc	dx
+	call	getToken
+	jc	as8			; there's no output
+	mov	al,[si]
+	cmp	al,[bx].SWITCH_CHAR
+	je	as0a
+	call	chkStrVar		; DS:SI -> its value, CX = length
+	jc	as8			; it's empty
+	mov	ax,127			; (so that the copy and its null fit)
+	cmp	cx,ax
+	jbe	as0b
+	xchg	cx,ax
+as0b:	lea	di,[bx].COPY_INPUT
+	push	cx
+	push	di
+	rep	movsb
+	push	ss
+	pop	ds
+	mov	[di],cl
+	pop	si
+	pop	cx
+	DOSUTIL	STRUPR
+	mov	di,si
+	mov	al,1			; (new archives too)
+	call	chkPath
+	jnc	as0x			; it goes into an archive
+as8:	pop	dx
+	pop	di
+	pop	si
+	pop	cx
+as9:	ret
+;
+; chkPath: carry is clear if a path char in the filespec at DI follows a file,
+; or if AL is nonzero, a ZIP or ARC file that doesn't exist (modifies AX, CX,
+; DX, and SI).
+;
+chkPath:
+	push	bp
+	xchg	bp,ax			; BP = nonzero for new archives
+	mov	si,di
+cp1:	lodsb
 	test	al,al			; the end?
-	jz	as8			; yes
+	stc
+	jz	cp9			; yes
 	cmp	al,[bx].PATH_CHAR
-	jne	as1
+	jne	cp1
 	mov	byte ptr [si-1],0
 	mov	dx,di			; DS:DX -> everything before it
 	mov	ax,DOS_DSK_GETATTR
 	int	21h			; CX = attributes, if it exists
 	mov	al,[bx].PATH_CHAR	; (MOVs don't change the carry)
 	mov	[si-1],al
-	jc	as1			; (eg, it's a drive, or nothing)
-	test	cl,10h			; DIRATTR_SUBDIR?
-	jnz	as1			; yes
-	jmp	short as1a		; no
-as8:	pop	di
-	pop	si
-	pop	cx
-as9:	ret
-as1a:	add	sp,8			; discard everything we pushed,
+	jnc	cp3
+	test	bp,bp			; are new archives allowed?
+	jz	cp1			; no (eg, it's a drive, or nothing)
+	lea	ax,[si-5]
+	cmp	ax,di			; is there room for an extension?
+	jb	cp1			; no
+	xchg	si,ax
+	cmp	byte ptr [si],'.'	; does it end with ".ZIP" or ".ARC"?
+	mov	cx,[si+1]
+	mov	dl,[si+3]
+	xchg	si,ax
+	jne	cp1			; no
+	cmp	cx,'Z' OR ('I' SHL 8)
+	jne	cp2
+	cmp	dl,'P'
+	je	cp8			; yes
+cp2:	cmp	cx,'A' OR ('R' SHL 8)
+	jne	cp1
+	cmp	dl,'C'
+	jne	cp1
+	jmp	short cp8		; yes
+cp3:	test	cl,10h			; DIRATTR_SUBDIR?
+	jnz	cp1			; yes
+cp8:	clc
+cp9:	pop	bp
+	ret
+as1a:	add	sp,10			; discard everything we pushed,
 	pop	ax			; our return address, and the handler
 	mov	dl,0			; DL = 0 (no /Y)
 	TESTSW	<'Y'>			; /Y?

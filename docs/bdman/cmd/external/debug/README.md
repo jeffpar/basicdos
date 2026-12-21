@@ -414,8 +414,9 @@ Traps what VL lists: an exception's vector (hex, or decimal with a trailing peri
 #### ? {#help}
 
 > ?
+> *letter*?
 
-Lists the commands that are available.
+Lists the commands that are available, with the breakpoint, dump, and vector commands (BC, BL, and BP; D, DB, DW, and the other D commands; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
 
 #### CTRL-A
 

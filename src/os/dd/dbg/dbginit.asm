@@ -38,6 +38,7 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<get_char,get_line,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
 	EXTNEAR	<cmd_reset,newline,put_char,put_cmd,put_raw,put_string>
 	EXTNEAR	<dc_0f,dc_386,op_sreg,parse_sec,rsc5,rsc6,rsc7>
+	EXTNEAR	<help_line,help_tail>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
 	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG>
@@ -870,10 +871,11 @@ ENDPROC	com_ds
 ; order with our own (com_lines, for L, LS, and Q), except at ring 3, the
 ; lines for the commands that we don't support there (R3_NOHELP), which are
 ; skipped, and for the last line (for CTRL-A, which DOS's line editing uses),
-; which com_lines' last line (for UP) replaces.
+; which com_lines' last line (which points to HELP KEYS) replaces; help_line
+; skips any line for another letter, and a group's commands (see cmd_help).
 ;
 ; Inputs:
-;	DS = our data
+;	DS = our data, help_key = '?' or a command letter
 ;
 ; Outputs:
 ;	Carry clear
@@ -899,7 +901,7 @@ ch1:	cmp	si,offset HELP_END	; the last line?
 	cmp	ax,dx			; does our next line come first?
 	ja	ch2			; no
 	xchg	bx,si
-	call	ch_line
+	call	help_line
 	xchg	bx,si
 	jmp	ch1
 ch2:	mov	ax,[si]			; AX = the line's first two characters
@@ -911,20 +913,15 @@ ch2:	mov	ax,[si]			; AX = the line's first two characters
 	mov	cl,R3_NNOHELP
 ch2a:	repne	scasw			; one we don't support?
 	pop	di
-	jne	ch3			; no, so display it
+	jne	ch3			; no, so display it (see help_line)
 	inc	[mute]			; yes, so skip it
-	call	ch_line
+	call	help_line
 	dec	[mute]
 	jmp	ch1
-ch3:	call	ch_line			; display the line
+ch3:	call	help_line
 	jmp	ch1
 ch5:	lea	si,[bx+1]		; SI -> com_lines' last line
-	jmp	put_string		; (which returns carry clear)
-ch_line:lodsb				; display (unless muted) up to a LF
-	call	put_char
-	cmp	al,CHR_LINEFEED
-	jne	ch_line
-	ret
+	jmp	help_tail		; (which returns carry clear)
 ENDPROC	com_help
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2081,11 +2078,11 @@ ENDPROC	swap_vecs
 	db	"L file [args]",9,"load program",13,10
 	db	"LS drv: s n a",9,"load sector(s)",13,10
 	db	"Q",9,9,"quit",13,10,0FFh
-	db	"UP",9,9,"recall last line",13,10,0
+	db	"See HELP KEYS for a list of all line-editing keys",13,10,0
 	DEFLBL	R3_NOHELP,byte
-	db	"DGDIDLGTLNVCVLVTI[O["
+	db	"DGDIDLGTLNV?VCVLVTI[O["
 COM_NNOHELP	equ	3
-R3_NNOHELP	equ	10
+R3_NNOHELP	equ	11
 ;
 ; The instructions that com_main makes JMPs (see set_jmp), each paired with
 ; its new target: COM_NJMPS of them in any mode, and R3_NJMPS more at ring 3.

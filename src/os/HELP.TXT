@@ -1,8 +1,8 @@
 [f]ABS(*x*)
 Returns the absolute value of *x*.
 
-[e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *archive* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive*
-Lists, extracts, or prints files in an ARC or ZIP file, like DIR, COPY, and TYPE, which run it (in about 53K of memory) for input like FOO.ZIP\*.TXT.
+[e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *input* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive*
+Lists, compresses, extracts, or prints files in an ARC or ZIP archive file.  This is launched automatically by DIR, COPY, and TYPE commands whenever an archive is the source or destination.
 
 [f]ARG$[(*n*)]
 Returns argument *n* of the command line that ran the current BAS or BAT file (0 is the file's name), or all the arguments if *n* is omitted.
@@ -17,7 +17,7 @@ Plays Ataxx against the computer, from BD\DEMOS on a console of 30 or more colum
 Returns the arctangent of *x*, in radians.
 
 [e]ATTRIB [+R|-R] [+H|-H] [+S|-S] [+A|-A] [*filespec*]
-Prints the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).  On the release diskettes, ATTRIB is on Disk 2.
+Prints the attributes of each file matching *filespec* (or every file), after setting (+) or clearing (-) any attributes given (eg, ATTRIB +R *.BAS).
 Attributes:\
 	R  Read-only\
 	H  Hidden\
@@ -31,9 +31,9 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
 [e]BROGUE [~M] [*seed* [*level*]]
-Plays a dungeon game, from BD\DEMOS on a console of 36 or more columns and 20 or more rows: reach the stairs down (>) of each level past monsters that you fight, shoot with arrows (F and a direction), or crush with stones (O) that you push.  Arrow keys move (M and two of them move diagonally), and ? lists the keys.  At the end, SEED$ holds the last map's *seed* and *level*, so BROGUE SEED$ replays it.
+A BASIC dungeon demo in the style of ROGUE.
 Options:\
-	~M  Play with other players (with no monsters or items)
+	~M  Play with other players
 
 [c]CD [*drive*:][*path*]
 Changes the current directory of *drive* (or the current drive) to *path*, or without a *path*, prints it.
@@ -45,7 +45,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  A volume with more than about 520,000 clusters can't be checked.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  Limited to FAT volumes with less than 520,000 clusters.
 Options:\
 	~V  List every file
 
@@ -84,7 +84,7 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
 [c]COPY *input* [*output*] [~S] [~Y]
-Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B:).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  ~S and asking need all of COMMAND (see HELP CORE).
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B: or COPY *.TXT FOO.ZIP\).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  There are some restrictions on low-memory systems (see HELP CORE).
 Options:\
 	~S  Copy subdirectories also\
 	~Y  Overwrite files without asking
@@ -128,10 +128,10 @@ Options:\
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
-Loads *program* without starting it and accepts debugger commands (? lists them, G runs, and Q quits).  A command given as a switch (eg, DEBUG ~DM) is performed before exiting.  DEBUG.COM can also be loaded as a device driver, to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1), and then ~H halts it at startup.
+Loads *program* without starting it and accepts debugger commands; use ? for a list.  Debugger commands can also be passed as switches (eg, DEBUG ~DM).  DEBUG.COM can be loaded as a device driver to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1); ~H halts at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
-Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, its GOSUBs call lines outside it, and it needs all of COMMAND (see HELP CORE).
+Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, and GOSUB may call lines outside the block.
 DEF SEG[=*segment*] sets the segment that PEEK and POKE use (BASIC-DOS's data segment if omitted); &HB800 (&HB000 on a monochrome console, &HA000 in EGA or VGA graphics) is the console's own screen.
 
 [b]DEFDBL [*letter(s)*]
@@ -336,7 +336,7 @@ CTRL-A  Left Word   CTRL-F  Right Word\
 CTRL-G  Del Char    CTRL-K  Del to End\
 DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
-At the prompt, Up and Down arrow keys recall previous commands.
+At the prompt, Up and Down keys recall previous commands.
 CTRL-S or CTRL-NUM-LOCK pauses a console's output; any other key continues.
 CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the same but cannot be intercepted.
 

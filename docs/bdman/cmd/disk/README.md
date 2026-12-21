@@ -63,15 +63,16 @@ If the output file already exists, a COPY typed at the prompt asks before overwr
 
 `/S` copies the matching files in every subdirectory of the input directory, too, to subdirectories with the same names in the output directory.  The *input* can also be just a drive or directory, which copies all its files.  The *output* is always a directory (or omitted, for the current directory), and it's created if it doesn't exist (but the directory that contains it must exist).  Subdirectories are created as needed: if every file is being copied (`*.*`, or just a directory), that's all of them, including empty ones, and otherwise only those with matching files.  Hidden and system files and directories aren't copied.  If the output directory is inside the input directory (eg, `COPY \ \BACKUP /S`), it isn't copied into itself.  COPY stops with "Not enough memory" if subdirectories are nested too deeply (10 levels are always fine).
 
-The *input* can also be files in an ARC or ZIP file (eg, `COPY FOO.ZIP\*.TXT`); see [Archives](#archives).
+The *input* can also be files in an ARC or ZIP file (eg, `COPY FOO.ZIP\*.TXT`), and the *output* can be an ARC or ZIP file, which the files are compressed into (eg, `COPY *.TXT FOO.ZIP\`); see [Archives](#archives).
 
-On a machine with too little memory for all of COMMAND.COM (eg, 64K), COPY overwrites files without asking, `/S` displays "Not enough memory", and files in an archive can't be found (see [Low Memory](../../lang/#low-memory)).
+On a machine with too little memory for all of COMMAND.COM (eg, 64K), COPY overwrites files without asking, `/S` displays "Not enough memory", and files in an archive can't be found or added (see [Low Memory](../../lang/#low-memory)).
 
 	COPY PRIMES.BAS B:
 	COPY B:\*.BAS
 	COPY B:\*.BAS /Y
 	COPY \BD\DEMOS B:\DEMOS /S
 	COPY FOO.ZIP\ SUBDIR /S
+	COPY *.TXT FOO.ZIP\
 
 ### DEL
 
@@ -123,7 +124,13 @@ With `/V`, DIR tests an archive: it decompresses every file that it lists, witho
 
 	DIR FOO.ZIP\ /S /V
 
-Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR, COPY, and TYPE can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR, TYPE, and COPY's *input* can refer to them (so `DEL FOO.ZIP\README.TXT` and `COPY README.TXT FOO.ZIP\` don't work).  COMMAND runs [ARCHIVE.COM](../external/archive/) to do the work, so ARCHIVE.COM must be in the current directory or [PATH$](../basic/func/#path), with about 53K of free memory; see its page for the kinds of archives it can read, and the errors it reports.
+COPY's *output* can be an archive, too, which adds the files to it, compressing them the way that PKZIP 1.02 and ARC 5.12 did, so that those programs (and later ones) can extract them; the archive is created if it doesn't exist, which is the only time its name has to end with `.ZIP` or `.ARC`.  A path after the archive's name puts the files in that directory of a ZIP file (an ARC file has no directories), and for a single file, the path can end with the name to give it instead (eg, `COPY HELP.TXT FOO.ZIP\DOCS\README.TXT`).  With `/S`, the files in subdirectories are added to the same directories of a ZIP file.  A file that's already in the archive is replaced, after asking, as COPY does for any other file:
+
+	COPY *.TXT FOO.ZIP\
+	COPY SRC FOO.ZIP\SRC\ /S
+	COPY README.TXT FOO.ARC\
+
+Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR, COPY, and TYPE can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR, TYPE, and COPY can refer to them (so `DEL FOO.ZIP\README.TXT` doesn't work).  COMMAND runs [ARCHIVE.COM](../external/archive/) to do the work, so ARCHIVE.COM must be in the current directory or [PATH$](../basic/func/#path), with about 57K of free memory (and 32K more to add files); see its page for the kinds of archives it can read and write, and the errors it reports.
 
 ### LOAD
 

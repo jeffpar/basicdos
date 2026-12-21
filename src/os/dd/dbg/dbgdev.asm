@@ -225,6 +225,7 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFBYTE	trace_mode,0		; TRACE_* flags (0 after other stops)
 	DEFBYTE	col,0			; output column (see pad)
 	DEFBYTE	mute,0			; nonzero to discard output
+	DEFBYTE	help_key,0		; ? or a command letter (see cmd_help)
 	DEFBYTE	ln_find,0		; 1 while put_name looks, 2 to name
 	DEFLONG	ln_addr,0		; the address that put_name looks for
 ;
@@ -250,9 +251,11 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 
 	DEFLBL	HELP_MSG,byte
 	db	"A [addr]",9,"assemble",13,10
+	db	"B?",9,9,"breakpoint commands",13,10
 	db	"BC n|*",9,9,"clear breakpoint(s)",13,10
 	db	"BL",9,9,"list breakpoints",13,10
 	db	"BP [n] addr",9,"set breakpoint",13,10
+	db	"D?",9,9,"dump commands",13,10
 	db	"DB [range]",9,"dump bytes",13,10
 	db	"DW [range]",9,"dump words",13,10
 	db	"DG [sel]",9,"dump GDT (or selector)",13,10
@@ -270,6 +273,7 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"R [reg | F]",9,"display or edit registers",13,10
 	db	"T[R] [count]",9,"trace instruction",13,10
 	db	"U [range]",9,"unassemble",13,10
+	db	"V?",9,9,"vector commands",13,10
 	db	"VC n|*",9,9,"clear vector trap(s)",13,10
 	db	"VL [n]",9,9,"list vector traps",13,10
 	db	"VT n",9,9,"trap vector",13,10
@@ -921,7 +925,12 @@ mon5:	cmp	al,[bx]
 	cmp	byte ptr [bx],0
 	jne	mon5
 	jmp	short mon8
-mon6:	call	word ptr [bx+1]
+mon6:	mov	dx,[bx+1]
+	cmp	byte ptr [si],'?'	; the command letter and a '?'?
+	jne	mon7			; no
+	mov	dx,offset cmd_help	; yes, so display the letter's help
+mon7:	mov	[help_key],al
+	call	dx
 	jnc	mon4
 mon8:	mov	al,'?'
 	call	put_char
@@ -2807,25 +2816,83 @@ ENDPROC	put_n
 ;
 ; cmd_help
 ;
-; ? displays the list of commands (HELP_MSG).
+; ? displays the list of commands (HELP_MSG), with a group's line (eg, D?)
+; in place of the group's commands, and a command letter followed by ? (eg,
+; D?) displays only the lines for that letter's commands (see help_key),
+; without the last line (for CTRL-A).
 ;
 ; Inputs:
-;	None
+;	help_key = '?' or a command letter
 ;
 ; Outputs:
 ;	Carry clear
 ;
 ; Modifies:
-;	AL, SI
+;	AX, SI
 ;
 ; Called by:
-;	CMD_VEC (in CMD_TABLE),
+;	CMD_VEC (in CMD_TABLE), monitor (for a letter and ?),
 ;	COM_JMPS (com_main makes it a JMP to com_help)
 ;
 DEFPROC	cmd_help
 	mov	si,offset HELP_MSG
+chp1:	call	help_line
+	cmp	si,offset HELP_END
+	jb	chp1
+	DEFLBL	help_tail,near		; (com_help's last line)
+	cmp	[help_key],'?'		; all the commands?
+	jne	hl9			; no (carry clear; letters follow '?')
 	jmp	put_string		; (which returns carry clear)
 ENDPROC	cmd_help
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; help_line
+;
+; Displays the help line at SI (through its LF), or skips it, for help_key:
+; for '?', it displays any line, except that a group's line (a letter and a
+; '?', eg, D?) is followed by the group's commands (the lines after it with
+; the same letter), which it skips, and for a command letter, it displays
+; only the lines for that letter's commands (not the group's line).
+;
+; Inputs:
+;	DS:SI -> help line
+;
+; Outputs:
+;	SI -> next line (after any group's commands)
+;
+; Modifies:
+;	AX, SI
+;
+; Called by:
+;	cmd_help, com_help
+;
+DEFPROC	help_line
+	mov	ax,[si]			; AL = the line's letter, AH = the next
+	cmp	[help_key],'?'		; all the commands?
+	jne	hl3			; no
+	cmp	ah,'?'			; a group's line (eg, D?)?
+	jne	hl1			; no, so display it
+	mov	ah,al
+	call	hl1			; yes, so display it
+hl2:	cmp	[si],ah			; and skip the group's commands
+	jne	hl9
+	call	hl0
+	jmp	hl2
+hl3:	cmp	ah,'?'			; a group's line?
+	je	hl0			; yes, so skip it
+	cmp	al,[help_key]		; one of the letter's commands?
+	jne	hl0			; no, so skip it
+hl1:	lodsb				; display (unless muted) up to a LF
+	call	put_char		; (which preserves AX)
+	cmp	al,CHR_LINEFEED
+	jne	hl1
+	ret
+hl0:	lodsb				; skip up to a LF
+	cmp	al,CHR_LINEFEED
+	jne	hl0
+hl9:	ret
+ENDPROC	help_line
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3332,7 +3399,7 @@ ENDPROC	space				; fall into put_char
 ;	None
 ;
 ; Called by:
-;	cmd_b, cmd_e, cmd_r, cmd_v, com_help,
+;	cmd_b, cmd_e, cmd_r, cmd_v, help_line,
 ;	COM_JMPS (com_main makes put_raw a JMP to dos_put),
 ;	dbgdev_req, decode, dt_line, dump_memory, get_line, hex_addr,
 ;	hex_digit, list_sess, ma_drvs, monitor, newline, put_2ch, put_ah,
@@ -3469,9 +3536,9 @@ ENDPROC	get_char
 ;	AL, SI
 ;
 ; Called by:
-;	cmd_a, cmd_help, com_help, com_main, dbgdev_init, dis_line, dsl_show,
-;	dump_blocks, dump_sec, dump_tbl, monitor, put_err, sel_type,
-;	show_regs, skip_fmt
+;	cmd_a, cmd_help (also for com_help), com_main, dbgdev_init,
+;	dis_line, dsl_show, dump_blocks, dump_sec, dump_tbl, monitor,
+;	put_err, sel_type, show_regs, skip_fmt
 ;
 DEFPROC	put_string
 ps1:	lodsb

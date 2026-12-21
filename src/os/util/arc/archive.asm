@@ -9,20 +9,23 @@
 ;
 ; Usage: ARCHIVE DIR archive[\path] [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]
 ;	 ARCHIVE COPY archive[\path] [output] [/S] [/Y]
+;	 ARCHIVE COPY input archive\[path] [/S] [/Y]
 ;	 ARCHIVE TYPE archive[\path]
 ;
 ; Lists the files in an ARC or ZIP file, or decompresses and copies them (or
-; prints them), as DIR, COPY, and TYPE do for the files in a directory.
+; prints them), as DIR, COPY, and TYPE do for the files in a directory; or
+; compresses files into one, when it's COPY's output (see chkOut).
 ;
-; The first argument is always a command, and the second is always an archive.
-; COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the command they were given,
-; for a path that goes into a file (eg, "DIR FOO.ZIP\*.TXT"; see arcSpec in
-; copyopt.asm), so COPY's /B is allowed, but it has no effect.
+; The first argument is always a command, and the next is an archive, except
+; for COPY's output.  COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the
+; command they were given, for a path that goes into a file (eg, "DIR
+; FOO.ZIP\*.TXT"; see arcSpec in copyopt.asm), so COPY's /B is allowed, but it
+; has no effect.
 ;
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
 ; entries in an archive; arcsort.asm, which sorts them for DIR; arcio.asm,
-; which reads and writes their data; and unarc.asm and unzip.asm, which
-; decompress it.
+; which reads and writes their data; unarc.asm and unzip.asm, which decompress
+; it; and arcadd.asm and arcenc.asm, which add files to an archive.
 ;
 	DOSFUNC equ 1
 	DOSPSP	equ 1
@@ -34,7 +37,8 @@
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<addRec,decode,findData,nextEntry,openArc,rewind,setSum>
+	EXTNEAR	<addRec,chkOut,decode,findData,nextEntry,openArc,rewind>
+	EXTNEAR	<setSum>
 	EXTNEAR	<sortInit,sortRecs>
 	EXTWORD	<arcLeft,entTime,entDate,outMax,sortSeg>
 	EXTLONG	<arcPos,entCSize,entSize,recPos>
@@ -73,12 +77,14 @@ DEFPROC	main
 	mov	dx,offset entBuf	; (PSP_DTA has the command line)
 	mov	ah,DOS_DSK_SETDTA
 	int	21h
-	call	findArc			; open the archive
+	call	chkOut			; (if the output is an archive, that's
+	call	findArc			; the end; otherwise, open the archive)
 	mov	[errVerb],offset VERB_READ
 	call	openArc
 	jnc	m1
 	test	ax,ax
 	jnz	m2
+	DEFLBL	badFormat,near
 	PRINTF	<"Invalid file format",13,10>
 	jmp	short m3
 m1:	mov	[lastDir],0		; (see newDir)
@@ -89,11 +95,12 @@ m1:	mov	[lastDir],0		; (see newDir)
 	je	m1a
 	mov	ax,offset copyArc
 m1a:	call	ax
-	jnc	m4
+	jnc	arcExit
 m2:	mov	si,[args+2]		; SI -> name of the archive
 	call	arcError
 m3:	mov	[exitCode],1
-m4:	mov	al,[exitCode]
+	DEFLBL	arcExit,near
+	mov	al,[exitCode]
 	mov	ah,DOS_PSP_RETURN
 	int	21h
 ENDPROC	main
@@ -1502,7 +1509,7 @@ ENDPROC	decodeFix
 ;
 ; If the output file exists, ask whether to overwrite it, until Y, N, or A (for
 ; all, which sets the /Y switch) is entered; this is the same question that
-; COMMAND's askCopy asks.
+; COMMAND's askCopy asks.  askOver asks without checking (or checking /Y).
 ;
 ; Inputs:
 ;	SI -> output filename
@@ -1514,7 +1521,7 @@ ENDPROC	decodeFix
 ;	AX, CX, DX
 ;
 ; Called by:
-;	extract
+;	decide (via askOver), extract
 ;
 DEFPROC	askCopy
 	test	byte ptr [swFlags],SW_Y		; (carry clear)
@@ -1524,7 +1531,8 @@ DEFPROC	askCopy
 	int	21h
 	cmc
 	jnc	ac9			; no such file (or it's a device)
-ac1:	PRINTF	<"Overwrite %s (Y/N/A)? ">,si
+	DEFLBL	askOver,near
+	PRINTF	<"Overwrite %s (Y/N/A)? ">,si
 	mov	ax,2			; INP_MAX is 1 char (plus CR)
 	push	ax
 	push	ax
@@ -1540,14 +1548,14 @@ ac1:	PRINTF	<"Overwrite %s (Y/N/A)? ">,si
 	cmp	al,'A'
 	je	ac8
 	cmp	al,'N'
-	jne	ac1			; none of those, so ask again
+	jne	askOver			; none of those, so ask again
 	stc
 	ret
 ac8:	or	byte ptr [swFlags],SW_Y		; (carry clear)
 ac9:	ret
 ENDPROC	askCopy
 
-ALL_FILES	db	"*.*",0
+	DEFBYTE	ALL_FILES,<"*.*",0>
 CMD_DIR		db	"DIR",0
 CMD_COPY	db	"COPY",0
 CMD_TYPE	db	"TYPE",0
@@ -1556,11 +1564,11 @@ SWITCHES	db	"FNRTZVWSYB"	; (see arc.inc's SW_* values)
 SWITCHES_LEN	equ	$ - SWITCHES
 	DEFBYTE	VERB_READ,<"read",0>
 	DEFBYTE	VERB_WRITE,<"write",0>
-VERB_CREATE	db	"create",0
+	DEFBYTE	VERB_CREATE,<"create",0>
 VERB_DECOMP	db	"decompress",0
 VERB_DECRYPT	db	"decrypt",0
 VERB_FIND	db	"find",0
-VERB_OPEN	db	"open",0
+	DEFBYTE	VERB_OPEN,<"open",0>
 
 	DEFBYTE	pathChar,0
 	DEFBYTE	bugFix,0		; nonzero if it's on (see explode)
@@ -1578,7 +1586,7 @@ narrow		db	0		; nonzero if a console is too narrow
 	DEFWORD	entLast,0		; -> last part of entName
 	DEFWORD	errVerb,<offset VERB_OPEN>
 MAX_ARGS	equ	3
-args		dw	MAX_ARGS dup (0) ; -> arguments (0 if none)
+	DEFWORD	args,0,MAX_ARGS		; -> arguments (0 if none)
 inner		dw	0		; -> end of the archive's name
 entRel		dw	0		; -> entName, without innerDir
 outDir		dw	0		; see getOutput

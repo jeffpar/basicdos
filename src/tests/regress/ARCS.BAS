@@ -1,5 +1,5 @@
 	REM ARCS.BAS: tests DIR, COPY, and TYPE of archives, which run
-	REM ARCHIVE.COM, and DIR /V.
+	REM ARCHIVE.COM, DIR /V, and COPY to new archives.
 	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
 	REM compressed with a different method (its name says which).
 	FAILS = 0
@@ -37,6 +37,27 @@
 	IF ERRORLEVEL THEN PRINT "COPY file failed" : FAILS = FAILS + 1
 	DIR ARCT /S /V > ARCS.TMP
 	M$ = "DIR /V" : W = 18 : GOSUB 100
+	REM Compress ARCT's files into new archives, which DIR /V checks
+	COPY ARCT ARCN.ZIP\ /S
+	IF ERRORLEVEL THEN PRINT "COPY to ZIP failed" : FAILS = FAILS + 1
+	COPY ARCT\*.TXT ARCN.ARC\
+	IF ERRORLEVEL THEN PRINT "COPY to ARC failed" : FAILS = FAILS + 1
+	COPY ARCT\ONE.TXT ARCN.ARC\
+	IF ERRORLEVEL THEN PRINT "COPY replace failed" : FAILS = FAILS + 1
+	COPY ARCT\ONE.TXT ARCN.ARC\SUB\
+	IF ERRORLEVEL = 0 THEN PRINT "COPY ARC directory failed" : FAILS = FAILS + 1
+	DIR ARCN.ZIP\ /S /V > ARCS.TMP
+	M$ = "DIR new ZIP" : W = 18 : GOSUB 100
+	DIR ARCN.ARC\ /V > ARCS.TMP
+	M$ = "DIR new ARC" : W = 17 : GOSUB 100
+	DIR ARCN.ZIP\STORE.TXT /V > ARCS.TMP
+	V$ = "      (1008) 98045851"
+	M$ = "DIR shrunk size" : W = 1 : GOSUB 100
+	DIR ARCN.ARC\STORE.TXT /V > ARCS.TMP
+	V$ = "       (947) 98045851"
+	M$ = "DIR crunched size" : W = 1 : GOSUB 100
+	DEL ARCN.ZIP
+	DEL ARCN.ARC
 	REM TYPE's output must match, too
 	TYPE ARCS.ZIP\IMPLODE.TXT > ARCS.TMP
 	F$ = "ARCS.TMP" : GOSUB 200

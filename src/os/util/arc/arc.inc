@@ -43,6 +43,20 @@ LZ_FREE		equ	0BFFEh
 LZ_USED		equ	40h	; (in the prefix's high byte)
 
 ;
+; The LZW encoders (see arcenc.asm) use the same LZ_PREFIX and LZ_SUFFIX
+; tables, and they put their output buffer where the stack would be.  To find
+; a string, they also have each code's first child and next sibling, in a
+; block of their own (ENC_PARAS).  LZ_GONE marks a code whose prefix was
+; removed by partialClear before the code was added, so it can't be used.
+;
+ENC_OUT		equ	LZ_STKEND
+ENC_CHILD	equ	0
+ENC_SIB		equ	LZ_CODES * 2
+ENC_PARAS	equ	LZ_CODES * 4 / 16
+LZ_GONE		equ	20h	; (in the prefix's high byte)
+CHECK_GAP	equ	2048	; input between "crunch" ratio checks
+
+;
 ; A Huffman tree (see huffBuild): for every 8 bits of input, the length and
 ; symbol of the code that they begin with (a length of zero if it has more than
 ; 8 bits), the number of codes of each length, and every symbol, in the order
@@ -59,6 +73,79 @@ LENS		equ	TREE3 + H_SYMS + 64 * 2
 LENS_MAX	equ	288 + 32
 
 ;
+; ARC entry header.  Type 1 doesn't have the last field.
+;
+ARCHDR		struc
+AH_MARK		db	?	; 00h: ARC_MARK
+AH_TYPE		db	?	; 01h: type (0 at the end of the archive)
+AH_NAME		db    13 dup (?); 02h: name (null-terminated)
+AH_CSIZE	dd	?	; 0Fh: size of the data
+AH_DATE		dw	?	; 13h: date
+AH_TIME		dw	?	; 15h: time
+AH_CRC		dw	?	; 17h: CRC
+AH_SIZE		dd	?	; 19h: size of the file
+ARCHDR		ends
+ARC_MARK	equ	1Ah
+ARC_TYPES	equ	9	; types that we can decompress
+ARC_INFO	equ	20	; the first of the types that aren't files
+ARC_INFOS	equ	10	; and how many of them there are
+
+;
+; ZIP local header
+;
+LOCHDR		struc
+LH_SIG		dd	?	; 00h: "PK",3,4
+LH_VERSION	dw	?	; 04h: version needed
+LH_FLAGS	dw	?	; 06h: flags
+LH_METHOD	dw	?	; 08h: method
+LH_TIME		dw	?	; 0Ah: time
+LH_DATE		dw	?	; 0Ch: date
+LH_CRC		dd	?	; 0Eh: CRC
+LH_CSIZE	dd	?	; 12h: size of the data
+LH_SIZE		dd	?	; 16h: size of the file
+LH_NAMELEN	dw	?	; 1Ah: length of the name that follows
+LH_XLEN		dw	?	; 1Ch: and of the "extra" data after that
+LOCHDR		ends
+
+;
+; ZIP central directory header
+;
+CENHDR		struc
+CH_SIG		dd	?	; 00h: "PK",1,2
+CH_MADE		dw	?	; 04h: version made by
+CH_VERSION	dw	?	; 06h: version needed (and so on, as in LOCHDR)
+CH_FLAGS	dw	?	; 08h: flags (see ENTF_CRYPT)
+CH_METHOD	dw	?	; 0Ah: method
+CH_TIME		dw	?	; 0Ch: time
+CH_DATE		dw	?	; 0Eh: date
+CH_CRC		dd	?	; 10h: CRC
+CH_CSIZE	dd	?	; 14h: size of the data
+CH_SIZE		dd	?	; 18h: size of the file
+CH_NAMELEN	dw	?	; 1Ch: length of the name that follows,
+CH_XLEN		dw	?	; 1Eh: the "extra" data after that,
+CH_CLEN		dw	?	; 20h: and the comment after that
+		db     8 dup (?); 22h: (attributes, etc)
+CH_LOCAL	dd	?	; 2Ah: position of the local header
+CENHDR		ends
+
+;
+; ZIP end of central directory record
+;
+ENDHDR		struc
+EH_SIG		dd	?	; 00h: "PK",5,6
+		dw	3 dup (?) ; 04h
+EH_COUNT	dw	?	; 0Ah: number of entries
+EH_LEN		dd	?	; 0Ch: length of the central directory
+EH_POS		dd	?	; 10h: position of the central directory
+EH_CLEN		dw	?	; 14h: length of the comment that follows
+ENDHDR		ends
+
+SIG_PK		equ	4B50h	; "PK"
+SIG_LOC		equ	0403h
+SIG_CEN		equ	0201h
+SIG_END		equ	0605h
+
+;
 ; Values of entMethod: 1 through 9 are ARC's own types, the rest are ZIP's
 ; methods, and zero is anything that we can't decompress (see METHODS).
 ;
@@ -66,6 +153,13 @@ METH_NONE	equ	0
 METH_ZIP	equ	10	; ZIP's method 0 (stored), and then the others
 METH_IMPLODE	equ	METH_ZIP + 6
 METH_MAX	equ	METH_ZIP + 8
+
+;
+; The ARC types and ZIP methods that ARCHIVE writes (see addFile)
+;
+ARC_STORE	equ	2
+ARC_CRUNCH	equ	8
+ZIP_SHRINK	equ	1
 
 ;
 ; Values of entFlags (the bits of a ZIP header's flags that matter)
