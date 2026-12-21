@@ -223,8 +223,7 @@ ENDPROC	ses_home
 ;
 ; Outputs:
 ;	On success, carry clear, and the caller's buffer is filled
-;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes), and
-;	REG_BX = the drive # of its first drive (or -1 if it has none)
+;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
 ;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
 ;	error code if not (eg, ERR_NOTREADY), REG_SI:REG_DX = the disk's
 ;	size (in K), and REG_BX = the drive's type, if its driver has one
@@ -302,8 +301,7 @@ iq8:	mov	ax,ERR_BADHANDLE
 iq9:	UNLOCK_SCB_RET
 ;
 ; A driver's number is its position in the driver list (DEVICE= drivers come
-; first), and the caller's buffer gets its DDH_NAME (8 characters).  The
-; driver's first drive is the first BPB whose BPB_DEVICE is the driver.
+; first), and the caller's buffer gets its DDH_NAME (8 characters).
 ;
 	ASSUME	DS:DOS
 iqd:	mov	ch,0			; CX = driver #
@@ -327,23 +325,6 @@ iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
 	call	drv_size		; DX:AX = its size
 	mov	[bp].REG_DX,ax
 	mov	[bp].REG_SI,dx
-	mov	ax,ds			; AX:SI -> driver
-	mov	es,cs:[dos_data]
-	ASSUME	ES:DOS
-	mov	di,es:[bpb_table]._OFF	; ES:DI -> 1st BPB
-	mov	cx,-1			; CX = drive # (none yet)
-iqd3:	inc	cx
-	cmp	di,es:[bpb_table]._SEG	; any more BPBs?
-	jae	iqd4			; no
-	add	di,size BPBEX
-	cmp	es:[di-(size BPBEX)].BPB_DEVICE._OFF,si
-	jne	iqd3
-	cmp	es:[di-(size BPBEX)].BPB_DEVICE._SEG,ax
-	jne	iqd3			; not the driver's
-	jmp	short iqd5
-iqd4:	mov	cx,-1			; no drive
-iqd5:	mov	[bp].REG_BX,cx
-	ASSUME	ES:NOTHING
 	clc
 iqd8:	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
