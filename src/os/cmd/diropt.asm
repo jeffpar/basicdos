@@ -10,10 +10,12 @@
 ; The DIR options that aren't part of COMMAND's core: /S (subdirectories), /N,
 ; /T, and /Z (sorting by name, by date and time, or by size), /R (reversing the
 ; sort), /F (full names only), and /V (verifying the files, and printing their
-; CRCs).  This module is linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches
+; CRCs), and the LFN of each file (dirLong), plus fileCase (for getFileCase).
+; This module is linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches
 ; dirOpts through genUpper, which reports "Not enough memory" if only the core
-; was loaded; the other procedures here (but for dirSum) are reached only when
-; dirOpts has returned the flags that select them.
+; was loaded; the other procedures here (but for dirLong, dirSum, and
+; fileCase) are reached only when dirOpts has returned the flags that select
+; them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -23,7 +25,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<closeInput,dirFirst,dirNoSum,dirTree,fileError,freeEnv>
-	EXTNEAR	<openInput,printCRLF,usageError>
+	EXTNEAR	<chkStrVar,getToken,openInput,printCRLF,usageError>
 	EXTBYTE	<VERB_READ>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -31,7 +33,10 @@ CODE    SEGMENT
 ;
 ; The stack space for a saved FFB (see dirSubs), and the layout of the block
 ; that dirSort fills with the matches: a header, followed by an entry for each
-; match (FFB_ATTR through FFB_NAME of its FFB).
+; match (SORT_BASE through FFB_NAME of its FFB, so that dirLong can find its
+; full name), and for /N, each match's full name (its LFN, or its short name),
+; which the first word of its entry points to (the kernel doesn't use that
+; word of an FFB, the second word of FFB_RESERVED).
 ;
 FFB_SAVE	equ	(size FFB + 1) AND NOT 1
 ;
@@ -43,12 +48,14 @@ SUB_NAME	equ	(size FFB - FFB_NAME + 1) AND NOT 1
 SUB_LAST	equ	2		; offset of the last name listed
 SUB_BEST	equ	SUB_LAST + SUB_NAME ; offset of the smallest name found
 SORT_NEXT	equ	0		; offset of the next entry for dirPull
+SORT_NAME	equ	0		; end of the names, while it's filled
 SORT_COUNT	equ	2		; number of entries left for dirPull
 SORT_STEP	equ	4		; dirPull's step (negated for /R)
 SORT_LIMIT	equ	4		; end of the block, while it's filled
 SORT_SUM	equ	6		; end of the entries (see dirSum)
 SORT_ENTRY	equ	8		; offset of the first entry
-SORT_SIZE	equ	size FFB - FFB_ATTR
+SORT_BASE	equ	FFB_DIRNUM - 2	; the FFB field that starts an entry
+SORT_SIZE	equ	size FFB - SORT_BASE
 ;
 ; For /V, dirSum needs a CRC table and a buffer, in a block of its own, or if
 ; the matches are sorted, at the end of their block.
@@ -105,10 +112,11 @@ ENDPROC	dirOpts
 ; dirFull
 ;
 ; For /F, list the matches of a search (the first of which is in the DTA)
-; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS"), one per line, with no
-; header or totals, and without "." and "..".  For /N, /T, or /Z, the matches
-; are sorted first (see dirSort).  An empty root directory (DIRF_EMPTY) lists
-; nothing.
+; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS", or with BASDOS32, the
+; file's LFN, if it has one, after the directory's path; see dirName), one per
+; line, with no header or totals, and without "." and "..".  For /N, /T, or /Z,
+; the matches are sorted first (see dirSort).  An empty root directory
+; (DIRF_EMPTY) lists nothing.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -163,8 +171,8 @@ df2:	mov	al,DIR_FLAGS
 	jc	df8
 df3:	cmp	ds:[PSP_DTA].FFB_NAME,'.'
 	je	df4			; it's "." or ".."
-	mov	dx,PSP_DTA + FFB_NAME
-	PRINTF	<"%s%s",13,10>,di,dx
+	mov	dh,1
+	call	dirName			; print the prefix and the full name
 df4:	test	DIR_FLAGS,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
 	jz	df5			; not sorted
 	call	dirPull			; sorted, so get the next entry
@@ -373,11 +381,11 @@ ENDPROC	dirCmp
 ; block, and then found again, each one inserted after any entry whose key
 ; (its date and time, or its size) is the same or larger, so the largest come
 ; first, and matches with the same key stay in directory order; for /N, each
-; one is inserted after any entry whose name is smaller, so names are in
-; ascending order.  /R doesn't change the order, but makes dirPull get the
-; entries from the last to the first.  The
-; block's segment goes in EPB_ENVSEG (no program is running), so that freeEnv
-; frees it, even if a CTRLC ends the listing (see ctrlc).
+; one is inserted after any entry whose full name (its LFN, or its short name)
+; is smaller, ignoring case, so names are in ascending order.  /R doesn't
+; change the order, but makes dirPull get the entries from the last to the
+; first.  The block's segment goes in EPB_ENVSEG (no program is running), so
+; that freeEnv frees it, even if a CTRLC ends the listing (see ctrlc).
 ;
 ; Inputs:
 ;	AL = DIRF_* flags
@@ -399,6 +407,66 @@ DEFPROC	dirSort
 	test	al,DIRF_EMPTY		; is there anything to sort?
 	jz	so1			; yes
 	ret				; no (carry clear)
+;
+; For /N, copy the match's full name (or if the kernel has no LFNs, its short
+; name) to the end of the names, and point the first word of its FFB (and so
+; its entry) to it; carry is set if there's no room.
+;
+sn0:	mov	si,ds:[SORT_NAME]	; DS:SI -> room for the name
+	mov	cx,ds:[SORT_SUM]
+	sub	cx,si			; CX = size of the room
+	push	cx
+	call	dlg2			; CX = length of the full name
+	pop	dx			; DX = size of the room
+	jnc	sn2
+	mov	cx,size FFB - FFB_NAME - 1 ; (no LFNs: CX = longest short name)
+	cmp	cx,dx			; is there room for it?
+	cmc
+	jc	sn9			; no
+	push	si
+	mov	di,si
+	mov	si,PSP_DTA + FFB_NAME
+sn1:	mov	al,ss:[si]		; copy the short name, and its null
+	inc	si
+	stosb
+	test	al,al
+	jnz	sn1
+	pop	si
+sn2:	cmp	cx,dx			; did the name (and its null) fit?
+	cmc
+	jc	sn9			; no
+	mov	word ptr ss:[PSP_DTA+SORT_BASE],si
+	inc	cx
+	add	ds:[SORT_NAME],cx	; (carry clear)
+sn9:	ret
+;
+; Compare the entry's name (DS:SI -> its entry) with the match's, ignoring
+; case (names in a directory are never the same, so they differ by the first
+; null, at the latest).
+;
+sc0:	push	si
+	push	di
+	mov	si,[si]			; DS:SI -> the entry's name
+	mov	di,word ptr ss:[PSP_DTA+SORT_BASE]; DS:DI -> the match's name
+sc1:	lodsb
+	call	sc8
+	mov	ah,al			; AH = the entry's next character
+	mov	al,[di]
+	inc	di
+	call	sc8			; AL = the match's
+	cmp	ah,al
+	jne	sc2			; they differ
+	test	al,al			; the same so far (carry clear)
+	jnz	sc1			; and not done yet
+sc2:	pop	di
+	pop	si
+	ret
+sc8:	cmp	al,'a'			; convert AL to upper case
+	jb	sc9
+	cmp	al,'z'
+	ja	sc9
+	sub	al,'a'-'A'
+sc9:	ret
 so1:	push	bp
 	push	di
 	push	es
@@ -406,20 +474,34 @@ so1:	push	bp
 	push	bx
 ;
 ; Count the matches (the first is already in the DTA), adding up the size of
-; the block: its header and an entry for each, rounded up to a paragraph.
+; the block: its header and an entry for each (and for /N, each one's full
+; name and its null), rounded up to a paragraph.
 ;
+	mov	dh,al			; DH = DIRF_* flags
 	mov	si,SORT_ENTRY + 15
+	sub	di,di			; DI = size of the names
 so2:	add	si,SORT_SIZE		; does the block exceed 64K?
 	jc	so4			; yes
-	mov	ah,DOS_DSK_FNEXT
+	test	dh,DIRF_NAME		; /N?
+	jz	so2b			; no
+	sub	cx,cx			; (CX = 0 just gets the name's length)
+	call	dlg2			; CX = length of the full name
+	jnc	so2a
+	mov	cx,size FFB - FFB_NAME - 1 ; (no LFNs: CX = longest short name)
+so2a:	inc	cx
+	add	di,cx
+	jc	so4
+so2b:	mov	ah,DOS_DSK_FNEXT
 	int	21h
 	jnc	so2
 	mov	bx,si
+	add	bx,di
+	jc	so4
 	TESTSW	<'V'>			; /V?
-	jz	so2a			; no
+	jz	so2c			; no
 	add	bx,SUM_SIZE		; yes, so make room for dirSum, too
 	jc	so4
-so2a:	mov	cl,4
+so2c:	mov	cl,4
 	shr	bx,cl			; BX = # of paragraphs
 	mov	ax,DOS_MEM_ALLOC SHL 8
 	int	21h			; AX = segment of the block
@@ -438,6 +520,8 @@ so5:	pop	bx
 	mov	es,ax
 	sub	si,15
 	mov	es:[SORT_LIMIT],si
+	mov	es:[SORT_NAME],si
+	add	si,di
 	mov	es:[SORT_SUM],si
 	mov	word ptr es:[SORT_COUNT],0
 	call	dirFirst		; find the first match again
@@ -449,20 +533,26 @@ so6:	mov	bp,sp
 	xor	bx,bx			; BX = 0 for /N (names are compared)
 	test	al,DIRF_NAME
 	jnz	so6a
-	mov	bl,FFB_DATE - FFB_ATTR	; BX = offset of the key's high word
+	mov	bl,FFB_DATE - SORT_BASE	; BX = key's high word offset
 	test	al,DIRF_SIZE
 	jz	so6a
-	mov	bl,FFB_SIZE + 2 - FFB_ATTR
+	mov	bl,FFB_SIZE + 2 - SORT_BASE
 so6a:	push	es
 	pop	ds			; DS -> the block
 	mov	bp,SORT_ENTRY		; BP = end of the entries
 ;
 ; Insert each match: move every entry with a smaller key (or for /N, a larger
 ; name) up a slot, starting with the last, and copy the match into the slot
-; below the first entry that isn't.
+; below the first entry that isn't.  For /N, the match's full name is first
+; copied to the end of the names (or if the kernel has no LFNs, its short
+; name), and its entry's first word points to it.
 ;
-so7:	mov	ax,word ptr ss:[bx+PSP_DTA+FFB_ATTR-2]
-	mov	dx,word ptr ss:[bx+PSP_DTA+FFB_ATTR]; DX:AX = the match's key
+so7:	test	bx,bx			; /N?
+	jnz	so7c			; no
+	call	sn0			; copy the match's name
+	jc	so9			; no room (eg, a session added one)
+so7c:	mov	ax,word ptr ss:[bx+PSP_DTA+SORT_BASE-2]
+	mov	dx,word ptr ss:[bx+PSP_DTA+SORT_BASE]; DX:AX = its key
 	mov	di,bp			; DI -> the slot after the last entry
 so8:	cmp	di,SORT_ENTRY		; is there an entry before this slot?
 	je	so8d			; no
@@ -477,28 +567,13 @@ so8b:	mov	cx,SORT_SIZE SHR 1
 	rep	movsw			; move it up a slot
 	lea	di,[si-SORT_SIZE]	; DI -> the slot it was in
 	jmp	so8
-;
-; Compare the entry's name with the match's (names in a directory are never
-; the same, so they differ by the first null, at the latest).
-;
-so8c:	push	si
-	push	di
-	push	es
-	push	ss
-	pop	es
-	add	si,FFB_NAME - FFB_ATTR	; DS:SI -> the entry's name
-	mov	di,PSP_DTA + FFB_NAME	; ES:DI -> the match's name
-	mov	cx,size FFB - FFB_NAME
-	repe	cmpsb
-	pop	es
-	pop	di
-	pop	si
+so8c:	call	sc0			; compare the names
 	jbe	so8d			; its name isn't larger
 	jmp	so8b
 so8d:	push	ds
 	push	ss
 	pop	ds
-	mov	si,PSP_DTA + FFB_ATTR
+	mov	si,PSP_DTA + SORT_BASE
 	mov	cx,SORT_SIZE SHR 1
 	rep	movsw			; copy the match into the slot
 	pop	ds
@@ -508,7 +583,8 @@ so8d:	push	ds
 	jae	so9			; session added a match)
 	mov	ah,DOS_DSK_FNEXT
 	int	21h
-	jnc	so7
+	jc	so9
+	jmp	so7
 so9:	push	ss
 	pop	ds
 	pop	bx			; BX -> CMDHEAP
@@ -562,7 +638,7 @@ DEFPROC	dirPull
 	pop	ds
 	push	ss
 	pop	es
-	mov	di,PSP_DTA + FFB_ATTR
+	mov	di,PSP_DTA + SORT_BASE
 	mov	cx,SORT_SIZE SHR 1
 	rep	movsw			; copy the entry into the DTA
 	pop	ds
@@ -579,6 +655,131 @@ pl8:	pop	es
 	stc
 pl9:	ret
 ENDPROC	dirPull
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileCase
+;
+; After getFileName has copied a token (or its variable's value) to LINEBUF
+; and converted it to upper case, copy it again as is, so that a file or
+; directory that's created keeps the case it's given (for its LFN, if any;
+; the kernel converts a short name to upper case anyway).
+;
+; Inputs:
+;	DL = token # (0-based)
+;	DI -> TOKENBUF
+;	DS:SI -> filename in LINEBUF, CX = length (from getFileName)
+;
+; Outputs:
+;	DS:SI -> filename, CX = length
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	getFileCase (calls it if it was loaded)
+;
+DEFPROC	fileCase
+	push	di
+	push	cx
+	push	si
+	call	getToken		; DS:SI -> the token again
+	call	chkStrVar		; (or its variable's value)
+	pop	di			; ES:DI -> the filename in LINEBUF
+	pop	cx			; CX = its length (at most 127)
+	push	di
+	push	cx
+	rep	movsb
+	pop	cx
+	pop	si			; SI -> the filename
+	pop	di
+	push	ss
+	pop	ds
+	ret
+ENDPROC	fileCase
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirLong
+;
+; After dirList prints an entry's date and time, print its full name (its
+; LFN, or if it has none, its short name), if the kernel has LFNs (BASDOS32;
+; DOS_DSK_GETCWD with DL = 7Fh), in DIR_TMP, or if it doesn't fit there, in a
+; block of its own.  dirName prints the prefix that dirFull built and the full
+; name (always in a block, since dirFull's prefix fills DIR_TMP), or if the
+; kernel has no LFNs (or the block can't be allocated), the short name.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DI -> prefix (for dirName)
+;	DTA -> the entry's FFB
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	dirFull (dirName), dirList (calls dirLong if it was loaded)
+;
+DEFPROC	dirLong
+	mov	dh,0			; DH = 0 for dirLong
+	DEFLBL	dirName,near		; (DH is nonzero for dirName)
+	push	es
+	push	ds
+	pop	es
+	lea	si,[bx+DIR_TMP]		; ES:SI -> 64 bytes in LINEBUF
+	mov	cx,64
+	test	dh,dh			; dirName?
+	jz	dlg1			; no
+	sub	cx,cx			; yes (CX = 0 just gets the length)
+dlg1:	call	dlg2			; CX = length of the name
+	jc	dlg6			; the kernel has no LFNs
+	test	dh,dh			; dirName?
+	jnz	dlg3			; yes, so it needs a block
+	cmp	cx,64			; did the name (and its null) fit?
+	jb	dlg8			; yes
+dlg3:	push	bx
+	mov	bx,16			; BX = 16 paragraphs (the longest name)
+	mov	ax,DOS_MEM_ALLOC SHL 8
+	int	21h
+	pop	bx
+	jc	dlg6
+	mov	es,ax
+	sub	si,si			; ES:SI -> block
+	mov	cx,256
+	call	dlg2
+	jc	dlg7
+dlg8:	push	es
+	test	dh,dh			; dirName?
+	jnz	dlg8a			; yes
+	PRINTF	<" %ls">,si,es
+	jmp	short dlg8b
+dlg8a:	PRINTF	<"%s%ls",13,10>,di,si,es
+dlg8b:	pop	es
+dlg7:	mov	ax,es
+	mov	cx,ds
+	cmp	ax,cx			; is the name in a block?
+	je	dlg9			; no
+	mov	ah,DOS_MEM_FREE
+	int	21h
+dlg9:	pop	es
+	ret
+dlg6:	test	dh,dh			; dirName?
+	jz	dlg9			; no
+	mov	dx,PSP_DTA + FFB_NAME
+	PRINTF	<"%s%s",13,10>,di,dx
+	jmp	dlg9
+dlg2:	push	ds
+	push	es
+	pop	ds			; DS:SI -> buffer (of CX bytes)
+	mov	dl,7Fh			; DL = 7Fh (the full name of the file)
+	mov	ah,DOS_DSK_GETCWD
+	int	21h
+	pop	ds
+	ret
+ENDPROC	dirLong
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

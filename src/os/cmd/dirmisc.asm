@@ -17,7 +17,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<getFileName,getToken,chkStrVar,printCRLF,usageError>
-	EXTNEAR	<fileError,noFile>
+	EXTNEAR	<callUpper,fileCase,fileError,noFile>
 	EXTSTR	<DIR_DEF>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -115,8 +115,7 @@ DEFPROC	cmdRen
 	rep	movsb			; retain source while parsing target
 	pop	di
 	inc	dx
-	sub	cx,cx
-	call	getFileName		; destination in LINEBUF
+	call	getFileCase		; destination in LINEBUF
 	jc	rn8
 	push	si
 	push	cx
@@ -384,7 +383,7 @@ ENDPROC	chkDir
 DEFPROC	getCwd
 	xchg	cx,ax			; CL = drive letter
 	mov	dl,cl
-	sub	dl,'A'-1		; DL = 1-based drive #
+	sub	dl,'A'-1-80h		; DL = 1-based drive # (80h for LFNs)
 	lea	si,[bx].LINEBUF
 	push	ss
 	pop	ds			; DS:SI -> buffer
@@ -393,6 +392,37 @@ DEFPROC	getCwd
 	mov	dl,[bx].PATH_CHAR	; DL = path char
 	ret
 ENDPROC	getCwd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getFileCase
+;
+; getFileName for a name that may be created (eg, by MD), whose LFN, if any,
+; keeps the case it's given; if the upper modules were loaded, fileCase copies
+; the name to LINEBUF again, without converting it to upper case.
+;
+; Inputs:
+;	DL = token # (0-based)
+;	DI -> TOKENBUF
+;
+; Outputs:
+;	If carry clear, DS:SI -> filename, CX = length
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	cmdCopy, cmdMkdir, cmdRen, cmdSave
+;
+DEFPROC	getFileCase
+	sub	cx,cx			; (no default)
+	call	getFileName		; DS:SI -> filename in upper case
+	jc	gc9
+	mov	ax,offset fileCase
+	call	callUpper		; copy it again, if fileCase was loaded
+	clc
+gc9:	ret
+ENDPROC	getFileCase
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -420,8 +450,7 @@ DEFPROC	cmdMkdir
 	mov	al,DOS_DSK_RMDIR
 md1:	push	ax
 	mov	dl,[bx].CMD_ARG
-	sub	cx,cx			; no default
-	call	getFileName		; DS:SI -> directory
+	call	getFileCase		; DS:SI -> directory
 	pop	ax
 	jc	md8
 	mov	ah,al

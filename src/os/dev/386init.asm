@@ -549,7 +549,8 @@ ENDPROC	init_arena
 ;
 ; Builds the page directory and the page tables (see init_arena), which map
 ; the first SV_NPT * 4Mb of physical memory at C0000000h (see LIN_HI), and
-; at linear address 0, too, for the switch (see pm_pmode).  Then adds LIN_HI
+; at linear address 0, too, for the switch (see pm_pmode), and the directory
+; itself at the end of linear memory (see PDE_SELF).  Then adds LIN_HI
 ; to the bases of every descriptor in the GDT except the gates (none of the
 ; LDTs are in use yet), and to the GDTR's and IDTR's, after which CPU adds
 ; it to every base it creates (SV_LINHI).
@@ -600,6 +601,13 @@ pi1:	mov	es:[bx],ax
 	loop	pi1
 	mov	cx,bp
 	mov	bx,es
+	mov	ax,bx
+	shl	ax,4
+	mov	dx,bx
+	shr	dx,12
+	or	al,PG_SYS		; DX:AX = the directory's own PDE
+	mov	es:[PDE_SELF],ax
+	mov	es:[PDE_SELF+2],dx
 	mov	ax,PG_USER
 	cwd				; DX:AX = the first PTE
 pi2:	add	bx,PG_SIZE SHR 4

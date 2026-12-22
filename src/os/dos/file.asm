@@ -33,6 +33,8 @@ DOS	segment word public 'CODE'
 	EXTLONG	<clk_ptr,scb_table>
 	IFDEF	DOS32
 	EXTNEAR	<get_dcln,raw_dcln,chk_dcln,set_dcln>
+	EXTNEAR	<del_lfn,lfn_alias,lfn_write>
+	EXTBYTE	<lfn_ents>
 	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -631,6 +633,12 @@ ENDPROC	get_wcln
 ;
 DEFPROC	add_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	IFDEF	DOS32
+	call	lfn_alias		; BH = DIRENTs needed (in a row)
+	jnc	ad0
+	ret
+ad0:
+	ENDIF
 	sub	dx,dx			; DX = relative directory sector #
 	sub	cx,cx			; CX = DIRENT #
 ad1:	call	dir_lba			; AX = LBA
@@ -646,9 +654,20 @@ ad1:	call	dir_lba			; AX = LBA
 ad1a:	mov	ax,cs:[di].BPB_SECBYTES
 	add	ax,si			; AX -> end of sector data
 ad2:	cmp	byte ptr [si],DIRENT_END
+	IFDEF	DOS32
+	je	ad2a
+	cmp	byte ptr [si],DIRENT_DELETED
+	je	ad2a
+	mov	bh,cs:[lfn_ents]	; it's in use, so start a new run
+	jmp	short ad2b
+ad2a:	dec	bh			; one more free DIRENT in a row
+	jz	ad2c			; and that's enough
+ad2b:
+	ELSE
 	je	ad8
 	cmp	byte ptr [si],DIRENT_DELETED
 	je	ad8
+	ENDIF
 	add	si,size DIRENT
 	inc	cx
 	cmp	si,ax
@@ -689,6 +708,10 @@ ad7b:	pop	dx
 ad7c:	mov	ax,ERR_ACCDENIED
 	stc
 	ret
+	IFDEF	DOS32
+ad2c:	call	lfn_write		; write any LFN entries before it
+	jc	ad9
+	ENDIF
 
 ad8:	push	cx			; save DIRENT #
 	push	si			; save DIRENT address
@@ -1037,6 +1060,12 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 	call	get_dirent		; DS:SI -> DIRENT
 	X32	<pop dx>		; DX = directory
 	jc	rd8
+	IFDEF	DOS32
+	xchg	cx,ax			; CX = DIRENT #
+	mov	al,cs:[di].BPB_DRIVE
+	call	del_lfn			; delete its LFN entries, too
+	jc	rd8
+	ENDIF
 	mov	[si].DIR_NAME,DIRENT_DELETED
 	mov	ds:[BUF_DIRTY],1
 	call	free_clns		; free the directory's clusters

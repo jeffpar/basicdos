@@ -25,6 +25,7 @@ The diskette's **CONFIG.BD** starts only **SM.EXE**, the BASIC-DOS Session Manag
 
 - **COMPAQ DeskPro 386 running BASIC-DOS Session Manager**
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../hd/386/)
+- [COMPAQ DeskPro 386 with Long Filenames](../lfn/)
 - [COMPAQ DeskPro 386 running Microsoft OS/2 2.0](../../os2/2.0/)
 
 ### **CONFIG.BD** from the BASIC-DOS Session Manager Demo Diskette

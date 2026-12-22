@@ -304,6 +304,27 @@ BS_FATSECS32	equ	24h		; dword: sectors per FAT
 BS_ROOTCLN	equ	2Ch		; dword: 1st cluster of root directory
 BS_FSINFO	equ	30h		; word: LBA of the FSINFO sector
 BS_END32	equ	5Ah		; end of the FAT32 fields
+;
+; A long filename (LFN) is stored in LFN entries just before its file's
+; DIRENT, last part first, with 13 UCS-2 characters in each (see lfn.asm).
+;
+LFNENT		struc
+LFN_SEQ		db	?		; 00h: sequence # (1-20), plus LFN_LAST
+LFN_NAME1	dw	5 dup (?)	; 01h: characters 1-5
+LFN_ATTR	db	?		; 0Bh: DIRATTR_LFN
+LFN_TYPE	db	?		; 0Ch: zero
+LFN_SUM		db	?		; 0Dh: checksum of the DIRENT's name
+LFN_NAME2	dw	6 dup (?)	; 0Eh: characters 6-11
+LFN_CLN		dw	?		; 1Ah: zero
+LFN_NAME3	dw	2 dup (?)	; 1Ch: characters 12-13
+LFNENT		ends
+
+DIRATTR_LFN	equ	0Fh		; attributes of an LFN entry
+LFN_LAST	equ	40h		; LFN_SEQ bit for the LFN's last part
+LFN_CHARS	equ	13		; characters in each LFN entry
+LFN_MAX		equ	255		; maximum length of an LFN
+LFN_MAXENTS	equ	20		; maximum # of LFN entries for an LFN
+LFN_MARK	equ	'/'		; SCB_FILENAME+1 for an LFN (lfn_comp)
 	ENDIF
 ;
 ;   Time:   Bits 0-4 = seconds/2, bits 5-10 = minute, 11-15 = hour

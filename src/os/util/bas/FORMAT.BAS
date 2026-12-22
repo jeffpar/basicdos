@@ -312,7 +312,7 @@
 	Y = ASC(MID$(E$, 5))
 	IF Y = 0 THEN GOTO 110
 	T$ = RIGHT$("  " + HEX$(Y), 2) + "h  "
-	IF Y = 1 THEN T$ = "FAT12" ELSE IF Y = 4 OR Y = 6 THEN T$ = "FAT16"
+	IF Y = 1 THEN T$ = "FAT12" ELSE IF Y = 4 OR Y = 6 OR Y = 14 THEN T$ = "FAT16"
 	IF Y = 11 OR Y = 12 THEN T$ = "FAT32"
 	L$ = MID$(P$, 7 + I, 1)
 	IF L$ = CHR$(0) THEN L$ = "" ELSE NV = NV + 1 : L$ = L$ + ":"

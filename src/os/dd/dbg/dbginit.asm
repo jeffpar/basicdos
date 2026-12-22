@@ -1121,8 +1121,8 @@ ENDPROC	r3_cpu
 ; of a block (eg, a COM program's CS, or an NE program's code segment, for a
 ; breakpoint or an E), we write through the block's own selector instead.  A
 ; selector that LSL rejects may still be readable, by address (see r3_base),
-; which stores a word, as mem_val has room for.  It preserves only DS (mem_io,
-; the only caller, saves the rest).
+; which stores whole words, as mem_val has room for.  It preserves only DS
+; (mem_io, the only caller, saves the rest).
 ;
 ; Inputs:
 ;	AL = ADDR_* flags (ADDR_WRITE for a write), CX = number of bytes
@@ -1180,11 +1180,17 @@ rw5:	pop	ax
 	jc	rw8
 	cmp	ax,bx			; is it within the limit?
 	jb	rw8			; no
+	sub	bx,si			; BX = number of bytes - 1
 	add	cx,si
 	adc	dx,0			; DX:CX = address of the bytes
+rw6:	push	bx
 	call	r3_peek			; AX = the word there
+	pop	bx
 	jc	rw8
-	stosw				; (and carry is clear)
+	stosw
+	sub	bx,2			; more bytes?
+	jns	rw6			; yes
+	clc
 	jmp	short rw9
 rw8:	stc
 rw9:	pop	ds

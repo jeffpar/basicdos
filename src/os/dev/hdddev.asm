@@ -12,7 +12,9 @@
 ; initialization, it reads the Master Boot Record (MBR) of every hard disk, and
 ; every FAT partition becomes a "volume" (ie, a unit of this driver), which
 ; the kernel presents as drives C:, D:, etc (see sysinit).  Volumes with more
-; than 65535 sectors (and FAT32 volumes) require BASDOS32 (see DOS_CPU).
+; than 65535 sectors (and FAT32 volumes) require BASDOS32 (see DOS_CPU), and
+; those that end beyond cylinder 1023 also require a BIOS with the INT 13h
+; extensions (see edd_rw).
 ;
 ; Compared to the FDD driver, this driver is simpler in some respects (eg, no
 ; media changes), and more complicated in others (eg, every LBA is relative
@@ -20,7 +22,8 @@
 ; disks as it does for diskettes (including, on an XT, DMA transfers that
 ; can't cross 64K boundaries), all our reads and writes are done by the FDD
 ; driver (see FDDX in dev.inc), using the geometry and volume start in our
-; BPBs, so the FDD driver must be loaded too.
+; BPBs, so the FDD driver must be loaded too.  The exception is any volume that
+; needs the INT 13h extensions, whose reads and writes we do (see edd_req).
 ;
 ; A hard disk with no FAT partitions (eg, a new disk, with no MBR) is still
 ; given a unit: the whole disk, whose media is unknown until it's partitioned
@@ -37,6 +40,7 @@
 	include	disk.inc
 	include	dev.inc
 	include	devapi.inc
+	include	cpu.inc
 
 DEV	group	CODE,DATA
 
@@ -59,22 +63,23 @@ VOL		struc
 VOL_DRIVE	db	?		; 00h: BIOS drive # (eg, 80h)
 VOL_HEADS	db	?		; 01h: # heads
 VOL_TRACKSECS	db	?		; 02h: sectors per track
-VOL_PAD		db	?		; 03h
+VOL_EDD		db	?		; 03h: non-zero to use edd_rw
 VOL_CYLSECS	dw	?		; 04h: sectors per cylinder
 VOL_START	dd	?		; 06h: LBA of 1st sector of volume
 VOL_CYLS	dw	?		; 0Ah: cylinders (see IOCTL_GETPART)
 VOL		ends
 
-MAX_DRIVES	equ	2		; max hard disks (80h and 81h)
-MAX_VOLS	equ	8		; max volumes (4 partitions per disk)
+MAX_VOLS	equ	8		; max volumes (on any number of disks)
 PART_TABLE	equ	1BEh		; offset of partition table in MBR
 PART_TYPE	equ	4		; offset of partition type in entry
 PART_LBA	equ	8		; offset of partition LBA in entry
+PART_SECS	equ	12		; offset of partition size in entry
 PART_FAT12	equ	01h		; FAT12 partition type
 PART_FAT16	equ	04h		; FAT16 with fewer than 65536 sectors
 PART_FAT16B	equ	06h		; FAT16 with 65536 or more
 PART_FAT32	equ	0Bh		; FAT32
 PART_FAT32L	equ	0Ch		; FAT32 (for LBA requests)
+PART_FAT16L	equ	0Eh		; FAT16B (for LBA requests)
 
 	DEFBYTE	hdd_base,2		; drive # of the first volume
 	DEFBYTE	hdd_vols,0		; # volumes
@@ -197,14 +202,18 @@ bb1:	call	set_geo			; set the BPB's geometry and location
 ;
 	push	bx
 	push	es
+	sub	dx,dx			; DX = LBA (0)
+	cmp	cs:[bx].VOL_EDD,dl	; does it need the INT 13h extensions?
+	je	bb1a			; no
+	call	edd_boot		; ES:BP -> FDD's buffer
+	jmp	short bb1b
+bb1a:	push	es
 	pop	ds
 	ASSUME	DS:NOTHING
 	mov	si,di			; DS:SI -> BPB
-	sub	dx,dx			; DX = LBA (0)
 	mov	al,cs:[bx].VOL_DRIVE	; AL = BIOS drive #
-	push	es
 	call	cs:[fdd_rdbuf]		; ES:BP -> FDD's buffer
-	push	es
+bb1b:	push	es
 	pop	ds
 	pop	es			; ES:DI -> BPB again
 	pop	bx			; CS:BX -> VOL again
@@ -279,13 +288,16 @@ DEFPROC	init_bpb
 	cmp	cs:[hdd_big],dl		; yes, does the kernel support it?
 	je	bb5			; no
 ;
-; The BIOS can't reach cylinder 1024 or beyond, so make sure that the volume
-; ends before that.
+; Without its extensions, the BIOS can't reach cylinder 1024 or beyond, so make
+; sure that the volume ends before that.
 ;
-	mov	bx,[si+BPB_LARGESECS-BPB_HIDDENSECS].LW
+	mov	ax,[si+BPB_LARGESECS-BPB_HIDDENSECS].LW
 	mov	cx,[si+BPB_LARGESECS-BPB_HIDDENSECS].HW
-	mov	es:[di].BPB_LARGESECS.LW,bx
+	mov	es:[di].BPB_LARGESECS.LW,ax
 	mov	es:[di].BPB_LARGESECS.HW,cx
+	cmp	cs:[bx].VOL_EDD,dl	; using the extensions?
+	jne	bb5b			; yes (and DX is zero)
+	xchg	bx,ax
 	add	bx,es:[di].BPB_HIDDENSECS.LW
 	adc	cx,es:[di].BPB_HIDDENSECS.HW
 	jc	bb5
@@ -388,7 +400,8 @@ ENDPROC	set_geo
 ; ddhdd_rw
 ;
 ; Reads and writes are done by the FDD driver (see fdd_rw in fdddev.asm),
-; using our BPB and the volume's BIOS drive #.
+; using our BPB and the volume's BIOS drive #, unless the volume needs the INT
+; 13h extensions (see edd_req).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -407,9 +420,12 @@ DEFPROC	ddhdd_rw
 	mov	al,es:[di].DDP_UNIT
 	call	get_vol			; CS:BX -> VOL
 	jc	hrw8
+	cmp	cs:[bx].VOL_EDD,0	; does it need the INT 13h extensions?
+	jne	hrw1			; yes
 	mov	al,cs:[bx].VOL_DRIVE	; AL = BIOS drive #
 	call	[fdd_rw]
 	ret
+hrw1:	jmp	edd_req
 hrw8:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKUNIT
 	ret
 ENDPROC	ddhdd_rw
@@ -854,6 +870,186 @@ ENDPROC	get_vol
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; edd_req
+;
+; Performs a read or write request for a volume that needs the INT 13h
+; extensions.  A request is at most 127 sectors (see DDPRW_LENGTH), which is
+; also the most that the extensions allow.
+;
+; We keep this code (through edd_rw) only if there's such a volume (see
+; ddhdd_init).
+;
+; Inputs:
+;	CS:BX -> VOL
+;	ES:DI -> DDPRW (DDC_READ or DDC_WRITE)
+;
+; Outputs:
+;	DDPRW updated appropriately
+;
+; Modifies:
+;	AX, CX, DX, BP, SI, DS
+;
+; Called by:
+;	ddhdd_rw
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	edd_req
+	push	es
+	mov	cl,byte ptr es:[di].DDPRW_LENGTH.HB
+	shr	cl,1			; CL = # sectors
+	mov	ah,HDC_EXTREAD
+	cmp	es:[di].DDP_CMD,DDC_READ
+	je	er1
+	inc	ah			; AH = HDC_EXTWRITE
+er1:	mov	dx,es:[di].DDPRW_LBA
+	mov	si,es:[di].DDPRW_OFFSET	; SI:DX = LBA
+	les	bp,es:[di].DDPRW_ADDR
+	call	edd_rw
+	pop	es
+	mov	es:[di].DDP_STATUS,DDSTAT_DONE
+	jc	er8
+	mov	es:[di].DDPRW_LENGTH,0
+	ret
+er8:	mov	ah,DDSTAT_ERROR SHR 8
+	mov	es:[di].DDP_STATUS,ax
+	ret
+	ASSERT	HDC_EXTWRITE,EQ,<HDC_EXTREAD + 1>
+ENDPROC	edd_req
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; edd_boot
+;
+; Reads the boot sector of a volume that needs the INT 13h extensions into the
+; FDD driver's buffer.
+;
+; Inputs:
+;	CS:BX -> VOL
+;	DX = 0
+;
+; Outputs:
+;	Same as edd_rw, and ES:BP -> FDD driver's buffer
+;
+; Modifies:
+;	AX, CX, DX, BP, SI, DS, ES
+;
+; Called by:
+;	ddhdd_buildbpb
+;
+DEFPROC	edd_boot
+	mov	ah,dl
+	call	cs:[fdd_mbr]		; ES:BP -> FDD's buffer (AH is zero)
+	mov	ah,HDC_EXTREAD
+	mov	cl,1			; CL = # sectors
+	mov	si,dx			; SI:DX = LBA (0)
+ENDPROC	edd_boot			; (falls into edd_rw)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; edd_rw
+;
+; Reads or writes sectors with the INT 13h extensions, which use an LBA, so
+; they aren't limited to 1024 cylinders.
+;
+; In protected mode, the BIOS gets a selector of the buffer's own, with an
+; offset of zero, for the same reason as in the FDD driver's pm_rw (the BIOS
+; may normalize the address).  The packet is on the stack, so its segment is a
+; valid selector already.
+;
+; Inputs:
+;	AH = HDC_EXTREAD or HDC_EXTWRITE
+;	CL = # sectors
+;	SI:DX = LBA (relative to the volume)
+;	CS:BX -> VOL
+;	ES:BP -> buffer
+;
+; Outputs:
+;	Carry clear if successful; otherwise, carry set, AX = driver error
+;	code (ie, the BIOS error code)
+;
+; Modifies:
+;	AX, CX, DX, SI, DS
+;
+; Called by:
+;	edd_req, edd_boot (falls into it)
+;
+DEFPROC	edd_rw
+	push	bx
+	push	di
+	push	bp
+	push	es
+	add	dx,cs:[bx].VOL_START.LW
+	adc	si,cs:[bx].VOL_START.HW	; SI:DX = absolute LBA
+	mov	ch,0
+	push	ax
+	push	cx
+	push	dx
+	push	si
+	db	0Fh,01h,0E0h		; SMSW AX (BASDOS32 has an 80386)
+	test	al,1			; protected mode?
+	jz	ew1			; no
+	push	bx
+	mov	bx,es
+	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL
+	call	far ptr DDINT_CPU	; DX:CX = base of ES
+	add	cx,bp
+	adc	dx,0			; DX:CX = address of ES:BP
+	sub	si,si
+	mov	di,0FFFFh		; SI:DI = length (any transfer fits)
+	mov	ax,CPU_MAP SHL 8	; (a GDT data selector)
+	call	far ptr DDINT_CPU	; AX = selector
+	pop	bx
+	jc	ew7			; no selector
+	mov	es,ax
+	sub	bp,bp			; ES:BP -> buffer
+ew1:	pop	si
+	pop	dx
+	pop	cx
+	pop	ax
+	mov	di,sp			; DI = SP without the packet
+	push	ax			; save the function
+	sub	ax,ax
+	push	ax
+	push	ax			; bits 32-63 of the LBA
+	push	si
+	push	dx			; bits 0-31 of the LBA
+	push	es
+	push	bp			; buffer
+	push	cx			; # sectors
+	mov	al,16
+	push	ax			; size of the packet
+	mov	si,sp
+	push	ss
+	pop	ds			; DS:SI -> packet
+	mov	dl,cs:[bx].VOL_DRIVE
+	mov	ah,ss:[di-1]		; AH = function (AL bit 0 clear means
+	mov	al,0			; that a write isn't verified)
+	int	INT_FDC			; AH and carry are from the ROM
+	mov	sp,di			; (flags are unaffected)
+	mov	bx,es			; BX = selector
+	pop	es			; (ES can't hold a freed selector)
+	pushf
+	push	ax
+	sub	cx,cx			; CX = 0 (one selector)
+	mov	ah,CPU_UNMAP		; (does nothing in real mode)
+	call	far ptr DDINT_CPU
+	pop	ax
+	popf
+	mov	al,ah
+	mov	ah,0			; AX = driver error code, if any
+ew6:	pop	bp
+	pop	di
+	pop	bx
+	ret
+ew7:	add	sp,8			; discard SI, DX, CX, and AX
+	pop	es
+	mov	ax,DDERR_GENFAIL
+	stc
+	jmp	ew6
+ENDPROC	edd_rw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; ddhdd_init
 ;
 ; Driver initialization.
@@ -929,10 +1125,7 @@ hi1:	mov	[hdd_base],al
 	jc	hi8
 	mov	cl,dl
 	mov	ch,0
-	cmp	cl,MAX_DRIVES
-	jbe	hi2
-	mov	cl,MAX_DRIVES
-hi2:	jcxz	hi8
+	jcxz	hi8
 	mov	dl,80h			; DL = BIOS drive #
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
@@ -951,11 +1144,15 @@ hi8:	pop	bx
 	mov	es:[bx].DDPI_UNITS,al
 ;
 ; We're not keeping any of this code (and the FDD driver's buffer serves as
-; ours), and if there are no volumes, we're not keeping anything.
+; ours), or the code for the INT 13h extensions if no volume needs it, and if
+; there are no volumes, we're not keeping anything.
 ;
 	sub	cx,cx
 	test	al,al
 	jz	hi9
+	mov	cx,offset edd_req
+	cmp	cs:[hdd_edd],0		; does any volume need the extensions?
+	je	hi9			; no
 	mov	cx,offset ddhdd_init
 hi9:	mov	es:[bx].DDPI_END._OFF,cx
 	ret
@@ -1046,12 +1243,15 @@ av1:	mov	ch,es:[si+PART_TYPE]
 	cmp	ch,PART_FAT32
 	je	av2
 	cmp	ch,PART_FAT32L
+	je	av2
+	cmp	ch,PART_FAT16L
 	jne	av8			; skip other partition types
 av2:	push	ax
 	mov	ax,es:[si+PART_LBA]
 	mov	ds:[di].VOL_START.LW,ax
 	mov	ax,es:[si+PART_LBA+2]
 	mov	ds:[di].VOL_START.HW,ax
+	call	chk_edd			; does it need the INT 13h extensions?
 	call	add_vol			; add a volume for the partition
 	pop	ax
 	jc	av9
@@ -1070,6 +1270,66 @@ av7:	cmp	al,ds:[hdd_vols]	; were any volumes added?
 	call	add_vol
 av9:	ret
 ENDPROC	add_vols
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_edd
+;
+; Sets a VOL's VOL_EDD if its partition ends beyond cylinder 1023 and the BIOS
+; has the INT 13h extensions for its disk (and the kernel is BASDOS32, since
+; edd_rw needs an 80286 or later).
+;
+; Inputs:
+;	CL = sectors per track
+;	DH = # heads
+;	DL = BIOS drive #
+;	DS:DI -> VOL (with VOL_START already set; DS = CS)
+;	ES:SI -> partition entry
+;
+; Outputs:
+;	VOL_EDD and hdd_edd set if the extensions are needed
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	add_vols
+;
+DEFPROC	chk_edd
+	cmp	ds:[hdd_big],0		; is the kernel BASDOS32?
+	je	ce9			; no
+	push	bx
+	push	cx
+	push	dx
+	push	dx
+	mov	al,cl
+	mul	dh			; AX = sectors per cylinder
+	mov	bx,1024
+	mul	bx			; DX:AX = # sectors within reach
+	sub	ax,ds:[di].VOL_START.LW
+	sbb	dx,ds:[di].VOL_START.HW
+	jc	ce1			; the partition begins beyond them
+	sub	ax,es:[si+PART_SECS]
+	sbb	dx,es:[si+PART_SECS+2]
+ce1:	pop	dx			; DL = BIOS drive # (carry unchanged)
+	jnc	ce8			; it ends within them
+	mov	ah,HDC_CHKEXT
+	mov	bx,55AAh
+	int	INT_FDC
+	jc	ce8			; no extensions
+	cmp	bx,0AA55h		; are they really there?
+	jne	ce8			; no
+	test	cl,1			; with reads and writes?
+	jz	ce8			; no
+	mov	ds:[di].VOL_EDD,cl
+	mov	ds:[hdd_edd],cl
+ce8:	pop	dx
+	pop	cx
+	pop	bx
+ce9:	ret
+ENDPROC	chk_edd
+
+	DEFBYTE	hdd_edd,0		; non-zero if any VOL_EDD is set
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

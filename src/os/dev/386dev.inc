@@ -209,6 +209,17 @@ WIN_SLOTS	equ	32	; windows (one for each V86 machine)
 WIN_PDE		equ	340h	; the first window's PDE # (D0000000h)
 WIN_ADDR	equ	1000h	; and its address (bits 31-16)
 PDE_KERNEL	equ	LIN_HI * 4 * 4	; offset of its first PDE (C0000000h)
+;
+; The system's page directory is also its own last page table (PDE_SELF), so
+; the directory is the last page of linear memory, and PDE_TMP is the PTE for
+; the page before that, which ddcpu_rwmem uses to read a page of physical
+; memory that isn't in the linear map (as an address, TMP_ADDR; see WIN_ADDR).
+; Only the driver can use them, and only the system's directory has them.
+;
+PDE_SELF	equ	3FFh * 4 ; offset of the last PDE
+PDE_TMP		equ	3FEh * 4 ; and of the one before it
+TMP_ADDR	equ	3FFFh	; address of PDE_TMP's page (bits 31-16)
+PG_SYS		equ	03h	; PDE and PTE bits: present, writable
 PG_USER		equ	07h	; PDE and PTE bits: present, writable, user
 PG_PRESENT	equ	01h	; PDE and PTE bit: present
 PG_ROM		equ	05h	; PTE bits: present, read-only, user

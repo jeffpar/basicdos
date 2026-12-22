@@ -201,7 +201,8 @@ ENDPROC	utl_strupr
 ;	AL, flags
 ;
 ; Called by:
-;	con_gettype, copy_name, parse_name, tok_classify, utl_tokid
+;	con_gettype, copy_name, lfn_comp, lfn_copy, lfn_glob, parse_name,
+;	tok_classify, utl_tokid
 ;
 DEFPROC	upper
 	cmp	al,'a'			; below the lowercase range?

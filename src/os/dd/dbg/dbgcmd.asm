@@ -26,10 +26,11 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<chk_386,cpu_call,get_char,newline,put_char,space>
-	EXTNEAR	<hex_byte,hex_word,ax_mem,dump_blocks,dump_tbl,hex_addr>
-	EXTNEAR	<mem_carry,mem_io,peek_b,put_string,com_ds>
+	EXTNEAR	<hex_byte,hex_eax,hex_word,ax_mem,dump_blocks,dump_tbl>
+	EXTNEAR	<hex_addr,mem_carry,mem_io,peek_b,put_string,com_ds>
 	EXTBYTE	<FLAG_NAMES,HI_TAB,REG_TABLE,REGNAMES,command,cpu_mode>
 	EXTBYTE	<ip_mode,last_cmd,mem_mode>
+	EXTWORD	<mem_val>
 	EXTBYTE	<CMD_Q,dsec_buf,dsec_pkt,dump_mode,dump_size>
 	EXTWORD	<mem_seg,regs,com_port,dos_scb,dos_seg,dos_vars,dsec_end>
 	EXTWORD	<dump_base,dump_off,dump_seg>
@@ -389,7 +390,7 @@ ENDPROC	reg_val32
 ;	AX, CX, DX, SI
 ;
 ; Called by:
-;	cmd_r, parse_addr, parse_sec
+;	cmd_o, cmd_r, parse_addr, parse_sec
 ;
 DEFPROC	parse_h32
 	call	h32_term
@@ -795,8 +796,8 @@ ENDPROC	parse_range
 ;
 ; cmd_i
 ;
-; I port reads a byte from an I/O port and displays it, and IW port reads
-; a word.
+; I port reads a byte from an I/O port and displays it, IW port reads a
+; word, and ID port (on an 80386) a dword.
 ;
 ; Inputs:
 ;	SI -> command text after I
@@ -811,13 +812,18 @@ ENDPROC	parse_range
 ;	CMD_TABLE
 ;
 DEFPROC	cmd_i
-	call	io_port			; DX = port, BX = 1 for a word
+	call	io_port			; DX = port, BX = size
 	jc	ci9
 	call	end_command
 	jc	ci9
-	dec	bx			; a word?
-	jz	ci1			; yes
-	in	al,dx
+	cmp	bl,2
+	je	ci1			; a word
+	jb	ci0			; a byte
+	db	66h
+	in	ax,dx			; IN EAX,DX
+	call	hex_eax
+	jmp	short ci2
+ci0:	in	al,dx
 	call	hex_byte
 	jmp	short ci2
 ci1:	in	ax,dx
@@ -831,8 +837,8 @@ ENDPROC	cmd_i
 ;
 ; cmd_o
 ;
-; O port value writes a byte to an I/O port, and OW port value writes a
-; word.
+; O port value writes a byte to an I/O port, OW port value writes a word,
+; and OD port value (on an 80386) a dword.
 ;
 ; Inputs:
 ;	SI -> command text after O
@@ -847,25 +853,36 @@ ENDPROC	cmd_i
 ;	CMD_TABLE
 ;
 DEFPROC	cmd_o
-	call	io_port			; DX = port, BX = 1 for a word
+	call	io_port			; DX = port, BX = size
 	jc	co9
 	push	dx
+	cmp	bl,4			; a dword?
+	je	co0			; yes
 	call	parse_hex		; AX = value
-	pop	dx
+	jmp	short co1
+co0:	call	parse_h32		; DX:AX = value
+co1:	pop	cx
 	jc	co9
 	call	end_command
 	jc	co9
-	dec	bx			; a word?
-	jz	co1			; yes (and carry is clear)
+	xchg	cx,dx			; DX = port, CX = bits 16-31
+	cmp	bl,2
+	je	co3			; a word (and carry is clear)
+	jb	co2			; a byte
+	push	cx
+	push	ax
+	db	66h
+	pop	ax			; POP EAX
+	db	66h			; OUT DX,EAX
+co3:	out	dx,ax
+	ret
 ;
 ; O writes a byte, so a larger value is invalid.
 ;
-	cmp	ah,1
+co2:	cmp	ah,1
 	cmc
 	jc	co9
 	out	dx,al
-	ret
-co1:	out	dx,ax
 co9:	ret
 ENDPROC	cmd_o
 
@@ -873,15 +890,15 @@ ENDPROC	cmd_o
 ;
 ; io_port
 ;
-; Parses the W (if any) and the port that follow I or O.
+; Parses the B, W, or D (if any) and the port that follow I or O (see
+; get_size).
 ;
 ; Inputs:
 ;	SI -> command text after I or O
 ;
 ; Outputs:
-;	If carry clear, DX = port, BX = 1 for a word (0 for a byte), and
-;	SI -> next character
-;	If carry set, there's no port
+;	If carry clear, DX = port, BX = size, and SI -> next character
+;	If carry set, there's no port, or it's a dword without an 80386
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI
@@ -890,15 +907,53 @@ ENDPROC	cmd_o
 ;	cmd_i, cmd_o
 ;
 DEFPROC	io_port
-	sub	bx,bx
-	cmp	byte ptr [si],'W'
-	jne	ip1
-	inc	si
-	inc	bx
+	call	get_size		; BX = size
+	cmp	bl,4			; a dword?
+	jne	ip1			; no
+	call	chk_386			; an 80386?
+	jc	ip9			; no
 ip1:	call	parse_hex		; AX = port
 	xchg	dx,ax
-	ret
+ip9:	ret
 ENDPROC	io_port
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_size
+;
+; Parses the B, W, or D (if any) that follows E, I, or O.  Since B and D are
+; also hex digits, one that a letter or digit follows is part of an address or
+; port instead (eg, ID21 is port D21, and EDS:0 is address DS:0).
+;
+; Inputs:
+;	SI -> command text after E, I, or O
+;
+; Outputs:
+;	BX = size (1 for B or none, 2 for W, or 4 for D), SI -> next character
+;
+; Modifies:
+;	AX, BX, SI
+;
+; Called by:
+;	cmd_e, io_port
+;
+DEFPROC	get_size
+	mov	bx,1
+	mov	ax,[si]
+	cmp	al,'W'
+	je	gz1
+	cmp	ah,'0'			; a letter or digit next?
+	jae	gz9			; yes
+	cmp	al,'B'
+	je	gz2
+	cmp	al,'D'
+	jne	gz9
+	inc	bx
+	inc	bx
+gz1:	inc	bx
+gz2:	inc	si
+gz9:	ret
+ENDPROC	get_size
 
 ;
 ; put_err's messages (see dbginit.asm) are here for DS, which follows "read "
@@ -1169,12 +1224,14 @@ ENDPROC	read_sec
 ;
 ; dump_memory
 ;
-; Parse D[B|W] [range] and dump memory as bytes or words (128 bytes by
-; default, continuing from the last D, in the last format).  Rows are 16
-; bytes, with ASCII at the right; byte rows are aligned on 16 bytes, with a
-; dash after the 8th byte, and word rows are aligned on 16 bytes or 16 bytes
-; plus 1, so that each word is whole.  Bytes that can't be read (see mem_io)
-; are displayed as ?? (and . at the right).
+; Parse D[B|W|D] [range] and dump memory as bytes, words, or dwords (128
+; bytes by default, continuing from the last D, in the last format).  Rows
+; are 16 bytes, with ASCII at the right; byte rows are aligned on 16 bytes,
+; with a dash after the 8th byte, and word and dword rows are aligned on 16
+; bytes plus up to 1 or 3, so that each value is whole.  As in get_size, DD
+; followed by a letter or digit is D and an address (eg, DDS:0).
+; Bytes that can't be read (see mem_io) are displayed as ?? (and . at the
+; right).
 ;
 ; Its dump_rows entry is for DS, which dumps its sector buffer the same way
 ; (as bytes), except that with dump_base set, rows are aligned on 16 bytes
@@ -1203,7 +1260,13 @@ DEFPROC	dump_memory
 	inc	ah
 	cmp	al,'W'			; DW?
 	je	dm0			; yes
-	cmp	al,'S'			; DS?
+	cmp	al,'D'			; DD?
+	jne	dm0e			; no
+	cmp	byte ptr [si],'0'	; (or D and an address?)
+	jae	dm0a			; yes
+	mov	ah,4
+	jmp	short dm0
+dm0e:	cmp	al,'S'			; DS?
 	jne	dm0b			; no
 	jmp	dump_sec
 dm0b:	cmp	al,'M'			; DM?
@@ -1237,7 +1300,7 @@ dm1:	mov	[dump_seg],bp
 	mov	[dump_size],ah
 	mov	al,10h
 	sub	al,ah
-	cbw				; AX = 0Fh (bytes) or 0Eh (words)
+	cbw				; AX = 0Fh, or 0Eh (DW), or 0Ch (DD)
 	mov	si,di
 	sub	si,[dump_base]		; (rows are aligned from dump_base)
 	and	ax,si
@@ -1257,47 +1320,39 @@ dm6:	push	di
 	sub	al,dl
 	cmp	ax,cx
 	jbe	dm6a
-	mov	ax,cx
-	cmp	[dump_size],1		; bytes?
-	je	dm6a			; yes
-	inc	ax			; no, so include any odd byte's word
-	and	al,0FEh
+	mov	al,[dump_size]		; include all of the last value
+	mov	ah,al
+	neg	ah
+	dec	ax
+	add	al,cl
+	and	al,ah
 dm6a:	add	al,dl
 	mov	dh,al
 	sub	bx,bx
-dm6b:	cmp	bl,dl
+dm6b:	push	cx
+	mov	cl,[dump_size]
+	mov	ch,0
+	mov	al,' '
+	cmp	bl,dl
 	jb	dm6c
 	cmp	bl,dh
 	jae	dm6c
 	push	di
 	lea	di,[si+bx]
-	mov	ah,[dump_size]
+	mov	ah,cl
 	mov	al,0
-	call	mem_io			; AX = byte or word
+	call	mem_io			; mem_val = the value
 	pop	di
-	jnc	dm6w
 	mov	al,'?'
-	call	put_char
-	call	put_char
-	cmp	[dump_size],1		; bytes?
-	je	dm6d			; yes
-	call	put_char
-	call	put_char
+	jc	dm6c
+	call	put_val
 	jmp	short dm6d
-dm6w:	cmp	[dump_size],1		; bytes?
-	je	dm6x			; yes
-	call	hex_word
-	jmp	short dm6d
-dm6x:	call	hex_byte
-	jmp	short dm6d
-dm6c:	call	space
-	call	space
-	cmp	[dump_size],1		; bytes?
-	je	dm6d			; yes
-	call	space
-	call	space
-dm6d:	mov	al,' '
-	cmp	bl,7			; (never true for words)
+dm6c:	call	put_char		; 2 characters for each byte
+	call	put_char
+	loop	dm6c
+dm6d:	pop	cx
+	mov	al,' '
+	cmp	bl,7			; (only true for bytes)
 	jne	dm6e
 	mov	al,'-'
 dm6e:	call	put_char
@@ -1344,6 +1399,34 @@ dm7d:	cmp	[dump_base],0		; was this DS's buffer?
 dm7e:	clc
 	ret
 ENDPROC	dump_memory
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; put_val
+;
+; Displays the first CX bytes of mem_val as a hex value.
+;
+; Inputs:
+;	CX = size (1, 2, or 4), and mem_val (see mem_io)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AL, CX
+;
+; Called by:
+;	cmd_e, dump_memory
+;
+DEFPROC	put_val
+	push	bx
+	mov	bx,cx
+	mov	al,byte ptr mem_val[bx-1]
+	pop	bx
+	call	hex_byte
+	loop	put_val
+	ret
+ENDPROC	put_val
 
 CODE	ends
 

@@ -848,7 +848,9 @@ ENDPROC	chk_fsd
 ; Check whether a file is already open, and if so, whether it can be opened
 ; again with the specified mode.  Any number of SFBs may have a file open for
 ; reading, but an SFB with write access must be the only SFB for that file.
-; A volume (see chk_volume) counts as every file on the volume.
+; A volume (see chk_volume) counts as every file on the volume, except that it
+; can be opened for reading while files on it are open for writing (it just
+; may not show their changes until they're closed).
 ;
 ; Inputs:
 ;	AL = drive #
@@ -878,18 +880,18 @@ sco1:	cmp	cs:[si].SFB_REFS,0	; is this SFB open?
 	je	sco2			; no
 	cmp	cs:[si].SFB_DRIVE,al	; (devices never match, since -1)
 	jne	sco2
-	cmp	cx,-1			; are we opening the volume?
-	je	sco1a			; yes, so every file matches
 	test	cs:[si].SFB_ATTR,DIRATTR_VOLUME
 	jnz	sco1a			; the volume is open, so we match
+	cmp	cx,-1			; are we opening the volume?
+	je	sco1b			; yes (every file matches a writer)
 	cmp	cs:[si].SFB_DIRNUM,cx
 	jne	sco2
 	X32	<cmp cs:[si].SFB_DIRCLN,dx>
 	jne	sco2			; not the same file
-sco1a:	test	bl,MODE_ACC_WO OR MODE_ACC_RW
-	jnz	sco8			; we want write access, so deny it
-	test	cs:[si].SFB_MODE,MODE_ACC_WO OR MODE_ACC_RW
+sco1a:	test	cs:[si].SFB_MODE,MODE_ACC_WO OR MODE_ACC_RW
 	jnz	sco8			; the file is open for writing
+sco1b:	test	bl,MODE_ACC_WO OR MODE_ACC_RW
+	jnz	sco8			; we want write access, so deny it
 sco2:	add	si,size SFB
 	cmp	si,cs:[sfb_table]._SEG
 	jb	sco1			; keep checking (carry clear when done)

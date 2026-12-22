@@ -29,6 +29,9 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<div_32_16,mul_32_16>
 	EXTNEAR	<get_psp,ldt_tag,upper,copy_name,parse_name>
 	EXTNEAR	<sfb_create_fcb>
+	IFDEF	DOS32
+	EXTNEAR	<del_lfn>
+	ENDIF
 
 	EXTSTR	<FILENAME_CHARS>
 
@@ -993,6 +996,10 @@ fchg0:	call	find_fcb		; DS:SI -> DIRENT, AL = drive #
 	jc	fchg6			; no, so skip it
 	cmp	byte ptr [bp].REG_AH,DOS_FCB_RENAME
 	je	fchg2
+	IFDEF	DOS32
+	call	del_lfn			; delete its LFN entries, too
+	jc	fchg8
+	ENDIF
 	xchg	dx,ax			; DL = drive #
 	call	del_dirent		; delete DIRENT and free its clusters
 	jmp	short fchg4
@@ -1068,6 +1075,10 @@ rn2:	mov	ss:[di],al
 	mov	al,[bp].TMP_AL
 	call	find_fcb		; DS:SI -> DIRENT
 	jc	rn8
+	IFDEF	DOS32
+	call	del_lfn			; delete its LFN entries
+	jc	rn8
+	ENDIF
 	push	ds
 	pop	es
 	mov	di,si			; ES:DI -> DIRENT

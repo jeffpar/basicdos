@@ -870,6 +870,10 @@ DEFPROC	fsd_name,DOS
 	cmp	bl,' '			; is the name blank?
 	je	fnm8			; yes
 	mov	al,ERR_ACCDENIED
+	IFDEF	DOS32
+	cmp	bl,LFN_MARK		; an LFN (only FAT volumes have them)?
+	je	fnm8			; yes
+	ENDIF
 	cmp	bl,'.'			; is it "." or ".."?
 	clc
 	jne	fnm9			; no

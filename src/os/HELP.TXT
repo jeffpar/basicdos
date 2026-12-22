@@ -2,7 +2,7 @@
 Returns the absolute value of *x*.
 
 [e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *input* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive*
-Lists, compresses, extracts, or prints files in an ARC or ZIP archive file.  This is launched automatically by DIR, COPY, and TYPE commands whenever an archive is the source or destination.
+Lists, compresses, extracts, or prints files in an ARC or ZIP archive file, or lists, extracts, or prints files in an IMG disk image file.  This is launched automatically by DIR, COPY, and TYPE commands whenever an archive (or disk image) is the source or destination.
 
 [f]ARG$[(*n*)]
 Returns argument *n* of the command line that ran the current BAS or BAT file (0 is the file's name), or all the arguments if *n* is omitted.
@@ -84,7 +84,7 @@ Lists the variables (and with (), arrays) that CHAIN passes to the next program.
 Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
 
 [c]COPY *input* [*output*] [~S] [~Y]
-Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B: or COPY *.TXT FOO.ZIP\).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  There are some restrictions on low-memory systems (see HELP CORE).
+Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B: or COPY *.TXT FOO.ZIP\), and so can an IMG file, as the input (eg, COPY DISK.IMG\ B: ~S).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  There are some restrictions on low-memory systems (see HELP CORE).
 Options:\
 	~S  Copy subdirectories also\
 	~Y  Overwrite files without asking
@@ -153,7 +153,7 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
 [c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  An ARC or ZIP file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR FOO.ZIP\*.TXT ~S).  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  With BASDOS32.COM, each file's long name (or its short name) follows its time, ~F lists long names, ~N sorts by them, headings, ~F paths, and the prompt show long directory names, and wildcards match long names too (eg, DIR *notes*).  An ARC, ZIP, or IMG file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR DISK.IMG\*.TXT ~S).  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
 Options:\
 	~A  List hidden files\
 	~F  List only full names\
@@ -751,7 +751,7 @@ Options:\
 Constant equal to -1, the value that comparisons return when true (so NOT TRUE is FALSE).
 
 [c]TYPE *file*
-Prints the contents of *file*, or with wildcards, the name and contents of every matching file, which can be in an ARC or ZIP file (eg, TYPE FOO.ZIP\README.TXT).
+Prints the contents of *file*, or with wildcards, the name and contents of every matching file, which can be in an ARC, ZIP, or IMG file (eg, TYPE FOO.ZIP\README.TXT).
 
 [f]UCASE$(*string*)
 Returns *string* with all lower-case letters converted to upper-case.

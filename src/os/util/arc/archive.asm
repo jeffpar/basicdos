@@ -14,7 +14,8 @@
 ;
 ; Lists the files in an ARC or ZIP file, or decompresses and copies them (or
 ; prints them), as DIR, COPY, and TYPE do for the files in a directory; or
-; compresses files into one, when it's COPY's output (see chkOut).
+; compresses files into one, when it's COPY's output (see chkOut).  It also
+; reads the files in an IMG file (a disk image; see arcimg.asm).
 ;
 ; The first argument is always a command, and the next is an archive, except
 ; for COPY's output.  COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the
@@ -25,7 +26,8 @@
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
 ; entries in an archive; arcsort.asm, which sorts them for DIR; arcio.asm,
 ; which reads and writes their data; unarc.asm and unzip.asm, which decompress
-; it; and arcadd.asm and arcenc.asm, which add files to an archive.
+; it; arcadd.asm and arcenc.asm, which add files to an archive; and arcimg.asm,
+; which reads an IMG file.
 ;
 	DOSFUNC equ 1
 	DOSPSP	equ 1
@@ -43,7 +45,7 @@ CODE	segment word public 'CODE'
 	EXTWORD	<arcLeft,entTime,entDate,outMax,sortSeg>
 	EXTLONG	<arcPos,entCSize,entSize,recPos>
 	EXTBYTE	<entMethod,entFlags,dirTab,argBuf,innerDir,patFCB,entBuf>
-	EXTBYTE	<entName,entFCB,lastDir,outName>
+	EXTBYTE	<entName,entFCB,lastDir,outName,isImg>
 
 	org	100h
 
@@ -611,6 +613,7 @@ li1:	cmp	dl,39
 	sbb	byte ptr [sizeCols],0
 	cmp	dl,51			; is there room for compressed sizes?
 	sbb	al,al
+	or	al,[isImg]		; (an IMG file has no compressed sizes)
 	mov	[narrow],al		; (nonzero if not)
 	mov	cl,4
 	shr	dl,cl

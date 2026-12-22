@@ -90,7 +90,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<chk_sess,chk_trap,cmd_v,get_sess,list_sess,put_vec,rpt_vec>
 	EXTNEAR	<dump_memory>
 	EXTNEAR	<end_command,find_ereg,find_reg,get_line,parse_addr,parse_h32>
-	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o>
+	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o,get_size,put_val>
 	EXTNEAR	<set_step>
 	EXTBYTE	<DIV_MSG,FAULT_MSG,OVF_MSG>
 	EXTNEAR	<put_fmt>
@@ -176,13 +176,13 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFWORD	dos_seg,0		; DOS's segment (see hook_vecs)
 	DEFWORD	dump_off,0		; offset of the next D command
 	DEFWORD	dump_seg,0		; segment of the next D command
-	DEFBYTE	dump_size,1		; 1 (DB) or 2 (DW), for the next D
+	DEFBYTE	dump_size,1		; 1 (DB), 2 (DW), or 4 (DD), for D
 	DEFWORD	dump_base,0		; DS's buffer, during DS (see dump_sec)
 					; (and nonzero until the next command)
 	DEFWORD	u_off,0			; offset of the next U command
 	DEFWORD	u_seg,0			; segment of the next U command
 	DEFWORD	mem_seg,0		; segment of the memory to access
-	DEFWORD	mem_val,0		; bytes read or written (see mem_io)
+	DEFWORD	mem_val,0,2		; bytes read or written (see mem_io)
 	DEFBYTE	mem_mode,0		; ADDR_SEL if mem_seg is a selector
 	DEFBYTE	dump_mode,0		; ADDR_SEL if dump_seg is a selector
 	DEFBYTE	u_mode,0		; ADDR_SEL if u_seg is a selector
@@ -258,17 +258,21 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"D?",9,9,"dump commands",13,10
 	db	"DB [range]",9,"dump bytes",13,10
 	db	"DW [range]",9,"dump words",13,10
+	db	"DD [range]",9,"dump dwords",13,10
 	db	"DG [sel]",9,"dump GDT (or selector)",13,10
 	db	"DI [vec]",9,"dump IDT",13,10
 	db	"DL [n [sel]]",9,"dump LDT for session",13,10
 	db	"DM",9,9,"dump memory blocks",13,10
 	db	"DS drv: s [n]",9,"dump sector(s)",13,10
-	db	"E addr [list]",9,"edit memory",13,10
+	db	"E?",9,9,"edit commands",13,10
+	db	"EB addr [list]",9,"edit bytes",13,10
+	db	"EW addr [list]",9,"edit words",13,10
+	db	"ED addr [list]",9,"edit dwords",13,10
 	db	"G [addr]",9,"go (to address)",13,10
 	db	"GT",9,9,"go, passing on any trap",13,10
-	db	"I[W] port",9,"input from port",13,10
+	db	"I[W|D] port",9,"input from port",13,10
 	db	"LN [addr]",9,"list nearest block",13,10
-	db	"O[W] port val",9,"output to port",13,10
+	db	"O[W|D] port val",9,"output to port",13,10
 	db	"P[R] [count]",9,"step over instruction",13,10
 	db	"R [reg | F]",9,"display or edit registers",13,10
 	db	"T[R] [count]",9,"trace instruction",13,10
@@ -1574,9 +1578,9 @@ ENDPROC	get_slot
 ;
 ; cmd_e
 ;
-; E addr [list] stores the list of bytes and quoted strings at addr, or if
-; there's no list, displays each byte and prompts for a list to replace it;
-; an empty line ends.
+; E[B] addr [list] stores the list of bytes and quoted strings at addr, or
+; if there's no list, displays each byte and prompts for a list to replace
+; it; an empty line ends.  EW does the same with words, and ED with dwords.
 ;
 ; Inputs:
 ;	SI -> command text after E
@@ -1591,6 +1595,7 @@ ENDPROC	get_slot
 ;	CMD_TABLE
 ;
 DEFPROC	cmd_e
+	call	get_size		; BX = size
 	mov	bp,[dump_seg]
 	call	parse_addr
 	jc	ce9
@@ -1599,15 +1604,18 @@ DEFPROC	cmd_e
 	call	end_command
 	jnc	ce1
 	jmp	short store_list
-ce1:	call	peek_b
+ce1:	mov	ah,bl
+	mov	al,0
+	call	mem_io
 	jc	ce9
-	push	ax
 	call	hex_addr
-	pop	ax
-	call	hex_byte
+	mov	cx,bx
+	call	put_val
 	mov	al,'.'
 	call	put_char
+	push	bx
 	call	get_line
+	pop	bx
 	mov	si,offset command
 	call	end_command		; empty line?
 	jnc	ce9			; yes
@@ -1620,11 +1628,12 @@ ENDPROC	cmd_e
 ;
 ; store_list
 ;
-; Stores a list of bytes (and the characters of quoted strings) at
-; mem_seg:DI, one byte at a time (see poke_b).
+; Stores a list of bytes, words, or dwords (and the characters of quoted
+; strings, a byte at a time) at mem_seg:DI.
 ;
 ; Inputs:
-;	SI -> list of bytes and quoted strings (separated by spaces or
+;	BX = size of each value (1, 2, or 4)
+;	SI -> list of values and quoted strings (separated by spaces or
 ;	commas, as A's DB allows)
 ;	mem_seg:DI -> memory
 ;
@@ -1649,13 +1658,27 @@ sl1:	call	skip_space
 	cmp	al,"'"
 	je	sl2
 	dec	si
+	cmp	bl,4			; dwords?
+	je	sl4			; yes
 	call	parse_hex
 	jc	sl9
+	cmp	bl,2			; words?
+	je	sl5			; yes
 	test	ah,ah			; a byte?
 	jnz	sl8			; no
-	call	poke_b
+	jmp	short sl5
+sl4:	call	parse_h32		; DX:AX = value
 	jc	sl9
-	jmp	sl1
+	mov	mem_val[2],dx
+sl5:	mov	[mem_val],ax
+	mov	ah,bl
+	mov	al,ADDR_WRITE
+	call	mem_io
+	mov	cx,bx
+sl6:	call	inc_di			; (preserving carry)
+	loop	sl6
+	jnc	sl1
+	ret
 sl2:	mov	ah,al			; AH = quote
 sl3:	lodsb
 	test	al,al			; missing the closing quote?
@@ -3679,9 +3702,9 @@ ENDPROC	hex_word			; fall into hex_byte
 ;	AL
 ;
 ; Called by:
-;	cmd_e, cmd_v, dis_line, dsl_show, dump_memory, hex_addr, hex_addr6,
-;	hex_word (also falls into it), list_sess, put_desc, put_fmt, put_opnd,
-;	put_prompt, put_sbyte, skip_fmt
+;	cmd_i, cmd_v, dis_line, dsl_show, hex_addr, hex_addr6, hex_word (also
+;	falls into it), list_sess, put_desc, put_fmt, put_opnd, put_prompt,
+;	put_sbyte, put_val, skip_fmt
 ;
 DEFPROC	hex_byte
 	push	ax
@@ -3967,7 +3990,8 @@ ENDPROC	show_regs
 ;	None
 ;
 ; Called by:
-;	find_ereg, hex_addr, monitor, put_desc, put_regval, resume, show_regs
+;	find_ereg, hex_addr, io_port, monitor, put_desc, put_regval, resume,
+;	show_regs
 ;
 DEFPROC	chk_386
 	cmp	[cpu_flags],CPUTYPE_80386 SHL 6
@@ -3990,7 +4014,7 @@ ENDPROC	chk_386
 ;	AX, DX
 ;
 ; Called by:
-;	show_regs
+;	cmd_i, show_regs
 ;
 DEFPROC	hex_eax
 	db	66h,50h			; PUSH EAX
@@ -4286,7 +4310,7 @@ ENDPROC	peek_w
 ;	AX
 ;
 ; Called by:
-;	arm, chk_sess, cmd_e, dump_memory, fcb_mem, fetch, get_sess, list_sess,
+;	arm, chk_sess, dump_memory, fcb_mem, fetch, get_sess, list_sess,
 ;	ma_drvs, monitor, put_fmt, r3_go, set_step
 ;
 DEFPROC	peek_b
@@ -4315,6 +4339,7 @@ ENDPROC	peek_b
 ; Called by:
 ;	arm, asm_line, com_rd, disarm, dump_memory (via mem_carry),
 ;	fetch (via inc_di), fetch_word (via inc_di), set_step, store_list
+;	(also via inc_di)
 ;
 DEFPROC	poke_b
 	mov	byte ptr [mem_val],al
@@ -4336,11 +4361,12 @@ ENDPROC	poke_b
 ;
 ; mem_io
 ;
-; Reads (or writes) AH bytes (1 or 2) of mem_val at mem_seg:DI, through CPU
+; Reads (or writes) AH bytes (1, 2, or 4) of mem_val at mem_seg:DI, through CPU
 ; (see CPU_RWMEM), which checks the address.
 ;
 ; Inputs:
-;	AH = 1 or 2, AL = 0 (read) or ADDR_WRITE, mem_seg:DI (in mem_mode)
+;	AH = 1, 2, or 4, AL = 0 (read) or ADDR_WRITE, mem_seg:DI (in
+;	mem_mode)
 ;
 ; Outputs:
 ;	Carry clear if successful: AX = mem_val
@@ -4350,7 +4376,7 @@ ENDPROC	poke_b
 ;	AX
 ;
 ; Called by:
-;	dump_memory, peek_b, peek_w, poke_b
+;	cmd_e, dump_memory, peek_b, peek_w, poke_b, store_list
 ;
 DEFPROC	mem_io
 	push	bx

@@ -1,0 +1,5 @@
+Weekly meeting notes
+
+- Long filenames work on diskettes and hard disks alike.
+- Every long name also gets a short name, so older programs still work.
+- Next week: try DIR /N, which sorts by long name.

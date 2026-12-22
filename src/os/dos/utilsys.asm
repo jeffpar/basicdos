@@ -767,16 +767,16 @@ ENDPROC	utl_incdate
 ; display the buffer's existing characters for editing.
 ;
 ; Inputs:
-;	REG_AL = 1 for editing notifications, 2 to display the existing
-;	characters (INP_CNT), or 3 for both
+;	REG_AL = editing options (see read_line)
 ;	REG_DS:REG_DX -> INPBUF with INP_MAX preset to max chars
 ;
 ; Outputs:
 ;	AX = last editing action (unchanged for RETURN)
 ;	Characters are stored in INPBUF.INP_DATA (including the CHR_RETURN);
 ;	INP_CNT is set to the number of characters (excluding the CHR_RETURN);
-;	for an editing notification, the line has been erased, and INP_CNT is
-;	the number of characters it had (with no CHR_RETURN)
+;	for an editing notification, the line has been erased (except for
+;	TAB; see read_line), and INP_CNT is the number of characters it had
+;	(with no CHR_RETURN)
 ;
 ; Modifies:
 ;	Any

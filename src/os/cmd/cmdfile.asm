@@ -533,7 +533,7 @@ ENDPROC	freeVarsRetry
 ;	quoted token (eg, "TEST$"); see chkStrVar.
 ;
 ; Called by:
-;	cmdChdir, cmdDOS, cmdMkdir, cmdRen, cmdSave, cmdType, runFile
+;	cmdChdir, cmdDOS, cmdRen, cmdType, getFileCase, runFile
 ;
 DEFPROC	getFileName
 	push	cx
@@ -592,7 +592,7 @@ ENDPROC	getFileName
 ;	AX, CX, SI, DS
 ;
 ; Called by:
-;	cmdDel, copyArgs, getFileName, openVar
+;	cmdDel, copyArgs, fileCase, getFileName, openVar
 ;
 DEFPROC	chkStrVar
 	cmp	byte ptr [si],'"'	; quoted?
@@ -602,9 +602,9 @@ DEFPROC	chkStrVar
 	jcxz	csv6			; it's empty
 	push	si
 	add	si,cx
-	cmp	byte ptr [si-1],'"'	; closing quote?
-	pop	si
-	jne	csv0			; no
+	cmp	byte ptr [si-1],'"'	; closing quote (or if there's none,
+	pop	si			; the RETURN or null counted as one)?
+	ja	csv0			; no
 	dec	cx
 	jcxz	csv6			; it's empty
 csv0:	clc

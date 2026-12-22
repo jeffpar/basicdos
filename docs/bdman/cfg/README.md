@@ -166,7 +166,7 @@ Only the numbers in the arguments count, in order, so words can describe them (e
 
 The second form makes a drive from a disk image: a file containing every sector of a disk, in order, such as an .IMG file made from a diskette.  The drive needs no memory for the disk itself, because its sectors are read from (and written to) the file on the hard disk, so changes to the drive are kept.  For example, `DEVICE=BD\SYS\VDISK.SYS C:\IMAGES\DISK1.IMG` makes the diskette in DISK1.IMG the next drive, and [LIST DRIVES](../cmd/system/#list) lists its type as `Image`.  [FORMAT](../cmd/external/format/#disk-images) makes new disk images, of any size up to 32767K.
 
-- *drive*:*file* is the image's drive, path, and name; the drive letter is what distinguishes it from a RAM disk's arguments.  The file must be on a hard disk (not a diskette or a network drive).
+- *drive*:*file* is the image's drive, path, and name; the drive letter is what distinguishes it from a RAM disk's arguments.  The file must be on a hard disk (not a diskette or a network drive), but DIR, COPY, and TYPE can read the files in an image anywhere (see [Disk Images](../cmd/external/archive/#disk-images)).
 - `/R` makes the drive read-only, so that changing it is a `Write protect` error.  A file with the read-only [attribute](../cmd/external/attrib/) makes it read-only, too.
 - `/V` displays the same line as for a RAM disk.
 

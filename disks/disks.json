@@ -11,7 +11,8 @@
     "  anything else  a file, or files (eg, ./src/demos/other/*/*.BA?), whose folders are skipped",
     "",
     "A folder whose value is a string instead of a list is a directory, copied with its subdirectories (see SRC on",
-    "BASICDOS-20MB).  A disk's folders (or a folder set's) are a folder set's name, an object of folders, or a list of",
+    "BASICDOS-20MB, whose files keep their times; on a diskette, they get the distribution date, like My Documents on",
+    "BASICDOS-1440K-LFN).  A disk's folders (or a folder set's) are a folder set's name, an object of folders, or a list of",
     "those, merged in order (a later folder replaces an earlier one in its place, and a null folder removes it); a disk",
     "with no folders gets defaultFolders.  A folder named FOLDER/SUBFOLDER is a subfolder (eg, BD/DEMOS/WOLF3D).",
     "",
@@ -23,6 +24,7 @@
     "  label        its volume label (otherwise BD- plus the end of its name, eg, BD-D40)",
     "  data         a data disk: no boot sector code and no root files",
     "  dos32        also has BASDOS32.COM (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
+    "  lfn          records long filenames (eg, of the files in a folder that's a directory) in LFN entries",
     "  hd           a hard disk, which pc.js builds",
     "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
     "  final        built only with FINAL binaries (so it's only in disks/current)",
@@ -141,6 +143,19 @@
     "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.BD", "title": "BASIC-DOS Monochrome Demo", "final": true },
     "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.BD", "title": "BASIC-DOS HD Real Mode Demo" },
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.BD", "title": "BASIC-DOS Wolf3D Demo" },
+    "BASICDOS-1440K-LFN": {
+      "comment": [
+        "The Long Filenames Demo diskette is a 1.44M demo diskette with BASDOS32.COM, which supports long filenames,",
+        "and a My Documents folder of files with long names, whose CONFIG.BD starts in My Documents and lists it."
+      ],
+      "config": "./machines/demos/bd/lfn/CONFIG.BD",
+      "title": "BASIC-DOS Long Filenames Demo",
+      "label": "BD-LFN",
+      "kb": 1440,
+      "dos32": true,
+      "lfn": true,
+      "folders": [ "demo", { "My Documents": "./machines/demos/bd/lfn/My Documents" } ]
+    },
     "BASICDOS-360K-SM": {
       "comment": [
         "The Session Manager diskette is a demo diskette with SM.EXE (which only the hard disk also has), in BD/BIN,",

@@ -28,8 +28,9 @@ CODE	segment word public 'CODE'
 
 	EXTNEAR	<unstore,unpack,unsqueeze,uncrunch5,uncrunch6,uncrunch7>
 	EXTNEAR	<uncrush,unsquash,unshrink,unreduce,explode,inflate>
+	EXTNEAR	<readBuf,takeRun>
 	EXTBYTE	<crcTab,sumTab,inEnd,work,outTop>
-	EXTBYTE	<entMethod,VERB_READ,VERB_WRITE>
+	EXTBYTE	<entMethod,isImg,VERB_READ,VERB_WRITE>
 	EXTWORD	<arcHdl,outHdl,errVerb>
 	EXTLONG	<entPos,entCSize,entSize,entCRC,crcPoly>
 
@@ -93,12 +94,15 @@ DEFPROC	decode
 	call	[METHODS+bx]		; (it returns only if the data ends
 	jmp	short decBad		; before the file does)
 ;
-; Everything has been written, so check the CRC.
+; Everything has been written, so check the CRC (unless it's from an IMG file,
+; which doesn't have one).
 ;
 decDone:call	crcFix			; AX = the final CRC's inversion
 	mov	dx,ax
 	xor	ax,[crc].LW
 	xor	dx,[crc].HW
+	cmp	[isImg],0		; is there a CRC to check?
+	jne	dc9			; no (carry clear)
 	cmp	ax,[entCRC].LW
 	jne	decBad
 	cmp	dx,[entCRC].HW		; does it match?
@@ -187,6 +191,8 @@ ENDPROC	getByte
 ; input, so after the last byte, there are a few zeros; a decoder that uses all
 ; of those, too, has bad data.
 ;
+; An IMG file's data is read from a run of clusters at a time (see takeRun).
+;
 ; Inputs:
 ;	None
 ;
@@ -214,14 +220,24 @@ DEFPROC	fill
 	jbe	fi1
 	mov	cx,[inLeft].LW		; (no more than there are)
 	jcxz	fi3
-fi1:	mov	si,offset inEnd
+fi1:	cmp	[isImg],0
+	je	fi1a
+	call	takeRun			; DX:AX = position, CX = bytes
+	jc	fi4
+	mov	si,offset inEnd
+	sub	si,cx
+	call	readBuf			; BX = bytes read
+	jc	rdErr
+	xchg	ax,bx
+	jmp	short fi1b
+fi1a:	mov	si,offset inEnd
 	sub	si,cx
 	mov	dx,si			; DS:DX -> buffer
 	mov	bx,[arcHdl]
 	mov	ah,DOS_HDL_READ
 	int	21h
 	jc	rdErr
-	cmp	ax,cx			; is the archive too short?
+fi1b:	cmp	ax,cx			; is the archive too short?
 	jne	fi4			; yes
 	add	[inPos],ax
 	sub	[inLeft].LW,ax

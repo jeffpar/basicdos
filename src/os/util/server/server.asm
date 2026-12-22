@@ -584,7 +584,7 @@ ra2:	test	cx,cx			; any more to read?
 	test	ax,ax
 	jnz	ra3
 	call	waitTick
-	dec	si
+	sbb	si,0			; count the ticks
 	jnz	ra2
 	stc				; we've waited too long
 ra9:	ret
@@ -605,7 +605,8 @@ ENDPROC	readAll
 ;
 ; inCount
 ;
-; Returns the number of bytes waiting to be read from a connection.
+; Returns the number of bytes waiting to be read from a connection.  If there
+; are any, waitTick will poll for a while (see polls).
 ;
 ; Inputs:
 ;	BX = handle
@@ -625,20 +626,27 @@ DEFPROC	inCount
 	int	21h
 	xchg	ax,dx
 	pop	dx
-	ret
+	jc	ic9
+	test	ax,ax			; any bytes? (carry is clear)
+	jz	ic9			; no
+	mov	[polls],POLL_TICKS
+ic9:	ret
 ENDPROC	inCount
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; waitTick
 ;
-; Sleeps for a tick (55ms).
+; Sleeps until the next tick (a sleep of 55ms would end at the one after it;
+; see IOCTL_WAIT in clkdev.asm), unless a client sent something within the last
+; POLL_TICKS: its next request usually arrives long before a sleep would end,
+; so then we return at once, and our caller checks for it again.
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	None
+;	Carry set if a tick has passed
 ;
 ; Modifies:
 ;	AX
@@ -649,10 +657,19 @@ ENDPROC	inCount
 DEFPROC	waitTick
 	push	cx
 	push	dx
-	sub	cx,cx
-	mov	dx,55			; CX:DX = 55ms
+	cmp	[polls],0		; should we poll?
+	je	wt1			; no
+	DOSUTIL	GETTIME,1		; DX:AX = tick count
+	cmp	al,[pollTick]		; has it changed?
+	je	wt9			; no (and carry is clear)
+	mov	[pollTick],al
+	dec	[polls]
+	jmp	short wt8
+wt1:	sub	cx,cx
+	mov	dx,cx			; CX:DX = 0ms
 	DOSUTIL	SLEEP
-	pop	dx
+wt8:	stc
+wt9:	pop	dx
 	pop	cx
 	ret
 ENDPROC	waitTick
@@ -708,8 +725,12 @@ kp9:	ret
 ENDPROC	checkPass
 
 READ_TICKS	equ	182		; 10 seconds
+POLL_TICKS	equ	3		; ticks to poll before sleeping (the
+					; first can end at once)
 
 	DEFBYTE	readOnly,0		; nonzero for /R
+polls		db	0		; ticks left to poll (see waitTick),
+pollTick	db	0		; and the last one (its low byte)
 	DEFWORD	descPtr,<offset tcpDesc>
 tcpDesc		db	"TCP::445,NOWAIT",0
 nbDesc		db	"TCP:: "		; (for /N)

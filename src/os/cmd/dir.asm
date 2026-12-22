@@ -62,7 +62,8 @@ ENDPROC	strCurDir
 ;
 ; Gets the current drive and directory (eg, "C:\BD\SAMPLES"), as CD displays
 ; them, as a length-prefixed string followed by a null (eg, for CURDIR$ and
-; the prompt).  If the directory is unavailable, only the drive is returned.
+; the prompt), with its directories' long names if BASDOS32 can fit them.  If
+; the directory is unavailable, only the drive is returned.
 ;
 ; Inputs:
 ;	SS:DI -> buffer (68 bytes)
@@ -91,8 +92,8 @@ DEFPROC	getCurDir
 	mov	si,ds:[PSP_HEAP]
 	mov	al,[si].PATH_CHAR
 	stosb				; path char
-	mov	dl,0			; DL = 0 (current drive)
-	mov	[di],dl			; (no path if it's unavailable)
+	mov	dx,80h			; DL = current drive (80h for LFNs)
+	mov	[di],dh			; (no path if it's unavailable)
 	mov	si,di			; DS:SI -> rest of buffer
 	mov	ah,DOS_DSK_GETCWD
 	int	21h
@@ -1153,7 +1154,8 @@ ENDPROC	openName
 ; without reporting an error.  Output creates the file, and append opens an
 ; existing file (creating it if necessary) and seeks to its end.  Like
 ; MSBASIC (whose FCB opens are read-only for a read-only file), random access
-; opens a read-only file for reading.
+; opens a read-only file for reading, and so it does for any file that can't
+; be opened for writing (eg, a volume with a file open for writing).
 ;
 ; Inputs:
 ;	AL = 0 for input, 1 for output, 2 for append, or 3 for random access
@@ -1180,10 +1182,10 @@ DEFPROC	openMode
 	mov	al,MODE_ACC_RW
 	int	21h			; so try opening an existing file
 	jnc	oh0d
-	cmp	al,ERR_ACCDENIED	; is the file read-only?
-	jne	oh0a			; no, so create it
 	cmp	cl,3			; random access?
-	jne	oh0c			; no (and carry is set)
+	jne	oh0a			; no, so create it (if not read-only)
+	cmp	al,ERR_NOFILE		; does the file exist?
+	je	oh0a			; no, so create it
 	mov	ax,DOS_HDL_OPENRO	; yes, so open it for reading
 	jmp	short oh0b
 oh0d:	cmp	cl,3			; random access?

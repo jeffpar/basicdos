@@ -1,0 +1,14 @@
+Every file and folder in My Documents has a long name, which BASDOS32.COM
+(the BASIC-DOS kernel for an 80386 or later) supports on FAT volumes.  DIR
+lists each file's long name after its time; its short name (eg, README~1.TXT)
+works too.  Quote a name that contains a space.  Try these commands:
+
+  DIR /N                         list the files by long name
+  DIR *notes*                    wildcards match long names, too
+  TYPE "meeting notes.txt"       long names match in any case
+  MD "Holiday Photos"            new names keep the case you type
+  COPY "Shopping List.txt" "Shopping List (Copy).txt"
+  REN "Shopping List (Copy).txt" "Old Shopping List.txt"
+  DEL "old shopping*"
+  DIR /F /S                      list every file's full path
+  RUN "Hello World.bas"

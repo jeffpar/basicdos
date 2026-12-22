@@ -877,6 +877,12 @@ ENDPROC	ddcpu_seginfo
 ; its descriptor, in case we interrupted something that was using it (eg,
 ; CPU_MOVE).  In real mode, the bytes must start below 1Mb.
 ;
+; With paging, a physical (or linear) address beyond the memory that the
+; linear map maps (see SV_NPT) can only be read, and only within a page (eg,
+; a ROM just below 4Gb), which we map while we copy it (see PDE_TMP), with
+; interrupts disabled, so that nothing else can use PDE_TMP.  A selector's
+; address may be in a V86 machine's window instead (see WIN_ADDR).
+;
 ; Inputs:
 ;	AL = ADDR_* flags, BX:SI = address, CX = length
 ;	ES:DI -> buffer
@@ -918,11 +924,12 @@ rw0:	push	ax
 	pop	si			; SI = offset
 	pop	bp			; BP = length
 	pop	bx			; BL = ADDR_* flags
-	jc	rw9
+	mov	bh,0			; BH = 0 (no page to map)
+	jc	sg8
 	sub	ax,si			; AX = limit - offset
 	jb	sg8			; the offset is beyond the limit
 	test	bp,bp			; anything to copy?
-	jz	rw9			; no (and carry is clear)
+	jz	sg9			; no (and carry is clear)
 	dec	bp
 	cmp	ax,bp			; is the last byte within the limit?
 	jb	sg8			; no
@@ -942,16 +949,55 @@ rw0:	push	ax
 	shl	dx,cl
 	or	ax,dx			; AX = segment
 	jmp	short rw4
-rw2:	mov	si,SYS_GDT + SEL_TMP2
+rw2:	test	bl,ADDR_PHYS OR ADDR_LIN; a physical (or linear) address?
+	jz	rw3			; no
+	mov	al,ds:[SYS_VARS].SV_NPT
+	cbw
+	shl	ax,6
+	dec	ax			; AX = last 64K mapped (FFFFh if no paging)
+	cmp	ax,dx			; is the address mapped?
+	jae	rw3			; yes
+	test	bl,ADDR_WRITE		; no, so is this a write?
+	jnz	rw2a			; yes
+	mov	si,cx
+	and	si,PG_SIZE - 1
+	lea	ax,[si+bp-1]
+	cmp	ax,PG_SIZE		; is the last byte in the same page?
+	jb	rw2b			; yes
+rw2a:	jmp	cpu_inval
+rw2b:	pushf
+	pop	ax
+	mov	bh,ah
+	or	bh,80h			; BH = flags' high byte, plus bit 7
+	cli
+rw3:	mov	si,SYS_GDT + SEL_TMP2
 	push	ds:[si].DESC_LIMIT
 	push	ds:[si].DESC_BASE
 	push	word ptr ds:[si].DESC_BASE16
 	push	ds:[si].DESC_EXT
 	xchg	ax,cx			; DX:AX = address
+	sub	cx,cx			; CX = offset
 	push	bx
+	test	bh,bh			; is there a page to map?
 	mov	bx,SEL_TMP2
-	call	pm_ptr			; BX = selector, AX = offset (zero)
-	xchg	si,ax			; SI = offset
+	js	rw3a			; yes
+	call	pm_ptr			; BX = selector
+	jmp	short rw3b
+rw3a:	mov	cx,ax
+	and	cx,PG_SIZE - 1		; CX = offset
+	sub	ax,cx
+	or	al,PG_PRESENT		; DX:AX = the page's PTE (read-only)
+	push	es
+	push	dx
+	push	ax
+	mov	dx,TMP_ADDR
+	mov	ax,-2 * PG_SIZE
+	call	pm_ptr			; BX -> the page, and the directory
+	mov	es,bx
+	pop	word ptr es:[PG_SIZE+PDE_TMP]
+	pop	word ptr es:[PG_SIZE+PDE_TMP+2]
+	pop	es
+rw3b:	mov	si,cx			; SI = offset
 	xchg	ax,bx			; AX = selector
 	pop	bx
 rw4:	mov	cx,bp			; CX = length
@@ -967,7 +1013,15 @@ rw4:	mov	cx,bp			; CX = length
 	xchg	si,di			; DS:SI -> buffer, ES:DI -> the bytes
 rw5:	cld
 	rep	movsb
-	pop	es
+	test	bh,bh			; did we map a page?
+	jns	rw6			; no
+	mov	word ptr ds:[PG_SIZE+PDE_TMP],cx
+	db	0Fh,20h,0D8h		; MOV EAX,CR3
+	db	0Fh,22h,0D8h		; MOV CR3,EAX (flush the TLB)
+	test	bh,FL_INTS SHR 8	; were interrupts enabled?
+	jz	rw6			; no
+	sti
+rw6:	pop	es
 	pop	ds			; DS = SYSVARS again
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM
 	jz	rw9			; (carry is clear)

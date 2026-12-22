@@ -31,6 +31,16 @@ DIRF_AL		equ	DIRF_FULL OR DIRF_REV OR DIRF_SUBS OR DIRF_TIME
 DIRF_AH		equ	(DIRF_SIZE OR DIRF_NAME) SHL 9 ; /Z and /N in AH
 
 ;
+; DIR's filespec is at the start of LINEBUF (127 characters at most; see
+; getFileName), its last component (eg, "*.*") is saved at DIR_PAT, since
+; /S replaces it with each subdirectory's name, and DIR_TMP has 64 bytes for
+; other uses (eg, the path that dirHeader prints).  A component of over 63
+; characters (eg, an LFN) runs into DIR_TMP, so it can't be used with /S.
+;
+DIR_PAT		equ	LINEBUF+128
+DIR_TMP		equ	LINEBUF+192
+
+;
 ; dirFlags is the first of cmdDir's local variables, so that procedures in
 ; diropt.asm can reach it in cmdDir's frame, too.
 ;

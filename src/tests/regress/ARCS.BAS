@@ -1,7 +1,9 @@
 	REM ARCS.BAS: tests DIR, COPY, and TYPE of archives, which run
-	REM ARCHIVE.COM, DIR /V, and COPY to new archives.
+	REM ARCHIVE.COM, DIR /V, COPY to new archives, and DIR and COPY of a
+	REM disk image.
 	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
-	REM compressed with a different method (its name says which).
+	REM compressed with a different method (its name says which; SHRINK2 is
+	REM PKZIP 0.92's), and PKZIP 1.02 and ARC 5.12 can extract them all.
 	FAILS = 0
 	V$ = " "
 	DIR ARCS.ZIP\ /S > ARCS.TMP
@@ -20,23 +22,23 @@
 	V$ = " 98045851"
 	F$ = "ARCS.ARC\"
 	DIR F$/V > ARCS.TMP
-	M$ = "DIR variable" : W = 9 : GOSUB 100
+	M$ = "DIR variable" : W = 8 : GOSUB 100
 	DIR ARCS.ZIP\ /S /N /R /F > ARCS.TMP
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	LINE INPUT #1, A$
 	WHILE NOT EOF(1) : LINE INPUT #1, B$ : WEND
 	CLOSE #1
-	IF RIGHT$(A$, 19) <> "\ARCS.ZIP\STORE.TXT" OR RIGHT$(B$, 16) <> "\SUB\DEFLATE.TXT" THEN PRINT "DIR sort failed" : FAILS = FAILS + 1
+	IF RIGHT$(A$, 19) <> "\ARCS.ZIP\STORE.TXT" OR RIGHT$(B$, 16) <> "\SUB\SHRINK2.TXT" THEN PRINT "DIR sort failed" : FAILS = FAILS + 1
 	DIR ARCS.BAS\
 	IF ERRORLEVEL = 0 THEN PRINT "DIR bad archive failed" : FAILS = FAILS + 1
 	COPY ARCS.ZIP\ ARCT /S
 	IF ERRORLEVEL THEN PRINT "COPY /S failed" : FAILS = FAILS + 1
 	COPY ARCS.ARC\ ARCT
 	IF ERRORLEVEL THEN PRINT "COPY failed" : FAILS = FAILS + 1
-	COPY ARCS.ZIP\SUB\DEFLATE.TXT ARCT\ONE.TXT
+	COPY ARCS.ZIP\SUB\SHRINK2.TXT ARCT\ONE.TXT
 	IF ERRORLEVEL THEN PRINT "COPY file failed" : FAILS = FAILS + 1
 	DIR ARCT /S /V > ARCS.TMP
-	M$ = "DIR /V" : W = 18 : GOSUB 100
+	M$ = "DIR /V" : W = 17 : GOSUB 100
 	REM Compress ARCT's files into new archives, which DIR /V checks
 	COPY ARCT ARCN.ZIP\ /S
 	IF ERRORLEVEL THEN PRINT "COPY to ZIP failed" : FAILS = FAILS + 1
@@ -47,21 +49,29 @@
 	COPY ARCT\ONE.TXT ARCN.ARC\SUB\
 	IF ERRORLEVEL = 0 THEN PRINT "COPY ARC directory failed" : FAILS = FAILS + 1
 	DIR ARCN.ZIP\ /S /V > ARCS.TMP
-	M$ = "DIR new ZIP" : W = 18 : GOSUB 100
+	M$ = "DIR new ZIP" : W = 17 : GOSUB 100
 	DIR ARCN.ARC\ /V > ARCS.TMP
-	M$ = "DIR new ARC" : W = 17 : GOSUB 100
+	M$ = "DIR new ARC" : W = 16 : GOSUB 100
 	DIR ARCN.ZIP\STORE.TXT /V > ARCS.TMP
 	V$ = "      (1008) 98045851"
 	M$ = "DIR shrunk size" : W = 1 : GOSUB 100
 	DIR ARCN.ARC\STORE.TXT /V > ARCS.TMP
 	V$ = "       (947) 98045851"
 	M$ = "DIR crunched size" : W = 1 : GOSUB 100
+	REM Make a disk image (with FORMAT, and MOUNT on the VDISK drive D:),
+	REM whose output also checks that FORMAT can read the system volume
+	REM while a file on it (ARCS.TMP) is open for writing
+	FORMAT ARCN.IMG 160 > ARCS.TMP
+	IF ERRORLEVEL THEN PRINT "FORMAT image failed" : FAILS = FAILS + 1
+	MOUNT D: ARCN.IMG
+	IF ERRORLEVEL THEN PRINT "ARCS image skipped (no VDISK drive D:)" ELSE GOSUB 300
+	DEL ARCN.IMG
 	DEL ARCN.ZIP
 	DEL ARCN.ARC
 	REM TYPE's output must match, too
 	TYPE ARCS.ZIP\IMPLODE.TXT > ARCS.TMP
 	F$ = "ARCS.TMP" : GOSUB 200
-	TYPE ARCS.ARC\SQUASH9.TXT > ARCS.TMP
+	TYPE ARCS.ARC\CRUNCH8.TXT > ARCS.TMP
 	IF ERRORLEVEL THEN PRINT "TYPE failed" : FAILS = FAILS + 1
 	GOSUB 200
 	TYPE ARCS.ZIP\NONE.TXT > ARCS.TMP
@@ -81,10 +91,10 @@
 	IF FAILS THEN PRINT "ARCS failed" ELSE PRINT "ARCS passed"
 	END
 	DATA "SHRINK.TXT", "REDUCE1.TXT", "REDUCE2.TXT", "REDUCE3.TXT"
-	DATA "REDUCE4.TXT", "IMPLODE.TXT", "SUB\DEFLATE.TXT", "ONE.TXT"
+	DATA "REDUCE4.TXT", "IMPLODE.TXT", "SUB\SHRINK2.TXT", "ONE.TXT"
 	DATA "STORE1.TXT", "STORE2.TXT", "PACK3.TXT", "SQUEEZE4.TXT"
 	DATA "CRUNCH5.TXT", "CRUNCH6.TXT", "CRUNCH7.TXT", "CRUNCH8.TXT"
-	DATA "SQUASH9.TXT", ""
+	DATA ""
 	REM Count the files (all 1758 bytes) listed in ARCS.TMP whose lines
 	REM contain V$ (eg, a CRC); W is how many there should be
 100	N = 0
@@ -107,4 +117,17 @@
 	WEND
 	CLOSE
 	IF D THEN PRINT F$; " failed" : FAILS = FAILS + 1
+	RETURN
+	REM Copy ARCT's files to drive D:, and then check them in its image
+300	COPY ARCT D:\ /S > ARCS.TMP
+	IF ERRORLEVEL THEN PRINT "COPY to D: failed" : FAILS = FAILS + 1
+	MOUNT D: /D
+	V$ = " 98045851"
+	DIR ARCN.IMG\ /S /V > ARCS.TMP
+	M$ = "DIR image" : W = 17 : GOSUB 100
+	COPY ARCN.IMG\SUB\SHRINK2.TXT ARCT\IMAGE.TXT
+	F$ = "ARCT\IMAGE.TXT" : GOSUB 200
+	DEL F$
+	COPY ARCT\ONE.TXT ARCN.IMG\
+	IF ERRORLEVEL = 0 THEN PRINT "COPY into image failed" : FAILS = FAILS + 1
 	RETURN

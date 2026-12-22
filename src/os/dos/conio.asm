@@ -337,7 +337,8 @@ ENDPROC	tty_input
 ;
 DEFPROC	con_add,near
 	push	ax
-	call	con_getdlen		; CH = current display length
+	mov	cl,dh
+	call	con_getlen		; CH = current display length
 	pop	ax
 	mov	ah,[bp].TMP_CL		; AH = 0 or 1
 	cmp	bl,dh			; cursor at the end?
@@ -414,13 +415,10 @@ ENDPROC	con_back
 ;	read_line
 ;
 DEFPROC	con_beg
-	test	bx,bx			; any data to the left?
-	jz	cbg9			; no
 	call	con_getclen		; CH = total length, CL = length delta
 	sub	bx,bx			; update buffer position
-	mov	cl,ch			;
-	call	con_back		; move cursor back CL characters
-cbg9:	ret
+	mov	cl,ch
+	jmp	con_back		; move cursor back CL characters
 ENDPROC	con_beg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -445,20 +443,15 @@ ENDPROC	con_beg
 ;	read_line
 ;
 DEFPROC	con_clear
-	call	con_getelen		; CH = display length to end
-	mov	cl,ch
-	mov	ch,0
-	jcxz	ccl9
 	push	bx
+	call	con_getelen		; CH = display length to end
 	push	cx
 	call	con_end
 	pop	cx
-	mov	al,CHR_BACKSPACE
-ccl1:	call	write_char
-	loop	ccl1
+	call	con_bs			; erase CH display positions
 	pop	bx			; position prior to con_end
 	mov	dh,bl			; set displayed characters to BL
-ccl9:	ret
+	ret
 ENDPROC	con_clear
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -558,15 +551,16 @@ ENDPROC	con_end
 ;
 DEFPROC	con_esc
 	call	con_end
-	jmp	con_erase
-ENDPROC	con_esc
+ENDPROC	con_esc				; (falls into con_erase)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; con_erase
+; con_erase, con_erase1, con_bs
 ;
 ; Erases all the characters preceding the cursor.  Used to implement ESC
-; (and DOWN and CTRLX) by first calling con_end.
+; (and DOWN and CTRLX) by first calling con_end.  read_line calls con_erase1
+; with CH = their display length (from con_getclen), and con_clear calls
+; con_bs to erase CH display positions.
 ;
 ; Inputs:
 ;	BX = # characters preceding cursor
@@ -581,19 +575,21 @@ ENDPROC	con_esc
 ;	AX, BX, CX, DX, SI
 ;
 ; Called by:
-;	read_line
+;	con_clear (con_bs), con_esc (falls into it), read_line
 ;
 DEFPROC	con_erase
 	call	con_getclen		; CH = display length to cursor
+	DEFLBL	con_erase1,near
+	sub	dh,bl			; reduce displayed characters by BL
+	sub	bx,bx			; and reset BX
+	DEFLBL	con_bs,near		; (con_clear erases CH positions here)
 	mov	cl,ch
 	mov	ch,0
 	jcxz	cer9
 	mov	al,CHR_BACKSPACE
 cer1:	call	write_char
 	loop	cer1
-cer9:	sub	dh,bl			; reduce displayed characters by BL
-	sub	bx,bx			; and reset BX
-	ret
+cer9:	ret
 ENDPROC	con_erase
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -634,35 +630,10 @@ ENDPROC	con_gettype
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; con_getdlen
+; con_getclen, con_getlen
 ;
-; Gets the display length of all displayed characters.
-;
-; Inputs:
-;	BX = # characters preceding cursor
-;	DH = # characters displayed
-;	DL = starting column (required for display length calculations)
-;	ES:DI -> input buffer
-;
-; Outputs:
-;	CH = total length, CL = length delta of final character
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	con_add
-;
-DEFPROC	con_getdlen
-	mov	cl,dh
-	jmp	short con_getlen
-ENDPROC	con_getdlen
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; con_getclen
-;
-; Gets the display length of all characters preceding the cursor.
+; Gets the display length of all characters preceding the cursor (or of the
+; first CL characters, for con_getlen).
 ;
 ; Inputs:
 ;	BX = # characters preceding cursor
@@ -677,7 +648,7 @@ ENDPROC	con_getdlen
 ;	AX, BX, CX, DX, SI
 ;
 ; Called by:
-;	con_beg, con_erase, con_getdlen (via con_getlen), con_left
+;	con_add (con_getlen), con_beg, con_erase, con_left, read_line
 ;
 DEFPROC	con_getclen
 	mov	cl,bl			; CL = # of characters
@@ -857,8 +828,8 @@ DEFPROC	con_recall
 ;
 	call	con_end
 cr1:	call	con_right
-	jc	cr9
-	jmp	cr1
+	jnc	cr1
+	ret
 ENDPROC	con_recall
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -881,7 +852,7 @@ ENDPROC	con_recall
 ;	AX, BX, CX, DX, SI
 ;
 ; Called by:
-;	con_recall (also via cr9), con_rword, read_line
+;	con_recall, con_rword, read_line
 ;
 DEFPROC	con_right
 	cmp	bl,es:[di].INP_CNT	; more existing chars?
@@ -1006,6 +977,7 @@ ENDPROC	con_rword
 DEFPROC	con_ins
 	xor	byte ptr [bp].TMP_CL,1	; toggle insert mode
 	mov	cl,[bp].TMP_CL
+	DEFLBL	con_setins,near		; (read_line sets insert mode CL here)
 	mov	al,IOCTL_SETINS
 ENDPROC	con_ins				; (falls into con_ioctl)
 
@@ -1357,13 +1329,17 @@ ENDPROC	con_read
 ;	TMP_AH = 0 for normal input; otherwise, bit 0 is set for editing
 ;	notifications, bit 1 is set to display the buffer's existing
 ;	characters (INP_CNT) first, as if they had been recalled, bit 2
-;	is set to move the cursor back to position REG_CL after that, and
-;	bit 3 is set to ignore UP (eg, if there's no older command)
+;	is set to move the cursor back to position REG_CL after that, bit 3
+;	is set to ignore UP (eg, if there's no older command), and bit 4 is
+;	set if the characters are still displayed (see TAB below), with the
+;	cursor after them and REG_CH = their starting column
 ;
 ; Outputs:
 ;	INP_CNT = # characters entered; for an editing notification, REG_AL
 ;	is the key (eg, CHR_CTRLE for UP), REG_AH is the cursor position,
-;	and the line has been erased
+;	REG_DL is its starting column, REG_DH is its display length, and the
+;	line has been erased, except for TAB, which leaves the line displayed,
+;	with the cursor after it
 ;
 ; Modifies:
 ;	Any
@@ -1382,15 +1358,20 @@ DEFPROC	read_line,DOS
 
 	sub	cx,cx			; set insert mode OFF
 	mov	[bp].TMP_CX,cx		; TMP_CX tracks insert mode
-	mov	al,IOCTL_SETINS
-	call	con_ioctl
+	call	con_setins
 	mov	[bp].TMP_DX,ax		; save original insert mode
 
 	mov	al,IOCTL_GETPOS
 	call	con_ioctl		; AL = starting column
 	xchg	dx,ax			; DL = starting column
 	mov	dh,0			; DH = # display characters
-	test	byte ptr [bp].TMP_AH,2	; display existing characters?
+	mov	al,[bp].TMP_AH
+	test	al,10h			; are the characters still displayed?
+	jz	rl0a			; no
+	mov	dl,[bp].REG_CH		; DL = their starting column
+	mov	dh,es:[di].INP_CNT
+	mov	bl,dh			; with the cursor after them
+rl0a:	test	al,2			; display existing characters?
 	jz	rl1			; no
 	call	con_recall		; yes
 	test	byte ptr [bp].TMP_AH,4	; restore a cursor position?
@@ -1464,8 +1445,7 @@ rl8:	push	ax
 	call	write_char		; and display it
 
 rl8a:	mov	cx,[bp].TMP_DX		; restore original insert mode
-	mov	al,IOCTL_SETINS
-	call	con_ioctl
+	call	con_setins
 
 rl9:	mov	es:[di].INP_CNT,bl	; return character count in 2nd byte
 	ret
@@ -1474,12 +1454,19 @@ rl9:	mov	es:[di].INP_CNT,bl	; return character count in 2nd byte
 ; caller can display another, and return the characters that were displayed
 ; (eg, so that COMMAND can use them as a history search prefix), along with
 ; the cursor position (eg, so that COMMAND can complete a filename there).
+; TAB leaves the line displayed, since the completion may not change it, so
+; we return what the caller needs to erase it or to edit it again (bit 4).
 ;
 rl10:	mov	ah,bl			; AH = cursor position
 	mov	[bp].REG_AX,ax		; return it and the key in AX
 	call	con_end			; BL = # characters displayed
+	call	con_getclen		; CH = display length
+	mov	dh,ch
+	mov	[bp].REG_DX,dx		; return it and the starting column
+	cmp	byte ptr [bp].REG_AL,CHR_TAB
+	je	rl8a			; TAB
 	push	bx
-	call	con_erase
+	call	con_erase1
 	pop	bx
 	jmp	rl8a
 ENDPROC	read_line
@@ -1534,7 +1521,7 @@ EDIT_NKEYS	equ	($ - EDIT_KEYS) / size EDITKEY
 ;	None
 ;
 ; Called by:
-;	con_clear, con_erase, con_out, con_read, read_line, tty_echo, tty_write
+;	con_erase, con_out, con_read, read_line, tty_echo, tty_write
 ;
 DEFPROC	write_char,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

@@ -25,7 +25,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
-	EXTNEAR	<dirFull,dirOpts,dirSort,dirPull,dirSubs,dirSum>
+	EXTNEAR	<dirFull,dirLong,dirOpts,dirSort,dirPull,dirSubs,dirSum>
 	EXTNEAR	<callUpper>
 	EXTNEAR	<askSure,cmdStartSes,getToken,restartMsg>
 	EXTSTR	<DIR_DEF,PERIOD>
@@ -49,7 +49,9 @@ CODE    SEGMENT
 ; (see dirFull).  /V verifies each file, by reading it, and prints its CRC (see
 ; dirSum).  /F, /N, /R, /S, /T, /V, and /Z aren't part of the core, so dirOpts
 ; checks them through genUpper, which reports "Not enough memory" if it isn't
-; loaded.  If the filespec is in an archive, we don't get here (see arcSpec).
+; loaded.  With BASDOS32, each line ends with the file's full name (its LFN,
+; if any; see dirLong).  If the filespec is in an archive, we don't get here
+; (see arcSpec).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -72,7 +74,6 @@ DEFPROC	cmdDir
 	LOCVAR	dirDrive,word		; drive letter
 	LOCVAR	dirWide,byte		; /W columns per row (0 without /W)
 	LOCVAR	dirCol,byte		; /W columns left in the current row
-	LOCVAR	dirPat,byte,14		; last component of the filespec
 ;
 ; Any of /F, /N, /R, /S, /T, /V, and /Z (whose PSP_LETTERS bits are DIRF_*
 ; flags; see dircmd.inc) goes to dirOpts, which checks them and returns the
@@ -102,7 +103,7 @@ di0:	ENTER
 ;
 ; Split the filespec into its directory part (which dirTree extends with the
 ; name of each subdirectory) and its last component (eg, "*.*"), which we
-; save in dirPat.
+; save at DIR_PAT.
 ;
 di1:	mov	dx,si			; DX -> after the last ':' or path char
 di1a:	lodsb
@@ -114,10 +115,11 @@ di1b:	mov	dx,si
 di1c:	test	al,al
 	jnz	di1a
 	mov	si,dx
-	lea	di,[dirPat]
-	mov	cx,13			; (8 + 3 characters, a period, and 0)
-	rep	movsb
-	mov	[dirPat+13],cl		; (in case the component was longer)
+	lea	di,[bx+DIR_PAT]
+di1d:	lodsb
+	stosb
+	test	al,al
+	jnz	di1d
 	mov	di,dx			; DI -> end of the directory part
 	mov	al,14h			; AL = attributes (DIRATTR_SUBDIR and
 	TESTSW	<'A'>			; DIRATTR_SYSTEM); /A?
@@ -151,9 +153,9 @@ di7:	call	dirSpec			; restore the original filespec
 ; the first word of FFB_RESERVED, which BASDOS32 uses as the directory's high
 ; cluster word).
 ;
-	cmp	word ptr [dirPat],'*' OR ('.' SHL 8)
-	jne	di7b
-	cmp	word ptr [dirPat+2],'*'
+	cmp	word ptr [di],'*' OR ('.' SHL 8)
+	jne	di7b			; (DI -> DIR_PAT's copy)
+	cmp	word ptr [di+2],'*'
 	jne	di7b
 	mov	ax,word ptr [bx].LINEBUF
 	and	al,1Fh
@@ -182,7 +184,7 @@ ENDPROC	cmdDir
 ;
 ; dirTree
 ;
-; List the files in a directory that match dirPat, and then for /S, do the
+; List the files in a directory that match DIR_PAT, and then for /S, do the
 ; same for each of its subdirectories (recursively; see dirSubs, which is
 ; reached only after dirOpts has checked that it's loaded).
 ;
@@ -201,7 +203,7 @@ ENDPROC	cmdDir
 ;	cmdDir, dirSubs
 ;
 DEFPROC	dirTree
-	call	dirSpec			; append dirPat to the directory part
+	call	dirSpec			; append DIR_PAT to the directory part
 	call	dirFirst		; find the first match
 	jnc	dt1
 	cmp	al,ERR_NOFILE		; no matches?
@@ -220,10 +222,11 @@ ENDPROC	dirTree
 ;
 ; dirSpec
 ;
-; Append dirPat to the directory part of the filespec, and (dirFirst) find the
+; Append DIR_PAT to the directory part of the filespec, and (dirFirst) find the
 ; first match in the DTA.
 ;
 ; Inputs:
+;	BX -> CMDHEAP
 ;	DI -> end of the directory part of the filespec (in LINEBUF)
 ;	BP -> cmdDir's frame
 ;
@@ -239,7 +242,7 @@ ENDPROC	dirTree
 ;
 DEFPROC	dirSpec
 	push	di
-	lea	si,[dirPat]
+	lea	si,[bx+DIR_PAT]
 ds1:	lodsb
 	stosb
 	test	al,al
@@ -369,6 +372,8 @@ dl6b:	mov	ax,offset dirSum
 	mov	dx,ds:[PSP_DTA].FFB_DATE
 	mov	cx,ds:[PSP_DTA].FFB_TIME
 	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
+	mov	ax,offset dirLong
+	call	callUpper		; print the file's full name (LFN)
 	call	printCRLF
 	DEFLBL	dirNoSum,near		; (or if there isn't one, an error)
 ;
@@ -461,7 +466,7 @@ dh0a:	mov	[dirFree],bx		; available clusters
 	mov	bx,ds:[PSP_HEAP]	; BX -> CMDHEAP again
 	mov	[dirClus],ax		; bytes per cluster
 	push	di
-	lea	di,[bx].LINEBUF+176	; (past the filespec in LINEBUF)
+	lea	di,[bx+DIR_TMP]		; (past the filespec in LINEBUF)
 	mov	dx,di			; DX -> volume label filespec
 	mov	ax,[dirDrive]
 	mov	ah,':'
@@ -494,7 +499,7 @@ dh2a:	test	[dirFlags],DIRF_EMPTY	; is there a match to find again?
 	jnz	dh4			; no (a label's FFB is the root's, too)
 	call	dirFirst		; find the first match again
 	jc	dh9
-dh4:	lea	si,[bx].LINEBUF+192	; DS:SI -> 64-byte path buffer
+dh4:	lea	si,[bx+DIR_TMP]		; DS:SI -> 64-byte path buffer
 	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
 	mov	ah,DOS_DSK_GETCWD
 	int	21h

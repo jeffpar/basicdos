@@ -25,7 +25,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<allocText,freeCache,memError,writeStrCRLF,usageError>
-	EXTNEAR	<getToken,getFileName,chkExt,addString,openOutput>
+	EXTNEAR	<getToken,getFileCase,chkExt,addString,openOutput>
 	EXTNEAR	<closeOutput>
 	EXTNEAR	<writeOutput,writeError,openError,noFile,syntaxMsg>
 	EXTNEAR	<genUpper>
@@ -117,8 +117,7 @@ DEFPROC	cmdSave
 	jmp	memError
 sv0:
 	mov	dl,[bx].CMD_ARG
-	sub	cx,cx			; (no default filename)
-	call	getFileName		; DS:SI -> filename, CX = length
+	call	getFileCase		; DS:SI -> filename, CX = length
 	jnc	sv1
 	jmp	noFile
 sv1:	call	chkExt			; does the filename have an extension?

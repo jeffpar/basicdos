@@ -2060,6 +2060,7 @@ adw1:	call	skip_space
 	jnc	adw1
 al_err:	jmp	asm_err
 al_db:	mov	di,[a_off]
+	mov	bx,1			; (bytes)
 	call	store_list
 	jc	al_err
 adw9:	ret

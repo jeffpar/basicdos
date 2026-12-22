@@ -146,6 +146,23 @@ SIG_CEN		equ	0201h
 SIG_END		equ	0605h
 
 ;
+; An IMG file's list of entries (see openImg) has a record for each one: the
+; last 10 bytes of its DIRENT (in the same order), and its entire name, with a
+; backslash after each directory (and after the name of a directory).  The
+; first record is the root's, with no name.
+;
+IMGREC		struc
+IR_TIME		dw	?	; 00h: time
+IR_DATE		dw	?	; 02h: date
+IR_CLN		dw	?	; 04h: first cluster
+IR_SIZE		dd	?	; 06h: size
+IR_NAME		db	?	; 0Ah: name (null-terminated)
+IMGREC		ends
+IMG_PATH	equ	128	; longest name (including the null)
+IMG_CHUNK	equ	8000h	; most of a directory that's read at once
+FAT_WIN		equ	514	; part of the FAT that's read at once
+
+;
 ; Values of entMethod: 1 through 9 are ARC's own types, the rest are ZIP's
 ; methods, and zero is anything that we can't decompress (see METHODS).
 ;

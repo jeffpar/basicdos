@@ -124,7 +124,7 @@ ENDPROC	zap_buffers
 ;
 ; Called by:
 ;	add_dirent, file_request (via new_buffer), get_cln, get_dirent,
-;	init_cln (via new_buffer), mv_par, set_cln
+;	init_cln (via new_buffer), lfn_ent, mv_par, set_cln
 ;
 DEFPROC	read_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

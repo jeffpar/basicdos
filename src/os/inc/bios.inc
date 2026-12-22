@@ -80,6 +80,9 @@ FDC_FORMAT	equ	05h	; ES:BX -> sector IDs (see format_track)
 FDC_SETDASD	equ	17h	; PC AT: set media type (AL) for format
 FDC_SETMEDIA	equ	18h	; set media type (CH = last cyl, CL = sectors)
 HDC_GETPARMS	equ	08h	; DL=80h; DL:=# drives (if carry clear)
+HDC_CHKEXT	equ	41h	; BX=55AAh; BX:=AA55h, CX:=support bits
+HDC_EXTREAD	equ	42h	; DS:SI -> packet (see edd_rw in hdddev.asm)
+HDC_EXTWRITE	equ	43h	; likewise (AL=0 for no verify)
 
 FDCERR_BADCMD	equ	01h	; bad (BIOS) command
 FDCERR_BADMARK	equ	02h	; bad address mark

@@ -15,7 +15,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<getFileName,getToken,chkDir,freeEnv,openError,openInput>
+	EXTNEAR	<getFileCase,getToken,chkDir,freeEnv,openError,openInput>
 	EXTNEAR	<openMode,closeInput,closeOutput,readInput,writeOutput>
 	EXTNEAR	<writeError,noFile,scanSpec,walkFiles,genUpper>
 	EXTNEAR	<askCopy,copySubs>
@@ -93,8 +93,7 @@ cp1:	inc	dx			; DL = index of output filespec
 	mov	al,[si]
 	cmp	al,[bx].SWITCH_CHAR
 	je	cp1
-cp1a:	sub	cx,cx			; (no default)
-	call	getFileName		; DS:SI -> output filespec in LINEBUF
+cp1a:	call	getFileCase		; DS:SI -> output filespec in LINEBUF
 	lea	di,[bx].LINEBUF		; DI -> output filename buffer
 	jc	cp2			; no output, so use input filename
 	call	scanSpec		; any wildcards in the output?

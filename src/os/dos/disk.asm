@@ -27,7 +27,7 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<bpb_total>
 	EXTNEAR	<find_dirent>
 	IFDEF	DOS32
-	EXTNEAR	<get_dcln,set_bpb32>
+	EXTNEAR	<get_dcln,set_bpb32,lfn_init,lfn_mode,lfn_scan>
 	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -416,8 +416,8 @@ ENDPROC	new_bpb
 ;
 ; Called by:
 ;	chk_volume, del_dirent, dsk_fnext, dsk_getcwd, dsk_getinfo, get_path,
-;	mv_file, name_fcb, new_bpb (via gb0), resize_file, sfb_commit,
-;	sfb_create, sfb_read, write_file
+;	lfn_full, lfn_path, lfn_walk, mv_file, name_fcb, new_bpb (via gb0),
+;	resize_file, sfb_commit, sfb_create, sfb_read, write_file
 ;
 DEFPROC	get_bpb,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -508,6 +508,8 @@ ENDPROC	get_bpb
 ;	alone matches only normal files (eg, not volume labels), and as in DOS,
 ;	BL = DIRATTR_SEARCH OR DIRATTR_VOLUME matches only volume labels.
 ;	Otherwise, an entry matches if it has any of the attributes in BL.
+;	In BASDOS32, LFN entries never match, and SCB_FILENAME can hold an
+;	LFN or an LFN pattern (see lfn_scan).
 ;	DI -> BPB
 ;	SCB_DIRCLN contains the directory (1st cluster, or 0 for the root)
 ;	SCB_FILENAME contains the filename
@@ -521,16 +523,33 @@ ENDPROC	get_bpb
 ;
 ; Called by:
 ;	chk_filename, dsk_fnext, dsk_mkdir, dsk_rmdir, find_fcb, fsd_rmdir,
-;	get_dir, get_parent, mv_file, sfb_commit
+;	get_dir, get_parent, lfn_alias, mv_file, sfb_commit
 ;
 DEFPROC	get_dirent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
 	cmp	es:[di].BPB_FATS,0	; does the volume have a FAT?
 	jne	gd0			; yes
-	jmp	find_dirent		; no, so its driver has the DIRENTs
+	IFDEF	DOS32
+;
+; The driver has no long names to search for an LFN pattern (see lfn_comp),
+; so that's an error (which COMMAND's tabFind checks for).
+;
+	push	bx
+	mov	bx,es:[scb_active]
+	cmp	word ptr es:[bx].SCB_FILENAME+1,LFN_MARK OR (LFN_MARK SHL 8)
+	pop	bx
+	jne	gd0a
+	mov	ax,ERR_ACCDENIED
+	stc
+	ret
+	ENDIF
+gd0a:	jmp	find_dirent		; no, so its driver has the DIRENTs
 	DEFLBL	get_fatent,near		; (see set_fault)
 gd0:	X32	<push dx>
 	push	bp
+	IFDEF	DOS32
+	call	lfn_init		; set up any LFN pattern
+	ENDIF
 	sub	bp,bp			; BP = 1st relative sector to search
 	sub	cx,cx
 	test	ax,ax
@@ -548,7 +567,12 @@ gd0:	X32	<push dx>
 ; We simply loop around to the top of the directory and stop when we reach
 ; this same sector again.
 ;
-gd1:	call	get_dircln
+gd1:
+	IFDEF	DOS32
+	call	lfn_mode		; are we looking for an LFN?
+	je	gd2			; yes, so start at the 1st sector
+	ENDIF
+	call	get_dircln
 	xchg	si,ax			; SI = directory
 	mov	al,es:[di].BPB_DRIVE	; AL = drive #
 	mov	dx,es:[buf_head]
@@ -594,6 +618,10 @@ gd4:	call	get_dircln		; record the buffer's directory
 
 gd5:	cmp	byte ptr [si],DIRENT_END
 	je	gd6			; 0 indicates end of allocated entries
+	IFDEF	DOS32
+	call	lfn_scan		; is it an LFN entry?
+	jc	gd5e			; yes, so skip it
+	ENDIF
 	cmp	byte ptr [si],DIRENT_DELETED
 	je	gd5e
 	test	bl,bl			; any attributes specified?
@@ -620,6 +648,12 @@ gd5a:	push	di
 	mov	bx,[scb_active]
 	lea	di,[bx].SCB_FILENAME + 1; skip drive # for DIRENT comparison
 	pop	bx
+	IFDEF	DOS32
+	cmp	byte ptr es:[di],LFN_MARK ; an LFN pattern (see lfn_scan)?
+	jne	gd5b			; no
+	pop	di			; yes, and lfn_scan matched it
+	jmp	short gd8a
+	ENDIF
 gd5b:	mov	bh,es:[di]
 	inc	di
 	cmp	bh,'?'
@@ -668,7 +702,7 @@ gd7b:	mov	ax,ERR_NOFILE		; out of sectors, so no match
 gd7a:	jmp	short gd9
 
 gd8:	lea	si,[si-11]		; rewind SI to matching DIRENT
-	mov	cx,si
+gd8a:	mov	cx,si
 	sub	ax,es:[di].BPB_SECBYTES
 	sub	cx,ax			; CX = DIRENT offset
 	xchg	ax,dx			; AX = relative sector #
@@ -699,7 +733,7 @@ ENDPROC	get_dirent
 ;	AX
 ;
 ; Called by:
-;	add_dirent, dir_lba, dsk_mkdir, dsk_rmdir, get_dirent
+;	add_dirent, dir_lba, dsk_mkdir, dsk_rmdir, get_dirent, lfn_ent
 ;
 DEFPROC	get_dircln,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -730,7 +764,7 @@ ENDPROC	get_dircln
 ;	AX
 ;
 ; Called by:
-;	add_dirent, get_dirent
+;	add_dirent, get_dirent, lfn_ent
 ;
 DEFPROC	dir_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

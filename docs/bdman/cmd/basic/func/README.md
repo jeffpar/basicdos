@@ -322,7 +322,7 @@ Returns the cursor's row, starting at 1 (see [POS](#pos) and [LOCATE](../../devi
 
 > CURDIR$
 
-Returns the current drive and directory as a string, in the same form that [CD](../../disk/#cd) displays (eg, `C:\BASIC`, or `C:\` in the root directory).  `LEFT$(CURDIR$,1)` is the current drive letter.
+Returns the current drive and directory as a string, in the same form that [CD](../../disk/#cd) displays (eg, `C:\BASIC`, or `C:\` in the root directory).  `LEFT$(CURDIR$,1)` is the current drive letter.  With BASDOS32.COM, the path uses [long directory names](../../disk/), which can contain spaces, so quote it in a command.
 
 #### DATE$ {#date}
 

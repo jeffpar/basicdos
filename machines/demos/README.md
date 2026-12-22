@@ -63,6 +63,7 @@ To compare BASIC-DOS features to other systems, check out these featured [PCjs](
 - [IBM PC AT running MS-DOS 3.30](dos/3.30/)
 - [COMPAQ DeskPro 386 running Microsoft OS/2 2.0](os2/2.0/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager](bd/sm/)
+- [COMPAQ DeskPro 386 running BASIC-DOS with Long Filenames](bd/lfn/)
 - [DEC VT100 Terminal connected to SDF.ORG](misc/sdf/)
 
 When the boot sector displays `Diskette loading...`, you can press a key or wait 2 seconds to continue.  The XT, AT, and 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.

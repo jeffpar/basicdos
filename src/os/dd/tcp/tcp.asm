@@ -868,10 +868,20 @@ tw4:	mov	al,TCP_ACK + TCP_PSH
 	mov	ax,es:[CT_SNDNXT].LW
 	mov	es:[CT_SNDMAX],ax
 tw4a:	jmp	tw2
-tw5:	call	wait_more
-	jc	tw5a			; (interrupted)
-	jmp	tw1
-tw5a:	jmp	tw7
+;
+; The other end usually acknowledges our data long before a sleep would end,
+; so with an adapter, we poll until there's been no progress for POLL_TICKS.
+;
+tw5:	cmp	[eth_recv]._SEG,0	; an Ethernet adapter?
+	je	tw5a			; no
+	call	get_ticks
+	sub	ax,es:[CT_TIME]
+	cmp	ax,POLL_TICKS		; should we keep polling?
+	jb	tw5b			; yes
+tw5a:	call	wait_more
+	jc	tw5c			; (interrupted)
+tw5b:	jmp	tw1
+tw5c:	jmp	tw7
 ENDPROC	tcp_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1392,7 +1402,8 @@ ENDPROC	wait_rx
 ;
 ; wait_tick
 ;
-; Sleeps for a tick (55ms).
+; Sleeps until the next tick (a sleep of 55ms would end at the one after it;
+; see IOCTL_WAIT in clkdev.asm).
 ;
 ; Inputs:
 ;	None
@@ -1412,7 +1423,7 @@ DEFPROC	wait_tick
 	push	di
 	push	es
 	sub	cx,cx
-	mov	dx,55			; CX:DX = 55ms
+	mov	dx,cx			; CX:DX = 0ms
 	DOSUTIL	SLEEP
 	pop	es
 	pop	di

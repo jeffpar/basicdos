@@ -36,11 +36,15 @@ HIST_SIZE	equ	1024		; size of the history block, in bytes
 ;
 TABDATA		struc
 TAB_DTA		db size FFB + 1 dup (?)	; 00h: DTA (and a byte for PATHCHAR)
-TAB_SPEC	db   68 dup (?)		; 2Ch: word to complete, "*.*", null
-TAB_ORIG	dw	?		; 70h: typed name (in TAB_SPEC)
-TAB_OLEN	db	?		; 72h: length of the typed name
+TAB_SPEC	db   69 dup (?)		; 2Ch: word to complete, "**.*", null
+TAB_WLEN	dw	?		; 71h: length of the word (in TAB_SPEC)
 TAB_NAME	db	?		; 73h: position of the name in the line
 TAB_POS		db	?		; 74h: cursor position (-1: no search)
+TAB_COLS	dw	?		; 75h: line's start column and length
+TAB_WORD	db	?		; 77h: position of the word in the line
+TAB_QUOT	db	?		; 78h: is the word quoted? (2 if by us)
+TAB_PRE		db   65 dup (?)		; 79h: room for a quote and directory
+TAB_FULL	db  257 dup (?)		; BAh: name (and PATHCHAR or quote)
 TABDATA		ends
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -136,14 +140,22 @@ gl7:	mov	dx,cx
 ;
 ; Complete the filename at the cursor, and display the line again with the
 ; cursor after it.  The line displayed is then the typed line (entry 0).
+; The line editor leaves the line displayed for TAB (with its starting column
+; and display length in DX), and tabPut erases it only if the line changes,
+; so a search that finds nothing redisplays nothing.
 ;
-gl10:	call	tabCmd			; CL = cursor position
+gl10:	mov	[bx].TOKENBUF.TAB_COLS,dx
+	call	tabCmd			; CL = cursor position
 	push	cx
 	sub	cx,cx			; CX = 0 (the typed line)
 	mov	al,7			; AL = 7 to restore the cursor, too
 	call	chkOlder
 	pop	cx
-	lea	dx,[bx].INPUTBUF
+	mov	ch,byte ptr [bx].TOKENBUF.TAB_COLS
+	cmp	byte ptr [bx].TOKENBUF.TAB_COLS+1,0
+	je	gl11			; the line was erased (or was empty)
+	or	al,10h			; it's still displayed (CH = column)
+gl11:	lea	dx,[bx].INPUTBUF
 	DOSUTIL	EDITLN
 	sub	cx,cx			; CX = 0 (the typed line)
 	jmp	gl2a
@@ -410,7 +422,12 @@ ENDPROC	chkOlder
 ; after the last one, the typed name is restored (UP or DOWN ends the search,
 ; too).  To search inside a completed directory, PATHCHAR is typed again,
 ; and the name replaces it.  If there's no word (eg, the cursor follows a
-; space), a TAB is inserted.
+; space), a TAB is inserted.  With BASDOS32, names are matched and completed
+; with their long names (see tabFind), and a name that contains a space (or
+; one of "+,;=") gets a quote before the word, unless the cursor is already
+; inside quotes, in which case the word begins after the quote; a quoted
+; filename also gets a closing quote (but a directory doesn't, so that the
+; path can go on).
 ;
 ; The search's state is in TOKENBUF (see TABDATA), and LINEBUF has a copy of
 ; the line, so that we can tell whether the line has been changed since the
@@ -451,7 +468,30 @@ tc1:	mov	[bx].TOKENBUF.TAB_POS,dl
 	mov	si,di
 	add	si,dx			; SI -> cursor
 	mov	cx,dx			; CX = # characters before it
+	mov	[bx].TOKENBUF.TAB_QUOT,ch
 	jcxz	tc3
+;
+; If an odd number of quotes precedes the cursor, the word begins after the
+; last one (and can contain spaces).
+;
+	push	cx
+	push	di
+	mov	ax,'"'			; AL = quote, AH = 0 (even)
+tq1:	repne	scasb
+	jne	tq2
+	xor	ah,1			; AH = 1 if odd
+	jcxz	tq2
+	jmp	tq1
+tq2:	pop	di
+	pop	cx
+	mov	[bx].TOKENBUF.TAB_QUOT,ah
+	test	ah,ah			; is the cursor inside quotes?
+	jz	tc2			; no
+tq3:	dec	si
+	cmp	[si],al			; is this the quote?
+	jne	tq3			; no
+	inc	si			; SI -> the word after it
+	jmp	short tc3
 ;
 ; Find the start of the word: the first character after a space (or control
 ; character), quote, or symbol that separates filenames.
@@ -474,7 +514,10 @@ tc2:	mov	al,[si-1]
 tc2a:	dec	si
 	loop	tc2
 
-tc3:	mov	cx,dx
+tc3:	mov	ax,si
+	sub	ax,di
+	mov	[bx].TOKENBUF.TAB_WORD,al
+	mov	cx,dx
 	add	cx,di
 	sub	cx,si			; CX = length of the word
 	jnz	tc4			; there is one
@@ -482,10 +525,11 @@ tc3:	mov	cx,dx
 	lea	si,[bx].TOKENBUF.TAB_SPEC
 	mov	byte ptr [si],CHR_TAB
 	inc	cx			; insert one TAB
+	mov	dh,dl
 	jmp	tc8
 tc3a:	jmp	tc9
 
-tc4:	cmp	cx,size TAB_SPEC - 4	; is there room for "*.*" and null?
+tc4:	cmp	cx,size TAB_SPEC - 5	; is there room for "**.*" and null?
 	ja	tc3a			; no, so leave the word alone
 ;
 ; If the word ends with two PATHCHARs (eg, a PATHCHAR typed after a completed
@@ -502,10 +546,12 @@ tc4:	cmp	cx,size TAB_SPEC - 4	; is there room for "*.*" and null?
 	cmp	al,[bx].PATH_CHAR	; and PATHCHAR?
 	jne	tc4a			; no
 	dec	cx			; yes, so leave the last one out
-tc4a:
+tc4a:	mov	[bx].TOKENBUF.TAB_WLEN,cx
 ;
 ; Copy the word to TAB_SPEC, noting where its name begins (DX) and whether
-; the name has a period (AH).
+; the name has a period (AH).  The name gets "**" (and ".*" if it has no
+; period): BASDOS treats that as "*" (and ".*"), while BASDOS32 treats it as
+; a long-name pattern, since "*" doesn't end the name.
 ;
 	lea	di,[bx].TOKENBUF.TAB_SPEC
 	mov	dx,si			; DX -> name (so far)
@@ -522,18 +568,13 @@ tc5a:	cmp	al,':'
 tc5b:	mov	dx,si			; the name begins after PATHCHAR or ':'
 	mov	ah,0
 tc5c:	loop	tc5
-	sub	si,dx
-	xchg	ax,si			; AX = length of the name
-	mov	[bx].TOKENBUF.TAB_OLEN,al
-	neg	ax
-	add	ax,di
-	mov	[bx].TOKENBUF.TAB_ORIG,ax
-	lea	ax,[bx].INPUTBUF.INP_DATA
-	sub	dx,ax
+	lea	si,[bx].INPUTBUF.INP_DATA
+	sub	dx,si
 	mov	[bx].TOKENBUF.TAB_NAME,dl
-	mov	al,'*'
-	stosb
-	test	si,0FF00h		; does the name have a period?
+	mov	dh,ah
+	mov	ax,'**'
+	stosw
+	test	dh,dh			; does the name have a period?
 	jnz	tc5d			; yes
 	mov	ax,'*.'
 	stosw				; no, so match any extension
@@ -544,14 +585,23 @@ tc5d:	mov	byte ptr [di],0
 tc6:	mov	ah,DOS_DSK_FNEXT
 tc7:	call	tabFind			; SI -> name, CX = length
 	jc	tc7a			; no (more) matches
+	call	tabQuote		; add quotes if needed
 	call	tabPut			; replace the name
-	jc	tc6			; it doesn't fit, so try the next
-	mov	cl,[bx].TOKENBUF.TAB_POS
+	jnc	tq10			; it fits
+	cmp	dh,[bx].TOKENBUF.TAB_NAME; did we just add a quote?
+	je	tc6			; no, so try the next
+	dec	[bx].TOKENBUF.TAB_NAME	; yes, so undo that
+	mov	[bx].TOKENBUF.TAB_QUOT,0
+	jmp	tc6
+tq10:	mov	cl,[bx].TOKENBUF.TAB_POS
 	ret
 
-tc7a:	mov	si,[bx].TOKENBUF.TAB_ORIG
-	mov	cl,[bx].TOKENBUF.TAB_OLEN
-	mov	ch,0			; restore the typed name
+;
+; Restore the typed word (which replaces any quotes that we added, too).
+;
+tc7a:	lea	si,[bx].TOKENBUF.TAB_SPEC
+	mov	cx,[bx].TOKENBUF.TAB_WLEN
+	mov	dh,[bx].TOKENBUF.TAB_WORD
 tc8:	call	tabPut
 tc9:	mov	cl,-1
 	xchg	cl,[bx].TOKENBUF.TAB_POS; CL = cursor (and no search now)
@@ -560,18 +610,128 @@ ENDPROC	tabCmd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; tabQuote
+;
+; Adds quotes to the name that tabFind found, if the word is quoted, or if the
+; name needs quotes (which then precede the whole word).  A command can't be
+; quoted, so if the word is one (ie, it begins the line, or follows a "|" or
+; ":"), we use the file's short name instead of a name that needs quotes.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	SI -> name (TAB_FULL), CX = length
+;
+; Outputs:
+;	SI -> characters for tabPut, CX = length, DH = position to replace
+;	from; if a quote was added before the word, TAB_NAME is updated (so
+;	it's not DH) and TAB_QUOT is 2
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	tabCmd
+;
+DEFPROC	tabQuote
+	mov	dh,[bx].TOKENBUF.TAB_NAME
+	cmp	[bx].TOKENBUF.TAB_QUOT,0; is the word quoted?
+	jne	tq8			; yes
+;
+; If the name contains a space (or one of "+,;="), put a quote (and the
+; word's directory, if any) before it, and replace the word instead.
+;
+	push	cx
+	push	si
+tq4:	lodsb
+	cmp	al,' '
+	je	tq5
+	cmp	al,'+'			; '+' or ','?
+	jb	tq4a
+	cmp	al,','
+	jbe	tq5
+	cmp	al,';'
+	je	tq5
+	cmp	al,'='
+	je	tq5
+tq4a:	loop	tq4
+	pop	si
+	pop	cx
+	ret				; it doesn't need quotes
+tq5:	pop	si			; SI -> name
+	pop	cx
+;
+; Is the word a command?
+;
+	mov	al,[bx].TOKENBUF.TAB_WORD
+	mov	ah,0
+	mov	di,ax
+tq6:	test	di,di			; does the word begin the line?
+	jz	tq7			; yes
+	dec	di
+	mov	al,[bx+di].INPUTBUF.INP_DATA
+	cmp	al,' '
+	je	tq6
+	cmp	al,'|'
+	je	tq7			; yes
+	cmp	al,':'
+	jne	tq7a			; no
+tq7:	lea	si,[bx].TOKENBUF.TAB_DTA.FFB_NAME
+	jmp	tabLen			; use the short name
+tq7a:	add	cx,si
+	push	cx			; save the end of the name
+	mov	al,dh
+	mov	dh,[bx].TOKENBUF.TAB_WORD
+	sub	al,dh
+	cbw				; AX = length of the word's directory
+	xchg	cx,ax
+	sub	si,cx
+	dec	si			; SI -> room for a quote and directory
+	mov	di,si
+	mov	al,'"'
+	stosb
+	push	si
+	mov	al,dh
+	mov	ah,0
+	lea	si,[bx].INPUTBUF.INP_DATA
+	add	si,ax			; SI -> the word's directory
+	rep	movsb
+	pop	si			; SI -> quote
+	pop	cx
+	sub	cx,si			; CX = new length
+	inc	[bx].TOKENBUF.TAB_NAME	; the name moves after the quote
+	mov	[bx].TOKENBUF.TAB_QUOT,2
+tq8:	test	[bx].TOKENBUF.TAB_DTA.FFB_ATTR,10h
+	jnz	tq9			; a directory has no closing quote
+	mov	al,[bx].TOKENBUF.TAB_POS
+	cmp	al,[bx].INPUTBUF.INP_CNT; does anything follow the cursor?
+	jae	tq8a			; no
+	mov	ah,0
+	mov	di,ax
+	cmp	[bx+di].INPUTBUF.INP_DATA,'"'
+	je	tq9			; yes, a closing quote
+tq8a:	mov	di,si
+	add	di,cx
+	mov	byte ptr [di],'"'
+	inc	cx
+tq9:	ret
+ENDPROC	tabQuote
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; tabFind
 ;
 ; Finds the first or next file or directory that matches TAB_SPEC, skipping
-; "." and "..", with TAB_DTA as the DTA (and then restores the DTA).
+; "." and "..", with TAB_DTA as the DTA (and then restores the DTA), and
+; copies its name to TAB_FULL: its full name (DOS_DSK_GETCWD with DL = 7Fh,
+; which only BASDOS32 supports), or else its short name.
 ;
 ; Inputs:
 ;	AH = DOS_DSK_FFIRST or DOS_DSK_FNEXT
 ;	BX -> CMDHEAP
 ;
 ; Outputs:
-;	Carry clear if found, SI -> name, CX = length (with PATHCHAR, if a
-;	directory); carry set if not
+;	Carry clear if found, SI -> name (TAB_FULL), CX = length (with
+;	PATHCHAR, if a directory); carry set if not
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
@@ -588,19 +748,50 @@ DEFPROC	tabFind
 	lea	dx,[bx].TOKENBUF.TAB_SPEC
 	mov	cx,10h			; DIRATTR_SUBDIR (for directories)
 tf1:	int	21h
-	jc	tf2
-	mov	ah,DOS_DSK_FNEXT
+	jnc	tf1a
+;
+; BASDOS32 allows a long-name pattern only on a FAT volume, so on any other
+; (eg, a CD-ROM), remove one "*" from "**" and search again.
+;
+	cmp	al,ERR_ACCDENIED
+	stc
+	jne	tf2
+	mov	di,dx
+	add	di,[bx].TOKENBUF.TAB_WLEN
+	lea	si,[di+1]
+	cmp	byte ptr [si],'*'	; have we already done that?
+	stc
+	jne	tf2			; yes
+	push	cx
+	mov	cx,4
+	rep	movsb
+	pop	cx
+	mov	ah,DOS_DSK_FFIRST
+	jmp	tf1
+tf1a:	mov	ah,DOS_DSK_FNEXT
 	cmp	byte ptr [bx].TOKENBUF.TAB_DTA.FFB_NAME,'.'
 	je	tf1			; skip "." and ".."
+	lea	si,[bx].TOKENBUF.TAB_FULL
+	mov	cx,size TAB_FULL - 1	; (leave room for PATHCHAR)
+	mov	dl,7Fh
+	mov	ah,DOS_DSK_GETCWD
+	int	21h			; get the full name
+	jnc	tf2			; (carry clear)
+	mov	di,si
+	lea	si,[bx].TOKENBUF.TAB_DTA.FFB_NAME
+	mov	cx,size FFB_NAME
+	rep	movsb			; or else the short name
+	clc
 tf2:	pushf
 	mov	dx,PSP_DTA
 	mov	ah,DOS_DSK_SETDTA
 	int	21h			; restore the DTA
 	popf
 	jc	tf9
-	lea	si,[bx].TOKENBUF.TAB_DTA.FFB_NAME
+	lea	si,[bx].TOKENBUF.TAB_FULL
+	DEFLBL	tabLen,near		; (tabQuote gets the short name here)
 	mov	di,si
-	mov	cx,size FFB_NAME
+	mov	cx,size TAB_FULL
 	mov	al,0
 	repne	scasb
 	dec	di			; DI -> null
@@ -617,14 +808,17 @@ ENDPROC	tabFind
 ;
 ; tabPut
 ;
-; Replaces the characters from TAB_NAME to the cursor (TAB_POS) with the
+; Replaces the characters from DH to the cursor (TAB_POS) with the
 ; specified characters, by building the new line in LINEBUF and then copying
-; it to INPUTBUF, and moves the cursor (TAB_POS) after them.
+; it to INPUTBUF, and moves the cursor (TAB_POS) after them.  If the line
+; changes, we also erase the displayed line (see TAB_COLS), and zero its
+; display length, so that readCmd displays the new line.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	DS:SI -> characters
 ;	CX = # characters
+;	DH = position to replace from (usually TAB_NAME)
 ;
 ; Outputs:
 ;	Carry clear if replaced, set if the line would be too long
@@ -636,10 +830,13 @@ ENDPROC	tabFind
 ;	tabCmd
 ;
 DEFPROC	tabPut
+	cmp	ch,1			; more than 255 characters?
+	cmc
+	jc	tp9			; yes
 	mov	al,[bx].INPUTBUF.INP_CNT
 	sub	al,[bx].TOKENBUF.TAB_POS
 	mov	dl,al			; DL = # characters after the cursor
-	mov	ah,[bx].TOKENBUF.TAB_NAME
+	mov	ah,dh
 	add	ah,cl			; AH = new cursor position
 	jc	tp9
 	add	al,ah			; AL = new length
@@ -652,7 +849,7 @@ DEFPROC	tabPut
 	push	si
 	push	cx
 	lea	si,[bx].INPUTBUF.INP_DATA
-	mov	cl,[bx].TOKENBUF.TAB_NAME
+	mov	cl,dh
 	rep	movsb			; copy the characters before the name
 	pop	cx
 	pop	si
@@ -667,8 +864,19 @@ DEFPROC	tabPut
 	lea	di,[bx].INPUTBUF.INP_CNT
 	mov	cl,[si]
 	inc	cx			; CX = length byte and characters
-	rep	movsb			; copy the new line to INPUTBUF
-	clc
+	repe	cmpsb			; is the line unchanged?
+	je	tp8			; yes
+	dec	si
+	dec	di
+	inc	cx
+	rep	movsb			; copy the rest of the new line
+	xchg	cl,byte ptr [bx].TOKENBUF.TAB_COLS+1	; CX = length
+	jcxz	tp8			; nothing is displayed
+	mov	dl,CHR_BACKSPACE
+	mov	ah,DOS_TTY_WRITE
+tp7:	int	21h			; erase the displayed line
+	loop	tp7
+tp8:	clc
 tp9:	ret
 ENDPROC	tabPut
 

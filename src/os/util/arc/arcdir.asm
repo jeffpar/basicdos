@@ -23,8 +23,8 @@
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<initCRC>
-	EXTBYTE	<work,entBuf,entName,pathChar>
+	EXTNEAR	<initCRC,openImg,imgData>
+	EXTBYTE	<work,entBuf,entName,pathChar,isImg>
 	EXTWORD	<arcHdl>
 
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -43,7 +43,8 @@ SCAN_MAX	equ	17	; blocks
 ;
 ; Determine the type of an archive, and get ready for nextEntry.  A ZIP file's
 ; positions aren't necessarily from the start of the file (eg, if it's also a
-; program that extracts itself), so arcBase corrects them.
+; program that extracts itself), so arcBase corrects them.  An IMG file is
+; checked for before a ZIP file, since a ZIP file could be in it.
 ;
 ; Inputs:
 ;	arcHdl = handle
@@ -68,7 +69,12 @@ DEFPROC	openArc
 	jne	oa1			; no
 	mov	[arcNext],offset nextARC
 	jmp	oa8
-oa1:	mov	bx,[arcHdl]
+oa1:	call	openImg			; is it an IMG file?
+	jnc	oa11			; yes
+	test	ax,ax
+	stc
+	jnz	oa9			; (an error)
+	mov	bx,[arcHdl]
 	sub	cx,cx
 	sub	dx,dx
 	mov	ax,DOS_HDL_SEEKEND
@@ -119,7 +125,7 @@ oa10:	add	ax,bx
 	mov	ax,[si].EH_COUNT
 	mov	[arcCount],ax
 	mov	[arcNext],offset nextZIP
-	mov	[crcPoly].LW,8320h
+oa11:	mov	[crcPoly].LW,8320h
 	mov	[crcPoly].HW,0EDB8h
 oa8:	call	initCRC
 	DEFLBL	rewind,near		; start with the first entry (again)
@@ -482,7 +488,8 @@ ENDPROC	setName
 ; findData
 ;
 ; For a file in a ZIP archive, change entPos to the position of its data, which
-; is after its local header (whose "extra" data can be different).
+; is after its local header (whose "extra" data can be different).  For a file
+; in an IMG file, see imgData.
 ;
 ; Inputs:
 ;	entPos = position of the local header (or for ARC, of the data)
@@ -498,6 +505,8 @@ ENDPROC	setName
 ;	extract
 ;
 DEFPROC	findData
+	cmp	[isImg],0
+	jne	fd7
 	cmp	[arcNext],offset nextARC
 	je	fd9			; (carry is clear)
 	mov	ax,[entPos].LW
@@ -520,6 +529,7 @@ DEFPROC	findData
 	mov	[entPos].LW,ax
 	mov	[entPos].HW,dx
 	ret				; (carry is clear)
+fd7:	jmp	imgData
 fd8:	sub	ax,ax
 	stc
 fd9:	ret
@@ -530,7 +540,7 @@ BAD_LEN		equ	$ - BAD_CHARS
 
 	even
 crcPoly		dd	0000A001h	; polynomial for the CRC (see initCRC)
-arcNext		dw	0		; nextARC or nextZIP
+arcNext		dw	0		; nextARC, nextZIP, or nextIMG
 arcStart	dd	0		; position of the first entry's header
 arcCount	dw	0		; number of entries (ZIP; must follow
 arcPos		dd	0		; arcStart), and the same two things
@@ -549,7 +559,8 @@ entTime		dw	0		; its time
 entDate		dw	0		; and date
 entMethod	db	0		; method (METH_*)
 entFlags	db	0		; flags (ENTF_*)
-	public	arcPos,arcLeft,crcPoly,entPos,entCSize,entSize,entCRC
+	public	arcNext,arcStart,arcCount,arcPos,arcLeft,crcPoly
+	public	entPos,entCSize,entSize,entCRC
 	public	entTime,entDate,entMethod,entFlags
 
 CODE	ends

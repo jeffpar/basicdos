@@ -29,7 +29,7 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<crcFix,encode,findData,initCRC,nextEntry,openArc,rewind>
 	EXTWORD	<arcHdl,args,errVerb,swFlags>
 	EXTLONG	<crcPoly,entPos,entCSize,encCRC>
-	EXTBYTE	<entBuf,entName,outName,srcPath,tmpName,work,pathChar>
+	EXTBYTE	<entBuf,entName,outName,srcPath,tmpName,work,pathChar,isImg>
 	EXTBYTE	<ALL_FILES,VERB_CREATE,VERB_OPEN,VERB_READ,VERB_WRITE>
 
 	ASSUME	CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -126,7 +126,9 @@ DEFPROC	addArc
 aa8:	mov	si,[args+4]
 	jmp	arcFatal
 aa0:	jmp	badFormat
-aa1:	call	crcFix
+aa1:	cmp	[isImg],0		; an IMG file (which is read-only)?
+	jne	aa7			; yes
+	call	crcFix
 	mov	[isZip],al		; (nonzero for ZIP's CRC)
 	call	makeList
 	jmp	short aa3
@@ -164,6 +166,9 @@ aa4:	cmp	[addCount],0		; are any of them still wanted?
 	call	walk
 	call	finish
 aa9:	jmp	arcExit
+aa7:	mov	ax,ERR_ACCDENIED
+	mov	[errVerb],offset VERB_WRITE
+	jmp	aa8
 ENDPROC	addArc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -28,6 +28,8 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<cwd_path>
 	IFDEF	DOS32
 	EXTNEAR	<get_dcln,raw_dcln,chk_dcln,set_dcln>
+	EXTNEAR	<del_lfn,lfn_back,lfn_comp,lfn_full,lfn_keep,lfn_path>
+	EXTWORD	<lfn_dnum>
 	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -72,6 +74,10 @@ DEFPROC	dsk_delete,DOS
 	ASSUME	DS:BIOS
 	call	chk_dirent		; can the file be deleted?
 	jc	dd8			; no (AX = error code)
+	IFDEF	DOS32
+	call	del_lfn			; delete its LFN entries, too
+	jc	dd8
+	ENDIF
 	xchg	dx,ax			; DL = drive #
 	call	del_dirent		; delete DIRENT and free its clusters
 	jc	dd8
@@ -281,6 +287,9 @@ dr0:	cmp	ax,ERR_NOFILE		; but was the new filename valid?
 	mov	al,ERR_ACCDENIED
 	cmp	byte ptr cs:[si+CLN_SIZE+1],'.'
 	je	dr7			; it's "." or ".."
+	IFDEF	DOS32
+	call	lfn_keep		; save the new name if it's an LFN
+	ENDIF
 ;
 ; Save the new directory, drive #, and filename (from SCB_DIRCLN and
 ; SCB_FILENAME) on the stack, since the next chk_filename call will
@@ -319,13 +328,28 @@ dr1:	dec	si
 	call	sfb_chkopen		; do not invalidate an open SFB
 	pop	bx
 	jc	dr4
-dr2:	X32	<mov dx,cs:[bx].SCB_DIRCLN>
+dr2:
+	IFDEF	DOS32
+	cmp	byte ptr ss:[di+CLN_SIZE+1],LFN_MARK
+	je	dr2a			; a new LFN needs mv_file
+	ENDIF
+	X32	<mov dx,cs:[bx].SCB_DIRCLN>
 	X32	<cmp dx,ss:[di]>	; same parent directory?
 	je	dr3
+	IFDEF	DOS32
+dr2a:
+	ENDIF
 	mov	al,ss:[di+CLN_SIZE]
 	call	mv_file
 	jmp	short dr5
 dr3:
+	IFDEF	DOS32
+	mov	al,ss:[di+CLN_SIZE]	; AL = drive #
+	push	di
+	call	del_lfn			; delete the old name's LFN entries
+	pop	di
+	jc	dr5
+	ENDIF
 	push	ds
 	pop	es
 	ASSUME	ES:BIOS
@@ -437,6 +461,9 @@ mva:	mov	bx,sp
 	mov	es,cs:[dos_data]
 	mov	cx,size SCB_FILENAME+CLN_SIZE
 	REPS	MOVS,ES,SS,BYTE		; select the destination directory
+	IFDEF	DOS32
+	call	lfn_back		; and restore its name if it's an LFN
+	ENDIF
 	mov	dl,ss:[bx+MV_DRV]
 	call	get_bpb
 	jnc	mv0
@@ -500,6 +527,12 @@ mvf:
 	mov	bl,0
 	call	get_dirent		; reacquire source after buffer reuse
 	jc	mv9
+	IFDEF	DOS32
+	xchg	cx,ax			; CX = DIRENT #
+	mov	al,cs:[di].BPB_DRIVE
+	call	del_lfn			; delete its LFN entries, too
+	jc	mv9
+	ENDIF
 	mov	byte ptr [si].DIR_NAME,DIRENT_DELETED
 	call	flush_dirty
 mv9:	mov	cx,MV_WORK SHR 1
@@ -730,14 +763,25 @@ ENDPROC	chk_sep
 DEFPROC	parse_comp,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	si
+	IFDEF	DOS32
+	push	ax			; save the parse flags (for lfn_comp)
+	ENDIF
 	call	parse_name
+	IFDEF	DOS32
+	pop	cx			; CH = parse flags
+	ENDIF
 	pop	bx			; BX -> start of component
 	pushf
 	cmp	byte ptr [bx+1],':'	; does it start with a drive?
 	jne	pc1			; no
 	inc	bx
 	inc	bx
-pc1:	mov	al,'.'
+pc1:
+	IFDEF	DOS32
+	call	lfn_comp		; is the component an LFN?
+	jc	pc9			; yes
+	ENDIF
+	mov	al,'.'
 	cmp	[bx],al			; does the component start with a dot?
 	jne	pc9			; no
 	cmp	byte ptr es:[di+9],' '	; and have no extension?
@@ -827,10 +871,11 @@ ENDPROC	get_dir
 ;	On failure, carry set, AX = error code
 ;
 ; Modifies:
-;	AX, CX, SCB_DIRCLN
+;	AX, CX, SCB_DIRCLN (and in BASDOS32, lfn_dnum: the DIRENT # of the
+;	subdirectory in its parent)
 ;
 ; Called by:
-;	dsk_getcwd
+;	dsk_getcwd, lfn_path
 ;
 DEFPROC	get_parent,DOS
 	ASSUMES	<DS,NOTHING>,<ES,DOS>
@@ -871,6 +916,9 @@ DEFPROC	get_parent,DOS
 gt2:	mov	bl,DIRATTR_SUBDIR
 	call	get_dirent		; AX = DIRENT #, DS:SI -> DIRENT
 	jc	gt8
+	IFDEF	DOS32
+	mov	es:[lfn_dnum],ax	; (for lfn_path)
+	ENDIF
 	inc	ax			; AX = next DIRENT # (if no match)
 	IFDEF	DOS32
 	X32	<mov cx,dx>
@@ -922,7 +970,7 @@ ENDPROC	get_parent
 ;	AX, CX, SI, DI
 ;
 ; Called by:
-;	dsk_ffirst, get_parent
+;	dsk_ffirst, get_parent, lfn_full, lfn_path, lfn_scan
 ;
 DEFPROC	fmt_name,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -1016,7 +1064,11 @@ ENDPROC	get_dirpath
 ; Inputs:
 ;	REG_DL = drive # (0 for default, 1 for A:, and so on), or 0FFh for
 ;	the directory searched by the DTA's last FFIRST or FNEXT (a BASIC-DOS
-;	extension, so that DIR can display a canonical path)
+;	extension, so that DIR can display a canonical path); in BASDOS32,
+;	7Fh gets the full name of the file that the FFB found (see lfn_full),
+;	0FFh gets a path with LFNs, if it fits (see lfn_path), and a drive #
+;	plus 80h does too (BASDOS ignores 80h); that path is saved, with 80h
+;	in the high byte of cwd_key
 ;	REG_DS:REG_SI -> 64-byte buffer
 ;
 ; Outputs:
@@ -1039,9 +1091,20 @@ ENDPROC	get_dirpath
 ;
 DEFPROC	dsk_getcwd,DOS
 	LOCK_SCB
+	IFDEF	DOS32
+	cmp	dl,7Fh			; the FFB's file's full name?
+	jne	cw0e			; no
+	jmp	lfn_full		; yes
+cw0e:
+	ENDIF
 	mov	bx,[scb_active]
 	cmp	dl,0FFh			; FFB directory requested?
 	je	cw0			; yes
+	IFDEF	DOS32
+	mov	dh,dl
+	and	dh,80h			; DH = 80h for a path with LFNs
+	ENDIF
+	and	dl,7Fh			; (80h requests LFNs in BASDOS32)
 	dec	dl			; drive # specified?
 	jge	cw1			; yes
 	mov	dl,cs:[bx].SCB_CURDRV
@@ -1056,6 +1119,11 @@ cw1:	mov	ax,ERR_BADDRIVE
 cw0:	les	di,cs:[bx].SCB_DTA	; ES:DI -> DTA (FFB)
 	mov	dl,es:[di].FFB_DRIVE	; DL = drive #
 	X32	<mov cx,es:[di].FFB_DIRCLN>	; CX = directory searched
+	IFDEF	DOS32
+	mov	dh,0			; (it isn't saved with LFNs)
+	call	lfn_path		; does the path with LFNs fit?
+	jnc	cw0d			; yes
+	ENDIF
 cw0a:	JCXZ32	cw1b			; the root doesn't require a fresh BPB
 ;
 ; If this is the directory whose path we built last (with the same drive #
@@ -1068,6 +1136,9 @@ cw0a:	JCXZ32	cw1b			; the root doesn't require a fresh BPB
 	mov	bx,[scb_active]
 	mov	al,dl
 	mov	ah,[bx].SCB_PATHCHAR	; AX = drive # and path char
+	IFDEF	DOS32
+	or	ah,dh			; (and 80h for LFNs)
+	ENDIF
 	X32	<cmp cx,[cwd_cln]>	; same directory?
 	jne	cw1a			; no
 	cmp	ax,[cwd_key]		; same drive # and path char?
@@ -1078,13 +1149,18 @@ cw0a:	JCXZ32	cw1b			; the root doesn't require a fresh BPB
 	ASSUME	ES:NOTHING
 	mov	cx,64			; (the caller's buffer is 64 bytes)
 cw0b:	rep	movsb
-	jmp	short cw9		; (carry is clear)
+cw0d:	jmp	short cw9		; (carry is clear)
 cw1a:	push	ax
 	call	get_bpb			; DI -> BPB (this may zero cwd_cln)
 	pop	bx			; BX = drive # and path char
 cw0c:	jc	cw8
 	X32	<mov [cwd_cln],cx>	; cw6 saves this directory's path
 	mov	[cwd_key],bx		; (and cw8 zeros cwd_cln on failure)
+	IFDEF	DOS32
+	test	bh,80h			; a path with LFNs requested?
+	jz	cw1b			; no
+	jmp	cw10			; yes
+	ENDIF
 cw1b:	X32	<mov dx,cx>		; DX = current directory
 	mov	bx,[bp].REG_SI
 	add	bx,63			; BX -> last byte of buffer
@@ -1136,11 +1212,23 @@ cw6a:	inc	bx			; skip the leading SCB_PATHCHAR
 	push	cx
 	rep	movsb			; (carry is clear)
 	pop	cx
-	mov	si,[bp].REG_SI		; DS:SI -> start of buffer
+cw6b:	mov	si,[bp].REG_SI		; DS:SI -> start of buffer
 	mov	es,cs:[dos_data]
 	ASSUME	ES:DOS
 	mov	di,offset cwd_path	; ES:DI -> saved path
 	jmp	cw0b			; save it (just the CX bytes of path)
+
+	IFDEF	DOS32
+	ASSUME	DS:DOS
+cw10:	call	lfn_path		; does the path with LFNs fit?
+	jc	cw11			; no
+	mov	ds,[bp].REG_DS
+	ASSUME	DS:NOTHING
+	mov	cx,64
+	jmp	cw6b			; yes, so save it
+	ASSUME	DS:DOS
+cw11:	jmp	cw1b			; save the short path instead
+	ENDIF
 ENDPROC	dsk_getcwd
 
 DOS	ends

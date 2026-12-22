@@ -987,9 +987,10 @@ ENDPROC	blocks
 ; base must be CS * 16, with a limit of FFFFh), CPU_RWMEM through CS (a
 ; selector in protected mode) reading our PSP's INT 20h and writing 4 bytes
 ; (which must then match), a CPU_RWMEM that would wrap past the end of the
-; segment (which must fail), CPU_SETFAULT (which must return the handler we
-; set, before we restore the original), and CPU_SYSREGS, which only the
-; 80386 driver supports.
+; segment (which must fail), one at a physical address near 4Gb (which must
+; not fault, whether or not it fails), CPU_SETFAULT (which must return the
+; handler we set, before we restore the original), and CPU_SYSREGS, which
+; only the 80386 driver supports.
 ;
 ; Inputs:
 ;	BP = step #
@@ -1056,6 +1057,12 @@ DEFPROC	debugfns
 	jmp	short df1
 df8:	jmp	m8
 df1:	inc	bp
+	mov	ax,(CPU_RWMEM SHL 8) OR ADDR_PHYS
+	mov	bx,0FFFFh
+	mov	si,0FFF0h		; BX:SI = physical address FFFFFFF0h
+	mov	cx,2
+	mov	di,offset pmb_buf
+	call	far ptr DDINT_CPU	; (it may fail, but must not fault)
 	mov	cx,1234h
 	mov	dx,5678h		; DX:CX = a handler (never called)
 	mov	ah,CPU_SETFAULT

@@ -75,7 +75,7 @@ COM_DESC_MAX	equ	$ - COM_DESC - 1
 MODEM_INIT	db	"ATE0V0X0",CHR_RETURN
 MODEM_DIAL	db	"ATDT555-0100",CHR_RETURN
 MODEM_END	equ	$
-MODEM_WAIT	equ	4	; ticks to wait for a modem to answer
+MODEM_WAIT	equ	8	; ticks to wait for a modem to answer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1341,7 +1341,7 @@ lu6:	pop	dx
 	jne	lu9			; not OK: no modem
 	mov	si,offset MODEM_DIAL
 	mov	cx,MODEM_END - MODEM_DIAL
-	mov	bx,TIMEOUT
+	mov	bx,TIMEOUT * 2
 	inc	di			; (wait for the result)
 	call	modem_cmd
 	jc	lu8

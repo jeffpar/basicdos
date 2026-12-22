@@ -31,7 +31,7 @@ G runs the program, and when it terminates, DEBUG reports `Program terminated no
 
 If the program can't be loaded, DEBUG displays `Unable to find` or `Unable to load` and its name (or `Invalid drive`, if its drive doesn't exist), and exits.
 
-Without a program, DEBUG allocates 32K of memory (or less, if that's all there is), and CS, DS, and ES are its segment, so it's free for the [A](#a), [E](#e), and [LS](#ls) commands to use at any offset from 100 (eg, `A 100` or `LS A: 0 1 100`).  CS:IP is offset 100, which holds a RET, so G exits; the [L](#l) command frees that memory and loads a program, as if it had been named on DEBUG's command line.
+Without a program, DEBUG allocates 32K of memory (or less, if that's all there is), and CS, DS, and ES are its segment, so it's free for the [A](#a), [E](#e-eb-ew-and-ed), and [LS](#ls) commands to use at any offset from 100 (eg, `A 100` or `LS A: 0 1 100`).  CS:IP is offset 100, which holds a RET, so G exits; the [L](#l) command frees that memory and loads a program, as if it had been named on DEBUG's command line.
 
 A command can also be given as a switch, which DEBUG performs (without displaying the registers) before exiting; eg, `DEBUG /DB 40:0` dumps the BIOS data area, `DEBUG /DM` displays the memory map, and `DEBUG /?` lists the commands.  `/H` changes nothing, since DEBUG always halts at the prompt.
 
@@ -69,7 +69,7 @@ A command line can have up to 79 characters.  As a program, DEBUG has the same [
 
 All numbers in commands are hexadecimal, and any number may also be a 16-bit register name, such as DS or DX, or a sum or difference of numbers and register names, with no spaces (eg, `IP+2` or `SP-6`).  An *address* is [*segment*:]*offset* (eg, `DS:DX`), and a *range* is *address* [*end* \| L *count*].  Bytes that can't be read (eg, past the end of a segment) are displayed as `??`.
 
-On an 80286 or later, unless real mode is requested (see [CPU](../../../cfg/#cpu)), the debugger works in either of the processor's modes: an *address* may start with `&` for a real-mode segment (eg, `&40:0`) or `#` for a protected-mode selector (eg, `#20:0`), and otherwise has the processor's current mode, and every address it displays starts with `&` or `#`.  In protected mode, when the session that was running has a [V86](../v86/) machine, a real-mode address is in the machine's memory, as its code sees it (eg, `U &1BC:100`), where only its memory and the ROMs are mapped; BP and G don't accept one, since an INT 3 in the machine goes to the machine's own vector.  On any processor, an *address* may also be any 32-bit linear address, preceded by `%` (eg, `%C00900E0`), or physical address, preceded by `%%` (eg, `%%100000`, or on an 8088, any address below 1Mb), which may be a register or have terms added or subtracted, too (eg, `%ESP+8`), and after `%`, *selector*`:`*offset* is the selector's base plus the offset (eg, `%ES:80`), which D, E, LN, and U accept (but BP and G don't, since a breakpoint needs a segment).  Linear and physical addresses are the same unless paging is on (in protected mode on an 80386), when a linear address goes through the current page directory, as the processor's addresses do (eg, at a V86 machine stop, the machine's memory is at linear 0), and a page that isn't present displays `??`.  The segment bases that R displays, and the GDTR and IDTR (GD and ID), are linear addresses, and the addresses that DM and LN display are physical.
+On an 80286 or later, unless real mode is requested (see [CPU](../../../cfg/#cpu)), the debugger works in either of the processor's modes: an *address* may start with `&` for a real-mode segment (eg, `&40:0`) or `#` for a protected-mode selector (eg, `#20:0`), and otherwise has the processor's current mode, and every address it displays starts with `&` or `#`.  In protected mode, when the session that was running has a [V86](../v86/) machine, a real-mode address is in the machine's memory, as its code sees it (eg, `U &1BC:100`), where only its memory and the ROMs are mapped; BP and G don't accept one, since an INT 3 in the machine goes to the machine's own vector.  On any processor, an *address* may also be any 32-bit linear address, preceded by `%` (eg, `%C00900E0`), or physical address, preceded by `%%` (eg, `%%100000`, or on an 8088, any address below 1Mb), which may be a register or have terms added or subtracted, too (eg, `%ESP+8`), and after `%`, *selector*`:`*offset* is the selector's base plus the offset (eg, `%ES:80`), which D, E, LN, and U accept (but BP and G don't, since a breakpoint needs a segment).  Linear and physical addresses are the same unless paging is on (in protected mode on an 80386), when a linear address goes through the current page directory, as the processor's addresses do (eg, at a V86 machine stop, the machine's memory is at linear 0), and a page that isn't present displays `??`.  A physical address beyond the machine's memory (eg, `%%FFFE0000`, where a PC may have a ROM) can be read then, but not changed, and a word that crosses a 4K boundary there displays `????`.  The segment bases that R displays, and the GDTR and IDTR (GD and ID), are linear addresses, and the addresses that DM and LN display are physical.
 
 ### Commands
 
@@ -81,20 +81,20 @@ The L, LS, and Q commands exist only in program mode, the commands marked "Drive
 | [BC](#bc) | Clear breakpoints | Always |
 | [BL](#bl) | List breakpoints | Always |
 | [BP](#bp) | Set a breakpoint | Always |
-| [D, DB, DW](#d-db-and-dw) | Display memory as bytes or words | Always |
+| [D, DB, DW, DD](#d-db-dw-and-dd) | Display memory as bytes, words, or dwords | Always |
 | [DG](#dg) | Display the GDT, or a selector's descriptor | Driver, in protected mode |
 | [DI](#di) | Display the IDT | Driver, in protected mode |
 | [DL](#dl) | Display a session's LDT | Driver, in protected mode |
 | [DM](#dm) | Display the memory map | Always |
 | [DS](#ds) | Display disk sectors | Always |
-| [E](#e) | Store bytes and strings in memory | Always |
+| [E, EB, EW, ED](#e-eb-ew-and-ed) | Store bytes, words, dwords, and strings in memory | Always |
 | [G](#g) | Resume, optionally to an address | Always |
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
-| [I, IW](#i-and-iw) | Read an I/O port | Not at ring 3 |
+| [I, IW, ID](#i-iw-and-id) | Read an I/O port | Not at ring 3 |
 | [L](#l) | Load a program | Program mode |
 | [LN](#ln) | Name the memory at an address | Not at ring 3 |
 | [LS](#ls) | Load disk sectors | Program mode |
-| [O, OW](#o-and-ow) | Write an I/O port | Not at ring 3 |
+| [O, OW, OD](#o-ow-and-od) | Write an I/O port | Not at ring 3 |
 | [P, PR](#p-and-pr) | Step over an instruction | Always |
 | [Q](#q) | Quit | Program mode |
 | [R](#r) | Display or change the registers | Always |
@@ -158,19 +158,24 @@ Lists the breakpoints, including the temporary one (0), with the instruction at 
 
 Sets breakpoint *n* (1-9, or 0 for the temporary breakpoint), or the first free one (1-9), at *address*, whose default segment is CS.  If none is free, BP displays `?`.  Breakpoints are stored in memory only while the machine is running, so they don't appear in what D or U displays.  The driver's breakpoints in ring 3 code are HLT instructions, rather than INT 3s, so that they stop the driver even when a ring 3 program in that session has its own INT 3 handler (eg, DEBUG run as a program), and while the driver steps a session (T or P), its single-step traps come to the driver, not to any ring 3 program's INT 1 handler.
 
-#### D, DB, and DW
+#### D, DB, DW, and DD
 
 > DB [*range*]  
 > DW [*range*]  
+> DD [*range*]  
 > D [*range*]
 
-DB displays memory as hex bytes, and DW as hex words; D uses the last format (initially bytes).  They display 128 bytes by default, continuing from the last D; the default segment is DS as of the last stop.  Each row has up to 16 bytes, starting at a multiple of 16 (or for words, one more than a multiple of 16, if that keeps each word whole), and ends with the same bytes as characters, with a period for each byte outside 20h-7Eh.
+DB displays memory as hex bytes, DW as hex words, and DD as hex dwords (32 bits); D uses the last format (initially bytes).  They display 128 bytes by default, continuing from the last D; the default segment is DS as of the last stop.  Each row has up to 16 bytes, starting at a multiple of 16 (or for words and dwords, up to 1 or 3 more than a multiple of 16, if that keeps each one whole), and ends with the same bytes as characters, with a period for each byte outside 20h-7Eh.
 
 	-DB 40:0 L20
 	0040:0000 F8 03 F8 02 00 00 00 00-00 00 00 00 00 00 00 00  ................
 	0040:0010 61 04 A0 80 02 00 00 00-00 00 1E 00 1E 00 00 00  a...............
 	-DW CS:100 L10
 	0E2F:0100 81BE AC00 203C FB74 093C F774 B44E CD0B  ....< t.<.t.N...
+	-DD CS:100 L10
+	0E2F:0100 AC0081BE FB74203C F774093C CD0BB44E  ....< t.<.t.N...
+
+Since D is also a hex digit, DD must be followed by a space, unless the *range* starts with `&`, `#`, or `%` (`DD0:0` is D with the address D0:0).
 
 #### DG
 
@@ -238,7 +243,7 @@ As a program at [ring 3](#ring-3), DEBUG gets the blocks from DOS, and reads the
 
 > DS *drive*: *sector* [*count*]
 
-Reads *count* sectors of a drive (1 by default), starting at *sector*, and displays them as [DB](#d-db-and-dw) displays bytes, with each row's offset in its sector (0000 through 01F0) in place of an address.  Both numbers are in hex, and *sector* is relative to the start of the volume, as [LS](#ls)'s is (eg, 0 is the boot sector).  Each sector is read into a buffer of DEBUG's own, so no memory changes, and D still continues from where it left off (as bytes).  `Unable to read sector` means that a sector couldn't be read (eg, it's past the end of the volume), which ends the command, and `Invalid drive` means that there's no such drive.
+Reads *count* sectors of a drive (1 by default), starting at *sector*, and displays them as [DB](#d-db-dw-and-dd) displays bytes, with each row's offset in its sector (0000 through 01F0) in place of an address.  Both numbers are in hex, and *sector* is relative to the start of the volume, as [LS](#ls)'s is (eg, 0 is the boot sector).  Each sector is read into a buffer of DEBUG's own, so no memory changes, and D still continues from where it left off (as bytes).  `Unable to read sector` means that a sector couldn't be read (eg, it's past the end of the volume), which ends the command, and `Invalid drive` means that there's no such drive.
 
 	-DS A: 0
 	0000 E9 96 00 50 43 4A 53 2E-4F 52 47 00 02 02 01 00  ...PCJS.ORG.....
@@ -248,11 +253,14 @@ As a program, DEBUG reads the sectors with DOS, as LS does, so an empty drive di
 
 The driver can't use DOS, so it asks the drive's own driver for the sector, which is safe only when the machine wasn't stopped while DOS was using a disk (or doing anything else that can't be interrupted), or while a hardware interrupt was being handled.  If it was (eg, at a breakpoint in a disk driver, or when a CTRL-C interrupted a DIR), DS displays `Unable to read sector`; resume with G and stop again (eg, when the system is waiting at a prompt).  The driver displays the same message for a diskette drive that BASIC-DOS hasn't used yet (eg, drive B: before the first DIR B:), and for a drive that isn't a FAT volume with 512-byte sectors (eg, a CD-ROM or network drive).
 
-#### E
+#### E, EB, EW, and ED
 
-> E *address* [*list*]
+> E *address* [*list*]  
+> EB *address* [*list*]  
+> EW *address* [*list*]  
+> ED *address* [*list*]
 
-Stores a list of bytes and quoted strings (with `"` or `'`), separated by spaces or commas, at *address*, whose default segment is the one that D would use (eg, `E 200 "Hi" 21`).  Without a list, E displays each byte and prompts for its replacement, which can be a list, too; an empty line ends.
+Stores a list of bytes (or with EW, words, or with ED, 32-bit dwords) and quoted strings (with `"` or `'`), separated by spaces or commas, at *address*, whose default segment is the one that D would use (eg, `E 200 "Hi" 21`).  Without a list, E displays each byte (or word or dword) and prompts for its replacement, which can be a list, too; an empty line ends.  E is the same as EB, whatever format D last used.  A string is always stored a byte at a time.  EB and ED must be followed by a space, unless *address* starts with `&`, `#`, or `%`, as DD must.
 
 #### G
 
@@ -266,12 +274,13 @@ Resumes, after setting the breakpoints.  An *address* (whose default segment is 
 
 Passes on the exception that stopped the debugger (see [Exceptions and Faults](#exceptions-and-faults)).  If an exception didn't stop it, GT displays `?`.
 
-#### I and IW
+#### I, IW, and ID
 
 > I *port*  
-> IW *port*
+> IW *port*  
+> ID *port*
 
-Reads a byte (or with IW, a word) from I/O port *port* and displays it (eg, `I 21` displays the interrupt mask of the first interrupt controller).
+Reads a byte (or with IW, a word, or on an 80386, with ID, a 32-bit dword) from I/O port *port* and displays it (eg, `I 21` displays the interrupt mask of the first interrupt controller).  ID must be followed by a space, since D is also a hex digit (`ID21` reads a byte from port D21h).  IB is the same as I.
 
 #### L
 
@@ -291,12 +300,15 @@ Available only in program mode.  L loads a program, if none is loaded, as if it 
 
 Available only in program mode, whether or not a program is loaded.  "Load sectors" opens the drive for reading, reads *count* 512-byte sectors, starting at logical sector *sector* of the drive's volume (0 is its boot sector), into memory at *address*, and closes the drive (eg, `LS A: 0 1 100`; [DS](#ds) displays sectors instead, without storing them).  As with E, an *address* without a segment uses DS; without a program, that's [memory that DEBUG allocated](#running-debug-as-a-program), and otherwise, choose an address that the program isn't using.  `Invalid drive` means that there's no such drive, and `Unable to read A:` means that the drive couldn't be opened (eg, a file on it is open for writing) or a sector couldn't be read (eg, it's past the end of the volume), in which case any earlier sectors have been stored.  An empty drive displays the usual `Abort, Retry, Fail?` prompt first.  An invalid *count* or *address* (eg, sectors that wouldn't fit in the segment) displays `?`.
 
-#### O and OW
+#### O, OW, and OD
 
 > O *port* *value*  
-> OW *port* *value*
+> OW *port* *value*  
+> OD *port* *value*
 
-Writes the byte *value* (or with OW, the word *value*) to I/O port *port* (eg, `O 80 12`).  O displays `?` if *value* doesn't fit in a byte.
+Writes the byte *value* (or with OW, the word *value*, or on an 80386, with OD, the 32-bit dword *value*) to I/O port *port* (eg, `O 80 12`).  O displays `?` if *value* doesn't fit in a byte.  OD must be followed by a space, as ID must, and OB is the same as O.
+
+With OD and ID, you can read a PCI device's configuration registers: `OD CF8 80000000` selects the first register of the first device, and `ID CFC` displays it (its low word is the vendor's ID, and its high word is the device's).
 
 #### P and PR
 
@@ -416,7 +428,7 @@ Traps what VL lists: an exception's vector (hex, or decimal with a trailing peri
 > ?
 > *letter*?
 
-Lists the commands that are available, with the breakpoint, dump, and vector commands (BC, BL, and BP; D, DB, DW, and the other D commands; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
+Lists the commands that are available, with the breakpoint, dump, edit, and vector commands (BC, BL, and BP; D, DB, DW, DD, and the other D commands; E, EB, EW, and ED; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, `E?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
 
 #### CTRL-A
 

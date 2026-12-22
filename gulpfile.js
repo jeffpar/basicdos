@@ -381,6 +381,21 @@ function stageDisk(diskName, mode)
                 let name = path.basename(src).toUpperCase();
                 return name[0] != '.' && name != "README.MD" && name != "MKDOS.BAT";
             }, preserveTimestamps: true });
+            /*
+             * On a diskette (eg, the Long Filenames Demo's My Documents), everything copied gets the distribution
+             * date, like the distribution files, since a checkout's timestamps vary.
+             */
+            if (!disk.hd) {
+                let setDates = function(dir) {
+                    for (let entry of fs.readdirSync(dir, { withFileTypes: true })) {
+                        let target = path.join(dir, entry.name);
+                        if (entry.isDirectory()) setDates(target);
+                        fs.utimesSync(target, DIST_DATE, DIST_DATE);
+                    }
+                };
+                setDates(dirTarget);
+                fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
+            }
         } else {
             fs.mkdirSync(dirTarget, { recursive: true });   // a folder may have no entry for its parent (eg, TOOLS/DEMOS)
             copyFiles(files, dirTarget, undefined, folder == "BD/DEMOS");
@@ -463,11 +478,12 @@ function buildDisk(diskName, mode, diskImage)
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
                   " --order=" + order.join(",") + "," + SYSORDER + " --save=" + diskNew;
         } else {
-            cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files " + entries.join(",") +
+            cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files \"" + entries.join(",") + "\"" +
                   (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS +
                     (disks[diskName].dos32? ",BASDOS32.COM:RHS" : "")) +
                   " --order=" + SYSORDER + " --output " + diskNew +
-                  " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" + DIQUIET;
+                  " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" +
+                  (disks[diskName].lfn? " --lfn" : "") + DIQUIET;
         }
         /*
          * The staging directory is needed only to build the disk, so it's removed once the build succeeds (if the
