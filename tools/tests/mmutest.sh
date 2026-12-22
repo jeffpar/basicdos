@@ -30,6 +30,7 @@
 # tools/pc/disks/tmp-mmupm, which is deleted afterward.  The exit code is non-zero if any test failed.
 #
 cd "$(dirname "$0")/../.." || exit 1
+. tools/runtime.sh
 fpe=src/configs/console/serial/fpe
 tmp=tools/pc/disks/tmp-mmupm
 tools/tests/prep.sh $fpe || exit 1
@@ -54,7 +55,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 cp -R $fpe $tmp || exit 1
                 grep -v "^SKIP=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
                 echo 'SHELL=BD\BIN\COMMAND.COM' >> $tmp/CONFIG.BD
-                tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;MEM;\TESTS\REGRESS\R3TESTS;$ok;SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+                $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;MEM;\TESTS\REGRESS\R3TESTS;$ok;SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "R3TESTS passed" "$log" || ! grep -q "EXITOK" "$log"; then
                     failed="$failed $name"
                 fi
@@ -63,7 +64,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 cp -R $fpe $tmp || exit 1
                 grep -v "^SESSIONS=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
                 printf 'CPU=80286\nSESSIONS=9\n' >> $tmp/CONFIG.BD
-                tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE CONFIG.BD | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+                $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE CONFIG.BD | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "MEMTESTS passed" "$log" || ! grep -q "MEMTESTS pool full" "$log" || grep -q "CPU fault" "$log" ||
                    grep -q "MEMTESTS failed" "$log" || ! grep -q "^CPU=80286" "$log"; then
                     failed="$failed $name"
@@ -100,7 +101,7 @@ M.SYM: OBJ\SLEEP.COM
 	EXEMOD M.EXE /MIN 400
 	MAPSYM M
 EOF
-                tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;CD MT;MAKE REL=$(cat tools/pc/disks/mkmode) MAKEFILE;$ok;COMP MISC\OBJ\PRIMES.EXE REF.EXE;COMP OBJ\SLEEP.COM REF.COM;DIR M.SYM;CD \OS\SDK;MK $(cat tools/pc/disks/mkmode);$ok;DIR *.EXE;FIND16 /C NAME MEM32.DEF;SLEEP 1;CD \;QUIT" \
+                $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;CD MT;MAKE REL=$(cat tools/pc/disks/mkmode) MAKEFILE;$ok;COMP MISC\OBJ\PRIMES.EXE REF.EXE;COMP OBJ\SLEEP.COM REF.COM;DIR M.SYM;CD \OS\SDK;MK $(cat tools/pc/disks/mkmode);$ok;DIR *.EXE;FIND16 /C NAME MEM32.DEF;SLEEP 1;CD \;QUIT" \
                     --sys=bd:2 --target=10M --serial --normalize --nosync --speed=8 | tee "$log"
                 if ! grep -q "Assembler Version 5.10BD" "$log" || ! grep -q "Linker  Version 5.01.17BD" "$log" || ! grep -q "Utility  Version 4.07BD" "$log" ||
                    ! grep -q "Utility  Version 4.02BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
@@ -127,7 +128,7 @@ EOF
                 fi ;;
         *)      echo "usage: $0 [8088] [real] [pm] [r3] [386] [r386] [multi] [pool] [tools]" >&2; exit 1 ;;
     esac
-    tools/pc/pc.js $args "$run" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+    $runtime tools/pc/pc.js $args "$run" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
     if grep -q "Floating-point .*installed" "$log" || grep -q "failed" "$log" || grep -q "EXITBAD" "$log" ||
        [ "$(grep -c "EXITOK" "$log")" -lt 7 ] || ! grep -q "$cpu" "$log" || ! grep -q "$dll" "$log" || ! grep -Fq "$stub" "$log" ||
        ! grep -q "STRFUN passed" "$log" || ! grep -q "STRPOOL passed" "$log" ||

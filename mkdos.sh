@@ -27,7 +27,7 @@
 # --speed=16 runs the CPU at up to 16 times the DeskPro 386's 16Mhz (pc.js
 # simply runs flat out when the host can't keep up, and as of 2026-12-22, a
 # higher multiplier is no faster); mk.sh uses the same multiplier.  Both run
-# pc.js with bun, if it's installed, or else node (see tools/release.sh).
+# pc.js with bun, if it's installed, or else node (see tools/runtime.sh).
 #
 # After building, if pc.js exits normally (ie, via QUIT, which a successful
 # build runs automatically), update the disk images of the build's mode with

@@ -22,6 +22,7 @@
 # at the end of a session may be truncated by QUIT, the last test is followed by SLEEP 1 (SLEEP.COM from os/util/misc).
 #
 cd "$(dirname "$0")/../.." || exit 1
+. tools/runtime.sh
 tools/tests/prep.sh src/configs/console/serial/fpe || exit 1
 tools/tests/prep.sh src/configs/console/serial/fpu || exit 1
 tools/tests/prep.sh src/configs/console/serial/hd || exit 1
@@ -47,7 +48,7 @@ run() {
     local start off size idle=0 why pid
     start=$(($(wc -c < "$log")))
     off=$start
-    tools/pc/pc.js "$@" <&0 >> "$log" &
+    $runtime tools/pc/pc.js "$@" <&0 >> "$log" &
     pid=$!
     while kill -0 $pid 2>/dev/null; do
         sleep 1
