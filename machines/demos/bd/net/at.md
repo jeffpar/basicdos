@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/net/at/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-ega-2mb.json
     debugger: available
     autoMount:
       A: "BASIC-DOS Networking Demo"

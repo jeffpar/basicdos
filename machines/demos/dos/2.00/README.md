@@ -5,7 +5,7 @@ permalink: /machines/demos/dos/2.00/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-256kb.json
+    config: /machines/pcx86/ibm/5150/ibm-5150-cga-256kb.json
     autoType: $date\r$time\r
     autoMount:
       A: "PC DOS 2.00 (Disk 1)"

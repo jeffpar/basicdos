@@ -1,0 +1,18 @@
+;
+; BASIC-DOS OS/2 Demos: module definitions for LINK, which every demo here
+; is linked with.  EXETYPE OS2 makes the file's header name OS/2 as its
+; operating system (LINK names Windows otherwise), so OS/2 1.x and 2.x run
+; the program, and since it's not marked PROTMODE (as programs for BASIC-DOS
+; itself are), BASIC-DOS starts it as OS/2 does.
+;
+; There's no NAME statement, so each program's module name is its file name,
+; and no IMPORTS: DOSCALLS.LIB has the ordinals of OS/2's functions.
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+EXETYPE	OS2
+STACKSIZE 4096

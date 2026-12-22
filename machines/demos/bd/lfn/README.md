@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/lfn/
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-1mb.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-1mb.json
     debugger: available
     floppies: "[1440,1200]"
     autoMount:

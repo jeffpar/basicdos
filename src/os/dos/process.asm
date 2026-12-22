@@ -1127,8 +1127,22 @@ lp6f:	mov	bx,es:[di]._OFF		; BX = offset
 ;
 lp6g:	push	es:[EXE_START_SEG]
 	push	es:[EXE_START_OFF]
-	push	es:[EXE_STACK_SEG]
-	push	es:[EXE_STACK_OFF]
+	mov	si,es:[EXE_STACK_SEG]
+	mov	di,es:[EXE_STACK_OFF]
+	push	si
+;
+; The stub that LINK gives an NE program with no STUB has its code, message,
+; and stack in one segment, and its stack (EXE_STUBSP) is too small for our
+; DOS functions, which would overwrite the message and then the code.  Raising
+; SP by 300h is safe, since every EXE gets at least 1Kb beyond its image.
+; Other small stacks are left alone, because they usually have data above them.
+;
+	test	si,si			; stack in the image's first segment?
+	jnz	lp6g1			; no
+	cmp	di,EXE_STUBSP		; LINK's default stub?
+	jne	lp6g1			; no
+	mov	di,EXE_STUBSP + 300h	; yes
+lp6g1:	push	di
 	mov	si,es:[EXE_PARASMIN]
 	mov	di,es:[EXE_PARASMAX]
 	sub	ax,10h

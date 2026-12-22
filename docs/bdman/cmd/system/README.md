@@ -48,9 +48,11 @@ Displays the specified program line (with its line number) for editing, using th
 
 ### EXIT
 
-> EXIT
+> EXIT [/R]
 
 Exits the command shell (see [COMMAND.COM](../external/command/)), returning to the program that ran it (eg, the copy of COMMAND.COM that loaded it).  A shell that a [SHELL=](../../cfg/#shell) line starts ignores EXIT (as PC DOS's `COMMAND /P` does), since its session would close, and with no other session, the system would halt; [KILL](#kill) doesn't end such a shell either.  Any other shell with no program to return to closes its session.
+
+`EXIT /R` restarts the system instead, from any shell (including one that ignores EXIT), and ends every session.  It's a warm boot, which skips the ROM's memory tests, after writing any modified disk data, but first it displays `This command will restart the system` and asks `Are you sure (Y/N)? `, until you answer Y or N.
 
 ### KILL
 
@@ -165,8 +167,7 @@ With *file*, RUN runs that BAS file, as in Microsoft BASIC.  If the file isn't i
 
 ### START
 
-> START [/A:*adapter*[,*settings*]] [/B] [*program* [*arguments*]]  
-> START /R
+> START [/A:*adapter*[,*settings*]] [/B] [*program* [*arguments*]]
 
 `START` alone (or [LIST SESSIONS](#list)) lists every session that's running a program, under headings: its number, the console it uses (`@` and the number of the session that the console belongs to), how much memory it's using (in K, for all of its programs; eg, a COMMAND.COM and the program it's running), and its current program (or `UNKNOWN`, if that can't be determined), followed by the BAS or BAT file that the program is running, if any (eg, `COMMAND DONKEY`, while a COMMAND.COM runs DONKEY.BAS, or the latest BASIC program that a BAT file started), with `*` before the current session's number.  Copies of COMMAND.COM share one copy of its code, which is counted in only one session (the first that shares it):
 
@@ -194,8 +195,6 @@ With `/B` (background), the new console doesn't get the focus, so the program st
 Like a session that CONFIG.BD starts, the new session doesn't get the current session's handles (eg, its redirection) or environment, but it does start on the current drive and in the current directories.  A new COMMAND.COM (or [V86](../external/v86/)) does get the current [PATH$](../basic/func/#path), which START puts ahead of any *arguments*, as a SHELL= line can (eg, `START COMMAND FIBO.BAS` runs `COMMAND PATH$="A:\BD\BIN":FIBO.BAS`), so a PATH$ assignment in its arguments (eg, `START COMMAND PATH$="A:\"`) replaces it.  A COMMAND /C goes ahead of PATH$ (eg, `START COMMAND /C FIBO.BAS` runs `COMMAND /C PATH$="A:\BD\BIN":FIBO.BAS`), so the session ends when the command does (or with `/W` instead of `/C`, when you press a key after that), and a BAT or BAS *program* is run with `/C`, by the COMMAND.COM on the system drive, with the full name START found (eg, `START FIBO.BAS` runs `A:\COMMAND.COM /C PATH$="A:\BD\BIN":A:\FIBO.BAS`).  The tail of a command line holds at most 126 characters.  In protected mode, its programs' memory is in an LDT of its own (see [Protected Mode](../../../bdtech/mmu/)).
 
 Each START needs a free session (see [SESSIONS=](../../cfg/#sessions)), and its console needs a page of video memory, or a virtual page of system memory (see [CON=](../../cfg/#con)).  Errors include "No sessions available to run *program*", "Not enough memory", and "Unable to load *program*", and switches without a *program* display "No program specified".
-
-`START /R` restarts the system, with a warm boot, which skips the ROM's memory tests, after writing any modified disk data, but first it displays `This command will restart the system` and asks `Are you sure (Y/N)? `, until you answer Y or N.  It can't be used with any other switch or a *program*.
 
 ### VER
 

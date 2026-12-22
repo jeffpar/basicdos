@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
- * Converts the MZ tools in src/tools/dos to NE executables in
- * src/tools/bd.  BASIC-DOS loads the NE image, a restricted form of
+ * Converts the MZ tools in src/tools/dos/bin to NE executables in
+ * src/tools/bd/bin.  BASIC-DOS loads the NE image, a restricted form of
  * NE, in protected mode, and in real mode, NESTUB.BIN (see
  * src/tools/bd/stub/nestub.asm), an NE loader that replaces the MZ image, does
  * the same, so one image runs in either mode, including under other versions of
@@ -164,7 +164,7 @@ function relocationAt(image, segment, offset) {
  * and target is the segment value there.
  */
 function loadMZ(name, sourceHash) {
-    const source = fs.readFileSync(new URL(`dos/${name}.EXE`, TOOLS));
+    const source = fs.readFileSync(new URL(`dos/bin/${name}.EXE`, TOOLS));
     const hash = crypto.createHash("sha256").update(source).digest("hex");
     if (hash !== sourceHash) {
         throw new Error(`unsupported ${name}.EXE (SHA-256 ${hash})`);
@@ -257,8 +257,8 @@ function writeNE(name, { image, relocations, frames, segments, autoData,
     });
 
     output = stubNE(output, readStub());
-    fs.mkdirSync(new URL("bd/", TOOLS), { recursive: true });
-    fs.writeFileSync(new URL(`bd/${name}.EXE`, TOOLS), output);
+    fs.mkdirSync(new URL("bd/bin/", TOOLS), { recursive: true });
+    fs.writeFileSync(new URL(`bd/bin/${name}.EXE`, TOOLS), output);
     console.log(`${name}.EXE: ${output.length} bytes`);
 }
 

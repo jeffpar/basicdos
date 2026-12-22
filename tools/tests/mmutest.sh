@@ -7,7 +7,7 @@
 #
 #   8088    an IBM PC XT (ibm5160), where CPU keeps only what an 8088 needs
 #   real    a 2Mb IBM PC AT (ibm5170) with a "CPU=8088" line, where CPU acts as it does on an 8088, so BASIC-DOS runs in
-#           real mode
+#           real mode; it also runs a DLL's DOS stub (LINK's default one, whose stack is very small), which must print its message
 #   pm      a 2Mb IBM PC AT, where CPU manages extended memory and BASIC-DOS runs in protected mode, by default, with
 #           a "RING=0" line, so that programs run at ring 0 and every test runs (including CPUTESTS and HARDERR's INT 13h
 #           hook tests)
@@ -21,7 +21,7 @@
 #   pool    the "r3" machine with 9 sessions and a "CPU=80286" line, where MEMTESTS fills the system area's pool of PMBs and LDT descriptors
 #           from 7 sessions at once, and checks that their LDTs can move, and that the system recovers
 #   tools   the "r3" machine with a hard disk, where MAKE rebuilds PRIMES.EXE and SLEEP.COM with the protected-mode build
-#           tools in src/tools/bd (see tools/misc/mkne.js), which must match the binaries of the last build, runs EXEMOD
+#           tools in src/tools/bd/bin (see tools/misc/mkne.js), which must match the binaries of the last build, runs EXEMOD
 #           and MAPSYM, which must succeed, and builds MEM32.EXE, FIND16.EXE, and FIND32.EXE with src/os/sdk's MK.BAT and makefile (MASM5, LINK386 and
 #           CL386, which are OS/2 programs that use the libraries in BD\DLL, and LINK), and runs FIND16 (an OS/2 program, too; the 32-bit
 #           programs need an 80386)
@@ -41,12 +41,14 @@ log=$(mktemp)
 failed=
 for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
     meta="HARDERR metadata passed"; seek="HARDERR seek passed"; above="BUFTESTS passed"; r3t="R3TESTS skipped"
-    v86="V86 mode not available"; dll="DLLTESTS skipped"
+    v86="V86 mode not available"; dll="DLLTESTS skipped"; stub=; run=$cmds
     case $name in
         8088)   args="ibm5160 $fpe"; cpu="CPU type 0 (hardware 0)" ;;
         real)   rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
                 echo CPU=8088 >> $tmp/CONFIG.BD
+                cp src/os/dll/os2/OBJ/KBDCALLS.DLL $tmp/STUB.EXE || exit 1
+                stub="This program cannot be run in DOS mode."; run="VER;STUB;$cmds"
                 args="ibm5170 $tmp --ram=2M"; cpu="CPU type 0 (hardware 2)" ;;
         multi)  rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
@@ -72,7 +74,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 mkdir -p $tmp/MT/MISC/OBJ $tmp/MT/OBJ $tmp/OS/INC $tmp/TOOLS || exit 1
                 printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\BD\\BIN;C:\\BD\\BAS;C:\\TOOLS"\nSHELL=BD\\BIN\\COMMAND.COM\n' > $tmp/CONFIG.BD
                 tools/tests/prep.sh $tmp || exit 1
-                cp $src/tools/dos/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/*.E* $src/tools/os2/*.MSG $tmp/TOOLS/ && cp $src/tools/bd/*.EXE $tmp/TOOLS/ || exit 1
+                cp $src/tools/dos/bin/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/bin32/* $tmp/TOOLS/ && cp $src/tools/bd/bin/*.EXE $src/tools/bd/bin32/*.EXE $tmp/TOOLS/ || exit 1
                 cp $src/os/inc/*.inc $tmp/OS/INC/ && cp $src/tests/misc/primes.asm $src/tests/misc/PRIMES.DEF $tmp/MT/MISC/ &&
                     cp $src/os/util/misc/sleep.asm $tmp/MT/ || exit 1
                 cp $src/tests/misc/OBJ/PRIMES.EXE $tmp/MT/REF.EXE && cp $src/os/util/misc/OBJ/SLEEP.COM $tmp/MT/REF.COM || exit 1
@@ -125,9 +127,9 @@ EOF
                 fi ;;
         *)      echo "usage: $0 [8088] [real] [pm] [r3] [386] [r386] [multi] [pool] [tools]" >&2; exit 1 ;;
     esac
-    tools/pc/pc.js $args "$cmds" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+    tools/pc/pc.js $args "$run" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
     if grep -q "Floating-point .*installed" "$log" || grep -q "failed" "$log" || grep -q "EXITBAD" "$log" ||
-       [ "$(grep -c "EXITOK" "$log")" -lt 7 ] || ! grep -q "$cpu" "$log" || ! grep -q "$dll" "$log" ||
+       [ "$(grep -c "EXITOK" "$log")" -lt 7 ] || ! grep -q "$cpu" "$log" || ! grep -q "$dll" "$log" || ! grep -Fq "$stub" "$log" ||
        ! grep -q "STRFUN passed" "$log" || ! grep -q "STRPOOL passed" "$log" ||
        ! grep -q "ARRAYS passed" "$log" || ! grep -q "FLOW passed" "$log" || ! grep -q "EXPRERR passed" "$log" ||
        ! grep -q "CMDS passed" "$log" || ! grep -q "VARS passed" "$log" ||

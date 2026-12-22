@@ -24,9 +24,10 @@
 # (https://github.com/microsoft/MS-DOS), which is for reference only and is much
 # too large for the drive.
 #
-# --speed=8 runs the CPU at up to 8 times the DeskPro 386's 16Mhz (pc.js
-# simply runs flat out when the host can't keep up, which as of 2026-10-25
-# happens at about 8x); mk.sh uses the same multiplier.
+# --speed=16 runs the CPU at up to 16 times the DeskPro 386's 16Mhz (pc.js
+# simply runs flat out when the host can't keep up, and as of 2026-12-22, a
+# higher multiplier is no faster); mk.sh uses the same multiplier.  Both run
+# pc.js with bun, if it's installed, or else node (see tools/release.sh).
 #
 # After building, if pc.js exits normally (ie, via QUIT, which a successful
 # build runs automatically), update the disk images of the build's mode with
@@ -87,7 +88,7 @@ masm4() {
     touch "$dir/CLEAN"
     [ "$1" = FINAL ] && touch "$dir/MKFINAL"
     echo "Building with MASM 4.00 ($1) in $dir..."
-    tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir="$dir" --normalize --speed=16 --target=30M --fat=16:2048:512 < /dev/null > "$log" 2>&1 &
+    $runtime tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir="$dir" --normalize --speed=16 --target=30M --fat=16:2048:512 < /dev/null > "$log" 2>&1 &
     pid=$!
     #
     # A build that runs to the end QUITs, but if a step other than MAKE fails, the batch files stop at
@@ -146,6 +147,6 @@ for mode in $modes; do
     if [ -n "$clean" ]; then
         touch $src/CLEAN
     fi
-    tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir=$src --exclude=MSDOS --normalize --speed=16 --target=30M --fat=16:2048:512 || exit
+    $runtime tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir=$src --exclude=MSDOS --normalize --speed=16 --target=30M --fat=16:2048:512 || exit
     updateDisks || exit 1
 done

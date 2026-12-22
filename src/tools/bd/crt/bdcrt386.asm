@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; CL386 (the Microsoft 386 C Compiler) comes with a C library for OS/2 2.0
-; (LIBC.LIB, in TOOLS\LIB\386), whose startup module (crt0) expects OS/2's
+; (LIBC.LIB, in TOOLS\LIB32), whose startup module (crt0) expects OS/2's
 ; entry state, and whose other modules call a handful of OS/2 2.0 functions.
 ; This module replaces crt0, and provides those functions (with DOS calls),
 ; so LINK386 can build LE programs, which BASIC-DOS runs on an 80386 in
@@ -16,13 +16,13 @@
 ; first object file, so the library's crt0 is never linked (eg, in a folder
 ; of TOOLS\DEMOS):
 ;
-;	CL386 /c /I..\..\INCLUDE\386 PROG.C
-;	LINK386 /NOE ..\..\LIB\386\BDCRT386 PROG,,NUL,..\..\LIB\386\,PROG.DEF;
+;	CL386 /c /I..\..\INC32 PROG.C
+;	LINK386 /NOE ..\..\LIB32\BDCRT386 PROG,,NUL,..\..\LIB32\,PROG.DEF;
 ;
 ; /NOE keeps LINK386 from loading the modules that the library's extended
 ; dictionary says go with the ones it needs, which include its crt0.
 ;
-; Assemble it with MASM5 (BDCRT386.OBJ in TOOLS\LIB\386 was made that way):
+; Assemble it with MASM5 (BDCRT386.OBJ in TOOLS\LIB32 was made that way):
 ;
 ;	MASM5 /MX BDCRT386.ASM,BDCRT386.OBJ,NUL;
 ;

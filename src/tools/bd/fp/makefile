@@ -9,7 +9,7 @@
 # BDFP.ASM and BDMATH.C, which use the FPU driver.
 #
 fptest.obj: fptest.c
-	cl /c /FPa /I..\include fptest.c
+	cl /c /FPa /I..\inc fptest.c
 
 fptest.exe: fptest.obj fptest.def
 	link fptest,fptest.ne,nul,..\lib\,fptest.def

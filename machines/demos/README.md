@@ -61,6 +61,7 @@ To compare BASIC-DOS features to other systems, check out these featured [PCjs](
 - [IBM PC running PC DOS 1.00](dos/1.00/)
 - [IBM PC running PC DOS 2.00](dos/2.00/)
 - [IBM PC AT running MS-DOS 3.30](dos/3.30/)
+- [COMPAQ Portable running BASIC-DOS](bd/portable/)
 - [COMPAQ DeskPro 386 running Microsoft OS/2 2.0](os2/2.0/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager](bd/sm/)
 - [COMPAQ DeskPro 386 running BASIC-DOS with Long Filenames](bd/lfn/)

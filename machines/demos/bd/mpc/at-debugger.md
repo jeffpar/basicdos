@@ -9,7 +9,7 @@ redirect_from:
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-vga-16mb-cdrom.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-vga-16mb-cdrom.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Wolf3D Demo"

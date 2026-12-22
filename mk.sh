@@ -10,9 +10,9 @@
 # using the system files from the previous build (os/*/OBJ, so run mkdos.sh at
 # least once first), and src/configs/mk/CONFIG.BD (--config; a serial
 # console, with PATH$ set to C:\, C:\BD\BIN (where pc.js puts COMMAND.COM and
-# its helpers, eg, QUIT.COM), C:\TOOLS\BD, and C:\TOOLS\DOS, so a tool in
-# src/tools/bd overrides its counterpart in src/tools/dos, as on a BASIC-DOS
-# disk).
+# its helpers, eg, QUIT.COM), C:\TOOLS\BD\BIN, and C:\TOOLS\DOS\BIN, so a tool
+# in src/tools/bd/bin overrides its counterpart in src/tools/dos/bin, as on a
+# BASIC-DOS disk).
 #
 # BASIC-DOS runs os/mk.bat (which builds BOOT, DD, DEV, DOS, CMD, UTIL, and DLL),
 # then the TESTS and MSBASIC makefiles, and then QUIT, after which pc.js writes
@@ -73,7 +73,7 @@ build() {
     # error on the screen, at the prompt, instead of running the later steps.
     #
     chk=";IF ERRORLEVEL THEN END 1"
-    tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
+    $runtime tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
         --sys=bd:2 --config=$src/configs/mk/CONFIG.BD --exclude=MSDOS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
 }
 for mode in $modes; do

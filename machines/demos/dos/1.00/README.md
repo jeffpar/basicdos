@@ -5,7 +5,7 @@ permalink: /machines/demos/dos/1.00/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-mda-64kb.json
+    config: /machines/pcx86/ibm/5150/ibm-5150-mda-64kb.json
     autoType: $date\r
     autoMount:
       A: "PC DOS 1.00"

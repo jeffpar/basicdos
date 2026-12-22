@@ -67,7 +67,7 @@
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, BD/DEMOS/WOLF3D, and WOLF3D.BAT
 # in BD/DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
-# files and libraries in TOOLS/INCLUDE and TOOLS/LIB, and the C startup,
+# files and libraries in TOOLS/INC and TOOLS/LIB, and the C startup,
 # floating-point, STUB, and BDC sources in TOOLS/CRT, FP, STUB, and BDC, and
 # C demos in TOOLS/DEMOS).  tools/tests/prep.sh copies the BD folders
 # into each test configuration's BD folder, BD/DEMOS and TESTS into its TESTS
@@ -190,5 +190,5 @@ machines/demos/dos/basic/*.BAS
 [TOOLS]
 src/tests/tools/OBJ/DISKREAD.COM
 src/tests/tools/OBJ/DISKWRIT.COM
-src/tools/dos/SYMDEB.EXE
+src/tools/dos/bin/SYMDEB.EXE
 src/msbasic/OBJ/MSBASIC.EXE

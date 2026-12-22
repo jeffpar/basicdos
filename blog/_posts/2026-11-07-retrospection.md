@@ -6,7 +6,7 @@ permalink: /blog/2026/11/07/
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-cga-128kb.json
+    config: /machines/pcx86/ibm/5150/ibm-5150-cga-128kb.json
     autoMount:
       A:
         name: "BASIC-DOS2 (2021)"

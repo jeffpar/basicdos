@@ -21,11 +21,11 @@
 #   3. STUB copies BIN\HELLO.NE to BIN\HELLO.EXE with the NE loader stub,
 #      which makes it run in real mode, too.
 #
-# MAKEBDC and MAKE386 build the same program in the BDC and 386 folders, so
+# MAKEBDC and MAKE386 build the same program in the BDC and BIN32 folders, so
 # each makefile's files are kept apart from the others'.
 #
 bin\hello.obj: hello.c
-	cl /c /FPa /I..\..\include /Fobin\hello.obj hello.c
+	cl /c /FPa /I..\..\inc /Fobin\hello.obj hello.c
 
 bin\hello.exe: bin\hello.obj bin\hello.def
 	link bin\hello,bin\hello.ne,nul,..\..\lib\,bin\hello.def

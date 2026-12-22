@@ -10,7 +10,7 @@
 ; DIR (cmdDir) and its helpers; the other directory commands, and the helpers
 ; that DIR shares with them (eg, chkDir), are in dirmisc.asm, and the options
 ; that aren't part of the core (/F, /N, /R, /S, /T, /V, and /Z) are in
-; diropt.asm.  START /R (cmdRestart) is here, too.
+; diropt.asm.  EXIT /R (cmdRestart) is here, too.
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
@@ -27,7 +27,7 @@ CODE    SEGMENT
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
 	EXTNEAR	<dirFull,dirLong,dirOpts,dirSort,dirPull,dirSubs,dirSum>
 	EXTNEAR	<callUpper>
-	EXTNEAR	<askSure,cmdStartSes,getToken,restartMsg>
+	EXTNEAR	<askSure,getToken,restartMsg,usageError>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
 
@@ -562,16 +562,13 @@ ENDPROC	splitName
 ;
 ; cmdRestart
 ;
-; START /R restarts the system, after asking first.  It's the only form of
-; START in the core, so that a machine with little memory can be restarted;
-; anything else (including /R with another switch or a program, which is an
-; error) is up to cmdStartSes, if it's loaded.  What START /R is about to do
-; is displayed only if restartMsg is loaded, since the core has no room for it.
+; EXIT /R restarts the system, after asking first.  It's in the core, so that
+; a machine with little memory can be restarted.  What it's about to do is
+; displayed only if restartMsg is loaded, since the core has no room for it.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	DI -> TOKENBUF
-;	DS:SI -> program name, if any (with length CX)
 ;
 ; Outputs:
 ;	Carry set if error
@@ -580,25 +577,18 @@ ENDPROC	splitName
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (START)
+;	cmdExit (via genUpper)
 ;
 DEFPROC	cmdRestart
-	TESTSW	<'R'>			; /R?
-	jz	re8			; no
-	mov	dx,2
-	cmp	[bx].CMD_ARG,dl		; is it the only switch?
-	jne	re8			; no
-	cmp	[di].TOK_DATA[size TOKLET].TOKLET_LEN,dl
-	jne	re8			; no (it has more than one letter)
-	call	getToken		; any program?
-	jnc	re8			; yes
+	mov	dl,[bx].CMD_ARG
+	call	getToken		; anything besides switches?
+	jnc	re8			; yes, and that's an error
 	mov	ax,offset restartMsg
 	call	callUpper		; (if it's loaded)
 	call	askSure
 	jnz	re9			; no (and carry is clear)
 	DOSUTIL	RESTART			; this shouldn't return
-re8:	mov	dx,offset cmdStartSes
-	jmp	genUpper
+re8:	jmp	usageError
 re9:	ret
 ENDPROC	cmdRestart
 

@@ -4,7 +4,7 @@ title: ATAXX on an IBM PC AT Running BASIC-DOS
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-640kb.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-ega-640kb.json
     autoType: ATAXX\r
 ---
 

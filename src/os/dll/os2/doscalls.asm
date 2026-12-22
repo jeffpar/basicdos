@@ -21,12 +21,13 @@
 ; error codes are DOS error codes, as OS/2's are.
 ;
 ; The functions here are the ones that LINK386 (the OS/2 2.00 SDK's linker,
-; an OS/2 1.x program) and CL386 (the Microsoft 386 C Compiler) import, and
-; the three that search directories (which SRC\SDK's FIND16 uses), most of
-; which are also among those that OS/2's Family
-; API provides on DOS; each one's parameters are listed in the order that
-; OS/2 documents them, with their offsets from BP after api_enter.  The
-; library's entry point (os2start) is where an OS/2 program starts.
+; an OS/2 1.x program) and CL386 (the Microsoft 386 C Compiler) import, the
+; three that search directories (which SRC\SDK's FIND16 uses), and three that
+; the OS/2 demos use (DosMove, DosSleep, and DosSetDateTime), most of which
+; are also among those that OS/2's Family API provides on DOS; each one's
+; parameters are listed in the order that OS/2 documents them, with their
+; offsets from BP after api_enter.  The library's entry point (os2start) is
+; where an OS/2 program starts.
 ;
 	DOSPSP equ 1
 	DOSFFB equ 1
@@ -78,9 +79,10 @@ CODE	segment word public 'CODE'
 ;	DOSALLOCSEG, DOSCHGFILEPTR, DOSCLOSE, DOSDELETE, DOSDEVCONFIG,
 ;	DOSEXECPGM, DOSFINDCLOSE, DOSFINDFIRST, DOSFINDNEXT, DOSFREESEG,
 ;	DOSGETDATETIME, DOSGETENV, DOSGETMACHINEMODE, DOSGETPID, DOSGETVERSION,
-;	DOSNEWSIZE, DOSOPEN, DOSQCURDIR, DOSQCURDISK, DOSQFILEINFO,
+;	DOSMOVE, DOSNEWSIZE, DOSOPEN, DOSQCURDIR, DOSQCURDISK, DOSQFILEINFO,
 ;	DOSQFILEMODE, DOSQHANDTYPE, DOSREAD, DOSREALLOCSEG, DOSSELECTDISK,
-;	DOSSETFILEINFO, DOSSETSIGHANDLER, DOSSETVEC, DOSWRITE
+;	DOSSETDATETIME, DOSSETFILEINFO, DOSSETSIGHANDLER, DOSSETVEC, DOSSLEEP,
+;	DOSWRITE
 ;
 DEFPROC	api_enter
 	pop	ax			; AX = our return address
@@ -215,15 +217,15 @@ ENDPROC	DOSSETSIGHANDLER
 ;
 ; sigproc
 ;
-; The program's CTRL-C handler (see DosSetSigHandler), which returns with
-; carry set to end the program, or clear to continue.
+; The program's CTRL-C handler (see DosSetSigHandler), which returns with a
+; RETF, and carry set, to end the program, or an IRET to continue.
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	Carry set if the action is SIGA_KILL; otherwise, carry clear (after
-;	calling the program's handler, if the action is SIGA_ACCEPT)
+;	Carry set (and a RETF) if the action is SIGA_KILL; otherwise, an IRET
+;	(after calling the program's handler, if the action is SIGA_ACCEPT)
 ;
 ; Modifies:
 ;	None
@@ -236,22 +238,100 @@ DEFPROC	sigproc,FAR
 	push	ds
 	push	es
 	mov	ax,DGROUP
-	mov	ds,ax
-	ASSUME	DS:DGROUP
+	mov	es,ax
+	ASSUME	ES:DGROUP
 	mov	ax,[sigact]
 	cmp	al,SIGA_ACCEPT
 	jne	sp1
+;
+; The program's handler may use its data without loading DS (as a C function
+; does), so DS must be its automatic data segment, which has its stack, too.
+;
+	push	ss
+	pop	ds
 	push	0			; the signal's argument
 	push	SIG_CTRLC		; and its number
 	call	[sigfn]
 	mov	al,SIGA_IGNORE		; (the handler returned, so continue)
 sp1:	cmp	al,SIGA_IGNORE		; carry set if SIGA_KILL
 	pop	es
+	ASSUME	ES:NOTHING
 	pop	ds
-	ASSUME	DS:NOTHING
 	popa
-	ret
+	jc	sp9
+	iret
+sp9:	ret
 ENDPROC	sigproc
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSSETDATETIME (DosSetDateTime, ordinal 28)
+;
+; Sets the date and time (DOS_MSC_SETDATE and DOS_MSC_SETTIME).  The date is
+; set first, so if only the time is invalid, the date has still changed.
+;
+; Inputs:
+;	[BP+6] -> the date and time (far pointer), as DosGetDateTime stores
+;	them (the time zone and the day of the week are ignored)
+;
+; Outputs:
+;	AX = 0 if successful; otherwise, ERROR_TS_DATETIME
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
+DEFPROC	DOSSETDATETIME,FAR
+	call	api_enter
+	lds	si,[bp+6]
+	mov	cx,[si+6]		; CX = year
+	mov	dx,[si+4]		; DL = day, DH = month
+	mov	ah,DOS_MSC_SETDATE
+	int	21h
+	cbw
+	test	ax,ax			; was the date valid?
+	jnz	st8			; no
+	mov	cx,[si]
+	xchg	cl,ch			; CH = hours, CL = minutes
+	mov	dx,[si+2]
+	xchg	dl,dh			; DH = seconds, DL = hundredths
+	mov	ah,DOS_MSC_SETTIME
+	int	21h
+	cbw
+	test	ax,ax			; was the time valid?
+	jz	gd9			; yes
+st8:	mov	ax,ERROR_TS_DATETIME
+	jmp	short gd9
+ENDPROC	DOSSETDATETIME
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSSLEEP (DosSleep, ordinal 32)
+;
+; Waits for a number of milliseconds (DOS_UTL_SLEEP), while other sessions
+; run.
+;
+; Inputs:
+;	[BP+6] = # of milliseconds (a dword)
+;
+; Outputs:
+;	AX = 0
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
+DEFPROC	DOSSLEEP,FAR
+	call	api_enter
+	mov	dx,[bp+6]
+	mov	cx,[bp+8]		; CX:DX = # of milliseconds
+	DOSUTIL	SLEEP
+	jmp	short gd8
+ENDPROC	DOSSLEEP
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -272,7 +352,8 @@ ENDPROC	sigproc
 ;	AX
 ;
 ; Called by:
-;	programs (DOSCALLS import)
+;	DOSSETDATETIME (via gd9), DOSSLEEP (via gd8), programs (DOSCALLS
+;	import)
 ;
 DEFPROC	DOSGETDATETIME,FAR
 	call	api_enter
@@ -295,8 +376,8 @@ DEFPROC	DOSGETDATETIME,FAR
 	stosw
 	xchg	ax,dx
 	stosb
-	sub	ax,ax
-	mov	si,4
+gd8:	sub	ax,ax
+gd9:	mov	si,4
 	jmp	api_exit
 ENDPROC	DOSGETDATETIME
 
@@ -908,7 +989,8 @@ ENDPROC	DOSFINDNEXT
 ;
 ; Outputs:
 ;	AX = 0 if successful (and the FILEFINDBUF and the # found, which is
-;	1, are stored); otherwise, an error code
+;	1, are stored); otherwise, an error code (and if the search failed,
+;	the # found is 0)
 ;
 ; Modifies:
 ;	AX, BX, DX, SI, DI, DS, ES
@@ -958,8 +1040,11 @@ DEFPROC	api_find
 	inc	di			; was there a file?
 	jnz	af2			; yes
 ;
-; OS/2's error for no files (or no more) is ERROR_NO_MORE_FILES.
+; No files were found (DI is 0), which a program may check instead of our
+; result, and OS/2's error for that is ERROR_NO_MORE_FILES.
 ;
+	les	bx,[bp+6]
+	mov	es:[bx],di
 	cmp	ax,ERR_NOFILE
 	jne	af1
 	mov	al,ERROR_NO_MORE_FILES
@@ -1002,6 +1087,39 @@ af3:	lodsb				; copy the name, and its null
 	dec	ax
 	ret
 ENDPROC	api_find
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; DOSMOVE (DosMove, ordinal 67)
+;
+; Renames a file or directory, or moves it to another directory on the same
+; drive (DOS_DSK_RENAME).
+;
+; Inputs:
+;	[BP+14] -> old name (far pointer)
+;	[BP+10] -> new name (far pointer)
+;	[BP+6] = 0 (a reserved dword)
+;
+; Outputs:
+;	AX = 0 if successful; otherwise, a DOS error code
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	programs (DOSCALLS import)
+;
+DEFPROC	DOSMOVE,FAR
+	call	api_enter
+	lds	dx,[bp+14]
+	les	di,[bp+10]
+	mov	ah,DOS_DSK_RENAME
+	int	21h
+	jc	mv9
+	sub	ax,ax
+mv9:	mov	si,12
+	jmp	api_exit
+ENDPROC	DOSMOVE
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1894,13 +2012,13 @@ ENDPROC	DOSEXECPGM
 ;	(via api_exit), DOSFINDNEXT (via api_exit), DOSFREESEG (via api_exit),
 ;	DOSGETDATETIME (via api_exit), DOSGETENV (via api_exit),
 ;	DOSGETMACHINEMODE (via api_exit), DOSGETPID (via api_exit),
-;	DOSGETVERSION (via api_exit), DOSNEWSIZE (via api_exit), DOSOPEN (via
-;	api_exit), DOSQCURDIR (via api_exit), DOSQCURDISK (via api_exit),
-;	DOSQFILEINFO (via api_exit), DOSQFILEMODE (via api_exit), DOSQHANDTYPE
-;	(via api_exit), DOSREALLOCSEG (via api_exit), DOSSELECTDISK (via
-;	api_exit), DOSSETFILEINFO (via api_exit), DOSSETSIGHANDLER (via
-;	api_exit), DOSSETVEC (via api_exit), DOSWRITE (via api_exit), every
-;	function that calls api_enter (jumps to api_exit)
+;	DOSGETVERSION (via api_exit), DOSMOVE (via api_exit), DOSNEWSIZE (via
+;	api_exit), DOSOPEN (via api_exit), DOSQCURDIR (via api_exit),
+;	DOSQCURDISK (via api_exit), DOSQFILEINFO (via api_exit), DOSQFILEMODE
+;	(via api_exit), DOSQHANDTYPE (via api_exit), DOSREALLOCSEG (via
+;	api_exit), DOSSELECTDISK (via api_exit), DOSSETFILEINFO (via api_exit),
+;	DOSSETSIGHANDLER (via api_exit), DOSSETVEC (via api_exit), DOSWRITE
+;	(via api_exit), every function that calls api_enter (jumps to api_exit)
 ;
 DEFPROC	api_return,FAR
 api_exit label near

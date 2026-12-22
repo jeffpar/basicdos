@@ -17,7 +17,7 @@ machines:
     connection: serialPort->ibm5160.com1
   - id: ibm5160
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5160-ega-640kb-nomouse.json
+    config: /machines/pcx86/ibm/5160/ibm-5160-ega-640kb-nomouse.json
     debugger: available
     connection: com1->vt100.serialPort
     autoMount:

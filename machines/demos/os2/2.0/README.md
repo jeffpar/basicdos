@@ -6,7 +6,7 @@ redirect_from: /demos/os2/2.0/
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-4mb.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-4mb.json
     debugger: available
     drives: '[{name:"OS/2 2.0 Pre-Release (47Mb)",type:5,path:"/disks/historical/os2/2.0/pr2/MSOS2-2.0-PR2-47MB.json"}]'
 ---
@@ -21,7 +21,7 @@ OS/2 boots from the hard disk into Presentation Manager, whose Desktop Manager c
 
 This pre-release came before IBM took over OS/2 2.0's development and added the Workplace Shell, so its desktop looks much like OS/2 1.2's, but it requires an 80386: it uses paging, runs 32-bit programs (built with the SDK's CL386 and LINK386), and runs each DOS session in its own V86 machine.
 
-To compare the two systems, the hard disk has a `C:\TOOLS` folder laid out like the one on the [BASIC-DOS](/machines/demos/bd/hd/386/) hard disk, with the SDK's build tools (CL386, LINK386, NMAKE, etc) in `C:\TOOLS\BIN`, which **CONFIG.SYS** adds to the PATH, and the 386 compiler's include files and libraries in `C:\TOOLS\INCLUDE\386` and `C:\TOOLS\LIB\386`.  As on BASIC-DOS, `make make386` builds the 32-bit versions of the HELLO and SUCKS demos in `C:\TOOLS\DEMOS` and of BDC (the BASIC-DOS C compiler) in `C:\TOOLS\BDC`, in each folder's `386` subfolder, and `make` alone does the same (MAKE.CMD in `C:\TOOLS\BIN` runs NMAKE with MAKE386 if no makefile is named); for example, in an OS/2 Window, type `cd \tools\demos\hello`, then `make`, and then `386\hello`.
+To compare the two systems, the hard disk has a `C:\TOOLS` folder laid out like the one on the [BASIC-DOS](/machines/demos/bd/hd/386/) hard disk, with the SDK's build tools (CL386, LINK386, NMAKE, etc) in `C:\TOOLS\BIN`, which **CONFIG.SYS** adds to the PATH, and the 386 compiler's include files and libraries in `C:\TOOLS\INC32` and `C:\TOOLS\LIB32`.  As on BASIC-DOS, `make make386` builds the 32-bit versions of the HELLO and SUCKS demos in `C:\TOOLS\DEMOS` and of BDC (the BASIC-DOS C compiler) in `C:\TOOLS\BDC`, in each folder's `BIN32` subfolder, and `make` alone does the same (MAKE.CMD in `C:\TOOLS\BIN` runs NMAKE with MAKE386 if no makefile is named); for example, in an OS/2 Window, type `cd \tools\demos\hello`, then `make`, and then `bin32\hello`.
 
 ### Installation Diskettes
 

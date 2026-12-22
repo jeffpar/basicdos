@@ -13,7 +13,7 @@ machines:
     connection: serialPort->deskpro386.com3
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-e100.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-2mb-e100.json
     debugger: available
     connection: com3->vt100.serialPort
     autoMount:

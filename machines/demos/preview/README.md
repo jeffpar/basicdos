@@ -9,7 +9,7 @@ preview: /assets/images/maplebar.jpg
 machines:
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-mda-64kb.json
+    config: /machines/pcx86/ibm/5150/ibm-5150-mda-64kb.json
     autoMount:
       A:
         path: /disks/current/BASICDOS-360K-DISK1.json

@@ -25,7 +25,7 @@
 root=$(cd "$(dirname "$0")/../.." && pwd)
 src=$root/src/tools/bd/bdc
 tdir=$root/tools/bdc
-inc=$root/src/tools/dos/include
+inc=$root/src/tools/dos/inc
 work=$root/tools/pc/disks/tmp-bdctest
 dos=$work/d                             # MS-DOS drive D:
 host=$work/host                         # the BDC built here, and what it compiles

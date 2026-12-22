@@ -234,7 +234,7 @@ pc.js's own programs, which it puts on the disks it builds, end with "PCJS" afte
 
 | Program | Interrupt | Action |
 |---------|-----------|--------|
-| QUIT.COM | INT 19h at offset 102h | Quit pc.js; `QUIT /S [drive:] file` saves the drive as a disk image first, and `QUIT /R` reboots |
+| QUIT.COM | INT 19h at offset 102h | Quit pc.js; `QUIT /S [drive:] file` saves the drive as a disk image first, and `QUIT /R` reboots (on a BASIC-DOS disk, with the RESTART utility call, INT 2Bh function 21h, since INT 19h can't restart BASIC-DOS) |
 | LOAD.COM | INT 20h at offset 102h | Run a pc.js `load` command |
 | Helper programs (eg, LS.COM) | INT 20h | Run the host command of the same name in the current drive's directory (not in a browser) |
 

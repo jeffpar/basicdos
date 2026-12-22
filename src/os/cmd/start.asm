@@ -8,8 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; START, which runs a program in a new session, on a new console, or lists
-; the sessions (START /R, which restarts the system, is in the core; see
-; cmdRestart).
+; the sessions.
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, cmdDOS refuses START with "Not enough memory" (see
@@ -32,7 +31,8 @@ CODE    SEGMENT
 ;
 ; restartMsg
 ;
-; Displays what START /R is about to do.
+; Displays what EXIT /R is about to do (it's here, rather than with cmdRestart,
+; because the core has no room for it).
 ;
 ; Inputs:
 ;	None
@@ -171,7 +171,7 @@ ENDPROC	addPath
 ;	Any
 ;
 ; Called by:
-;	cmdRestart (via genUpper), startV86 (via st1)
+;	KEYWORD_TOKENS (START), startV86 (via st1)
 ;
 DEFPROC	cmdStartSes
 	push	bp
@@ -195,7 +195,7 @@ ss1:	cmp	dl,[bx].CMD_ARG		; any more switches?
 	jne	ss2			; no
 	cmp	al,'B'			; /B?
 	je	ss4			; yes
-	jmp	short ss9		; (/R is valid only alone)
+	jmp	short ss9		; no, so it's an error
 ss2:	cmp	ax,(':' SHL 8) OR 'A'	; /A:?
 	jne	ss9			; no
 	sub	cx,3			; CX = the value's length

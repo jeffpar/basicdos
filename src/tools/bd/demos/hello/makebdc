@@ -8,7 +8,7 @@
 # point, so it needs no /FPa, and it only compiles, so it needs no /c).
 #
 bdc\hello.obj: hello.c
-	bdc /I..\..\include /Fobdc\hello.obj hello.c
+	bdc /I..\..\inc /Fobdc\hello.obj hello.c
 
 bdc\hello.exe: bdc\hello.obj bdc\hello.def
 	link bdc\hello,bdc\hello.ne,nul,..\..\lib\,bdc\hello.def

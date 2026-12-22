@@ -5,7 +5,7 @@ permalink: /machines/demos/dos/3.30/debugger/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-640kb.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-ega-640kb.json
     debugger: true
     drives: '[{name:"MS-DOS 3.30 (10Mb)",type:1,path:"/disks/historical/dos/MSDOS330-C400.json"}]'
     floppies: "[1440,1440]"
@@ -26,6 +26,6 @@ To add BASIC-DOS to the hard disk:
 
 1. Let the machine boot the diskette, and press **Enter** at each menu.
 2. Type `SYS C: /D` (and then `Y`), which copies BASIC-DOS's system files and **BD** directory, creates `C:\CONFIG.BD`, and saves the MS-DOS boot sector as `C:\PCBOOT.BIN`.
-3. Unload the diskette and type `START /R` (and then `Y`) to restart the machine.
+3. Unload the diskette and type `EXIT /R` (and then `Y`) to restart the machine.
 
 The hard disk now boots BASIC-DOS, unless you press **Esc** at the `Hard disk loading...` message, which boots MS-DOS.

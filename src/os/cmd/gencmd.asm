@@ -695,7 +695,7 @@ ENDPROC	genCommands
 ;	Whatever the generator modifies
 ;
 ; Called by:
-;	cmdDir, cmdDOS, cmdList, cmdLoad, cmdMem, cmdRestart, cmdRun,
+;	cmdDir, cmdDOS, cmdExit, cmdList, cmdLoad, cmdMem, cmdRun,
 ;	genConstDouble, genDef, genInput, genKey, genLet, genLine, genPrint, genWidth, genWrite
 ;
 DEFPROC	genUpper

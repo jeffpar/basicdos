@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: ibm5160
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5160-mda-640kb.json
+    config: /machines/pcx86/ibm/5160/ibm-5160-mda-640kb.json
     debugger: true
     autoMount:
       A: "BASIC-DOS HD Real Mode Demo"

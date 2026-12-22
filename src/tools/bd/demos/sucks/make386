@@ -1,5 +1,5 @@
 #
-# Builds 386\SUCKS1.EXE and 386\SUCKS2.EXE, which are the programs that the
+# Builds BIN32\SUCKS1.EXE and BIN32\SUCKS2.EXE, which are the programs that the
 # makefile in this folder builds (in BIN), but compiled with CL386 (the
 # Microsoft 386 C Compiler) as 32-bit LE programs, which BASIC-DOS runs on an
 # 80386 in protected mode.
@@ -8,14 +8,14 @@
 # disk), with TOOLS\BIN in PATH$, in protected mode; see ..\hello\make386 for
 # what the steps do.
 #
-386\sucks1.obj: sucks1.c
-	cl386 /c /I..\..\include\386 /Fo386\sucks1.obj sucks1.c
+bin32\sucks1.obj: sucks1.c
+	cl386 /c /I..\..\inc32 /Fobin32\sucks1.obj sucks1.c
 
-386\sucks1.exe: 386\sucks1.obj 386\sucks1.def
-	link386 /NOE ..\..\lib\386\bdcrt386 386\sucks1,386\sucks1,nul,..\..\lib\386\,386\sucks1.def
+bin32\sucks1.exe: bin32\sucks1.obj bin32\sucks1.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks1,bin32\sucks1,nul,..\..\lib32\,bin32\sucks1.def
 
-386\sucks2.obj: sucks2.c
-	cl386 /c /I..\..\include\386 /Fo386\sucks2.obj sucks2.c
+bin32\sucks2.obj: sucks2.c
+	cl386 /c /I..\..\inc32 /Fobin32\sucks2.obj sucks2.c
 
-386\sucks2.exe: 386\sucks2.obj 386\sucks2.def
-	link386 /NOE ..\..\lib\386\bdcrt386 386\sucks2,386\sucks2,nul,..\..\lib\386\,386\sucks2.def
+bin32\sucks2.exe: bin32\sucks2.obj bin32\sucks2.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks2,bin32\sucks2,nul,..\..\lib32\,bin32\sucks2.def

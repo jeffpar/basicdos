@@ -13,7 +13,7 @@ nestub.obj: nestub.asm
 	masm /MX /R /DFINAL /DSTUBLIB /I\SRC\INC nestub.asm,nestub.obj,nul,nul
 
 stub.obj: stub.c
-	cl /c /FPa /Gs /I..\include stub.c
+	cl /c /FPa /Gs /I..\inc stub.c
 
 stub.exe: stub.obj nestub.obj stub.def
 	link stub+nestub,stub.ne,nul,..\lib\,stub.def

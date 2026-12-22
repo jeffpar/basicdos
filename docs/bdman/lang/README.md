@@ -208,7 +208,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` options
 - COPY's `/S` option (and COPY overwrites files without asking first)
 - DIR, COPY, and TYPE of the files in an ARC or ZIP file
-- KILL, and every form of START except `START /R`
+- KILL and START
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
 
 Some other statements and functions (the file statements, such as OPEN, and CSRLIN, DATE$, DEF SEG, the DOS statement and function, ERROR, HEX$, INKEY$, LCASE$, LPRINT, OCT$, ON *n* GOTO and GOSUB, ON ERROR GOTO, PEEK, POKE, POS, RANDOMIZE, READ, RESTORE, RESUME, RND%, SCREEN, TAB, TIME$, TIMER, UCASE$, and WIDTH) aren't part of the core, either, but on a machine with 64K, they're loaded when they're needed, from COMMAND.OVL (see [Memory Usage](../cmd/external/command/#memory-usage)).

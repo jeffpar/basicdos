@@ -13,7 +13,7 @@
 # protected mode, so its stub isn't the NE loader stub, but PMSTUB.EXE (see
 # PMSTUB.ASM), which LINK builds and SM.DEF names.
 # TOOLS is the tools folder, whose C include files and libraries are in
-# DOS\INCLUDE and BD\LIB when MKDOS.BAT or mk.sh builds this, or in INCLUDE
+# DOS\INC and BD\LIB when MKDOS.BAT or mk.sh builds this, or in INC
 # and LIB when MK.BAT builds it in SRC on BASICDOS-20MB, so CL and LINK get
 # both sets of folders.
 #
@@ -21,7 +21,7 @@ ASM=MASM5
 AFLAGS=/MX /R /D$(REL) /I..\INC
 CC=CL
 TOOLS=..\..\TOOLS
-CFLAGS=/c /FPa /Gs /IINC /I$(TOOLS)\DOS\INCLUDE /I$(TOOLS)\INCLUDE
+CFLAGS=/c /FPa /Gs /IINC /I$(TOOLS)\DOS\INC /I$(TOOLS)\INC
 LINK=LINK
 LIBS=$(TOOLS)\BD\LIB\+$(TOOLS)\LIB
 #

@@ -32,6 +32,7 @@
 	extrn	DOSQHANDTYPE:far,DOSSETMAXFH:far,DOSSETVEC:far
 	extrn	DOSGETVERSION:far,DOSGETPID:far,DOSREAD:far,DOSWRITE:far
 	extrn	DOSFINDCLOSE:far,DOSFINDFIRST:far,DOSFINDNEXT:far
+	extrn	DOSMOVE:far,DOSSLEEP:far,DOSGETDATETIME:far,DOSSETDATETIME:far
 ;
 ; PUSHP pushes a far pointer to one of our variables.
 ;
@@ -65,6 +66,8 @@ nfound	dw	1
 ffbuf	FILEFINDBUF <>
 buf	db	16 dup (0)
 fname	db	"DLLTESTS.TMP",0
+fname2	db	"DLLTESTS.TM2",0
+datime	db	11 dup (0)		; DosGetDateTime's structure
 msg1	db	"DOSCALLS "
 MSG1_LEN equ	$ - msg1
 msg2	db	"calls "
@@ -289,8 +292,9 @@ DEFPROC	main
 	call	close
 ;
 ; DosFindFirst (with a new directory handle), DosFindNext (there's only one
-; such file), DosFindClose (twice, since the handle is then invalid), and
-; DosFindFirst with the system's handle and a buffer that's too small.
+; such file, so it finds none), DosFindClose (twice, since the handle is then
+; invalid), and DosFindFirst with the system's handle and a buffer that's too
+; small.
 ;
 	mov	ax,size ffbuf
 	call	find
@@ -308,6 +312,8 @@ DEFPROC	main
 	call	DOSFINDNEXT
 	cmp	ax,ERROR_NO_MORE_FILES
 	call	chkz
+	cmp	[nfound],0		; no more files, so none found?
+	call	chkz
 	push	[hdir]
 	call	DOSFINDCLOSE
 	call	chk0
@@ -319,8 +325,8 @@ DEFPROC	main
 	call	find
 	call	chkerr
 ;
-; DosOpen (an existing file, and a new file only), DosQFileMode, and
-; DosDelete.
+; DosOpen (an existing file, and a new file only), DosQFileMode, DosMove
+; (to a new name and back), and DosDelete.
 ;
 	mov	ax,01h
 	call	open
@@ -332,6 +338,20 @@ DEFPROC	main
 	call	open			; it exists, so this fails
 	call	chkerr
 	call	qmode
+	call	chk0
+	PUSHP	fname
+	PUSHP	fname2
+	push	0
+	push	0
+	call	DOSMOVE
+	call	chk0
+	call	qmode			; the old name is gone, so this fails
+	call	chkerr
+	PUSHP	fname2
+	PUSHP	fname
+	push	0
+	push	0
+	call	DOSMOVE
 	call	chk0
 	PUSHP	fname
 	push	0
@@ -422,6 +442,25 @@ DEFPROC	main
 	push	1
 	call	DOSDEVIOCTL
 	call	chkerr
+;
+; DosSleep, DosGetDateTime, and DosSetDateTime (the same date and time, and
+; then the 32nd of the month).
+;
+	push	0
+	push	100			; 100 milliseconds
+	call	DOSSLEEP
+	call	chk0
+	PUSHP	datime
+	call	DOSGETDATETIME
+	call	chk0
+	PUSHP	datime
+	call	DOSSETDATETIME
+	call	chk0
+	mov	[datime+4],32
+	PUSHP	datime
+	call	DOSSETDATETIME
+	cmp	ax,ERROR_TS_DATETIME
+	call	chkz
 ;
 ; A far call to a function in our IOPL segment.
 ;

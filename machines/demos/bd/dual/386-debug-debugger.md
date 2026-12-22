@@ -13,7 +13,7 @@ machines:
     connection: serialPort->deskpro386.com2
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-dual-1mb.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-dual-1mb.json
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:

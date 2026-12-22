@@ -25,7 +25,7 @@
  * same segments, names, calling sequence, and long arithmetic routines), so
  * they link with that compiler's libraries and object files:
  *
- *      BDC /I\TOOLS\INCLUDE HELLO.C
+ *      BDC /I\TOOLS\INC HELLO.C
  *      LINK HELLO,HELLO.NE,NUL,\TOOLS\LIB\,HELLO.DEF
  *      STUB HELLO.NE HELLO.EXE
  *

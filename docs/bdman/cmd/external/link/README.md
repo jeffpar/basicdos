@@ -26,7 +26,7 @@ runs at ring 3 in protected mode, and through an NE loader stub in real mode,
 and its banner ends in `Version 5.01.17BD`.
 
 The unmodified Microsoft executable is
-[LINK.EXE](https://github.com/jeffpar/basicdos/blob/main/src/tools/dos/LINK.EXE),
+[LINK.EXE](https://github.com/jeffpar/basicdos/blob/main/src/tools/dos/bin/LINK.EXE),
 and [mkne.js](https://github.com/jeffpar/basicdos/blob/main/tools/misc/mkne.js)
 creates the BASIC-DOS conversion.
 

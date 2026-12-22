@@ -32,7 +32,7 @@ If there's no help for *keyword*, HELP displays `No help available`, and ERRORLE
 
 CMD lists the DOS-style commands built into COMMAND.COM; BASIC's own commands (eg, LIST and SAVE) are listed by BASIC.  EXT lists the commands in the BD directories (BD\\BIN and BD\\BAS), and the build tools in the hard disk's TOOLS directory aren't included.
 
-CORE doesn't list every unsupported option; an entry whose keyword is supported, but not all of its options or forms (eg, DIR, COPY, LOAD, and START), says so itself.
+CORE doesn't list every unsupported option; an entry whose keyword is supported, but not all of its options or forms (eg, DIR, COPY, and LOAD), says so itself.
 
 A category hides any keyword with the same name, so a new command can't share a category's name.
 

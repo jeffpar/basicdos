@@ -58,7 +58,7 @@ Other special key sequences that can be typed at any time include:
 - **Ctrl-Break** is the same as **Ctrl-Alt-Del**, which stops even a program that doesn't use DOS (eg, an endless loop), unless a program has hooked INT 1Bh (eg, Microsoft BASIC, which stops its own program or LIST and returns to its prompt), as on PC DOS; that program then gets every **Ctrl-Break**, in any session, until it ends; on a serial terminal, its **BREAK** key always works like **Ctrl-Alt-Del**
 - **Ctrl-S** pauses output (press any other key to continue), and so does **Ctrl-Num Lock**, which pauses only the console with focus (on PC DOS, the ROM BIOS stops the entire machine until the next key)
 - **Shift-Tab** switches to the next [console](#sessions) (**Ctrl-\\** on a serial terminal, or the key that a [HOTKEY=](../cfg/#hotkey) line sets)
-- **Ctrl-Alt-Del** terminates the program running in the current session (it does *not* restart the machine; use [START /R](../cmd/system/#start) for that, or [KILL](../cmd/system/#kill) to end another session), unless the system halted before any session started, when it does restart the machine
+- **Ctrl-Alt-Del** terminates the program running in the current session (it does *not* restart the machine; use [EXIT /R](../cmd/system/#exit) for that, or [KILL](../cmd/system/#kill) to end another session), unless the system halted before any session started, when it does restart the machine
 
 You can also type [HELP KEYS](../cmd/external/help/) to display a brief summary of special keys.
 

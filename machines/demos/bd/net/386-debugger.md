@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/net/386/debugger/
 machines:
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-e100.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-2mb-e100.json
     debugger: true
     autoMount:
       A: "BASIC-DOS Networking Demo"

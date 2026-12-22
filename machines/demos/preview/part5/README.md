@@ -8,7 +8,7 @@ redirect_from:
 machines:
   - id: ibm5150-4
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5160-dual-640kb.json
+    config: /machines/pcx86/ibm/5160/ibm-5160-dual-640kb.json
     debugger: /machines/demos/bd/dual/xt/debugger
     autoMount:
       A: "BASIC-DOS Dual-Monitor Demo"

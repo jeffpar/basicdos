@@ -254,6 +254,10 @@ ERR_STACK_TOP	equ	400h
 ERR_VECTORS	equ	(ERR_STACK_TOP - ERR_STACK_SIZE) / 4
 ERR_FRAME	equ	8
 ;
+; The initial SP in the header of LINK's default stub (see load_program).
+;
+EXE_STUBSP	equ	0B8h
+;
 ; With programs at ring 3, sysinit also allocates a ring 0 stack for each
 ; session (see init_sess and r3_top), whose size must be a multiple of 256.
 ;

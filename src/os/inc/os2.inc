@@ -59,6 +59,7 @@ ERROR_NO_MORE_FILES equ	18	; DosFindFirst and DosFindNext: no files
 ERROR_OPEN_FAILED equ	110	; DosOpen: the open flags rule out the file
 ERROR_BUFFER_OVERFLOW equ 111	; DosFindFirst: the buffer is too small
 ERROR_BAD_SIGNAL equ	209	; DosSetSigHandler: unsupported signal
+ERROR_TS_DATETIME equ	327	; DosSetDateTime: invalid date or time
 
 ;
 ; DosOpen's open flags say what to do if the file exists (bits 0-3) and if

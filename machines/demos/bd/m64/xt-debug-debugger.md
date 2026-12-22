@@ -13,7 +13,7 @@ machines:
     connection: serialPort->ibm5160.com2
   - id: ibm5160
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5160-mda-640kb.json
+    config: /machines/pcx86/ibm/5160/ibm-5160-mda-640kb.json
     debugger: true
     connection: com2->vt100.serialPort
     autoMount:

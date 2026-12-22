@@ -6,6 +6,7 @@ AGENTS.md
 Gemfile.lock
 archive
 bin/
+!/src/tools/*/bin/
 obj/
 tmp/
 package-lock.json

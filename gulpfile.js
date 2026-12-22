@@ -166,7 +166,7 @@ for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
  * which is self-extracting, puts PKZIP and its documentation in TOOLS/BIN (except its README.DOC, which the MASM
  * package's, copied after it, replaces).
  */
-const EXTRACT_FILES = [ SRC + "/demos/other/PUBLIC.zip", SRC + "/tools/dos/PKZ102.EXE" ].map(file => path.resolve(file));
+const EXTRACT_FILES = [ SRC + "/demos/other/PUBLIC.zip", SRC + "/tools/dos/bin/PKZ102.EXE" ].map(file => path.resolve(file));
 
 /**
  * The PC DOS 1.00 diskette, from pcjs.org's diskette library, which has the tokenized originals of the SAMPLES
@@ -275,8 +275,9 @@ function diskConfig(disk)
 /**
  * binPath(mode, fileSpec)
  *
- * Returns the path of a build output (a file spec for an OBJ or BIN folder in src) for the given build mode, which is
- * the saved copy (see SAVED) if that mode isn't the current one; any other spec is unchanged.
+ * Returns the path of a build output (a file spec for an OBJ or BIN folder in the folders of src that setMode, in
+ * tools/release.sh, saves) for the given build mode, which is the saved copy (see SAVED) if that mode isn't the current
+ * one; any other spec (eg, the tools in src/tools/dos/bin) is unchanged.
  *
  * @param {string} mode
  * @param {string} fileSpec
@@ -284,7 +285,7 @@ function diskConfig(disk)
  */
 function binPath(mode, fileSpec)
 {
-    let match = path.normalize(fileSpec).match(/^src\/(.*\/(obj|bin)\/[^\/]+)$/i);
+    let match = path.normalize(fileSpec).match(/^src\/((os|tests|msbasic)\/(.*\/)?(obj|bin)\/[^\/]+)$/i);
     return match && mode != MODE? path.join(SAVED, mode, match[1]) : fileSpec;
 }
 
@@ -320,6 +321,8 @@ function stageDisk(diskName, mode)
     let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest["BD/DEMOS"]));
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
+            let newName;
+            [fileSpec, newName = name] = fileSpec.split('>');
             let image = fileSpec.match(/^(.*\.json)\/(.*)$/);
             if (image) fileSpec = diskFiles(image[1], [image[2]])[0];
             let source = binPath(mode, fileSpec);
@@ -330,7 +333,7 @@ function stageDisk(diskName, mode)
                  * src/tools/dos), which a disk lists as folders of their own.
                  */
                 if (fileSpec.indexOf('*') >= 0 && fs.statSync(file).isDirectory()) continue;
-                let target = path.join(dirTarget, name || path.basename(file));
+                let target = path.join(dirTarget, newName || path.basename(file));
                 if (!name && EXTRACT_FILES.includes(path.resolve(file))) {
                     execSync("unzip -q -o \"" + file + "\" -d \"" + dirTarget + "\"");
                 } else {
@@ -599,7 +602,7 @@ function diskSources(diskName, mode)
         let files = disk.folders[folder];
         if (typeof files == "string") sources.push(files + "/**"); else sources.push(...files);
     }
-    return sources.filter(file => file && !/\.json\//.test(file)).map(file => binPath(mode, file));
+    return sources.filter(file => file && !/\.json\//.test(file)).map(file => binPath(mode, file.split('>')[0]));
 }
 
 /**

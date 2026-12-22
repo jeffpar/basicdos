@@ -260,7 +260,7 @@ Debugger and its Panel); any other "debugger" value (eg, "available") is a link 
               </fieldset>
             </form>
             {%- elsif control.type == "keyboard" %}
-              {%- for key in site.data[machine_type].keyboard[control.model] %}
+              {%- for key in site.data[machine_type].ibm.keyboard[control.model] %}
                 {%- comment -%}
                 A layout whose heights are percentages (eg, us83 and us84) sizes each key's container instead, and a key
                 with a "class" (eg, "mod") also gets a pcjs-soft-key-class class (see pcjs.css).

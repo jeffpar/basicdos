@@ -13,7 +13,7 @@ machines:
     connection: serialPort->ibm5160.com3
   - id: ibm5160
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5160-cga-640kb.json
+    config: /machines/pcx86/ibm/5160/ibm-5160-cga-640kb.json
     debugger: available
     connection: com3->vt100.serialPort
     autoMount:

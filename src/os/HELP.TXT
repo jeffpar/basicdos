@@ -215,8 +215,8 @@ Constant equal to the exit code of the last program run (or the value given by E
 [f]EXISTS(*filespec*)
 Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not (eg, IF NOT EXISTS("OBJ") THEN MD OBJ).
 
-[c]EXIT
-Exits the command shell, returning to the program that ran it, or if there's none, closing its console.  A shell that CONFIG.BD starts ignores EXIT.
+[c]EXIT [~R]
+Exits the command shell, returning to the program that ran it, or if there's none, closing its console.  A shell that CONFIG.BD starts ignores EXIT.  With ~R, restarts the system instead (from any shell), after asking first.
 
 [f]EXP(*x*)
 Returns e (2.71828...) raised to the power of *x*.
@@ -674,12 +674,11 @@ Same as SPACE$ (eg, PRINT "A"; SPC(5); "B").
 [f]SQR(*x*)
 Returns the square root of *x*, which must not be negative.
 
-[c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]] or START ~R
-Runs *program* in a new session, with its own console.  Use ~A to specify a different monitor (eg, ~A:CGA) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can use KILL to kill the session.  Only START ~R is available in low memory (see HELP CORE).
+[c+]START [~A:*adapter*[,...]] [~B] [*program* [*arguments*]]
+Runs *program* in a new session, with its own console.  Use ~A to specify a different monitor (eg, ~A:CGA) or terminal (eg, ~A:COM2,9600,N,8,1).  START with no arguments lists active sessions by number, which you can use KILL to kill the session.
 Options:\
 	~A:*adapter* (MDA/xGA/COMn)\
-	~B  Start in the background\
-	~R  Restart the system
+	~B  Start in the background
 
 [b]STOP [*n*]
 Same as END.

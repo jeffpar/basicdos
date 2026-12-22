@@ -5,7 +5,7 @@ permalink: /machines/demos/bd/cdrom/dual/at/debugger/
 machines:
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-dual-640kb-cdrom.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-dual-640kb-cdrom.json
     debugger: true
     autoMount:
       A: "BASIC-DOS CD-ROM Dual-Monitor Demo"

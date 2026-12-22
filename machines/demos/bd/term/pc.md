@@ -16,7 +16,7 @@ machines:
     connection: serialPort->ibm5150.com1
   - id: ibm5150
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5150-novideo-64kb.json
+    config: /machines/pcx86/ibm/5150/ibm-5150-novideo-64kb.json
     debugger: available
     connection: com1->vt100.serialPort
     autoMount:

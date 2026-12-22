@@ -11,7 +11,7 @@
  *
  *      MAKE MAKEBDC
  *
- * or to build 386\HELLO.EXE, a 32-bit version for an 80386, with the
+ * or to build BIN32\HELLO.EXE, a 32-bit version for an 80386, with the
  * Microsoft 386 C Compiler, run:
  *
  *      MAKE MAKE386

@@ -13,7 +13,7 @@ machines:
     connection: serialPort->deskpro386.com3
   - id: deskpro386
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-e100.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-2mb-e100.json
     connection: com3->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Networking Debugger Demo"
@@ -22,7 +22,7 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
   - id: deskpro386b
     type: pcx86
-    config: /machines/pcx86/compaq/compaq-deskpro386-vga-2mb-e100.json
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-2mb-e100.json
     autoMount:
       A: "BASIC-DOS Networking Demo"
       B:

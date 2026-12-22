@@ -13,7 +13,7 @@ machines:
     connection: serialPort->ibm5170.com3
   - id: ibm5170
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-ega-2mb.json
     connection: com3->vt100.serialPort
     autoMount:
       A: "BASIC-DOS Networking Debugger Demo"
@@ -22,7 +22,7 @@ machines:
     autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
   - id: ibm5170b
     type: pcx86
-    config: /machines/pcx86/ibm/ibm-5170-ega-2mb.json
+    config: /machines/pcx86/ibm/5170/ibm-5170-ega-2mb.json
     autoMount:
       A: "BASIC-DOS Networking Demo"
       B:

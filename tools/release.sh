@@ -24,6 +24,14 @@ if ! grep -q "^VERSION_MAJOR	equ	$major	" $inc || ! grep -q "^VERSION_MINOR	equ	
     echo "BASIC-DOS version set to $major.$(printf %02d $minor)$letter"
 fi
 #
+# runtime
+#
+# What mk.sh and mkdos.sh run pc.js with: bun, if it's installed, since it runs the emulator faster (as of 2026-12-22,
+# a build that takes mkdos.sh 51 seconds with node takes 29 with bun), or else node.
+#
+runtime=node
+command -v bun > /dev/null && runtime=bun
+#
 # watching
 #
 # Succeeds if "gulp watch" is running (its process ID is in tools/pc/disks/watch.pid; see gulpfile.js), in which case

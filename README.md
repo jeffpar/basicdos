@@ -20,7 +20,7 @@ For more information about the project status, click [here](STATUS.md).
 
 ## Build
 
-Everything needed to build BASIC-DOS is in this repository, including the PC emulator (`tools/pc/pc.js`), the MS-DOS 3.20 disk image that the build runs on, and the original Microsoft tools (in `src/tools`).  You provide [Node.js](https://nodejs.org/), a Bash shell, and for the web site, [Ruby](https://www.ruby-lang.org/) and [Bundler](https://bundler.io/).
+Everything needed to build BASIC-DOS is in this repository, including the PC emulator (`tools/pc/pc.js`), the MS-DOS 3.20 disk image that the build runs on, and the original Microsoft tools (in `src/tools`).  You provide [Node.js](https://nodejs.org/), a Bash shell, and for the web site, [Ruby](https://www.ruby-lang.org/) and [Bundler](https://bundler.io/).  If [Bun](https://bun.sh/) is installed, too, the build scripts run `pc.js` with it instead of Node.js, which makes builds faster.
 
 1. Clone the repository and install its Node.js packages:
 

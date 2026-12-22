@@ -25,7 +25,7 @@ CODE    SEGMENT
 	EXTNEAR	<restoreChains,compactStrs,cmdInit,printPrompt>
 	EXTNEAR	<saveMode,restoreMode,resSum,resParas>
 	EXTNEAR	<rtError,compErrMsg,showUsage>
-	EXTNEAR	<freeEnv,cmdFile,getFileName,envNext>
+	EXTNEAR	<freeEnv,cmdFile,getFileName,envNext,cmdRestart>
 	EXTWORD	<CMD_REFS,CODE_DS,TRANS_SUM>
 	EXTWORD	<KEYWORD_TOKENS>
 	EXTSTR	<DIR_DEF>
@@ -1202,6 +1202,8 @@ ENDPROC	chkSwitches
 ; so that makefiles can run on PC DOS, too; it has no effect here.
 ;
 CMD_SWITCHES	label	byte
+	db	1			; EXIT /R
+	dw	0FFFFh,NOT (1 SHL ('R'-'Q'))
 	db	10			; DATE /P
 	dw	NOT (1 SHL ('P'-'A')),0FFFFh
 	db	5			; MEM /D
@@ -1289,8 +1291,8 @@ ENDPROC	cmdExec
 ;	CX, SI
 ;
 ; Called by:
-;	cmdDel, cmdKill, cmdList, cmdRen, cmdRun, cmdStartSes, cmdType,
-;	getFileName, getInput, getRange, loadDisk, parseCmd
+;	cmdDel, cmdKill, cmdList, cmdRen, cmdRestart, cmdRun, cmdStartSes,
+;	cmdType, getFileName, getInput, getRange, loadDisk, parseCmd
 ;
 DEFPROC	getToken
 	cmp	dl,[di].TOK_CNT
@@ -1320,13 +1322,16 @@ ENDPROC	getToken
 ; Ends COMMAND with exit code zero (or AL, at cmdExitCode), unless it's the
 ; SHELL of a session that sysinit loaded (see PSP_SHELL), whose exit would
 ; close the session (and with no other session, halt the system), so like
-; PC DOS's COMMAND /P, it ignores EXIT.
+; PC DOS's COMMAND /P, it ignores EXIT.  EXIT /R restarts the system instead,
+; from any shell (see cmdRestart, which is in the core's tail, so we go through
+; genUpper).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
+;	DI -> TOKENBUF (cmdExit only)
 ;
 ; Outputs:
-;	None (returns only for a SHELL)
+;	Returns only for a SHELL, or for /R (with carry set if error)
 ;
 ; Modifies:
 ;	Any
@@ -1335,7 +1340,11 @@ ENDPROC	getToken
 ;	main (via cmdExitCode), KEYWORD_TOKENS (EXIT)
 ;
 DEFPROC	cmdExit
-	mov	al,0
+	TESTSW	<'R'>			; /R?
+	jz	cx1			; no
+	mov	dx,offset cmdRestart
+	jmp	genUpper
+cx1:	mov	al,0
 	DEFLBL	cmdExitCode,near
 	cmp	ds:[PSP_SHELL],0	; a SHELL?
 	jne	cx9			; yes, so ignore the exit

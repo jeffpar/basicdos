@@ -404,8 +404,8 @@
   user-select: none;
 }
 /*
- * The soft keyboard layouts (machines/pcx86/keyboard/us83.json and us84.json) are 22 keys wide and 5 rows tall, with
- * every key's position and size a percentage of the keyboard, so the keyboard keeps that shape and its legends scale
+ * The soft keyboard layouts (us83.json and us84.json in machines/pcx86/ibm/keyboard) are 22 keys wide and 5 rows tall,
+ * with every key's position and size a percentage of the keyboard, so the keyboard keeps that shape and its legends scale
  * with its width (cqw units); _includes/machine.html sizes each key's container, and setSoftKeyState() colors a key
  * only while it's down, so the gray of modifier, function and keypad keys (pcjs-soft-key-mod) returns afterward.
  */
@@ -459,8 +459,9 @@
   display: none;
 }
 /*
- * Key combination buttons (eg, Ctrl-Alt-Del; see machines/pcx86/ibm/keys.json) sit under the soft keyboard, aligned
- * with its right edge, and appear only while it's displayed (KeyboardX86.enableSoftKeyboard sets its display style);
+ * Key combination buttons (eg, Ctrl-Alt-Del; see machines/pcx86/ibm/keyboard/keyboard-us83.json) sit under the soft
+ * keyboard, aligned with its right edge, and appear only while it's displayed (KeyboardX86.enableSoftKeyboard sets its
+ * display style);
  * the buttons are hidden, too, because the compact layout (_includes/pc-layout.html) displays the group's contents.
  */
 .pcjs-key-buttons {
