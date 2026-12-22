@@ -1471,17 +1471,13 @@ sp9:	ret
 ENDPROC	show_now
 
 ;
-; CGA_MODES has the CGA register values that set_hwmode programs.
+; CGA_MODES has the mode register values that set_hwmode programs.  Their low
+; 2 bits are 0 for 40 columns, 1 for 80 columns, and 2 for graphics, which is
+; also the order of the BIOS's 6845 values for them (see INT_VPT).
 ;
 	DEFLBL	CGA_MODES,byte
-	db	2Ch,28h,2Dh,29h		; mode register values for modes 0-3
-	db	2Ah,2Eh,1Eh		; and for modes 4-6
-	db	38h,28h,2Dh,0Ah		; 6845 registers 0-3 for 40 columns
-	db	71h,50h,5Ah,0Ah		; and for 80 columns
-	db	1Fh,7Fh,4		; register 4 for text and for graphics
-	db	19h,64h,6		; and registers 6, 7, and 9
-	db	1Ch,70h,7
-	db	07h,01h,9
+	db	2Ch,28h,2Dh,29h		; modes 0-3
+	db	2Ah,2Eh,1Eh		; and modes 4-6
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1490,11 +1486,15 @@ ENDPROC	show_now
 ; Sets an adapter's mode without clearing its memory.  The BIOS of an EGA or
 ; VGA does that if bit 7 of the mode is set (and then set_rows loads its rows
 ; or font, which every mode set replaces).  A CGA's BIOS always clears all
-; 16K, so we program a CGA ourselves: the 6845's horizontal timing registers
-; (0-3, which differ between 40 and 80 columns), the vertical ones that
-; differ between text and graphics (4, 6, 7, and 9), and the mode and color
-; select registers, along with the BIOS's copies of those two (the BIOS
-; writes the former to the mode register again after it scrolls, for example).
+; 16K, so we program a CGA ourselves: the 6845's timing and character height
+; registers (0-9), and the mode and color select registers, along with the
+; BIOS's copies of those two (the BIOS writes the former to the mode register
+; again after it scrolls, for example).
+;
+; The 6845's values come from the BIOS's video parameter table, because they
+; aren't always a CGA's: a COMPAQ Portable's 80-column text has 14-line
+; characters (unless CTRL-ALT-< selected a CGA's), and its BIOS sets cursor
+; types to match, which 8-line characters wouldn't display.
 ;
 ; Inputs:
 ;	AL = mode (0-6)
@@ -1528,32 +1528,26 @@ shm1:	push	cx
 	push	es
 	mov	bx,offset CGA_MODES
 	xlat	CGA_MODES
-	lea	si,[bx+7]		; SI -> values for 40 columns
-	test	al,01h			; 80 columns?
-	jz	shm2			; no
-	add	si,4
-shm2:	mov	bh,al			; BH = mode register value
+	mov	bh,al			; BH = mode register value
 	mov	dx,ds:[CT_PORT]
 	add	dl,4			; DX = mode register port
 	and	al,NOT 08h
 	out	dx,al			; turn the display off meanwhile
+	and	al,03h			; AL = 0, 1, or 2 (see CGA_MODES)
+	mov	ah,16
+	mul	ah			; AX = offset of the 6845's values
+	xchg	si,ax
+	mov	al,INT_VPT
+	call	far ptr DDINT_GETVEC	; DX:CX -> video parameter table
+	add	si,cx
+	mov	es,dx			; ES:SI -> values
 	mov	ah,0			; AH = 6845 register #
 	cld
-shm3:	lods	byte ptr cs:[si]
+shm3:	lods	byte ptr es:[si]
 	call	write_crtc8		; (DX = 6845 data port)
 	inc	ah
-	cmp	ah,4
+	cmp	ah,10
 	jb	shm3
-	mov	si,offset CGA_MODES+15
-	mov	cx,4
-shm4:	lods	word ptr cs:[si]	; AL = value for text, AH = graphics
-	test	bh,02h			; a graphics mode?
-	jz	shm5			; no
-	mov	al,ah
-shm5:	mov	ah,cs:[si]		; AH = 6845 register #
-	inc	si
-	call	write_crtc8
-	loop	shm4
 	add	dl,3			; DX = mode register port again
 	mov	al,bh
 	out	dx,al			; new mode, with the display on

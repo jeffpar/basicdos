@@ -1,20 +1,15 @@
 /*
- * BASIC-DOS "Hello World" Sample for Microsoft C
+ * BASIC-DOS "Hello World" Sample for C
  *
- * This builds BIN\HELLO.EXE, an NE program that BASIC-DOS runs in protected
- * mode and, thanks to the NE loader stub that STUB adds, in real mode as well
- * (on BASIC-DOS or any other DOS).  To build it, run:
+ * To build this with each of the C compilers, run:
  *
  *      MAKE MAKEFILE
  *
- * or to build BDC\HELLO.EXE with BDC, the BASIC-DOS C compiler, run:
- *
- *      MAKE MAKEBDC
- *
- * or to build BIN32\HELLO.EXE, a 32-bit version for an 80386, with the
- * Microsoft 386 C Compiler, run:
- *
- *      MAKE MAKE386
+ * BIN\HELLO.EXE (Microsoft C) and BDC\HELLO.EXE (BDC, the BASIC-DOS C
+ * compiler) are NE programs that BASIC-DOS runs in protected mode and, thanks
+ * to the NE loader stub that STUB adds, in real mode as well (on BASIC-DOS or
+ * any other DOS).  BIN32\HELLO.EXE (the Microsoft 386 C Compiler) is a 32-bit
+ * program for an 80386.
  */
 
 #include <stdio.h>

@@ -1,7 +1,17 @@
 #
-# Builds BIN\HELLO.EXE, a C program that runs in protected mode and real mode.
+# Builds HELLO.EXE three times, with a different C compiler each time, and
+# with each version's files in a folder of its own:
 #
-# Run "MAKE MAKEFILE" in this folder, with TOOLS\BIN in PATH$.  The steps are:
+#   BIN     Microsoft C 5.10; it runs in protected mode and real mode
+#   BDC     BDC, the BASIC-DOS C compiler (see TOOLS\BDC); so does this one
+#   BIN32   CL386, the Microsoft 386 C Compiler; it's a 32-bit program, which
+#           runs on an 80386 in protected mode
+#
+# Run "MAKE MAKEFILE" in this folder, with TOOLS\BIN in PATH$, or MK in the
+# DEMOS folder, which builds SUCKS, too.  CL386 needs an 80286 or later; on
+# an 8088, it does nothing, and MAKE warns that BIN32\HELLO.EXE wasn't built.
+#
+# The steps for BIN are:
 #
 #   1. CL compiles HELLO.C (/c means compile only, since CL would run LINK)
 #      to BIN\HELLO.OBJ (/Fo names the object file).  BASIC-DOS has no
@@ -21,12 +31,38 @@
 #   3. STUB copies BIN\HELLO.NE to BIN\HELLO.EXE with the NE loader stub,
 #      which makes it run in real mode, too.
 #
-# MAKEBDC and MAKE386 build the same program in the BDC and BIN32 folders, so
-# each makefile's files are kept apart from the others'.
-#
 bin\hello.obj: hello.c
 	cl /c /FPa /I..\..\inc /Fobin\hello.obj hello.c
 
 bin\hello.exe: bin\hello.obj bin\hello.def
 	link bin\hello,bin\hello.ne,nul,..\..\lib\,bin\hello.def
 	stub bin\hello.ne bin\hello.exe
+
+#
+# The steps for BDC are the same.  BDC takes CL's /I and /Fo, but it has no
+# floating point, so it needs no /FPa, and it only compiles, so it needs no
+# /c.
+#
+bdc\hello.obj: hello.c
+	bdc /I..\..\inc /Fobdc\hello.obj hello.c
+
+bdc\hello.exe: bdc\hello.obj bdc\hello.def
+	link bdc\hello,bdc\hello.ne,nul,..\..\lib\,bdc\hello.def
+	stub bdc\hello.ne bdc\hello.exe
+
+#
+# The steps for BIN32 are:
+#
+#   1. CL386 compiles HELLO.C to BIN32\HELLO.OBJ.  /I names the 386
+#      compiler's include folder, whose files are its own, not Microsoft C's.
+#
+#   2. LINK386 links BDCRT386.OBJ (the BASIC-DOS startup code, which must be
+#      the first object file) and BIN32\HELLO.OBJ with the 386 compiler's
+#      library, all in ..\..\LIB32, making an LE program, as BIN32\HELLO.DEF
+#      asks.  /NOE keeps it from loading the library's own startup code.
+#
+bin32\hello.obj: hello.c
+	cl386 /c /I..\..\inc32 /Fobin32\hello.obj hello.c
+
+bin32\hello.exe: bin32\hello.obj bin32\hello.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\hello,bin32\hello,nul,..\..\lib32\,bin32\hello.def

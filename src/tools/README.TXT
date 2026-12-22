@@ -21,7 +21,8 @@ build protected-mode binaries, first in assembly (using Microsoft MASM 4.00)
 and later in C (using Microsoft C 5.10), and a few vintage DOS tools that
 aren't used to build anything.
 
-These files describe the tools and where they came from:
+These files, in TOOLS\BIN with the tools, describe them and where they came
+from:
 
     DOS.TXT   the original DOS tools: Microsoft's MASM 4.00 and 5.10B, C 5.10,
               LINK, and EXE2BIN, and vintage DOS tools (PKZIP, ARC, and NET)

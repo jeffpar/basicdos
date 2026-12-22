@@ -75,7 +75,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 mkdir -p $tmp/MT/MISC/OBJ $tmp/MT/OBJ $tmp/OS/INC $tmp/TOOLS || exit 1
                 printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\BD\\BIN;C:\\BD\\BAS;C:\\TOOLS"\nSHELL=BD\\BIN\\COMMAND.COM\n' > $tmp/CONFIG.BD
                 tools/tests/prep.sh $tmp || exit 1
-                cp $src/tools/dos/bin/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/bin32/* $tmp/TOOLS/ && cp $src/tools/bd/bin/*.EXE $src/tools/bd/bin32/*.EXE $tmp/TOOLS/ || exit 1
+                cp $src/tools/dos/bin/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/bin32/* $tmp/TOOLS/ && cp $src/tools/bd/bin/*.EXE $tmp/TOOLS/ || exit 1
                 cp $src/os/inc/*.inc $tmp/OS/INC/ && cp $src/tests/misc/primes.asm $src/tests/misc/PRIMES.DEF $tmp/MT/MISC/ &&
                     cp $src/os/util/misc/sleep.asm $tmp/MT/ || exit 1
                 cp $src/tests/misc/OBJ/PRIMES.EXE $tmp/MT/REF.EXE && cp $src/os/util/misc/OBJ/SLEEP.COM $tmp/MT/REF.COM || exit 1

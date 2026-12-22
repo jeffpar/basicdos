@@ -3,7 +3,7 @@ OS/2 Tools and Programs
 
 These are the OS/2 tools that build 32-bit programs for BASIC-DOS, and the
 OS/2 programs that run on BASIC-DOS, and where they came from.  README.TXT
-describes the rest of the collection.
+(in TOOLS) describes the rest of the collection.
 
 Microsoft OS/2 2.00 Software Development Kit, Pre-Release 2 (June 1, 1990)
 --------------------------------------------------------------------------
@@ -45,6 +45,15 @@ on DOS, too; they have been tried on MS-DOS 3.20), and CL386 passes each pass
 its options in an environment string (MSC_CMD_FLAGS), and looks for the
 passes in the current directory and then in PATH.
 
+On a BASIC-DOS hard disk, all but LINK386 have two small changes, so that they
+run on BASIC-DOS (they still run on OS/2 and MS-DOS, too, and their sizes and
+banners are the same).  CL386 and C1_386 each imported an OS/2 function by
+name, and the BASIC-DOS program loader knows a library's functions only by
+number, so the files name that number instead.  And the DOS stub of each one,
+which runs it in real mode, finds the program's file on BASIC-DOS.  CL386 and
+its passes need an 80286 or later, and the programs that they build need an
+80386.
+
 On BASIC-DOS, they run in protected mode as the OS/2 programs that they are
 (so their banners have no "BD"): the NE loader starts each with OS/2's
 registers, and the OS/2 functions that they import are in the libraries in
@@ -56,8 +65,8 @@ is in TOOLS\LIB32.  The library is for OS/2 2.0: its startup code expects
 OS/2's, and the rest of it calls a few OS/2 2.0 functions, so a program for
 BASIC-DOS is linked with BDCRT386.OBJ (in TOOLS\LIB32, too) first, which
 replaces the startup code and makes those functions DOS calls (see
-TOOLS\CRT\BDCRT386.ASM, and MAKE386 in TOOLS\DEMOS\HELLO and SUCKS and in
-TOOLS\BDC):
+TOOLS\CRT\BDCRT386.ASM, the makefiles in TOOLS\DEMOS\HELLO and SUCKS, and
+MAKE386 in TOOLS\BDC):
 
     CL386 /c /I\TOOLS\INC32 PROG.C
     LINK386 /NOE \TOOLS\LIB32\BDCRT386 PROG,,NUL,\TOOLS\LIB32\,PROG.DEF;

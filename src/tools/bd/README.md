@@ -1,6 +1,6 @@
 ## BASIC-DOS Versions of the Tools
 
-[README.TXT](README.TXT) (**TOOLS\\BD.TXT** on a BASIC-DOS hard disk) lists the BASIC-DOS versions of the tools.  This page describes how they were made from the originals in [dos](../dos/), the libraries and startup code for C programs, and how all of that is built.  The BASIC-DOS versions of the OS/2 tools, in [bin32](bin32/), are described with [the 386 C compiler](../os2/README.md#the-386-c-compiler).
+[README.TXT](README.TXT) (**TOOLS\\BIN\\BD.TXT** on a BASIC-DOS hard disk) lists the BASIC-DOS versions of the tools.  This page describes how they were made from the originals in [dos](../dos/), the libraries and startup code for C programs, and how all of that is built.  The OS/2 tools, which BASIC-DOS runs with only small changes, are in [os2/bin32](../os2/bin32/), and are described with [the 386 C compiler](../os2/README.md#the-386-c-compiler).
 
 ### Protected-Mode Tools
 
@@ -49,7 +49,7 @@ where HELLO.DEF contains these lines (the heap and the stack share the sum of th
     STACKSIZE 2048
     HEAPSIZE 8192
 
-HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it).
+HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it with each of the C compilers, and `MK` in **TOOLS\\DEMOS** builds SUCKS, too).
 
 STUB is itself a C program built that way (see [bd/stub](stub/)), and it writes the same file as `node tools/misc/mkne.js --stub in.exe out.exe` on the host.  Its copy of the stub's code comes from `nestub.asm`, which is also the source of `NESTUB.BIN`, the copy that mkne.js uses.
 
@@ -59,7 +59,7 @@ Limitations: the heap can't grow beyond the DEF file's sizes (the loader gives D
 
 ### BDC
 
-BDC.EXE is a small, fast, single-pass C compiler written for BASIC-DOS.  Microsoft C runs four programs for every source file (CL, C1, C2, and C3), which pass intermediate files to each other; BDC is one 53K program that reads a source file and writes its object file.  On an IBM PC XT, it compiles the two programs in [bd/demos/sucks](demos/sucks/) in 29 seconds, and Microsoft C 4.00 takes about three and a half minutes; with linking, the folder's `makebdc` makefile takes 49 seconds, and its Microsoft C makefile four minutes.  Its code is larger and slower than Microsoft C's (those programs' object files are about a third larger), since it does very little optimization.
+BDC.EXE is a small, fast, single-pass C compiler written for BASIC-DOS.  Microsoft C runs four programs for every source file (CL, C1, C2, and C3), which pass intermediate files to each other; BDC is one 53K program that reads a source file and writes its object file.  On an IBM PC XT, it compiles the two programs in [bd/demos/sucks](demos/sucks/) in 29 seconds, and Microsoft C 4.00 takes about three and a half minutes; with linking, BDC's half of the folder's makefile takes 49 seconds, and Microsoft C's four minutes.  Its code is larger and slower than Microsoft C's (those programs' object files are about a third larger), since it does very little optimization.
 
 BDC's object files follow Microsoft C 4.00's small model conventions (the same segments, names, calling sequence, and long arithmetic routines), so a program is linked with the same libraries, in the same way, and can mix object files from both compilers:
 

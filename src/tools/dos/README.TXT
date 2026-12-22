@@ -2,8 +2,8 @@ Original DOS Tools
 ==================
 
 These are the original, unmodified DOS tools that BASIC-DOS is built with, and
-where they came from, followed by a few vintage DOS tools.  README.TXT
-describes the rest of the collection.
+where they came from, followed by a few vintage DOS tools.  README.TXT (in
+TOOLS) describes the rest of the collection.
 
 Microsoft Macro Assembler Package, Version 4.00 (October 16, 1985)
 ------------------------------------------------------------------
