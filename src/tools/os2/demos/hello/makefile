@@ -19,9 +19,14 @@
 #      "\" makes it a folder to search): LLIBC, LLIBCP (the part that's for
 #      protected mode), and LIBH (its helper functions), and DOSCALLS.LIB,
 #      which turns each call to an OS/2 function into a reference to an
-#      ordinal in DOSCALLS.DLL.  ..\OS2.DEF makes it an OS/2 program.
+#      ordinal in DOSCALLS.DLL.  ..\OS2.DEF makes it an OS/2 program, and
+#      /map lists its public symbols in a map file.
+#
+#   3. MAPSYM makes a symbol file (HELLO.SYM) from the map file, for DEBUG.
 #
 hello.exe: hello.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 hello.c
-	link hello,hello,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link hello,hello,hello.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym hello.map
 	del hello.obj
+	del hello.map

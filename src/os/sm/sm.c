@@ -8,8 +8,9 @@
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * SM.EXE shows every session as a room in a blueprint of a house (see
- * INC\SM.H for the layout), in the VGA's mode 12h, in protected mode (on
- * an 80286 or later).  This first version draws the rooms from the sessions
+ * INC\SM.H for the layout), in the VGA's mode 12h, or an EGA's mode 10h
+ * (whose 350 rows make the rooms shorter), in protected mode (on an 80286
+ * or later).  This first version draws the rooms from the sessions
  * that DOS reports (DOS_UTL_QRYSCB), keeping each room in its cell while its
  * session lasts, and lets the mouse or the arrow keys select a room, whose
  * details it shows, along with its console in the window (see view_open).
@@ -19,10 +20,11 @@
  * entered.
  * Entering an empty room drafts a new one: it offers 3 programs from PATH
  * (BAS files, or COMMAND), and starts the one chosen in a new session, whose
- * room it is (see draft_open).  Esc exits, back to the console's original
- * mode, unless the manager is the SHELL of a session that sysinit loaded
- * (eg, SHELL=SM.EXE), whose exit would close the session (see sm_isshell),
- * so it can't exit.
+ * room it is (see draft_open); a program named on the command line (eg,
+ * SM DONKEY.BAS) gets a room as soon as we start (see draft_prog).  Esc
+ * exits, back to the console's original mode, unless the manager is the
+ * SHELL of a session that sysinit loaded (eg, SHELL=SM.EXE), whose exit
+ * would close the session (see sm_isshell), so it can't exit.
  */
 
 #include <stdio.h>
@@ -50,17 +52,15 @@ int selrow = HALL_ROW, selcol = HALL_COL;
 int mouse;                      /* nonzero if there's a mouse */
 int shell;                      /* nonzero if Esc can't exit (see main) */
 int ptron;                      /* nonzero if the pointer is shown */
+int scrh = SCR_H, cellh = CELL; /* the screen's and a cell's height */
 char buf[48];
 
 /*
- * The window's view of the selected room's console: a handle for the
- * console (vh, or -1 if none), a copy of its cells (vcells, which only the
- * cells that change update), its last column and row (vdim), the cursor's
- * position (vcur), and the column and row that the window's top left shows
- * (vx and vy), since a console can be larger than the window.
+ * The window that shows the selected room's console (win, one of GFX.DLL's),
+ * and a handle for the console (vh, or -1 if none), with the room's session
+ * and PSP when we opened it.
  */
-int vh = -1, vses = -1, vpsp, vdim, vcur, vx, vy;
-unsigned vcells[CELLS_MAX];
+int win, vh = -1, vses = -1, vpsp;
 int vkbd;                       /* nonzero if the console has the keyboard */
 
 /*
@@ -117,27 +117,28 @@ void frame(int x, int y, int w, int h, int color)
 void draw_cell(int r, int c)
 {
     struct room *rm = &grid[r][c];
-    int x = GRID_X + c * CELL, y = GRID_Y + r * CELL;
+    int x = GRID_X + c * CELL, y = GRID_Y + r * cellh;
     int wall = (r == selrow && c == selcol)? C_YELLOW : C_WHITE;
 
-    GfxFill(x, y, CELL, CELL, C_BLUE);
+    GfxFill(x, y, CELL, cellh, C_BLUE);
     if (rm->ses < 0) {
         frame(x + ROOM_GAP, y + ROOM_GAP, CELL - ROOM_GAP * 2,
-              CELL - ROOM_GAP * 2, wall == C_YELLOW? wall : C_CYAN);
+              cellh - ROOM_GAP * 2, wall == C_YELLOW? wall : C_CYAN);
         return;
     }
     GfxFill(x + ROOM_GAP, y + ROOM_GAP, CELL - ROOM_GAP * 2,
-            CELL - ROOM_GAP * 2, C_LTBLUE);
+            cellh - ROOM_GAP * 2, C_LTBLUE);
     frame(x + ROOM_GAP, y + ROOM_GAP, CELL - ROOM_GAP * 2,
-          CELL - ROOM_GAP * 2, wall);
+          cellh - ROOM_GAP * 2, wall);
     if (wall == C_YELLOW)
         frame(x + ROOM_GAP + 1, y + ROOM_GAP + 1, CELL - ROOM_GAP * 2 - 2,
-              CELL - ROOM_GAP * 2 - 2, wall);
+              cellh - ROOM_GAP * 2 - 2, wall);
     strncpy(buf, rm->name, 5);
     buf[5] = 0;
-    GfxText(x + 5, y + 12, buf, C_WHITE, -1);
+    y += cellh / 2;
+    GfxText(x + 5, y - 12, buf, C_WHITE, -1);
     sprintf(buf, "#%d", rm->ses + 1);
-    GfxText(x + 5, y + 26, buf, C_WHITE, -1);
+    GfxText(x + 5, y + 2, buf, C_WHITE, -1);
 }
 
 /*
@@ -152,142 +153,69 @@ void draw_kbd(void)
     ptr_hide();
     frame(WIN_X - 3, WIN_Y - 3, WIN_COLS * 8 + 6, WIN_ROWS * 8 + 6,
           vkbd? C_YELLOW : C_WHITE);
-    GfxFill(WIN_X, SCR_H - 16, SCR_W - WIN_X, 8, C_BLUE);
+    GfxFill(WIN_X, scrh - 16, SCR_W - WIN_X, 8, C_BLUE);
     if (vkbd)
         sprintf(buf, "Typing goes to session %d; %s returns", rm->ses + 1,
                 si.hotkey? "the hotkey" : "Shift-Tab");
     else
         strcpy(buf, shell? "Click a room, or arrows and Enter" :
                "Click a room, or arrows and Enter; Esc exits");
-    GfxText(WIN_X, SCR_H - 16, buf, vkbd? C_YELLOW : C_LTCYAN, -1);
+    GfxText(WIN_X, scrh - 16, buf, vkbd? C_YELLOW : C_LTCYAN, -1);
 }
 
 /*
- * view_cells() draws the cells in a rectangle of the console (columns c0 to
- * c1 of rows r0 to r1) that the window shows, and the cursor, if it's in
- * the rectangle.
- */
-void view_cells(int c0, int r0, int c1, int r1)
-{
-    int r, cols = (vdim & 0xFF) + 1, cx = vcur & 0xFF, cy = vcur >> 8;
-    unsigned *p;
-
-    if (c0 < vx)
-        c0 = vx;
-    if (c1 >= vx + WIN_COLS)
-        c1 = vx + WIN_COLS - 1;
-    if (r0 < vy)
-        r0 = vy;
-    if (r1 >= vy + WIN_ROWS)
-        r1 = vy + WIN_ROWS - 1;
-    if (c0 > c1 || r0 > r1)
-        return;
-    ptr_hide();
-    for (r = r0; r <= r1; r++)
-        GfxCells(WIN_X + (c0 - vx) * 8, WIN_Y + (r - vy) * 8,
-                     (&vcells[CELLS_HDR + r * cols + c0]), c1 - c0 + 1);
-    if (cx >= c0 && cx <= c1 && cy >= r0 && cy <= r1) {
-        p = &vcells[CELLS_HDR + cy * cols + cx];
-        GfxFill(WIN_X + (cx - vx) * 8, WIN_Y + (cy - vy) * 8 + 6, 8, 2,
-                (*p >> 8) & 0x0F);
-    }
-}
-
-/*
- * view_update() reads the cells of the console that changed (or all of
- * them), and draws those that the window shows.  The window follows the
- * cursor in a console that's larger than it, and is drawn again when it
- * moves, and when the console's dimensions change.  A console that has no
- * cells (eg, in a graphics mode) says so instead.
+ * view_update() shows which console has the keyboard now.  With all nonzero,
+ * it also attaches the console to the window (see GFXATTACH), even if it's
+ * attached already, because that draws all of its text there; from then on,
+ * the console's driver draws whatever changes, without us.  A console that
+ * has no text (eg, in a graphics mode) says so instead.
  */
 void view_update(int all)
 {
-    int pos, dim, cols, rows, x, y, cx, cy, ocur;
-    unsigned tl, br;
+    int kbd;
 
     if (vh < 0)
         return;
-    pos = sm_cells(vh, all, vcells, sizeof(vcells));
-    if (pos >= 0 && vcells[CELLS_DIM] != vdim) {
-        all = 1;                /* (a new layout for vcells) */
-        pos = sm_cells(vh, 1, vcells, sizeof(vcells));
-    }
-    if (pos < 0) {
-        if (all) {
-            ptr_hide();
+    if (all) {
+        ptr_hide();
+        if (GfxAttach(vh, win)) {
             GfxFill(WIN_X, WIN_Y, WIN_COLS * 8, WIN_ROWS * 8, C_BLACK);
             GfxText(WIN_X + 8, WIN_Y + 8, "No text to show", C_GRAY,
                     C_BLACK);
-            vdim = -1;
         }
-        return;
     }
-    if (vcells[CELLS_KBD] != vkbd) {
-        vkbd = vcells[CELLS_KBD];
+    kbd = sm_haskeys(vh);
+    if (kbd != vkbd) {
+        vkbd = kbd;
         draw_kbd();
     }
-    dim = vcells[CELLS_DIM];
-    cols = (dim & 0xFF) + 1;
-    rows = (dim >> 8) + 1;
-    cx = pos & 0xFF;
-    cy = pos >> 8;
-    x = vx;
-    y = vy;
-    if (cx < x)
-        x = cx;
-    if (cx >= x + WIN_COLS)
-        x = cx - WIN_COLS + 1;
-    if (x > cols - WIN_COLS)
-        x = cols - WIN_COLS;
-    if (x < 0)
-        x = 0;
-    if (cy < y)
-        y = cy;
-    if (cy >= y + WIN_ROWS)
-        y = cy - WIN_ROWS + 1;
-    if (y > rows - WIN_ROWS)
-        y = rows - WIN_ROWS;
-    if (y < 0)
-        y = 0;
-    if (x != vx || y != vy || dim != vdim)
-        all = 1;
-    ocur = vcur;
-    vdim = dim;
-    vcur = pos;
-    vx = x;
-    vy = y;
-    if (all) {
-        ptr_hide();
-        if (cols < WIN_COLS || rows < WIN_ROWS)
-            GfxFill(WIN_X, WIN_Y, WIN_COLS * 8, WIN_ROWS * 8, C_BLACK);
-        view_cells(0, 0, cols - 1, rows - 1);
-        return;
-    }
-    tl = vcells[CELLS_TL];
-    br = vcells[CELLS_BR];
-    if ((br & 0xFF) >= (tl & 0xFF) && (br >> 8) >= (tl >> 8))
-        view_cells(tl & 0xFF, tl >> 8, br & 0xFF, br >> 8);
-    if (pos != ocur) {
-        vcur = -1;              /* (the old cursor's cell, without it) */
-        view_cells(ocur & 0xFF, ocur >> 8, ocur & 0xFF, ocur >> 8);
-        vcur = pos;
-        view_cells(cx, cy, cx, cy);
+}
+
+/*
+ * view_close() detaches the window's console, so that nothing more is drawn
+ * there, and closes it.
+ */
+void view_close(void)
+{
+    if (vh >= 0) {
+        GfxAttach(vh, 0);
+        sm_close(vh);
+        vh = -1;
     }
 }
 
 /*
  * view_open() opens the console of a room's session (eg, "@2"), unless the
- * window already shows it, and draws all of it; the manager's own console
- * is in a graphics mode, so the Entrance Hall has nothing to show, and an
- * empty room has no console.  Returns nonzero if the window shows one.
+ * window already shows it, and attaches it to the window; the manager's own
+ * console is in a graphics mode, so the Entrance Hall has nothing to show,
+ * and an empty room has no console.  Returns nonzero if the window shows one.
  */
 int view_open(struct room *rm)
 {
     if (vh >= 0) {
         if (rm->ses == vses && rm->psp == vpsp)
             return 1;
-        sm_close(vh);
-        vh = -1;
+        view_close();
     }
     if (vkbd) {
         vkbd = 0;
@@ -301,8 +229,6 @@ int view_open(struct room *rm)
         return 0;
     vses = rm->ses;
     vpsp = rm->psp;
-    vdim = -1;
-    vx = vy = 0;
     view_update(1);
     return 1;
 }
@@ -325,7 +251,7 @@ void draw_info(void)
             sprintf(buf, "Session %d: %s", rm->ses + 1, rm->name);
         GfxText(WIN_X + 8, WIN_Y + 8, buf, C_GRAY, C_BLACK);
     }
-    GfxFill(WIN_X, INFO_Y, WIN_COLS * 8, SCR_H - INFO_Y - 16, C_BLUE);
+    GfxFill(WIN_X, INFO_Y, WIN_COLS * 8, scrh - INFO_Y - 16, C_BLUE);
     if (rm->ses < 0)
         return;
     GfxText(WIN_X, y, rm->ses == mysess? "Entrance Hall" : "Room",
@@ -342,7 +268,7 @@ void draw_all(void)
 {
     int r, c;
 
-    GfxFill(0, 0, SCR_W, SCR_H, C_BLUE);
+    GfxFill(0, 0, SCR_W, scrh, C_BLUE);
     GfxText(GRID_X, 12, "BASIC-DOS", C_WHITE, -1);
     sprintf(buf, "%u sessions", si.sessions);
     GfxText(WIN_X, 12, buf, C_LTCYAN, -1);
@@ -446,6 +372,7 @@ void find_progs(void)
     int i, n, len;
 
     nprogs = 0;
+    srand((unsigned)time(NULL));    /* (for draft_open's offers) */
     path = getenv("PATH");
     if (!path)
         return;
@@ -510,10 +437,8 @@ void draft_open(void)
 {
     int i, j, n;
 
-    if (nprogs < 0) {
-        srand((unsigned)time(NULL));
+    if (nprogs < 0)
         find_progs();
-    }
     sm_setkeys(1);              /* (STDOUT is the manager's console) */
     ptr_hide();
     GfxFill(WIN_X, WIN_Y, WIN_COLS * 8, WIN_ROWS * 8, C_BLACK);
@@ -584,6 +509,35 @@ void draft_room(int i)
 }
 
 /*
+ * draft_prog() starts the program named on our command line (one of those
+ * that drafting offers, eg, DONKEY.BAS) in the first empty room, where
+ * refresh() would put a new session, as if it had been drafted there.
+ */
+void draft_prog(char *name)
+{
+    int i, r, c;
+
+    find_progs();
+    strupr(name);
+    for (i = 0; i < nprogs; i++)
+        if (!strcmp(progs[i].name, name))
+            break;
+    if (i == nprogs) {
+        sprintf(buf, "Unable to find %.12s", name);
+        GfxText(WIN_X + 8, WIN_Y + 24, buf, C_GRAY, C_BLACK);
+        return;
+    }
+    for (r = GRID_ROWS - 1; r >= 0; r--)
+        for (c = 0; c < GRID_COLS; c++)
+            if (grid[r][c].ses < 0) {
+                select(r, c);
+                offers[0] = i;
+                draft_room(0);
+                return;
+            }
+}
+
+/*
  * enter() gives the window's console the keyboard (see SETKEYS_FOCUS), or
  * if there's none (eg, in the Entrance Hall), takes it back for the
  * manager's own console; an empty room drafts a new one instead.  The next
@@ -599,20 +553,35 @@ void enter(void)
     view_update(0);
 }
 
-int main(void)
+/*
+ * set_mode() sets our console's video mode, and returns nonzero if the
+ * adapter has it.
+ */
+int set_mode(int m)
+{
+    return !sm_setmode(m) && (sm_getmode(0) & 0xFF) == m;
+}
+
+int main(int argc, char **argv)
 {
     int r, c, key, mode, b, x, y, ticks = 0, hidden = 0;
     int tick, last = -1;
 
     mode = sm_getmode(0);       /* (the mode is in the low byte) */
     sm_sysinfo(&si);            /* (PMSTUB runs in real mode instead) */
-    if (mode == -1 || sm_setmode(SM_MODE) ||
-        (sm_getmode(0) & 0xFF) != SM_MODE) {
-        printf("This program requires a VGA\n");
+    if (mode != -1 && !set_mode(SM_MODE)) {
+        scrh = EGA_H;           /* (no VGA, so try an EGA's mode) */
+        cellh = EGA_CELL;
+        if (!set_mode(SM_EGAMODE))
+            mode = -1;
+    }
+    if (mode == -1) {
+        printf("This program requires an EGA or VGA\n");
         return 1;
     }
     mode &= 0xFF;
-    if (GfxInit()) {
+    if (GfxInit() || !(win = GfxOpen(WIN_X, WIN_Y, WIN_COLS * 8,
+                                     WIN_ROWS * 8))) {
         sm_setmode(mode);
         printf("Unable to load SM\n");
         return 1;
@@ -628,12 +597,14 @@ int main(void)
     if (mouse) {
         x = 0; y = SCR_W - 1;
         sm_mouse(7, &b, &x, &y);
-        x = 0; y = SCR_H - 1;
+        x = 0; y = scrh - 1;
         sm_mouse(8, &b, &x, &y);
-        x = SCR_W / 2; y = SCR_H / 2;
+        x = SCR_W / 2; y = scrh / 2;
         sm_mouse(4, &b, &x, &y);
     }
     draw_all();
+    if (argc > 1)
+        draft_prog(argv[1]);
     ptr_show();
     for (;;) {
         /*
@@ -657,6 +628,8 @@ int main(void)
                 b = 0;
                 sm_mouse(5, &b, &x, &y);    /* (discard presses meanwhile) */
                 ptr_hide();
+                if (vh >= 0)
+                    GfxAttach(vh, 0);   /* (which saves its graphics) */
                 draw_all();
                 view_update(1);
             }
@@ -710,15 +683,14 @@ int main(void)
                 draft_room(c);
             else if (x >= GRID_X && y >= GRID_Y &&
                      x < GRID_X + GRID_COLS * CELL) {
-                select((y - GRID_Y) / CELL, (x - GRID_X) / CELL);
+                select((y - GRID_Y) / cellh, (x - GRID_X) / CELL);
                 enter();
             }
             ptr_show();
         }
         sm_sleep(20);
     }
-    if (vh >= 0)
-        sm_close(vh);
+    view_close();
     sm_setmode(mode);
     return 0;
 }

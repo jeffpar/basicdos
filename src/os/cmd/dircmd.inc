@@ -41,7 +41,10 @@ DIR_PAT		equ	LINEBUF+128
 DIR_TMP		equ	LINEBUF+192
 
 ;
-; dirFlags is the first of cmdDir's local variables, so that procedures in
-; diropt.asm can reach it in cmdDir's frame, too.
+; dirFlags through dirBytes are the first of cmdDir's local variables, so that
+; procedures in diropt.asm can reach them in cmdDir's frame, too.
 ;
 DIR_FLAGS	equ	byte ptr [bp-1]
+DIR_CLUS	equ	word ptr [bp-4]
+DIR_FC		equ	[bp-8]		; dirFiles (use its LW and HW)
+DIR_BC		equ	[bp-12]		; dirBytes

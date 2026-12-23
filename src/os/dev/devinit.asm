@@ -15,6 +15,7 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
+	include	cdc.inc
 
 DV_BUFLEN	equ	1024		; scratch buffer size (see DDPI_BUFPTR)
 DV_ROOM		equ	FDD_BUFSECS * 512 ; how far we move up (see chk_cpu)
@@ -622,7 +623,9 @@ ENDPROC	pick_dos
 ; include the room in the drivers' block (which i9 shrinks to fit).  If not,
 ; the 80386 CPU unloaded itself and the drivers after it moved down, so we
 ; move down to the end of the drivers (plus a paragraph for our MCB), rather
-; than leave a gap below us.
+; than leave a gap below us.  Either way, we also leave room for the CDD
+; driver to grow by a sector (see ddcdd_init), since in real mode, the drivers
+; before it may not have shrunk by that much.
 ;
 ; Finally, if protected mode is available, we switch to it for good (see
 ; CPU_PMODE): our CS, DS, ES, and SS become selectors, and we give the link to
@@ -662,6 +665,7 @@ cu1:	push	si
 	push	ax
 	call	pick_dos		; BASDOS.COM or BASDOS32.COM?
 	pop	ax
+	add	di,CD_SECBYTES
 	test	ah,CPUF_PMOK		; is protected mode available?
 	jz	cu1b			; no
 	add	di,DV_ROOM		; yes, so the drivers need more room

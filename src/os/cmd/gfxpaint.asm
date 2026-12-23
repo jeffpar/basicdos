@@ -19,11 +19,13 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,releaseStr>
 	EXTNEAR	<getColor,getPoint,gfxInit,hline,inClip,rowAddr,setLastPt>
+	EXTNEAR	<winScan>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
 PT_SEEDS	equ	2000		; preferred maximum # of seeds
-PT_TABLE	equ	512		; size of the tables (seeds follow them)
+PT_BUF		equ	512		; offset of a row's copy (see pixRef)
+PT_TABLE	equ	PT_BUF + 80	; size of all three (seeds follow them)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -53,7 +55,9 @@ PT_TABLE	equ	512		; size of the tables (seeds follow them)
 ; every possible screen byte to a mask of its boundary pixels and a mask of
 ; its pixels that don't have the paint color (with bits from ptFirst down to
 ; 1, for the pixels from left to right), so that we can test a pixel with
-; XLAT, and skip entire bytes that are fillable (or not).
+; XLAT, and skip entire bytes that are fillable (or not).  And if the screen
+; is a window, which we can't read directly, the block has a copy of a row, too
+; (see pixRef).
 ;
 ; Inputs:
 ;	Coordinates, paint color (or tile), border color (the colors are -1
@@ -97,8 +101,12 @@ DEFPROC	gfxPaint,FAR
 	LOCVAR	ptPL,word		; left end of the parent span
 	LOCVAR	ptPR,word		; right end of the parent span
 	LOCVAR	ptSR,word		; right end of the range to seed
+	LOCVAR	ptFrame,word		; video memory (0 if it's a window)
+	LOCVAR	ptCopy,word		; row that's at PT_BUF (-1 if none)
 	ENTER
 	call	gfxInit
+	mov	[ptFrame],es
+	mov	[ptCopy],-1
 	mov	ax,[ptPaint].LW
 	mov	dx,[ptPaint].HW
 	mov	word ptr [ptXor],0	; (and ptTiles)
@@ -228,7 +236,9 @@ pt3:	mov	cx,[ptXL]
 	call	ptPat
 	mov	bl,al			; BL = tile byte
 	or	bh,80h			; (which hline uses as is)
-pt3a:	call	hline			; fill the span
+pt3a:	mov	es,[ptFrame]
+	call	hline			; fill the span
+	mov	[ptCopy],-1
 	mov	al,[ptDir]
 	cbw
 	add	dx,ax			; DX = the next row in this direction
@@ -521,7 +531,8 @@ ENDPROC	ptPush
 ;
 ; pixRef (gfxPaint internal function, using its frame)
 ;
-; Returns the address and mask bit of a pixel.
+; Returns the address and mask bit of a pixel.  If the screen is a window, the
+; address is in a copy of the pixel's row, which stays until gfxPaint draws.
 ;
 ; Inputs:
 ;	BP -> gfxPaint's frame
@@ -539,7 +550,17 @@ ENDPROC	ptPush
 ;
 DEFPROC	pixRef
 	call	rowAddr
-	mov	di,ax
+	cmp	[ptFrame],0		; a window?
+	jne	pr0			; no
+	push	ds
+	pop	es
+	mov	di,PT_BUF
+	cmp	dx,[ptCopy]		; is the row there already?
+	mov	[ptCopy],dx
+	je	pr0a			; yes
+	call	winScan
+pr0a:	mov	ax,di
+pr0:	mov	di,ax
 	mov	ax,cx
 	push	cx
 	mov	cl,[ptBpp]

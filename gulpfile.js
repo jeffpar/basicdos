@@ -86,7 +86,12 @@ function checkOutput(task, outputFile)
  *
  * Every disk has two sets of images (see SETS): disks/current, with FINAL binaries, which the web site uses, and
  * disks/debug, with DEBUG binaries, except for the disks marked "final" (the release diskettes and the 64K demos, which
- * need FINAL binaries), which are only in disks/current.  "gulp demos" (which mk.sh and mkdos.sh run after a build)
+ * need FINAL binaries), which are only in disks/current.  A disk marked "debug" (BASICDOS-1440K-DEBUG, the release
+ * 1.44M diskette's files as DEBUG binaries) is the reverse: it's built only with DEBUG binaries, but since it's a
+ * download too, its one image is in disks/current, with the other distribution diskettes (so it's updated only when
+ * DEBUG binaries exist, either current or saved).  A disk marked "syms" also has the symbol
+ * file (for DEBUG.COM) that the build makes beside each binary (eg, FIND.SYM, in src/os/util/misc/obj with FIND.COM),
+ * in the binary's folder on the disk (see stageDisk()).  "gulp demos" (which mk.sh and mkdos.sh run after a build)
  * updates the set of the current build mode (the mode of the last mkdos.sh or mk.sh build, which tools/pc/disks/mkmode
  * records), and "gulp build" updates both.  A diskette whose mode isn't the current one gets that mode's saved binaries
  * (see SAVED), so any change to a diskette's files (eg, its CONFIG.BD) updates it in both sets ("gulp watch" updates
@@ -317,8 +322,22 @@ function stageDisk(diskName, mode)
     let dirStage = stageDir(diskName, mode);
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
-    let entries = [];
+    let entries = [], syms = [];
     let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest["BD/DEMOS"]));
+    /*
+     * On a disk marked "syms", a binary's symbol file (the file with its name and the extension SYM, in the same
+     * build folder, if there is one) goes in the same folder as the binary, with the same date; the root's symbol
+     * files are listed after its other entries.
+     */
+    let copySym = function(file, dirTarget, dated) {
+        if (!disk.syms || !/[\\\/](obj|bin)[\\\/][^\\\/]+\.(COM|EXE|SYS|DLL)$/i.test(file)) return;
+        let sym = file.replace(/\.[^.]+$/, ".SYM");
+        let target = path.join(dirTarget, path.basename(sym));
+        if (!fs.existsSync(sym) || fs.existsSync(target)) return;
+        fs.cpSync(sym, target, { preserveTimestamps: true });
+        if (dated) fs.utimesSync(target, DIST_DATE, DIST_DATE);
+        if (dirTarget == dirStage) syms.push(target);
+    };
     let copyFiles = function(fileSpecs, dirTarget, name, dist = false) {
         for (let fileSpec of fileSpecs) {
             let newName;
@@ -339,6 +358,7 @@ function stageDisk(diskName, mode)
                 } else {
                     fs.cpSync(file, target, { preserveTimestamps: true });
                     if (dist || distSpecs.has(fileSpec)) fs.utimesSync(target, DIST_DATE, DIST_DATE);
+                    if (!newName) copySym(file, dirTarget, dist || distSpecs.has(fileSpec));
                 }
                 if (dirTarget == dirStage) entries.push(target);
             }
@@ -346,7 +366,10 @@ function stageDisk(diskName, mode)
     };
     for (let file of disk.data? [] : manifest.ROOT) {
         if (file != "CONFIG.BD") {
-            if (!disk.hd) copyFiles([file], dirStage);
+            //
+            // pc.js adds a hard disk's system files, but not their symbol files.
+            //
+            if (!disk.hd) copyFiles([file], dirStage); else copySym(binPath(mode, file), dirStage, true);
             continue;
         }
         copyFiles([disk.config], dirStage, "CONFIG.BD", true);
@@ -432,7 +455,7 @@ function stageDisk(diskName, mode)
         let dirTarget = path.join(dirStage, folder);
         if (fs.existsSync(dirTarget)) fs.utimesSync(dirTarget, DIST_DATE, DIST_DATE);
     }
-    return entries;
+    return entries.concat(syms);
 }
 
 /**
@@ -505,7 +528,7 @@ function buildDisk(diskName, mode, diskImage)
             fs.rmSync(dirNew, { recursive: true, force: true });
             fs.rmSync(dirStage, { recursive: true, force: true });
             let raw = /\.img$/.test(diskImage);
-            if (mode == "FINAL" && !raw) writeListing(diskName, diskImage);
+            if ((mode == "FINAL" || disks[diskName].debug) && !raw) writeListing(diskName, diskImage);
             if (!disks[diskName].img || raw) {
                 done();
                 return;
@@ -524,7 +547,7 @@ function buildDisk(diskName, mode, diskImage)
  * Writes a disk's directory listing to LISTINGS/diskName.json, as { "listing": text }, if it changed; since Jekyll's
  * data_dir is "machines", a page can display it (eg, the release page, with
  * {{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK1"].listing }}, and the demo pages, with
- * _includes/listings.html).  Only the FINAL set's disks (the ones the web site uses) are listed.
+ * _includes/listings.html).  Only the disks in disks/current (the ones the web site uses) are listed.
  *
  * @param {string} diskName
  * @param {string} diskImage
@@ -549,7 +572,7 @@ function writeListing(diskName, diskImage)
  * one by title needs no lists to load; pages that auto-mount a diskette from pcjs.org's library give its path too).  The list's properties
  * that start with "@", which disk lists ignore, are:
  *
- *      "@debug": maps the path of every disk in disks/debug (ie, every disk that isn't marked "final") to its title
+ *      "@debug": maps the path of every disk in disks/debug (ie, every disk not marked "final" or "debug") to its title
  *      (or its name, if it has none), which a page on a developer server uses when its URL has "?debug=true" (see
  *      _includes/scripts.html), as does tools/tests/demos.js
  *
@@ -565,7 +588,7 @@ function writeDiskettes(done)
     for (let diskName in disks) {
         let disk = disks[diskName];
         if (disk.title) diskettes["/disks/current/" + diskName + ".json"] = disk.title;
-        if (!disk.final) debugDisks[SETS.DEBUG.replace(/^\./, "") + "/" + diskName + ".json"] = disk.title || diskName;
+        if (!disk.final && !disk.debug) debugDisks[SETS.DEBUG.replace(/^\./, "") + "/" + diskName + ".json"] = disk.title || diskName;
         if (disk.config) configs[diskName] = diskConfig(disk);
     }
     let writeData = function(file, data) {
@@ -602,7 +625,14 @@ function diskSources(diskName, mode)
         let files = disk.folders[folder];
         if (typeof files == "string") sources.push(files + "/**"); else sources.push(...files);
     }
-    return sources.filter(file => file && !/\.json\//.test(file)).map(file => binPath(mode, file.split('>')[0]));
+    sources = sources.filter(file => file && !/\.json\//.test(file)).map(file => file.split('>')[0]);
+    //
+    // A disk with symbol files (see copySym() in stageDisk()) is also built from those of its binaries.
+    //
+    if (disk.syms) {
+        sources.push(...sources.filter(file => /\/(obj|bin)\/[^\/]+\.(COM|EXE|SYS|DLL)$/i.test(file)).map(file => file.replace(/\.[^.]+$/, ".SYM")));
+    }
+    return sources.map(file => binPath(mode, file));
 }
 
 /**
@@ -644,13 +674,17 @@ for (let mode in SETS) {
     if (mode != MODE && !fs.existsSync(path.join(SAVED, mode))) continue;
     for (let diskName in disks) {
         let disk = disks[diskName];
-        if (mode != "FINAL" && disk.final) continue;
+        if (mode != "FINAL" && disk.final || mode != "DEBUG" && disk.debug) continue;
         if (mode != MODE && disk.hd) continue;
-        let buildTask = SETS[mode].replace(/^.*\//, "") + "/" + diskName;
-        let diskImage = SETS[mode] + "/" + diskName + ".json";
+        //
+        // A "debug" disk has DEBUG binaries, but its image is in the FINAL set (disks/current).
+        //
+        let set = SETS[disk.debug? "FINAL" : mode];
+        let buildTask = set.replace(/^.*\//, "") + "/" + diskName;
+        let diskImage = set + "/" + diskName + ".json";
         gulp.task(buildTask, checkOutput(buildDisk(diskName, mode, diskImage), diskImage));
         buildTasks.push(buildTask);
-        if (changed? changedAll || isAffected(diskName, mode, changed) : mode == MODE) demoTasks.push(buildTask);
+        if (changed? changedAll || isAffected(diskName, mode, changed) : mode == MODE || disk.debug) demoTasks.push(buildTask);
     }
 }
 
@@ -747,6 +781,35 @@ gulp.task("watch", function() {
     watcher.on("all", (event, file) => { files.add(file); setBusy(true); schedule(); });
     return watcher;
 });
-gulp.task("demos", gulp.series(demoTasks));
-gulp.task("build", gulp.series(buildTasks));
+
+/**
+ * runAll(tasks)
+ *
+ * Returns a gulp task function that runs every one of the named tasks in turn, and then fails if any of them did, so
+ * that a disk that can't be updated (eg, one whose files no longer fit, which checkOutput() reports) doesn't leave the
+ * disks after it out of date as well.
+ *
+ * @param {Array.<string>} tasks
+ * @returns {function(function(Error=))}
+ */
+function runAll(tasks)
+{
+    let failed = [];
+    let steps = tasks.map(name => {
+        let step = function(done) {
+            gulp.task(name)(function(err) {
+                if (err) failed.push(name);
+                done();
+            });
+        };
+        step.displayName = name;
+        return step;
+    });
+    steps.push(function checkDisks(done) {
+        done(failed.length? new Error("unable to update " + failed.join(", ")) : undefined);
+    });
+    return gulp.series(steps);
+}
+gulp.task("demos", runAll(demoTasks));
+gulp.task("build", runAll(buildTasks));
 gulp.task("default", gulp.series("build"));

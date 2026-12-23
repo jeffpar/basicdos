@@ -44,7 +44,7 @@
 #   TESTS/MISC  every other test program: those that need something more (eg,
 #            GFXTESTS.BAS needs a CGA, V86TESTS needs V86.COM, DBGTESTS needs a
 #            debugger, MEMTESTS needs a protected-mode machine with several
-#            sessions, and CDTESTS.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
+#            sessions, WINTESTS needs a VGA in protected mode, and CDTESTS.BAS needs PCjs and a CD-ROM drive), cause a fault or failure on purpose (FAULT, ASSERT),
 #            measure rather than check (MICRO.BAS), or just run (RANDOM.BAT,
 #            and the BAT and EXE versions of PRIMES)
 #   TESTS/NETWORK  tests that need a network (FTPTESTS.BAS, which tests the network
@@ -61,9 +61,9 @@
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
 # the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and BD/BIN, most of BD/BAS, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with the
-# rest of BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, and BD/SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
-# with ROOT and BD, the BASICDOS-360K-TESTS diskette with BD/DLL, BD/DEMOS,
+# and BD/BIN and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with
+# BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, and BD/SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# with ROOT and BD (BIN, SYS, and FNT), the BASICDOS-360K-TESTS diskette with BD/DLL, BD/DEMOS,
 # TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, BD/DEMOS/WOLF3D, and WOLF3D.BAT
 # in BD/DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
@@ -175,6 +175,7 @@ src/tests/misc/OBJ/FAULT.COM
 src/tests/misc/OBJ/MEMTESTS.COM
 src/tests/misc/OBJ/V86TESTS.COM
 src/tests/misc/OBJ/PRIMES.EXE
+src/tests/misc/OBJ/WINTESTS.EXE
 src/tests/misc/CDTESTS.BAS
 src/tests/misc/GFXTESTS.BAS
 src/tests/misc/MICRO.BAS

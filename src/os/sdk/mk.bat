@@ -25,7 +25,7 @@
 	END
 200	PRINT "Usage: MK [FINAL or DEBUG] [CLEAN]"
 	END 1
-300	T$ = ".EXE.OBJ.STB"
+300	T$ = ".EXE.OBJ.STB.MAP.SYM"
 	FOR I = 1 TO LEN(T$) STEP 4
 	F$ = "*" + MID$(T$,I,4)
 	IF EXISTS(F$) THEN DEL F$

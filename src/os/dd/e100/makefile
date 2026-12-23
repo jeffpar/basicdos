@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # OBJ\INCS is a file that's re-created whenever any include file
@@ -36,3 +41,6 @@ OBJ\E100.SYS: OBJ\E100.OBJ MAKEFILE
 	$(LINK) OBJ\E100,OBJ\E100.EXE,OBJ\E100.MAP/MAP;
 	$(EXE2BIN) OBJ\E100.EXE $@
 	DEL OBJ\E100.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

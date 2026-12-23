@@ -95,8 +95,7 @@
 	' queue of the subdirectories found (QC = first cluster, QP$ = path)
 	DIM QC(300), QP$(300)
 	QC(0) = RC : QP$(0) = D$ + PC$ : QN = 1
-	NH = 0 : BH# = 0 : ND = 0 : BD# = 0 : NU = 0 : BU# = 0 : ER = 0 : VL$ = ""
-	CB# = CB
+	NH = 0 : LH = 0 : ND = 0 : LD = 0 : NU = 0 : LU = 0 : ER = 0 : VL$ = ""
 	' A FAT32 root directory's clusters are in a chain, too
 	IF RC THEN C0 = RC : N$ = QP$(0) : GOSUB 400
 	FOR QI = 0 TO 300
@@ -119,10 +118,10 @@
 	IF A AND 16 THEN GOTO 20
 	IF (S + CB - 1) \ CB = L THEN GOTO 15
 	PRINT N$; " allocation error (size"; S; "but"; L; "clusters)" : ER = ER + 1
-15	IF A AND 2 THEN NH = NH + 1 : BH# = BH# + L * CB# : GOTO 12
-	NU = NU + 1 : BU# = BU# + L * CB#
+15	IF A AND 2 THEN NH = NH + 1 : LH = LH + L : GOTO 12
+	NU = NU + 1 : LU = LU + L
 	GOTO 12
-20	ND = ND + 1 : BD# = BD# + L * CB#
+20	ND = ND + 1 : LD = LD + L
 	' A directory without a valid first cluster can't be read
 	IF L = 0 THEN GOTO 12
 	IF QN > 300 THEN PRINT N$; " not checked (too many subdirectories)" : QX = 1 : GOTO 12
@@ -164,14 +163,13 @@
 	HR = (H + 11) MOD 12 + 1 : MI = (T \ 32) AND 63
 	PRINTF USING "Volume %s created %02d-%02d-%d %2d:%02d%s"; LEFT$(VL$, 11), MO, DY, YR, HR, MI, A$
 	PRINT
-	' (The sizes are doubles, since a volume can be larger than 2Gb)
-70	PRINTF USING "%10.0f bytes total disk space"; NC * CB#
-	IF NB THEN PRINTF USING "%10.0f bytes in bad sectors"; NB * CB#
-	IF NH THEN PRINTF USING "%10.0f bytes in %d hidden files"; BH#, NH
-	IF ND THEN PRINTF USING "%10.0f bytes in %d directories"; BD#, ND
-	IF NU THEN PRINTF USING "%10.0f bytes in %d user files"; BU#, NU
-	IF NL THEN PRINTF USING "%10.0f bytes in %d lost clusters"; NL * CB#, NL
-	PRINTF USING "%10.0f bytes available on disk"; NF * CB#
+70	L = NC : T$ = " total disk space" : GOSUB 700
+	IF NB THEN L = NB : T$ = " in bad sectors" : GOSUB 700
+	IF NH THEN L = LH : T$ = " in" + STR$(NH) + " hidden files" : GOSUB 700
+	IF ND THEN L = LD : T$ = " in" + STR$(ND) + " directories" : GOSUB 700
+	IF NU THEN L = LU : T$ = " in" + STR$(NU) + " user files" : GOSUB 700
+	IF NL THEN L = NL : T$ = " in" + STR$(NL) + " lost clusters" : GOSUB 700
+	L = NF : T$ = " available on disk" : GOSUB 700
 	' Problems found, or an incomplete check, set ERRORLEVEL
 	IF ER OR QX THEN END 1
 	END
@@ -225,6 +223,11 @@
 	IF RG <> LR THEN GET #1, RG : LR = RG
 	IF EB = 2 THEN F = CVI(MID$(E$, OG, 2)) AND EM ELSE F = CVL(MID$(E$, OG, 4)) AND EM
 	M = BM(C \ 32) AND (1 << (C AND 31))
+	RETURN
+700	' Print the size of L clusters, followed by T$.  A volume can be larger
+	' than 2Gb, so the thousands (TH) are separate from the rest (RM)
+	RM = (L MOD 1000) * CB : TH = (L \ 1000) * CB + RM \ 1000
+	IF TH THEN PRINTF USING "%9,d,%03d bytes%s"; TH, RM MOD 1000, T$ ELSE PRINTF USING "%13d bytes%s"; RM, T$
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
 	CLOSE

@@ -28,6 +28,11 @@ LIBS=$(TOOLS)\BD\LIB\+$(TOOLS)\LIB
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # Every module depends on OBJ\INCS, a file that's re-created whenever any
@@ -48,4 +53,7 @@ OBJ\PMSTUB.EXE: PMSTUB.ASM OBJ\INCS
 	$(LINK) OBJ\$*.OBJ,$@;
 
 OBJ\SM.EXE: OBJ\SM.OBJ OBJ\SMLIB.OBJ OBJ\PMSTUB.EXE SM.DEF
-	$(LINK) OBJ\SM+OBJ\SMLIB,OBJ\SM.EXE/ALIGN:16,NUL,$(LIBS)\,SM.DEF;
+	$(LINK) OBJ\SM+OBJ\SMLIB,OBJ\SM.EXE/ALIGN:16,OBJ\$*.MAP/MAP,$(LIBS)\,SM.DEF;
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

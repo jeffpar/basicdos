@@ -4,5 +4,7 @@
 #
 filelist.exe: filelist.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 filelist.c
-	link filelist,filelist,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link filelist,filelist,filelist.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym filelist.map
 	del filelist.obj
+	del filelist.map

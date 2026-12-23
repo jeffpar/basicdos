@@ -4,5 +4,7 @@
 #
 qhtype.exe: qhtype.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 qhtype.c
-	link qhtype,qhtype,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link qhtype,qhtype,qhtype.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym qhtype.map
 	del qhtype.obj
+	del qhtype.map

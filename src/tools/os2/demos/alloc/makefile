@@ -4,5 +4,7 @@
 #
 alloc.exe: alloc.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 alloc.c
-	link alloc,alloc,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link alloc,alloc,alloc.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym alloc.map
 	del alloc.obj
+	del alloc.map

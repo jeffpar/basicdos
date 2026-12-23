@@ -33,6 +33,10 @@
 
 	.386p
 FLAT	group	_TEXT,_DATA,_BSS,STACK
+;
+; These names go into MEM32.SYM (see the makefile), for DEBUG.COM.
+;
+	public	start,fail,puts,stage,heap,heaplen,base,tail,buf1,buf2
 
 BUFLEN	equ	70000
 MORE	equ	20000h

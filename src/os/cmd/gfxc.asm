@@ -21,11 +21,13 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getColor,getPoint,setLastPt,getRadius>
 	EXTNEAR	<setPixel,drawLine>
+	EXTNEAR	<chkWin,winPoints>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
 CI_SLINE	equ	01h		; draw a line to the start
 CI_ELINE	equ	02h		; draw a line to the end
+CI_POINTS	equ	32 * 4		; size of the most points at a time
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -81,7 +83,10 @@ DEFPROC	gfxCircle,FAR
 	LOCVAR	ciB,word
 	LOCVAR	ciC,word
 	LOCVAR	ciD,word
+	LOCVAR	ciSize,word		; size of the points in ciPoints
+	LOCVAR	ciPoints,byte,CI_POINTS	; points to draw (see ciFlush)
 	ENTER
+	mov	[ciSize],0
 	call	gfxInit
 	mov	ax,213			; default aspect: 5/6 * 256 (320x200)
 	test	bh,bh
@@ -217,7 +222,8 @@ ci8:	mov	ax,[ciSum]
 ci8a:	mov	[ciSum],ax
 	inc	di			; Y = Y + 1
 	jmp	ci7
-ci9:	LEAVE
+ci9:	call	ciFlush
+	LEAVE
 	RETURN
 ciErr:	jmp	strIllegal
 ENDPROC	gfxCircle
@@ -404,10 +410,52 @@ cpt6:	jz	cpt7
 	mov	di,[ciCY]
 	call	drawLine
 	jmp	short cpt9
-cpt7:	call	setPixel
+cpt7:	call	chkWin			; in a window?
+	jz	cpt8			; yes
+	call	setPixel
+	jmp	short cpt9
+cpt8:	push	dx
+	lea	di,[ciPoints]
+	add	di,[ciSize]
+	mov	ss:[di],cx
+	mov	ss:[di+2],dx
+	add	[ciSize],4
+	cmp	[ciSize],CI_POINTS	; any room left?
+	jb	cpt8a			; yes
+	call	ciFlush
+cpt8a:	pop	dx
 cpt9:	pop	cx
 	ret
 ENDPROC	ciPoint
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ciFlush (gfxCircle internal function, using its frame)
+;
+; Draws the points that ciPoint saved in ciPoints, if any: when the console is
+; in a window, a request for each one would be slow (see gfxwin.asm).
+;
+; Inputs:
+;	BL = color
+;
+; Outputs:
+;	ciSize = 0
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	ciPoint, gfxCircle
+;
+DEFPROC	ciFlush
+	sub	ax,ax
+	xchg	ax,[ciSize]
+	test	ax,ax			; any points?
+	jz	cfl9			; no
+	lea	di,[ciPoints]
+	call	winPoints
+cfl9:	ret
+ENDPROC	ciFlush
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -16,5 +16,6 @@ stub.obj: stub.c
 	cl /c /FPa /Gs /I..\inc stub.c
 
 stub.exe: stub.obj nestub.obj stub.def
-	link stub+nestub,stub.ne,nul,..\lib\,stub.def
+	link stub+nestub,stub.ne,stub.map/map,..\lib\,stub.def
 	..\bin\stub stub.ne stub.exe
+	mapsym stub.map

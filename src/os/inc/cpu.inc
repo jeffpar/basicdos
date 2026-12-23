@@ -71,20 +71,43 @@ CPU_SETFAULT	equ	10h	; DX:CX = fault handler (0:0 for none)
 CPU_SETSTACK	equ	11h	; DX:CX = ring 0 stack (SS:SP)
 CPU_SETLDT	equ	12h	; AL = LDT # (see SCB_LDT), DL = session #
 CPU_V86		equ	13h	; AL = 0-9 (see v86.inc)
-CPU_MAXFUNC	equ	13h
+CPU_DEBUG	equ	14h	; AL = debug register #, DX:CX = value
+CPU_MAXFUNC	equ	14h
 ;
 ; CPU_SETLDT with AL = SETLDT_VIDEO lends the video ports to session DL (the
 ; active session if FEh, or none if FFh), in protected mode, and returns DL =
 ; that session #: on an 80386, its programs can use them, and on an 80286,
-; only its ring 2 code can (see exc_common).  A session # with VIO_HELD
+; only its ring 2 code can (see vio_fault).  A session # with VIO_HELD
 ; lends them to no session, but holds them for that one, whose programs then
-; wait for them (at wait ID SELID_WAIT:session #) instead of faulting; DL =
-; VIO_QUERY changes nothing, and returns DL = the session # they're held for,
-; or FFh.
+; wait for them (at wait ID SELID_WAIT:0) instead of faulting; DL = VIO_QUERY
+; changes nothing, and returns DL = the active session # if they're held for
+; it, or FFh.
+;
+; AL = SETLDT_SHARE shares them with session DL as well (or no longer, if DL
+; has VIO_UNSHARE), if they're lent to the active session, until they're lent
+; to another one: only one of them has the ports at a time, and another one's
+; first use of a port gives them to it (see vio_take).  A session that lost
+; the ports while its ring 2 code was running (eg, in one of GFX.DLL's
+; functions) gets its graphics and sequencer registers back with them, but
+; an EGA's can't be read, so that code must record each one that it sets at
+; the bottom of its session's ring 2 stack (at SS:xx00h in ring 2 code, whose
+; stack is 256 bytes), which has the value of each graphics controller
+; register, by index, with the sequencer's map mask (index 2) in place of
+; color compare (see VIOREC in 386dev.inc).  It must also set each register
+; that it needs every time it's called.  DL = VIO_NONE takes the ports for a
+; driver (which, at ring 0, can use them in any session) until some session
+; uses them again, and DL = VIO_REGS is for an interrupt handler that changed
+; the registers: if the code it interrupted is ring 2's (or the session that
+; has the ports was in ring 2 code when it last ran), its recorded registers
+; are set again.
 ;
 SETLDT_VIDEO	equ	0FFh
 VIO_HELD	equ	80h
 VIO_QUERY	equ	0FDh
+SETLDT_SHARE	equ	0FEh
+VIO_UNSHARE	equ	80h
+VIO_NONE	equ	0FFh
+VIO_REGS	equ	7Fh
 
 ;
 ; CPU_ALIAS with just MEMF_CODE, for the selector that CPU_ALLOC returned for a
@@ -201,6 +224,17 @@ SELID_WAIT	equ	0FFFFh	; segment of a selector ID's wait ID
 ; since real-mode exceptions go through the vectors.
 ;
 FAULT_HALTED	equ	80h	; CPU_SETFAULT: vector's high byte for a halt
+
+;
+; CPU_DEBUG is for a debugger's hardware breakpoints, which only an 80386 has
+; (it returns ERR_INVALID on anything else, as the 8086 driver always does):
+; it returns DR6's bits 0-15 in AX, and clears DR6; and unless AL is 6, it
+; first sets debug register AL (0-3 or 7) to DX:CX, which for DR0-DR3 is a
+; linear address (see ADDR_LIN).  A debugger whose own breakpoint didn't cause
+; a debug exception passes it on, and one that reaches CPU with any of DR6's
+; B0-B3 set (and not BS, a single-step trap) is ignored (see exc_common), so a
+; ring 3 debugger's breakpoint (see DOS_UTL_MAPSEG) can't stop the kernel.
+;
 
 ;
 ; CPU_SETSTACK sets the ring 0 stack (SS:SP) that the processor switches to

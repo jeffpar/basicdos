@@ -34,7 +34,7 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), ATTRIB, COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TERM, TREE, VOL, and WEB are on Disk 2 instead of Disk 1, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), the BAS files are on Disk 2, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
 
 - [ARCHIVE.COM](archive/): lists, extracts, and displays the files in ARC and ZIP files, for [DIR, COPY, and TYPE](../disk/#archives)
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files

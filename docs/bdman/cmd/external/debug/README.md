@@ -67,7 +67,7 @@ See the [DEBUG demo](/machines/demos/bd/hd/at/debug/) for a machine with the dri
 
 A command line can have up to 79 characters.  As a program, DEBUG has the same [editing keys](../../../intro/#typing-commands) as the command prompt, except that **Up Arrow** (or F3) recalls only the last line that was typed (at any of DEBUG's prompts), **Down Arrow** erases the line, and **Tab** counts as a space.  The driver can't use DOS to read a line, so it's simpler: BACKSPACE (or DEL) erases a character, and any other control characters and non-ASCII keys (eg, cursor keys) are ignored, except [CTRL-A](#ctrl-a).  Either way, CTRL-C cancels the line.  Letters are converted to upper case, except inside quotes.  A command that isn't valid displays `?`.
 
-All numbers in commands are hexadecimal, and any number may also be a 16-bit register name, such as DS or DX, or a sum or difference of numbers and register names, with no spaces (eg, `IP+2` or `SP-6`).  An *address* is [*segment*:]*offset* (eg, `DS:DX`), and a *range* is *address* [*end* \| L *count*].  Bytes that can't be read (eg, past the end of a segment) are displayed as `??`.
+All numbers in commands are hexadecimal, and any number may also be a 16-bit register name, such as DS or DX, or a sum or difference of numbers and register names, with no spaces (eg, `IP+2` or `SP-6`).  An *address* is [*segment*:]*offset* (eg, `DS:DX`), or the name of a [symbol](#symbols), and a *range* is *address* [*end* \| L *count*].  Bytes that can't be read (eg, past the end of a segment) are displayed as `??`.
 
 On an 80286 or later, unless real mode is requested (see [CPU](../../../cfg/#cpu)), the debugger works in either of the processor's modes: an *address* may start with `&` for a real-mode segment (eg, `&40:0`) or `#` for a protected-mode selector (eg, `#20:0`), and otherwise has the processor's current mode, and every address it displays starts with `&` or `#`.  In protected mode, when the session that was running has a [V86](../v86/) machine, a real-mode address is in the machine's memory, as its code sees it (eg, `U &1BC:100`), where only its memory and the ROMs are mapped; BP and G don't accept one, since an INT 3 in the machine goes to the machine's own vector.  On any processor, an *address* may also be any 32-bit linear address, preceded by `%` (eg, `%C00900E0`), or physical address, preceded by `%%` (eg, `%%100000`, or on an 8088, any address below 1Mb), which may be a register or have terms added or subtracted, too (eg, `%ESP+8`), and after `%`, *selector*`:`*offset* is the selector's base plus the offset (eg, `%ES:80`), which D, E, LN, and U accept (but BP and G don't, since a breakpoint needs a segment).  Linear and physical addresses are the same unless paging is on (in protected mode on an 80386), when a linear address goes through the current page directory, as the processor's addresses do (eg, at a V86 machine stop, the machine's memory is at linear 0), and a page that isn't present displays `??`.  A physical address beyond the machine's memory (eg, `%%FFFE0000`, where a PC may have a ROM) can be read then, but not changed, and a word that crosses a 4K boundary there displays `????`.  The segment bases that R displays, and the GDTR and IDTR (GD and ID), are linear addresses, and the addresses that DM and LN display are physical.
 
@@ -79,8 +79,10 @@ The L, LS, and Q commands exist only in program mode, the commands marked "Drive
 |---------|-------------|-----------|
 | [A](#a) | Assemble instructions | Always |
 | [BC](#bc) | Clear breakpoints | Always |
+| [BE](#be) | Set an execution breakpoint | In protected mode on an 80386 |
 | [BL](#bl) | List breakpoints | Always |
 | [BP](#bp) | Set a breakpoint | Always |
+| [BR, BW](#br-and-bw) | Set a read/write or write breakpoint | In protected mode on an 80386 |
 | [D, DB, DW, DD](#d-db-dw-and-dd) | Display memory as bytes, words, or dwords | Always |
 | [DG](#dg) | Display the GDT, or a selector's descriptor | Driver, in protected mode |
 | [DI](#di) | Display the IDT | Driver, in protected mode |
@@ -92,7 +94,8 @@ The L, LS, and Q commands exist only in program mode, the commands marked "Drive
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
 | [I, IW, ID](#i-iw-and-id) | Read an I/O port | Not at ring 3 |
 | [L](#l) | Load a program | Program mode |
-| [LN](#ln) | Name the memory at an address | Not at ring 3 |
+| [LM](#lm) | List the symbol files in memory, or one's symbols | Always |
+| [LN](#ln) | Name the memory at an address, and the nearest symbol | Not at ring 3 |
 | [LS](#ls) | Load disk sectors | Program mode |
 | [O, OW, OD](#o-ow-and-od) | Write an I/O port | Not at ring 3 |
 | [P, PR](#p-and-pr) | Step over an instruction | Always |
@@ -142,6 +145,22 @@ When there's a choice of encodings of the same length, A may not choose the one 
 
 Clears the listed breakpoints (0 is the temporary one), or with `*`, all of them.
 
+#### BE
+
+> BE [*n*] *address*
+
+Sets breakpoint *n* (1-9), or the first free one, on the instruction at *address* (its first byte, which is its first prefix, if it has any), whose default segment is CS.  It stops *before* the instruction executes, as [BP](#bp) does, but it uses one of the 80386's four debug registers, as [BR and BW](#br-and-bw) do (so those commands' limits apply to it, too, and it takes no length), and nothing is stored in memory: use it where BP's breakpoint can't be written (eg, in a ROM), or would be noticed (eg, by code that reads or checksums itself), or to stop at an address that isn't in memory yet.  A stop displays the breakpoint first, and G, P, and T continue past it:
+
+	[1]BE 3 109
+	[1]G
+	3 0097:0109 BE
+	EAX=FFFF0000 EBX=00000200 ECX=00000057 EDX=00000057
+	ESP=0000FFFE EBP=00000000 ESI=0000FFFE EDI=00000000
+	SS=0057 DS=0057 ES=003F FS=0000 GS=0000 PS=00000202 V0 D0 I1 T0 S0 Z0 A0 P0 C0
+	0097:0109 90            NOP
+
+Like BR and BW, the address is watched in every session, so if the system, or another session's program, executes the instruction while the debugger is a program at ring 3 (which stops only for its own program), that session can't get past it until the debugger's program stops or ends, which is when its breakpoints are disabled.
+
 #### BL
 
 > BL
@@ -157,6 +176,23 @@ Lists the breakpoints, including the temporary one (0), with the instruction at 
 > BP [*n*] *address*
 
 Sets breakpoint *n* (1-9, or 0 for the temporary breakpoint), or the first free one (1-9), at *address*, whose default segment is CS.  If none is free, BP displays `?`.  Breakpoints are stored in memory only while the machine is running, so they don't appear in what D or U displays.  The driver's breakpoints in ring 3 code are HLT instructions, rather than INT 3s, so that they stop the driver even when a ring 3 program in that session has its own INT 3 handler (eg, DEBUG run as a program), and while the driver steps a session (T or P), its single-step traps come to the driver, not to any ring 3 program's INT 1 handler.
+
+#### BR and BW
+
+> BR [*n*] *address* [*length*]  
+> BW [*n*] *address* [*length*]
+
+Sets breakpoint *n* (1-9), or the first free one, on the data at *address*, whose default segment is DS: BW stops after any instruction that writes it, and BR after any that reads or writes it.  *length* is 1 (the default), 2, or 4 bytes, and the address must be a multiple of the length.  These breakpoints use the 80386's debug registers, so there can be only four at a time (they share BP's numbers, and BC clears them), nothing is stored in memory, and a stop displays the breakpoint, followed by the registers and the instruction *after* the one that touched the data:
+
+	[1]BW DS:200 2
+	[1]G
+	1 0057:0200 BW 2
+	EAX=FFFF0000 EBX=00000200 ECX=00000057 EDX=00000057
+	ESP=0000FFFE EBP=00000000 ESI=0000FFFE EDI=00000000
+	SS=0057 DS=0057 ES=003F FS=0000 GS=0000 PS=00000202 V0 D0 I1 T0 S0 Z0 A0 P0 C0
+	0097:0105 8B4702        MOV     AX,[BX+02]	; EA = 0057:0202
+
+BL lists each one the same way (its number, address, command, and length).  The address is watched wherever it's touched, by any program in any session, and by the system: as a driver, the debugger stops there, too, and as a program (even at ring 3), it stops only for its own program's instructions, and the system's are ignored.  A physical (`%%`) address isn't accepted, a linear (`%`) address is (eg, in a 32-bit program, where every address is one), and a [V86](../v86/) machine's address can be used only while the debugger is stopped in that machine.  Both commands display `?` on any other processor, in real mode (see [CPU](../../../cfg/#cpu)), and in a V86 machine's own DEBUG.  [BE](#be) is their breakpoint on execution.
 
 #### D, DB, DW, and DD
 
@@ -288,11 +324,19 @@ Reads a byte (or with IW, a word, or on an 80386, with ID, a 32-bit dword) from 
 
 Available only in program mode.  L loads a program, if none is loaded, as if it had been named on DEBUG's command line.  If it can't be loaded, the error is displayed, and DEBUG stops again, with no program.
 
+#### LM
+
+> LM [*map*]
+
+"List maps" displays each segment of every [symbol file](#symbols) in memory, as *map*!*segment*, followed by the segment's address, if DEBUG knows where the segment is (eg, `SLEEP!CODE 21E5:0000`, or for a 32-bit program's, its linear address in the program's memory, such as `MEM32!_TEXT %00010000`); only those segments' symbols have addresses.
+
+With *map* (a name that LM displays before a `!`), only that map's segments are displayed, each followed by its symbols, in address order, one to a line: the symbol's address and name (eg, `21E5:0100 main`), or in a segment without an address, its offset and name (eg, `0100 main`).
+
 #### LN
 
 > LN [*address*]
 
-"List near" displays *address* (CS:IP by default), its linear address, and the name of the memory it's in, as DM shows it (eg, `0E2F:0106 00E3F6 SLEEP`).
+"List near" displays *address* (CS:IP by default), its linear address, the name of the memory it's in, as DM shows it, and the nearest [symbol](#symbols) at or below it in its segment, with its distance from the symbol, if any (eg, `21E5:0123 021F73 FIND FIND!main+0023`).
 
 #### LS
 
@@ -428,7 +472,7 @@ Traps what VL lists: an exception's vector (hex, or decimal with a trailing peri
 > ?
 > *letter*?
 
-Lists the commands that are available, with the breakpoint, dump, edit, and vector commands (BC, BL, and BP; D, DB, DW, DD, and the other D commands; E, EB, EW, and ED; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, `E?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
+Lists the commands that are available, with the breakpoint, dump, edit, and vector commands (BC, BE, BL, BP, BR, and BW; D, DB, DW, DD, and the other D commands; E, EB, EW, and ED; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, `E?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
 
 #### CTRL-A
 
@@ -480,10 +524,27 @@ Each report shows the call as it's made, before DOS has acted on it, so it doesn
 
 Interrupts are disabled while a report is sent, so a slow terminal can make the system lose clock ticks.
 
+### Symbols {#symbols}
+
+A symbol file holds the names and addresses of a program's public symbols.  MAPSYM (in **TOOLS\\BIN** on the hard disk) makes one from the map file that LINK writes (eg, `LINK SLEEP,,SLEEP/MAP;` and then `MAPSYM SLEEP` make SLEEP.SYM), and the BASIC-DOS build makes one for every program, driver, and library it links, next to the binary in its OBJ folder (eg, **SRC\\UTIL\\MISC\\OBJ\\FIND.SYM** on the hard disk).  The hard disk and the [DEBUG release diskette](/disks/release/) (BASICDOS-1440K-DEBUG) also have each one beside its binary (eg, **BD\\BIN\\FIND.SYM**); the other release diskettes have none, and [SYS](../sys/) doesn't copy them to another drive.  MAPSYM32 (also in **TOOLS\\BIN**) makes one from a map that LINK386 writes for a 32-bit program.
+
+When DEBUG loads a program (`DEBUG` *program*, or [L](#l)), it also loads the program's symbol file, if there is one: the file with the program's path and name and the extension SYM, of less than 64K.  The file is loaded at the top of the program's memory, which is freed when the program ends.  As a driver, DEBUG does the same for every program that DOS loads, whatever loads it (DOS tells the driver about each program it loads, and each one that ends), so at any stop, the symbols of every program in memory that has a file are there (up to 16 files); with the driver installed, every program load looks for one more file.  Then:
+
+- A line with a symbol's name (eg, `SLEEP!main:`) precedes the instruction at the symbol's address, wherever instructions are displayed (U, T, P, R, and at each stop).
+- [LM](#lm) *map* lists a program's symbols and their addresses.
+- [LN](#ln) displays the nearest symbol at or below an address.
+- A symbol's name is an *address*, to which numbers and register names can be added or subtracted, as with an offset (eg, `U main`, `BP SLEEP!main+2`, or `DB heap L 10`).
+
+A symbol's name is [*map*!]*name*, where *map* is the name that [LM](#lm) displays (the program's).  Names contain letters, digits, and `_`, `?`, `@`, and `$`, and case doesn't matter.  A name that could be a hex number or a 16-bit register (eg, `ADD` or `AX`) is taken as one unless it follows *map*`!`, and without *map*, the first file with the name is used.  Up to 32 characters of a name are compared and displayed.
+
+In real mode, every segment of the program has an address.  In protected mode, each segment has a selector of its own, and DEBUG knows only the one with the program's entry point (which is all of a COM program), so only that segment's symbols have addresses.
+
+A 32-bit program's segments are the parts of its own 4Gb address space, so their symbols are linear addresses there (eg, `%000102E5`), whether the file stores them as 16-bit or 32-bit values (MAPSYM32 uses 32 bits only in a segment with a symbol above 64K).  They apply only while DEBUG is stopped in that program's 32-bit code, where a name is looked for only in that program's file (and other programs' symbols aren't displayed).  Only the driver stops there: DEBUG as a program loads a 32-bit program's file, but can't stop in its 32-bit code, so its segments have no addresses.
+
 ### Ring 3 {#ring-3}
 
 In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, I, LN, O, VC, VL, or VT (a ring 3 program can't use I/O ports), and no `&`, `#`, `%`, or `%%` addresses.  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
 
-Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), and [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm)
+Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), [dbgmap.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgmap.asm), [dbgsym.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgsym.asm), and [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm)
 
 {% include footer.html prev="COMP:../comp/" next="DISKCOPY:../diskcopy/" %}

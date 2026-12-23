@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # SERVER.COM depends on OBJ\INCS, a file that's re-created whenever
@@ -36,6 +41,9 @@ OBJ\SRVCMD.OBJ: SRVCMD.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\SERVER.COM: OBJ\SERVER.OBJ OBJ\SRVCMD.OBJ MAKEFILE
-	$(LINK) OBJ\SERVER.OBJ+OBJ\SRVCMD.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\SERVER.OBJ+OBJ\SRVCMD.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

@@ -4,5 +4,7 @@
 #
 setmaxfh.exe: setmaxfh.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 setmaxfh.c
-	link setmaxfh,setmaxfh,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link setmaxfh,setmaxfh,setmaxfh.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym setmaxfh.map
 	del setmaxfh.obj
+	del setmaxfh.map

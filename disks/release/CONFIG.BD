@@ -3,7 +3,7 @@ REM the configurations that the machine's hardware supports (see "Startup
 REM Menus" in the manual): a console layout, then networking, and then a
 REM debugger.
 
-PATH$="A:\BD\BIN;A:\BD\BAS"
+PATH$="A:\BD\BIN"
 
 [MENU:HD]
 SUBMENU=FLOPPY,Use diskette

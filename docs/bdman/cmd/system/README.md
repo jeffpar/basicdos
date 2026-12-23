@@ -129,25 +129,25 @@ A line follows for anything that's unavailable: `Floating-point disabled` when t
 With `/D`, MEM first lists how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for the disk buffers (see [BUFFERS=](../../cfg/#buffers)) and the open file table (see [FILES=](../../cfg/#files)).  A driver's memory includes any other memory that belongs to it, such as a VDISK.SYS RAM disk (even one in extended memory), or the table of where a disk image's sectors are, and on a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
 
 	MEM
-	  262144 bytes total
-	  191440 bytes available
-	  144400 bytes free
+	   262,144 bytes total
+	   191,440 bytes available
+	   144,400 bytes free
 
 	MEM /D
-	    1312 bytes for CPU:
-	      32 bytes for NUL:
-	    5504 bytes for COM1:
-	      64 bytes for COM2:
-	     208 bytes for LPT1:
-	    1008 bytes for CLOCK:
-	    1744 bytes for FDD:
-	     752 bytes for PIPE:
-	    6000 bytes for FPU:
-	    2112 bytes for 4 buffers
-	    1080 bytes for 20 files
-	  262144 bytes total
-	  191440 bytes available
-	  144400 bytes free
+	     1,312 bytes for CPU:
+	        32 bytes for NUL:
+	     5,504 bytes for COM1:
+	        64 bytes for COM2:
+	       208 bytes for LPT1:
+	     1,008 bytes for CLOCK:
+	     1,744 bytes for FDD:
+	       752 bytes for PIPE:
+	     6,000 bytes for FPU:
+	     2,112 bytes for 4 buffers
+	     1,080 bytes for 20 files
+	   262,144 bytes total
+	   191,440 bytes available
+	   144,400 bytes free
 
 ### NEW
 

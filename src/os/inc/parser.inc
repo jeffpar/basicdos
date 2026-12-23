@@ -16,7 +16,7 @@ PF_HASH   equ	02h		; prefix requested (eg, "0x")
 PF_ZERO   equ	04h		; zero padding requested
 PF_LONG   equ	08h		; long value (32 bits); default is 16
 PF_SIGN   equ	10h		; signed value
-PF_WIDTH  equ	20h		; width encountered
+PF_COMMA  equ	20h		; commas requested (eg, "1,234,567")
 PF_PRECIS equ	40h		; precision encountered (after '.')
 PF_BYTE   equ	80h		; byte value (8 bits); default is 16
 

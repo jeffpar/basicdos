@@ -28,24 +28,24 @@ Disk 1 contains:
 
 - The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.BD** in the root directory
 - **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, ARCHIVE, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
-- **BD\\BAS**, with external BASIC-DOS BASIC utilities (ATTRIB, CHKDSK, FORMAT, MODE, SYS, and TERM)
 - **BD\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
 Disk 2 contains:
 
-- **BD\\BAS**, with more BASIC utilities (ATTRIB, COMP, DISKCOPY, FETCH, FTP, HEXDUMP, LABEL, LS, NET, PING, TERM, TREE, VOL, and WEB), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
+- **BD\\BAS**, with external BASIC-DOS BASIC utilities (ATTRIB, CHKDSK, COMP, DISKCOPY, FETCH, FORMAT, FTP, HEXDUMP, LABEL, LS, MODE, NET, PING, SYS, TERM, TREE, VOL, and WEB), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
 - **BD\\FNT**, with fonts that MODE loads (eg, `MODE CON: FONT="B:\BD\FNT\OS2"`)
 - **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.BD)
 - **BD\\DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
 - **BD\\SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
 
-The **PATH$** string variable normally contains **BD\\BIN** and **BD\\BAS**, so you can run programs in those directories by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\BD\DEMOS\PRIMES`).
+Disk 1 sets the **PATH$** string variable to its **BD\\BIN**, so you can run the programs in that directory by simply typing their name (eg, **HELP**), but any program can also be run by typing its full path (eg, `B:\BD\DEMOS\PRIMES`).  To run Disk 2's utilities by name, too, type `PATH$ = PATH$ + ";B:\BD\BAS"`.
 
 The release diskettes are available as raw images, which you can either copy to physical diskettes or load in most PC emulators:
 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
 - [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus BASDOS32.COM (the kernel that an 80386 or later loads instead, which supports [larger hard disk volumes](/docs/bdman/cmd/external/format/#large-volumes), including FAT32)
+- [BASICDOS-1440K-DEBUG](/disks/current/BASICDOS-1440K-DEBUG.img), the same 1.44M diskette with the DEBUG versions of the system files and programs (which check more and report more), each with its symbol file (eg, **BD\\BIN\\FIND.SYM**), for [DEBUG](/docs/bdman/cmd/external/debug/#symbols)
 
 ### Directory of BASIC-DOS Disk 1
 

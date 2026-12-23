@@ -37,6 +37,8 @@
 	include	cpu.inc
 	include	v86.inc
 	include	leload.inc
+	include	sym.inc
+	include	symapi.inc
 
 DOS	segment word public 'CODE'
 
@@ -367,6 +369,33 @@ le7:
 	mov	ds:[PSP_START]._OFF,LE_HOSTOFF
 	mov	ds:[PSP_STACK]._SEG,ds
 	mov	ds:[PSP_STACK]._OFF,LE_LEN
+;
+; Tell a debugger where each object is (see symapi.inc): its number, the
+; machine's code selector (which follows its three other selectors), its
+; linear address, and its size, as a SYMPARMS on the stack (SS:DI).
+;
+	mov	si,LE_OBJS
+	mov	cx,ds:[LE_HDR+LEH_NOBJ]
+	sub	bx,bx
+le7a:	inc	bx			; BX = the object's number
+	push	[si+LEO_SIZE+2]
+	push	[si+LEO_SIZE]
+	mov	ax,[si+LEO_BASE]
+	mov	dx,[si+LEO_BASE+2]
+	add	ax,ds:[LEV_DELTA]
+	adc	dx,ds:[LEV_DELTA+2]
+	push	dx
+	push	ax
+	mov	ax,ds:[LED_MACH]
+	add	ax,3 * 8 + 3
+	push	ax
+	push	bx
+	mov	di,sp			; SS:DI -> SYMPARMS
+	mov	ax,(SYMN_SEG SHL 8) OR SYMT_FLAT
+	int	INT_SYM
+	add	sp,size SYMPARMS
+	add	si,LEO_LEN
+	loop	le7a
 	mov	sp,bp
 	pop	bp
 	mov	bx,LE_LEN SHR 4		; BX = paras for the PSP's block

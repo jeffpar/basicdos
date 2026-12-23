@@ -25,7 +25,6 @@
 ; that drivers install in its IDT (see pm_setvec), and stops the machine on
 ; any other exception (see cpu_fatal).  See docs/bdtech/mmu.
 ;
-	BIOSAPI equ 1
 	include	macros.inc
 	include	8086.inc
 	include	bios.inc
@@ -47,12 +46,14 @@ CODE	segment para public 'CODE'
 ;
 ; Only ddcpu_req and the start of ddcpu_init (see 386init.asm) run on an 8086
 ; (and use only 8086 instructions); everything else runs on an 80286 or
-; later, including 386int.asm's interrupt and exception handling, which is
-; linked after ours, and 386v86.asm's code, which is linked between that and
-; the initialization's, only on an 80386.
+; later, including 386vio.asm's lending of the video ports and 386int.asm's
+; interrupt and exception handling, which are linked after ours, and
+; 386v86.asm's code, which is linked between those and the initialization's,
+; only on an 80386.
 ;
 	EXTERNS	<ddcpu_init>,far
 	EXTNEAR	<v86_func,v86_info,v86_irqret,v86_free,pic_init>
+	EXTNEAR	<out_frame,vio_map,vio_mine,vio_irq,vio_rec,vio_take,vio_user>
 	EXTERNS	<pm_getvec,pm_setvec>,far
 
 	.286p
@@ -66,6 +67,7 @@ CPU	DDH	<offset DEV:ddcpu_end+16,,DDATTR_COLON+DDATTR_CHAR,offset DEV:ddcpu_init
 	dw	ddcpu_realloc, ddcpu_move, ddcpu_setblk, ddcpu_freeall
 	dw	ddcpu_setlim, ddcpu_seginfo, ddcpu_rwmem, ddcpu_sysregs
 	dw	ddcpu_setfault, ddcpu_setstack, ddcpu_setldt, ddcpu_v86
+	dw	ddcpu_debug
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1187,6 +1189,66 @@ ENDPROC	ddcpu_sysregs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; ddcpu_debug (CPU_DEBUG)
+;
+; Returns DR6 and clears it, and then sets one of the other debug registers
+; (unless AL is 6), with the MOV for it in DR_MOVS; EAX's upper half is the
+; interrupted code's, so we preserve it.  It works in either mode.
+;
+; Inputs:
+;	AL = debug register # (0-3, 6, or 7), DX:CX = its new value
+;
+; Outputs:
+;	Carry clear: AX = DR6 bits 0-15, as they were
+;	Carry set if there are no debug registers, or AL isn't one of them
+;	(AX = ERR_INVALID)
+;
+; Modifies:
+;	AX, BX and SI (which cpu_entry restores)
+;
+; Called by:
+;	CPU_FUNCS
+;
+DEFPROC	ddcpu_debug
+	cmp	ds:[SYS_VARS].SV_FLAGS,CPUTYPE_80386 SHL 6
+	jb	dd8			; (CPUF_HWTYPE is below an 80386's)
+	cmp	al,7			; DR0-DR7?
+	ja	dd8			; no
+	mov	bl,al
+	and	al,6
+	cmp	al,4			; DR4 or DR5 (which don't exist)?
+	je	dd8			; yes
+	db	66h,50h			; PUSH EAX
+	db	0Fh,21h,0F0h		; MOV EAX,DR6
+	xchg	si,ax			; SI = DR6 bits 0-15
+	db	66h,33h,0C0h		; XOR EAX,EAX
+	db	0Fh,23h,0F0h		; MOV DR6,EAX
+	cmp	bl,6			; just DR6?
+	je	dd2			; yes
+	jb	dd1
+	mov	bl,4			; (DR7's MOV follows DR3's)
+dd1:	mov	bh,0
+	shl	bx,2			; (each is a MOV and a RET)
+	push	dx
+	push	cx
+	db	66h,58h			; POP EAX (EAX = DX:CX)
+	add	bx,offset DEV:DR_MOVS
+	call	bx
+dd2:	db	66h,58h			; POP EAX
+	xchg	ax,si			; AX = DR6
+	clc				; (a MOV DRn changes the flags)
+	ret
+dd8:	jmp	cpu_inval
+	DEFLBL	DR_MOVS,byte
+	db	0Fh,23h,0C0h,0C3h	; MOV DR0,EAX
+	db	0Fh,23h,0C8h,0C3h	; MOV DR1,EAX
+	db	0Fh,23h,0D0h,0C3h	; MOV DR2,EAX
+	db	0Fh,23h,0D8h,0C3h	; MOV DR3,EAX
+	db	0Fh,23h,0F8h,0C3h	; MOV DR7,EAX
+ENDPROC	ddcpu_debug
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; ddcpu_setfault (CPU_SETFAULT)
 ;
 ; Sets the fault handler (see to_fault), returning the previous one.  Its
@@ -1226,9 +1288,8 @@ ENDPROC	ddcpu_setfault			; fall into iopl_off
 ;
 ; An 80286 has no I/O permission bitmap, so ring 2 code (eg, an IOPL
 ; segment's; see ne_sel) gets IOPL 2 while its session has the video ports
-; (see exc_common); this takes it away from the frame at the top of the ring 0
-; stack (SS0:SP0), unless the active session has them.  It's an outer ring's
-; frame only if its CS is a present ring 2 or 3 code selector.
+; (see vio_fault); this takes it away from the frame at the top of the ring 0
+; stack (SS0:SP0; see out_frame), unless the active session has them.
 ;
 ; Inputs:
 ;	DS = SEL_SYS
@@ -1240,31 +1301,18 @@ ENDPROC	ddcpu_setfault			; fall into iopl_off
 ;	BX, SI
 ;
 ; Called by:
-;	ddcpu_setldt, ddcpu_setstack
+;	ddcpu_setstack, vio_map
 ;
 DEFPROC	iopl_off
 	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
 	jae	io9			; yes
-	mov	bl,ds:[SYS_VARS].SV_VIOSES
-	cmp	bl,ds:[SYS_VARS].SV_SESNUM	; does this session have them?
+	call	vio_mine		; does this session have them?
 	je	io9			; yes
 	push	es
-	push	ax
-	les	bx,dword ptr ds:[SYS_TSS+2]	; ES:BX -> SS0:SP0 (80286)
-	mov	si,es
-	verw	si			; is there a ring 0 stack?
-	jnz	io8			; no
-	mov	si,es:[bx-8]		; SI = the frame's CS (if any)
-	test	si,2			; RPL 2 or 3?
-	jz	io8			; no
-	lar	ax,si
-	jnz	io8
-	and	ah,ACC_PRESENT OR ACC_SEG OR 08h
-	cmp	ah,ACC_PRESENT OR ACC_SEG OR 08h	; present code?
+	call	out_frame		; is it an outer ring's?
 	jne	io8			; no
 	and	byte ptr es:[bx-5],NOT (FL_IOPL SHR 8)	; IOPL 0
-io8:	pop	ax
-	pop	es
+io8:	pop	es
 io9:	clc
 	ret
 ENDPROC	iopl_off
@@ -1285,17 +1333,28 @@ ENDPROC	iopl_off
 ; in one of an EGA or VGA's graphics modes has the screen, so that its
 ; programs can set the adapter's registers: on an 80386, their bits in the
 ; TSS's I/O permission bitmap (IOMAP_VIDEO) are clear only while that
-; session runs, and on an 80286, its ring 2 code gets IOPL 2 (see iopl_off).
+; session runs, and on an 80286, its ring 2 code gets IOPL 2 (see vio_fault).
 ; While the context is hidden, they're held for the session (VIO_HELD),
 ; which DOS asks about (VIO_QUERY) when its programs fault on one.
+;
+; AL = SETLDT_SHARE shares them with session DL, too: SV_VIOSES is still the
+; session they're lent to, each session that shares them has its number in
+; VR_MAIN, and SV_VIOOWN is the one that has them now (see vio_take).  A
+; session with saved registers gets the ports back as soon as it's active,
+; because its ring 2 code may need the registers before it uses a port.  DL =
+; VIO_NONE takes the ports from whichever session has them, for a driver,
+; and DL = VIO_REGS sets the registers of interrupted ring 2 code again.
 ;
 ; Inputs:
 ;	AL = LDT #, DL = session #
 ;	or AL = SETLDT_VIDEO, DL = session # (and any VIO_HELD), FEh (active),
 ;	FFh (none), or VIO_QUERY
+;	or AL = SETLDT_SHARE, DL = session # (and any VIO_UNSHARE), VIO_NONE,
+;	or VIO_REGS
 ;
 ; Outputs:
 ;	Carry clear (and for SETLDT_VIDEO, DL = session #, or FFh)
+;	Carry set if SETLDT_SHARE can't share them: AX = ERR_INVALID
 ;
 ; Modifies:
 ;	AX, CX, DX (and BX and SI, which cpu_entry restores)
@@ -1305,11 +1364,30 @@ ENDPROC	iopl_off
 ;
 DEFPROC	ddcpu_setldt
 	test	ds:[SYS_VARS].SV_FLAGS,CPUF_PM	; protected mode?
-	jz	stl9			; no, so nothing to do
+	jnz	stl0			; yes
+	ret				; no, so nothing to do
+stl0:	push	es
 	inc	dx			; DL = session # + 1 (or 0)
-	cmp	al,SETLDT_VIDEO		; lending the video ports?
-	je	stl1			; yes
-	mov	ds:[SYS_VARS].SV_LDTNUM,al	; (see enc_owner)
+	cmp	al,SETLDT_SHARE		; sharing the video ports?
+	ja	stl1			; no, lending them
+	jb	stl0a			; no
+	jmp	stl6			; yes
+;
+; If the session that has the video ports is switching, vio_take needs to
+; know whether it was interrupted in ring 2 code (the TSS still has its ring
+; 0 stack; see r3_sp0).
+;
+stl0a:	mov	bl,ds:[SYS_VARS].SV_SESNUM
+	cmp	bl,ds:[SYS_VARS].SV_VIOOWN
+	jne	stl0c			; (it doesn't have them)
+	call	out_frame		; in an outer ring's code?
+	mov	bl,0
+	jne	stl0b			; no
+	test	si,1			; ring 2's?
+	jnz	stl0b			; no
+	inc	bx
+stl0b:	mov	ds:[SYS_VARS].SV_VIOBUSY,bl
+stl0c:	mov	ds:[SYS_VARS].SV_LDTNUM,al	; (see enc_owner)
 	mov	ds:[SYS_VARS].SV_SESNUM,dl
 	mov	si,ds:[SYS_VARS].SV_TSSSP0
 	mov	cx,si
@@ -1330,33 +1408,76 @@ stl1:	cmp	dl,VIO_QUERY+1		; a query?
 	cmp	dl,0FFh			; the active session?
 	jne	stl1a			; no
 	mov	dl,ds:[SYS_VARS].SV_SESNUM
-stl1a:	mov	ds:[SYS_VARS].SV_VIOSES,dl
-	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
-	jb	stl4			; no
-	cmp	dl,1			; lent to no session?
-	sbb	al,al			; AL = FFh if so (or 0)
-	cmp	dl,ds:[SYS_VARS].SV_SESNUM	; lent to this one?
-	je	stl2			; yes
-	mov	al,-1
-stl2:	cbw
-	db	66h,98h			; CWDE
-	db	66h			; (MOV [...],EAX)
-	mov	ds:[SYS_IOMAP+IOMAP_VIDEO],ax
-stl5:	dec	dx			; DL = session # (or FFh)
-stl9:	clc
+stl1a:	push	dx
+	mov	al,dl
+	xchg	dl,ds:[SYS_VARS].SV_VIOSES
+	xor	dl,al
+	add	dl,dl			; the same session (held or not)?
+	jz	stl2			; yes
+;
+; Another session gets the ports, so any registers saved for it are stale.
+;
+	mov	dl,al
+	and	dl,NOT VIO_HELD
+	mov	ds:[SYS_VARS].SV_VIOOWN,dl
+	mov	ds:[SYS_VARS].SV_VIOBUSY,0
+	jz	stl2			; (or none does)
+	call	vio_rec
+	mov	word ptr es:[bx].VR_MAIN,0	; (VR_SAVED, too)
+stl2:	call	vio_user		; can this session use them now?
+	jne	stl2a			; no
+	cmp	es:[bx].VR_SAVED,0	; does it have registers to restore?
+	je	stl2a			; no
+	call	vio_take
+stl2a:	pop	dx
+stl5:	call	vio_map			; (and carry is clear)
+	dec	dx			; DL = session # (or FFh)
+stl9:	pop	es
 	ret
-stl4:	call	iopl_off
-	jmp	stl5
 ;
 ; SV_VIOSES is a held session's # + 1 + VIO_HELD (session #s are below 7Fh).
 ;
-stl3:	mov	dl,ds:[SYS_VARS].SV_VIOSES
-	sub	dl,VIO_HELD+1		; held for a session?
-	jnc	stl9			; yes (DL = its #)
-	mov	dl,0FFh
+stl3:	mov	al,ds:[SYS_VARS].SV_VIOSES
+	add	al,VIO_HELD
+	call	vio_user		; held for this session?
+	je	stl5			; yes (DL = its # + 1)
+	mov	dl,0
+	jmp	stl5
+;
+; Share the ports with session DL - 1, or stop sharing them.
+;
+stl6:	mov	dh,dl
+	and	dl,NOT VIO_UNSHARE
+	jz	stl6b			; (0 isn't a session)
+	cmp	dl,LDT_SESSIONS		; and neither is 33 or more
+	ja	stl8
+	call	vio_rec
+	test	bl,bl			; are there ring 2 stacks?
+	jnz	stl8			; no, so no VIOREC, either
+	mov	al,ds:[SYS_VARS].SV_VIOSES
+	and	ax,NOT VIO_HELD AND 0FFh ; AL = who they're lent to (AH = 0)
+	test	dh,dh			; sharing them?
+	js	stl7			; no
+	cmp	al,ds:[SYS_VARS].SV_SESNUM	; are they this session's?
+	jne	stl8			; no
+	cmp	al,es:[bx].VR_MAIN	; are they shared already?
+	je	stl6a			; yes
+	mov	word ptr es:[bx].VR_MAIN,ax	; (with VR_SAVED = 0)
+stl6a:	clc
+	jmp	stl9
+stl6b:	call	vio_irq		; (VIO_NONE or VIO_REGS)
+	jmp	stl5
+stl7:	mov	word ptr es:[bx].VR_MAIN,0
+	cmp	dl,ds:[SYS_VARS].SV_VIOOWN	; does it have them now?
+	jne	stl6a			; no
+	mov	ds:[SYS_VARS].SV_VIOOWN,al
+	mov	ds:[SYS_VARS].SV_VIOBUSY,ah
+	jmp	stl5
+stl8:	mov	ax,ERR_INVALID
+	stc
 	jmp	stl9
 ENDPROC	ddcpu_setldt
-	ASSERT	R2_STACK,EQ,256
+	ASSERT	VR_SAVED,EQ,<VR_MAIN + 1>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -3182,7 +3303,7 @@ ENDPROC	pm_gate
 ; stacks: R2_STACK bytes for each session, in a block of the system's, whose
 ; selector, with DPL 2, becomes the TSS's SS2.  SP2 is the active session's
 ; (see CPU_SETLDT), so a session that switches while one of its programs is
-; at ring 2 keeps its own stack.
+; at ring 2 keeps its own stack.  They start as zeros, for vio_rec.
 ;
 ; Inputs:
 ;	DS = SEL_SYS
@@ -3214,6 +3335,16 @@ DEFPROC	r2_stacks
 	call	ddcpu_alloc		; AX = selector
 	pop	bx
 	jc	r2s8
+	push	es
+	push	ax
+	mov	es,ax
+	sub	ax,ax
+	mov	di,ax
+	mov	cx,LDT_SESSIONS * R2_STACK / 2
+	cld
+	rep	stosw
+	pop	ax
+	pop	es
 	or	ax,2			; (RPL 2)
 	mov	si,ds:[SYS_VARS].SV_TSSSP0
 	mov	ds:[SYS_TSS+bx+si],ax	; SS2

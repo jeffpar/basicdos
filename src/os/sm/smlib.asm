@@ -296,33 +296,24 @@ _sm_close endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_cells(int h, int all, unsigned *buf, int len)
+; int sm_haskeys(int h)
 ;
-; Reads the cells of the console that handle h opened into buf, which has
-; len bytes (see GETCELLS): only the cells that changed since the last
-; read, unless all is 1.  Returns the cursor's position, or the negative of
-; an error code if it can't (eg, the console is in a graphics mode).
+; Returns 1 if the console that handle h opened has the keyboard (see
+; GETWINDOW), or 0 if not.
 ;
-	public	_sm_cells
-_sm_cells proc	near
-	push	bp
-	mov	bp,sp
-	push	si
-	mov	bx,[bp+4]
-	mov	cl,[bp+6]
-	mov	ch,GETCELLS
-	mov	si,[bp+8]		; DS:SI -> buf
-	mov	dx,[bp+10]
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETCHAR
+	public	_sm_haskeys
+_sm_haskeys proc near
+	mov	bx,sp
+	mov	bx,[bx+2]
+	mov	cx,(GETWINDOW SHL 8) OR SETKEYS_WINDOW
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
 	int	21h
-	xchg	ax,dx			; AX = position
-	jnc	gc9
-	xchg	ax,dx
-	neg	ax			; AX = -error code
-gc9:	pop	si
-	pop	bp
-	ret
-_sm_cells endp
+	mov	al,dh
+	mov	ah,0
+	jnc	hk9
+	mov	al,ah
+hk9:	ret
+_sm_haskeys endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

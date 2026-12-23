@@ -25,6 +25,7 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<hex_word,ip_mem,newline,pad,parse_addr,peek_b,poke_b>
 	EXTNEAR	<put_2ch,put_char,put_reg,put_string,reg_val,skip_space>
 	EXTNEAR	<chk_flat,inc_di,reg_val32,sel_lin,space,store_list>
+	EXTNEAR	<sym_lbl>
 	EXTBYTE	<REGNAMES,a_mode,col,command,mem_mode,mute>
 	EXTWORD	<a_off,a_seg,mem_seg>
 
@@ -518,7 +519,8 @@ PFX_REP	equ	0FFh
 ;
 ; dis_line
 ;
-; Display the address, bytes, and disassembly of an instruction, followed by
+; Display the address, bytes, and disassembly of an instruction (after a
+; line with its symbol, if it has one; see sym_lbl), followed by
 ; a tab and the string that follows it, if any (see skip_fmt), or at CS:IP,
 ; if it has a memory operand, by a tab and the operand's address (eg, "; EA =
 ; 0070:0123"), in the current mode (see ea_start), which in a flat machine is
@@ -548,6 +550,7 @@ DEFPROC	dis_line
 	sub	cx,si			; CX = length
 	mov	di,si
 	mov	[mem_seg],bx
+	call	sym_lbl			; (its symbol, if it's one's address)
 	call	hex_addr
 dl1:	call	fetch
 	call	hex_byte

@@ -15,13 +15,13 @@
 ; character device only so that it has no drive letter, and it answers no
 ; requests (other than INIT).
 ;
-; There's no sector buffer: a sector (read with a 1-sector READ) is a stream
-; of words from the drive's data port (see rd_start), of which the caller
-; keeps only the bytes it wants (eg, a file's bytes go straight to the
-; caller's buffer).  We poll the drive instead of waiting for its IRQ, so
-; the interface's interrupts are disabled, but only during a command (see
-; cd_cmd), since a hard disk on the same interface needs them (the BIOS
-; waits for its IRQ).
+; There's no sector buffer here (but CDD has one): a sector (read with a
+; 1-sector READ) is a stream of words from the drive's data port (see
+; rd_start), of which the caller keeps only the bytes it wants (eg, a file's
+; whole sectors go straight to the reader's buffer).  We poll the drive
+; instead of waiting for its IRQ, so the interface's interrupts are disabled,
+; but only during a command (see cd_cmd), since a hard disk on the same
+; interface needs them (the BIOS waits for its IRQ).
 ;
 	BIOSAPI equ 1
 	include	macros.inc

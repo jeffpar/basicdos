@@ -9,7 +9,8 @@
 	' and gives D$'s boot sector V$'s boot code, keeping D$'s BPB.
 	' BD\BIN\COMMAND.COM is normally the first file in the BD folder, so
 	' it's copied next after those.  BASDOS32.COM (for an 80386) is copied
-	' only if V$ has it, to a FAT32 volume or one over 720K.
+	' only if V$ has it, to a FAT32 volume or one over 720K.  Symbol files
+	' (*.SYM, which a hard disk has for DEBUG) aren't copied.
 	' /B updates only the boot sector.
 	' The boot code follows the system files' FAT chains, so they can be
 	' anywhere on D$.  If D$ already has the boot sector, the system files,
@@ -182,6 +183,8 @@
 	K = 0 : A$ = DIR$(V$ + H$ + PC$ + "*.*", &H16)
 	WHILE A$ <> ""
 	N$ = MID$(A$, 10)
+	' Skip a symbol file
+	IF UCASE$(RIGHT$(N$, 4)) = ".SYM" THEN GOTO 330
 	IF (ASC(A$) AND &H10) = 0 THEN K = K + 1 : E$(K) = A$ : GOTO 330
 	IF LEFT$(N$, 1) = "." THEN GOTO 330
 	IF I = 8 AND INSTR(" BIN BAS SYS DLL FNT DEMOS SAMPLES ", " " + N$ + " ") THEN GOTO 330

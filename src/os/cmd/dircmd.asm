@@ -41,17 +41,17 @@ CODE    SEGMENT
 ; listed only with /A (in BASIC-DOS, only the hidden attribute keeps a file
 ; out of a listing, so system files are listed, too), and with /S, the
 ; matching files in every subdirectory are listed as well, each directory with
-; its own header and totals (see dirTree).  /W lists only the names (with a
-; path char after each directory), in as many 16-character columns as the
-; console has room for (eg, 5 in 80).  /N, /T, and /Z sort each directory's
-; listing by name, by date and time, or by size, and /R reverses the sort
-; (see dirSort).  /F lists only the full name of each match, one per line
-; (see dirFull).  /V verifies each file, by reading it, and prints its CRC (see
-; dirSum).  /F, /N, /R, /S, /T, /V, and /Z aren't part of the core, so dirOpts
-; checks them through genUpper, which reports "Not enough memory" if it isn't
-; loaded.  With BASDOS32, each line ends with the file's full name (its LFN,
-; if any; see dirLong).  If the filespec is in an archive, we don't get here
-; (see arcSpec).
+; its own header and totals, followed by the grand totals (see dirTree and
+; dirSubs).  /W lists only the names (with a path char after each directory),
+; in as many 16-character columns as the console has room for (eg, 5 in 80).
+; /N, /T, and /Z sort each directory's listing by name, by date and time, or by
+; size, and /R reverses the sort (see dirSort).  /F lists only the full name of
+; each match, one per line, and the grand totals (see dirFull).  /V verifies
+; each file, by reading it, and prints its CRC (see dirSum).  /F, /N, /R, /S,
+; /T, /V, and /Z aren't part of the core, so dirOpts checks them through
+; genUpper, which reports "Not enough memory" if it isn't loaded.  With
+; BASDOS32, each line ends with the file's full name (its LFN, if any; see
+; dirLong).  If the filespec is in an archive, we don't get here (see arcSpec).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -70,6 +70,8 @@ DEFPROC	cmdDir
 	LOCVAR	dirFlags,byte		; DIRF_* flags (first; see DIR_FLAGS)
 	LOCVAR	dirAttr,byte		; search attributes
 	LOCVAR	dirClus,word		; bytes per cluster
+	LOCVAR	dirFiles,dword		; grand totals, for /F and /S (see
+	LOCVAR	dirBytes,dword		; dirAdd in diropt.asm)
 	LOCVAR	dirFree,word		; available clusters
 	LOCVAR	dirDrive,word		; drive letter
 	LOCVAR	dirWide,byte		; /W columns per row (0 without /W)
@@ -141,9 +143,8 @@ di5:	test	[dirFlags],DIRF_FULL	; /F? (carry clear)
 	jnz	di9			; yes, so no bytes free
 	mov	ax,[dirFree]
 	mul	[dirClus]		; DX:AX = total # bytes free
-	PRINTF	<"%25ld bytes free",13,10>,ax,dx
-	clc
-	jmp	short di9
+	PRINTF	<"%26,ld bytes free",13,10>,ax,dx
+	jmp	short di9		; (PRINTF leaves carry clear)
 di7:	call	dirSpec			; restore the original filespec
 ;
 ; Nothing matched, but if everything was requested ("*.*"), then this is an
@@ -207,15 +208,14 @@ DEFPROC	dirTree
 	call	dirFirst		; find the first match
 	jnc	dt1
 	cmp	al,ERR_NOFILE		; no matches?
-	stc
-	jne	dt9			; no, some other error
-	jmp	short dt2
+	je	dt2			; yes
+	stc				; no, some other error
+dt9:	ret
 dt1:	call	dirList			; list the matches
 	jc	dt9
 dt2:	test	[dirFlags],DIRF_SUBS	; /S?
 	jz	dt9			; no (carry clear)
 	jmp	dirSubs			; yes
-dt9:	ret
 ENDPROC	dirTree
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -255,7 +255,7 @@ ds1:	lodsb
 	lea	dx,[bx].LINEBUF		; DX -> filespec
 	mov	ah,DOS_DSK_FFIRST
 	int	21h
-	ret
+ds9:	ret
 ENDPROC	dirSpec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -273,7 +273,8 @@ ENDPROC	dirSpec
 ;	BP -> cmdDir's frame
 ;
 ; Outputs:
-;	Carry set on error (AX = error code)
+;	Carry set on error (AX = error code); otherwise, the totals, for
+;	dirSubs (CX = # of files, DX:AX = # of bytes; see dirAdd)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -286,9 +287,8 @@ DEFPROC	dirList
 	jz	dl0			; no
 	jmp	dirFull			; yes
 dl0:	call	dirHeader
-	jnc	dl1
-	ret
-dl1:	push	di
+	jc	ds9
+	push	di
 	mov	al,[dirWide]
 	mov	[dirCol],al		; (for /W, a new row)
 ;
@@ -369,18 +369,21 @@ dl6a:	sub	al,4			; AX = width of the '<' field
 	ENDIF
 dl6b:	mov	ax,offset dirSum
 	call	callUpper		; print the file's CRC, for /V
-	mov	dx,ds:[PSP_DTA].FFB_DATE
-	mov	cx,ds:[PSP_DTA].FFB_TIME
-	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,dx,dx,dx,cx,cx,cx
+	mov	si,PSP_DTA + FFB_TIME
+	lodsw
+	xchg	cx,ax			; CX = FFB_TIME
+	lodsw				; AX = FFB_DATE
+	PRINTF	<" %2M-%02D-%02X %2G:%02N%A">,ax,ax,ax,cx,cx,cx
 	mov	ax,offset dirLong
 	call	callUpper		; print the file's full name (LFN)
 	call	printCRLF
 	DEFLBL	dirNoSum,near		; (or if there isn't one, an error)
 ;
-; Update our totals
+; Update our totals (directories, whose sizes are zero, aren't counted)
 ;
-dl6c:	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
-	mov	dx,ds:[PSP_DTA].FFB_SIZE.HW
+dl6c:	mov	si,PSP_DTA + FFB_SIZE
+	lodsw
+	mov	dx,[si]			; DX:AX = FFB_SIZE
 	mov	cx,[dirClus]
 	dec	cx
 	add	ax,cx			; add cluster size - 1 to file size
@@ -389,9 +392,10 @@ dl6c:	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
 	pop	dx
 	pop	cx
 	add	dx,ax			; update our cluster total
-	inc	cx			; and increment our file total
-
-	test	[dirFlags],DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
+	test	byte ptr [si+FFB_ATTR-FFB_SIZE-2],10h
+	jnz	dl6f			; it's a DIRATTR_SUBDIR
+	inc	cx			; increment our file total
+dl6f:	test	[dirFlags],DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
 	jz	dl6d			; not sorted (/N, /T, or /Z)
 	call	dirPull			; sorted, so get the next entry
 	jmp	short dl6e
@@ -406,10 +410,11 @@ dl7:	mov	al,[dirCol]
 	call	printCRLF		; yes
 dl7a:	xchg	ax,dx			; AX = total # of clusters used
 	mul	[dirClus]		; DX:AX = total # bytes
-	PRINTF	<"%8d files %10ld bytes",13,10>,cx,ax,dx
+	push	ax
+	PRINTF	<"%8,d files %11,ld bytes",13,10>,cx,ax,dx
+	pop	ax
 	pop	di
-	clc
-	ret
+	ret				; (PRINTF leaves carry clear)
 ENDPROC	dirList
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -455,7 +460,7 @@ dh0:	or	[dirFlags],DIRF_LISTED
 	mov	ah,DOS_DSK_GETINFO
 	int	21h			; get disk info for drive
 	jnc	dh0a
-	ret
+dh0r:	ret
 ;
 ; We primarily want the cluster size, in bytes, which this call doesn't
 ; provide directly; we must multiply bytes per sector (CX) by sectors per
@@ -483,8 +488,7 @@ dh0a:	mov	[dirFree],bx		; available clusters
 	jnc	dh1
 	cmp	al,ERR_NOFILE		; is there no volume label?
 	stc
-	je	dh1			; right (and carry is set)
-	ret				; no, some other error
+	jne	dh0r			; no, some other error
 dh1:	pushf
 	PRINTF	<"Volume in drive %c ">,[dirDrive]
 	popf
@@ -534,7 +538,7 @@ ENDPROC	dirHeader
 ;	dirHeader, dirList
 ;
 DEFPROC	splitName
-	lea	si,ds:[PSP_DTA].FFB_NAME
+	mov	si,PSP_DTA + FFB_NAME
 ;
 ; Beginning of "stupid" code to separate filename into name and extension.
 ;

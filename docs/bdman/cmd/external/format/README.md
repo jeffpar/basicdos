@@ -11,7 +11,7 @@ permalink: /docs/bdman/cmd/external/format/
 
 Formats the diskette or hard disk volume in *drive*, or makes *file* a [disk image](#disk-images) that [VDISK.SYS](../../../cfg/#vdisk) and [MOUNT](../mount/) can use.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
 
-- `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a CONFIG.BD
+- `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a CONFIG.BD.  FORMAT finds SYS in the current directory, PATH$, or its own directory (eg, for `B:\BD\BAS\FORMAT C: /S`), which must still be there: if FORMAT is on the diskette in the drive to be formatted (eg, [release](/disks/release/) Disk 2, in drive B:), first copy SYS.BAS to the current directory (eg, `COPY B:\BD\BAS\SYS.BAS`)
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
 - `/F:`*size* selects a diskette's size: `360`, `720`, `1200`, or `1440`
 - `/1` formats one side of a 360K diskette
@@ -42,8 +42,8 @@ A write-protected diskette, an empty drive, or a track that can't be formatted (
 	and strike any key when ready
 	Formatting...Format complete
 
-	 362496 bytes total disk space
-	 362496 bytes available on disk
+	      362,496 bytes total disk space
+	      362,496 bytes available on disk
 
 	Format another (Y/N)?
 
@@ -83,8 +83,8 @@ An image of a diskette's size (160, 180, 320, 360, 720, 1200, or 1440) gets that
 
 	FAT12, 1018 clusters of 2048 bytes, 256 root entries
 	(PC DOS 2.x rules: FAT12 up to 32680 sectors)
-	 2084864 bytes total disk space
-	 2084864 bytes available on disk
+	    2,084,864 bytes total disk space
+	    2,084,864 bytes available on disk
 
 `/S`, `/F`, `/1`, and `/8` don't go with a *file*.  To make a bootable image, MOUNT it and run [SYS](../sys/) on its drive.
 

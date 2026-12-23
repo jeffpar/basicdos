@@ -67,8 +67,8 @@ DEFPROC	cmdMem
 	mov	cx,16
 	mul	cx			; DX:AX = its size in bytes
 	mov	si,sp
-	add	ax,ss:[si]
-	adc	dx,ss:[si+2]		; DX:AX = free memory for EXEC
+	add	ax,[si]			; (DS = SS)
+	adc	dx,[si+2]		; DX:AX = free memory for EXEC
 	push	dx
 	push	ax
 	push	ss
@@ -82,7 +82,7 @@ DEFPROC	cmdMem
 	add	sp,size SYSINFO - 2
 	mov	dx,1024
 	mul	dx			; DX:AX = total memory (in bytes)
-	PRINTF	<"%8ld bytes total",13,10,"%8ld bytes available",13,10,"%8ld bytes free",13,10>,ax,dx
+	PRINTF	<"%10,ld bytes total",13,10,"%10,ld bytes available",13,10,"%10,ld bytes free",13,10>,ax,dx
 	add	sp,8			; (discard the last two)
 	cmp	word ptr ds:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
 	jne	mem3			; yes
@@ -125,12 +125,12 @@ DEFPROC	cmdVer
 	mov	bl,ch
 	mov	bh,0
 	push	bx
-	mov	bx,sp			; SS:BX -> revision string
+	mov	bx,sp			; DS:BX -> revision string (DS = SS)
 	test	cl,1			; CL bit 0 set if BASIC-DOS DEBUG ver
 	mov	cx,offset VER_FINAL
 	jz	ver1
 	mov	cx,offset VER_DEBUG
-ver1:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%ls%ls",13,10,13,10>,ax,dx,bx,ss,cx,cs
+ver1:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%s%ls",13,10,13,10>,ax,dx,bx,cx,cs
 	pop	bx
 	ret
 ENDPROC	cmdVer

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with Debugger on Serial Port
+title: BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger
 permalink: /machines/demos/bd/hd/386/debug/
 redirect_from:
   - /machines/demos/bd/mmu/vt100/386/
@@ -40,7 +40,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC XT with 20Mb Hard Disk](../../xt/)
 - [IBM PC AT with 20Mb Hard Disk](../../at/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../)
-- **COMPAQ DeskPro 386 with VT100 Debugger**
+- **COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger**
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Console](../vt100/)
 {% endcapture %}
 {% include_relative _debug.md hw="386" options=options %}

@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I. /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # Every module depends on OBJ\INCS, a file that's re-created whenever
@@ -42,10 +47,13 @@ OBJ\VI.COM: VI.ASM VIBUF.ASM VICMD.ASM VIMOVE.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) VIBUF.ASM,OBJ\VIBUF.OBJ,$(LST);
 	$(ASM) $(AFLAGS) VICMD.ASM,OBJ\VICMD.OBJ,$(LST);
 	$(ASM) $(AFLAGS) VIMOVE.ASM,OBJ\VIMOVE.OBJ,$(LST);
-	$(LINK) OBJ\VI.OBJ+OBJ\VIBUF.OBJ+OBJ\VICMD.OBJ+OBJ\VIMOVE.OBJ,OBJ\VI.EXE;
+	$(LINK) OBJ\VI.OBJ+OBJ\VIBUF.OBJ+OBJ\VICMD.OBJ+OBJ\VIMOVE.OBJ,OBJ\VI.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\VI.EXE $@
 	DEL OBJ\VI.OBJ
 	DEL OBJ\VIBUF.OBJ
 	DEL OBJ\VICMD.OBJ
 	DEL OBJ\VIMOVE.OBJ
 	DEL OBJ\VI.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

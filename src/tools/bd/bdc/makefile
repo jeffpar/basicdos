@@ -31,5 +31,8 @@ bin\obj.obj: obj.c bdc.h
 	cl /c /FPa /Gs /I..\inc /Fobin\obj.obj obj.c
 
 bin\bdc.exe: bin\bdc.obj bin\pp.obj bin\decl.obj bin\expr.obj bin\gen.obj bin\obj.obj bin\bdc.def
-	link bin\bdc+bin\pp+bin\decl+bin\expr+bin\gen+bin\obj,bin\bdc.ne,nul,..\lib\,bin\bdc.def
+	link bin\bdc+bin\pp+bin\decl+bin\expr+bin\gen+bin\obj,bin\bdc.ne,bin\bdc.map/map,..\lib\,bin\bdc.def
 	stub bin\bdc.ne bin\bdc.exe
+	cd bin
+	mapsym bdc.map
+	cd ..

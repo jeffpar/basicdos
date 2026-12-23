@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # MSDOS.COM depends on OBJ\INCS, a file that's re-created whenever
@@ -36,6 +41,9 @@ OBJ\BATCH.OBJ: BATCH.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\MSDOS.COM: OBJ\MSDOS.OBJ OBJ\BATCH.OBJ MAKEFILE
-	$(LINK) OBJ\MSDOS.OBJ+OBJ\BATCH.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\MSDOS.OBJ+OBJ\BATCH.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

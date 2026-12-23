@@ -4,7 +4,6 @@
 .sass-cache
 AGENTS.md
 Gemfile.lock
-archive
 bin/
 !/src/tools/*/bin/
 obj/

@@ -583,7 +583,8 @@ ENDPROC	newDir
 ; Each file's compressed size follows its size, in parentheses that are
 ; right-justified in a field of the same width.  With /V, each file is
 ; verified, and its CRC is printed after the time, too.  /W and /F print only
-; names, in columns, or with their entire path.
+; names, in columns, or with their entire path.  With /S or /F, there are grand
+; totals at the end, too.
 ; With /N, /T, or /Z, we have to go through all the entries first (see addRec).
 ;
 ; Our lines take 47 columns (or 38, like DIR's, without the compressed sizes,
@@ -655,9 +656,7 @@ li5:	mov	si,offset arcPos
 	jnz	li20			; now we can list them
 li6:	cmp	[listed],0
 	je	li7			; (none of them matched)
-	call	listTotals
-	clc
-	ret
+	jmp	lastTotals
 li7:	jmp	noMatch
 li9:	ret
 li10:	call	pickEntry
@@ -792,9 +791,9 @@ le1:	pop	dx
 	mov	si,[entLast]
 	cmp	byte ptr [si],0		; is it just a directory (with /S)?
 	je	le9			; yes (carry clear)
-	inc	[fileCount]
 	test	dl,dl
-	jnz	le2
+	jnz	le2			; (directories aren't in the totals)
+	inc	[fileCount]
 	mov	ax,[entSize].LW
 	add	[byteCount].LW,ax
 	mov	ax,[entSize].HW
@@ -1015,7 +1014,8 @@ ENDPROC	listHeader
 ;
 ; listTotals
 ;
-; Print the totals of the last directory listed (but not with /F).
+; Print the totals of the last directory listed (but not with /F), and add them
+; to the grand totals (allFiles and allBytes).
 ;
 ; Inputs:
 ;	fileCount and byteCount
@@ -1035,12 +1035,15 @@ DEFPROC	listTotals
 	je	lt1			; no
 	call	endRow
 lt1:	mov	di,offset byteCount
-	test	[swFlags],SW_F
-	jnz	lt2
 	mov	ax,[di].LW
 	mov	dx,[di].HW
 	mov	cx,[fileCount]
-	PRINTF	<"%8d files %10ld bytes",13,10>,cx,ax,dx
+	add	[allBytes].LW,ax
+	adc	[allBytes].HW,dx
+	add	[allFiles],cx
+	test	[swFlags],SW_F
+	jnz	lt2
+	PRINTF	<"%8,d files %11,ld bytes",13,10>,cx,ax,dx
 lt2:	sub	ax,ax
 	stosw
 	stosw
@@ -1050,6 +1053,12 @@ lt2:	sub	ax,ax
 	mov	al,[rowCols]
 	mov	[rowLeft],al
 	jmp	printCRLF
+	DEFLBL	lastTotals,near		; print the last totals, and for /S and
+	call	listTotals		; /F, the grand totals (carry clear)
+	test	[swFlags],SW_S OR SW_F
+	jz	lt9
+	PRINTF	<"%8,u total %11,lu bytes total%n">,allFiles,allBytes,:2
+lt9:	ret
 ENDPROC	listTotals
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1597,6 +1606,8 @@ dirCount	dw	0		; number of subdirectories listed
 sizeCols	dw	9		; width of a file's size
 byteCount	dd	0		; totals for the last header
 fileCount	dw	0		; (must follow byteCount)
+allBytes	dd	0		; grand totals, for /S and /F
+allFiles	dw	0
 
 CODE	ends
 

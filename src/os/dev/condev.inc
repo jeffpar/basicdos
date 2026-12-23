@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The context and adapter definitions that the VKD driver's modules
-; (condev.asm, conscr.asm, conkbd.asm, convid.asm, and confocus.asm) share.
+; (condev.asm, conscr.asm, conkbd.asm, convid.asm, conwin.asm, and
+; confocus.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are
@@ -67,12 +68,19 @@ CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddcon_traps)
 ;
 CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
 ;
-; The rectangle of cells that changed since a reader last asked (see
-; mark_dirty and get_cells): empty when its right column is left of its left
-; column.  The only console has none (see con_opt).
+; The rectangle of cells that changed since they were last drawn in a window
+; (see mark_dirty and draw_window): empty when its right column is left of its
+; left column.  The only console has none (see con_opt).
 ;
 CT_DIRTY	dw	?	; 68h: top left column (LO) and row (HI)
 CT_DIRTY2	dw	?	; 6Ah: bottom right column (LO) and row (HI)
+CT_WIN		dw	?	; 6Ch: window # (LO, with any WINDOW_TEXT) and
+				; session # (HI), if attached (see set_window;
+				; not the only console, either)
+CT_GBUF		dw	?	; 6Eh: buffer for its pixels, if it's in mode 4
+				; or 5 for a window (see gfx_setmode; ditto)
+CT_SCROLL	db	?	; 70h: # of lines that the context scrolled up
+				; since then (see mark_scroll; ditto)
 CONTEXT		ends
 SIG_CT		equ	'C'
 

@@ -285,9 +285,9 @@ Sessions are used not only by consoles, but also by [pipes](../intro/#redirectio
 
 Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, `\BD\BIN\COMMAND.COM` is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/BD/BIN/COMMAND.COM` starts on drive C:), or else on the boot drive.
 
-BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.BD also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the BD\\BIN and BD\\BAS directories:
+BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's CONFIG.BD also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the BD\\BIN and BD\\BAS directories (eg, on a hard disk):
 
-	PATH$="A:\BD\BIN;A:\BD\BAS"
+	PATH$="C:\BD\BIN;C:\BD\BAS"
 	SHELL=BD\BIN\COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
 
 Lines that set [variables](#variables) (eg, PATH$) set them in the sessions of the SHELL lines that follow them, without adding to their command tails, and PATH$ can also give their programs a drive: a *program* with no drive gets the drive that PATH$ starts with, and its path character if PATH$ has one there (eg, `PATH$="C:\BD\BIN"` makes `SHELL=BD\BIN\COMMAND.COM` run C:\COMMAND.COM).
@@ -384,7 +384,7 @@ Any other keyword is never met.  An EGA or VGA counts only as itself, so a machi
 
 For example, this CONFIG.BD offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 
-	PATH$="A:\BD\BIN;A:\BD\BAS"
+	PATH$="A:\BD\BIN;B:\BD\BAS"
 
 	[MENU]
 	MENUITEM=S80,One 80-column console

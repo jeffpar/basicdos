@@ -10,9 +10,8 @@ in disks/current only, so any other disk (eg, a CD-ROM or an empty hard disk) ha
 {%- assign listing_disks = "," -%}
 {%- for candidate in page.machines -%}
   {%- unless candidate.config contains "/machines/pcx86/" -%}{%- continue -%}{%- endunless -%}
-  {%- assign listing_data = site.data -%}
-  {%- assign listing_keys = candidate.config | replace: "/machines/", "" | replace: ".json", "" | split: "/" -%}
-  {%- for key in listing_keys -%}{%- assign listing_data = listing_data[key] -%}{%- endfor -%}
+  {%- include data.html file=candidate.config -%}
+  {%- assign listing_data = data_file -%}
   {%- assign listing_A = candidate.autoMount.A -%}
   {%- assign listing_B = candidate.autoMount.B -%}
   {%- assign listing_C = nil -%}
@@ -21,9 +20,8 @@ in disks/current only, so any other disk (eg, a CD-ROM or an empty hard disk) ha
     {%- assign listing_file = item.config -%}
     {%- unless listing_file or item.class -%}{%- assign listing_file = item -%}{%- endunless -%}
     {%- if listing_file -%}
-      {%- assign listing_component = site.data -%}
-      {%- assign listing_keys = listing_file | replace: "/machines/", "" | replace: ".json", "" | split: "/" -%}
-      {%- for key in listing_keys -%}{%- assign listing_component = listing_component[key] -%}{%- endfor -%}
+      {%- include data.html file=listing_file -%}
+      {%- assign listing_component = data_file -%}
     {%- endif -%}
     {%- if listing_component.class == "fdc" -%}
       {%- assign listing_A = listing_A | default: listing_component.autoMount.A -%}

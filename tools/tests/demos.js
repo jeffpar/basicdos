@@ -38,7 +38,7 @@ const HELLO = /L O V E/, PRIMES = /TOTAL PRIMES < 1000: +168/;
 // PRIMES' output instead: five primes of 4 digits or more, which appears within seconds and stays on the screen.
 //
 const PRIMES_RUN = /(\d{4,} +){4}\d{4,}/;
-const PIPES = /\\BAS\\\w+\.BAS:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
+const PIPES = /\\BIN\\\w+\.TXT:/, DIR = /Directory of A:/, PROMPT = /[A-C]:\\[^ ]*[>\])]/;
 const DONKEY = /Press space bar to continue/;
 
 /**
@@ -103,7 +103,7 @@ const DEMOS = {
     'src/demos/brogue': () => ({ screen: [/Welcome tae this wee dungeon/], keys: false }),
     'src/demos/claude': () => ({ screen: [HELLO], claude: true }),
     'src/demos/daleks': () => ({ screen: [/Reach the way out/], keys: false }),
-    'src/demos/dir':    () => ({ screen: [/Directory of C:\\BD\\DEMOS[^]*files +\d+ bytes/] }),
+    'src/demos/dir':    () => ({ screen: [/Directory of C:\\BD\\DEMOS[^]*files +[\d,]+ bytes/] }),
     'src/demos/paint':  () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'src/demos/primes': () => ({ screen: [PRIMES] }),
     'src/demos/sieve':  () => ({ screen: [/1899 +PRIMES/] }),

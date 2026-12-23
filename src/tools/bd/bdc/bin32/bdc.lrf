@@ -1,6 +1,6 @@
 ..\lib32\bdcrt386 bin32\bdc+bin32\pp+bin32\decl+
 bin32\expr+bin32\gen+bin32\obj
 bin32\bdc
-nul
+bin32\bdc.map/map
 ..\lib32\
 bin32\bdc.def

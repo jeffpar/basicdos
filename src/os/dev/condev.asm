@@ -22,8 +22,8 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 ;
-; The rest of the driver (see conscr.asm, conkbd.asm, convid.asm, and
-; confocus.asm), which is linked after this module.
+; The rest of the driver (see conscr.asm, conkbd.asm, convid.asm,
+; conwin.asm, and confocus.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
@@ -33,7 +33,8 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
 	EXTNEAR	<open_nofocus,close_focus,close_sound,show_other,set_font>
-	EXTNEAR	<ddcon_traps,ddcon_cells,ddcon_focus,chk_offpage,get_bpage>
+	EXTNEAR	<ddcon_traps,ddcon_focus,chk_offpage,get_bpage>
+	EXTNEAR	<gfx_getclr,gfx_getmode,gfx_request,gfx_setclr,gfx_setmode>
 ;
 ; The driver's screen functions (see conscr.asm), linked after this module.
 ;
@@ -58,9 +59,9 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	dw	ddcon_getdd,  ddcon_none,   ddcon_none,   ddcon_none	; 00-03
 	dw	ddcon_none,   ddcon_none,   ddcon_instat, ddcon_none	; 04-07
 	dw	ddcon_none,   ddcon_getdim, ddcon_getpos, ddcon_getlen	; D0-D3
-	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, ddcon_getclr	; D4-D7
-	dw	ddcon_setclr, ddcon_setpos, ddcon_getmode,ddcon_setmode	; D8-DB
-	dw	ddcon_cells,ddcon_focus,set_font,ddcon_traps	; DC-DF
+	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, gfx_getclr	; D4-D7
+	dw	gfx_setclr,   ddcon_setpos, gfx_getmode,  gfx_setmode	; D8-DB
+	dw	gfx_request,  ddcon_focus,  set_font,     ddcon_traps	; DC-DF
 	DEFABS	IOCTBL_SIZE,<($ - IOCTBL) SHR 1>
 
 	DEFLBL	CON_PARMS,word
@@ -123,7 +124,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 ;	Any
 ;
 ; Called by:
-;	ddcon_init (sets DDH_REQUEST)
+;	ddcon_init (sets DDH_REQUEST), ddcon_reqw
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_req,far
@@ -194,9 +195,10 @@ dio1a:	mov	ax,ds
 	jne	dio3
 ;
 ; A mode that stays within the context (a virtual mode, or a page of its own
-; that changes in place; see chk_vmode and chk_offpage) needs neither the
-; screen nor focus, so it never waits, even while another context has the
-; screen (eg, a program in a room of the Session Manager, SM.EXE).
+; that changes in place, or a graphics mode in its window; see chk_vmode and
+; chk_offpage) needs neither the screen nor focus, so it never waits, even
+; while another context has the screen (eg, a program in a room of the Session
+; Manager, SM.EXE).
 ;
 	mov	cx,es:[di].DDPRW_LENGTH	; CL = mode, CH = rows
 	call	chk_vmode		; does the screen's mode change?
@@ -330,10 +332,7 @@ ENDPROC	ddcon_getpos
 ; Returns the character and attributes at a position in the context (for the
 ; SCREEN function).  A context using INT 10h passthrough (which includes every
 ; graphics mode) reads them with INT 10h, whose graphics mode support matches
-; the pixels against the ROM font, and then restores the cursor.  A row of
-; GETCELLS reads the context's cells in bulk instead (see ddcon_cells), except
-; on the only console (see con_opt), which has no cells to read, so the row
-; is outside it.
+; the pixels against the ROM font, and then restores the cursor.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -348,7 +347,7 @@ ENDPROC	ddcon_getpos
 ;	AX, BX, DX, DI
 ;
 ; Called by:
-;	IOCTBL, ddcon_cells
+;	gfx_request, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getchar
@@ -620,7 +619,7 @@ ENDPROC	ddcon_scroll
 ;	AH, DX
 ;
 ; Called by:
-;	ddcon_setclr, IOCTBL
+;	ddcon_setclr, gfx_getclr, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getclr
@@ -658,7 +657,7 @@ ENDPROC	ddcon_getclr
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	IOCTBL, show_mode (via set_gfxclr)
+;	gfx_setclr, IOCTBL (one console), show_mode (via set_gfxclr)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setclr
@@ -799,7 +798,7 @@ ENDPROC	ddcon_setpos
 ;	AX, BX, CX, DX, DS
 ;
 ; Called by:
-;	IOCTBL
+;	gfx_getmode, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_getmode
@@ -892,7 +891,7 @@ ENDPROC	ddcon_getmode
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	IOCTBL
+;	gfx_setmode, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_setmode
@@ -1790,7 +1789,7 @@ ENDPROC	free_ctx
 ;	AX
 ;
 ; Called by:
-;	ddcon_open, set_font
+;	ddcon_open, gfx_setmode, set_font
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_sys
@@ -1826,7 +1825,7 @@ ENDPROC	alloc_sys
 ;	AX, CX, DX
 ;
 ; Called by:
-;	free_ctx, free_vbuf, set_font, swap_now
+;	free_ctx, free_vbuf, gfx_end, set_font, swap_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_buf
@@ -1853,7 +1852,7 @@ ENDPROC	free_buf
 ;
 ; Called by:
 ;	CMDTBL, ddcon_getmode, ddcon_init, ddcon_scroll, ddcon_setmode,
-;	ddcon_traps, IOCTBL, set_font
+;	ddcon_traps, gfx_request, gfx_setmode, IOCTBL, set_font
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_none
@@ -1955,7 +1954,7 @@ ENDPROC	ddcon_outflush
 ;	None
 ;
 ; Called by:
-;	ddcon_init
+;	ddcon_init, ddcon_vid
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcon_int10,far
@@ -2157,7 +2156,7 @@ ENDPROC	ddcon_int29
 ;	AX
 ;
 ; Called by:
-;	ddcon_ioctl, ddcon_read, ddcon_write
+;	ddcon_ioctl, ddcon_read, ddcon_write, gfx_request
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	add_packet

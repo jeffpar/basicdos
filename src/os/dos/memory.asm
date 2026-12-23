@@ -19,6 +19,7 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	query.inc
+	include	symapi.inc
 
 DOS	segment word public 'CODE'
 
@@ -790,7 +791,7 @@ ENDPROC	seg_addr
 ; In real mode, a segment is its own code alias and its own selector, so
 ; DOS_UTL_ALIAS and DOS_UTL_MAPSEG both return the segment they're given; in
 ; protected mode, set_fault replaces this function with utl_alias and
-; utl_mapseg (see utilpm.asm), which real mode doesn't keep.
+; utl_mapseg (see utilmap.asm), which real mode doesn't keep.
 ;
 ; Inputs:
 ;	REG_BX = segment
@@ -816,7 +817,8 @@ ENDPROC	utl_segself
 ;
 ; mcb_free_all
 ;
-; Used during process termination to free all blocks "owned" by a PSP.
+; Used during process termination to free all blocks "owned" by a PSP, after
+; telling a debugger, which may have symbols for it (see symapi.inc).
 ;
 ; Inputs:
 ;	AX = owner (PSP)
@@ -832,6 +834,8 @@ ENDPROC	utl_segself
 ;
 DEFPROC	mcb_free_all,DOS
 	xchg	bx,ax			; BX = owner
+	mov	ah,SYMN_FREE
+	int	INT_SYM
 	mov	ah,CPU_FREEALL
 	call	far ptr DDINT_CPU
 	ret

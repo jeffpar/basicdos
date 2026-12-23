@@ -12,15 +12,15 @@
 ; 00h-08h, 0Bh, 10h, and 1Fh), plus one BASIC-DOS function (MOUSE_EVENT) that
 ; returns queued button events.  The pointer is drawn only in MDA and CGA
 ; modes (an inverted character cell in text modes 0-3 and 7, and an arrow in
-; graphics modes 4-6), and in VGA mode 12h (an arrow, drawn a plane at a time;
-; see ptr_update).  If no mouse responds at boot, the driver isn't installed
-; (and uses no memory).  A mouse that does respond stays off until a program
-; calls INT 33h, and function 1Fh (MOUSE_DISABLE) turns it off again (see
-; ddmou_int33).
+; graphics modes 4-6), and in EGA mode 10h and VGA mode 12h (an arrow, drawn
+; a plane at a time; see ptr_update).  If no mouse responds at boot, the
+; driver isn't installed (and uses no memory).  A mouse that does respond
+; stays off until a program calls INT 33h, and function 1Fh (MOUSE_DISABLE)
+; turns it off again (see ddmou_int33).
 ;
 ; Like Microsoft's driver, positions are "virtual" coordinates (640x200 in
-; every mode except 12h, which is 640x480), with one mickey per horizontal
-; pixel and two per vertical one.
+; every mode except 10h and 12h, which are 640x350 and 640x480), with one
+; mickey per horizontal pixel and two per vertical one.
 ;
 ; Anything a program draws on top of the pointer is preserved when the
 ; pointer moves, because only the bits the pointer actually changed (and
@@ -35,7 +35,9 @@
 	include	bios.inc
 	include	dev.inc
 	include	devapi.inc
+	include	cpu.inc
 	include	uart.inc
+	include	sm.inc
 
 DEV	group	CODE,DATA
 
@@ -50,7 +52,7 @@ VT_NONE		equ	0	; unsupported video mode (no pointer)
 VT_TEXT		equ	1	; text modes 0-3 and 7
 VT_CGA2		equ	2	; graphics modes 4 and 5 (2 bits per pixel)
 VT_CGA1		equ	3	; graphics mode 6 (1 bit per pixel)
-VT_VGA		equ	4	; graphics mode 12h (1 bit per pixel per plane)
+VT_VGA		equ	4	; graphics modes 10h and 12h (1 bit per plane)
 
 QUEUE_MAX	equ	8	; events in queue (must be a power of two)
 EVENT_SIZE	equ	6	; event code, buttons, x, and y
@@ -481,7 +483,7 @@ ENDPROC	m_condoff
 ;	CX, DX, SI, DI
 ;
 ; Called by:
-;	m_condoff
+;	ddmou_int10, m_condoff
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_rect
@@ -725,7 +727,8 @@ ENDPROC	m_mickeys
 ; Hiding and redrawing the pointer in a graphics mode is slow, so character
 ; writes (functions 09h and 0Ah) that don't overlap the pointer leave it on
 ; the screen; it's only marked hidden during the call (so that it can't move
-; onto the characters being written), and then it's moved, if necessary.
+; onto the characters being written), and then it's moved, if necessary.  So
+; does the VKD driver's drawing in a window (see VIDEO_WINDOW).
 ;
 ; Inputs:
 ;	AH = function (and the function's other inputs)
@@ -754,7 +757,7 @@ i10v:	cmp	ah,0Fh
 	cmp	ah,9			; character write?
 	jb	i10a			; no
 	cmp	ah,0Ah
-	ja	i10a			; no
+	ja	i10w			; no
 	call	chk_cell		; does it overlap the pointer?
 	jnc	i10c			; no
 i10a:	push	ax			; save the function
@@ -794,6 +797,16 @@ i10c:	push	ds
 	pop	ds
 	ASSUME	DS:NOTHING
 	iret
+i10w:	cmp	ah,VIDEO_WINDOW		; drawing in a window?
+	jne	i10a			; no
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	call	chk_rect		; does it overlap the pointer?
+	pop	ds
+	ASSUME	DS:NOTHING
+	jnc	i10c			; no
+	jmp	i10a
 i10x:	jmp	[int10_ptr]
 ENDPROC	ddmou_int10
 
@@ -1576,6 +1589,11 @@ ENDPROC	pu_gfx
 ; console has it now), so unless the VGA is in a graphics mode with its memory
 ; at A0000h, nothing is drawn or erased.
 ;
+; Mode 10h (640x350, which get_mode gives 350 rows) may be an EGA's, whose
+; registers can't be read, so the BIOS's mode says whether it's on the screen,
+; and the registers are left with the BIOS's values, unless ring 2 code that
+; recorded its own was interrupted (see VIO_REGS).
+;
 ; Inputs:
 ;	CX, DX = new position, if UPD_DRAW
 ;	DS = CS, ES = video memory (and interrupts disabled)
@@ -1594,7 +1612,26 @@ DEFPROC	pu_vga
 	push	cx
 	push	dx
 	mov	bp,sp			; BP -> the new position
-	mov	dx,3C4h			; DX = sequencer index
+	mov	dx,3CEh			; DX = graphics controller index
+	cmp	[vid_rows],350		; mode 10h?
+	jne	pv0			; no
+	push	ds
+	mov	ax,BIOS
+	mov	ds,ax
+	ASSUME	DS:BIOS
+	cmp	[CRT_MODE],SM_EGAMODE	; is the screen still in it?
+	pop	ds
+	ASSUME	DS:CODE
+	je	pv0b			; yes
+	stc
+	jmp	pv8
+pv0b:	mov	si,offset VGA_REGS
+	mov	cx,VGA_NREGS
+pv0a:	lodsw
+	out	dx,ax			; set each register
+	loop	pv0a
+	jmp	short pv1a
+pv0:	mov	dl,0C4h			; DX = sequencer index
 	in	al,dx
 	push	ax			; save the index
 	mov	al,2
@@ -1629,7 +1666,7 @@ pv1:	lodsw				; AL = register, AH = its new value
 	xchg	ax,bx
 	out	dx,ax			; and set its new value
 	loop	pv1
-	mov	bl,3			; BL = plane
+pv1a:	mov	bl,3			; BL = plane
 pv2:	mov	al,4			; read map select
 	mov	ah,bl
 	out	dx,ax
@@ -1659,7 +1696,21 @@ pv2:	mov	al,4			; read map select
 	sub	[new_buf],ax
 	dec	bl
 	jns	pv2
-	mov	cx,VGA_NREGS
+	cmp	[vid_rows],350		; mode 10h?
+	jne	pv5			; no
+;
+; The registers have the BIOS's values again, except for the map mask, and
+; CPU sets those of any ring 2 code that we interrupted (see VIO_REGS).
+;
+	mov	dl,0C4h
+	mov	ax,0F02h
+	out	dx,ax
+	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_SHARE
+	mov	dl,VIO_REGS
+	call	far ptr DDINT_CPU
+	clc
+	jmp	short pv8
+pv5:	mov	cx,VGA_NREGS
 pv6:	pop	ax
 	out	dx,ax			; restore each register
 	loop	pv6
@@ -1673,7 +1724,7 @@ pv7:	pop	ax
 	out	dx,ax			; restore the map mask
 	pop	ax
 	out	dx,al			; and the index
-	pop	dx
+pv8:	pop	dx
 	pop	cx
 	ret
 ENDPROC	pu_vga
@@ -2179,9 +2230,11 @@ gm1:	cmp	al,4			; text mode?
 	jb	gm3
 	je	gm2
 	mov	bl,VT_NONE - 1		; unsupported mode
-	cmp	al,12h			; VGA 640x480?
+	cmp	al,SM_MODE		; VGA 640x480?
+	je	gm1a			; yes
+	cmp	al,SM_EGAMODE		; EGA 640x350?
 	jne	gm2			; no
-	mov	bl,VT_VGA - 1
+gm1a:	mov	bl,VT_VGA - 1
 	mov	dh,0A0h
 gm2:	inc	bx
 gm3:	cmp	[vid_type],bl		; a different type?
@@ -2193,6 +2246,9 @@ gm3a:	mov	[vid_type],bl
 	cmp	bl,VT_VGA
 	jne	gm3b
 	mov	dx,480
+	cmp	al,SM_MODE
+	je	gm3b
+	mov	dx,350			; (see pu_vga)
 gm3b:	mov	[vid_rows],dx
 	mov	al,3			; 8 virtual pixels per column
 	cmp	ah,40			; 40 columns?

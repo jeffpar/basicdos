@@ -12,10 +12,10 @@ Sets the display (its mode or its font), a serial port, or a printer, or plays o
 
 ### Video Options
 
-> MODE 40\|80\|132\|BW40\|BW80\|CO40\|CO80[,*rows*] [FONT=*id*\|*file*\|ROM]  
+> MODE 40\|80\|132\|BW40\|BW80\|CO40\|CO80\|MONO[,*rows*] [FONT=*id*\|*file*\|ROM]  
 > MODE CON: [COLS=*columns*] [LINES=*rows*] [FONT=*id*\|*file*\|ROM]
 
-The first form sets the display to 40 or 80 columns.  BW turns color off, as `SCREEN 0,0` does, and CO turns it on.  `MODE 132` selects 132 columns, which only a console on a VT100 terminal has (with 24 rows if the terminal has the Advanced Video Option, or 14 rows if not).  The display is always cleared, with the default colors (white on black), even if its mode doesn't change (eg, `MODE CO80` on a display that's already in 80-column color mode), whereas SCREEN and WIDTH do nothing then.
+The first form sets the display to 40 or 80 columns.  BW turns color off, as `SCREEN 0,0` does, and CO turns it on; neither can be used on a Monochrome Display Adapter (MDA).  `MODE MONO` selects the MDA's 80 columns, and can't be used on anything else, whereas `MODE 80` works on any adapter.  `MODE 132` selects 132 columns, which only a console on a VT100 terminal has (with 24 rows if the terminal has the Advanced Video Option, or 14 rows if not).  The display is always cleared, with the default colors (white on black), even if its mode doesn't change (eg, `MODE CO80` on a display that's already in 80-column color mode), whereas SCREEN and WIDTH do nothing then.
 
 In a console that shares the screen with others (eg, one of two 40-column consoles side by side), `MODE 40` (or `BW40` or `CO40`) leaves the other consoles alone: the console is cleared and loses its border, so programs can use all of its columns and rows.  [CLS](../../device/screen/#cls) at the prompt restores the border.
 
@@ -29,7 +29,9 @@ In a console that shares the screen with others (eg, one of two 40-column consol
 | VGA | 40 or 80 | 25, 43, or 50 |
 | VT100 terminal | 40, 80, or 132 | 24 (14 with 132 columns and no Advanced Video Option) |
 
-For example, `MODE CO80,43` selects 80 columns and 43 rows, and `MODE 80,25` returns to 25 rows.  Without *rows*, the rows change only if the columns or color do (to 25).  With a [font](#fonts), *rows* can be any number from 25 to 50 (eg, `MODE CO80,40 FONT=HOWARD`), and the font's own rows can be used as long as it's loaded (eg, `MODE CO80,40` again).  A number outside that range is a [usage error](../../#usage-errors), and a combination that neither the adapter nor the font supports (eg, `MODE 80,50` on an EGA, or `MODE 40` on an MDA) displays `Illegal function call`.  See [WIDTH](../../device/screen/#width), which MODE uses, for details.
+For example, `MODE CO80,43` selects 80 columns and 43 rows, and `MODE 80,25` returns to 25 rows.  Without *rows*, the rows change only if the columns or color do (to 25).  With a [font](#fonts), *rows* can be any number from 25 to 50 (eg, `MODE CO80,40 FONT=HOWARD`), and the font's own rows can be used as long as it's loaded (eg, `MODE CO80,40` again).  A number outside that range is a [usage error](../../#usage-errors), and a combination that neither the adapter nor the font supports (eg, `MODE 80,50` on an EGA, or `MODE 40` or `MODE CO80` on an MDA, or `MODE MONO` on anything else) displays `Illegal function call`.  See [WIDTH](../../device/screen/#width), which MODE uses, for details.
+
+On a machine with both an MDA and a color adapter, MODE sets only the display that its console is on; unlike the MODE command of PC DOS, it doesn't switch to the other one (eg, with `MODE MONO` or `MODE CO80`).  Both displays can be used at once, and `START /A:MDA COMMAND` or `START /A:CGA COMMAND` starts a session on either one (see [START](../../system/#start)).
 
 The second form, like the MODE command of DOS 4.0 and later, sets any of the console's columns (40, 80, or 132), rows, and [font](#fonts), in any order.  It differs from the first form in what it leaves alone: options that are omitted don't change, and neither does color (eg, `MODE CON: LINES=50` selects 50 rows with the current number of columns).  If the columns or rows are set, the display is cleared, as above.  *rows* can be any number from 25 to 50 with a font, but otherwise it must be one that the adapter (or the font already loaded) has; anything else is a usage error or an `Illegal function call`.
 

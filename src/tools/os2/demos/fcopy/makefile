@@ -4,5 +4,7 @@
 #
 fcopy.exe: fcopy.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 fcopy.c
-	link fcopy,fcopy,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link fcopy,fcopy,fcopy.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym fcopy.map
 	del fcopy.obj
+	del fcopy.map

@@ -256,8 +256,9 @@ FMT_STR		equ	2		; string (eg, "INF")
 ; with that many fractional digits (eg, "0.25" for a precision of 2).
 ;
 ; The flags (see PF_* in parser.inc) work the same as they do in sprintf:
-; PF_LEFT for left alignment, PF_ZERO for zero padding, and PF_HASH for a space
-; in lieu of a minus sign for non-negative values (as BASIC's PRINT does).
+; PF_LEFT for left alignment, PF_ZERO for zero padding, PF_HASH for a space in
+; lieu of a minus sign for non-negative values (as BASIC's PRINT does), and
+; PF_COMMA for commas between thousands (in fixed-point notation).
 ;
 ; Every number is generated twice: first to count the characters, so we know
 ; how much padding to add, and then to store them.  Since multiple sessions
@@ -270,7 +271,7 @@ FMT_STR		equ	2		; string (eg, "INF")
 ;	CX = buffer length
 ;	DX = width (minimum # of chars)
 ;	AL = precision (0FFh if none, or 80h+n for n significant digits)
-;	AH = flags (PF_LEFT, PF_ZERO, PF_HASH)
+;	AH = flags (PF_LEFT, PF_ZERO, PF_HASH, PF_COMMA)
 ;
 ; Outputs:
 ;	DI -> first byte after the last character
@@ -436,7 +437,7 @@ ENDPROC	comDtoA
 ;	DI advanced (if fmtEmit is set) and fmtCount updated
 ;
 ; Modifies:
-;	AX, CX, DX, SI
+;	AX, BX, CX, DX, SI
 ;
 ; Called by:
 ;	comDtoA
@@ -475,9 +476,19 @@ fb2:	mov	dx,[fmtExp]
 	call	fmtPut
 	jmp	short fb4
 fb3:	call	fmtDigit
-	inc	si
-	cmp	si,dx
-	jle	fb3
+	mov	ax,dx
+	sub	ax,si			; AX = # of integer digits left
+	jz	fb4			; none
+	test	[fmtFlags],PF_COMMA	; commas?
+	jz	fb3a			; no
+	mov	bl,3
+	div	bl
+	test	ah,ah			; is that a multiple of 3?
+	jnz	fb3a			; no
+	mov	al,','
+	call	fmtPut
+fb3a:	inc	si
+	jmp	fb3
 fb4:	mov	si,dx
 	inc	si			; SI = index of first fractional digit
 	cmp	[fmtPrecis],0FFh	; BASIC-style?

@@ -23,7 +23,7 @@ Any changes you make to the hard disk are lost when you leave the page, unless y
 ### Related Demo Options
 
 - **IBM PC XT with 20Mb Hard Disk**
-- [IBM PC XT with VT100 Debugger](debug/)
+- [IBM PC XT with 20Mb Hard Disk and VT100 Debugger](debug/)
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](vt100/)
 - [IBM PC AT with 20Mb Hard Disk](../at/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../386/)

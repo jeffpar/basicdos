@@ -117,15 +117,23 @@ DIR /R Z?.TMP > T.TMP
 GOSUB 800
 IF R$ <> "Z1Z2Z2Z1Z1Z2Z2" THEN PRINT "DIR /N /T /Z /R failed: "; R$ : FAILS = FAILS + 1
 DIR /F /N /R Z?.TMP > T.TMP
-OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$ : E = EOF(1) : CLOSE #1
+OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$
+LINE INPUT #1, F$ : E = EOF(1) : CLOSE #1
 IF MID$(L$,2,2)+RIGHT$(L$,7)+RIGHT$(M$,7) <> ":\\Z2.TMP\Z1.TMP" OR NOT E THEN PRINT "DIR /F failed" : FAILS = FAILS + 1
+REM (the sizes are whole clusters, so the total is at least 1,024)
+IF LEFT$(F$,15) <> "       2 total " OR MID$(F$,23,1) <> "," OR MID$(F$,27) <> " bytes total" THEN PRINT "DIR /F totals failed" : FAILS = FAILS + 1
 DEL Z?.TMP
 MD ZD : MD ZD\B : MD ZD\A
 OPEN "ZD\B\X.TMP" FOR OUTPUT AS #1 : CLOSE #1
 OPEN "ZD\A\X.TMP" FOR OUTPUT AS #1 : CLOSE #1
 DIR /F /S /N ZD\*.TMP > T.TMP
-OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$ : E = EOF(1) : CLOSE #1
+OPEN "T.TMP" FOR INPUT AS #1 : LINE INPUT #1, L$ : LINE INPUT #1, M$
+LINE INPUT #1, F$ : E = EOF(1) : CLOSE #1
+IF F$ <> "       2 total           0 bytes total" THEN PRINT "DIR /F /S totals failed" : FAILS = FAILS + 1
 IF INSTR(L$,"\ZD\A\") = 0 OR INSTR(M$,"\ZD\B\") = 0 OR NOT E THEN PRINT "DIR /S /N failed" : FAILS = FAILS + 1
+REM DIR /S's totals include only files (not directories, or "." and "..")
+DIR /S ZD > E.TMP
+C$ = "DIR /S" : M$ = "       2 total           0 bytes total" : GOSUB 900
 DEL ZD\A\X.TMP : DEL ZD\B\X.TMP : RD ZD\A : RD ZD\B : RD ZD
 DIR /F /W > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "DIR /F /W failed" : FAILS = FAILS + 1

@@ -21,7 +21,10 @@
 # FIND16.EXE is a 16-bit OS/2 1.x program (see FIND16.DEF), which also runs
 # on OS/2: MASM5 assembles it twice, first with STUB defined, which LINK
 # builds as the real-mode program (FIND16.STB) that LINK puts at the start
-# of the NE file it builds from the second.
+# of the NE file it builds from the second; MAPSYM makes its symbol file
+# (FIND16.SYM, for DEBUG) from the map file that LINK writes.  MAPSYM32 (the
+# OS/2 2.0 SDK's MAPSYM 5.01) does the same for the 32-bit programs: it reads
+# LINK386's maps, whose offsets are 32 bits, which MAPSYM 4.00 can't.
 #
 # FIND32.EXE is a 32-bit LE program written in C (FIND32.C): CL386 (the
 # Microsoft 386 C Compiler) compiles it without stack checks (/Gs) or library
@@ -37,20 +40,26 @@ REL=FINAL
 
 MEM32.EXE: MEM32.ASM MEM32.DEF
 	MASM5 /D$(REL) /I..\INC $*.ASM,$*.OBJ,NUL;
-	LINK386 $*.OBJ,$@,NUL,,$*.DEF;
+	LINK386 $*.OBJ,$@,$*.MAP/MAP,,$*.DEF;
+	MAPSYM32 $*.MAP
 	DEL $*.OBJ
+	DEL $*.MAP
 
 FIND16.EXE: FIND16.ASM FIND16.DEF
 	MASM5 /D$(REL) /DSTUB /I..\INC $*.ASM,$*.OBJ,NUL;
 	LINK $*.OBJ,$*.STB;
 	MASM5 /D$(REL) /I..\INC $*.ASM,$*.OBJ,NUL;
-	LINK $*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
+	LINK $*.OBJ,$@/ALIGN:16,$*.MAP/MAP,,$*.DEF;
+	MAPSYM $*.MAP
 	DEL $*.OBJ
 	DEL $*.STB
+	DEL $*.MAP
 
 FIND32.EXE: FIND32.C CRT32.ASM CRT32.H FIND32.DEF
 	MASM5 CRT32.ASM,CRT32.OBJ,NUL;
 	CL386 /c /Gs /Zl $*.C
-	LINK386 CRT32.OBJ $*.OBJ,$@,NUL,,$*.DEF;
+	LINK386 CRT32.OBJ $*.OBJ,$@,$*.MAP/MAP,,$*.DEF;
+	MAPSYM32 $*.MAP
 	DEL CRT32.OBJ
 	DEL $*.OBJ
+	DEL $*.MAP

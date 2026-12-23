@@ -57,9 +57,20 @@ ENDIF
 ; descriptor there would be present, with DPL 3.  SV_TSSSP0 is the offset of
 ; SP0 (2, or ESP0 at 4), which is also how much further SS0 is (at 4 or 8);
 ; SP2 is at 5 times that offset, and SS2 at 6 times.  Each session's ring 2
-; stack is R2_STACK bytes, so SP2 is the session # + 1 (SV_SESNUM) times that.
+; stack is R2_STACK bytes, so SP2 is the session # + 1 (SV_SESNUM) times that,
+; and the bottom of each one is the session's VIOREC, which starts with the
+; video registers that its ring 2 code sets and records there, for vio_take
+; (see SETLDT_SHARE).
 ;
 R2_STACK	equ	256
+VIOREC		struc
+VR_REGS		db	9 dup (?) ; GC registers by index ([2] = map mask)
+VR_MAIN		db	?	; session # + 1 that shares the ports with it
+VR_SAVED	db	?	; nonzero if the registers must be set again
+VIOREC		ends
+VIO_SEQIDX	equ	3C4h	; sequencer index port (data at 3C5h)
+VIO_GCIDX	equ	3CEh	; graphics controller index (data at 3CFh)
+VIO_MAPMASK	equ	2	; map mask's index
 SYS_TSS		equ	SYS_PIDT + IDT_MAX * 8
 TSS_IOMAP	equ	66h	; 80386: I/O map base
 TSS_LEN		equ	104	; (an 80286 TSS needs only 44)
@@ -146,6 +157,9 @@ SV_PMBHIT	dw	?	; last PMB found, from SYS_PMBS (see pmb_find)
 SV_MCR3		dd	?	; 80386: interrupted machine's CR3 (v86_leave)
 SV_SESNUM	db	?	; active session # + 1 (see CPU_SETLDT)
 SV_VIOSES	db	?	; session # + 1 with the video ports
+SV_VIOOWN	db	?	; session # + 1 using them now (see vio_take)
+SV_VIOBUSY	db	?	; nonzero if its ring 2 code was interrupted
+SV_VIONONE	dw	?	; an empty VIOREC's VR_MAIN and VR_SAVED
 SV_TILES	db	LDT_LIMIT/8 dup (?) ; reserved LDT indexes (MEMF_TILE)
 SYSVARS		ends
 SV_LDTLOW	equ	SV_LDTS + (LDT_SESSIONS - 1) * 2 ; (the lowest LDT)

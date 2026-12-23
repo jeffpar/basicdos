@@ -4,5 +4,7 @@
 #
 version.exe: version.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 version.c
-	link version,version,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link version,version,version.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym version.map
 	del version.obj
+	del version.map

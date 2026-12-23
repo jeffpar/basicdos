@@ -27,7 +27,7 @@ Any changes you make to the hard disk are lost when you leave the page, unless y
 
 - [IBM PC XT with 20Mb Hard Disk](../xt/)
 - **IBM PC AT with 20Mb Hard Disk**
-- [IBM PC AT with VT100 Debugger](debug/)
+- [IBM PC AT with 20Mb Hard Disk and VT100 Debugger](debug/)
 - [IBM PC AT with 20Mb Hard Disk and VT100 Console](vt100/)
 - [IBM PC AT with Empty Hard Disk](47mb/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../386/)

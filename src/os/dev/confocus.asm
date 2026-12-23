@@ -9,9 +9,9 @@
 ;
 ; The rest of the driver's code after con_opt (see convid.asm), which is
 ; separate only because convid.asm has no symbol space for it: the key traps,
-; focus switching, scroll buffers, video buffers and slots, and pages, and
-; then the driver's initialization code (ddcon_init), which is where the
-; resident code ends.
+; focus switching, scroll buffers, video buffers and slots, and pages (but not
+; windows; see conwin.asm), and then the driver's initialization code
+; (ddcon_init), which is where the resident code ends.
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -24,7 +24,6 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	condev.inc
-	include	sm.inc
 
 DEV	group	CODE
 
@@ -47,8 +46,12 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<copy_addr,get_frame,get_place,get_start,get_text>
 	EXTNEAR	<mode_switch,restore_screen,show_ctx,show_cursor,show_page>
 	EXTNEAR	<slot_addr,unlock_bios,update_biosdata>
-	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage>
+	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage,key_sels>
 	EXTNEAR	<ddcon_getchar,ddcon_setkeys>
+	EXTNEAR	<ddcon_getclr,ddcon_setclr,ddcon_getmode,ddcon_setmode>
+	extrn	ddcon_reqw:far
+	extrn	ddcon_vid:far
+	EXTNEAR	<chk_window,end_window,gfx_end>
 	EXTLONG	<kbd_int,video_int,wait_ptr>
 
 kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
@@ -286,37 +289,6 @@ dt5:	and	byte ptr [si-1],7Fh	; it's no longer pending (carry clear)
 dt8:	jmp	ddcon_none
 dt9:	ret
 ENDPROC	ddcon_traps
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddcon_focus (IOCTL_SETKEYS)
-;
-; Gives the context the keyboard for CL = SETKEYS_FOCUS (falling into
-; set_kbd), and leaves any other IOCTL_SETKEYS to ddcon_setkeys.  The only
-; console (see con_opt) always has the keyboard, so ddcon_init points IOCTBL
-; at ddcon_setkeys instead.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	CL = IOCTL_SETKEYS bits (see ddcon_setkeys)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry clear, unless ddcon_setkeys sets it
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_focus
-	test	cl,SETKEYS_FOCUS	; giving the context the keyboard?
-	jnz	dfc1			; yes
-	jmp	ddcon_setkeys
-dfc1:	mov	ax,ds
-ENDPROC	ddcon_focus			; fall into set_kbd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -827,8 +799,9 @@ ENDPROC	get_vbuf
 ;
 ; release_now
 ;
-; The rest of release_mode, for more than one console.  hide_mode enters at
-; wake_ctxs, which skips restoring and redrawing the other contexts.
+; The rest of release_mode, for more than one console.  hide_mode and
+; set_window enter at wake_ctxs, which skips restoring and redrawing the other
+; contexts.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
@@ -840,7 +813,7 @@ ENDPROC	get_vbuf
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	hide_mode (via wake_ctxs), release_mode
+;	hide_mode (via wake_ctxs), release_mode, set_window (via wake_ctxs)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	release_now
@@ -937,24 +910,121 @@ ENDPROC	update_slots
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; wait_sels
+;
+; For ddcon_int09, before it restores ES and DS: if the key switched consoles
+; while a program was drawing on its context's video memory, the program's
+; selector may not be present now (see set_slot), and an interrupt handler
+; can't wait for it, as DOS does when it resumes a program (see sel_wait).  So
+; in that case, we end the interrupt first (which also lets the other sessions
+; run), and then restore the registers here, where DOS can wait.
+;
+; Inputs:
+;	Stack: return address, and then ES, DS, DI, DX, CX, BX, AX, and the
+;	interrupt's IP, CS, and FLAGS
+;	Carry as for DDINT_LEAVE
+;
+; Outputs:
+;	None (carry unchanged), or it returns from the interrupt
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	ddcon_int09
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	wait_sels
+	push	bp
+	mov	bp,sp
+	pushf
+	cmp	[mode_ctx],0		; does a context have the screen?
+	je	wls8			; no, so no selector has changed
+	mov	ah,CPU_GETINFO
+	call	far ptr DDINT_CPU
+	test	ah,CPUF_PM		; protected mode?
+	jz	wls8			; no
+	mov	bx,[bp+4]		; BX = ES
+	call	chk_sel
+	jc	wls1			; it's not present
+	mov	bx,[bp+6]		; BX = DS
+	call	chk_sel
+	jnc	wls8			; they're both present
+wls1:	pushf
+	push	cs
+	mov	ax,offset wls2
+	push	ax
+	stc				; (reschedule)
+	jmp	far ptr DDINT_LEAVE	; it returns to wls2
+wls2:	mov	sp,bp
+	pop	bp
+	pop	ax			; discard our return address
+	pop	es			; (a fault here waits; see dos_fault)
+	pop	ds
+	pop	di
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	iret
+wls8:	popf
+	pop	bp
+	ret
+ENDPROC	wait_sels
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_sel
+;
+; Checks whether a selector is in the LDT and not present.
+;
+; Inputs:
+;	BX = selector
+;
+; Outputs:
+;	Carry set if so, clear if not
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	wait_sels
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_sel
+	test	bl,4			; an LDT selector (and carry is clear)?
+	jz	cks9			; no
+	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL
+	call	far ptr DDINT_CPU
+cks9:	ret
+ENDPROC	chk_sel
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; set_slot
 ;
 ; In protected mode, a program draws on a context's video memory through an
 ; LDT selector that we create for the context (see ddcon_getmode) and decide
 ; what it maps (CPU_MAP with MEMF_REMAP), which we change only when the
 ; sessions that use it aren't running (eg, when another context's mode change
-; blocks them).  It maps the adapter's video memory, since the context has a
-; region (or page) of its own there: in a text mode, only the context's page
-; (4K), so that a program's offset 0 is its own page, as it would be on page
-; 0, and it can't write on another context's page (unless the context has the
-; screen to itself; see mode_ctx), or a virtual page's buffer while that page
-; isn't displayed (see swap_page).  In an EGA or VGA's graphics modes, which
-; have the screen to themselves, it maps that memory (A0000h), which the 80386
-; driver also takes to mean that a V86 machine can use the video ports (see
-; CPU_V86).  While another context is blocking it (see chk_blocked), it maps
-; the copy of the adapter's memory that save_screen made, so the program keeps
-; running; if there's no copy, the selector is not present, so a program that
-; loads it waits (see SELID_WAIT), as its output does.
+; blocks them, or a key interrupts one; see wait_sels).  It maps the adapter's
+; video memory, since the context has a region (or page) of its own there: in a
+; text mode, only the context's page (4K), so that a program's offset 0 is its
+; own page, as it would be on page 0, and it can't write on another context's
+; page (unless the context has the screen to itself; see mode_ctx), or a
+; virtual page's buffer while that page isn't displayed (see swap_page).  In an
+; EGA or VGA's graphics modes, which have the screen to themselves, it maps
+; that memory (A0000h), which the 80386 driver also takes to mean that a V86
+; machine can use the video ports (see CPU_V86).  While another context is
+; blocking it (see chk_blocked), it maps the copy of the adapter's memory that
+; save_screen made, so the program keeps running; if there's no copy, the
+; selector is not present, so a program that loads it waits (see SELID_WAIT),
+; as its output does.
+;
+; A context attached to a window (see set_window) also uses the memory at
+; A0000h, unless we draw its text there, but it isn't present while the
+; context that has the screen is hidden; if that context has given up the
+; mode, this one isn't attached any more.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -970,16 +1040,31 @@ ENDPROC	update_slots
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_slot
-	mov	bx,ds:[CT_SLOT]
+	cmp	ds:[CT_WIN].LB,0	; is it attached to a window?
+	je	ss0			; no
+	call	chk_window		; still?
+	je	ss0			; yes
+	call	end_window		; no
+ss0:	mov	bx,ds:[CT_SLOT]
 	test	bx,bx			; does it have a selector?
-	jnz	ss0			; yes
+	jnz	ss0f			; yes
 	ret
+ss0f:	cmp	ds:[CT_WIN].LB,0	; does it draw in a window?
+	jle	ss0e			; no
+	sub	cx,cx
+	sub	si,si
+	mov	di,si			; SI:DI = 0
+	cmp	[mode_hid],0		; is that window hidden?
+	jne	ss2			; yes
+	mov	dx,000Ah		; DX:CX = A0000h
+	inc	si			; SI:DI = 64K
+	jmp	short ss2
 ;
 ; A virtual page's buffer (whose address get_vbuf stored after the page) is
 ; the context's video memory until the page is displayed (see swap_page),
 ; even while another context is blocking it, since only the page uses it.
 ;
-ss0:	call	chk_vpage		; is it on a virtual page?
+ss0e:	call	chk_vpage		; is it on a virtual page?
 	jnc	ss0a			; no
 	push	ds
 	mov	ds,ds:[CT_SCREEN]._SEG	; DS = its buffer
@@ -1184,10 +1269,12 @@ ENDPROC	next_page
 ; next_place
 ;
 ; For ddcon_open: advances the adapter's next position: downward, then
-; rightward, and then to the top left of the next page.
+; rightward, and then to the top left of the next page.  It also clears the
+; fields that only more than one console needs.
 ;
 ; Inputs:
-;	CL,CH = context's columns and rows, DL,DH = its position
+;	AX = the context (which isn't attached to a window; see set_window)
+;	CL,CH = its columns and rows, DL,DH = its position
 ;	SI = con_place index
 ;	DS = CODE
 ;
@@ -1195,13 +1282,16 @@ ENDPROC	next_page
 ;	None
 ;
 ; Modifies:
-;	None
+;	ES
 ;
 ; Called by:
 ;	ddcon_open
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_place
+	mov	es,ax
+	mov	es:[CT_WIN],0
+	mov	es:[CT_GBUF],0
 	push	ax
 	mov	ax,dx
 	add	ah,ch			; AH = row below the context
@@ -1259,7 +1349,7 @@ ENDPROC	open_nofocus
 ; takes it back from that context's parent instead (eg, if START made B from
 ; A and C from B, and B closes first, then C's focus goes back to A), and if
 ; the closing context has focus, it goes back to the parent, if any (or else
-; the next context; see switch_to).
+; the next context; see switch_to).  It also gives up its window, if any.
 ;
 ; Inputs:
 ;	CX = ES = CONSOLE context (closing)
@@ -1275,9 +1365,12 @@ ENDPROC	open_nofocus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	close_focus
+	push	ds
+	mov	ds,cx
+	call	gfx_end
+	call	end_window
 	mov	ax,es:[CT_PARENT]	; AX = this context's parent, if any
 	mov	dx,[ct_head]
-	push	ds
 cf1:	mov	ds,dx
 	cmp	ds:[CT_PARENT],cx	; did it take the focus from this one?
 	jne	cf2			; no
@@ -1390,245 +1483,6 @@ so9:	pop	es
 	pop	ds
 	ret
 ENDPROC	show_other
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddcon_cells (IOCTL_GETCHAR)
-;
-; Reads the context's cells in bulk for a row of GETCELLS (see get_cells,
-; which follows), and leaves any other IOCTL_GETCHAR to ddcon_getchar.  The
-; only console (see con_opt) has no cells to read, so ddcon_init points
-; IOCTBL at ddcon_getchar instead.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	CL = col (or for GETCELLS, see get_cells), CH = row or GETCELLS
-;	DX = length of the buffer (GETCELLS only)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	See ddcon_getchar or get_cells
-;
-; Modifies:
-;	AX, BX, CX, DX, DI, ES
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_cells
-	cmp	ch,GETCELLS		; reading cells in bulk?
-	je	get_cells		; yes
-	jmp	ddcon_getchar
-ENDPROC	ddcon_cells
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; get_cells (IOCTL_GETCHAR with CH = GETCELLS)
-;
-; Copies a context's cells to the caller's buffer in bulk (for the session
-; manager, which opens the console of a session, eg, "@2"): a CELLS header,
-; with the context's dimensions, the rectangle of cells that changed since
-; the last call (see mark_dirty), and whether the context has the keyboard
-; (see set_kbd), followed by the context's cells, a row of its columns at a
-; time, of which only those in the rectangle are copied.  CL = 1 makes the
-; rectangle the entire context.  A context using INT 10h passthrough (which
-; includes every graphics mode) has no cells.
-;
-; Inputs:
-;	ES:DI -> DDPRW (DDPRW_ADDR -> buffer)
-;	CL = 0 for the cells that changed, 1 for every cell
-;	DX = length of the buffer
-;	DS = CONSOLE context
-;
-; Outputs:
-;	If carry clear, DX = cursor position (see CT_CURPOS); carry set if the
-;	context has no cells or the buffer is too small for them
-;
-; Modifies:
-;	AX, BX, CX, DX, DI, ES
-;
-; Called by:
-;	ddcon_cells
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	get_cells
-	test	ds:[CT_STATUS],CTSTAT_INT10
-	jz	gcl1			; the context has cells
-gcl0:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKCMD
-	stc
-	ret
-gcl1:	mov	ax,ds:[CT_CONDIM]
-	add	ax,0101h		; AL = columns, AH = rows
-	mov	bl,al
-	mov	bh,0
-	add	bx,bx			; BX = bytes per row in the buffer
-	mul	ah
-	add	ax,ax
-	add	ax,size CELLS		; AX = bytes the buffer needs
-	cmp	ax,dx			; does it have them?
-	ja	gcl0			; no
-	push	si
-	push	bp
-	mov	bp,bx			; BP = bytes per row in the buffer
-	les	di,es:[di].DDPRW_ADDR	; ES:DI -> buffer
-	mov	ax,ds:[CT_CONDIM]
-	stosw				; CELLS_DIM
-	mov	bx,-1
-	sub	dx,dx
-	cli				; (see mark_dirty)
-	xchg	bx,ds:[CT_DIRTY]	; BX = top left of the changed cells
-	xchg	dx,ds:[CT_DIRTY2]	; DX = bottom right (and none now)
-	sti
-	dec	cl			; every cell?
-	jnz	gcl2			; no
-	sub	bx,bx
-	mov	dx,ax			; yes
-;
-; After a mode change, the rectangle can extend past the context.
-;
-gcl2:	cmp	dl,al			; past the last column?
-	jbe	gcl3			; no
-	mov	dl,al
-gcl3:	cmp	dh,ah			; past the last row?
-	jbe	gcl4			; no
-	mov	dh,ah
-gcl4:	mov	ax,bx
-	stosw				; CELLS_TL
-	mov	ax,dx
-	stosw				; CELLS_BR
-	mov	ax,ds
-	sub	ax,[kbd_focus]
-	cmp	ax,1			; does it have the keyboard?
-	sbb	ax,ax
-	neg	ax			; AX = 1 if so, 0 if not
-	stosw				; CELLS_KBD
-	sub	dl,bl			; DL = columns - 1
-	jb	gcl7			; (no cells changed)
-	sub	dh,bh			; DH = rows - 1
-	jb	gcl7
-	push	dx
-	mov	dx,bx
-	call	get_curpos		; BX = offset of the top left
-	mov	si,bx
-	mov	ax,bp
-	shr	ax,1			; AX = columns
-	mul	dh
-	add	al,dl
-	adc	ah,0
-	add	ax,ax
-	add	di,ax			; DI -> its cell in the buffer
-	pop	dx
-	mov	bl,ds:[CT_COLS].LB	; (the columns of the context's mode)
-	mov	bh,0
-	add	bx,bx			; BX = bytes per row in the context
-	mov	ch,0
-gcl5:	mov	cl,dl
-	inc	cx			; CX = columns to copy
-	push	si
-	push	di
-	push	ds
-	cli				; (see write_curpos)
-	add	si,ds:[CT_SCREEN]._OFF
-	mov	ds,ds:[CT_SCREEN]._SEG
-	rep	movsw
-	sti
-	pop	ds
-	pop	di
-	pop	si
-	add	si,bx
-	add	di,bp
-	dec	dh
-	jns	gcl5
-gcl7:	mov	dx,ds:[CT_CURPOS]	; DX = cursor position
-	clc
-	pop	bp
-	pop	si
-	ret
-ENDPROC	get_cells
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; mark_scr
-;
-; Adds a rectangle in the screen's rows and columns (eg, from scroll) to the
-; rectangle of the context's cells that changed (see mark_dirty), and the
-; mark_cell entry adds one cell, in the context's.  The only console (see
-; con_opt) has no such rectangle, so ddcon_init skips their calls (see
-; scroll_mark and write_mark) instead.
-;
-; Inputs:
-;	CH,CL = row,col of top left (mark_scr only)
-;	DH,DL = row,col of bottom right (or of the cell)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	scroll, write_curpos (mark_cell)
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	mark_scr
-	push	cx
-	push	dx
-	sub	cx,ds:[CT_CONPOS]	; (in the context's rows and columns)
-	sub	dx,ds:[CT_CONPOS]
-	jmp	short mks1
-	DEFLBL	mark_cell,near
-	push	cx
-	push	dx
-	mov	cx,dx			; (one cell)
-mks1:	call	mark_dirty
-	pop	dx
-	pop	cx
-	ret
-ENDPROC	mark_scr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; mark_dirty
-;
-; Adds a rectangle of the context's cells to the rectangle that changed (see
-; get_cells), with interrupts off, since get_cells can empty it at any time
-; from another session.
-;
-; Inputs:
-;	CH,CL = row,col of top left
-;	DH,DL = row,col of bottom right
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	mark_scr
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	mark_dirty
-	pushf
-	cli
-	cmp	cl,ds:[CT_DIRTY].LB	; left of the rectangle?
-	jae	mkd1			; no
-	mov	ds:[CT_DIRTY].LB,cl
-mkd1:	cmp	ch,ds:[CT_DIRTY].HB	; above it?
-	jae	mkd2			; no
-	mov	ds:[CT_DIRTY].HB,ch
-mkd2:	cmp	dl,ds:[CT_DIRTY2].LB	; right of it?
-	jbe	mkd3			; no
-	mov	ds:[CT_DIRTY2].LB,dl
-mkd3:	cmp	dh,ds:[CT_DIRTY2].HB	; below it?
-	jbe	mkd4			; no
-	mov	ds:[CT_DIRTY2].HB,dh
-mkd4:	popf
-	ret
-ENDPROC	mark_dirty
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1757,13 +1611,12 @@ sv2:	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_VIDEO
 	jz	sv3			; no
 	cmp	dl,0FFh			; lent to none?
 	jne	sv9			; no, held
-sv3:	xchg	dl,[vio_ses]		; remember to whom (DL = before)
+sv3:	mov	[vio_ses],dl		; remember to whom
 ;
 ; Whoever they were held for can stop waiting (and try again).
 ;
-	mov	dh,0
-	mov	di,dx
-	mov	dx,SELID_WAIT		; DX:DI = the wait ID for its ports
+	sub	di,di
+	mov	dx,SELID_WAIT		; DX:DI = the wait ID for the ports
 sv8:	mov	ah,DOS_UTL_ENDWAIT
 	call	far ptr DDINT_UTIL	; end each wait for them
 	jnc	sv8
@@ -1812,17 +1665,28 @@ DEFPROC	ddcon_init,far
 	mov	IOCTBL[(IOCTL_SETFONT - (IOCTL_CON - 8)) * 2],offset ddcon_none
 	mov	IOCTBL[(IOCTL_TRAPKEYS - (IOCTL_CON-8)) * 2],offset ddcon_none
 ;
-; Nor is there room for what only the Session Manager uses (see mark_scr,
-; chk_offpage, ddcon_cells, and ddcon_focus): calls to it are skipped, and
-; its IOCTLs go straight to their usual handlers.
+; Nor is there room for what only the Session Manager uses (see mark_scroll,
+; chk_offpage, ddcon_focus, and gfx_request) or only protected mode needs (see
+; wait_sels):
+; calls to it are skipped, and its IOCTLs go straight to their usual handlers.
+; Requests and INT 10h calls go straight to theirs, too (see ddcon_reqw).
 ;
 	mov	word ptr [scroll_mark],01EBh	; (JMP $+3 over the CALL)
 	mov	word ptr [write_mark],01EBh
+	mov	word ptr [key_sels],01EBh
 	mov	word ptr [ioctl_offpage],03EBh	; (and the JNC after it)
-	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddcon_getchar
 	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddcon_setkeys
+	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddcon_getchar
+	mov	IOCTBL[(IOCTL_GETCOLOR-(IOCTL_CON-8))*2],offset ddcon_getclr
+	mov	IOCTBL[(IOCTL_SETCOLOR-(IOCTL_CON-8))*2],offset ddcon_setclr
+	mov	IOCTBL[(IOCTL_GETMODE-(IOCTL_CON-8))*2],offset ddcon_getmode
+	mov	IOCTBL[(IOCTL_SETMODE-(IOCTL_CON-8))*2],offset ddcon_setmode
 ddn0:
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_req
+	cmp	[one_con],0
+	jne	ddn0a
+	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_reqw
+ddn0a:
 ;
 ; Determine what kind of video console we're dealing with (MONO or COLOR)
 ; and what the frame buffer segment is.
@@ -1894,7 +1758,10 @@ ddn4:	pop	bx
 ;
 	mov	al,INT_VIDEO
 	mov	cx,offset ddcon_int10
-	mov	dx,cs
+	cmp	[one_con],0
+	jne	ddn5
+	mov	cx,offset ddcon_vid
+ddn5:	mov	dx,cs
 	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
 	mov	[video_int]._OFF,cx
 	mov	[video_int]._SEG,dx

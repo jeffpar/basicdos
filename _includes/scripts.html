@@ -121,10 +121,8 @@ is kept on the page's links to other pages on the site as well.
   {%- endcomment -%}
   {%- assign machine_data = site.data.machines[machine_type] -%}
   {%- unless machine_data -%}
-    {%- assign machine_data = site.data -%}
-    {%- assign machine_paths = machine.config | replace: "/machines/", "" | replace: ".json", "" | split: "/" -%}
-    {%- for machine_path in machine_paths -%}{%- assign machine_data = machine_data[machine_path] -%}{%- endfor -%}
-    {%- assign machine_data = machine_data.machine -%}
+    {%- include data.html file=machine.config -%}
+    {%- assign machine_data = data_file.machine -%}
   {%- endunless -%}
 
   {%- assign machine_folder = machine_data.folder -%}

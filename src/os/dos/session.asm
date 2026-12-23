@@ -614,6 +614,15 @@ DEFPROC	scb_switch,DOS
 ; With an FPU, save the previous session's FPU state and restore this one's
 ; (see init_fpu), since FPU's functions don't disable interrupts.
 ;
+; We do this on every switch, even if neither session is using the FPU, since
+; it costs little (roughly 750 clocks on an 8088, or about 0.3% of its time at
+; one switch per tick), and being lazy about it isn't worth the extra code: an
+; 8088 has no TS bit to tell us when a session next uses the FPU, and a lock
+; (or an open FPU device) would make sessions wait for each other, and wouldn't
+; cover programs that use the FPU directly.  If it ever matters, use FSTENV to
+; check for an empty FPU stack (which is how FPU's functions always leave it),
+; and save and restore only the 14-byte environment when it is.
+;
 	mov	cx,[fpu_seg]
 	jcxz	sw1			; no FPU
 	mov	es,cx

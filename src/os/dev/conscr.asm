@@ -302,7 +302,7 @@ ENDPROC	draw_vertpair
 ;	BX
 ;
 ; Called by:
-;	ddcon_getchar, draw_cursor, get_cells, scroll_buf, write_curpos
+;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_curpos
@@ -371,7 +371,7 @@ ENDPROC	hide_cursor
 ; Called by:
 ;	ddcon_movcur, ddcon_scroll (via update_cursor),
 ;	ddcon_setmode (via update_cursor), ddcon_setpos (via update_cursor),
-;	write_context (via update_cursor)
+;	gfx_setmode (via update_cursor), write_context (via update_cursor)
 ;
 DEFPROC	move_cursor
 	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position

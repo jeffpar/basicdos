@@ -4,5 +4,7 @@
 #
 sleep.exe: sleep.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 sleep.c
-	link sleep,sleep,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link sleep,sleep,sleep.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym sleep.map
 	del sleep.obj
+	del sleep.map

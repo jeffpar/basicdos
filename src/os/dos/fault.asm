@@ -133,7 +133,21 @@ df0:	add	sp,size PMB
 	pop	cx
 	pop	bx
 	test	ax,ax			; is it the program's own code?
-	jnz	df9			; no
+	jz	df1			; yes
+;
+; A driver that restores a program's registers outside of an interrupt (eg,
+; VKD; see wait_sels) can also load a not-present LDT selector (see below).
+;
+	cmp	word ptr ss:[bx+10],0Bh	; #NP?
+	jne	df0d			; no
+	test	byte ptr ss:[bx+12],4	; for an LDT selector?
+	jz	df0d			; no
+	cmp	cs:[int_level],-1	; in a hardware interrupt?
+	je	df1			; no
+df0d:	pop	es
+	pop	bx
+	pop	ax
+	ret
 ;
 ; A not-present LDT selector is a driver's that it took away for now (see
 ; SELID_WAIT), so the session waits for it (see sel_wait), unless it can't.
@@ -179,14 +193,11 @@ df1c:	lodsb
 df1e:	push	cx
 	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_VIDEO
 	mov	dl,VIO_QUERY
-	call	far ptr DDINT_CPU	; DL = session # they're held for
+	call	far ptr DDINT_CPU	; DL = FFh if they're not held for it
 	pop	cx
-	push	bx
-	mov	bx,cs:[scb_active]
-	cmp	dl,cs:[bx].SCB_NUM	; this one?
-	pop	bx
+	inc	dl
 	pop	dx
-	je	df1w			; yes
+	jnz	df1w			; they are
 	db	0A8h			; (TEST AL,imm8 skips the next POP)
 df1d:	pop	dx
 ;
@@ -227,7 +238,7 @@ ENDPROC	dos_fault
 ; to the instruction, to try again.  The fault's return address, vector, and
 ; error code are where REG_FRAME's workspace goes, so the error code is in
 ; TMP_ES.  An error code of 0 is a video port's (see dos_fault), whose wait
-; ID is SELID_WAIT:session # instead (see SETLDT_VIDEO).
+; ID is SELID_WAIT:0 instead (see SETLDT_VIDEO).
 ;
 ; Inputs:
 ;	SS:SP -> ES, BX, AX, return address, vector, error code, and the
@@ -270,10 +281,8 @@ DEFPROC	sel_wait,DOS
 	inc	[bx].SCB_INDOS
 	mov	ax,[bp].TMP_ES		; AX = the selector (or 0, the ports)
 	shr	ax,3			; AL = its LDT index (and AH = 0)
-	jc	sw1			; (carry is the selector's TI bit)
-	mov	al,[bx].SCB_NUM		; AX = the session # (see SETLDT_VIDEO)
-	jmp	short sw2
-sw1:	mov	ah,[bx].SCB_LDT
+	jnc	sw2			; (carry is the selector's TI bit)
+	mov	ah,[bx].SCB_LDT
 	or	ah,80h			; AX = its ID (see CPU_MAP)
 sw2:	xchg	di,ax
 	mov	dx,SELID_WAIT		; DX:DI = its wait ID

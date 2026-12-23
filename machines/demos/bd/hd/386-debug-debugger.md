@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with Serial and PCjs Debuggers
+title: BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/hd/386/debug/debugger/
 redirect_from:
   - /machines/demos/bd/debug/386/debugger/

@@ -110,7 +110,7 @@ DEFPROC	cpu_entry,far
 	push	di
 	mov	ds,cs:[0].DDH_DATA
 	mov	bp,offset cpu_inval
-	cmp	ah,CPU_MAXFUNC		; valid function?
+	cmp	ah,CPU_V86		; valid function (CPU_DEBUG isn't)?
 	ja	ce1			; no
 	mov	bl,ah
 	mov	bh,0

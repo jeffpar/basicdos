@@ -12,10 +12,10 @@
 ; A CD-ROM controller driver (CDC) exports these far entries immediately
 ; after its DDH, for the CD-ROM drive driver (CDD, which finds CDC in
 ; DD_LIST), which reads the disc a sector at a time as a stream of bytes, so
-; neither driver needs a sector buffer.  Each is the offset of a far entry;
-; on an error, carry is set and AL is a DDERR_* code, and the sector, if any,
-; has already been read (or abandoned).  Every entry preserves the registers
-; other than its outputs, except as noted.
+; CDC doesn't need a sector buffer (but see cd_buf in cdddev.asm).  Each is
+; the offset of a far entry; on an error, carry is set and AL is a DDERR_*
+; code, and the sector, if any, has already been read (or abandoned).  Every
+; entry preserves the registers other than its outputs, except as noted.
 ;
 ;   CDCX_START:  starts reading sector DX:AX; returns CX = # bytes in it
 ;   CDCX_XFER:   reads CX bytes to ES:DI (or skips them, if ES is zero),

@@ -15,6 +15,12 @@
  * the same).  It knows the ordinals of the functions in NAMES; any other
  * name is an error.
  *
+ * A program that imports DOSCALLS but is marked as a Windows program (as a
+ * linker that wasn't told "EXETYPE OS2" marks it; eg, the Windows 3.1 DDK's
+ * MAPSYM32.EXE, which BASIC-DOS used before the OS/2 2.0 SDK's MAPSYM) is
+ * marked as an OS/2 program, since BASIC-DOS's NE loader gives only those
+ * OS/2's starting registers.
+ *
  * It also gives a bound program's DOS stub (BIND's real-mode loader, which
  * displays "SYS2090" when it can't load the program) the name of the output
  * file: on a DOS before 3.00, like BASIC-DOS, the stub finds its own file by
@@ -77,6 +83,11 @@ for (let i = 0; i < nSegs; i++) {
         console.log(name + " -> " + ordinal + " (segment " + (i + 1) + ")");
         changed++;
     }
+}
+if (d[ne + 0x36] == 2 && mods.includes("DOSCALLS")) {
+    d[ne + 0x36] = 1;                                   // NE_OS: Windows -> OS/2
+    console.log("target system Windows -> OS/2");
+    changed++;
 }
 const hdr = d.readUInt16LE(0x08) * 16, ip = d.readUInt16LE(0x14), cs = hdr + d.readUInt16LE(0x16) * 16;
 const field = cs + ip - 11;

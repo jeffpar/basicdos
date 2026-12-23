@@ -45,7 +45,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  Limited to FAT volumes with less than 520,000 clusters.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  Limited to FAT volumes with less than 520,000 clusters.  On the release diskettes, CHKDSK is on Disk 2.
 Options:\
 	~V  List every file
 
@@ -128,7 +128,7 @@ Options:\
 Returns the current date as a string in the form MM-DD-YYYY.
 
 [e]DEBUG [~H] [*program* [*arguments*]] or DEBUG ~*command*
-Loads *program* without starting it and accepts debugger commands; use ? for a list.  Debugger commands can also be passed as switches (eg, DEBUG ~DM).  DEBUG.COM can be loaded as a device driver to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1); ~H halts at startup.
+Loads *program* without starting it, with its symbol file (the same name ending in .SYM, from MAPSYM), if any, and accepts debugger commands; use ? for a list.  Debugger commands can also be passed as switches (eg, DEBUG ~DM).  DEBUG.COM can be loaded as a device driver to debug the system from a terminal (eg, DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1); ~H halts at startup.
 
 [b]DEF *name*[(*parameter*[,*parameter*]...)][=*expression*]
 Defines a function: an expression on one line, or a block of lines that ends with a RETURN (one after an IF on its line returns early).  Define a function before the lines that call it.  A function used as a command (eg, BOX(10,3)) is called and its value discarded.  A block can call itself, and GOSUB may call lines outside the block.
@@ -153,7 +153,7 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
 [c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  With BASDOS32.COM, each file's long name (or its short name) follows its time, ~F lists long names, ~N sorts by them, headings, ~F paths, and the prompt show long directory names, and wildcards match long names too (eg, DIR *notes*).  An ARC, ZIP, or IMG file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR DISK.IMG\*.TXT ~S).  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
+Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  With BASDOS32.COM, each file's long name (or its short name) follows its time, ~F lists long names, ~N sorts by them, headings, ~F paths, and the prompt show long directory names, and wildcards match long names too (eg, DIR *notes*).  An ARC, ZIP, or IMG file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR DISK.IMG\*.TXT ~S).  ~F and ~S print the total files and bytes at the end.  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
 Options:\
 	~A  List hidden files\
 	~F  List only full names\
@@ -249,7 +249,7 @@ Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1)
 
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*]\
 or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
-Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  Hard disk volumes over 32Mb use FAT32, which requires BASDOS32.COM.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  Hard disk volumes over 32Mb use FAT32, which requires BASDOS32.COM.  On the release diskettes, FORMAT is on Disk 2.
 Options:\
 	~S          Run SYS to make it bootable\
 	~V          Ask for a label\
@@ -437,9 +437,11 @@ Returns a 2-byte string containing the integer *n* (see CVI), for a random acces
 Returns a 4-byte string containing the integer *n* (see CVL), for a random access file.
 
 [e]MODE [*options*]
+On the release diskettes, MODE is on Disk 2.
 Video options:\
-	40|80|132|BW40|BW80|CO40|CO80[,*rows*] [FONT=*id*|*file*|ROM]\
-	BW or CO controls color on color monitors\
+	40|80|132|BW40|BW80|CO40|CO80|MONO[,*rows*] [FONT=*id*|*file*|ROM]\
+	BW or CO controls color, on color monitors only\
+	MONO is 80 columns, on monochrome monitors only\
 	*columns* can be 80, 40 on color monitors, or 132 on VT100s\
 	*rows* can be 25, 43 on EGA or VGA, or 50 on VGA\
 	CON: [COLS=*columns*] [LINES=*rows*] [FONT=*id*|*file*|ROM]\
@@ -508,7 +510,7 @@ Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The defau
 Fills the area around *x*,*y* with the *paint* color (or tile string), up to the *border* color (which defaults to the *paint* color).
 
 [f]PATH$[=*string*]
-Contains directories separated by semicolons (eg, PATH$ = "A:\BD\BIN;A:\BD\BAS") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
+Contains directories separated by semicolons (eg, PATH$ = "C:\BD\BIN;C:\BD\BAS") that are searched for a program that isn't in the current directory.  PATH$ keeps its value when variables are cleared.  At the prompt, PATH$ alone prints it.
 
 [f]PEEK(*offset*)
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
@@ -557,7 +559,7 @@ Packed DATE and TIME values (eg, from DIR$) can also use these format codes:
 	%H  hour\
 	%N  minute\
 	%S  second
-Most format codes also take width and precision values (eg, "%5d", "%-8.3s", "%.2f").  A trailing ; or , suppresses a final new line.
+Most format codes also take width and precision values (eg, "%5d", "%-8.3s", "%.2f"), and %d and %f take a comma to separate thousands (eg, "%,d", "%12,.2f").  A trailing ; or , suppresses a final new line.
 
 [f+]PROMPT$[=*string*]
 Sets the command prompt's PRINTF format, which can use the DATE and TIME format codes (for the current date and time) and these:
@@ -693,7 +695,7 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 Exchanges the values of two variables (or array elements) of the same type.
 
 [e]SYS *drive*: [~B] [~D]
-Copies the startup files and the BD directory from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT16 volume over 32Mb can't be made bootable, and a FAT32 volume boots only on an 80386.
+Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT16 volume over 32Mb can't be made bootable, and a FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
 Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot

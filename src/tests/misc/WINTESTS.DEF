@@ -1,0 +1,24 @@
+;
+; BASIC-DOS Window Tests: module definitions for LINK, which builds
+; WINTESTS.EXE as an NE program (see DLLTESTS.DEF), whose stub is a real-mode
+; program that says the tests were skipped.
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+NAME	WINTESTS
+STUB	'OBJ\WINTESTS.EXE'
+PROTMODE
+CODE	FIXED
+DATA	FIXED
+IMPORTS
+	GFXINIT=GFX.1
+	GFXFILL=GFX.2
+	GFXTEXT=GFX.3
+	GFXATTACH=GFX.4
+	GFXOPEN=GFX.5
+	GFXCLOSE=GFX.6
+	GFXPOINT=GFX.7

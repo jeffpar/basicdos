@@ -4,5 +4,7 @@
 #
 datetime.exe: datetime.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 datetime.c
-	link datetime,datetime,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link datetime,datetime,datetime.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym datetime.map
 	del datetime.obj
+	del datetime.map

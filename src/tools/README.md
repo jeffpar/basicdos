@@ -17,7 +17,7 @@
 | [os2/lib](os2/lib/) | TOOLS\\LIB\\OS2 | The C library for 16-bit OS/2 programs, and DOSCALLS.LIB (the MS OS/2 SDK 1.02's), unmodified |
 | [os2/bin](os2/bin/) | | For tools that build 16-bit OS/2 programs (none so far: `bd/bin` has the ones that the demos use) |
 | [os2/demos](os2/demos/) | TOOLS\\DEMOS\\OS2 | 16-bit OS/2 programs that also run on BASIC-DOS, each in a folder with a makefile, and MK.BAT, which builds them all (see its [README](os2/demos/README.md)) |
-| [os2/bin32](os2/bin32/) | TOOLS\\BIN | The Microsoft 386 C Compiler (CL386 and its passes) and MASM386, with small changes so that they run on BASIC-DOS (see [the 386 C compiler](os2/README.md#the-386-c-compiler)), and LINK386, unmodified |
+| [os2/bin32](os2/bin32/) | TOOLS\\BIN | The Microsoft 386 C Compiler (CL386 and its passes) and MASM386, with small changes so that they run on BASIC-DOS (see [the 386 C compiler](os2/README.md#the-386-c-compiler)), LINK386, unmodified, and the kit's MAPSYM as MAPSYM32, which makes symbol files from LINK386's maps |
 | [os2/inc32](os2/inc32/) | TOOLS\\INC32 | The 386 C compiler's include files |
 | [os2/lib32](os2/lib32/) | TOOLS\\LIB32 | The 386 C compiler's library (LIBC.LIB), unmodified |
 | [bd/bin](bd/bin/) | TOOLS\\BIN | BASIC-DOS versions of the tools, and STUB.EXE |

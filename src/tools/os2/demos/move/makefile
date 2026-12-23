@@ -4,5 +4,7 @@
 #
 move.exe: move.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 move.c
-	link move,move,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link move,move,move.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym move.map
 	del move.obj
+	del move.map

@@ -103,10 +103,13 @@ ENDPROC	api_enter
 ; segments (8 in OS/2 1.x).  BASIC-DOS has no huge objects, but a program's
 ; huge pointer arithmetic may still refer to it (as LINK386's does), so it's
 ; a label whose offset is 8: api_enter is the first code in the segment, and
-; this is the middle of it.
+; this is the middle of it.  DosHugeShift (ordinal 135) is the same
+; difference as a shift count (3), which MAPSYM32 imports.
 ;
 DOSHUGEINCR equ	api_enter + 8
 	public	DOSHUGEINCR
+DOSHUGESHIFT equ api_enter + 3
+	public	DOSHUGESHIFT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -5,7 +5,7 @@
 	'         sound options]
 	'
 	' Video options:
-	'   40|80|132|BW40|BW80|CO40|CO80[,rows] [FONT=file|id|ROM]
+	'   40|80|132|BW40|BW80|CO40|CO80|MONO[,rows] [FONT=file|id|ROM]
 	'                                         columns (and color), rows, and
 	'                                         the font (EGA or VGA) that has
 	'                                         the closest number of rows, or
@@ -30,11 +30,13 @@
 	' The console knows which rows the display adapter supports (43 needs
 	' an EGA or VGA, and 50 needs a VGA), and anything else that it can't
 	' display (eg, 40 columns on an MDA, or 132 on anything but a VT100
-	' terminal) is an error, too.
+	' terminal) is an error, too.  As in PC DOS, BW and CO are only for a
+	' color adapter, and MONO (80 columns) is only for an MDA.
 	'
 	DEFINT A-Z
 	' The display's options: columns, rows, whether there's a font, and the
-	' form (0 for CON:, or 1 for a mode, 2 if it's BW, or 3 if it's CO)
+	' form (0 for CON:, or 1 for a mode, 2 if it's BW, 3 if it's CO, or -1
+	' if it's MONO)
 	W = 0 : R = 0 : X = 0 : Q = 0 : F$ = ""
 	M$ = UCASE$(ARG$(1))
 	IF M$ = "CON:" THEN GOTO 300
@@ -47,10 +49,11 @@
 	IF R$ <> "" THEN GOTO 990
 	W$ = RIGHT$(M$, 2)
 	IF M$ = "132" THEN W$ = M$ : M$ = "80"
+	IF M$ = "MONO" THEN W$ = "80" : M$ = W$ : Q = -1
 	IF W$ <> "40" AND W$ <> "80" AND W$ <> "132" THEN GOTO 990
 	IF LEN(M$) <> 2 AND LEFT$(M$, 2) <> "BW" AND LEFT$(M$, 2) <> "CO" THEN GOTO 990
 	IF L$ <> "" THEN IF LEN(L$) <> 2 THEN GOTO 990 ELSE R = VAL(L$) : IF L$ <> MID$(STR$(R), 2) OR R < 25 OR R > 50 THEN GOTO 990
-	W = VAL(W$) : Q = 1
+	W = VAL(W$) : IF Q = 0 THEN Q = 1
 	IF LEFT$(M$, 2) = "BW" THEN Q = 2
 	IF LEFT$(M$, 2) = "CO" THEN Q = 3
 	GOTO 300
@@ -102,35 +105,40 @@
 	R = N
 320	I = I + 1 : GOTO 310
 330	IF I = 2 AND Q = 0 THEN GOTO 990
-	ON ERROR GOTO 900
-	IF Q AND X = 0 THEN GOTO 380
+	' IOCTL &HDA gets the console's video mode (J), which is always 7 on an
+	' MDA (MONO), and never on a color adapter (BW and CO); a console that
+	' has no mode (eg, a file) isn't an MDA
+	J = 0 : ON ERROR GOTO 910 : DOS &H44DA, 1 : J = DOS(3) AND 255
+340	ON ERROR GOTO 900
+	IF Q < 0 AND J <> 7 OR Q > 1 AND J = 7 THEN ERROR 5 ' BERR_ILLFUNC
+	IF Q AND X = 0 THEN GOTO 390
 	' IOCTL &HD1 gets the console's size (C columns and L rows), which
 	' omitted options don't change, but a console that shares the screen
 	' has fewer of both, and more than 25 rows need a mode set to keep them
 	DOS &H44D1, 1 : C = DOS(3) AND 255 : L = DOS(3) \ 256
 	S = W OR R : IF R = 0 AND L > 25 THEN R = L : S = 2
 	IF W = 0 THEN W = 80 : IF C <= 40 THEN W = 40 ELSE IF C > 80 THEN W = 132
-	IF X = 0 THEN GOTO 380
+	IF X = 0 THEN GOTO 390
 	OPEN "CON:" FOR OUTPUT AS #1
-	IF F$ <> "ROM" THEN GOTO 340
+	IF F$ <> "ROM" THEN GOTO 350
 	' The adapter's own fonts have only 25, 43, or 50 rows, so the current
 	' rows (S = 2) may have to change
 	IOCTL #1, &HDE, 0, 0
 	IF S = 2 AND R <> 43 AND R <> 50 THEN R = 25
-	GOTO 370
-340	' Font: a name without a path is in BD\FNT on the system drive.  The
+	GOTO 380
+350	' Font: a name without a path is in BD\FNT on the system drive.  The
 	' adapter has V scan lines (a VGA sets bit 0 of 40:89h), and the font
 	' has T rows to match (25 if there's no other number)
 	DOS &H3704 : A = DOS(3) : P$ = CHR$(A AND 255)
 	IF INSTR(F$, ":") = 0 AND INSTR(F$, P$) = 0 THEN F$ = CHR$(A \ 256) + ":" + P$ + "BD" + P$ + "FNT" + P$ + F$
 	DEF SEG = &H40 : V = 350 : IF PEEK(&H89) AND 1 THEN V = 400
 	DEF SEG : T = R : IF T = 0 THEN T = 25
-	IF INSTR(F$, ".") THEN GOTO 360
+	IF INSTR(F$, ".") THEN GOTO 370
 	' A name without an extension is an ID, whose fonts are IDhh.FNT (hh =
 	' their lines, H): choose the one whose rows are closest to T, or if
 	' there are two, the one with more lines (M)
 	I = LEN(F$) : K = 0 : M = 0 : B = 99
-350	IF I THEN IF INSTR(":" + P$, MID$(F$, I, 1)) = 0 THEN I = I - 1 : GOTO 350
+360	IF I THEN IF INSTR(":" + P$, MID$(F$, I, 1)) = 0 THEN I = I - 1 : GOTO 360
 	J = LEN(F$) - I + 6 : G$ = DIR$(F$ + "??.FNT")
 	WHILE G$ <> ""
 	H = CVL(MID$(G$, 6)) \ 256 : IF LEN(G$) - 9 = J THEN K = 1 ELSE H = 0
@@ -140,7 +148,7 @@
 	IF K = 0 THEN F$ = MID$(F$, I + 1) : ERROR 53 ' BERR_NOFILE
 	IF M = 0 THEN ERROR 5 ' BERR_ILLFUNC (they're all too tall)
 	F$ = U$
-360	' A font is 256 characters, each with H = LOF / 256 lines, which go to
+370	' A font is 256 characters, each with H = LOF / 256 lines, which go to
 	' the console (IOCTL &HDE) in records of up to 255 bytes (the most a
 	' string holds), with H + 128 if it's for more than 25 rows
 	OPEN F$ FOR INPUT AS #2 : J = LOF(2) : CLOSE #2
@@ -149,9 +157,9 @@
 	N = 255 \ H
 	OPEN F$ AS #2 LEN = N * H : FIELD #2, N * H AS D$
 	FOR I = 0 TO 255 STEP N : GET #2 : IOCTL #1, &HDE, D$, J + I : NEXT
-370	CLOSE
+380	CLOSE
 	IF S = 0 THEN END
-380	IF Q > 1 THEN SCREEN 0, Q - 2
+390	IF Q > 1 THEN SCREEN 0, Q - 2
 	' WIDTH does nothing if the mode and rows don't change, so select 25 rows
 	' first if there's a font to load for more
 	IF X AND R > 25 THEN WIDTH W, 25
@@ -205,4 +213,5 @@
 	IF ERR = 5 THEN PRINT "Illegal function call" : END ERR ' BERR_ILLFUNC
 	IF ERR = 53 OR ERR = 68 THEN PRINT "Unable to find "; F$ : END ERR ' BERR_NOFILE and BERR_NODEVICE
 	PRINT "Unable to set the mode (error"; ERR; ")" : END ERR
+910	RESUME 340
 990	END 80 ' BERR_USAGE

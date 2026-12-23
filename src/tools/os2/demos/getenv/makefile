@@ -4,5 +4,7 @@
 #
 getenv.exe: getenv.c ..\os2.def
 	cl /c /AL /G2 /Gs /Zl /I..\..\..\inc\os2 getenv.c
-	link getenv,getenv,nul,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	link getenv,getenv,getenv.map/map,..\..\..\lib\os2\+llibc+llibcp+libh+doscalls,..\os2.def;
+	mapsym getenv.map
 	del getenv.obj
+	del getenv.map

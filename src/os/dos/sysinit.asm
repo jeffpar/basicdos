@@ -16,6 +16,7 @@
 	include	dos.inc
 	include	dosapi.inc
 	include	version.inc
+	include	symapi.inc
 
 DOS	segment word public 'CODE'
 
@@ -1025,6 +1026,8 @@ ENDPROC	next_con
 	dw	INT_DOSNET		; 2Ah
 	dw	dos_default,dos_util,dos_default
 	dw	dos_default,dos_default,dos_default,0
+	dw	INT_SYM			; 68h: for a debugger (see symapi.inc)
+	dw	dos_default,0
 	dw	-1			; end of tables
 	DEFLBL	INT_TABLES_END
 

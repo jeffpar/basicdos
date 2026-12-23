@@ -14,9 +14,10 @@
 ; (see DDC_FINDENT in dev.inc), from the disc's ISO 9660 or High Sierra file
 ; system, and the volume is read-only.
 ;
-; Neither driver has a sector buffer: CDC reads each 2K sector as a stream
-; of bytes (see rd_start), and we keep only the bytes we want (eg, a file's
-; bytes go straight to the caller's buffer).
+; CDC has no sector buffer: it reads each 2K sector as a stream of bytes (see
+; rd_start), of which we keep only the bytes we want (eg, a file's whole
+; sectors go straight to the caller's buffer).  But we have one (cd_buf), for
+; reads of part of a sector (see ddcdd_read).
 ;
 ; A directory (the "cluster" in a subdirectory's DIRENT) is its path table
 ; number minus 1, so the root is 0, as it is on a FAT volume.  And since the
@@ -24,6 +25,7 @@
 ; directory's records, a directory's Nth subdirectory is its 1st child in the
 ; path table plus N (see set_dir and get_ent).
 ;
+	BIOSAPI equ 1
 	include	macros.inc
 	include	bios.inc
 	include	disk.inc
@@ -72,8 +74,10 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFPTR	cdc_end			; CDC driver's CDCX_END entry
 	DEFPTR	cdc_status		; CDC driver's CDCX_STATUS entry
 	DEFLONG	cd_lba,0		; LBA of the sector being read
+	DEFLONG	cb_lba,-1		; LBA of the sector in cd_buf
 	DEFLONG	dc_lba,0		; current directory's 1st block
 	DEFLONG	pt_lba,0		; path table's 1st block
+	DEFWORD	mc_tick,-1		; tick of the last good media check
 	DEFWORD	pt_len,0		; path table's length (bytes)
 	DEFWORD	cd_left,0		; bytes of the sector not read yet
 	DEFWORD	dc_id,-1		; current directory (-1 if none)
@@ -85,6 +89,7 @@ ATTR_HSV	equ	DIRATTR_HIDDEN OR DIRATTR_SYSTEM OR DIRATTR_VOLUME
 	DEFWORD	rh_sec,0		; its sector (in the directory)
 	DEFWORD	rh_off,0		; its offset (in the sector)
 	DEFWORD	rh_kids,0		; # subdirectories before it
+	DEFBYTE	mc_new,0		; nonzero if the disc may have changed
 	DEFBYTE	cd_byte,0		; byte read (see rd_byte)
 	DEFBYTE	cd_hs,0			; 8 for High Sierra, 0 for ISO 9660
 	DEFBYTE	cd_flags,25		; offset of a directory record's flags
@@ -167,6 +172,11 @@ ENDPROC	ddcdd_req
 ; changed); if the drive is ready, the media is unchanged, unless the BPB
 ; hasn't been built yet.
 ;
+; DOS asks before every read, and asking the drive takes a command, so if the
+; drive was ready earlier in the same timer tick, we don't ask it again.  Only
+; PCjs can change a disc that quickly, and since that matters most when a file
+; is looked up, ddcdd_find always asks (and mc_new tells us what it found).
+;
 ; Inputs:
 ;	cd_ddp -> DDPRW
 ;
@@ -175,22 +185,31 @@ ENDPROC	ddcdd_req
 ;	If carry set, AL = DDERR_* error code
 ;
 ; Modifies:
-;	AX, CX, DI, ES
+;	AX, CX, DX, DI, ES
 ;
 ; Called by:
 ;	ddcdd_req
 ;
 DEFPROC	ddcdd_mediachk
+	mov	ah,TIME_GETTICKS
+	int	INT_TIME		; DX = low word of the tick count
+	mov	ax,MC_UNCHANGED
+	cmp	dx,[mc_tick]		; was it ready earlier in this tick?
+	je	mc1			; yes
 	call	[cdc_status]		; AX = MC_UNCHANGED or MC_CHANGED
 	jc	mc9
-	les	di,[cd_ddp]
+	mov	[mc_tick],dx
+mc1:	les	di,[cd_ddp]
+	cmp	[mc_new],0		; did we already find a new disc?
+	mov	[mc_new],0
+	jne	mc7			; yes
 	cmp	ax,MC_CHANGED		; has the disc changed?
 	je	mc8			; yes
 	les	di,es:[di].DDPRW_BPB	; ES:DI -> BPB
 	cmp	es:[di].BPB_SECBYTES,0	; has the BPB been built yet?
 	les	di,[cd_ddp]
 	jne	mc8			; yes
-	mov	ax,MC_CHANGED
+mc7:	mov	ax,MC_CHANGED
 mc8:	mov	es:[di].DDP_CONTEXT,ax
 	clc
 mc9:	ret
@@ -217,10 +236,12 @@ ENDPROC	ddcdd_mediachk
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	ddcdd_req
+;	ddcdd_find, ddcdd_req
 ;
 DEFPROC	ddcdd_buildbpb
-	mov	[dc_id],-1		; forget the current directory
+	mov	ax,-1
+	mov	[dc_id],ax		; forget the current directory
+	mov	[cb_lba].HW,ax		; and the sector in cd_buf
 	les	di,[cd_ddp]
 	mov	al,es:[di].DDP_UNIT	; AL = drive #
 	les	di,es:[di].DDPRW_BPB	; ES:DI -> BPB
@@ -323,6 +344,10 @@ ENDPROC	ddcdd_buildbpb
 ; (see DDC_FINDENT in dev.inc) into DDPRW_ADDR, advancing all three as each
 ; sector is read, so that a RETRY resumes at the sector that failed.
 ;
+; A whole sector goes straight to the caller's buffer, but part of a sector
+; comes from cd_buf, so that a series of small reads (eg, a BASIC program's
+; GET #) reads each sector from the disc only once.
+;
 ; Inputs:
 ;	cd_ddp -> DDPRW
 ;
@@ -337,10 +362,11 @@ ENDPROC	ddcdd_buildbpb
 ;	ddcdd_req
 ;
 DEFPROC	ddcdd_read
-	les	di,[cd_ddp]		; ES:DI -> DDPRW
-cr1:	cmp	es:[di].DDPRW_LENGTH,0	; anything (more) to read?
-	je	cr9			; no (and carry is clear)
-	mov	ax,es:[di].DDPRW_OFFSET
+cr1:	les	di,[cd_ddp]		; ES:DI -> DDPRW
+	cmp	es:[di].DDPRW_LENGTH,0	; anything (more) to read?
+	jne	cr1a			; yes
+	ret				; no (and carry is clear)
+cr1a:	mov	ax,es:[di].DDPRW_OFFSET
 	mov	dx,es:[di].DDPRW_LBA	; DX:AX = position
 	mov	bx,ax
 	and	bx,CD_SECBYTES-1	; BX = offset within the sector
@@ -353,29 +379,45 @@ cr1:	cmp	es:[di].DDPRW_LENGTH,0	; anything (more) to read?
 	shl	dx,cl
 	or	ax,dx
 	mov	[cd_lba].LW,ax		; cd_lba = position / CD_SECBYTES
-	call	rd_start
-	jc	cr9
-	mov	cx,bx
-	call	rd_skip			; skip to the offset
-	jc	cr9
 	mov	cx,CD_SECBYTES
 	sub	cx,bx			; CX = bytes left in the sector
 	cmp	cx,es:[di].DDPRW_LENGTH
 	jbe	cr2
 	mov	cx,es:[di].DDPRW_LENGTH
-cr2:	push	cx
-	push	di
+cr2:	les	di,es:[di].DDPRW_ADDR	; ES:DI -> caller's buffer
+	push	cx			; save the # of bytes
+	test	ch,CD_SECBYTES SHR 8	; a whole sector?
+	jz	cr3			; no
+	call	rd_sector
+	pop	cx
+	jc	cr9
+	jmp	short cr5
+cr3:	push	di
 	push	es
-	les	di,es:[di].DDPRW_ADDR
-	call	rd_copy			; copy CX bytes to the caller
+	push	ds
 	pop	es
+	mov	si,offset cd_lba
+	mov	di,offset cb_lba
+	mov	cx,2
+	repe	cmpsw			; is the sector in cd_buf?
+	je	cr4			; yes (and carry is clear)
+	mov	[cb_lba].HW,-1		; no, and now nothing is
+	mov	di,offset cd_buf
+	call	rd_sector
+	jc	cr4
+	mov	si,offset cd_lba
+	mov	di,offset cb_lba
+	movsw
+	movsw				; now it is (and carry is clear)
+cr4:	pop	es
 	pop	di
 	pop	cx
 	jc	cr9
+	lea	si,cd_buf[bx]
 	push	cx
-	call	rd_end
+	rep	movsb
 	pop	cx
-	jc	cr9
+cr5:	les	di,[cd_ddp]
 	add	es:[di].DDPRW_ADDR._OFF,cx
 	add	es:[di].DDPRW_OFFSET,cx
 	adc	es:[di].DDPRW_LBA,0
@@ -393,6 +435,10 @@ ENDPROC	ddcdd_read
 ; last request left off (see rh_num), if it's for the same directory and a
 ; DIRENT # at or after that point.
 ;
+; First, we ask the CDC driver whether the disc has changed, since the media
+; check before this request may not have (see ddcdd_mediachk); if it has, we
+; rebuild the BPB, and the next media check tells DOS.
+;
 ; Inputs:
 ;	cd_ddp -> DDPRW
 ;
@@ -407,7 +453,15 @@ ENDPROC	ddcdd_read
 ;	ddcdd_req
 ;
 DEFPROC	ddcdd_find
-	les	di,[cd_ddp]
+	call	[cdc_status]		; AX = MC_UNCHANGED or MC_CHANGED
+	jc	fdx
+	cmp	ax,MC_CHANGED		; has the disc changed?
+	jne	fda			; no
+	mov	[mc_new],al		; yes
+	call	ddcdd_buildbpb
+	jnc	fda
+fdx:	ret
+fda:	les	di,[cd_ddp]
 	mov	bx,es:[di].DDPRW_LBA	; BX = directory
 	mov	dx,es:[di].DDPRW_OFFSET	; DX = 1st DIRENT # (or -1 for 0)
 	inc	dx
@@ -926,7 +980,8 @@ ENDPROC	cd_scale
 ;
 ; rd_start
 ;
-; Starts reading the sector at cd_lba (see CDCX_START).
+; Starts reading the sector at cd_lba (see CDCX_START).  A failure may mean
+; that the disc has changed, so the next media check says so.
 ;
 ; Inputs:
 ;	cd_lba = LBA
@@ -939,16 +994,44 @@ ENDPROC	cd_scale
 ;	AX, CX, DX
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_read, next_rec, set_dir
+;	ddcdd_buildbpb, next_rec, rd_sector, set_dir
 ;
 DEFPROC	rd_start
 	mov	ax,[cd_lba].LW
 	mov	dx,[cd_lba].HW
 	call	[cdc_start]		; CX = # bytes in the sector
-	jc	rs9
+	jc	rs8
 	mov	[cd_left],cx
-rs9:	ret
+	ret
+rs8:	mov	[mc_new],1		; (carry is still set)
+	ret
 ENDPROC	rd_start
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; rd_sector
+;
+; Reads all of the sector at cd_lba to a buffer.
+;
+; Inputs:
+;	cd_lba = LBA
+;	ES:DI -> buffer (CD_SECBYTES)
+;
+; Outputs:
+;	If carry set, AL = DDERR_* error code
+;
+; Modifies:
+;	AX, CX, DX, DI
+;
+; Called by:
+;	ddcdd_read
+;
+DEFPROC	rd_sector
+	call	rd_start		; CX = # bytes in the sector
+	jc	re9
+	call	rd_copy
+	jc	re9
+ENDPROC	rd_sector			; (falls into rd_end)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -967,12 +1050,13 @@ ENDPROC	rd_start
 ;	AX
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_find, ddcdd_read, next_rec, set_dir
+;	ddcdd_buildbpb, ddcdd_find, next_rec, rd_sector (falls into it),
+;	set_dir
 ;
 DEFPROC	rd_end
 	call	[cdc_end]
 	mov	[cd_left],0
-	ret
+re9:	ret
 ENDPROC	rd_end
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1028,7 +1112,7 @@ ENDPROC	rd_byte
 ;	AX, CX
 ;
 ; Called by:
-;	ddcdd_read, get_ent, next_rec, rd_field, set_dir
+;	get_ent, next_rec, rd_field, set_dir
 ;
 DEFPROC	rd_skip
 	push	es
@@ -1088,8 +1172,8 @@ ENDPROC	rd_field
 ;	AX, CX, DI
 ;
 ; Called by:
-;	ddcdd_buildbpb, ddcdd_read, next_rec, rd_byte, rd_field (falls into
-;	it), rd_skip, set_dir
+;	ddcdd_buildbpb, next_rec, rd_byte, rd_field (falls into it),
+;	rd_sector, rd_skip, set_dir
 ;
 DEFPROC	rd_copy
 	call	[cdc_xfer]		; AX = # bytes left in the sector
@@ -1118,6 +1202,11 @@ ENDPROC	rd_copy
 ; Called by:
 ;	CDD
 ;
+; cd_buf overlays this code, which is discarded once it returns, so the buffer
+; doesn't take up room in CDDDEV.COM (DDPI_END includes it, and devinit makes
+; sure there's room for it; see chk_cpu).
+;
+	DEFLBL	cd_buf,byte
 DEFPROC	ddcdd_init,far
 	push	es
 	push	bx
@@ -1148,7 +1237,7 @@ ci2:	mov	ax,es:[di + size DDH]
 	inc	di
 	add	si,size FARPTR
 	loop	ci2
-	mov	bx,offset ddcdd_init	; we keep everything before this
+	mov	bx,offset cd_buf + CD_SECBYTES
 ci8:	mov	cx,bx
 	pop	bx
 	pop	es

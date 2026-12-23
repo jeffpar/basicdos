@@ -1,3 +1,3 @@
 REM BASIC-DOS Batch File Test
-DIR BD\BAS | FIND "  " | SORT /R
-FIND /I CLUSTER BD\BAS\*.BAS | TR a-z A-Z
+DIR BD\BIN | FIND "  " | SORT /R
+FIND /I CLUSTER BD\BIN\*.TXT | TR a-z A-Z

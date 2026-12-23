@@ -84,12 +84,28 @@ ia3:	call	div_32_16		; DX:AX = DX:AX / CX
 	push	bx			; push remainder onto stack
 	mov	bx,dx
 	or	bx,ax			; is new quotient zero?
-	jnz	ia3			; no, use as next dividend
+	jz	ia3b			; yes, all done
+;
+; With PF_COMMA, a comma (less the '0' that's added to every digit below)
+; follows every 3 digits on the stack, as long as there are more digits, so
+; each group takes 8 bytes, and the size of the stack tells us when it's time
+; for the next one.
+;
+	test	byte ptr [bp+3],PF_COMMA
+	jz	ia3			; no commas, use as next dividend
+	mov	bx,bp
+	sub	bx,sp
+	and	bl,7
+	cmp	bl,6			; 3 digits since the last comma?
+	jne	ia3			; no
+	mov	bl,(',' - '0') AND 0FFh
+	push	bx			; yes
+	jmp	ia3
 
-	mov	cx,[bp]			; recover requested length
+ia3b:	mov	cx,[bp]			; recover requested length
 	mov	bx,[bp+2]		; recover flags
 	sub	bp,sp
-	shr	bp,1			; BP = # of digits
+	shr	bp,1			; BP = # of digits (and commas)
 	sub	dx,dx			; DX = post-padding (default is none)
 	sub	cx,bp			; is space left over?
 	jle	ia4			; no
@@ -211,7 +227,9 @@ SPF_FPOS	equ	TMP_ES		; current formatter position
 ;
 ; Formatters also support flags '#' and '-' as well as width and precision
 ; (eg, "-10.4s" prints 10 characters, left-justified, with max of 4 characters
-; from the given string).
+; from the given string).  The ',' flag, which can also follow the width,
+; inserts commas between the thousands of %d, %u, and %f (eg, "%,ld", "%9,ld",
+; "%*,ld", or "%,.2f"); the width includes them, but zero padding has none.
 ;
 ;	%x:	unsigned 16-bit hex integer (%bx for 8-bit, %lx for 32-bit);
 ;		use precision of ".n" to display n digits
@@ -319,11 +337,9 @@ pf5:	cmp	al,'#'			; prefix indicator?
 	or	ch,PF_HASH		; yes
 	jmp	pf4
 
-pf6:	cmp	al,'0'			; zero-padding indicator
+pf6:	cmp	al,','			; comma indicator?
 	jne	pf7
-	test	ch,PF_WIDTH OR PF_PRECIS; maybe, leading zero?
-	jnz	pf18			; no
-	or	ch,PF_ZERO		; yes
+	or	ch,PF_COMMA		; yes
 	jmp	pf4
 
 pf7:	cmp	al,'b'			; byte value?
@@ -332,8 +348,17 @@ pf7:	cmp	al,'b'			; byte value?
 	jmp	pf4
 
 pf8:	cmp	al,'l'			; long value?
-	jne	pf9
+	jne	pf8a
 	or	ch,PF_LONG		; yes
+	jmp	pf4
+
+pf8a:	cmp	al,'0'			; zero-padding indicator
+	jne	pf9
+	test	ch,PF_PRECIS		; maybe, leading zero?
+	jnz	pf18			; no
+	cmp	word ptr [bp].SPF_WIDTH,0
+	jne	pf18			; no
+	or	ch,PF_ZERO		; yes
 	jmp	pf4
 
 pf9:	cmp	al,'d'			; %d: decimal value?
@@ -396,8 +421,7 @@ pf19:	push	si
 	mov	si,offset SPF_PRECIS
 	test	ch,PF_PRECIS		; is this a precision number?
 	jnz	pf20			; yes
-	mov	si,offset SPF_WIDTH
-	or	ch,PF_WIDTH		; no, so it must be a width number
+	mov	si,offset SPF_WIDTH	; no, so it must be a width number
 pf20:	cbw
 	xchg	dx,ax			; DX = value of next digit
 	mov	al,[bp+si]		; load SPF value as an 8-bit value

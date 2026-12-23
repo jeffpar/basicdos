@@ -8,9 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's video code (scrolling, pages, and modes), which is linked
-; after condev.asm, conscr.asm, and conkbd.asm, and before confocus.asm (the
-; rest of the code after con_opt, which ends with the driver's initialization
-; code).
+; after condev.asm, conscr.asm, and conkbd.asm, and before conwin.asm and
+; confocus.asm (the rest of the code after con_opt, which ends with the
+; driver's initialization code).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -34,7 +34,8 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
 	EXTNEAR	<write_crtc16,write_crtc8,ddcon_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
-	EXTNEAR	<block_now,mark_scr,set_vio,wait_now,wake_ctxs>
+	EXTNEAR	<block_now,mark_scroll,set_vio,wait_now,wake_ctxs>
+	EXTNEAR	<chk_gmode,hide_windows,show_windows>
 	EXTLONG	<video_int>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -58,7 +59,7 @@ CODE	segment byte public 'CODE'
 ;
 ; Called by:
 ;	ddcon_close, ddcon_open, ddcon_scroll, ddcon_setmode, draw_char,
-;	save_screen, set_pmode
+;	gfx_setmode, save_screen, set_pmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	scroll
@@ -82,8 +83,6 @@ scr0a:	cmp	al,ds:[CT_CONDIM].HB
 scr1:	add	cx,ds:[CT_SCRMIN]	; CH = row, CL = col of upper left
 	add	dx,ds:[CT_SCRMAX]	; DH = row, DL = col of lower right
 scr2:
-	DEFLBL	scroll_mark,near
-	call	mark_scr		; those cells change (see ddcon_init)
 	mov	bh,ds:[CT_COLOR].LB	; BH = fill attributes
 ;
 ; An MDA underlines a space whose attributes are 01h (or 09h, etc), so if
@@ -134,6 +133,8 @@ scr4:	pop	bx
 scr9:	pop	dx
 	pop	cx
 	pop	bx
+	DEFLBL	scroll_mark,near
+	call	mark_scroll		; the cells changed (see ddcon_init)
 	ret
 ENDPROC	scroll
 
@@ -335,7 +336,8 @@ ENDPROC	show_cursor
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_setins, scroll_buf, switch_focus
+;	ddcon_int10, ddcon_setins, draw_window, gfx_draw, scroll_buf,
+;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	unlock_bios
@@ -581,7 +583,7 @@ ENDPROC	slot_addr
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_open
+;	ddcon_int10, ddcon_open, set_window
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_sesctx
@@ -612,7 +614,7 @@ ENDPROC	get_sesctx			; fall into chk_context
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_open, get_sesctx (falls into it)
+;	ddcon_int10, ddcon_open, ddcon_reqw, get_sesctx (falls into it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_context
@@ -924,7 +926,7 @@ ENDPROC	update_mode
 ;	AX, CX, DX
 ;
 ; Called by:
-;	ddcon_open, ddcon_setmode, update_mode
+;	ddcon_open, ddcon_setmode, gfx_setmode, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_geometry
@@ -1660,7 +1662,8 @@ ENDPROC	set_pmode
 ;
 ; Checks whether a context on a virtual page can change to the mode requested
 ; in place (see set_pmode), which then needs neither the screen nor focus,
-; and neither does a request of -1, which never changes the mode.  chk_pmode
+; and neither does a request of -1, which never changes the mode, or a mode
+; that it can use in a window (see chk_gmode).  chk_pmode
 ; checks just the mode (in AL), for set_pmode.  The only console (see
 ; con_opt) is never on a virtual page, so ddcon_init skips its call there
 ; (see ioctl_offpage).
@@ -1681,6 +1684,8 @@ ENDPROC	set_pmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_offpage
+	call	chk_gmode		; a graphics mode, in its window?
+	jnc	cpm9			; yes
 	cmp	cl,-1			; a request of -1?
 	je	cpm7			; yes (it never changes the mode)
 	call	chk_vpage		; is it on a virtual page?
@@ -2064,6 +2069,7 @@ DEFPROC	mode_switch
 	cmp	ds:[CT_MODE],0Dh	; yes; in a graphics mode of a VGA?
 	jb	msw1			; no
 	call	show_vga		; yes, so restore its state
+	call	show_windows
 	jmp	short msw7
 msw1:	call	show_mode		; display it again
 	jmp	short msw7
@@ -2213,6 +2219,8 @@ ENDPROC	show_mode
 ; there.  While the context is hidden, its video memory selector isn't
 ; present (see set_slot), so its programs wait when they touch it, and a V86
 ; machine that had the adapter's ports doesn't run at all (see CPU_V86).
+; First, though, the graphics in any windows there are saved separately, since
+; the programs that draw them don't wait (see hide_windows).
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
@@ -2235,6 +2243,7 @@ DEFPROC	hide_vga
 	push	cx
 	call	vga_alloc		; is there a VGA, and memory for it?
 	jc	hg8			; no
+	call	hide_windows
 	call	vga_save
 	pop	cx
 	pop	ds

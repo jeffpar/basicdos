@@ -11,10 +11,12 @@ Microsoft OS/2 2.00 Software Development Kit, Pre-Release 2 (June 1, 1990)
 These files were taken from the kit's first two "SDK LANG" diskettes (their
 BIN folders), except for LINK386, which is from the first "SDK TK" diskette
 (its OS2BIN folder, where it's the compressed file LINK386.EX@, which the
-kit's UNPACK expands), and the include files and library, which are from the
-third "SDK LANG" diskette:
+kit's UNPACK expands), MAPSYM32, which is from the first "SDK DBG" diskette
+(its DEBUG folder, where it's MAPSYM.EXE), and the include files and library,
+which are from the third "SDK LANG" diskette:
 
     LINK386  EXE    133102  05-30-90   Linear-Executable Linker 1.01.015
+    MAPSYM32 EXE     38061  06-01-90   Symbol File Generator 5.01
     CL386    EXE     42705  06-01-90   386 C Compiler 1.00.075 (the driver)
     CL386    ERR      1465  06-01-90   its error messages
     CL386    MSG      2146  06-01-90   its help text (CL386 /HELP)
@@ -45,14 +47,14 @@ on DOS, too; they have been tried on MS-DOS 3.20), and CL386 passes each pass
 its options in an environment string (MSC_CMD_FLAGS), and looks for the
 passes in the current directory and then in PATH.
 
-On a BASIC-DOS hard disk, all but LINK386 have two small changes, so that they
-run on BASIC-DOS (they still run on OS/2 and MS-DOS, too, and their sizes and
-banners are the same).  CL386 and C1_386 each imported an OS/2 function by
-name, and the BASIC-DOS program loader knows a library's functions only by
-number, so the files name that number instead.  And the DOS stub of each one,
-which runs it in real mode, finds the program's file on BASIC-DOS.  CL386 and
-its passes need an 80286 or later, and the programs that they build need an
-80386.
+On a BASIC-DOS hard disk, all but LINK386 and MAPSYM32 have two small changes,
+so that they run on BASIC-DOS (they still run on OS/2 and MS-DOS, too, and
+their sizes and banners are the same).  CL386 and C1_386 each imported an OS/2
+function by name, and the BASIC-DOS program loader knows a library's functions
+only by number, so the files name that number instead.  And the DOS stub of
+each one, which runs it in real mode, finds the program's file on BASIC-DOS.
+CL386 and its passes need an 80286 or later, and the programs that they build
+need an 80386.
 
 On BASIC-DOS, they run in protected mode as the OS/2 programs that they are
 (so their banners have no "BD"): the NE loader starts each with OS/2's
@@ -70,6 +72,21 @@ MAKE386 in TOOLS\BDC):
 
     CL386 /c /I\TOOLS\INC32 PROG.C
     LINK386 /NOE \TOOLS\LIB32\BDCRT386 PROG,,NUL,\TOOLS\LIB32\,PROG.DEF;
+
+MAPSYM32 is the kit's MAPSYM, renamed, since the MAPSYM in TOOLS\BIN is the
+one for LINK's maps (see DOS.TXT).  It makes a symbol file (for DEBUG) from a
+map file that LINK386 wrote (with /MAP), as MAPSYM does from LINK's: it reads
+maps whose offsets are 32 bits, which MAPSYM 4.00 can't (it also reads LINK's
+maps, but BASIC-DOS uses MAPSYM for those).  The file has a 16-bit value for
+each symbol, except in a segment with a symbol above 64K, whose values are
+all 32 bits.  It writes the file in the current directory:
+
+    LINK386 PROG,,PROG.MAP/MAP,,PROG.DEF;
+    MAPSYM32 PROG.MAP
+
+It's a 16-bit OS/2 program with a DOS stub, like CL386, and runs in protected
+mode or real mode.  It has the second of those changes only: its DOS stub
+finds the program's file on BASIC-DOS, by its new name.
 
 The BASIC-DOS repository has images of all 26 of the kit's diskettes, in
 tools/os2/2.0/pr2/disks (MSOS2-2.0-PR2-*.img: the system's INSTALL and

@@ -17,6 +17,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getPoint,pixAddr,rowAddr>
+	EXTNEAR	<chkWin,winGet,winPut>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -81,6 +82,8 @@ DEFPROC	gfxGet,FAR
 	call	getImage		; DS:DI -> 1st byte of pixels
 	mov	[gtRaw],ah
 	pop	ax			; AX = left
+	call	chkWin			; is the screen a window?
+	jz	gtw1			; yes
 	call	bitPos			; CL = shift, AX = byte offset
 	mov	[gtShift],cl
 	mov	[gtByte0],ax
@@ -109,9 +112,53 @@ gt3:	call	gtPut
 	inc	dx
 	dec	[gtRows]
 	jnz	gt1
-	pop	ds
+gt9:	pop	ds
 	LEAVE
 	RETURN
+;
+; Get all of the image at once (see gfxwin.asm), and then expand its values,
+; starting with the last, for an integer array.
+;
+gtw1:	push	ax
+	push	dx
+	mov	ax,si
+	call	rowBytes		; AX = bytes per row
+	mul	[gtRows]
+	inc	ax
+	and	al,NOT 1
+	mov	[gtBytes],ax		; gtBytes = size of all of its values
+	pop	dx			; DX = top
+	pop	cx			; CX = left
+	shr	si,1
+	add	si,cx
+	dec	si			; SI = right
+	mov	bx,di
+	add	bx,ax			; BX -> the end of the values
+	cmp	[gtRaw],0		; double array?
+	jne	gtw2			; yes
+	mov	word ptr [bx-2],0	; (in case the image's size is odd)
+gtw2:	push	ax
+	push	ds
+	push	di
+	mov	di,dx
+	add	di,[gtRows]
+	dec	di			; DI = bottom
+	call	winGet
+	cmp	[gtRaw],0		; double array?
+	jne	gt9			; yes
+	mov	cx,[gtBytes]
+	mov	di,bx
+	add	di,cx
+	shr	cx,1
+gtw3:	dec	bx
+	dec	bx
+	sub	di,4
+	mov	ax,[bx]
+	cwd
+	mov	[di],ax
+	mov	[di+2],dx
+	loop	gtw3
+	jmp	gt9
 ENDPROC	gfxGet
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -253,7 +300,9 @@ pu0a:	mov	[puSkip],ax
 puErr:	jmp	strIllegal
 pu0:	jmp	pu9
 
-puOK:	mov	ax,cx
+puOK:	mov	[puX].LW,cx
+	mov	[puY].LW,dx
+	mov	ax,cx
 	call	bitPos			; CL = shift, AX = byte offset
 	mov	[puShift],cl
 	push	ax
@@ -272,7 +321,31 @@ puOK:	mov	ax,cx
 	add	ax,2			; AX = # elements required
 	cmp	ax,[puCount]
 	ja	puErr
-	mov	al,[puShift]
+	call	chkWin			; is the screen a window?
+	jnz	pu0b			; no
+;
+; Put all of the image at once (see gfxwin.asm).
+;
+	dec	ax
+	dec	ax
+	mul	[puSkip]
+	push	ax			; size of the values
+	push	ds
+	add	di,[puSkip]
+	push	di
+	mov	cx,[puX].LW
+	shr	si,1
+	add	si,cx
+	dec	si			; SI = right
+	mov	dx,[puY].LW
+	mov	di,dx
+	add	di,[puRows]
+	dec	di			; DI = bottom
+	mov	al,byte ptr [puAction]
+	mov	ah,byte ptr [puSkip]
+	call	winPut
+	jmp	pu9
+pu0b:	mov	al,[puShift]
 	mov	ah,0
 	add	ax,si			; AX = bits spanned on the screen
 	call	rowBytes		; AX = screen bytes per row, CH = mask

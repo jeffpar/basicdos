@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC XT with Debugger on Serial Port
+title: BASIC-DOS on an IBM PC XT with 20Mb Hard Disk and VT100 Debugger
 permalink: /machines/demos/bd/hd/xt/debug/
 redirect_from:
   - /machines/demos/bd/debug/xt/
@@ -35,7 +35,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 ### Related Demo Options
 
 - [IBM PC XT with 20Mb Hard Disk](../)
-- **IBM PC XT with VT100 Debugger**
+- **IBM PC XT with 20Mb Hard Disk and VT100 Debugger**
 - [IBM PC XT with 20Mb Hard Disk and VT100 Console](../vt100/)
 - [IBM PC AT with 20Mb Hard Disk](../../at/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../../386/)

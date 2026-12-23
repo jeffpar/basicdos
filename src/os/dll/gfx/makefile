@@ -22,6 +22,11 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # Every module depends on OBJ\INCS, a file that's re-created whenever
@@ -38,5 +43,8 @@ OBJ\INCS: ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
 #
 OBJ\GFX.DLL: GFX.ASM GFX.DEF OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,NUL,,$*.DEF;
+	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

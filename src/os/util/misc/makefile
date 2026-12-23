@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I. /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # Every module depends on OBJ\INCS, a file that's re-created whenever
@@ -39,77 +44,110 @@ OBJ\INCS: UTILPROC.INC UTILVARS.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
 #
 OBJ\FIND.COM: FIND.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\HELP.COM: HELP.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\MORE.COM: MORE.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\MOUNT.COM: MOUNT.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\SED.COM: SED.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\SLEEP.COM: SLEEP.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\SORT.COM: SORT.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\TEE.COM: TEE.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\TR.COM: TR.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\UNIQ.COM: UNIQ.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..
 
 OBJ\WC.COM: WC.ASM OBJ\INCS
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE;
+	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.OBJ
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

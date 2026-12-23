@@ -9,7 +9,7 @@
 ;
 ; CPU's protected-mode interrupt and exception handling (its IDT's stubs, the
 ; ROM reflection of hardware and software interrupts, the vectors that drivers
-; install, and the fatal exception report), which is linked after 386dev.asm
+; install, and the fatal exception report), which is linked after 386vio.asm
 ; and before 386v86.asm, so that CPU always keeps it (see cpu_len).
 ;
 	BIOSAPI equ 1
@@ -29,7 +29,7 @@ DEV	group	CODE
 
 CODE	segment para public 'CODE'
 
-	EXTNEAR	<v86_syspf,pm_ptr>
+	EXTNEAR	<v86_syspf,pm_ptr,vio_fault>
 
 	.286p
 
@@ -169,28 +169,14 @@ ex1a:	cmp	ah,0Dh			; general protection fault
 	test	bx,bx			; with a zero error code
 	jnz	ex4			; no
 ;
-; On an 80286, which has no I/O permission bitmap, ring 2 code (eg, an IOPL
-; segment's OUT) whose session has the video ports (see CPU_SETLDT) gets
-; IOPL 2, and the instruction runs again; ring 3 code still can't use any
-; port, and iopl_off takes IOPL away again when the session loses them.
+; Ring 2 or 3 code whose session can have the video ports, but doesn't yet,
+; gets them, and the instruction runs again.
 ;
 	mov	dx,ss:[si+2]
-	and	dl,3
-	cmp	dl,2			; from ring 2?
-	jne	ex1b			; no
-	test	byte ptr ss:[si+5],FL_IOPL SHR 8	; with IOPL 0?
-	jnz	ex8			; no
-	push	ds
-	mov	dx,SEL_SYS
-	mov	ds,dx
-	mov	dx,word ptr ds:[SYS_VARS].SV_SESNUM	; DH = SV_VIOSES
-	cmp	ds:[SYS_VARS].SV_TYPE,CPUTYPE_80386	; a bitmap?
-	pop	ds
-	jae	ex8			; yes
-	cmp	dl,dh			; does this session have the ports?
-	jne	ex8			; no
-	or	byte ptr ss:[si+5],(2 SHL 12) SHR 8	; IOPL 2
-	jmp	short ex3
+	and	dl,3			; from ring 2 or 3?
+	jz	ex1b			; no
+	call	vio_fault		; did it get the ports?
+	jnc	ex3			; yes
 ex1b:	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
 	jb	ex8			; no
 	mov	dx,ds
@@ -209,7 +195,9 @@ ex2a:	mov	es,dx
 ex3:	popa
 	add	sp,2			; discard the error code
 	iret
-ex8:	mov	cx,bx			; CX = error code
+ex8:	cmp	ah,INT_DB		; a debug exception?
+	je	ex9			; yes
+ex8b:	mov	cx,bx			; CX = error code
 	mov	al,0
 	call	to_fault		; (unless there's a fault handler)
 	jmp	cpu_fatal
@@ -221,19 +209,19 @@ ex8:	mov	cx,bx			; CX = error code
 ; base, instead, and skip the instruction.
 ;
 ex4:	cmp	word ptr ss:[si+2],SEL_ROM	; in the ROM?
-	jb	ex8			; no
+	jb	ex8b		; no
 	push	ds
 	lds	di,ss:[si]		; DS:DI -> the instruction
 	mov	cx,[di]			; CL = opcode, CH = ModR/M byte
 	pop	ds
 	cmp	cl,8Eh			; MOV to a segment register?
-	jne	ex8			; no
+	jne	ex8b		; no
 	mov	al,ch
 	and	al,0F8h			; AL = its mod and reg fields
 	cmp	al,0C0h			; ES from a register?
 	je	ex4a			; yes
 	cmp	al,0D8h			; DS from a register?
-	jne	ex8			; no
+	jne	ex8b		; no
 ex4a:	mov	al,ch
 	not	al
 	and	ax,7			; AX = 7 - register #
@@ -255,8 +243,39 @@ ex4a:	mov	al,ch
 	cmp	ch,0D8h			; DS?
 	jae	ex1c			; yes
 	jmp	short ex2a
+;
+; A debug exception that one of an 80386's hardware breakpoints caused (DR6
+; has one of B0-B3, and not BS, a single-step trap; see CPU_DEBUG) and that
+; no debugger took is ignored: eg, the kernel wrote the memory that a ring 3
+; debugger is watching, whose handler gets only its own session's exceptions
+; (see r3_reflect).  Since no debugger took it, none is left to disable the
+; breakpoints either, and one on execution is a fault, which would recur
+; forever, so DR7 is cleared, too.  EAX's upper half is the interrupted
+; code's.
+;
+ex9:	push	ds
+	mov	dx,SEL_SYS
+	mov	ds,dx
+	cmp	ds:[SYS_VARS].SV_FLAGS,CPUTYPE_80386 SHL 6
+	pop	ds
+	jb	ex9b			; (CPUF_HWTYPE is below an 80386's)
+	db	66h,50h			; PUSH EAX
+	db	0Fh,21h,0F0h		; MOV EAX,DR6
+	mov	dx,ax
+	and	dx,400Fh		; DX = BS and B0-B3
+	dec	dx
+	cmp	dx,0Fh			; any of B0-B3, without BS?
+	jae	ex9a			; no
+	and	al,0F0h
+	db	0Fh,23h,0F0h		; MOV DR6,EAX (with B0-B3 clear)
+	db	66h,33h,0C0h		; XOR EAX,EAX
+	db	0Fh,23h,0F8h		; MOV DR7,EAX
+	db	66h,58h			; POP EAX
+	popa
+	iret
+ex9a:	db	66h,58h			; POP EAX
+ex9b:	jmp	ex8b
 ENDPROC	exc_common
-	ASSERT	SV_VIOSES,EQ,<SV_SESNUM + 1>
 ;
 ; Hardware interrupt stubs for vectors 70h-7Fh; each one makes room for a far
 ; address and loads AL with its IRQ's real-mode vector.

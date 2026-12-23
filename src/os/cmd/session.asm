@@ -543,7 +543,7 @@ md1:	mov	di,bp
 	mov	ax,':'
 	stosw				; end the name with a colon
 	pop	si
-	PRINTF	<"%8ld bytes for %s",13,10>,dx,si,bp
+	PRINTF	<"%10,ld bytes for %s",13,10>,dx,si,bp
 	pop	cx
 	inc	cx
 	jmp	md1
@@ -553,11 +553,11 @@ md2:	mov	di,bp
 	mov	cx,[bp].SI_BUFFERS
 	mov	ax,[bp].SI_SFBREFS+2	; AX = size of a buffer
 	mul	cx
-	PRINTF	<"%8ld bytes for %d buffers",13,10>,ax,dx,cx
+	PRINTF	<"%10,ld bytes for %d buffers",13,10>,ax,dx,cx
 	mov	cx,[bp].SI_FILES
 	mov	ax,[bp].SI_SFBREFS+4	; AX = size of an SFB
 	mul	cx
-	PRINTF	<"%8ld bytes for %d files",13,10>,ax,dx,cx
+	PRINTF	<"%10,ld bytes for %d files",13,10>,ax,dx,cx
 	add	sp,size SYSINFO
 	pop	bp
 	jmp	memTotal

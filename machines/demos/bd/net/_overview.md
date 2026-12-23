@@ -14,7 +14,7 @@
 - **Call a bulletin board**: `TERM` connects you to the modem on COM2, which can dial hosts on the Internet: type `ATDT telehack.com` for Telehack, a re-creation of the 1980s ARPANET and Usenet, or `ATDT vert.synchro.net` for Vertrauen, Synchronet's home BBS; **CTRL-]** ends TERM and hangs up
 {% if include.hw != "pc" %}- **Ask Claude**: `CLAUDE who designed the IBM PC` asks Claude a question (using your own Claude API key, which the page asks for the first time)
 {% endif %}- **Check the network**: `NET STAT` prints this machine's network settings (its address, gateway, name server, and network adapter{% if include.hw == "pc" or include.hw == "xt" %}, which is "none" on a serial link{% endif %}) and counts of what each layer (eg, IP and TCP) has received, sent, and found errors in
-- **Write your own**: a BASIC program can open a connection to any host and port as a file (eg, `OPEN "TCP:basicdos.com:80" AS #1`); see FETCH.BAS and WEB.BAS in **BD\BAS** for examples
+- **Write your own**: a BASIC program can open a connection to any host and port as a file (eg, `OPEN "TCP:basicdos.com:80" AS #1`); see FETCH.BAS and WEB.BAS in **{% if include.hw == "pc" %}B:{% else %}C:{% endif %}\BD\BAS** for examples
 
 The network is this page: its name server finds every host name, and its web server answers requests for this site's host names (basicdos.com and www.basicdos.com) with this site's pages, and for any other host's pages with the [Internet Archive](https://web.archive.org/)'s capture of that page nearest the date that WEB asks for (`/D:`*date*), or else 1998.  See [The Network](/docs/bdman/cmd/external/fetch/#the-network) for how it works, and how to connect the same network to a machine in pc.js.
 

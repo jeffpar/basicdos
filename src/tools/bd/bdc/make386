@@ -29,4 +29,7 @@ bin32\obj.obj: obj.c bdc.h
 
 bin32\bdc.exe: bin32\bdc.obj bin32\pp.obj bin32\decl.obj bin32\expr.obj bin32\gen.obj bin32\obj.obj bin32\bdc.def bin32\bdc.lrf
 	link386 /NOE @bin32\bdc.lrf
+	cd bin32
+	mapsym32 bdc.map
+	cd ..
 	copy bin32\bdc.exe ..\bin\bdc.exe

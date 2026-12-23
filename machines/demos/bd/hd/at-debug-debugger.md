@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC AT with Serial and PCjs Debuggers
+title: BASIC-DOS on an IBM PC AT with 20Mb Hard Disk and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/hd/at/debug/debugger/
 redirect_from:
   - /machines/demos/bd/debug/at/debugger/

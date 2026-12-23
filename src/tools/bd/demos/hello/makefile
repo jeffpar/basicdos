@@ -31,12 +31,19 @@
 #   3. STUB copies BIN\HELLO.NE to BIN\HELLO.EXE with the NE loader stub,
 #      which makes it run in real mode, too.
 #
+#   4. MAPSYM makes a symbol file (BIN\HELLO.SYM, for DEBUG) from the map
+#      file that LINK wrote (/map lists the program's public symbols in
+#      it); it writes the file in the current directory, hence the CDs.
+#
 bin\hello.obj: hello.c
 	cl /c /FPa /I..\..\inc /Fobin\hello.obj hello.c
 
 bin\hello.exe: bin\hello.obj bin\hello.def
-	link bin\hello,bin\hello.ne,nul,..\..\lib\,bin\hello.def
+	link bin\hello,bin\hello.ne,bin\hello.map/map,..\..\lib\,bin\hello.def
 	stub bin\hello.ne bin\hello.exe
+	cd bin
+	mapsym hello.map
+	cd ..
 
 #
 # The steps for BDC are the same.  BDC takes CL's /I and /Fo, but it has no
@@ -47,8 +54,11 @@ bdc\hello.obj: hello.c
 	bdc /I..\..\inc /Fobdc\hello.obj hello.c
 
 bdc\hello.exe: bdc\hello.obj bdc\hello.def
-	link bdc\hello,bdc\hello.ne,nul,..\..\lib\,bdc\hello.def
+	link bdc\hello,bdc\hello.ne,bdc\hello.map/map,..\..\lib\,bdc\hello.def
 	stub bdc\hello.ne bdc\hello.exe
+	cd bdc
+	mapsym hello.map
+	cd ..
 
 #
 # The steps for BIN32 are:
@@ -61,8 +71,14 @@ bdc\hello.exe: bdc\hello.obj bdc\hello.def
 #      library, all in ..\..\LIB32, making an LE program, as BIN32\HELLO.DEF
 #      asks.  /NOE keeps it from loading the library's own startup code.
 #
+#   3. MAPSYM32 makes the symbol file, as MAPSYM does for the others: it's
+#      the MAPSYM that reads LINK386's maps, whose offsets are 32 bits.
+#
 bin32\hello.obj: hello.c
 	cl386 /c /I..\..\inc32 /Fobin32\hello.obj hello.c
 
 bin32\hello.exe: bin32\hello.obj bin32\hello.def
-	link386 /NOE ..\..\lib32\bdcrt386 bin32\hello,bin32\hello,nul,..\..\lib32\,bin32\hello.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\hello,bin32\hello,bin32\hello.map/map,..\..\lib32\,bin32\hello.def
+	cd bin32
+	mapsym32 hello.map
+	cd ..

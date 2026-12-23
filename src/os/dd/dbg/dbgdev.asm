@@ -49,6 +49,13 @@
 ; dbg_int21).  What VT can trap, the V commands, and the DG, DI, and DL table
 ; dumps are in dbgvec.asm, and D, DB, DW, and DS are in dbgcmd.asm.
 ;
+; On an 80386, BR and BW set hardware breakpoints, which stop the machine
+; after an instruction reads or writes (BR), or writes (BW), 1, 2, or 4 bytes
+; of memory, using the debug registers (see CPU_DEBUG, and at ring 3, r3_cpu);
+; they share BP's numbers, and there can be four of them (see set_hw).  BE's
+; is one that stops before an instruction executes, without changing its
+; memory as BP's does (eg, in a ROM, or in code that checks itself).
+;
 ; Memory is read and written through CPU (see CPU_RWMEM, and cpu_call, which
 ; every CPU call goes through), which checks every address, and can store
 ; breakpoints in code segments (but not in the parts of CPU that we call,
@@ -66,7 +73,8 @@
 ; Ctrl-C) stops the machine (see get_v86).
 ;
 ; The disassembler is in dbgdis.asm, which LINK puts after this module, and
-; which is resident, too.  Only INIT calls DOS, and it's in dbginit.asm,
+; which is resident, too, as are dbgcmd.asm (command input, I/O, and D)
+; and dbgmap.asm (DM and LN).  Only INIT calls DOS, and it's in dbginit.asm,
 ; which LINK puts after the resident code, along with program mode.  The
 ; monitor can interrupt DOS (or an IRQ handler), so it runs on a private
 ; stack with interrupts disabled, polling the UART of a COM port that INIT
@@ -91,6 +99,8 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<dump_memory>
 	EXTNEAR	<end_command,find_ereg,find_reg,get_line,parse_addr,parse_h32>
 	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o,get_size,put_val>
+	EXTNEAR	<hw_arm,hw_ip,hw_off,set_hw>
+	EXTNEAR	<cmd_l>
 	EXTNEAR	<set_step>
 	EXTBYTE	<DIV_MSG,FAULT_MSG,OVF_MSG>
 	EXTNEAR	<put_fmt>
@@ -140,7 +150,9 @@ X_REGS		equ	-VR_DSSEL	; the offset of xregs from regs
 ; state (BP_* flags, plus ADDR_SEL if the segment is a selector, or ADDR_V86
 ; if it's a V86 machine's, which is followed by its physical address; see
 ; put_bp); entry 0 is the temporary breakpoint (for G addr, P, and BP 0),
-; which is cleared when CS:IP reaches it.
+; which is cleared when CS:IP reaches it.  The last byte is zero, or for a
+; hardware breakpoint (see set_hw), BP_HW plus DR7's R/W and LEN bits for
+; it, and then the address after the state is its linear address.
 ;
 BP_SET		equ	02h	; breakpoint is set
 BP_ARMED	equ	04h	; breakpoint's INT 3 is in memory
@@ -148,10 +160,14 @@ BP_STEP		equ	08h	; temporary breakpoint ends a P step
 BP_GO		equ	10h	; temporary breakpoint resumes (see r3_go)
 BP_HLT		equ	40h	; breakpoint is a HLT in ring 3 code (see arm)
 BP_FLAT		equ	80h	; a flat machine's (with ADDR_V86; see put_bp)
+BP_LIN		equ	ADDR_V86 OR BP_FLAT
 	public	BP_SET,BP_GO	; (see com_main)
+	public	BP_ARMED,BP_LIN	; (see dbgcmd.asm)
 CPU_DUAL	equ	80h	; cpu_mode: CPU is the 80386 driver
 	public	CPU_DUAL	; (see dbgcmd.asm)
-BP_SIZE		equ	10
+BP_HW		equ	80h	; a hardware breakpoint (in the last byte)
+BP_SIZE		equ	11
+	public	BP_SIZE		; (see dbgcmd.asm)
 NUM_BPS		equ	10
 ;
 ; trace_mode flags, for the T or P command in progress (see cmd_t).
@@ -206,6 +222,9 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFPTR	frame_ptr		; end of the interrupt frame's FLAGS
 	DEFBYTE	bp_tab,0,BP_SIZE*NUM_BPS
 	DEFLBL	bp_end
+	DEFWORD	hw_dr7,0,2		; DR7 while we're running (see arm)
+	DEFBYTE	hw_num,0		; debug registers in use (see hw_arm)
+	DEFBYTE	hw_hit,0		; DR6's B0-B3, or 80h (see hw_off)
 	DEFBYTE	com_flow,0		; COMDBG_XON and/or COMDBG_RTS
 	DEFBYTE	paused,0		; set by XOFF, cleared by XON
 	DEFBYTE	in_head,0		; next byte to read from in_buf
@@ -253,9 +272,12 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"A [addr]",9,"assemble",13,10
 	db	"B?",9,9,"breakpoint commands",13,10
 	db	"BC n|*",9,9,"clear breakpoint(s)",13,10
+	db	"BE [n] addr",9,"set execution breakpoint",13,10
 	db	"BL",9,9,"list breakpoints",13,10
 	db	"BP [n] addr",9,"set breakpoint",13,10
-	db	"D?",9,9,"dump commands",13,10
+	db	"BR [n] addr [l]",9,"set read/write breakpoint",13,10
+	db	"BW [n] addr [l]",9,"set write breakpoint",13,10
+	db	"D?",9,9,"dump memory commands",13,10
 	db	"DB [range]",9,"dump bytes",13,10
 	db	"DW [range]",9,"dump words",13,10
 	db	"DD [range]",9,"dump dwords",13,10
@@ -264,20 +286,21 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"DL [n [sel]]",9,"dump LDT for session",13,10
 	db	"DM",9,9,"dump memory blocks",13,10
 	db	"DS drv: s [n]",9,"dump sector(s)",13,10
-	db	"E?",9,9,"edit commands",13,10
+	db	"E?",9,9,"edit memory commands",13,10
 	db	"EB addr [list]",9,"edit bytes",13,10
 	db	"EW addr [list]",9,"edit words",13,10
 	db	"ED addr [list]",9,"edit dwords",13,10
 	db	"G [addr]",9,"go (to address)",13,10
-	db	"GT",9,9,"go, passing on any trap",13,10
+	db	"GT",9,9,"go (to trap handler)",13,10
 	db	"I[W|D] port",9,"input from port",13,10
-	db	"LN [addr]",9,"list nearest block",13,10
+	db	"LM [map]",9,"list symbol maps, a map's symbols",13,10
+	db	"LN [addr]",9,"list nearest block, symbol",13,10
 	db	"O[W|D] port val",9,"output to port",13,10
 	db	"P[R] [count]",9,"step over instruction",13,10
 	db	"R [reg | F]",9,"display or edit registers",13,10
 	db	"T[R] [count]",9,"trace instruction",13,10
 	db	"U [range]",9,"unassemble",13,10
-	db	"V?",9,9,"vector commands",13,10
+	db	"V?",9,9,"vector trap commands",13,10
 	db	"VC n|*",9,9,"clear vector trap(s)",13,10
 	db	"VL [n]",9,9,"list vector traps",13,10
 	db	"VT n",9,9,"trap vector",13,10
@@ -755,7 +778,8 @@ DEFPROC	monitor
 	dw	offset xregs+VR_FS
 	db	8Ch,2Eh			; MOV [xregs+VR_GS],GS
 	dw	offset xregs+VR_GS
-mon0:	mov	di,offset sys_regs	; ES:DI -> GDTR and IDTR buffer
+mon0:	call	hw_off
+	mov	di,offset sys_regs	; ES:DI -> GDTR and IDTR buffer
 	mov	ah,CPU_SYSREGS
 	call	cpu_call		; AX = MSW, CX = LDTR, DX = TR
 	mov	bl,0
@@ -787,12 +811,19 @@ mon0b:	call	flat_fault
 ; A step's TF can be saved (eg, by a PUSHF, or on an 8086, by a hardware
 ; interrupt, which takes priority over the step's trap) and restored later,
 ; so TF is always cleared, and a single-step trap with TF set when we weren't
-; tracing resumes, as G past a breakpoint does.
+; tracing resumes, as G past a breakpoint does.  A debug exception from one
+; of our hardware breakpoints stops (and ends any T or P), and one from
+; another debugger's (see hw_off) resumes, as if TF had been set.
 ;
 	mov	ah,byte ptr regs[R_FL+1]
 	and	byte ptr regs[R_FL+1],0FEh
 	cmp	[why],1			; a single-step trap?
 	jne	mon1			; no
+	mov	bl,[hw_hit]
+	test	bl,0Fh			; one of our hardware breakpoints?
+	jnz	mon1			; yes
+	rol	bl,1
+	or	ah,bl			; (another debugger's: bit 0, as TF)
 	test	al,al			; were we tracing?
 	jnz	mon0c			; yes
 	test	ah,01h			; was TF set?
@@ -871,8 +902,12 @@ mon2a:	mov	si,offset DIV_MSG
 ; without /H resumes past, as G would (see dbgdev_init).
 ;
 mon2d:	cmp	al,3			; INT 3 other than a breakpoint?
-	jne	mon3			; no
-	call	ip_mem			; DI -> byte after the INT 3
+	je	mon2e			; yes
+	mov	dh,[hw_hit]
+	and	dh,0Fh			; list any hardware breakpoints
+	call	list_bps		; that stopped us
+	jmp	short mon3
+mon2e:	call	ip_mem			; DI -> byte after the INT 3
 	dec	di
 	dec	di
 	call	peek_b
@@ -1323,11 +1358,14 @@ ENDPROC	put_sssp
 ; cmd_b
 ;
 ; BP[n] addr sets breakpoint n (1-9, or 0 for the temporary one), or the
-; first free one (1-9); BC clears the listed breakpoints (or * for all); BL
-; lists them.
+; first free one (1-9); BE, BR, and BW set a hardware breakpoint instead
+; (1-9; see set_hw); BC clears the listed breakpoints (or * for all); BL
+; lists them, and its list_bps entry lists the hardware breakpoints that
+; stopped us.  A hardware breakpoint is listed as its address, the command
+; that set it, and (unless that's BE) its length.
 ;
 ; Inputs:
-;	SI -> command text after B
+;	SI -> command text after B, or DH = DR6's B0-B3 (list_bps)
 ;
 ; Outputs:
 ;	Carry set if invalid
@@ -1336,7 +1374,7 @@ ENDPROC	put_sssp
 ;	Any
 ;
 ; Called by:
-;	CMD_TABLE
+;	CMD_TABLE, monitor (via list_bps)
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	cmd_b
@@ -1345,25 +1383,41 @@ DEFPROC	cmd_b
 	je	cmd_bl
 	cmp	al,'C'
 	je	cmd_bc
+	mov	dh,0			; DH = the breakpoint's last byte
 	cmp	al,'P'
+	je	cb1
+	mov	dh,BP_HW OR 03h		; (R/W = 11: reads and writes)
+	cmp	al,'R'
+	je	cb1
+	mov	dh,BP_HW OR 01h		; (R/W = 01: writes)
+	cmp	al,'W'
+	je	cb1
+	mov	dh,BP_HW		; (R/W = 00: execution)
+	cmp	al,'E'
 	stc
 	jne	cb9
-	call	skip_space
+cb1:	call	skip_space
 	mov	ax,[si]
 	cmp	ah,' '			; is this an index?
 	jne	cb2			; no
 	call	get_slot
 	jc	cb2
 	inc	si
-	jmp	short set_bp
+	jmp	short cb4
 cb2:	mov	bx,offset bp_tab+BP_SIZE
 cb3:	test	byte ptr [bx+5],BP_SET	; free?
-	jz	set_bp			; yes
+	jz	cb4			; yes
 	add	bx,BP_SIZE
 	cmp	bx,offset bp_end
 	jb	cb3
 	stc
 cb9:	ret
+cb4:	test	dh,dh			; BP?
+	jnz	cb5			; no
+	jmp	set_bp
+cb5:	cmp	bx,offset bp_tab+1	; the temporary one (which sets carry)?
+	jb	cb9			; yes, and it can't be one of these
+	jmp	set_hw
 
 cmd_bc:	call	skip_space
 	lodsb
@@ -1384,13 +1438,17 @@ bc2:	call	get_slot
 
 cmd_bl:	call	end_command
 	jc	cb9
+	mov	dh,-1			; (all of them)
+	DEFLBL	list_bps,near
 	mov	bx,offset bp_tab
 	mov	dl,'0'
 bl1:	test	byte ptr [bx+5],BP_SET
 	jz	bl2
-	mov	al,dl
-	call	put_char
-	call	space
+	cmp	byte ptr [bx+BP_SIZE-1],0	; a hardware breakpoint?
+	jne	bl3			; yes
+	test	dh,dh			; listing them all?
+	jns	bl2			; no
+	call	bl5
 	call	bl_mem
 	call	dis_line
 bl2:	add	bx,BP_SIZE
@@ -1398,6 +1456,42 @@ bl2:	add	bx,BP_SIZE
 	cmp	dl,'9'
 	jbe	bl1
 	ret
+bl3:	sar	dh,1			; is its bit set (or are they all)?
+	jnc	bl2			; no
+	call	bl5
+	mov	di,[bx]
+	mov	ax,[bx+2]
+	mov	[mem_seg],ax
+	mov	al,[bx+5]
+	test	al,ADDR_V86		; a machine's, or a linear address?
+	jz	bl4			; no
+	call	bl_mode
+bl4:	and	al,ADDR_SEL OR ADDR_V86 OR ADDR_LIN
+	mov	[mem_mode],al
+	call	hex_addr		; its address as it was set
+	mov	cl,[bx+BP_SIZE-1]
+	mov	ax,'RB'			; "BR"
+	test	cl,02h			; reads and writes?
+	jnz	bl4a			; yes
+	mov	ah,'W'
+	test	cl,01h			; writes?
+	jnz	bl4a			; yes
+	mov	ah,'E'
+bl4a:	call	put_2ch
+	test	cl,03h			; BE (which has no length)?
+	jz	bl4b			; yes
+	call	space
+	mov	al,cl
+	shr	al,1
+	shr	al,1
+	and	al,3			; AL = its LEN bits (its length - 1)
+	add	al,'1'
+	call	put_char
+bl4b:	call	newline
+	jmp	bl2
+bl5:	mov	al,dl
+	call	put_char
+	jmp	space
 ENDPROC	cmd_b
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1464,6 +1558,7 @@ DEFPROC	set_bp
 	or	cl,ADDR_V86
 sb1:	mov	[bx],ax
 	mov	[bx+2],bp
+	mov	byte ptr [bx+BP_SIZE-1],0	; (not a hardware breakpoint)
 	or	cl,BP_SET		; (carry is clear)
 	mov	[bx+5],cl
 sb9:	ret
@@ -2115,728 +2210,6 @@ ENDPROC	cmd_u
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; cmd_l
-;
-; LN [address] ("list near") displays an address (CS:IP by default), its
-; linear address, and the name of the memory it's in, as DM would show it.
-;
-; Inputs:
-;	SI -> command text after L
-;
-; Outputs:
-;	Carry set if invalid
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	CMD_LN, com_l
-;
-DEFPROC	cmd_l
-	lodsb
-	cmp	al,'N'
-	jne	cl8
-	call	ip_mem			; mem_seg:DI = CS:IP (the default)
-	call	end_command
-	jnc	cl1			; no address
-	mov	bp,[mem_seg]
-	call	parse_addr		; BP:AX = address
-	jc	cl9
-	mov	[mem_seg],bp
-	xchg	di,ax
-	call	end_command
-	jc	cl9			; there's more
-cl1:	mov	bx,[mem_seg]
-	mov	al,[mem_mode]
-	call	lin_addr		; DX:CX = linear address
-	jc	cl9
-	call	hex_addr		; (with its mode's prefix)
-	mov	ax,cx
-	call	hex_addr6
-	call	put_name
-	call	newline
-	clc
-	ret
-cl8:	stc
-cl9:	ret
-ENDPROC	cmd_l
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; dump_blocks
-;
-; DM displays memory in address order, as CPU describes it (see CPU_QUERY):
-; each block's address, length, owner, and name (or type), after any memory
-; below the first block (see ma_low), with each of the system's blocks shown
-; as the drivers in it (see ma_drvs).  If CPU describes no blocks, DM is
-; invalid.  At ring 3, where we can't call CPU, r3_cpu gets the blocks from
-; DOS and reads the driver chain itself (see r3_base).  Its ma_walk entry
-; walks the blocks without checking the command (see put_name).
-;
-; Inputs:
-;	SI -> command text after DM
-;
-; Outputs:
-;	Carry set if invalid (or there are no blocks)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	dump_memory, put_name (via ma_walk)
-;
-DEFPROC	dump_blocks
-	call	end_command
-	jnc	ma_walk
-	ret
-	DEFLBL	ma_walk,near		; (see put_name)
-	sub	sp,size PMB
-	mov	di,sp
-	push	ss
-	pop	es			; ES:DI -> PMB buffer
-	sub	bx,bx			; BX = PMB #
-ma1:	mov	ah,CPU_QUERY
-	call	cpu_call
-	jc	ma9			; no more blocks
-	test	bx,bx			; the first block?
-	jnz	ma2			; no
-	mov	si,offset MA_HDR
-	call	put_string
-	call	ma_low
-ma2:	call	ma_sys			; a block of the system's?
-	jnc	ma6			; yes (and it's displayed)
-	mov	ax,es:[di].PMB_ADDR.LW
-	mov	dl,byte ptr es:[di].PMB_ADDR.HW
-	call	hex_addr6
-	mov	ax,es:[di].PMB_LEN.LW
-	mov	dl,byte ptr es:[di].PMB_LEN.HW
-	call	hex_addr6
-	mov	ax,es:[di].PMB_OWNER
-	lea	si,[di].PMB_NAME
-	cmp	byte ptr es:[si],0	; named?
-	jne	ma5			; yes
-	mov	dl,es:[di].PMB_TYPE
-	cmp	dl,PMBTYPE_USED		; allocated?
-	jne	ma3			; no (eg, free)
-	mov	dl,al			; DL = owner (eg, the system)
-	cmp	ax,MCBOWNER_SYSTEM	; owned by a process (or driver)?
-	jbe	ma3			; no
-	mov	dl,es:[di].PMB_MCBTYPE	; yes, so DL is its type, if any
-	test	dl,dl
-	jnz	ma3
-	dec	dx			; (no type, so MA_DATA)
-ma3:	call	ma_type
-	jmp	short ma6
-ma5:	call	ma_name
-ma6:	inc	bx
-	jmp	ma1
-ma9:	add	sp,size PMB
-	cmp	bx,1			; were there any blocks (carry if not)?
-	ret
-ENDPROC	dump_blocks
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ma_low
-;
-; The 8086 CPU's blocks start after its own code (and the first block's MCB),
-; so if the first block doesn't start at zero, ma_low displays the memory below
-; it (up to that MCB) as the system's (see ma_drvs).
-;
-; Inputs:
-;	ES:DI -> PMB (of the first block)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, DX, SI
-;
-; Called by:
-;	dump_blocks
-;
-DEFPROC	ma_low
-	mov	cx,es:[di].PMB_ADDR.LW
-	jcxz	ml9			; the first block starts at zero
-	sub	cx,size MCB
-	sub	ax,ax
-	cwd				; DX:AX = zero
-	mov	si,dx			; SI:CX = end
-	jmp	short ma_drvs
-ml9:	ret
-ENDPROC	ma_low
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ma_sys
-;
-; Displays a block if it's the system's (and has no name), as the drivers in
-; it (see ma_drvs), and otherwise returns carry set (after checking the block
-; for put_name; see ln_span).
-;
-; Inputs:
-;	ES:DI -> PMB
-;
-; Outputs:
-;	Carry clear if the block was displayed
-;
-; Modifies:
-;	AX, CX, DX, SI
-;
-; Called by:
-;	dump_blocks
-;
-DEFPROC	ma_sys
-	mov	ax,es:[di].PMB_ADDR.LW
-	mov	dx,es:[di].PMB_ADDR.HW	; DX:AX = address
-	mov	cx,es:[di].PMB_LEN.LW
-	mov	si,es:[di].PMB_LEN.HW
-	add	cx,ax
-	adc	si,dx			; SI:CX = end
-	cmp	es:[di].PMB_TYPE,PMBTYPE_USED
-	jne	ms8
-	cmp	es:[di].PMB_OWNER,MCBOWNER_SYSTEM
-	jne	ms8
-	cmp	byte ptr es:[di].PMB_NAME,0
-	je	ma_drvs
-ms8:	call	ln_span
-	stc
-	ret
-ENDPROC	ma_sys
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ma_drvs
-;
-; Displays memory of the system's as a row for each driver in it, from the
-; driver chain (which devinit keeps in memory order), with any other memory
-; as SYS (or DOS, for the memory DOS is in).  A driver ends where the next
-; one begins (or at the end of the memory); the chain's links are segments in
-; real mode and selectors in protected mode, so we read them through CPU
-; (see mem_io and lin_addr).
-;
-; Inputs:
-;	DX:AX = address, SI:CX = end
-;
-; Outputs:
-;	Carry clear
-;
-; Modifies:
-;	AX, CX, DX, SI
-;
-; Called by:
-;	ma_low, ma_sys
-;
-DEFPROC	ma_drvs
-	LOCVAR	mrCur,dword
-	LOCVAR	mrEnd,dword
-	LOCVAR	mrNext,dword
-	ENTER
-	push	bx
-	push	di
-	mov	[mrCur].LW,ax
-	mov	[mrCur].HW,dx
-	mov	[mrEnd].LW,cx
-	mov	[mrEnd].HW,si
-	mov	al,[cpu_mode]
-	and	al,ADDR_SEL
-	mov	[mem_mode],al		; links are selectors in protected mode
-	mov	[mem_seg],BIOS
-	mov	di,offset DD_LIST	; mem_seg:DI -> head of the chain
-md1:	call	fetch_word
-	xchg	cx,ax			; CX = offset of the next driver
-	call	fetch_word		; AX = its segment (or selector)
-	cmp	cx,-1			; end of the chain?
-	jne	md2			; no
-md8:	mov	cx,[mrEnd].LW
-	mov	dx,[mrEnd].HW
-	call	md_sys			; display any memory that's left
-	pop	di
-	pop	bx
-	clc
-	LEAVE
-	ret
-md2:	mov	[mem_seg],ax
-	mov	di,cx			; mem_seg:DI -> driver
-	call	md_addr			; DX:CX = its address
-	jc	md8
-	mov	ax,cx
-	sub	ax,[mrCur].LW
-	mov	ax,dx
-	sbb	ax,[mrCur].HW
-	jb	md1			; it's before the rest of the memory
-	mov	ax,cx
-	sub	ax,[mrEnd].LW
-	mov	ax,dx
-	sbb	ax,[mrEnd].HW
-	jnb	md1			; it's after the memory
-	call	md_sys			; display any memory before it
-	push	di
-	call	fetch_word
-	xchg	cx,ax			; CX = offset of the next driver
-	call	fetch_word		; AX = its segment (or selector)
-	mov	di,cx
-	inc	cx			; end of the chain?
-	jz	md5			; yes
-	push	[mem_seg]
-	mov	[mem_seg],ax
-	call	md_addr			; DX:CX = next driver's address
-	pop	[mem_seg]
-	jc	md5
-	mov	ax,[mrEnd].LW
-	sub	ax,cx
-	mov	ax,[mrEnd].HW
-	sbb	ax,dx
-	jb	md5			; it's after the memory
-	mov	ax,[mrCur].LW
-	sub	ax,cx
-	mov	ax,[mrCur].HW
-	sbb	ax,dx
-	jb	md6			; it's after this driver
-md5:	mov	cx,[mrEnd].LW
-	mov	dx,[mrEnd].HW
-md6:	pop	di
-	call	md_span			; AX = owner
-	call	hex_word
-	call	space
-	add	di,DDH_NAME		; mem_seg:DI -> driver's name
-	mov	cx,size DDH_NAME
-	call	ln_on
-md7:	call	peek_b
-	call	put_char
-	inc	di
-	loop	md7
-	call	ln_off
-	call	newline
-	sub	di,DDH_NAME + size DDH_NAME
-	jmp	md1
-ENDPROC	ma_drvs
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; md_addr
-;
-; For ma_drvs: returns the address of the driver at mem_seg:DI (see
-; lin_addr).
-;
-; Inputs:
-;	mem_seg:DI -> driver (in mem_mode)
-;
-; Outputs:
-;	Carry clear if valid: DX:CX = its address
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	ma_drvs
-;
-DEFPROC	md_addr
-	mov	bx,[mem_seg]
-	mov	al,[mem_mode]
-	jmp	lin_addr
-ENDPROC	md_addr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; md_sys
-;
-; For ma_drvs (whose frame it uses): displays the memory from mrCur to DX:CX,
-; if any, as SYS (or DOS, if DOS's segment is in it), and advances mrCur.
-;
-; Inputs:
-;	BP -> ma_drvs's frame, DX:CX = end
-;
-; Outputs:
-;	mrCur = DX:CX
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	ma_drvs
-;
-DEFPROC	md_sys
-	cmp	cx,[mrCur].LW
-	jne	ds1
-	cmp	dx,[mrCur].HW
-	je	ds9
-ds1:	mov	[mrNext].LW,cx
-	mov	[mrNext].HW,dx
-	push	di
-	mov	bx,[dos_seg]
-	sub	di,di
-	mov	al,[cpu_mode]
-	call	lin_addr		; DX:CX = DOS's address
-	pop	di
-	mov	bl,MCBOWNER_SYSTEM	; BL = SYS
-	jc	ds2
-	mov	ax,cx
-	sub	ax,[mrCur].LW
-	mov	ax,dx
-	sbb	ax,[mrCur].HW
-	jb	ds2			; DOS is before this memory
-	sub	cx,[mrNext].LW
-	sbb	dx,[mrNext].HW
-	jnb	ds2			; or after it
-	mov	bl,MA_DOS
-ds2:	mov	cx,[mrNext].LW
-	mov	dx,[mrNext].HW
-	call	md_span
-	mov	dl,bl
-	jmp	ma_type
-ds9:	ret
-ENDPROC	md_sys
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; md_span
-;
-; For ma_drvs (whose frame it uses): displays the address and length of the
-; memory from mrCur to DX:CX, advances mrCur to DX:CX, and returns the owner
-; (the system) in AX (after checking the memory for put_name; see ln_span).
-;
-; Inputs:
-;	BP -> ma_drvs's frame, DX:CX = end
-;
-; Outputs:
-;	AX = MCBOWNER_SYSTEM, and mrCur = DX:CX
-;
-; Modifies:
-;	AX, SI
-;
-; Called by:
-;	ma_drvs, md_sys
-;
-DEFPROC	md_span
-	mov	ax,[mrCur].LW
-	push	dx
-	mov	si,dx
-	mov	dx,[mrCur].HW		; DX:AX = address, SI:CX = end
-	call	ln_span
-	call	hex_addr6		; the address
-	pop	dx
-	mov	ax,cx
-	sub	ax,[mrCur].LW
-	push	dx
-	sbb	dx,[mrCur].HW
-	call	hex_addr6		; and the length
-	pop	dx
-	mov	[mrCur].LW,cx
-	mov	[mrCur].HW,dx
-	mov	ax,MCBOWNER_SYSTEM
-	ret
-ENDPROC	md_span
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; hex_addr6
-;
-; Displays DL:AX as 6 hex digits (an address or length), and a space.
-;
-; Inputs:
-;	DL:AX = value
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	cmd_l, dump_blocks, md_span
-;
-DEFPROC	hex_addr6
-	push	ax
-	mov	al,dl
-	call	hex_byte
-	pop	ax
-	call	hex_word
-	jmp	space
-ENDPROC	hex_addr6
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ma_type
-;
-; Displays the owner in AX, and then falls into put_type to display the name
-; of block type DL and a newline.
-;
-; Inputs:
-;	AX = owner, DL = block type
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, SI
-;
-; Called by:
-;	dump_blocks, md_sys
-;
-DEFPROC	ma_type
-	call	hex_word
-	call	space
-ENDPROC	ma_type				; fall into put_type
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; put_type
-;
-; Displays the name of block type DL (from MA_TYPES), and a newline; for an
-; unknown type, it displays only the newline.
-;
-; Inputs:
-;	DL = block type
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AL, CX, SI
-;
-; Called by:
-;	ma_type (falls into it)
-;
-DEFPROC	put_type
-	call	ln_on
-	push	es
-	push	cs
-	pop	es
-	mov	si,offset MA_TYPES
-pt1:	lodsb
-	cmp	al,dl			; matching type?
-	je	pt2			; yes
-	add	si,4
-	cmp	si,offset MA_END
-	jb	pt1
-	jmp	short pt3		; no name or type
-pt2:	mov	al,'<'
-	call	put_char
-	mov	cx,4
-	call	put_n
-	mov	al,'>'
-	call	put_char
-pt3:	pop	es
-	call	ln_off
-	jmp	newline
-ENDPROC	put_type
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ma_name
-;
-; Displays the owner in AX, and then the 8-character name at ES:SI, and a
-; newline.
-;
-; Inputs:
-;	AX = owner, ES:SI -> name
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, SI
-;
-; Called by:
-;	dump_blocks
-;
-DEFPROC	ma_name
-	call	hex_word
-	call	space
-	call	ln_on
-	mov	cx,8
-	call	put_n
-	call	ln_off
-	jmp	newline
-ENDPROC	ma_name
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; put_name
-;
-; Displays the name of the memory at linear address DX:CX, as DM would show
-; it (or nothing, if no block has it), by walking the blocks as DM does, with
-; the output muted except for that name (see ln_span, ln_on, and ln_off).
-;
-; Inputs:
-;	DX:CX = linear address
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, CX, DX
-;
-; Called by:
-;	cmd_l
-;
-DEFPROC	put_name
-	push	bx
-	push	si
-	push	di
-	push	bp
-	push	es
-	push	[mem_seg]
-	mov	al,[mem_mode]
-	push	ax
-	mov	[ln_addr].LW,cx
-	mov	[ln_addr].HW,dx
-	mov	[ln_find],1
-	inc	[mute]
-	call	ma_walk
-	dec	[mute]
-	mov	[ln_find],0
-	pop	ax
-	mov	[mem_mode],al
-	pop	[mem_seg]
-	pop	es
-	pop	bp
-	pop	di
-	pop	si
-	pop	bx
-	ret
-ENDPROC	put_name
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ln_span
-;
-; While put_name looks for ln_addr, ln_span marks the memory from DX:AX up to
-; SI:CX as the memory to name, if it contains that address (see ln_on).
-;
-; Inputs:
-;	DX:AX = start, SI:CX = end
-;
-; Outputs:
-;	ln_find = 2 if it's the memory to name
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ma_sys, md_span
-;
-DEFPROC	ln_span
-	cmp	[ln_find],1		; looking?
-	jne	lsp9			; no
-	push	bx
-	mov	bx,[ln_addr].LW
-	sub	bx,ax
-	mov	bx,[ln_addr].HW
-	sbb	bx,dx			; is the address below the start?
-	jb	lsp8			; yes
-	mov	bx,[ln_addr].LW
-	sub	bx,cx
-	mov	bx,[ln_addr].HW
-	sbb	bx,si			; is it below the end?
-	jnb	lsp8			; no
-	inc	[ln_find]		; yes, so name this memory
-lsp8:	pop	bx
-lsp9:	ret
-ENDPROC	ln_span
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ln_on
-;
-; Unmutes the output for the name of the memory that ln_span marked (if this
-; is that memory).
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ma_drvs, ma_name, put_type
-;
-DEFPROC	ln_on
-	cmp	[ln_find],2		; naming this memory?
-	jne	lo9			; no
-	dec	[mute]
-lo9:	ret
-ENDPROC	ln_on
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ln_off
-;
-; Mutes the output again after ln_on (if this memory was named), which also
-; ends put_name's search.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ma_drvs, ma_name, put_type
-;
-DEFPROC	ln_off
-	cmp	[ln_find],2		; was this memory named?
-	jne	lf9			; no
-	inc	[mute]
-	dec	[ln_find]		; (and we're done)
-lf9:	ret
-ENDPROC	ln_off
-
-	DEFLBL	MA_HDR,byte
-	db	"Addr   Length Own  Name",13,10,0
-;
-; Memory block types (as owner, PMB_TYPE, or PMB_MCBTYPE), each followed by a
-; 4-character name (zero-padded).  MA_DATA and MA_DOS are pseudo-types, for
-; a program's memory with no type and for the memory DOS is in (see md_sys).
-;
-MA_DATA	equ	MCBTYPE_NONE-1
-MA_DOS	equ	MCBTYPE_NONE-2
-
-	DEFLBL	MA_TYPES,byte
-	db	MCBOWNER_NONE,"FREE",MCBOWNER_SYSTEM,"SYS",0
-	db	PMBTYPE_SYS,"CPU",0,PMBTYPE_RSVD,"RSVD"
-	db	MCBTYPE_ABLK,"ARR",0,MCBTYPE_CBLK,"CODE"
-	db	MCBTYPE_EBLK,"ENV",0,MA_DATA,"DATA",MA_DOS,"DOS",0
-	db	MCBTYPE_FBLK,"FUNC",MCBTYPE_SBLK,"STR",0
-	db	MCBTYPE_TBLK,"TEXT",MCBTYPE_VBLK,"VAR",0
-	DEFLBL	MA_END,byte
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; put_n
-;
-; Displays up to CX characters (stopping at a null).
-;
-; Inputs:
-;	ES:SI -> characters to display, up to CX (or a null)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AL, CX, SI
-;
-; Called by:
-;	list_sess, ma_name, put_type
-;
-DEFPROC	put_n
-pn1:	lods	byte ptr es:[si]
-	test	al,al
-	jz	pn9
-	call	put_char
-	loop	pn1
-pn9:	ret
-ENDPROC	put_n
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; cmd_help
 ;
 ; ? displays the list of commands (HELP_MSG), with a group's line (eg, D?)
@@ -2924,7 +2297,15 @@ ENDPROC	help_line
 ; Write an INT 3 at every breakpoint except any at CS:IP, or in ring 3 code
 ; (in protected mode), a HLT, whose general protection fault comes to us
 ; (see dbg_fault and chk_hlt) before any ring 3 handler of INT 3 could take
-; it (eg, DEBUG's, run as a program in that session).
+; it (eg, DEBUG's, run as a program in that session).  Each hardware
+; breakpoint gets the next debug register (see hw_arm), and then DR7 enables
+; them (with LE and GE, for exact matches), if there are any; otherwise, the
+; registers are left alone, since another debugger may be using them (eg,
+; DEBUG, run as a program, while we're a driver).  BE's is a fault, before
+; its instruction, so one at CS:IP isn't enabled either (our IRET can't set
+; RF, which is how a 32-bit handler would get past it), but it still uses
+; up its register, since list_bps counts them, and it's added to hw_hit, so
+; that it's listed if we stop there anyway (see mon0e).
 ;
 ; Inputs:
 ;	bp_tab, and CS:IP in regs
@@ -2933,20 +2314,37 @@ ENDPROC	help_line
 ;	Carry set if a breakpoint is at CS:IP (and DL zero, either way)
 ;
 ; Modifies:
-;	AX, BX, DX, DI
+;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
 ;	cmd_g, monitor, r3_go
 ;
 DEFPROC	arm
 	mov	bx,offset bp_tab
-	mov	dl,0
+	sub	dx,dx
+	mov	[hw_num],dl
+	mov	[hw_dr7],dx
+	mov	hw_dr7[2],dx
 ar1:	test	byte ptr [bx+5],BP_SET
 	jz	ar3
-	call	bp_mem
+	cmp	byte ptr [bx+BP_SIZE-1],0	; a hardware breakpoint?
+	je	ar1a			; no
+	test	byte ptr [bx+BP_SIZE-1],03h	; BE's (R/W = 0)?
+	jnz	ar1b			; no
+	call	hw_ip			; at CS:IP (where it'd fault again)?
+	jne	ar1b			; no
+	mov	cl,[hw_num]
+	mov	al,1
+	shl	al,cl
+	or	[hw_hit],al
+	inc	[hw_num]		; yes, so just skip its register
+	jmp	short ar1c
+ar1b:	call	hw_arm
+	jmp	short ar3
+ar1a:	call	bp_mem
 	call	at_ip
 	jne	ar2
-	mov	dl,1
+ar1c:	mov	dl,1
 	jmp	short ar3
 ar2:	call	peek_b			; AL = original byte
 	jc	ar3			; (the address isn't valid)
@@ -2965,7 +2363,15 @@ ar2a:	push	ax
 ar3:	add	bx,BP_SIZE
 	cmp	bx,offset bp_end
 	jb	ar1
-	shr	dl,1
+	mov	cx,[hw_dr7]
+	jcxz	ar4			; (no hardware breakpoints)
+	push	dx
+	or	ch,03h			; (LE and GE)
+	mov	dx,hw_dr7[2]
+	mov	ax,(CPU_DEBUG SHL 8) OR 7
+	call	cpu_call
+	pop	dx
+ar4:	shr	dl,1
 	ret
 ENDPROC	arm
 
@@ -3069,6 +2475,8 @@ da1:	sub	bx,BP_SIZE
 	test	byte ptr [bx+5],BP_ARMED
 	jz	da2
 	and	byte ptr [bx+5],0FFh XOR (BP_ARMED OR BP_HLT)
+	cmp	byte ptr [bx+BP_SIZE-1],0	; a hardware breakpoint?
+	jne	da2			; yes (see hw_off)
 	call	bp_mem
 	mov	al,[bx+4]
 	call	poke_b			; (which advances DI)

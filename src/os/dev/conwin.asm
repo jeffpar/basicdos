@@ -1,0 +1,1170 @@
+;
+; BASIC-DOS Video and Keyboard (VKD) Device Driver: Windows
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+; The driver's code for contexts attached to GFX.DLL's windows (see
+; ddcon_focus and set_window), whose text and graphics GFX.DLL draws for us.
+; Like the rest of the code after con_opt (see convid.asm), only more than one
+; console needs it.
+;
+	BIOSAPI equ 1
+	DOSFUNC equ 1
+	include	macros.inc
+	include	bios.inc
+	include	dev.inc
+	include	devapi.inc
+	include	dosapi.inc
+	include	cpu.inc
+	include	condev.inc
+	include	sm.inc
+
+DEV	group	CODE
+
+CODE	segment byte public 'CODE'
+
+	EXTBYTE	<adapters,bios_lock,mode_hid>
+	EXTWORD	<ct_head,kbd_focus,mode_ctx>
+	EXTLONG	<video_int>
+	extrn	ddcon_int10:far
+	extrn	ddcon_req:far
+	EXTNEAR	<add_packet,alloc_sys,chk_context,ddcon_getchar>
+	EXTNEAR	<ddcon_getclr,ddcon_getmode,ddcon_none,ddcon_setclr>
+	EXTNEAR	<ddcon_setkeys,ddcon_setmode,free_buf,get_sesctx,scroll>
+	EXTNEAR	<set_geometry,set_kbd,set_slot,unlock_bios,update_cursor>
+	EXTNEAR	<wake_ctxs>
+
+win_draw	dd	0	; -> GFXDRAW (see draw_window)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcon_focus (IOCTL_SETKEYS)
+;
+; Gives the context the keyboard for CL = SETKEYS_FOCUS (see set_kbd),
+; attaches it to a window for SETKEYS_WINDOW (see set_window), and leaves any
+; other IOCTL_SETKEYS to ddcon_setkeys.  The only console (see
+; con_opt) always has the keyboard, so ddcon_init points IOCTBL at
+; ddcon_setkeys instead.
+;
+; CL = 0 for the context that has the screen can mean that its program ended
+; (see PSP_RAWKEYS), and GFX.DLL with it, so we stop using it (see set_window).
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = IOCTL_SETKEYS bits (see ddcon_setkeys)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear, unless ddcon_setkeys or set_window sets it
+;	DX = window # and keyboard (SETKEYS_WINDOW with CH = GETWINDOW only)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_focus
+	test	cl,SETKEYS_FOCUS	; giving the context the keyboard?
+	jnz	dfc1			; yes
+	test	cl,SETKEYS_WINDOW	; attaching it to a window?
+	jz	dfc0			; no
+	jmp	set_window
+dfc0:	mov	ax,ds
+	test	cl,cl			; turning everything off?
+	jnz	dfc3			; no
+	cmp	ax,[mode_ctx]		; for the context that has the screen?
+	jne	dfc3			; no
+	mov	ax,[ct_head]
+dfc2:	mov	ds,ax
+	cmp	ds:[CT_WIN].LB,cl	; is GFX.DLL drawing its text?
+	jge	dfc2a			; no
+	mov	ds:[CT_WIN].LB,cl	; not any more
+dfc2a:	mov	ax,ds:[CT_NEXT]
+	test	ax,ax
+	jnz	dfc2
+	mov	ds,[mode_ctx]
+dfc3:	jmp	ddcon_setkeys
+dfc1:	mov	ax,ds
+	jmp	set_kbd
+ENDPROC	ddcon_focus
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_window
+;
+; For ddcon_focus: attaches the context to one of GFX.DLL's windows on the
+; session manager's screen, for a session that then shares the video ports
+; (see SETKEYS_WINDOW), or detaches it, or returns its window.  If it's
+; attached to one already, for the same session, only the window changes.
+;
+; With WINDOW_TEXT, we draw the context's text there (see draw_window), and
+; its programs' graphics (see gfx_request), so no session shares the ports,
+; but the request has to come from the session that has the screen, since we
+; use its GFX.DLL until it ends (see ddcon_focus).  Until then, a context
+; that's detached keeps WINDOW_TEXT in CT_WIN, without a window #, since its
+; programs' graphics can still go to its buffer (see gfx_draw).
+;
+; Inputs:
+;	CH = window # (0 for none) and any WINDOW_TEXT, or GETWINDOW
+;	DX = session # (unless WINDOW_TEXT)
+;	ES:DI -> DDPRW (WINDOW_TEXT only: DDPRW_ADDR = GFXDRAW)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if successful, set if not (eg, the session that wants to
+;	share the ports doesn't have them, its mode isn't SM_MODE, or the
+;	context has no text to draw)
+;	DL = window #, DH = 1 if it has the keyboard, or 0 (GETWINDOW only)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	ddcon_focus
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_window
+	cmp	ch,GETWINDOW		; just a query?
+	jne	swn1			; no
+	mov	ax,ds
+	sub	ax,[kbd_focus]
+	cmp	ax,1			; carry set if it has the keyboard
+	mov	dl,ds:[CT_WIN].LB
+	mov	dh,0
+	adc	dh,dh			; (carry is clear)
+	ret
+swn1:	mov	al,ch
+	mov	ah,dl			; AX = new CT_WIN
+	test	al,al			; detaching it?
+	jz	swn2			; yes
+	push	ax
+	call	chk_window		; does a context have SM_MODE?
+	jne	swn8			; no
+	test	ch,ch			; are we drawing its text?
+	js	swn5			; yes
+	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_SHARE
+	call	far ptr DDINT_CPU	; share the ports with session DL
+	jnc	swn1a
+swn8:	pop	ax
+	jmp	ddcon_none
+swn5:	test	ds:[CT_STATUS],CTSTAT_INT10
+	jnz	swn8			; (it has no text)
+	call	get_sesctx		; AX = this session's context
+	cmp	ax,[mode_ctx]		; does it have the screen?
+	jne	swn8			; no
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	ax,es:[di].DDPRW_ADDR._OFF
+	mov	[win_draw]._OFF,ax
+	mov	ax,es:[di].DDPRW_ADDR._SEG
+	mov	[win_draw]._SEG,ax
+	pop	ds
+	ASSUME	DS:NOTHING
+	cmp	ds:[CT_GBUF],0
+	jne	swn1a			; (its new cells will do)
+	mov	ds:[CT_SCROLL],-1	; (see draw_window)
+swn1a:	pop	ax
+;
+; Nothing can draw from here until it has the new window and its pixels.
+;
+swn2:	push	ax
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	call	save_page
+	pop	ax
+	test	al,al			; detaching it?
+	jnz	swn2a			; no
+	mov	al,ds:[CT_WIN].LB
+	and	al,WINDOW_TEXT		; yes, so keep only that
+swn2a:	xchg	ax,ds:[CT_WIN]
+	test	al,al			; was it attached (and sharing them)?
+	jle	swn4			; no
+	cmp	ah,ds:[CT_WIN].HB	; for another session?
+	jne	swn3			; yes
+	cmp	ds:[CT_WIN].LB,0	; or not any more?
+	jne	swn4			; no
+swn3:	call	unshare
+swn4:	push	si
+	push	di
+	call	set_slot
+	pop	di
+	pop	si
+;
+; If the context is in a graphics mode (see gfx_setmode), a new window needs
+; its colors and pixels, and its programs may be waiting for our GFX.DLL (see
+; gfx_request), as a program that wants such a mode may be, too.
+;
+	call	load_page
+	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+	jmp	wake_ctxs		; (and carry is clear)
+ENDPROC	set_window
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; end_window
+;
+; Detaches a context from its window, if any (see set_window).
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	close_focus, set_slot, set_window (via unshare, with AH = session #)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	end_window
+	sub	ax,ax
+	xchg	ax,ds:[CT_WIN]
+	test	al,al			; was it attached (and sharing ports)?
+	jle	ew9			; no
+	DEFLBL	unshare,near
+	push	cx
+	mov	dl,ah
+	or	dl,VIO_UNSHARE
+	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_SHARE
+	call	far ptr DDINT_CPU
+	pop	cx
+ew9:	ret
+ENDPROC	end_window
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hide_windows, show_windows
+;
+; Before the screen with GFX.DLL's windows is hidden, hide_windows saves the
+; graphics of every context that has one, since GFX.DLL draws them in the
+; contexts' buffers until the screen is back (see get_win), when show_windows
+; puts them (and their colors) back.
+;
+; Inputs:
+;	BIOS and session locked (see switch_to)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	hide_vga (hide_windows), mode_switch (show_windows)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	hide_windows
+	mov	bx,offset save_page
+	jmp	short hwn0
+	DEFLBL	show_windows,near
+	mov	bx,offset load_page
+hwn0:	push	ds
+	mov	ax,[ct_head]
+hwn1:	mov	ds,ax
+	push	bx
+	call	chk_shown		; does it have a window?
+	jc	hwn2			; no
+	call	bx
+hwn2:	pop	bx
+	mov	ax,ds:[CT_NEXT]
+	test	ax,ax
+	jnz	hwn1
+	pop	ds
+	ret
+ENDPROC	hide_windows
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_win
+;
+; Finds where GFX.DLL draws for a context now.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	AL = its window # with WINDOW_TEXT, or just WINDOW_TEXT if it has none
+;	or it's hidden (so graphics go to its buffer)
+;	SF clear if GFX.DLL doesn't draw for it
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	draw_window, gfx_draw
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_win
+	mov	al,ds:[CT_WIN].LB
+	cmp	[mode_hid],0		; is the screen hidden?
+	je	gwn1			; no
+	and	al,WINDOW_TEXT
+gwn1:	test	al,al
+	ret
+ENDPROC	get_win
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_window
+;
+; Checks whether a context has the screen in the mode that GFX.DLL draws in.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	ZF set if so, clear if not
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfx_colors, set_slot, set_window
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_window
+	mov	ax,[mode_ctx]
+	cmp	ax,1			; does any context have the screen?
+	jb	ckw9			; no (and ZF is clear)
+	push	ds
+	mov	ds,ax
+	mov	al,ds:[CT_MODE]
+	pop	ds
+	cmp	al,SM_MODE
+	je	ckw9
+	cmp	al,SM_EGAMODE		; or an EGA's?
+ckw9:	ret
+ENDPROC	chk_window
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcon_reqw
+;
+; Driver request, for more than one console: calls ddcon_req, and then, if the
+; request's context has been attached to one of GFX.DLL's windows for its text
+; (see set_window), draws whatever the request changed (see draw_window).
+;
+; Inputs:
+;	ES:BX -> DDP
+;
+; Outputs:
+;	As for ddcon_req
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	ddcon_init (sets DDH_REQUEST)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_reqw,far
+	push	es:[bx].DDP_CONTEXT	; (an IOCTL replaces it)
+	push	cs
+	call	near ptr ddcon_req
+	pop	ax
+	call	chk_context		; is the context ours (and still open)?
+	jz	drq9			; no
+	mov	ds,ax
+	cmp	ds:[CT_WIN].LB,0	; do we draw its text?
+	jge	drq9			; no
+	call	draw_window
+drq9:	ret
+ENDPROC	ddcon_reqw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; draw_window
+;
+; Has GFX.DLL draw the context's cells that changed (see mark_dirty) in its
+; window, and its cursor, if it moved (see WDRAW and GFXDRAW).  Without a
+; window that's shown, only a context in a graphics mode is drawn, in its
+; buffer (see gfx_setmode).  Neither the session nor the console with focus
+; can change meanwhile, and the BIOS stays locked for our INT 10h call (see
+; ddcon_vid).
+;
+; When set_window attaches the context, its session may be in the middle of
+; scrolling it, so CT_SCROLL is -1 then, and we draw everything both now and
+; the next time.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	Any but DS
+;
+; Called by:
+;	ddcon_reqw
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	draw_window
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	inc	[bios_lock]
+	pop	ds
+	ASSUME	DS:NOTHING
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	call	get_win			; is GFX.DLL still there?
+	jns	drw9			; no
+	cmp	al,WINDOW_TEXT		; does it have a window?
+	jne	drw0			; yes
+	cmp	ds:[CT_GBUF],0		; no, but is it in a graphics mode?
+	je	drw9			; no
+drw0:	mov	bx,-1
+	sub	dx,dx
+	xchg	bx,ds:[CT_DIRTY]	; BX = top left of the changed cells
+	xchg	dx,ds:[CT_DIRTY2]	; DX = bottom right (and none now)
+	mov	cx,0
+	xchg	cl,ds:[CT_SCROLL]	; CL = # of lines scrolled
+	cmp	cl,-1			; everything?
+	jne	drw1			; no
+	mov	ds:[CT_SCROLL],-2	; yes, and the next time
+drw1:	push	cx			; WD_SCROLL
+	push	ds:[CT_SCREEN]._SEG	; WD_CELLS
+	push	ds:[CT_SCREEN]._OFF
+	push	ds:[CT_COLS]		; WD_COLS
+	push	ds:[CT_CONDIM]		; WD_DIM
+	push	ds:[CT_CURPOS]		; WD_CUR
+	push	dx			; WD_BR
+	push	bx			; WD_TL
+	mov	ah,ds:[CT_CURTYPE].HB
+	and	ah,NOT WDGFX
+	cmp	ds:[CT_GBUF],0		; is it in a graphics mode?
+	je	drw2			; no
+	mov	ah,WDGFX OR WDCUR_OFF	; yes, and it has no cursor
+drw2:	push	ax			; WD_WIN and WD_CURHI
+	mov	bp,sp
+	mov	dx,ds:[CT_GBUF]
+	mov	ah,0			; (not VIDEO_WINDOW)
+	call	[win_draw]
+	add	sp,size WDRAW
+drw9:	call	unlock_bios
+	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+	ret
+ENDPROC	draw_window
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_gmode
+;
+; Checks whether the context can use a mode in a window (see gfx_setmode): it
+; must be one of the CGA's 320x200 modes, and the context must have at least
+; 40 columns and 25 rows, and have been attached to a window for its text (see
+; set_window).  chk_shown checks whether it has one now, on the screen.
+;
+; Inputs:
+;	CL = video mode requested, CH = rows requested (chk_gmode only)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if so, set if not
+;
+; Modifies:
+;	AL (chk_gmode only)
+;
+; Called by:
+;	chk_offpage, gfx_colors (chk_shown), gfx_page (chk_shown), gfx_setmode,
+;	hide_windows (chk_shown)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_gmode
+	mov	al,cl
+	sub	al,4
+	cmp	al,2			; mode 4 or 5?
+	cmc
+	jc	cgm9			; no
+	test	ch,ch			; with the usual 25 rows?
+	jz	cgm1			; yes
+	cmp	ch,25
+	stc
+	jne	cgm9			; no
+cgm1:	cmp	ds:[CTO_DIM].LB,40
+	jb	cgm9
+	cmp	ds:[CTO_DIM].HB,25
+	jb	cgm9
+	cmp	ds:[CT_WIN].LB,WINDOW_TEXT
+	ret				; (carry set if not)
+	DEFLBL	chk_shown,near
+	cmp	ds:[CT_WIN].LB,WINDOW_TEXT + 1
+	jb	cgm9
+	cmp	[mode_hid],1		; (carry set if it's shown)
+	cmc
+cgm9:	ret
+ENDPROC	chk_gmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_setmode (IOCTL_SETMODE)
+;
+; A context that's attached to a window for its text can use the CGA's 320x200
+; graphics modes there (see chk_gmode).  The mode is virtual (see chk_vmode),
+; since the screen's mode is the session manager's: the context's text is
+; still in its text page, and GFX.DLL draws whatever its programs ask it to
+; (see gfx_request).  The pixels are only on the screen, until the context
+; loses the window, or it's hidden, when they go to a buffer (CT_GBUF, which
+; also says that the context is in such a mode), where GFX.DLL draws until
+; they're on the screen again.  Any other mode ends it (see gfx_end).
+;
+; Unlike a real mode, text is in color 3 on color 0, which are the VGA's 7 and
+; 4 (see WGFX_COLOR); CT_COLOR.HB has the background and palette, as it does
+; in a real one (see ddcon_setclr), plus bit 7 if the palette is intense, as
+; it is until something sets either one.
+;
+; The only console is never in a window, so ddcon_init has IOCTBL use
+; ddcon_setmode instead, and the usual handlers instead of the other gfx_*
+; functions here.
+;
+; Inputs:
+;	As for ddcon_setmode
+;
+; Outputs:
+;	As for ddcon_setmode
+;
+; Modifies:
+;	AX, BX, CX, DX, DI, ES
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_setmode
+	call	chk_gmode		; a mode for its window?
+	jnc	gsm1			; yes
+	cmp	ds:[CT_GBUF],0		; no, but is it in one?
+	jne	gsm0			; yes
+;
+; The BIOS doesn't check whether its adapter has a mode, so we do, for the
+; modes that only an EGA or VGA has (see SM.EXE, which tries a VGA's first).
+;
+gsm0a:	cmp	cl,0Dh
+	jb	gsm0b
+	cmp	cl,13h			; one of an EGA or VGA's modes?
+	ja	gsm0b			; no
+	test	[adapters],ADAPTER_EGA	; is it one?
+	jz	gsm8			; no
+	cmp	cl,SM_EGAMODE		; one of a VGA's modes?
+	jbe	gsm0b			; no
+	push	bx
+	mov	ax,VIDEO_GETDCC
+	pushf
+	call	[video_int]
+	pop	bx
+	cmp	al,1Ah			; is it a VGA?
+	jne	gsm8			; no
+gsm0b:	jmp	ddcon_setmode
+gsm0:	push	cx
+	call	gfx_end
+	pop	cx
+	jmp	gsm0a
+
+gsm1:	cmp	ds:[CT_GBUF],0		; is it in one now?
+	jne	gsm2			; yes
+	push	di
+	mov	di,GBUF_LEN
+	call	alloc_sys
+	pop	di
+	jc	gsm8
+	mov	ds:[CT_GBUF],ax
+gsm2:	inc	cx
+	mov	ds:[CT_VMODE],cl
+	mov	es,ds:[CT_GBUF]
+	sub	di,di
+	mov	ax,di
+	mov	cx,GBUF_LEN / 2
+	cld
+	rep	stosw
+	mov	ds:[CT_COLOR],9047h
+	and	ds:[CT_STATUS],NOT CTSTAT_BORDER
+	mov	bh,cl			; (no border)
+	mov	cx,(25 SHL 8) OR 40
+	mov	dx,ds:[CTO_POS]
+	call	set_geometry
+	mov	cl,0
+	call	scroll			; clear all of it (see WDGFX_NEW)
+	call	win_colors
+	mov	dx,ds:[CT_CURMIN]
+	jmp	update_cursor		; home the cursor (and clear carry)
+gsm8:	jmp	ddcon_none
+ENDPROC	gfx_setmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_end
+;
+; Ends the context's graphics mode, if it's in one (see gfx_setmode).
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	close_focus, gfx_setmode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_end
+	push	cx
+	sub	cx,cx
+	xchg	cx,ds:[CT_GBUF]
+	jcxz	gfe9			; it isn't
+	push	es
+	push	ds
+	pop	es			; (ES can't hold the block)
+	call	free_buf
+	pop	es
+	mov	ds:[CT_COLOR],0707h
+	call	win_colors
+gfe9:	pop	cx
+	ret
+ENDPROC	gfx_end
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_colors
+;
+; Sets the screen's colors 4-7: if the context is in a graphics mode in its
+; window (see gfx_setmode), they're that mode's four colors; otherwise,
+; they're the usual ones.  At most one window can show such a context, and the
+; win_colors entry does nothing for a context without a window.
+;
+; Color 0 is the background, and the others are 2, 4, and 6 (green, red, and
+; brown) or 3, 5, and 7 (cyan, magenta, and white), plus 8 if intense.  The
+; palette registers' values for those are the BIOS's: 38h-3Fh for the intense
+; ones, and 14h for brown.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfx_end, gfx_setclr, and gfx_setmode (all win_colors), load_page
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	win_colors
+	call	chk_shown
+	jc	gfc10
+	DEFLBL	gfx_colors,near
+	push	bx
+	push	cx
+	cmp	[mode_hid],0		; is the screen hidden?
+	jne	gfc9			; yes (see set_window)
+	call	chk_window		; does it have GFX.DLL's mode?
+	jne	gfc9			; no
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	mov	bl,WGFX_COLOR		; BL = color
+gfc1:	mov	al,bl
+	call	chk_shown		; attached to a window?
+	jc	gfc4			; no
+	cmp	ds:[CT_GBUF],0		; in a graphics mode?
+	je	gfc4			; no
+	mov	cl,ds:[CT_COLOR].HB
+	sub	al,WGFX_COLOR		; the background?
+	jnz	gfc2			; no
+	mov	al,cl
+	and	al,0Fh
+	jmp	short gfc4
+gfc2:	add	al,al
+	test	cl,10h			; palette 1?
+	jz	gfc3			; no
+	inc	ax
+gfc3:	test	cl,cl			; intense?
+	jns	gfc4			; no
+	or	al,08h
+gfc4:	cmp	al,6			; brown?
+	jne	gfc5			; no
+	mov	al,14h
+gfc5:	cmp	al,8			; intense?
+	jb	gfc6			; no
+	cmp	al,14h
+	je	gfc6
+	add	al,38h - 8
+gfc6:	mov	bh,al			; BH = the register's new value
+	mov	ax,VIDEO_SETREG
+	pushf
+	call	[video_int]
+	inc	bx
+	cmp	bl,WGFX_COLOR + 4
+	jb	gfc1
+	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+gfc9:	pop	cx
+	pop	bx
+gfc10:	ret
+ENDPROC	win_colors
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_getclr (IOCTL_GETCOLOR)
+;
+; Like ddcon_getclr, for a graphics mode in a window, too.
+;
+; Inputs:
+;	As for ddcon_getclr
+;
+; Outputs:
+;	As for ddcon_getclr
+;
+; Modifies:
+;	AH, DX
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_getclr
+	call	ddcon_getclr
+	cmp	ds:[CT_GBUF],0		; (which clears carry)
+	je	ggc9
+	mov	dl,dh
+	and	dl,7Fh			; DL = background and palette
+ggc9:	ret
+ENDPROC	gfx_getclr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_setclr (IOCTL_SETCOLOR)
+;
+; Like ddcon_setclr, for a graphics mode in a window, too.
+;
+; Inputs:
+;	As for ddcon_setclr
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_setclr
+	cmp	ds:[CT_GBUF],0
+	jne	gsc1
+	jmp	ddcon_setclr
+gsc1:	mov	al,ds:[CT_COLOR].HB
+	xor	cl,al
+	and	cl,dl
+	xor	cl,al			; CL = its value with DL's bits set
+	and	cl,7Fh			; (and it's not intense)
+	mov	ds:[CT_COLOR].HB,cl
+	call	win_colors
+	clc
+	ret
+ENDPROC	gfx_setclr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_getmode (IOCTL_GETMODE)
+;
+; Like ddcon_getmode, except that in a graphics mode in a window, there's no
+; video memory (DX = 0), so programs have to use gfx_request.
+;
+; Inputs:
+;	As for ddcon_getmode
+;
+; Outputs:
+;	As for ddcon_getmode
+;
+; Modifies:
+;	AX, BX, CX, DX, DS
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_getmode
+	cmp	cl,1			; video memory?
+	jne	ggm1			; no
+	cmp	ds:[CT_GBUF],0		; (which clears carry)
+	mov	dx,0
+	jne	ggm9
+ggm1:	clc
+	jmp	ddcon_getmode
+ggm9:	ret
+ENDPROC	gfx_getmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_request (IOCTL_GETCHAR)
+;
+; With CH = DRAW_GFX, has GFX.DLL draw (or get) some of the context's pixels
+; (see WGFX and gfx_draw), for a program in a graphics mode for a window;
+; otherwise, it's ddcon_getchar's.  If the session manager has ended, and
+; GFX.DLL with it, the program waits until another one attaches the context to
+; a window (see set_window).
+;
+; Only DOS has verified the caller's WG_DATA, so WGFX is copied before we use
+; it, and GFX.DLL relies on just WG_LEN for the data's size.
+;
+; Inputs:
+;	ES:DI -> DDPRW (DDPRW_ADDR -> WGFX)
+;	CH = DRAW_GFX (CX is ddcon_getchar's input otherwise)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear, or set if the context isn't in such a mode, or its wait
+;	was interrupted
+;
+; Modifies:
+;	Any but DS, ES, and DI
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_request
+	cmp	ch,DRAW_GFX
+	je	grq1
+	jmp	ddcon_getchar
+grq1:	push	bp
+	sub	sp,size WGFX
+	mov	bp,sp
+	push	ds
+	push	es
+	push	di
+	lds	si,es:[di].DDPRW_ADDR
+	push	ss
+	pop	es
+	mov	di,bp
+	mov	cx,size WGFX / 2
+	cld
+	rep	movsw
+	pop	di
+	pop	es
+	pop	ds
+	and	[bp].WG_COLOR,3
+	or	[bp].WG_COLOR,WGFX_COLOR
+	mov	ax,319
+	cmp	[bp].WG_VX2,ax
+	jle	grq2
+	mov	[bp].WG_VX2,ax
+grq2:	mov	ax,199
+	cmp	[bp].WG_VY2,ax
+	jle	grq3
+	mov	[bp].WG_VY2,ax
+grq3:	cmp	[bp].WG_FUNC,WGF_LAST	; is it a WGF_* function?
+	ja	grq7			; no
+	cmp	ds:[CT_GBUF],0		; is it (still) in such a mode?
+	je	grq7			; no
+	cli
+	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
+	jl	grq4			; yes
+	call	add_packet		; no, so wait (as ddcon_write does)
+	jnc	grq3			; check again
+	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
+	jmp	short grq8
+grq4:	sti
+	push	es
+	push	di
+	call	gfx_draw
+	pop	di
+	pop	es
+	jc	grq3			; (it isn't now)
+	jmp	short grq9
+grq7:	call	ddcon_none
+grq8:	stc
+grq9:	lea	sp,[bp+size WGFX]	; (carry is unchanged)
+	pop	bp
+	ret
+ENDPROC	gfx_request
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_draw
+;
+; Has GFX.DLL draw (or get) some of the context's pixels, with the same locks
+; as draw_window: in its window, or in its buffer (see get_win).
+;
+; Inputs:
+;	SS:BP -> WGFX (WG_WIN is set here)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if successful, set if GFX.DLL isn't there anymore
+;
+; Modifies:
+;	Any but BP, DS, and WGFX
+;
+; Called by:
+;	gfx_page, gfx_request
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_draw
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	inc	[bios_lock]
+	pop	ds
+	ASSUME	DS:NOTHING
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	call	get_win			; is GFX.DLL there?
+	stc
+	jns	gdr9			; no
+	mov	[bp].WG_WIN,al
+	mov	dx,ds:[CT_GBUF]
+	mov	ah,WINDOW_GFX
+	call	[win_draw]
+	clc
+gdr9:	pushf
+	call	unlock_bios
+	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+	popf
+	ret
+ENDPROC	gfx_draw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; load_page, save_page
+;
+; If the context is in a graphics mode in its window (see gfx_setmode), copies
+; all of its pixels to or from its buffer, or fills them, or the entire window.
+; The save_page entry copies them to its buffer, and load_page does the rest,
+; for a new window, after it sets the screen's colors.
+;
+; Inputs:
+;	AL = WGF_* function, AH = color (WGF_FILL only: 0 for all of the
+;	window), for gfx_page (only load_page uses it)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	hide_windows (save_page and load_page), set_window (ditto)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	load_page
+	call	gfx_colors
+	mov	ax,WGF_FILL		; (black)
+	call	gfx_page
+	mov	ax,(WGFX_COLOR SHL 8) OR WGF_FILL
+	call	gfx_page		; (planes 2 and 3)
+	mov	al,WGF_LOAD		; (planes 0 and 1)
+	jmp	short gfx_page
+	DEFLBL	save_page,near
+	mov	al,WGF_SAVE
+	DEFLBL	gfx_page,near
+	call	chk_shown
+	jc	gpg9
+	cmp	ds:[CT_GBUF],0
+	je	gpg9
+	push	es
+	push	bp
+	sub	si,si			; SI = 0
+	mov	cx,319			; CX, DX = the mode's last x and y
+	mov	dx,199
+	cmp	ax,WGF_FILL		; or more than the window's
+	jne	gpg1
+	mov	cx,7FFFh
+	mov	dx,cx
+gpg1:	mov	di,GBUF_LEN
+	push	di			; WG_LEN
+	push	si			; WG_DATA (none)
+	push	si
+	mov	bh,2
+	mov	bl,ah
+	push	bx			; WG_COLOR and WG_SKIP
+	push	dx			; WG_VY2, WG_VX2, WG_VY1, and WG_VX1
+	push	cx
+	push	si
+	push	si
+	push	dx			; WG_Y2, WG_X2, WG_Y1, and WG_X1
+	push	cx
+	push	si
+	push	si
+	mov	ah,al
+	push	ax			; WG_WIN and WG_FUNC
+	mov	bp,sp
+	call	gfx_draw
+	add	sp,size WGFX
+	pop	bp
+	pop	es
+gpg9:	ret
+ENDPROC	load_page
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcon_vid
+;
+; INT 10h, for more than one console: GFXDRAW, which draw_window called, uses
+; VIDEO_WINDOW to have us call it again, now that MOUSE has hidden any pointer
+; that's in the way.  The video ports are ours until the session that had them
+; uses them again (see VIO_NONE).  Everything else is for ddcon_int10.
+;
+; Inputs:
+;	AH = function
+;	SS:BP -> WDRAW (VIDEO_WINDOW only)
+;
+; Outputs:
+;	As for ddcon_int10
+;
+; Modifies:
+;	None, or for VIDEO_WINDOW, AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	ddcon_init (installs it)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcon_vid,far
+	cmp	ah,VIDEO_WINDOW
+	jne	dvd1
+	cmp	[bios_lock],0		; is it GFXDRAW's?
+	je	dvd1			; no
+	mov	ax,(CPU_SETLDT SHL 8) OR SETLDT_SHARE
+	mov	dl,VIO_NONE
+	call	far ptr DDINT_CPU
+	mov	ah,VIDEO_WINDOW
+	call	[win_draw]
+	iret
+dvd1:	jmp	near ptr ddcon_int10
+ENDPROC	ddcon_vid
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mark_scroll
+;
+; Adds the cells that a scroll changed to the rectangle of the context's cells
+; that changed (see mark_dirty), and the mark_cell entry adds one cell.  When
+; all of the context scrolls up, only the new lines at the bottom are added:
+; the rectangle moves up with its cells, and CT_SCROLL counts the lines, so
+; that the pixels can be moved, too (see draw_window).  The only console (see
+; con_opt) has no such rectangle, so ddcon_init skips their calls (see
+; scroll_mark and write_mark) instead.
+;
+; Inputs:
+;	CL = # of lines (as for scroll; mark_scroll only)
+;	DH,DL = row,col of the cell (mark_cell only)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	scroll, write_curpos (mark_cell)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	mark_scroll
+	pushf
+	push	ax
+	push	cx
+	push	dx
+	mov	al,cl			; AL = # of lines
+	sub	cx,cx
+	mov	dx,ds:[CT_CONDIM]	; CX, DX = the entire context
+	test	al,al			; scrolling up?
+	jle	mks8			; no (clearing it, or scrolling down)
+	cmp	al,dh			; does any line remain?
+	ja	mks8			; no
+	cmp	cx,ds:[CT_SCRMIN]	; does all of it scroll?
+	jne	mks8			; no
+	cmp	dx,ds:[CT_SCRMAX]
+	jne	mks8
+	cli				; (see mark_dirty)
+	add	ds:[CT_SCROLL],al
+	jnc	mks1
+	mov	ds:[CT_SCROLL],-1	; (more than any context has)
+mks1:	sub	ds:[CT_DIRTY].HB,al
+	jnc	mks2
+	mov	ds:[CT_DIRTY].HB,ch
+mks2:	sub	ds:[CT_DIRTY2].HB,al	; did all of it scroll off?
+	jnc	mks3			; no
+	mov	ds:[CT_DIRTY],-1	; yes, so it's empty
+	mov	ds:[CT_DIRTY2],cx
+mks3:	mov	ch,dh
+	sub	ch,al
+	inc	ch			; CX = top left of the new lines
+	jmp	short mks8
+	DEFLBL	mark_cell,near
+	pushf
+	push	ax
+	push	cx
+	push	dx
+	mov	cx,dx			; (one cell)
+mks8:	call	mark_dirty
+	pop	dx
+	pop	cx
+	pop	ax
+	popf
+	ret
+ENDPROC	mark_scroll
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mark_dirty
+;
+; Adds a rectangle of the context's cells to the rectangle that changed (see
+; draw_window), with interrupts off, since draw_window can empty it at any
+; time from another session.
+;
+; Inputs:
+;	CH,CL = row,col of top left
+;	DH,DL = row,col of bottom right
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	mark_scroll
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	mark_dirty
+	pushf
+	cli
+	cmp	cl,ds:[CT_DIRTY].LB	; left of the rectangle?
+	jae	mkd1			; no
+	mov	ds:[CT_DIRTY].LB,cl
+mkd1:	cmp	ch,ds:[CT_DIRTY].HB	; above it?
+	jae	mkd2			; no
+	mov	ds:[CT_DIRTY].HB,ch
+mkd2:	cmp	dl,ds:[CT_DIRTY2].LB	; right of it?
+	jbe	mkd3			; no
+	mov	ds:[CT_DIRTY2].LB,dl
+mkd3:	cmp	dh,ds:[CT_DIRTY2].HB	; below it?
+	jbe	mkd4			; no
+	mov	ds:[CT_DIRTY2].HB,dh
+mkd4:	popf
+	ret
+ENDPROC	mark_dirty
+
+CODE	ends
+
+	end

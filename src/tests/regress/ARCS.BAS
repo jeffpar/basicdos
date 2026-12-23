@@ -9,6 +9,7 @@
 	DIR ARCS.ZIP\ /S > ARCS.TMP
 	IF ERRORLEVEL THEN DEL ARCS.TMP : PRINT "ARCS skipped (unable to run ARCHIVE)" : END
 	M$ = "DIR /S" : W = 8 : GOSUB 100
+	IF L$ <> "       8 total      14,064 bytes total" THEN PRINT "DIR totals failed" : FAILS = FAILS + 1
 	DIR ARCS.ZIP\*.TXT > ARCS.TMP
 	M$ = "DIR root" : W = 7 : GOSUB 100
 	DIR ARCS.ZIP\S*.TXT > ARCS.TMP
@@ -26,9 +27,10 @@
 	DIR ARCS.ZIP\ /S /N /R /F > ARCS.TMP
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	LINE INPUT #1, A$
-	WHILE NOT EOF(1) : LINE INPUT #1, B$ : WEND
+	WHILE NOT EOF(1) : B$ = L$ : LINE INPUT #1, L$ : WEND
 	CLOSE #1
 	IF RIGHT$(A$, 19) <> "\ARCS.ZIP\STORE.TXT" OR RIGHT$(B$, 16) <> "\SUB\SHRINK2.TXT" THEN PRINT "DIR sort failed" : FAILS = FAILS + 1
+	IF L$ <> "       8 total      14,064 bytes total" THEN PRINT "DIR /F totals failed" : FAILS = FAILS + 1
 	DIR ARCS.BAS\
 	IF ERRORLEVEL = 0 THEN PRINT "DIR bad archive failed" : FAILS = FAILS + 1
 	COPY ARCS.ZIP\ ARCT /S
@@ -96,7 +98,8 @@
 	DATA "CRUNCH5.TXT", "CRUNCH6.TXT", "CRUNCH7.TXT", "CRUNCH8.TXT"
 	DATA ""
 	REM Count the files (all 1758 bytes) listed in ARCS.TMP whose lines
-	REM contain V$ (eg, a CRC); W is how many there should be
+	REM contain V$ (eg, a CRC); W is how many there should be.  L$ is
+	REM the last line (the grand totals, with /S)
 100	N = 0
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	WHILE NOT EOF(1)

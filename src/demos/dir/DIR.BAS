@@ -48,17 +48,17 @@
 	K$ = " " : IF ASC(F$) AND 2 THEN K$ = "*"
 	GOSUB 50 : PRINTF USING "%-8s %-3s%s"; N$, E$, K$;
 	L = CVL(MID$(F$, 6, 4))
-	IF ASC(F$) AND 16 THEN PRINT "    <DIR>"; ELSE PRINTF USING "%9d"; L;
+	IF ASC(F$) AND 16 THEN PRINT "    <DIR>"; ELSE PRINTF USING "%9d"; L; : N = N + 1
 	X = CVI(MID$(F$, 2, 2)) : IF X < 0 THEN X = X + 65536
 	H = X \ 2048 : M = (X \ 32) AND 63 : A$ = "a"
 	IF H >= 12 THEN H = H - 12 : A$ = "p"
 	IF H = 0 THEN H = 12
 	X = CVI(MID$(F$, 4, 2)) : IF X < 0 THEN X = X + 65536
 	PRINTF USING " %2d-%02d-%02d %2d:%02d%s"; (X \ 32) AND 15, X AND 31, (X \ 512 + 80) MOD 100, H, M, A$
-	N = N + 1 : T = T + L
+	T = T + L
 	F$ = DIR$
 	WEND
-	PRINTF USING "%8d files %10d bytes"; N, T
+	PRINTF USING "%8,d files %11,d bytes"; N, T
 	END
 50	' Split the name in F$ into N$ and E$ ("." and ".." have no extension)
 	N$ = MID$(F$, 10) : E$ = "" : I = INSTR(N$, ".")

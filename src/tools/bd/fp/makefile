@@ -12,5 +12,6 @@ fptest.obj: fptest.c
 	cl /c /FPa /I..\inc fptest.c
 
 fptest.exe: fptest.obj fptest.def
-	link fptest,fptest.ne,nul,..\lib\,fptest.def
+	link fptest,fptest.ne,fptest.map/map,..\lib\,fptest.def
 	stub fptest.ne fptest.exe
+	mapsym fptest.map

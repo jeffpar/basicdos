@@ -18,6 +18,11 @@ AFLAGS=/MX /R /D$(REL) /I..\..\INC
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
 #
 LST=NUL
+#
+# MAPSYM writes a program's symbol file (for DEBUG) in the current directory,
+# from its MAP file, so each rule runs it in OBJ.
+#
+MAPSYM=MAPSYM
 
 #
 # ARCHIVE.COM depends on OBJ\INCS, a file that's re-created whenever any
@@ -64,3 +69,6 @@ OBJ\ARCHIVE.COM: OBJ\ARCHIVE.OBJ OBJ\ARCDIR.OBJ OBJ\ARCSORT.OBJ OBJ\ARCIO.OBJ \
 	$(LINK) @ARCHIVE.LRF
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.EXE
+	CD OBJ
+	$(MAPSYM) $*.MAP
+	CD ..

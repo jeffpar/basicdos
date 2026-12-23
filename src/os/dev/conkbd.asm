@@ -32,7 +32,7 @@ CODE	segment byte public 'CODE'
 	EXTWORD	<kbd_focus>
 	EXTLONG	<kbd_int,wait_ptr>
 	EXTNEAR	<chk_opt,kbd_now,kbd_scan,set_bios,switch_focus>
-	EXTNEAR	<trap_key>
+	EXTNEAR	<trap_key,wait_sels>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -195,7 +195,10 @@ i09w:	ASSERT	STRUCT,ds:[0],CT
 	jz	i09x
 	and	ds:[CT_STATUS],NOT CTSTAT_ABORT
 	stc
-i09x:	pop	es
+i09x:
+	DEFLBL	key_sels,near
+	call	wait_sels		; can we restore ES and DS yet?
+	pop	es
 	pop	ds
 	pop	di
 	pop	dx

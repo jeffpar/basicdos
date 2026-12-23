@@ -115,13 +115,14 @@ FPU_COMFROMDEC	equ	1Ah		; and to FPU_FROMDEC
 ; FPU_DTOA converts the double at DS:SI to chars at ES:DI, where CX is the
 ; buffer length, DX is the width (minimum # of chars), AL is the precision
 ; (0FFh if none, or 80h+n for BASIC-style with n significant digits, where
-; n <= FPU_DIGITS), and AH contains sprintf-style flags (PF_LEFT, PF_ZERO, and
-; PF_HASH, which displays a space in lieu of a minus sign, as BASIC's PRINT
-; does).  Without a precision, the format is BASIC-style, with as many as
-; FPU_DIGITS significant digits (eg, "-.25", "1E+20"), which requires no more
-; than FPU_MAXCHARS chars; with a precision, the format is fixed-point with
-; that many fractional digits (eg, "-0.25" for a precision of 2).  Returns DI
-; pointing to the first byte after the last char.  Modifies AX, BX, CX, DX, SI.
+; n <= FPU_DIGITS), and AH contains sprintf-style flags (PF_LEFT, PF_ZERO,
+; PF_COMMA, and PF_HASH, which displays a space in lieu of a minus sign, as
+; BASIC's PRINT does).  Without a precision, the format is BASIC-style, with
+; as many as FPU_DIGITS significant digits (eg, "-.25", "1E+20"), which
+; requires no more than FPU_MAXCHARS chars; with a precision, the format is
+; fixed-point with that many fractional digits (eg, "-0.25" for a precision of
+; 2).  Returns DI pointing to the first byte after the last char.  Modifies
+; AX, BX, CX, DX, SI.
 ;
 ; FPU_TODEC and FPU_FROMDEC are the FPU-dependent primitives that FPU_DTOA
 ; and FPU_ATOD rely on.

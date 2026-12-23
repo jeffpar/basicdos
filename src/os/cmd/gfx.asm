@@ -12,6 +12,8 @@
 ; and POINT, PMAP, and WINDOW are in gfxpt.asm), which draw directly into CGA
 ; video memory in video modes 4 and 5 (320x200, 4 colors) and 6 (640x200, 2
 ; colors); in any other mode, they report an "Illegal function call" error.
+; A console in a window has no video memory in modes 4 and 5, so then they use
+; the functions in gfxwin.asm instead.
 ; The MOUSE statement and function are here, too (except for mouseReset,
 ; which is in libc.asm).
 ;
@@ -26,12 +28,12 @@
 ;
 	GFXDEFS equ 1
 	include	cmd.inc
-	include	bios.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<ioctlCon,strIllegal,rtError,mouseReset,mapPoint>
-	EXTNEAR	<setScale,releaseStr>
+	EXTNEAR	<strIllegal,rtError,mouseReset,mapPoint,setScale>
+	EXTNEAR	<releaseStr,getFrame>
+	EXTNEAR	<chkWin,winFill,winLine,winPixel,winPoint,winRow>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -165,7 +167,11 @@ DEFPROC	drawBox
 	mov	si,cx
 	call	drawLine		; left
 	jmp	short db9
-db3:	cmp	dx,di			; draw a filled box
+db3:	call	chkWin			; draw a filled box; in a window?
+	jnz	db3a			; no
+	call	winFill			; yes, so one request will do
+	jmp	short db9
+db3a:	cmp	dx,di
 	jle	db4
 	xchg	dx,di			; make sure DX <= DI
 db4:	push	di
@@ -420,7 +426,10 @@ dl0:	call	inClip			; are both points in the clip rect?
 	xchg	dx,di
 	jc	dl0b			; no
 	jmp	dlFast			; yes
-dl0b:	push	cx
+dl0b:	call	chkWin			; in a window?
+	jnz	dl0c			; no
+	jmp	winLine			; yes (GFX.DLL uses either algorithm)
+dl0c:	push	cx
 	push	dx
 	push	bp
 	sub	sp,10
@@ -490,7 +499,11 @@ dlFast:	push	bx
 	jae	df1			; no
 	xchg	cx,si			; yes, so swap the points
 	xchg	dx,di
-df1:	sub	di,dx
+df1:	call	chkWin			; in a window?
+	jnz	df1a			; no
+	call	winLine
+	jmp	df9
+df1a:	sub	di,dx
 	sub	si,cx
 	push	di			; push dy
 	push	si			; push x2 - x1
@@ -747,109 +760,6 @@ ENDPROC	gfxInit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getFrame
-;
-; Returns the video mode of STDOUT's console and the segment (or, in
-; protected mode, the selector) of its own video memory, which are cached in
-; GFX_MODE and GFX_FRAME (see gfxInit).
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	Carry clear if the console has video memory: DL = video mode, AX =
-;	segment (or selector) of its video memory
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	defSeg, gfxInit
-;
-DEFPROC	getFrame
-	mov	bx,ss:[PSP_HEAP]
-	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME
-	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
-	dec	dl			; is the mode cached?
-	jns	gf9			; yes (and carry is clear)
-	push	cx
-	mov	cl,1
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DX = video memory
-	jc	gf8
-	push	dx
-	mov	cl,0
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DL = video mode
-	pop	ax
-	jc	gf8
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].GFX_DATA.GFX_FRAME,ax
-	inc	dx
-	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,dl
-	dec	dx			; (and carry is clear)
-gf8:	pop	cx
-gf9:	ret
-ENDPROC	getFrame
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; peekBios
-;
-; The BIOS data's video fields (eg, the mode at 449h) describe whichever
-; console used the BIOS last, so for a byte of the BIOS data from EQUIP_FLAG
-; up to CRT_MODE_SET (which includes them all), PEEK asks the console for
-; its own (see IOCTL_GETMODE); a console that can't say (eg, a terminal)
-; leaves the byte as it is.  A POKE there is still ignored in protected
-; mode, since the BIOS data is read-only (see pokeByte).
-;
-; Inputs:
-;	AX = byte at DEF SEG:offset
-;	BX = offset
-;
-; Outputs:
-;	AX = that byte, or the console's, if it's one of those
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	peekByte
-;
-DEFPROC	peekBios
-	mov	dx,bx			; DX = offset
-	mov	bx,ss:[PSP_HEAP]
-	mov	bx,ss:[bx].PEEK_SEG.HW
-	not	bx			; BX = DEF SEG segment (see defSeg)
-;
-; Only segments up to 46h reach those fields (the last one ends at 465h),
-; so a segment above that can be skipped, and shifting one that isn't gives
-; its address without losing any bits.
-;
-	cmp	bx,(BIOS_DATA + offset CRT_MODE_SET - offset RS232_BASE) SHR 4
-	ja	pbs9			; not those fields
-	push	cx
-	mov	cl,4
-	shl	bx,cl
-	add	dx,bx			; DX = address
-	jc	pbs8			; past 64K
-	sub	dx,BIOS_DATA + offset EQUIP_FLAG - offset RS232_BASE
-	cmp	dx,offset CRT_MODE_SET - offset EQUIP_FLAG
-	jae	pbs8			; not those fields
-	add	dx,offset EQUIP_FLAG - offset RS232_BASE
-	push	ax
-	mov	cl,3			; DX = offset in the BIOS data
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DX = the console's byte
-	pop	ax
-	jc	pbs8			; (the console can't say)
-	xchg	ax,dx
-pbs8:	pop	cx
-pbs9:	ret
-ENDPROC	peekBios
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; setClip
 ;
 ; Clips drawing to the screen (GFX_VX1 through GFX_VY2).
@@ -967,7 +877,10 @@ ENDPROC	setLastPt
 ;	ciPoint, drawLine, gfxPset
 ;
 DEFPROC	setPixel
-	push	ax
+	call	chkWin			; in a window?
+	jnz	sp1			; no
+	jmp	winPixel
+sp1:	push	ax
 	push	cx
 	push	di
 	call	pixAddr			; DI, CL = shift, CH = mask
@@ -1007,7 +920,10 @@ ENDPROC	setPixel
 ;	gfxPoint
 ;
 DEFPROC	getPixel
-	push	cx
+	call	chkWin			; in a window?
+	jnz	gp0			; no
+	jmp	winPoint
+gp0:	push	cx
 	push	di
 	push	ax
 	call	pixAddr			; DI, CL = shift, CH = mask
@@ -1160,7 +1076,11 @@ hl2:	mov	ax,ss:[di].GFX_DATA.GFX_VX2	; AX = rightmost x
 hl3:	cmp	si,ax
 	jle	hl4
 	mov	si,ax
-hl4:	call	rowAddr
+hl4:	call	chkWin			; in a window?
+	jnz	hl4a			; no
+	call	winRow
+hl8x:	jmp	short hl8
+hl4a:	call	rowAddr
 	mov	di,ax			; DI = offset of the row
 	mov	al,bl			; AL = color (or pattern)
 	test	bh,1			; 2 bits per pixel?
@@ -1198,7 +1118,7 @@ hl6:	mov	bl,al			; BL = fill pattern
 	jnz	hl7			; no
 	and	ah,ch
 	call	maskByte
-hl8x:	jmp	short hl8
+	jmp	short hl8
 hl7:	call	maskByte		; the first byte
 	inc	di
 	mov	ah,ch			; AH = mask for the last byte

@@ -114,9 +114,10 @@ ENDPROC	dirOpts
 ; For /F, list the matches of a search (the first of which is in the DTA)
 ; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS", or with BASDOS32, the
 ; file's LFN, if it has one, after the directory's path; see dirName), one per
-; line, with no header or totals, and without "." and "..".  For /N, /T, or /Z,
-; the matches are sorted first (see dirSort).  An empty root directory
-; (DIRF_EMPTY) lists nothing.
+; line, with no header, and without "." and "..".  For /N, /T, or /Z, the
+; matches are sorted first (see dirSort).  The grand totals are printed at the
+; end (by dirSubs, for /S), and that's all an empty root directory (DIRF_EMPTY)
+; has.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -124,7 +125,8 @@ ENDPROC	dirOpts
 ;	DTA -> FFB of the first match
 ;
 ; Outputs:
-;	Carry set on error (AX = error code)
+;	Carry set on error (AX = error code); otherwise, AL is nonzero, since
+;	the totals have already been added (see dirAdd)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -133,20 +135,33 @@ ENDPROC	dirOpts
 ;	dirList
 ;
 DEFPROC	dirFull
-	test	DIR_FLAGS,DIRF_EMPTY	; is there anything to list?
-	jnz	df9			; no (carry clear)
 	push	di
+	test	DIR_FLAGS,DIRF_LISTED	; is this the first directory?
+	jnz	df0			; no
+	mov	dl,ds:[PSP_DTA].FFB_DRIVE
+	inc	dx			; DL = 1-based drive #
+	push	bx
+	mov	ah,DOS_DSK_GETINFO
+	int	21h
+	pop	bx
+	jc	df8a
+	mul	cx
+	mov	DIR_CLUS,ax		; bytes per cluster (see dirHeader)
+	call	dirZero
+	test	DIR_FLAGS,DIRF_EMPTY	; is there anything to list?
+	jnz	df4a			; no
+	or	DIR_FLAGS,DIRF_LISTED
 ;
 ; Build the prefix of every full name (the drive, the directory's path, and
 ; a path char after each) in LINEBUF, past the filespec: GETCWD puts the path
 ; (with no leading path char, and 64 bytes at most) at the end of LINEBUF,
 ; after room for "d:" and a path char.
 ;
-	lea	si,[bx].LINEBUF+191	; DS:SI -> 64-byte path buffer
+df0:	lea	si,[bx].LINEBUF+191	; DS:SI -> 64-byte path buffer
 	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
 	mov	ah,DOS_DSK_GETCWD
 	int	21h
-	jc	df8
+df8a:	jc	df8
 	lea	di,[si-3]		; DI -> the prefix
 	mov	al,ds:[PSP_DTA].FFB_DRIVE
 	add	al,'A'
@@ -163,8 +178,6 @@ df1:	lodsb
 	mov	al,[bx].PATH_CHAR	; (AH is still zero)
 	mov	[si-1],ax		; append a path char and null
 df2:	mov	al,DIR_FLAGS
-	or	al,DIRF_LISTED
-	mov	DIR_FLAGS,al
 	test	al,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; sorted? (carry clear)
 	jz	df3			; no
 	call	dirSort			; yes
@@ -173,17 +186,84 @@ df3:	cmp	ds:[PSP_DTA].FFB_NAME,'.'
 	je	df4			; it's "." or ".."
 	mov	dh,1
 	call	dirName			; print the prefix and the full name
+	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
+	jnz	df4			; yes, so it's not in the totals
+;
+; Add the file to the totals, with its size rounded up to a whole number of
+; clusters (as in dirList's totals); the cluster size is a power of 2.
+;
+	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
+	mov	dx,ds:[PSP_DTA].FFB_SIZE.HW
+	mov	cx,DIR_CLUS
+	dec	cx
+	add	ax,cx
+	adc	dx,0
+	not	cx
+	and	ax,cx			; DX:AX = # of bytes
+	mov	cx,1
+	call	dirAdd
 df4:	test	DIR_FLAGS,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
 	jz	df5			; not sorted
 	call	dirPull			; sorted, so get the next entry
 	jmp	short df6
+df4a:	jmp	short df7
 df5:	mov	ah,DOS_DSK_FNEXT
 	int	21h
 df6:	jnc	df3
-	clc
+	TESTSW	<'S'>			; /S?
+	jnz	df7a			; yes, so dirSubs prints the totals
+df7:	call	dirTotal
+df7a:	or	al,1			; AL is nonzero (and carry is clear)
 df8:	pop	di
-df9:	ret
+	ret
 ENDPROC	dirFull
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirAdd
+;
+; Add a directory's totals (or for /F, a file's) to the grand totals.  If the
+; bytes exceed 32 bits, the grand total stays at the largest value.  dirZero
+; zeroes the grand totals, and dirTotal prints them (in the same columns as
+; dirList's totals).
+;
+; Inputs:
+;	BP -> cmdDir's frame
+;	CX = # of files, DX:AX = # of bytes (dirAdd only); since the bytes are
+;	always a multiple of the cluster size (512 or more), a nonzero AL means
+;	that there's nothing to add (ie, dirTree's ERR_NOFILE, if no files
+;	matched, or dirFull's return value)
+;
+; Outputs:
+;	None (carry is clear after dirTotal)
+;
+; Modifies:
+;	AX (dirTotal), SI (dirAdd and dirZero)
+;
+; Called by:
+;	dirFull, dirSubs (all three)
+;
+DEFPROC	dirAdd
+	test	al,al			; is there anything to add?
+	jnz	da9			; no
+	add	DIR_FC.LW,cx
+	adc	DIR_FC.HW,0
+	add	DIR_BC.LW,ax
+	adc	DIR_BC.HW,dx
+	jnc	da9
+	mov	si,-1			; the total is too large
+	jmp	short da1
+	DEFLBL	dirZero,near
+	sub	si,si
+	mov	DIR_FC.LW,si
+	mov	DIR_FC.HW,si
+da1:	mov	DIR_BC.LW,si
+	mov	DIR_BC.HW,si
+da9:	ret
+	DEFLBL	dirTotal,near
+	PRINTF	<"%8,ld total %11,lu bytes total%n">,DIR_FC,:2,DIR_BC,:2
+	ret
+ENDPROC	dirAdd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -198,7 +278,12 @@ ENDPROC	dirFull
 ; listed (no block is needed, so nothing is left allocated if a CTRLC ends
 ; the listing).
 ;
+; dirTree calls this only for the first directory, so when it's done, it prints
+; the grand totals, if anything was listed; sb0 lists the subdirectories of
+; every directory, and adds each one's totals.
+;
 ; Inputs:
+;	AX, CX, and DX = the first directory's totals (see dirAdd)
 ;	BX -> CMDHEAP
 ;	DI -> end of the directory part of the filespec (in LINEBUF)
 ;	BP -> cmdDir's frame
@@ -213,7 +298,16 @@ ENDPROC	dirFull
 ;	dirTree
 ;
 DEFPROC	dirSubs
-	test	DIR_FLAGS,DIRF_NAME	; /N?
+	test	DIR_FLAGS,DIRF_FULL	; /F?
+	jnz	sa1			; yes, so dirFull maintains the totals
+	call	dirZero
+	call	dirAdd
+sa1:	call	sb0			; list all the subdirectories
+	jc	sb9
+	test	DIR_FLAGS,DIRF_LISTED	; was anything listed? (carry clear)
+	jnz	dirTotal		; yes
+	ret
+sb0:	test	DIR_FLAGS,DIRF_NAME	; /N?
 	jz	sb1			; no
 	sub	sp,SUB_NAME * 2
 	mov	si,sp
@@ -307,7 +401,9 @@ sb16:	pop	di
 	ret
 ;
 ; Append the subdirectory name at SI, and a path char, to the directory part
-; of the filespec at DI, and list it (dirTree returns its carry).
+; of the filespec at DI, and list it and then its own subdirectories (without
+; DIRF_SUBS, dirTree lists only the one directory, and returns its totals).  An
+; error ends the entire listing, so then DIRF_SUBS doesn't matter.
 ;
 sb17:	lodsb
 	stosb
@@ -316,7 +412,13 @@ sb17:	lodsb
 	dec	di
 	mov	al,[bx].PATH_CHAR
 	stosb
-	jmp	dirTree
+	and	DIR_FLAGS,NOT DIRF_SUBS
+	call	dirTree
+	jc	sb18
+	or	DIR_FLAGS,DIRF_SUBS
+	call	dirAdd
+	jmp	sb0
+sb18:	ret
 ;
 ; Find the next entry, but first, check for a CTRLC, since when nothing
 ; matches, a listing of many subdirectories writes nothing.

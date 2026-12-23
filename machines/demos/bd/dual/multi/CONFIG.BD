@@ -1,7 +1,7 @@
 REM Demonstration of dual monitors with multiple consoles per monitor
 LIBPATH=B:\BD\DLL
 SESSIONS=8
-PATH$="A:\BD\BIN;A:\BD\BAS;B:\BD\BAS;B:\BD\DEMOS;B:\BD\SAMPLES"
+PATH$="A:\BD\BIN;B:\BD\BAS;B:\BD\DEMOS;B:\BD\SAMPLES"
 CON=VKD:40,25,1
 SHELL=BD\BIN\COMMAND.COM DIR
 CON=VKD:40,25,1

@@ -20,6 +20,14 @@
 #define SCR_H           480
 
 /*
+ * Without a VGA, it's an EGA's mode 10h (640x350, 16 colors if the EGA has
+ * more than 64K), whose cells are only EGA_CELL pixels high.
+ */
+#define SM_EGAMODE      0x10
+#define EGA_H           350
+#define EGA_CELL        34
+
+/*
  * The grid: GRID_COLS x GRID_ROWS cells of CELL x CELL pixels, each room
  * drawn ROOM_GAP pixels inside its cell, so that walls don't touch.
  */
@@ -89,21 +97,6 @@ struct sysinfo {
 };
 
 /*
- * A console's cells, as IOCTL_GETCHAR with CH = GETCELLS reads them (see
- * SM.INC): a header with the console's last column (LO) and row (HI), the
- * rectangle of cells that changed (its right column is left of its left if
- * none did), and whether the console has the keyboard, followed by a row of
- * the console's columns at a time, each cell a character (LO) and its
- * attributes (HI).  CELLS_MAX is enough for 80x50.
- */
-#define CELLS_DIM       0
-#define CELLS_TL        1
-#define CELLS_BR        2
-#define CELLS_KBD       3
-#define CELLS_HDR       4
-#define CELLS_MAX       (CELLS_HDR + 80 * 50)
-
-/*
  * Functions in SMLIB.ASM
  */
 int  sm_sysinfo(struct sysinfo *);
@@ -119,16 +112,17 @@ void sm_sleep(int);
 int  sm_tick(void);
 int  sm_open(char *);
 void sm_close(int);
-int  sm_cells(int, int, unsigned *, int);
+int  sm_haskeys(int);
 int  sm_setkeys(int);
 int  sm_find(char *, char *, int);
 int  sm_start(char *, char *);
 
 /*
  * Functions in GFX.DLL (see SM.DEF's IMPORTS), which every program shares,
- * with a copy of its data for each session (its console and font)
+ * with a copy of its data for each session (its console)
  */
 int  far pascal GfxInit(void);
 void far pascal GfxFill(int, int, int, int, int);
 void far pascal GfxText(int, int, char far *, int, int);
-void far pascal GfxCells(int, int, unsigned far *, int);
+int  far pascal GfxAttach(int, int);
+int  far pascal GfxOpen(int, int, int, int);

@@ -28,17 +28,22 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	uart.inc
+	include	sym.inc
+	include	symapi.inc
 	include	version.inc
 
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<arm,cg1,cpu_call,ct1v,ct2a,dbg_brk,dbg_fault,dbgdev_com>
 	EXTNEAR	<cmd_help,cmd_l,disarm,ip_mem,peek_b,resume,skip_space,step>
+	EXTNEAR	<hw_off>
 	EXTNEAR	<chk_over,end_command,parse_addr,parse_hex,poke_b>
 	EXTNEAR	<get_char,get_line,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
 	EXTNEAR	<cmd_reset,newline,put_char,put_cmd,put_raw,put_string>
 	EXTNEAR	<dc_0f,dc_386,op_sreg,parse_sec,rsc5,rsc6,rsc7>
 	EXTNEAR	<help_line,help_tail>
+	EXTNEAR	<sym_int,sym_load,sym_ext,sym_prog>
+	EXTBYTE	<sym_buf,sym_pmode>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
 	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG>
@@ -278,6 +283,7 @@ cm4:	mov	byte ptr [di],0
 	jmp	cm8			; no, it terminated
 cm4c:	mov	[com_runs],2
 	mov	[notstart],1		; stop at the entry; start it on resume
+	call	com_sym
 	mov	ah,DOS_PSP_GET
 	int	21h			; BX = the program's PSP
 	pushf
@@ -326,7 +332,8 @@ cm7:	mov	si,offset FIND_MSG
 cm7b:	mov	bx,offset command	; BX -> the program name
 	call	put_err
 	jmp	short cm9r
-cm8:	cmp	[com_runs],2		; did the program terminate itself?
+cm8:	call	hw_off			; (ended with our breakpoints enabled)
+	cmp	[com_runs],2		; did the program terminate itself?
 	jne	cm9b			; no, Q did
 	mov	ah,DOS_PSP_RETCODE
 	int	21h			; AH = exit type
@@ -348,6 +355,12 @@ cm9:	call	disarm
 	cmp	[com_runs],2		; is a program loaded?
 	jne	cm9b			; no
 	inc	[com_runs]		; yes (and Q is terminating it)
+;
+; ES may still be the program's (as it is if Q is the first command), which
+; DOS would reload on the way back here, after freeing it.
+;
+	push	ds
+	pop	es
 	mov	ax,DOS_PSP_RETURN SHL 8
 	int	21h
 cm9b:	call	swap_vecs
@@ -448,6 +461,69 @@ ENDPROC	com_mem
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; com_sym
+;
+; Loads the symbol file of the program that we just loaded, if it has one
+; (see sym_load), and records where its segments are (see sym_prog).
+;
+; Inputs:
+;	command (the program's name), epb_ip (its CS:IP)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	com_main
+;
+DEFPROC	com_sym
+;
+; The monitor hasn't run yet, so cpu_mode isn't set: ask CPU for the mode, as
+; the monitor does (at ring 3, where we can't, selectors are our segments).
+; The flags are preserved because the program starts with them (see cm4c).
+;
+	pushf
+	push	ds
+	pop	es
+	mov	di,offset sym_buf	; ES:DI -> buffer (for GDTR and IDTR)
+	mov	ah,CPU_SYSREGS
+	call	cpu_call		; AX = MSW
+	mov	cl,0
+	jc	csy1
+	and	al,ADDR_SEL		; (the MSW's PE bit)
+	mov	cl,al
+csy1:	mov	si,offset command
+	push	cx
+	call	sym_ext
+	pop	cx
+	jc	csy9
+	call	sym_load
+	jc	csy9
+	mov	ah,DOS_PSP_GET
+	int	21h			; BX = the program's PSP
+	mov	ax,[epb_ip]._SEG	; AX = the program's CS
+;
+; A 32-bit (LE) program's file has nothing that says it's one, but its stack
+; is in its PSP, and it doesn't start at 100h (see load_le), which is true of
+; no other program.  Its objects are in a flat machine that we can't reach,
+; so they aren't placed: as 16-bit segments, their symbols would be wrong.
+;
+	cmp	bx,[epb_sp]._SEG	; is its stack in its PSP?
+	jne	csy2			; no
+	cmp	[epb_ip]._OFF,100h	; and does it start as a COM does?
+	jne	csy9			; no
+csy2:	mov	cl,[sym_pmode]
+	mov	ch,cl
+	or	ch,[com_r3]		; (at ring 3, selectors are segments)
+	call	sym_prog
+csy9:	popf
+	ret
+ENDPROC	com_sym
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; com_quit
 ;
 ; Program mode's Q command.
@@ -533,9 +609,9 @@ ENDPROC	com_exec2
 ; of the line becomes our PSP's command tail, and with the vectors unhooked
 ; (since com_main hooks them again), com_main parses it on its original
 ; stack; if the program can't be loaded, com_main comes back to com_lf, which
-; stops again, as it does with no program.  LN is still cmd_l's, except at
-; ring 3, where it needs CPU, and LS reads sectors (see com_rd), whether or
-; not a program is loaded.
+; stops again, as it does with no program.  LM and LN are still cmd_l's (but
+; not LN at ring 3, where it needs CPU), and LS reads sectors (see com_rd),
+; whether or not a program is loaded.
 ;
 ; Inputs:
 ;	SI -> command text after the L
@@ -551,12 +627,15 @@ ENDPROC	com_exec2
 ;	com_main (sets CMD_LN's entry; also via com_lf), com_rd (via ld9)
 ;
 DEFPROC	com_l
-	cmp	byte ptr [si],'N'	; LN?
+	mov	al,[si]
+	cmp	al,'M'			; LM?
+	je	ld0			; yes
+	cmp	al,'N'			; LN?
 	jne	ld1			; no
 	cmp	[com_r3],0		; at ring 3?
 	jne	ld9			; yes (no LN)
-	jmp	cmd_l
-ld1:	cmp	byte ptr [si],'S'	; LS?
+ld0:	jmp	cmd_l
+ld1:	cmp	al,'S'			; LS?
 	je	com_rd			; yes
 	call	skip_space
 	cmp	[com_runs],1		; is a program loaded?
@@ -1065,7 +1144,9 @@ ENDIF
 ; base (see r3_base), or an LDT selector (with RPL 3) in place of its base, so
 ; that at_ip can still compare addresses; anything else fails (eg, CPU_SYSREGS,
 ; so that the monitor works as it does with the 8086 CPU).  DM's first
-; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.
+; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.  CPU_DEBUG
+; goes to DOS as well (see DOS_UTL_MAPSEG), which takes a breakpoint's
+; address as it was set (BX:SI; see hw_arm), not as a linear address.
 ;
 ; Inputs:
 ;	The same as CPU's
@@ -1083,6 +1164,17 @@ ENDIF
 DEFPROC	r3_cpu
 	cmp	ah,CPU_RWMEM
 	je	r3_rwmem
+	cmp	ah,CPU_DEBUG
+	jne	rc0a
+	push	cx
+	push	di
+	mov	di,cx			; DX:DI = value
+	xchg	cx,ax			; CL = debug register #
+	DOSUTIL	MAPSEG,7
+	pop	di
+	pop	cx
+	ret
+rc0a:
 	cmp	ah,CPU_QUERY
 	jne	rc1
 	test	bx,bx			; the first block?
@@ -1629,9 +1721,9 @@ din0e:	mov	ds,cs:[0].DDH_DATA
 	mov	[com_port],ax
 ;
 ; Nothing else can fail, so install the hooks: INT 00h, INT 04h, INT 01h,
-; INT 03h, INT 13h, INT 21h, and the port's hardware interrupt (its IRQ, which
-; IOCTL_COMDEBUG returned in DX's top 4 bits), and then have the UART
-; interrupt us when data (or a BREAK) arrives, and have CPU give us any
+; INT 03h, INT 13h, INT 21h, INT 68h, and the port's hardware interrupt (its
+; IRQ, which IOCTL_COMDEBUG returned in DX's top 4 bits), and then have the
+; UART interrupt us when data (or a BREAK) arrives, and have CPU give us any
 ; fatal exception, too (see CPU_SETFAULT), keeping the previous handler
 ; (DOS's), which gets the exceptions that VT doesn't trap (see dbg_fault).
 ;
@@ -1648,6 +1740,10 @@ din0e:	mov	ds,cs:[0].DDH_DATA
 	call	sv1			; and INT 13h
 	mov	al,INT_DOSFUNC
 	call	sv1			; and INT 21h
+	mov	al,INT_SYM
+	mov	cx,offset sym_int
+	mov	dx,cs
+	call	far ptr DDINT_SETVEC	; and INT 68h (see sym_int)
 	pop	dx
 	mov	al,dh
 	mov	cl,4

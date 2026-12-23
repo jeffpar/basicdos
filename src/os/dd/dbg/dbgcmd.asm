@@ -10,7 +10,8 @@
 ; get_line, which reads a command line (program mode uses com_line instead),
 ; and the functions that parse its registers, values, addresses, and ranges,
 ; and the D commands that dump memory and disk sectors (see dump_memory and
-; dump_sec).  It's resident, and
+; dump_sec), and the hardware breakpoint functions (set_hw, hw_arm, and
+; hw_off).  It's resident, and
 ; it's separate because dbgdev.asm has no symbol space for it.
 ;
 	include	macros.inc
@@ -26,8 +27,9 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<chk_386,cpu_call,get_char,newline,put_char,space>
-	EXTNEAR	<hex_byte,hex_eax,hex_word,ax_mem,dump_blocks,dump_tbl>
+	EXTNEAR	<hex_byte,ax_mem,dump_blocks,dump_tbl>
 	EXTNEAR	<hex_addr,mem_carry,mem_io,peek_b,put_string,com_ds>
+	EXTNEAR	<ip_seg,sym_addr>
 	EXTBYTE	<FLAG_NAMES,HI_TAB,REG_TABLE,REGNAMES,command,cpu_mode>
 	EXTBYTE	<ip_mode,last_cmd,mem_mode>
 	EXTWORD	<mem_val>
@@ -35,6 +37,9 @@ CODE	segment word public 'CODE'
 	EXTWORD	<mem_seg,regs,com_port,dos_scb,dos_seg,dos_vars,dsec_end>
 	EXTWORD	<dump_base,dump_off,dump_seg>
 	EXTABS	<CMD_MAX,CPU_DUAL,R_IP,SEC_BYTES>
+	EXTBYTE	<bp_end,bp_tab,hw_hit,hw_num>
+	EXTWORD	<hw_dr7>
+	EXTABS	<BP_ARMED,BP_LIN,BP_SET,BP_SIZE>
 	public	gl1			; (patched by dbginit.asm)
 	public	rsc5,rsc6,rsc7		; (see com_ds, in dbginit.asm)
 
@@ -640,9 +645,10 @@ ENDPROC	hex_term
 ; parse_addr
 ;
 ; Parse [&|#][segment:]offset, where either may be a register name (see
-; parse_hex); & means real mode (in protected mode, the active session's V86
-; machine, if any; see ADDR_V86), and # protected mode (if CPU is the 80286
-; driver), and otherwise the address has the current mode; or parse %address,
+; parse_hex), or a symbol's name in place of both (see sym_addr); & means
+; real mode (in protected mode, the active session's V86 machine, if any;
+; see ADDR_V86), and # protected mode (if CPU is the 80286 driver), and
+; otherwise the address has the current mode; or parse %address,
 ; a linear address (see ADDR_LIN), or %%address, a physical one (ADDR_PHYS),
 ; of up to 8 hex digits, whose "segment" is bits 16-31 (see parse_h32, for
 ; what else it may be).  In a flat machine (see get_v86), an address with no
@@ -694,10 +700,21 @@ pa1:	cmp	byte ptr [si],'#'	; protected mode?
 pa2:	inc	si
 pa3:	test	al,ADDR_LIN		; in a flat machine (see get_v86)?
 	jz	pa3a			; no
-	mov	al,ADDR_LIN		; yes, so it's a linear address
-	jmp	short pa4a
+	mov	[mem_mode],ADDR_LIN	; yes, so it's a linear address,
+	call	sym_addr		; BP:AX = a symbol's (in its program)?
+	jc	pa4b			; no
+	mov	dx,bp
+	call	ph31			; plus or minus any terms
+	jmp	short pa4c
 pa3a:	mov	[mem_mode],al
-	call	parse_hex
+;
+; A symbol's name (see sym_addr) is a whole address, to which terms can be
+; added (or subtracted), as they can to an offset (eg, main+3).
+;
+	call	sym_addr		; BP:AX = a symbol's address?
+	jc	pa3b			; no
+	jmp	px1			; yes
+pa3b:	call	parse_hex
 	jc	pa9
 	cmp	byte ptr [si],':'
 	jne	pa8
@@ -713,8 +730,8 @@ pa4:	inc	si
 	inc	si
 	mov	al,ADDR_PHYS
 pa4a:	mov	[mem_mode],al
-	call	parse_h32		; DX:AX = address
-	jc	pa7
+pa4b:	call	parse_h32		; DX:AX = address
+pa4c:	jc	pa7
 ;
 ; A linear address can also be selector:offset (eg, ES:80, or CS:EIP in a
 ; flat machine), which is the selector's base plus the offset.
@@ -791,131 +808,6 @@ prg3:	xchg	bx,ax			; BX = count
 prg8:	stc
 prg9:	ret
 ENDPROC	parse_range
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cmd_i
-;
-; I port reads a byte from an I/O port and displays it, IW port reads a
-; word, and ID port (on an 80386) a dword.
-;
-; Inputs:
-;	SI -> command text after I
-;
-; Outputs:
-;	Carry set if invalid
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	CMD_TABLE
-;
-DEFPROC	cmd_i
-	call	io_port			; DX = port, BX = size
-	jc	ci9
-	call	end_command
-	jc	ci9
-	cmp	bl,2
-	je	ci1			; a word
-	jb	ci0			; a byte
-	db	66h
-	in	ax,dx			; IN EAX,DX
-	call	hex_eax
-	jmp	short ci2
-ci0:	in	al,dx
-	call	hex_byte
-	jmp	short ci2
-ci1:	in	ax,dx
-	call	hex_word
-ci2:	call	newline
-	clc
-ci9:	ret
-ENDPROC	cmd_i
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cmd_o
-;
-; O port value writes a byte to an I/O port, OW port value writes a word,
-; and OD port value (on an 80386) a dword.
-;
-; Inputs:
-;	SI -> command text after O
-;
-; Outputs:
-;	Carry set if invalid
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	CMD_TABLE
-;
-DEFPROC	cmd_o
-	call	io_port			; DX = port, BX = size
-	jc	co9
-	push	dx
-	cmp	bl,4			; a dword?
-	je	co0			; yes
-	call	parse_hex		; AX = value
-	jmp	short co1
-co0:	call	parse_h32		; DX:AX = value
-co1:	pop	cx
-	jc	co9
-	call	end_command
-	jc	co9
-	xchg	cx,dx			; DX = port, CX = bits 16-31
-	cmp	bl,2
-	je	co3			; a word (and carry is clear)
-	jb	co2			; a byte
-	push	cx
-	push	ax
-	db	66h
-	pop	ax			; POP EAX
-	db	66h			; OUT DX,EAX
-co3:	out	dx,ax
-	ret
-;
-; O writes a byte, so a larger value is invalid.
-;
-co2:	cmp	ah,1
-	cmc
-	jc	co9
-	out	dx,al
-co9:	ret
-ENDPROC	cmd_o
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; io_port
-;
-; Parses the B, W, or D (if any) and the port that follow I or O (see
-; get_size).
-;
-; Inputs:
-;	SI -> command text after I or O
-;
-; Outputs:
-;	If carry clear, DX = port, BX = size, and SI -> next character
-;	If carry set, there's no port, or it's a dword without an 80386
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	cmd_i, cmd_o
-;
-DEFPROC	io_port
-	call	get_size		; BX = size
-	cmp	bl,4			; a dword?
-	jne	ip1			; no
-	call	chk_386			; an 80386?
-	jc	ip9			; no
-ip1:	call	parse_hex		; AX = port
-	xchg	dx,ax
-ip9:	ret
-ENDPROC	io_port
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1427,6 +1319,281 @@ DEFPROC	put_val
 	loop	put_val
 	ret
 ENDPROC	put_val
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_hw
+;
+; Sets hardware breakpoint BX to the address at SI, and the length after it
+; (1, 2, or 4 bytes; the default is 1, which is all that BE's can be), if
+; CPU has debug registers for it (see CPU_DEBUG) and fewer than four others
+; are set.  The registers hold linear addresses, which we work out now (see
+; hw_lin and hw_arm); there's none for a physical address.  At ring 3,
+; where we can't tell, DOS works it out instead (see r3_cpu), from the
+; address as it was set.
+;
+; Inputs:
+;	BX -> BP_TAB entry, DH = its last byte (BP_HW and the R/W bits)
+;	SI -> address (the default segment is D's, or for BE, CS) and length
+;
+; Outputs:
+;	Carry clear if successful, set if invalid
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, BP
+;
+; Called by:
+;	cmd_b
+;
+DEFPROC	set_hw
+	push	dx
+	mov	ax,(CPU_DEBUG SHL 8) OR 6
+	call	cpu_call		; are there debug registers?
+	pop	dx
+	jc	sw9			; no
+	mov	di,offset bp_tab
+	mov	al,4			; AL = the registers that are free
+sw0:	add	di,BP_SIZE		; (the temporary one never has one)
+	cmp	di,offset bp_end
+	jae	sw0a
+	cmp	di,bx			; the one we're setting?
+	je	sw0			; yes
+	test	byte ptr [di+5],BP_SET
+	jz	sw0
+	cmp	byte ptr [di+10],0	; a hardware breakpoint?
+	je	sw0			; no
+	dec	al			; yes, so it has one
+	jnz	sw0
+	stc				; (and that's all four)
+	ret
+sw0a:	mov	bp,[dump_seg]
+	test	dh,03h			; BE (R/W = 00)?
+	jnz	sw0b			; no
+	call	ip_seg
+	xchg	bp,ax			; yes, so the default segment is CS
+sw0b:	push	dx
+	call	parse_addr		; BP:AX = address (in mem_mode)
+	pop	dx
+	jc	sw9
+	xchg	di,ax			; BP:DI = address
+	mov	ax,1			; AX = length
+	call	end_command		; is there one?
+	jnc	sw1			; no
+	push	dx
+	call	parse_hex
+	pop	dx
+	jc	sw9
+	call	end_command
+	jc	sw9
+;
+; DR7's LEN bits are the length - 1 (which can't be 2), and the processor
+; requires the address to be a multiple of the length.
+;
+sw1:	dec	ax
+	cmp	ax,3			; is the length 1-4?
+	ja	sw8			; no
+	cmp	al,2			; 3?
+	je	sw8			; yes
+	test	di,ax			; is the address a multiple of it?
+	jz	sw1a			; yes
+sw8:	stc
+sw9:	ret
+sw7:	pop	dx
+	jmp	sw8
+sw1a:	test	dh,03h			; BE (R/W = 00)?
+	jnz	sw1b			; no
+	test	al,al			; is its length 1 (LEN must be 00)?
+	jnz	sw8			; no
+sw1b:	shl	al,1
+	shl	al,1
+	or	dh,al			; DH = BP_HW, and its LEN and R/W bits
+	mov	al,[mem_mode]
+	test	al,ADDR_PHYS		; a physical address?
+	jnz	sw8			; yes
+	mov	ah,BP_LIN		; (listed as one; see bl_mode)
+	test	al,ADDR_LIN		; a linear address?
+	jnz	sw2			; yes
+	mov	ah,al
+sw2:	push	dx
+	push	ax
+	call	hw_lin			; DX:CX = its linear address
+	pop	ax
+	jc	sw7			; (it has none)
+	mov	[bx],di
+	mov	[bx+2],bp
+	mov	[bx+6],cx
+	mov	[bx+8],dx
+	or	ah,BP_SET		; (carry is clear)
+	mov	[bx+5],ah
+	pop	dx
+	mov	[bx+10],dh		; (its last byte)
+	ret
+ENDPROC	set_hw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hw_lin
+;
+; Returns an address's linear address, which is what a debug register holds:
+; a selector's base plus the offset, or a real-mode address's own, which is
+; right in real mode and in a V86 machine that we're stopped in (see put_bp).
+; Its hw_ip entry compares a hardware breakpoint's with CS:IP's, for arm.
+;
+; Inputs:
+;	AL = mode, BP:DI = address, or BX -> BP_TAB entry (hw_ip)
+;
+; Outputs:
+;	Carry clear if it has one: DX:CX = linear address, or ZF set if the
+;	breakpoint is at CS:IP (hw_ip)
+;
+; Modifies:
+;	AX, CX, DX, mem_seg and mem_mode, or only AX and those (hw_ip)
+;
+; Called by:
+;	arm (via hw_ip), set_hw
+;
+DEFPROC	hw_lin
+	mov	dx,bp
+	mov	cx,di			; DX:CX = the address, if it's linear
+	test	al,ADDR_LIN		; is it?
+	jnz	hl9			; yes (and carry is clear)
+	test	al,ADDR_SEL		; a selector's?
+	jz	hl1			; no
+	push	di
+	mov	ax,bp
+	sub	cx,cx
+	call	sel_lin			; mem_seg:DI = its linear address
+	mov	cx,di
+	mov	dx,[mem_seg]
+	pop	di
+	ret
+hl1:	cmp	al,[ip_mode]		; real mode, or stopped in a machine?
+	stc
+	jne	hl9			; no
+	mov	ax,16
+	mul	bp
+	add	ax,di
+	adc	dx,0			; (which clears carry)
+	xchg	cx,ax			; DX:CX = segment * 16 + offset
+hl9:	ret
+	DEFLBL	hw_ip,near
+	push	bp
+	push	cx
+	push	dx
+	push	di
+	mov	di,offset regs
+	mov	di,[di+R_IP]
+	call	ip_seg			; AX = CS, CL = its mode
+	xchg	bp,ax
+	xchg	ax,cx
+	call	hw_lin			; DX:CX = CS:IP's linear address
+	sbb	ax,ax			; does it have one?
+	jnz	hl8			; no (and ZF is clear)
+	cmp	cx,[bx+6]
+	jne	hl8
+	cmp	dx,[bx+8]
+hl8:	pop	di
+	pop	dx
+	pop	cx
+	pop	bp
+	ret
+ENDPROC	hw_lin
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hw_arm
+;
+; Loads the next debug register (DR0-DR3, in bp_tab's order, which is how
+; list_bps matches DR6's bits to breakpoints) with a hardware breakpoint's
+; linear address, and adds its bits to hw_dr7: its R/W and LEN bits, and its
+; L and G bits (both, since a task switch clears L).  If CPU can't load the
+; register (eg, at ring 3, the selector is no longer the program's; see
+; r3_cpu), the breakpoint isn't enabled.
+;
+; Inputs:
+;	BX -> BP_TAB entry
+;
+; Outputs:
+;	hw_num and hw_dr7 updated, and the breakpoint is BP_ARMED if enabled
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	arm
+;
+DEFPROC	hw_arm
+	push	dx
+	mov	al,[hw_num]		; AL = debug register #
+	inc	[hw_num]
+	push	ax
+	mov	ah,CPU_DEBUG
+	mov	cx,[bx+6]
+	mov	dx,[bx+8]		; DX:CX = its linear address
+	mov	si,[bx]
+	push	bx
+	mov	bx,[bx+2]		; BX:SI = as it was set (see r3_cpu)
+	call	cpu_call
+	pop	bx
+	pop	cx
+	jc	hm9
+	add	cl,cl			; CL = register # * 2
+	mov	al,[bx+10]		; (its last byte)
+	and	ax,0Fh			; AX = its LEN and R/W bits
+	shl	ax,cl
+	shl	ax,cl			; (4 bits per register, from bit 16)
+	or	hw_dr7[2],ax
+	mov	ax,3			; AX = its L and G bits
+	shl	ax,cl			; (2 bits per register)
+	or	[hw_dr7],ax
+	or	byte ptr [bx+5],BP_ARMED
+hm9:	pop	dx
+	ret
+ENDPROC	hw_arm
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hw_off
+;
+; Disables our hardware breakpoints, if arm enabled any, before the monitor
+; touches any memory, and gets DR6 (which CPU clears) to see whether any
+; stopped us: hw_hit is DR6's B0-B3 if they're ours, or 80h if any is set
+; when we have none enabled, which is another debugger's breakpoint (eg,
+; DEBUG's, run as a program, whose breakpoint the kernel reached).
+;
+; Inputs:
+;	hw_dr7 (nonzero if ours are enabled)
+;
+; Outputs:
+;	hw_hit updated, and hw_dr7 is zero
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	com_main, monitor
+;
+DEFPROC	hw_off
+	mov	ax,(CPU_DEBUG SHL 8) OR 6
+	mov	bl,80h
+	sub	cx,cx
+	cmp	[hw_dr7],cx		; are ours enabled?
+	je	hf1			; no
+	mov	[hw_dr7],cx
+	cwd
+	inc	ax			; yes, so DR7 = 0
+	mov	bl,0Fh
+hf1:	call	cpu_call		; AX = DR6
+	jnc	hf2
+	mov	al,0			; (there are no debug registers)
+hf2:	and	al,0Fh			; any of B0-B3?
+	jz	hf3			; no
+	and	al,bl			; ours?
+	jnz	hf3			; yes
+	mov	al,bl			; no, another debugger's
+hf3:	mov	[hw_hit],al
+	ret
+ENDPROC	hw_off
 
 CODE	ends
 

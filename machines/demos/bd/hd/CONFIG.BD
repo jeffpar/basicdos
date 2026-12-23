@@ -1,8 +1,105 @@
-REM Demonstration of a single-console hard disk configuration, with networking
-REM support for NE2000 network adapters
-DEVICE=BD\SYS\NE2000.SYS
+REM BASIC-DOS hard disk configuration file: its startup menus offer the
+REM configurations that the machine's hardware supports (see "Startup Menus"
+REM in the manual): a processor mode (on an 80286 or later), a console layout,
+REM networking, and then a debugger.  Pressing ENTER at every menu selects
+REM protected mode, one video console, networking, and no debugger.
+
 PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN"
+
+[MENU:386]
+SUBMENU=RM,Real mode
+SUBMENU=PM286,Protected mode (286)
+SUBMENU=PM386,Protected mode (386)
+MENUDEFAULT=PM386
+
+[MENU:286]
+SUBMENU=RM,Real mode
+SUBMENU=PM286,Protected mode (286)
+MENUDEFAULT=PM286
+
+[MENU]
+INCLUDE=LAYOUTS
+
+[RM]
+CPU=8088
+INCLUDE=LAYOUTS
+
+[PM286]
+CPU=80286
+INCLUDE=LAYOUTS
+
+[PM386]
+INCLUDE=LAYOUTS
+
+[LAYOUTS:VIDEO]
+SUBMENU=S80,Video console
+SUBMENU=D40,Split-screen demo
+SUBMENU=P80,Multiple console demo
+SUBMENU=VT100,Additional VT100 console
+MENUDEFAULT=S80
+
+[LAYOUTS]
+SUBMENU=TERM,VT100 console (COM1)
+
+[S80]
 SHELL=BD\BIN\COMMAND.COM HELLO
+INCLUDE=NETWORK
+
+[D40:128K]
+CON=VKD:40,25,1
+SHELL=BD\BIN\COMMAND.COM HELLO
+CON=VKD:40,25,1
+SHELL=BD\BIN\COMMAND.COM DIR
+INCLUDE=NETWORK
+
+[P80:256K]
+SHELL=BD\BIN\COMMAND.COM HELLO
+SHELL=BD\BIN\COMMAND.COM PIPES.BAT
+SHELL=BD\BIN\COMMAND.COM PRIMES.BAS
+INCLUDE=NETWORK
+
+[VT100:VIDEO+COM1+128K]
+SHELL=BD\BIN\COMMAND.COM HELLO
+CON=COM1:9600,N,8,1,VT100
+SHELL=BD\BIN\COMMAND.COM
+INCLUDE=NETWORK
+
+[TERM:COM1]
+SKIP=VKD
+CON=COM1:9600,N,8,1,VT100
+SHELL=BD\BIN\COMMAND.COM
+INCLUDE=NETWORK
+
+[NETWORK]
+SUBMENU=NONET,No networking
+SUBMENU=NET,Install networking drivers
+MENUDEFAULT=NET
+
+[NONET]
+INCLUDE=DEBUGGER
+
+[NET:256K]
+REM Each adapter's driver is installed only if the machine has that adapter;
+REM without one, TCP.SYS uses COM2.
+DEVICE=BD\SYS\RTL8139.SYS
+DEVICE=BD\SYS\E100.SYS
+DEVICE=BD\SYS\NE2000.SYS
+DEVICE=BD\SYS\SMB.SYS
+INCLUDE=DEBUGGER
+
+[DEBUGGER]
+MENUITEM=NODEBUG,No debugger
+MENUITEM=DEBUG1,Install debugger on COM1
+MENUITEM=DEBUG2,Install debugger on COM2
+MENUDEFAULT=NODEBUG
+
+[NODEBUG]
+
+[DEBUG1:COM1+256K]
+DEVICE=BD\BIN\DEBUG.COM COM1:9600,N,8,1
+
+[DEBUG2:COM2+256K]
+DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1
 
 [COMMON:640K]
 DEVICE=BD\SYS\VDISK.SYS

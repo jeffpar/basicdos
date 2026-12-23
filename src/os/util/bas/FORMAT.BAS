@@ -254,8 +254,14 @@
 	X = 0 : U = 0 : IF F3 THEN CN = CN - 1
 	IF S = 0 THEN GOTO 85
 	O$ = W$ + "F"
+	' PATH$ may not have our folder, where SYS is, too, if we were run by
+	' path (eg, B:\BD\BAS\FORMAT), so add it (all but our name) until then
+	PA$ = PATH$ : A$ = ";" + ARG$(0) : I = LEN(A$)
+	WHILE INSTR(";:/\", MID$(A$, I, 1)) = 0 : I = I - 1 : WEND
+	PATH$ = PA$ + LEFT$(A$, I)
 	SYS D$ O$
 	X = ERRORLEVEL
+	PATH$ = PA$
 	DOS &H3600, 0, 0, ASC(D$) - 64 : U = CN - (DOS(1) AND 65535)
 	IF F3 = 0 THEN GOTO 85
 	' The free count is at offset 1E8h of sector 1
@@ -275,10 +281,13 @@
 	IF F3 = 0 THEN PRINT ","; E; "root entries";
 	PRINT
 	PRINT "("; G$; ")"
-	L# = K * 512
-	PRINT CN * L#; "bytes total disk space"
-	IF S THEN PRINT U * L#; "bytes used by system"
-	PRINT (CN - U) * L#; "bytes available on disk"
+	C = CN : T$ = "total disk space" : GOSUB 88
+	IF S THEN C = U : T$ = "used by system" : GOSUB 88
+	C = CN - U : T$ = "available on disk"
+88	' Print the size of C clusters, followed by T$.  A volume can be larger
+	' than 2Gb, so the thousands (TH) are separate from the rest (RM)
+	RM = (C MOD 1000) * K * 512 : TH = (C \ 1000) * K * 512 + RM \ 1000
+	IF TH THEN PRINTF USING "%9,d,%03d bytes %s"; TH, RM MOD 1000, T$ ELSE PRINTF USING "%13d bytes %s"; RM, T$
 	RETURN
 90	' Warn that the data X$ (on a drive or in a file) will be lost, and
 	' end unless Y is typed
