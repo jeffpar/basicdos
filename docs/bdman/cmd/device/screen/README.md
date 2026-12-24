@@ -27,7 +27,7 @@ When a BAS program that used a graphics mode ends (or is aborted), the video mod
 
 > CLS
 
-Clears the console using the background color and moves the cursor to the top left corner.  After [VIEW PRINT](#view-print), only the scrolling rows are cleared, and the cursor moves to the first one.  Outside a BAS program (eg, at the prompt), CLS also restores a console's border, if [WIDTH](#width) or [MODE](../../external/mode/) removed it (eg, `MODE 40` in a 40-column console).
+Clears the console using the background color and moves the cursor to the top left corner.  After [VIEW PRINT](#view-print), only the scrolling rows are cleared, and the cursor moves to the first one.  In a graphics mode, as in Microsoft BASIC, the center of the screen (or of the viewport; see [VIEW](../graphics/#view)) becomes the last point referenced (see [Graphics Commands](../graphics/)).  Outside a BAS program (eg, at the prompt), CLS also restores a console's border, if [WIDTH](#width) or [MODE](../../external/mode/) removed it (eg, `MODE 40` in a 40-column console).
 
 ### COLOR
 
@@ -68,7 +68,8 @@ So that programs written for a 25-row screen still run on a 24-row terminal, LOC
 
 ### PRINT
 
-> PRINT [#*n*,][*expression*][*separator*][*expression*]...
+> PRINT [#*n*,][*expression*][*separator*][*expression*]...\
+> PRINT USING *template*;[*number*][*separator*][*number*]...
 
 Prints a series of values.  Each *separator* is a semicolon, which prints the next value immediately after the previous one, or a comma, which prints a tab; a space or tab between values works like a semicolon.  As in Microsoft BASIC, a separator can also begin the list or follow another separator (eg, `PRINT;"A"` or `PRINT X,,Y`).  Numbers are printed with a leading space (or minus sign) and a trailing space.  If the list ends with a semicolon or comma, the cursor remains on the same line; otherwise, PRINT moves to the next line.
 
@@ -77,22 +78,31 @@ With #*n*, PRINT writes the same output to file *n*, which must be open for OUTP
 	PRINT "A"; 1; "B", 2
 	A 1 B	 2
 
+On the PC's display, a character printed in the last column of the last row doesn't scroll the screen until something else is printed after it (or the line ends), and if the cursor is moved first (eg, with [LOCATE](#locate) or [CLS](#cls)), the screen doesn't scroll at all, so a program can fill the bottom row (eg, `LOCATE 25,1:PRINT STRING$(80,"-");`), as in IBM PC BASIC.  Until then, the cursor waits in the last column.
+
+With USING, PRINT prints each number in a field of *template*, as in Microsoft BASIC, but only numeric fields are supported: a series of `#` (one for each digit position), with an optional period (the `#`s after it are decimal places), and a comma anywhere before the period to print commas between thousands (it counts as a position).  Any other character is printed as is.  The template is reused while numbers remain, and printing ends at the first field without a number.
+
+	PRINT USING "Total: ###,###.## (## items)"; 12345.678, 12
+	Total:  12,345.68 (12 items)
+
+A template without a field is an "Illegal function call" (5) and a string value is a "Type mismatch" (13); a field can't be wider than 99 characters, and the output of one statement is limited to 255 characters ("String too long").  PRINT USING works by converting the template to a [PRINTF](#printf) format, so the differences listed in [How to replace PRINT USING](#how-to-replace-print-using) apply: a number that doesn't fit widens its field (without a leading `%`), halves round to the nearest even digit, and a number less than 1 is printed with a leading zero if there's room.  Fields for strings and the other numeric fields (`+`, `-`, `**`, `$$`, and `^^^^`) aren't supported (they print as is), and neither are PRINT #*n*, USING and LPRINT USING; use PRINTF USING for those.  PRINT USING isn't available on low memory systems.
+
 On the PC's display, as in PC DOS, control characters other than BELL (7, which beeps), BACKSPACE (8), TAB (9), LINEFEED (10), and RETURN (13) are displayed as the PC's graphic characters (eg, `PRINT CHR$(14)` displays a musical note); unlike IBM PC BASIC, characters such as CHR$(12) and CHR$(28)-CHR$(31) don't clear the screen or move the cursor.  On a serial console, they're sent to the terminal as they are.
 
 ### PRINTF
 
 > PRINTF [#*n*,]USING *format*;[*value*][*separator*][*value*]...
 
-Prints the values using the C-style specifiers in *format*, as a simpler alternative to the PRINT USING of other BASICs.  Each `%` specifier takes the next value: `%d` or `%u` prints a number (`%x` in hexadecimal, and `%#d` with a leading space for positive numbers, like PRINT), `%f` prints a double (BASIC-style unless a precision is given), `%s` prints a string, and `%c` prints a character (from a number or the first character of a string).  Specifiers accept the `-` flag (left-justify), a width, and a precision (eg, `%5d`, `%-8.3s`, `%.2f`), and `%%` prints a percent sign.  A `,` flag, before or after the width, makes `%d`, `%u`, and `%f` print commas between thousands (eg, `%,d` prints 1234567 as `1,234,567`, and `%12,.2f` prints 1234.5 as `    1,234.50`); the width includes the commas.  Other specifiers print part of a number that holds a packed DOS date or time (eg, from a [DIR$](../../basic/func/#dir) entry): `%M`, `%D`, and `%Y` print a date's month, day, and year (`%X` prints the year with 2 digits), `%F` and `%W` print the names of its month and day of the week (eg, `%.3F` prints `Oct`), and `%H`, `%N`, and `%S` print a time's hour, minute, and second (`%G` prints a 12-hour hour, and `%A` prints `a` or `p`).  `%n` takes no value; it starts a new line (a carriage return and line feed).  Since the values carry their own types, size modifiers like `l` are unnecessary, and a value of the wrong type prints its specifier unchanged.  Each *separator* is a semicolon, comma, space, or tab (only *format* determines what's printed), and as with PRINT, the cursor moves to the next line unless the list ends with a semicolon or comma.  With #*n*, PRINTF writes the same output to file *n*, which must be open for OUTPUT or APPEND.
+Prints the values using the C-style specifiers in *format*, as a simpler and more capable alternative to the PRINT USING of other BASICs.  Each `%` specifier takes the next value: `%d` or `%u` prints a number (`%x` in hexadecimal, and `%#d` with a leading space for positive numbers, like PRINT), `%f` prints a double (BASIC-style unless a precision is given), `%s` prints a string, and `%c` prints a character (from a number or the first character of a string).  Specifiers accept the `-` flag (left-justify), a width, and a precision (eg, `%5d`, `%-8.3s`, `%.2f`), and `%%` prints a percent sign.  A `,` flag, before or after the width, makes `%d`, `%u`, and `%f` print commas between thousands (eg, `%,d` prints 1234567 as `1,234,567`, and `%12,.2f` prints 1234.5 as `    1,234.50`); the width includes the commas.  Other specifiers print part of a number that holds a packed DOS date or time (eg, from a [DIR$](../../basic/func/#dir) entry): `%M`, `%D`, and `%Y` print a date's month, day, and year (`%X` prints the year with 2 digits), `%F` and `%W` print the names of its month and day of the week (eg, `%.3F` prints `Oct`), and `%H`, `%N`, and `%S` print a time's hour, minute, and second (`%G` prints a 12-hour hour, and `%A` prints `a` or `p`).  `%n` takes no value; it starts a new line (a carriage return and line feed).  Since the values carry their own types, size modifiers like `l` are unnecessary, and a value of the wrong type prints its specifier unchanged.  Each *separator* is a semicolon, comma, space, or tab (only *format* determines what's printed), and as with PRINT, the cursor moves to the next line unless the list ends with a semicolon or comma.  With #*n*, PRINTF writes the same output to file *n*, which must be open for OUTPUT or APPEND.
 
 	PRINTF USING "%-6s|%5d|%.2f"; "abc", 42, 3.14159
 	abc   |   42|3.14
 
-Comma print zones aren't supported yet (commas currently print a tab).  PRINT USING isn't supported, and won't be, since PRINTF USING covers the same needs (see below).
+Comma print zones aren't supported yet (commas currently print a tab).  [PRINT](#print) USING supports only numeric fields (`#`, comma, and period), since PRINTF USING covers the same needs (see below).
 
 #### How to replace PRINT USING
 
-The PRINT USING (and LPRINT USING) statement of other BASICs formats values with templates, such as `"###.##"`.  To convert one to PRINTF USING, replace each field of the template with the corresponding specifier:
+The PRINT USING (and LPRINT USING) statement of other BASICs formats values with templates, such as `"###.##"`.  BASIC-DOS's PRINT USING supports the numeric fields made of `#`, comma, and period (see [PRINT](#print)); for anything else, convert the statement to PRINTF USING: replace each field of the template with the corresponding specifier:
 
 | PRINT USING | PRINTF USING | Notes |
 |-------------|--------------|-------|
@@ -144,7 +154,7 @@ Sets the screen mode on a color adapter:
 - 1: 320x200 graphics (4 colors)
 - 2: 640x200 graphics (2 colors)
 
-A *burst* of 0 disables color in mode 0, and a *burst* of 1 disables color in mode 1.  Changing the mode clears the screen and removes the console's border, if any, so the console occupies the entire screen.  Text output (eg, PRINT) works in all modes.
+A *burst* of 0 disables color in mode 0, and a *burst* of 1 disables color in mode 1.  Changing the mode clears the screen and removes the console's border, if any, so the console occupies the entire screen; in a graphics mode, its center becomes the last point referenced, as after [CLS](#cls).  Text output (eg, PRINT) works in all modes.
 
 While a console is in any mode other than its original mode (eg, a graphics mode, or 40 columns in an 80-column console), it uses the entire screen, so other consoles on the same display can't be seen, but they keep running: their screens are saved in memory, where their output continues, and when that console returns to its original mode (eg, when its BAS program ends, which restores the mode), their screens are displayed again, with everything they wrote meanwhile.  Switching the focus to one of them (eg, with Shift-Tab) displays them right away, and hides that console instead: its screen is saved, its graphics statements keep drawing there, and anything else it displays (eg, PRINT, or another mode change) waits until the focus returns to it, when its mode and screen are restored.  So a program in a graphics mode can always be left, or ended from another console (see [KILL](../../system/#kill)).  A mode change in one of the other consoles waits until that console returns to its original mode, and a POKE to video memory (after DEF SEG) always changes the screen itself.  If there isn't enough memory to save the screens, the other consoles are paused instead, and the focus can't leave that console: any output they produce waits until it returns to its original mode, and their earlier screen contents are not restored.
 

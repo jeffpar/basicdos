@@ -34,7 +34,7 @@ Wait a few seconds for the BASIC-DOS banner to appear on the VT100 (with no disp
 
 Type `CLAUDE` to ask Claude questions; the page connects COM2 to Claude, and asks for your Claude API key, or you can add it to the page's address as `#claudekey=` followed by the key (see [CLAUDE](/docs/bdman/cmd/external/claude/)).
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
+Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
 
 The VT100 has DEC's Advanced Video Option (AVO), which gives it bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [Hard Disk](../../hd/xt/) demo's [VT100 Console](../../hd/xt/vt100/noavo/) configuration also has a VT100 without the AVO.
 

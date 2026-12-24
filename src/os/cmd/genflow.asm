@@ -294,8 +294,9 @@ ENDPROC	genReturn
 ;
 ; genEnd
 ;
-; Generate code for "END [n]" (and "STOP [n]", which is currently the same),
-; which sets ERRORLEVEL to n (default 0) and ends the program.
+; Generate code for "END [n]" (and "STOP [n]" and "SYSTEM [n]", which are
+; currently the same), which sets ERRORLEVEL to n (default 0) and ends the
+; program.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -308,7 +309,7 @@ ENDPROC	genReturn
 ;	Any
 ;
 ; Called by:
-;	isProgram (compares it), KEYWORD_TOKENS (END and STOP)
+;	isProgram (compares it), KEYWORD_TOKENS (END, STOP, and SYSTEM)
 ;
 DEFPROC	genEnd
 	call	genExpr			; push the value, if any
@@ -565,13 +566,18 @@ gnx4:	stosw
 	pop	si
 	sub	si,13			; DX:SI -> the FOR's JMP
 	call	patchHere		; patch it to jump here
+;
+; Anything but a comma that follows is left for genCommands to check, since
+; it may be a keyword that ends the commands (eg, the ELSE in "IF A THEN NEXT
+; ELSE GOTO 10").
+;
 	call	getNextSymbol		; another variable (eg, "NEXT I,J")?
-	jc	gnx9
-	jz	gnx9			; no (carry clear)
+	jbe	gnx8			; no
 	cmp	al,','
-	jne	gnx8
+	stc
+	jne	gnx9
 	jmp	gnx1
-gnx8:	stc
+gnx8:	clc
 gnx9:	ret
 ;
 ; A NEXT whose variable isn't the innermost FOR's is also "NEXT without FOR".

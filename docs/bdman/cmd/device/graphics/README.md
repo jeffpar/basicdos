@@ -23,7 +23,7 @@ Graphics commands include:
 
 Graphics commands require a color adapter in a graphics mode (see [SCREEN](../screen/#screen)).  Coordinates are pixels, where (0,0) is the top left corner, *x* increases to the right (0-319 in SCREEN 1, 0-639 in SCREEN 2), and *y* increases downward (0-199).  Points outside the screen (or the viewport that [VIEW](#view) defines) are clipped, and coordinates that aren't integers are rounded.  [WINDOW](#window) can define world coordinates instead.
 
-Any point (*x*,*y*) can be STEP (*x*,*y*) instead, which is relative to the last point referenced.  As in Microsoft BASIC, every point that a command uses becomes the last point referenced, so the second point of LINE or GET can be relative to the first (eg, `LINE (10,10)-STEP(20,0)`), and a PSET, CIRCLE, PAINT, or PUT point becomes the starting point of the next DRAW.
+Any point (*x*,*y*) can be STEP (*x*,*y*) instead, which is relative to the last point referenced.  As in Microsoft BASIC, every point that a command uses becomes the last point referenced, so the second point of LINE or GET can be relative to the first (eg, `LINE (10,10)-STEP(20,0)`), and a PSET, CIRCLE, PAINT, or PUT point becomes the starting point of the next DRAW.  [CLS](../screen/#cls), a new [SCREEN](../screen/#screen) mode, and the start of a program make the center of the screen (or of the viewport) the last point referenced.
 
 Colors are 0-3 in SCREEN 1 (0 is the background color, and 1-3 come from the current palette; see [COLOR](../screen/#color)), and 0-1 in SCREEN 2.  When a color is omitted, the foreground color (3 in SCREEN 1, 1 in SCREEN 2) is used.
 
@@ -52,13 +52,13 @@ Draws lines from the last point, using these commands:
 - B: prefix; move without drawing
 - N: prefix; draw without moving
 - C *n*: set the color
-- S *n*: set the scale, in quarters (eg, S8 doubles all distances); the default is 4
+- S *n*: set the scale, in quarters (eg, S8 doubles all distances); the default is 4, and scaled distances are rounded toward zero, as in Microsoft BASIC
 - A *n*: set the angle to *n* (0-3) 90-degree turns, counterclockwise
 - TA *n*: set the angle to *n* degrees (-360 to 360), counterclockwise
 - P *paint*,*border*: paint the area around the last point (see [PAINT](#paint))
 - X*variable*; : draw the commands in a string variable (eg, `DRAW "XBOX$;"`)
 
-Any number can also be given as =*variable*; to use the value of a numeric variable (eg, `DRAW "M=X;,=Y;"`), and commands can be separated by semicolons.  Every relative move (all of them except an M without a sign) is rotated by the angle, and its distances are adjusted for the shape of the pixels, so a rotated figure keeps its shape; like Microsoft BASIC, A uses integer arithmetic, so rotations by multiples of 90 degrees draw the same pixels.  The color, scale, and angle remain in effect for later DRAW commands.
+Any number can also be given as =*variable*; to use the value of a numeric variable (eg, `DRAW "M=X;,=Y;"`), and commands can be separated by semicolons.  Every relative move (all of them except an M without a sign) is rotated by the angle, and its distances are adjusted for the shape of the pixels, so a rotated figure keeps its shape; like Microsoft BASIC, A uses integer arithmetic, so rotations by multiples of 90 degrees draw the same pixels.  The color, scale, and angle remain in effect for later DRAW commands, until a program starts (including [RUN](../../system/#run) in a program), which restores the defaults, as in Microsoft BASIC.  As in Microsoft BASIC, a move that would leave the screen (or the viewport) stops at its edge, which becomes the last point, rather than being clipped like the lines of other commands.
 
 Example:
 
@@ -68,7 +68,7 @@ Example:
 
 > GET (*x1*,*y1*)-(*x2*,*y2*),*array*
 
-Stores the pixels of the specified rectangle in an integer or double *array* (eg, `DIM A%(100)`), so that they can be drawn later with [PUT](#put).  (`GET #n` reads a record of a random access file; see [GET #](../../basic/#get).)  The image format is the same as Microsoft BASIC's: two 16-bit words containing the width (in bits) and height, followed by the pixel rows, packed into bytes, with each row starting on a byte boundary.  Each element of an integer array holds one 16-bit word (so it has the same value as in Microsoft BASIC), and each element of a double array holds 8 bytes of the image, as Microsoft BASIC's single-precision arrays hold 4 (so an array dimensioned for Microsoft BASIC is large enough).
+Stores the pixels of the specified rectangle in an integer or double *array* (eg, `DIM A%(100)`), so that they can be drawn later with [PUT](#put).  As in Microsoft BASIC, a string array is also accepted: GET discards its strings and uses its elements (4 bytes each) for the image, so they're no longer strings (don't print or assign them; [ERASE](../../basic/#erase) the array when done), and PUT accepts a string array only after a GET.  (`GET #n` reads a record of a random access file; see [GET #](../../basic/#get).)  The image format is the same as Microsoft BASIC's: two 16-bit words containing the width (in bits) and height, followed by the pixel rows, packed into bytes, with each row starting on a byte boundary.  Each element of an integer array holds one 16-bit word (so it has the same value as in Microsoft BASIC), and each element of a double array holds 8 bytes of the image, as Microsoft BASIC's single-precision arrays hold 4 (so an array dimensioned for Microsoft BASIC is large enough).
 
 ### LINE
 

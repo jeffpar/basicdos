@@ -34,9 +34,10 @@ CODE    SEGMENT
 ; that's free for BASIC programs (what FRE(0) returns).  Then it prints
 ; a line for anything that's unavailable: floating-point, if the FPU driver
 ; isn't loaded (see PSP_FPUTBL), and the functions outside COMMAND's core, if
-; only the core was loaded (see CORE_END and genUpper).  /D first lists the
-; memory that each driver, the buffers, and the files use (see memDetail, which
-; isn't in the core, and continues at memTotal).
+; only the core was loaded (see CORE_END and genUpper).  /D lists, after the
+; total, the memory that each driver, DOS, the buffers, and the files use,
+; and their sum (see memDetail, which isn't in the core, and continues at
+; memFree).
 ;
 ; Inputs:
 ;	BX -> CMDHEAP (not used)
@@ -48,14 +49,24 @@ CODE    SEGMENT
 ;	Any
 ;
 ; Called by:
-;	KEYWORD_TOKENS (MEM), memDetail (memTotal)
+;	KEYWORD_TOKENS (MEM), memDetail (memFree)
 ;
 DEFPROC	cmdMem
+	sub	sp,size SYSINFO
+	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
+	mov	cl,-1
+	DOSUTIL	QRYSCB			; get the system's SYSINFO
+	ASSERT	SI_MEMSIZE,EQ,0
+	pop	ax			; AX = total Kb
+	add	sp,size SYSINFO - 2
+	mov	dx,1024
+	mul	dx			; DX:AX = total memory (in bytes)
+	PRINTF	<"%10,ld bytes total",13,10>,ax,dx
 	TESTSW	<'D'>			; /D?
-	jz	memTotal		; no
+	jz	memFree			; no
 	mov	dx,offset memDetail
 	jmp	genUpper		; (which reports it if it isn't loaded)
-	DEFLBL	memTotal,near
+	DEFLBL	memFree,near
 	sub	ax,ax
 	push	ax
 	push	ax			; room for FRE(0)'s result
@@ -71,19 +82,8 @@ DEFPROC	cmdMem
 	adc	dx,[si+2]		; DX:AX = free memory for EXEC
 	push	dx
 	push	ax
-	push	ss
-	pop	es			; (strFre modified ES)
-	sub	sp,size SYSINFO
-	mov	di,sp			; ES:DI -> SYSINFO (on the stack)
-	mov	cl,-1
-	DOSUTIL	QRYSCB			; get the system's SYSINFO
-	ASSERT	SI_MEMSIZE,EQ,0
-	pop	ax			; AX = total Kb
-	add	sp,size SYSINFO - 2
-	mov	dx,1024
-	mul	dx			; DX:AX = total memory (in bytes)
-	PRINTF	<"%10,ld bytes total",13,10,"%10,ld bytes available",13,10,"%10,ld bytes free",13,10>,ax,dx
-	add	sp,8			; (discard the last two)
+	PRINTF	<"%10,ld bytes available",13,10,"%10,ld bytes free",13,10>
+	add	sp,8			; (discard them both)
 	cmp	word ptr ds:[PSP_FPUTBL]._SEG,0; is the FPU driver loaded?
 	jne	mem3			; yes
 	PRINTF	<"Floating-point disabled",13,10>

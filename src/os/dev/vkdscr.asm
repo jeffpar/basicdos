@@ -98,6 +98,13 @@ ENDPROC	draw_border
 ; Draws a character at a cursor position, and advances it (wrapping or
 ; scrolling as needed); a BACKSPACE erases the character before it.
 ;
+; A character in the last column of the last row doesn't scroll the context
+; until something follows it: the row of the position that's returned is then
+; one beyond the last row, which means that a scroll is pending (chk_pending
+; does it, before the next character or LINEFEED; see get_cursor).  So a
+; program can fill the last row and then move the cursor (eg, BASIC's LOCATE
+; 25,1 followed by PRINT with 80 characters and a semicolon) without a scroll.
+;
 ; Inputs:
 ;	CL = character
 ;	DX = CURPOS (DL,DH)
@@ -135,7 +142,8 @@ DEFPROC	draw_char
 	jge	dc1
 	mov	dx,ds:[CT_CURMIN]
 
-dc1:	mov	ah,ds:[CT_COLOR].LB	; AH = attributes
+dc1:	call	chk_pending		; (a pending scroll comes first)
+	mov	ah,ds:[CT_COLOR].LB	; AH = attributes
 	call	write_curpos		; write CL at (DL,DH)
 ;
 ; Advance DL, advance DH as needed, and scroll the context as needed.
@@ -146,19 +154,37 @@ dc1:	mov	ah,ds:[CT_COLOR].LB	; AH = attributes
 	cmp	dl,ds:[CT_CURMAX].LB
 	jle	dc9
 	mov	dl,ds:[CT_CURMIN].LB
-
+;
+; A wrap on the last row leaves the cursor there if it's below the scrolling
+; rows; otherwise, its scroll is now pending.
+;
+	cmp	dh,ds:[CT_CURMAX].HB	; on the last row?
+	jne	draw_linefeed		; no
+	cmp	dh,ds:[CT_SCRMAX].HB	; is it a scrolling row?
+	jne	dc9			; no
+	inc	dh			; yes (see chk_pending)
+	ret
 ;
 ; On the last scrolling row, the scrolling rows scroll; on any other row, the
 ; cursor moves down (unless it's on the last row of the context, below the
 ; scrolling rows).
 ;
 	DEFLBL	draw_linefeed,near
+	call	chk_pending
 	cmp	dh,ds:[CT_SCRMAX].HB
 	je	dc2
 	cmp	dh,ds:[CT_CURMAX].HB
 	jge	dc9
 	inc	dh
 	ret
+;
+; If a scroll is pending for the cursor position in DX (see draw_char), do
+; it now: the cursor is then on the last row.
+;
+	DEFLBL	chk_pending,near
+	cmp	dh,ds:[CT_CURMAX].HB	; is a scroll pending?
+	jle	dc9			; no
+	dec	dh
 dc2:	push	cx
 	mov	cl,1
 	call	scroll			; scroll the rows up 1 line
@@ -195,7 +221,8 @@ DEFPROC	draw_cursor
 	mov	ax,ds
 	call	chk_blocked
 	jc	dcu9
-	mov	dx,ds:[CT_CURPOS]
+	call	get_cursor
+	xchg	dx,ax			; DX = cursor position
 	test	ds:[CT_STATUS],CTSTAT_INT10
 	jnz	dcs8
 	call	get_curpos		; BX = screen offset for CURPOS
@@ -216,6 +243,36 @@ dcs8:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	mov	ah,VIDEO_SETCPOS
 	jmp	video_ctx
 ENDPROC	draw_cursor
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_cursor
+;
+; Returns the context's cursor position, which is CT_CURPOS unless a scroll
+; is pending (see draw_char): the cursor is then still on the last row, as
+; far as anyone else (eg, the BIOS, or IOCTL_GETPOS) is concerned.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	AX = cursor position (AL = col, AH = row)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddvkd_getpos, ddvkd_setpos, draw_cursor, update_biosdata,
+;	update_context
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	get_cursor
+	mov	ax,ds:[CT_CURPOS]
+	cmp	ah,ds:[CT_CURMAX].HB	; is a scroll pending?
+	jle	gcu9			; no
+	dec	ah			; yes
+gcu9:	ret
+ENDPROC	get_cursor
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -375,6 +432,7 @@ ENDPROC	hide_cursor
 ;
 DEFPROC	move_cursor
 	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
+	call	chk_pending		; (a pending scroll comes first)
 	xchg	ax,cx
 	idiv	ds:[CT_CURDIM].LB	; AL = # lines, AH = # columns (signed)
 
@@ -529,6 +587,23 @@ wc6:	call	draw_linefeed		; emulate a LINEFEED
 	jmp	short wc8
 
 wc7:	call	draw_char		; draw character (CL) at CURPOS (DL,DH)
+;
+; A graphics mode has no cursor to move, and the BIOS draws each character
+; at CT_CURPOS (see write_curpos), so when the cursor has only advanced by a
+; column, we skip the INT 10h that update_cursor would issue.  Any other
+; change (eg, a wrap, or a BACKSPACE) still issues it, for the benefit of
+; anyone watching INT 10h (see draw_cursor).
+;
+	test	ds:[CT_STATUS],CTSTAT_INT10
+	jz	wc8			; no passthrough, so not graphics
+	cmp	ds:[CT_MODE],MODE_MONO	; a text mode with passthrough?
+	je	wc8			; yes
+	mov	ax,dx
+	dec	ax
+	cmp	ax,ds:[CT_CURPOS]	; has the cursor only advanced?
+	jne	wc8			; no
+	mov	ds:[CT_CURPOS],dx
+	jmp	short wc9
 
 wc8:	call	update_cursor		; set CURPOS to (DL,DH)
 
@@ -606,18 +681,22 @@ wcp3:	cli
 ; The context is using INT 10h passthrough (it's in a mode other than its
 ; original mode that isn't a text mode; see update_mode), so position the BIOS
 ; cursor and write the character and attributes using INT 10h instead of
-; writing to the screen directly.
+; writing to the screen directly.  Every INT 10h on behalf of a context
+; starts with the BIOS cursor at CT_CURPOS (see update_biosdata), so the
+; cursor needs positioning only for some other position.
 ;
 wcp8:	push	ax
 	push	bx
 	push	cx
 	push	dx
-	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	mov	bl,ah			; BL = attributes
 	call	get_bpage		; BH = display page
+	cmp	dx,ds:[CT_CURPOS]	; is the BIOS cursor there already?
+	je	wcp8a			; yes
+	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	mov	ah,VIDEO_SETCPOS
 	call	video_ctx
-	mov	al,cl			; AL = character
+wcp8a:	mov	al,cl			; AL = character
 	mov	cx,1			; CX = count
 	mov	ah,VIDEO_WRITECA
 	call	video_ctx

@@ -35,7 +35,7 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
 	EXTNEAR	<block_now,mark_scroll,set_vio,wait_now,wake_ctxs>
-	EXTNEAR	<chk_gmode,hide_windows,show_windows>
+	EXTNEAR	<chk_gmode,hide_windows,show_windows,get_cursor>
 	EXTLONG	<video_int>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -694,7 +694,7 @@ DEFPROC	update_biosdata
 	mov	bl,bh
 	mov	bh,0
 	add	bx,bx			; BX = page's index in CURSOR_POSN
-	mov	ax,ds:[CT_CURPOS]	; AX = cursor pos within context
+	call	get_cursor		; AX = cursor pos within context
 	add	ax,ds:[CT_CONPOS]	; add context pos to get screen pos
 	mov	CURSOR_POSN[bx],ax
 	pop	bx
@@ -1195,10 +1195,17 @@ DEFPROC	update_context
 	mov	bl,bh
 	mov	bh,0
 	add	bx,bx			; BX = page's index in CURSOR_POSN
-	mov	ax,CURSOR_POSN[bx]
-	pop	bx
-	sub	ax,ds:[CT_CONPOS]
-	mov	ds:[CT_CURPOS],ax
+	mov	bx,CURSOR_POSN[bx]
+	sub	bx,ds:[CT_CONPOS]	; BX = the BIOS's cursor position
+;
+; If the BIOS didn't move the cursor, leave CT_CURPOS alone, since it may
+; have a pending scroll, which the BIOS never sees (see get_cursor).
+;
+	call	get_cursor		; AX = the position we gave it
+	cmp	ax,bx			; unchanged?
+	je	uc9			; yes
+	mov	ds:[CT_CURPOS],bx
+uc9:	pop	bx
 	pop	es
 	ret
 ENDPROC	update_context

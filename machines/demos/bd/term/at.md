@@ -39,7 +39,7 @@ The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory
 
 Wait a few seconds for the BASIC-DOS banner to appear on both VT100s, then click either one and type a command, such as `DIR` or `PRINT "Hello from the VT100"`.  Each VT100 has its own keyboard, so there's no need for **SHIFT-TAB**: click a terminal's screen to type at it.  The PC has no screen of its own, so its diskette drive, hard disk, and Reset controls are below the VT100s.
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
+Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
 
 Both VT100s have DEC's Advanced Video Option (AVO), which gives them bold, blinking, and underlined characters, and 24 rows in 132-column mode (try `WIDTH 132`).  The [Hard Disk](../../hd/at/) demo's [VT100 Console](../../hd/at/vt100/noavo/) configuration also has a VT100 without the AVO.
 

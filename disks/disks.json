@@ -33,6 +33,7 @@
     "  syms         also has each binary's symbol file (the SYM file that the build makes beside it, which DEBUG.COM",
     "               loads), in the binary's folder (eg, BASDOS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
     "               on the disk is hidden, and they're the last entries of each directory that has any",
+    "  dates        the date and time (eg, 1983-01-20T12:00) of each folder it names, and of that folder's files",
     "  kb           its size, if not 360"
   ],
   "lists": {
@@ -197,6 +198,34 @@
         "BD/SYS": null,
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
       } ]
+    },
+    "BASICDOS-360K-COMPAQ": {
+      "comment": [
+        "The COMPAQ Demo diskette is a demo diskette for the COMPAQ Portable, with the demonstration program from the",
+        "COMPAQ MS-DOS 1.10 diskette (five BASIC programs and the two screens they load, with their original date) in",
+        "BD/DEMOS/COMPAQ, which its CONFIG.BD runs.  To make room for them, it leaves out what a 256K 8088 machine",
+        "with a monochrome display can't use (COMMAND.OVL, V86.COM, the fonts, and VDISK.SYS, which its CONFIG.BD",
+        "doesn't load), along with ARCHIVE.COM, MSDOS.COM, and VI.COM."
+      ],
+      "config": "./machines/demos/bd/portable/CONFIG.BD",
+      "title": "BASIC-DOS COMPAQ Demo",
+      "folders": [ "demo", {
+        "BD/BIN": [ "[BD/BIN]", "-COMMAND.OVL", "-ARCHIVE.COM", "-MSDOS.COM", "-SERVER.COM", "-V86.COM", "-VI.COM" ],
+        "BD/FNT": null,
+        "BD/SYS": null,
+        "BD/DEMOS/COMPAQ": [ "./machines/demos/bd/portable/demo/*" ]
+      } ],
+      "dates": { "BD/DEMOS/COMPAQ": "1983-01-20T12:00" }
+    },
+    "BASICDOS-360K-HOME": {
+      "comment": [
+        "The Home Page Demo diskette is a demo diskette with the demo that the home page (README.md) currently features",
+        "(eg, MERRY.BAS) in BD/DEMOS, which its CONFIG.BD runs; it changes with each new home page demo, and it needs",
+        "no other diskette (the home page's machine has nothing in drive B:)."
+      ],
+      "config": "./machines/demos/bd/home/CONFIG.BD",
+      "title": "BASIC-DOS Home Page Demo",
+      "folders": [ "demo", { "BD/DEMOS": [ "./machines/demos/bd/home/*.BAS" ] } ]
     },
     "BASICDOS-360K-NET": {
       "comment": "The Networking diskette has every BD file but V86.COM, and the BASIC utilities, the fonts, and the libraries (on release Disk 2, which its demo pages load in drive B:), including SERVER.COM and the networking drivers that the other demo diskettes leave out.",

@@ -212,31 +212,45 @@
   margin-right: 4px;
 }
 /*
- * When a hard disk controller with controls (eg, Save HD) follows the diskette controller, the diskette
- * controller's box dissolves, so that its controls and the hard disk's wrap as one row (otherwise, once the
- * diskette controls wrap, their box takes the whole width, and Save HD gets a line of its own).
+ * When a hard disk controller follows the diskette controller, the diskette controller's box dissolves, so that
+ * its controls wrap one at a time, with the same space between their rows as there is above the controls that
+ * follow them (the drive list includes the hard disk controller's drives, too, and a CD-ROM's name can be long).
  */
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control),
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group {
+.pcjs-fdc:has(+ .pcjs-hdc),
+.pcjs-fdc:has(+ .pcjs-hdc) > .pcjs-group {
   display: contents;
 }
 /*
  * A dissolved box can't clear floats, so its first control clears them instead (eg, when a page sets the
  * diskette controller's clear, so that its controls start below side-by-side panes).
  */
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group,
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) > .pcjs-group > :first-child {
+.pcjs-fdc:has(+ .pcjs-hdc) > .pcjs-group,
+.pcjs-fdc:has(+ .pcjs-hdc) > .pcjs-group > :first-child {
   clear: inherit;
 }
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) .pcjs-control {
+.pcjs-fdc:has(+ .pcjs-hdc) .pcjs-control {
   height: 22px;
   padding-bottom: 8px;
 }
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) [id$=".mountDisk"] {
+.pcjs-fdc:has(+ .pcjs-hdc) [id$=".mountDisk"] {
   padding-right: 8px;
 }
-.pcjs-fdc:has(+ .pcjs-hdc > .pcjs-control) [id$=".descDisk"]:has(> .pcjs-description:empty) {
+.pcjs-fdc:has(+ .pcjs-hdc) [id$=".descDisk"]:has(> .pcjs-description:empty) {
   display: none;
+}
+/*
+ * The diskette controls' drive activity LED is off (black) until the FDC colors it (see FDC.setDriveLED), and its
+ * control is as tall as the tallest of the controls beside it, so the LED is centered on them however they're laid
+ * out: a 10px LED, 6px down, beside 20px drop-downs and buttons that start 1px down.
+ */
+.pcx86-fdc .pcx86-control:has(> .pcjs-rled) {
+  height: 22px;
+}
+.pcx86-fdc .pcjs-rled {
+  margin: 6px 2px 0;
+  background-color: #000000;
+  max-width: none;
+  max-height: none;
 }
 .pcjs-control-title {
   font-size: small;

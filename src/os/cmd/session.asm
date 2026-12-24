@@ -21,7 +21,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<getToken,usageError,printCRLF,memTotal,splitName>
+	EXTNEAR	<getToken,usageError,printCRLF,memFree,splitName>
+	EXTNEAR	<strFre,transParas>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -511,15 +512,30 @@ ENDPROC	chkMod
 ;
 ; memDetail
 ;
-; MEM /D lists the memory that each driver keeps (eg, "2288 bytes for FPU:"),
-; in the order of the driver list, and the memory for the buffers (BUFFERS=)
-; and the files (FILES=), and then MEM's totals follow (see memTotal).
+; MEM /D lists, after MEM's total, the memory that each driver keeps (eg,
+; "2288 bytes for FPU:"), in the order of the driver list, and then the
+; memory for DOS, the buffers (BUFFERS=), the files (FILES=), COMMAND, and
+; everything else, and the sum of them all ("bytes used"); the rest of MEM's
+; lines follow (see memFree).
+;
+; DOS comes after the last driver, without a name (see item_query), and its
+; memory includes its tables, so we list it without the buffers and the files
+; (all three are less than 64K, since they're in one segment).
+;
+; COMMAND's memory is every block that we own (our resident portion, our data,
+; and the loaded program's text, code, and variables), without our transient
+; portion, since memFree counts that as available.  "Used" is the total less
+; what's available, so that the two add up, which leaves an amount that no
+; line above accounts for: the memory below the first driver (the interrupt
+; vectors and the BIOS data), the block headers, and other sessions' blocks.
+; We call strFre first because it compacts the strings (as memFree does),
+; which can free blocks.
 ;
 ; Inputs:
 ;	DS = ES = SS
 ;
 ; Outputs:
-;	As for memTotal
+;	As for memFree
 ;
 ; Modifies:
 ;	Any
@@ -529,12 +545,21 @@ ENDPROC	chkMod
 ;
 DEFPROC	memDetail
 	push	bp
+	sub	ax,ax
+	push	ax
+	push	ax			; the sum of our own blocks' sizes
+	push	ax
+	push	ax			; the sum of the sizes
 	sub	sp,size SYSINFO
 	mov	bp,sp			; BP -> buffer (for a name, or SYSINFO)
 	sub	cx,cx			; CX = driver #
 md1:	mov	di,bp
 	DOSUTIL	QRYSCB,5		; SI:DX = driver's size, and its name
-	jc	md2			; no more drivers
+	jc	md2			; (every DOS has the last one)
+	add	[bp + size SYSINFO].LW,dx
+	adc	[bp + size SYSINFO].HW,si
+	cmp	byte ptr [di],0		; does it have a name?
+	je	md2			; no, it's DOS (and DX = its size)
 	push	cx
 	push	si
 	mov	si,di
@@ -547,20 +572,72 @@ md1:	mov	di,bp
 	pop	cx
 	inc	cx
 	jmp	md1
-md2:	mov	di,bp
+md2:	push	dx
+	mov	di,bp
 	mov	cl,-1
 	DOSUTIL	QRYSCB			; get the system's SYSINFO
 	mov	cx,[bp].SI_BUFFERS
 	mov	ax,[bp].SI_SFBREFS+2	; AX = size of a buffer
 	mul	cx
-	PRINTF	<"%10,ld bytes for %d buffers",13,10>,ax,dx,cx
-	mov	cx,[bp].SI_FILES
+	xchg	si,ax			; SI = size of the buffers
 	mov	ax,[bp].SI_SFBREFS+4	; AX = size of an SFB
-	mul	cx
-	PRINTF	<"%10,ld bytes for %d files",13,10>,ax,dx,cx
-	add	sp,size SYSINFO
+	mul	[bp].SI_FILES		; (DX = 0)
+	xchg	di,ax			; DI = size of the files
+	pop	ax
+	sub	ax,si
+	sub	ax,di			; AX = size of DOS without them
+	PRINTF	<"%10,ld bytes for DOS",13,10>,ax,dx
+	PRINTF	<"%10,ld bytes for %d buffers",13,10>,si,dx,cx
+	mov	cx,[bp].SI_FILES
+	PRINTF	<"%10,ld bytes for %d files",13,10>,di,dx,cx
+	sub	ax,ax
+	push	ax
+	push	ax			; room for FRE(0)'s result
+	push	ax
+	push	ax
+	push	cs
+	call	near ptr strFre
+	sub	cx,cx			; CX = block #
+md3:	mov	dl,3			; (one of our own)
+	DOSUTIL	QRYMEM			; SI:DX = its size
+	jc	md4
+	add	[bp + size SYSINFO + 4].LW,dx
+	adc	[bp + size SYSINFO + 4].HW,si
+	inc	cx
+	jmp	md3
+md4:	push	ss
+	pop	es			; (QRYMEM changed ES)
+	call	transParas		; AX = paras of COMMAND's transient
+	mov	cx,16
+	mul	cx			; DX:AX = its size in bytes
+	mov	si,[bp + size SYSINFO + 4].LW
+	mov	di,[bp + size SYSINFO + 4].HW
+	sub	si,ax
+	sbb	di,dx			; DI:SI = our blocks, without it
+	pop	bx
+	pop	cx			; CX:BX = free memory
+	add	bx,ax
+	adc	cx,dx			; CX:BX = available memory
+	mov	ax,1024
+	mul	[bp].SI_MEMSIZE		; DX:AX = total memory
+	sub	ax,bx
+	sbb	dx,cx			; DX:AX = used memory
+	push	dx
+	push	ax
+	sub	ax,[bp + size SYSINFO].LW
+	sbb	dx,[bp + size SYSINFO].HW
+	sub	ax,si
+	sbb	dx,di			; DX:AX = what's used by anything else
+	push	dx
+	push	ax
+	PRINTF	<"%10,ld bytes for COMMAND",13,10>,si,di
+	PRINTF	<"%10,ld bytes for other uses",13,10>
+	pop	ax
+	pop	ax
+	PRINTF	<"%10,ld bytes used",13,10>
+	add	sp,size SYSINFO + 12
 	pop	bp
-	jmp	memTotal
+	jmp	memFree
 ENDPROC	memDetail
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

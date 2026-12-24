@@ -263,6 +263,9 @@ ENDPROC	chkOut
 ; with a mode of -1, which clears the console itself (and fails if there's
 ; nothing to restore).
 ;
+; CLS also returns the graphics statements' last point referenced to the
+; center of the screen (see GF_CENTER).
+;
 ; Inputs:
 ;	None
 ;
@@ -277,6 +280,7 @@ ENDPROC	chkOut
 ;
 DEFPROC	clearScreen,FAR
 	mov	bx,ss:[PSP_HEAP]
+	or	ss:[bx].GFX_DATA.GFX_FLAGS,GF_CENTER
 	cmp	byte ptr ss:[bx].GFX_DATA.GFX_SAVED,0
 	jne	cs1			; a BAS program is running
 	mov	cx,00FFh		; CL = -1 (and CH = 0: no rows)

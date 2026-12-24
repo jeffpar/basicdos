@@ -16,7 +16,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,gfxInit,getPoint,pixAddr,rowAddr>
+	EXTNEAR	<strIllegal,gfxInit,getPoint,pixAddr,rowAddr,freeVarStr>
 	EXTNEAR	<chkWin,winGet,winPut>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -278,8 +278,8 @@ pu0a:	mov	[puSkip],ax
 ;
 ; Verify that the image is entirely on the screen.
 ;
-	push	cx
 	push	dx
+	push	cx
 	add	dx,ax
 	dec	dx			; DX = bottom
 	mov	ax,si
@@ -287,13 +287,12 @@ pu0a:	mov	[puSkip],ax
 	sub	cl,bh
 	shr	ax,cl			; AX = width in pixels
 	pop	cx
-	push	cx
-	xchg	cx,dx			; CX = left, DX = bottom
+	push	cx			; CX = left
 	add	cx,ax
 	dec	cx			; CX = right
 	call	chkPixel		; is the bottom right on the screen?
-	pop	dx
 	pop	cx
+	pop	dx
 	jc	puErr
 	call	chkPixel		; and the top left?
 	jnc	puOK
@@ -587,6 +586,53 @@ ENDPROC	getArray
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; rawArray
+;
+; As in MSBASIC, GET's array can also be a string array, whose contents the
+; image replaces.  Its strings are freed, and it becomes an array of raw
+; bytes (ie, the same as a double array; see getArray), so that nothing
+; treats the image as strings later (see freeArray).
+;
+; Inputs:
+;	DS:DI -> array variable
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	getImage
+;
+DEFPROC	rawArray
+	mov	ax,[di]._SEG		; AX = array block, if any
+	test	ax,ax
+	jz	ra9			; none (see getArray)
+	push	si
+	push	di
+	push	ds
+	push	es
+	mov	ds,ax
+	cmp	byte ptr ds:[ABLK_TYPE],VAR_STR
+	jne	ra8
+	mov	byte ptr ds:[ABLK_TYPE],VAR_DOUBLE
+	mov	si,ds:[ABLK_DATA]
+ra1:	cmp	si,ds:[BLK_FREE]	; end of the elements?
+	jae	ra8			; yes
+	les	di,[si]			; ES:DI = element
+	call	freeVarStr		; free the element's string
+	add	si,4
+	jmp	ra1
+ra8:	pop	es
+	pop	ds
+	pop	di
+	pop	si
+ra9:	ret
+ENDPROC	rawArray
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; getImage
 ;
 ; Verifies that an array is large enough for an image, and stores the image's
@@ -623,6 +669,7 @@ DEFPROC	getImage
 	shr	ax,1
 	add	ax,2			; AX = total values required
 	push	ax
+	call	rawArray		; (a string array becomes raw bytes)
 	call	getArray		; AX = # values available
 	sbb	dx,dx			; DX = -1 for a double array
 	pop	cx

@@ -20,7 +20,7 @@ Pressing **Enter** at a menu selects its default, and none of the menus has a ti
 
 Type `CLAUDE` to ask Claude questions; the page asks for your Claude API key, or you can add it to the page's address as `#claudekey=` followed by the key (see [CLAUDE](/docs/bdman/cmd/external/claude/)).
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
+Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
 
 {{ include.options }}
 

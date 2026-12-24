@@ -126,7 +126,7 @@ ENDPROC	ddcom_req
 ; ddcom_cmd
 ;
 ; The driver command handler, which calls the request's CMDTBL handler (or
-; ddcom_none, for a command past the end of CMDTBL).
+; ddcom_none, for a command past the end of CMDTBL, other than DDC_SHUTDOWN).
 ;
 ; Every port's request handler jumps here with its own data segment in DS
 ; (their variables are at the same offsets), which the handlers get in BP,
@@ -156,7 +156,11 @@ DEFPROC	ddcom_cmd,far
 	jnz	ddq0			; yes
 	mov	cx,[ct_seg]		; no, so use the one with focus, if any
 ddq0:	mov	bl,es:[di].DDP_CMD
-	cmp	bl,CMDTBL_SIZE
+	cmp	bl,DDC_SHUTDOWN		; (it's past the end of CMDTBL)
+	jne	ddq0a
+	call	ddcom_shutdown
+	ret
+ddq0a:	cmp	bl,CMDTBL_SIZE
 	jb	ddq1
 	mov	bl,0
 ddq1:	mov	ds,cs:[0].DDH_DATA
@@ -1484,6 +1488,43 @@ DEFPROC	ddcom_none
 	stc
 	ret
 ENDPROC	ddcom_none
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddcom_shutdown
+;
+; Returns once the port's buffered output has been sent (see wait_output), so
+; that its end isn't lost when DOS restarts the system (see utl_restart).  The
+; request has no context, so it's the port's console with focus that waits (a
+; console without focus has no output to send; see push_output).
+;
+; A terminal mustn't be able to hold up the restart, so any pause (CTRL-S or
+; XOFF) or CTS hold ends first, and with RTS/CTS flow control turned off, CTS
+; can't hold the output again (see check_cts).
+;
+; Inputs:
+;	CX = context, if any
+;	ES:DI -> DDP
+;
+; Outputs:
+;	DDP updated
+;
+; Modifies:
+;	AX, BX, DX, SI, DS
+;
+; Called by:
+;	ddcom_cmd
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddcom_shutdown
+	jcxz	cif9			; no context
+	mov	ds,cx
+	mov	es:[di].DDP_CONTEXT,cx	; (for wake_packet)
+	and	ds:[CT_STATUS],NOT (CTSTAT_PAUSED+CTSTAT_CTSOFF+CTSTAT_RTS)
+	call	resume_output		; (a pause lost its THR interrupt)
+	call	wait_output
+	jmp	short cif9
+ENDPROC	ddcom_shutdown
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -23,7 +23,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
 	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type,mem_pmb>
-	EXTWORD	<dos_data,ne_mods>
+	EXTWORD	<dos_data,ne_mods,dos_len>
 	EXTBYTE	<scb_locked,err_active,pmb_buf>
 	EXTLONG	<sfb_table,dev_head,bpb_table>
 
@@ -223,7 +223,9 @@ ENDPROC	ses_home
 ;
 ; Outputs:
 ;	On success, carry clear, and the caller's buffer is filled
-;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes)
+;	With REG_AL = 5, REG_SI:REG_DX = the driver's size (in bytes), and
+;	the number after the last driver's is DOS's own, which has no name
+;	(the caller's buffer starts with a zero)
 ;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
 ;	error code if not (eg, ERR_NOTREADY), REG_SI:REG_DX = the disk's
 ;	size (in K), and REG_BX = the drive's type, if its driver has one
@@ -308,8 +310,7 @@ iqd:	mov	ch,0			; CX = driver #
 	lds	si,[dev_head]		; DS:SI -> 1st driver
 	ASSUME	DS:NOTHING
 iqd1:	cmp	si,-1			; end of the list?
-	stc				; (carry set if so)
-	je	iqd8			; yes
+	je	iqd7			; yes
 	jcxz	iqd2			; this is the one
 	dec	cx
 	lds	si,[si]			; on to the next one
@@ -330,6 +331,22 @@ iqd8:	mov	ds,cs:[dos_data]
 	ASSUME	DS:DOS
 	jnc	iq9
 iqd9:	jmp	iq8
+;
+; The number after the last driver's is our own: our block has our code and
+; data and every table that sysinit built (eg, the buffers and the files).
+;
+	ASSUME	DS:NOTHING
+iqd7:	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+	test	cx,cx			; the number after the last driver's?
+	jnz	iqd9			; no, so there's no such driver
+	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
+	ASSUME	ES:NOTHING
+	mov	es:[di],cl		; (no name)
+	mov	ax,[dos_len]
+	mov	[bp].REG_DX,ax
+	mov	[bp].REG_SI,cx		; (and carry is clear)
+	jmp	iq9
 ;
 ; A drive's number is zero for A:, and the caller gets its driver's name, as
 ; for a driver, after we check for a disk (with a media check, as any other

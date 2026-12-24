@@ -1,5 +1,7 @@
 10 REM GFXTESTS.BAS: graphics tests (STEP, POINT, DRAW A, TA, P, and X, GET and
-20 REM PUT with double arrays, PLAY's semicolons and X, VIEW, WINDOW, PMAP, and PAINT tiles)
+20 REM PUT with double arrays, PLAY's semicolons and X, VIEW, WINDOW, PMAP, PAINT tiles,
+25 REM CLS's last point, PSET after a string assignment (which sets carry), GET and PUT with
+27 REM a string array, and BSAVE and BLOAD)
 30 SCREEN 1 : CLS : FAILS = 0 : F$ = ""
 40 PSET (10,10),1 : IF POINT(10,10) <> 1 THEN F$ = F$ + " PSET"
 50 PSET STEP(5,5),2 : IF POINT(15,15) <> 2 THEN F$ = F$ + " STEP"
@@ -19,12 +21,20 @@
 190 DRAW "TA0;"
 200 A$ = "R5;" : DRAW "BM10,100 XA$;" : IF POINT(0) <> 15 OR POINT(1) <> 100 THEN F$ = F$ + " X"
 210 B$ = "XA$;D5" : DRAW "BM10,120 XB$;" : IF POINT(0) <> 15 OR POINT(1) <> 125 THEN F$ = F$ + " XX"
+212 REM spaces before numbers and signs
+214 DRAW "bm 20, 130 r 5 m +3, -2" : IF POINT(0) <> 28 OR POINT(1) <> 128 THEN F$ = F$ + " SPACES"
+216 REM a line from a point off the screen starts at the edge (as in BASICA)
+218 DRAW "C3 BM5,190 L10 M+20,-10" : IF POINT(3,188) <> 3 OR POINT(0) <> 15 OR POINT(1) <> 180 THEN F$ = F$ + " EDGE"
+219 DRAW "S2 BM100,160 M-7,+7 M+7,-7 S4" : IF POINT(0) <> 100 OR POINT(1) <> 160 THEN F$ = F$ + " SCALE"
 220 DRAW "BM200,100 C3 R10 D10 L10 U10 BM205,105 P2,3"
 230 IF POINT(205,105) <> 2 OR POINT(200,100) <> 3 THEN F$ = F$ + " P"
 240 DIM D#(30) : GET (200,100)-(210,110),D#
 250 PUT (100,150),D#,PSET : IF POINT(105,155) <> 2 OR POINT(100,150) <> 3 THEN F$ = F$ + " PUT#"
 260 DIM I%(30) : GET (200,100)-(210,110),I%
 270 IF I%(0) <> 22 OR I%(1) <> 11 THEN F$ = F$ + " GET%"
+272 REM a wide image near the bottom (its row + width is beyond the last column)
+274 DIM W%(420) : GET (0,100)-(299,110),W% : PUT (10,170),W%,PSET
+276 IF POINT(215,175) <> 2 OR POINT(210,170) <> 3 THEN F$ = F$ + " PUT-WIDE"
 280 PLAY "T255;L64;C;" : P$ = "D;" : PLAY "XP$;E"
 290 REM VIEW: points are relative to the viewport (unless SCREEN), and drawing is clipped to it
 300 CLS : VIEW SCREEN (100,50)-(199,149),1,2 : PSET (90,60),3 : IF POINT(100,50) <> 1 OR POINT(99,49) <> -1 THEN F$ = F$ + " VIEW-SCREEN"
@@ -44,6 +54,9 @@
 430 WINDOW : VIEW : PSET (5,5),1 : IF POINT(5,5) <> 1 OR POINT(0) <> 5 THEN F$ = F$ + " WINDOW-OFF"
 433 LINE (10,170)-(30,190),3,B : PAINT (20,180),CHR$(&H19)+CHR$(&H24),3 : IF POINT(13,180) <> 1 OR POINT(14,180) <> 2 OR POINT(13,181) <> 2 OR POINT(14,181) <> 1 OR POINT(29,189) <> 2 OR POINT(31,180) <> 0 THEN F$ = F$ + " PAINT-TILE"
 436 LINE (40,170)-(60,190),3,B : PAINT (50,180),CHR$(&H55)+CHR$(0),3 : IF POINT(50,188) <> 1 OR POINT(50,172) <> 1 OR POINT(50,181) <> 0 THEN F$ = F$ + " PAINT-BACK"
+437 CLS : PSET STEP(0,0),3 : A$ = CHR$(84) : A$ = "t" : A$ = CHR$(84) : PSET (7,7),1 : IF POINT(160,100) <> 3 OR POINT(7,7) <> 1 THEN F$ = F$ + " CLS-CENTER"
+438 DIM S$(200) : S$(1) = "X" : LINE (0,0)-(20,20),1,BF : GET (0,0)-(20,20),S$ : PUT (100,100),S$,PSET : ERASE S$ : IF POINT(110,110) <> 1 OR POINT(121,110) <> 0 THEN F$ = F$ + " GET$"
+439 DEF SEG = &HB800 : BSAVE "GFXT.DAT",0,&H4000 : CLS : BLOAD "GFXT.DAT" : DEF SEG : DEL GFXT.DAT : IF POINT(110,110) <> 1 OR POINT(7,7) <> 1 THEN F$ = F$ + " BLOAD"
 440 SCREEN 0
 450 IF F$ <> "" THEN PRINT "Failed:";F$ : PRINT "GFXTESTS failed" ELSE PRINT "GFXTESTS passed"
 460 WHILE INKEY$ = "" : WEND

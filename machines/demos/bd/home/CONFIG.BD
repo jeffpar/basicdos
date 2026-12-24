@@ -1,0 +1,4 @@
+REM BASIC-DOS Home Page Demo configuration file: it runs the demo that the
+REM BASIC-DOS home page currently features (MERRY.BAS, in BD\DEMOS)
+PATH$="A:\BD\BIN;A:\BD\DEMOS"
+SHELL=BD\BIN\COMMAND.COM MERRY

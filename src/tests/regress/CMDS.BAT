@@ -183,7 +183,9 @@ C$ = "VOL Z:" : M$ = "Invalid drive" : GOSUB 900
 TIME /D > E.TMP
 C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
 MEM /D > E.TMP
-C$ = "MEM /D" : M$ = " bytes for " : GOSUB 900
+C$ = "MEM /D" : M$ = " bytes for DOS" : GOSUB 900
+M$ = " bytes for COMMAND" : GOSUB 900
+M$ = " bytes used" : GOSUB 900
 M$ = " bytes available" : GOSUB 900
 M$ = " bytes free" : GOSUB 900
 REM HELP.TXT isn't on the fpe test floppy (see prep.sh), so the tests of
@@ -339,6 +341,10 @@ OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "DEL NOFILE.TMP : END" : CLOSE #1
 T1 > E.TMP
 IF ERRORLEVEL THEN PRINT "END failed" : FAILS = FAILS + 1
 C$ = "END" : M$ = "Unable to find NOFILE.TMP" : GOSUB 900
+REM SYSTEM is the same as END
+OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "SYSTEM 5 : END 6" : CLOSE #1
+T1
+IF ERRORLEVEL <> 5 THEN PRINT "SYSTEM failed" : FAILS = FAILS + 1
 DEL T1.BAS
 DEL T.TMP
 DEL E.TMP

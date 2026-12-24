@@ -16,8 +16,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,playChar,playNum,releaseStr,execStr>
-	EXTNEAR	<gfxInit,gfxMode,maskColor,drawLine,gfxPaint>
+	EXTNEAR	<strIllegal,playChar,playNum,playSkip,releaseStr,execStr>
+	EXTNEAR	<gfxInit,gfxMode,maskColor,drawLine,gfxPaint,clampPt>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -288,9 +288,23 @@ dr7a:	push	si
 	sub	al,1
 	jb	dr7b
 	mov	bl,al
+;
+; MSBASIC doesn't clip a line that leaves the screen: it moves each point to
+; the screen's edge first (see DRWABS and DOGRPH in msbasic), which keeps a
+; shape that's partly off the screen closed (eg, for PAINT), so we do, too;
+; the current point is still updated with the new point as it was.
+;
 dr7b:	mov	bh,[drMode]
 	call	maskColor
+	push	si
+	push	di
+	call	clampPt
+	xchg	cx,si
+	xchg	dx,di
+	call	clampPt
 	call	drawLine
+	pop	di
+	pop	si
 dr7c:	test	[drFlags],2		; N?
 	jnz	dr7d			; yes
 	mov	bx,ss:[PSP_HEAP]
@@ -352,6 +366,7 @@ ENDPROC	drNum
 ;
 DEFPROC	drSigned
 	sub	dx,dx
+	call	playSkip		; skip spaces before the sign, too
 	jcxz	drErr
 	mov	al,[si]
 	cmp	al,'+'
@@ -399,7 +414,16 @@ DEFPROC	drScale
 	xor	bl,4
 	mov	bh,0
 	imul	bx
-	sar	dx,1
+;
+; A negative distance is truncated toward zero, as a positive one is (and as
+; MSBASIC does; see DSCLDE in msbasic/ADVGRP.ASM), so that a shape's moves
+; in opposite directions still cancel out.
+;
+	test	dx,dx
+	jns	dsc1
+	add	ax,3
+	adc	dx,0
+dsc1:	sar	dx,1
 	rcr	ax,1
 	sar	dx,1
 	rcr	ax,1

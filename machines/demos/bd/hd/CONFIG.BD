@@ -37,13 +37,16 @@ INCLUDE=LAYOUTS
 SUBMENU=S80,Video console
 SUBMENU=D40,Split-screen demo
 SUBMENU=P80,Multiple console demo
-SUBMENU=SER1,Additional serial console (COM1)
-SUBMENU=SER2,Additional serial console (COM2)
-SUBMENU=SER3,Additional serial console (COM3)
+SUBMENU=SERIAL,Serial console options
 MENUDEFAULT=S80
 
 [LAYOUTS]
 SUBMENU=TERM,Serial console (COM1)
+
+[SERIAL:COM1+128K,COM2+128K,COM3+128K]
+SUBMENU=SER1,Additional serial console (COM1)
+SUBMENU=SER2,Additional serial console (COM2)
+SUBMENU=SER3,Additional serial console (COM3)
 
 [S80]
 SHELL=BD\BIN\COMMAND.COM HELLO

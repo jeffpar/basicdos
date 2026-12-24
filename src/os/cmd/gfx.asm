@@ -51,7 +51,7 @@ CODE    SEGMENT
 ;	X and Y on the stack
 ;
 ; Modifies:
-;	AX, BX, CX, SI
+;	AX, BX, CX, DX, SI, ES
 ;
 ; Called by:
 ;	genLineGfx (generated code)
@@ -59,7 +59,7 @@ CODE    SEGMENT
 DEFPROC	gfxLastPt,FAR
 	pop	cx
 	pop	si			; SI:CX = return address
-	mov	bx,ss:[PSP_HEAP]
+	call	chkCenter		; BX -> heap
 	mov	ax,GFX_MARK
 	push	ax
 	push	ss:[bx].GFX_DATA.GFX_LPX
@@ -69,6 +69,37 @@ DEFPROC	gfxLastPt,FAR
 	push	cx
 	ret
 ENDPROC	gfxLastPt
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkCenter
+;
+; Centers the last point referenced if CLS or a new mode asked for that (see
+; GF_CENTER), for code that uses the last point before its statement calls
+; gfxInit (which is what centers it).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	BX -> heap
+;
+; Modifies:
+;	BX, DX, ES
+;
+; Called by:
+;	gfxLastPt, mapPt
+;
+DEFPROC	chkCenter
+	mov	bx,ss:[PSP_HEAP]
+	test	ss:[bx].GFX_DATA.GFX_FLAGS,GF_CENTER
+	jz	chc9
+	push	ax
+	call	gfxMode
+	pop	ax
+	mov	bx,ss:[PSP_HEAP]
+chc9:	ret
+ENDPROC	chkCenter
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -717,7 +748,9 @@ ENDPROC	clampCoord
 ;
 ; gfxInit also hides the mouse pointer (see mouseGfx), whereas gfxMode (used
 ; by statements that call mouseArea themselves) doesn't.  Unless VIEW defined
-; a viewport, drawing is clipped to the screen (see setClip).
+; a viewport, drawing is clipped to the screen (see setClip).  It also
+; centers the last point referenced if CLS or a new mode asked for that
+; (see GF_CENTER, which clearScreen and setScreen set).
 ;
 ; Inputs:
 ;	None
@@ -753,8 +786,26 @@ gi2:	mov	es,ax
 	push	di
 	mov	di,ss:[PSP_HEAP]
 	test	ss:[di].GFX_DATA.GFX_FLAGS,GF_VIEW
-	pop	di
-	jz	setClip			; no viewport, so clip to the screen
+	jnz	gi3
+	call	setClip			; no viewport, so clip to the screen
+;
+; After CLS or a new mode (see GF_CENTER), the last point referenced is the
+; center of the screen (or viewport), as in MSBASIC.
+;
+gi3:	test	ss:[di].GFX_DATA.GFX_FLAGS,GF_CENTER
+	jz	gi8
+	and	ss:[di].GFX_DATA.GFX_FLAGS,NOT GF_CENTER
+	call	gi4			; center x, and then y (which follows)
+	inc	di
+	inc	di
+	call	gi4
+gi8:	pop	di
+	ret
+gi4:	mov	ax,ss:[di].GFX_DATA.GFX_VX1
+	add	ax,ss:[di].GFX_DATA.GFX_VX2
+	inc	ax
+	shr	ax,1
+	mov	ss:[di].GFX_DATA.GFX_LPX,ax
 	ret
 ENDPROC	gfxInit
 
@@ -828,6 +879,44 @@ ic8:	pop	bx
 	stc
 	ret
 ENDPROC	inClip
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; clampPt
+;
+; Moves a point that's outside the clipping rectangle to its nearest edge,
+; as MSBASIC's SCALXY does.
+;
+; Inputs:
+;	CX = x, DX = y
+;
+; Outputs:
+;	CX = x, DX = y, in the clipping rectangle (see setClip)
+;
+; Modifies:
+;	CX, DX
+;
+; Called by:
+;	gfxDraw
+;
+DEFPROC	clampPt
+	push	bx
+	mov	bx,ss:[PSP_HEAP]
+	cmp	cx,ss:[bx].GFX_DATA.GFX_VX1
+	jge	cp1
+	mov	cx,ss:[bx].GFX_DATA.GFX_VX1
+cp1:	cmp	cx,ss:[bx].GFX_DATA.GFX_VX2
+	jle	cp2
+	mov	cx,ss:[bx].GFX_DATA.GFX_VX2
+cp2:	cmp	dx,ss:[bx].GFX_DATA.GFX_VY1
+	jge	cp3
+	mov	dx,ss:[bx].GFX_DATA.GFX_VY1
+cp3:	cmp	dx,ss:[bx].GFX_DATA.GFX_VY2
+	jle	cp4
+	mov	dx,ss:[bx].GFX_DATA.GFX_VY2
+cp4:	pop	bx
+	ret
+ENDPROC	clampPt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -30,4 +30,31 @@
 194 IF LEFT$("ab",1) <> "a" OR MID$("ab",2) <> "b" OR INSTR("ab","b") <> 2 OR STRING$(2,"x") <> "xx" OR MAXINT <> 2147483647 OR ERRORLEVEL < 0 OR RND(1) >= 1 OR RND%(1) < 1 THEN PRINT "predefined lookup failed" : FAILS = FAILS + 1
 195 VERYLONGNAME = 1 : counter = 5 : COUNTER = counter + 1 : LENGTH$ = "x" : LE = 2 : LF = 3
 196 IF VERYLONGNAME + COUNTER <> 7 OR LENGTH$ <> "x" OR LE + LF <> 5 OR LEN(LENGTH$) <> 1 THEN PRINT "variable lookup failed" : FAILS = FAILS + 1
-200 IF FAILS THEN PRINT "VARS failed" ELSE PRINT "VARS passed"
+200 REM READ lists that cross code blocks (each variable needs room)
+210 DATA 1,2,3,4,5,6,7,8,9,10,11,12
+220 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+230 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+240 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+250 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+260 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+270 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+280 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+290 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+300 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+310 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+320 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+330 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+340 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+350 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+360 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+370 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+380 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+390 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+400 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+410 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+420 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+430 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+440 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+450 RESTORE : READ D,F,G,H,J,N,O,R,T,U,V,W : X = X + W
+460 IF X <> 288 OR D <> 1 THEN PRINT "READ list failed" : FAILS = FAILS + 1
+500 IF FAILS THEN PRINT "VARS failed" ELSE PRINT "VARS passed"

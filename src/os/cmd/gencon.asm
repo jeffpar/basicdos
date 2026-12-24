@@ -33,10 +33,11 @@ CODE    SEGMENT
 	EXTNEAR	<genPushImmByteAL,genPushImmByteAH,genPushImmLong,genCvtType>
 	EXTNEAR	<peekNextSymbol,peekNextToken,skipToken,genUpper,genReadVars>
 	EXTNEAR	<genPrintFile,genWriteFile,genInputFile,genLineGfx>
+	EXTNEAR	<genPrintUsing>
 	EXTNEAR	<fileItem,inputLine,writeValue>
 	EXTNEAR	<clearScreen,printArgs,printEcho,setColor,setFlags>
 	EXTNEAR	<setPos,redirOut,redirEnd,ensureRoom>
-	EXTABS	<TOK_OFF,TOK_ON,TOK_INPUT>
+	EXTABS	<TOK_OFF,TOK_ON,TOK_INPUT,TOK_USING>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
 
@@ -214,7 +215,8 @@ ENDPROC	genEcho
 ;
 ; genPrint
 ;
-; Generate code to "PRINT" a series of values.
+; Generate code to "PRINT" a series of values.  PRINT # and PRINT USING are
+; generated outside the core (see genfile.asm and genprtf.asm).
 ;
 ; Inputs:
 ;	BX = offset of next TOKLET
@@ -232,11 +234,18 @@ ENDPROC	genEcho
 ;
 DEFPROC	genPrint
 	call	peekNextSymbol
-	jbe	genPrintArgs
+	jbe	gp0a
 	cmp	al,'#'			; PRINT #?
 	jne	genPrintArgs		; no
 	mov	dx,offset genPrintFile	; yes (see genfile.asm)
-	jmp	genUpper
+gp0u:	jmp	genUpper
+gp0a:	mov	al,CLS_KEYWORD
+	call	peekNextToken
+	jbe	genPrintArgs
+	cmp	al,TOK_USING		; PRINT USING?
+	jne	genPrintArgs		; no
+	mov	dx,offset genPrintUsing	; yes (see genprtf.asm)
+	jmp	gp0u
 	DEFLBL	genPrintArgs,near
 	mov	si,offset printArgs	; SI = runtime function
 	DEFLBL	genPrintList,near
@@ -478,7 +487,9 @@ ENDPROC	genRedirEnd
 ; from the file into each variable (see fileItem), or "INPUT [prompt;|,]var
 ; [,var]...", which reads a line from the keyboard (see inputLine) and then
 ; takes each item from it the same way.  As in MSBASIC, a semicolon after the
-; prompt (or no prompt) displays "? ", but a comma doesn't.
+; prompt (or no prompt) displays "? ", but a comma doesn't, and a semicolon
+; right after INPUT (or LINE INPUT) keeps the cursor on the line when the
+; input ends.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -497,7 +508,12 @@ DEFPROC	genInput
 	sub	dx,dx			; DX = 0 (items)
 gi0:	call	peekNextSymbol
 	jbe	gi1
-	cmp	al,'#'			; INPUT #?
+	cmp	al,';'			; "INPUT;"?
+	jne	gi0a			; no
+	call	skipToken		; yes, consume the semicolon
+	inc	dh			; DH = 1 to stay on the line
+	jmp	short gi1
+gi0a:	cmp	al,'#'			; INPUT #?
 	jne	gi1			; no
 	mov	cx,dx			; CX = LINE INPUT flag
 	mov	dx,offset genInputFile	; (see genfile.asm)
@@ -525,10 +541,10 @@ gi3:	push	dx
 	GENPUSH	0,0			; push an empty prompt
 	pop	dx
 	mov	cl,1
-gi4:	test	dx,dx			; LINE INPUT?
+gi4:	test	dl,dl			; LINE INPUT?
 	jz	gi5			; no
 	mov	cl,2			; yes (and no "? ")
-gi5:	mov	ch,0
+gi5:	mov	ch,dh
 	GENPUSH	cx			; push the flags
 	GENCALL	inputLine
 	mov	cx,offset fileItem

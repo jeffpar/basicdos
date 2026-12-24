@@ -31,6 +31,7 @@ DDC_OUTBUSY	equ	16	; Output Until Busy (only called if bit 13 is set on characte
 DDC_GENIOCTL	equ	19	; Generic IOCTL Request
 DDC_FINDENT	equ	20	; Find DIRENT (block devices only; see below)
 DDC_FILEOP	equ	21	; File operation (block devices only; see below)
+DDC_SHUTDOWN	equ	22	; System restarting (see utl_restart)
 DDC_GETLOGDEV	equ	23	; Get Logical Device
 DDC_SETLOGDEV	equ	24	; Set Logical Device
 

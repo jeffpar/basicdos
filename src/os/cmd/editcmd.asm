@@ -446,9 +446,9 @@ ENDPROC	runLine
 ; in a BAT file (not in a BAS file).  Before the keyword's generator runs
 ; (CX nonzero), a keyword alone (eg, "VIEW") is a program only if it's in
 ; the current directory (eg, VIEW.EXE), unless it's a flow-control keyword
-; that's often alone (END, NEXT, RETURN, STOP, or WEND); after a command
-; fails (CX zero; eg, "VIEW FILE.TXT"), it's a program if findProgram finds
-; it (eg, in PATH$).
+; that's often alone (END, NEXT, RETURN, STOP, SYSTEM, or WEND); after a
+; command fails (CX zero; eg, "VIEW FILE.TXT"), it's a program if
+; findProgram finds it (eg, in PATH$).
 ; tryProgram and findProgram use LINEBUF, so we copy the line (which TOKLETs
 ; refer to) back to LINEBUF afterward, as getNextLine did; LINE_LEN may end
 ; the line at a ":>" (see genRedir), but nothing reads LINEBUF beyond that.
@@ -478,7 +478,7 @@ DEFPROC	isProgram
 	push	dx
 	mov	dx,offset findProgram	; after a failure, search PATH$, too
 	jcxz	ip1
-	cmp	cx,offset genEnd	; END or STOP?
+	cmp	cx,offset genEnd	; END, STOP, or SYSTEM?
 	je	ip7			; yes, so it's not a program
 	cmp	cx,offset genNext	; NEXT?
 	je	ip7			; yes

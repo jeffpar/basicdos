@@ -1,6 +1,6 @@
 {%- comment -%}
-Lays out the controls of PC machine include.id compactly (its screen on top, with its diskette, hard disk, and keyboard
-controls in rows below), for pages that put a PC beside another machine (see vt100-demo.html and pc-pair.html).
+Lays out the controls of PC machine include.id compactly (its screen on top, with its disk and keyboard controls in
+rows below), for pages that put a PC beside another machine (see vt100-demo.html and pc-pair.html).
 A second screen goes below the first one, so the machine keeps the default width of a machine with one screen (see
 --machine-width in assets/css/pcjs.css).
 {%- endcomment %}
@@ -18,7 +18,6 @@ A second screen goes below the first one, so the machine keeps the default width
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.caps-lock"], #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.num-lock"], #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.scroll-lock"] { order: 15; }
 #{{ include.id }} .pcjs-chassis > .pcjs-serial { order: 16; flex-basis: 100%; }
 #{{ include.id }} .pcjs-fdc [id="{{ include.id }}.mountDisk"] { padding-right: 8px; }
-#{{ include.id }} .pcjs-chassis > .pcjs-hdc { order: 14; }
 #{{ include.id }} .pcjs-fdc [id="{{ include.id }}.descDisk"]:has(> .pcjs-description:empty) { display: none; }
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.num-lock"], #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.scroll-lock"] { padding-left: 6px !important; }
 #{{ include.id }} .pcjs-keyboard [id="{{ include.id }}.caps-lock"] { margin-left: auto; }

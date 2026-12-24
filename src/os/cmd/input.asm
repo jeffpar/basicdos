@@ -42,7 +42,8 @@ CODE    SEGMENT
 ;
 ; Inputs:
 ;	prompt string (popped)
-;	16-bit flags (popped): bit 0 to display "? ", bit 1 for LINE INPUT
+;	16-bit flags (popped): bit 0 to display "? ", bit 1 for LINE INPUT,
+;	bit 8 to stay on the line ("INPUT;")
 ;
 ; Outputs:
 ;	None
@@ -79,8 +80,10 @@ il2:	push	ss
 	mov	ah,DOS_TTY_INPUT
 	int	21h
 	call	hideCursor		; (the input displayed it again)
+	test	byte ptr [wInFlags+1],1	; "INPUT;"?
+	jnz	il3			; yes, so stay on the line
 	call	printCRLF
-	mov	ax,[wInFlags]
+il3:	mov	ax,[wInFlags]
 	shr	al,1
 	mov	ah,al			; AH = 1 for LINE INPUT
 	mov	al,KBD_HDL

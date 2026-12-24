@@ -757,7 +757,16 @@ grd8:	pop	ax
 grd9:	pop	cx
 	stc
 	ret
-grd1:	mov	al,CLS_VAR
+;
+; Each variable's code can be more than 40 bytes, and nothing in it depends
+; on the previous variable's being in the same block, so make sure there's
+; room before each one (a list of 4 would otherwise exceed CODE_ROOM, and
+; overrun a code block that the command began near the end of).
+;
+grd1:	mov	ax,CODE_ROOM
+	call	ensureRoom
+	jc	grd9
+	mov	al,CLS_VAR
 	call	getNextToken
 	jbe	grd9
 	and	ah,VAR_TYPE		; convert CLS_VAR_* to VAR_*

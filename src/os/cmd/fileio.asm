@@ -159,6 +159,7 @@ of8:	mov	cl,ch			; CL = BERR_NODEVICE for a device name
 	jne	of8b			; no ("Device unavailable")
 	mov	cl,BERR_TIMEOUT		; yes ("Device timeout")
 	jmp	short of8b
+	DEFLBL	rtOpenErr,near		; (bload and bsave enter here)
 of8a:	mov	cl,BERR_FILEOPEN	; "File already open" (elsewhere)
 	cmp	al,ERR_SHARE
 	je	of8b

@@ -2,9 +2,19 @@
 layout: default
 heading: Welcome to BASIC-DOS
 permalink: /
+machines:
+  - id: ibm5150
+    type: pcx86
+    config: /machines/pcx86/ibm/5150/ibm-5150-cga-256kb.json
+    autoMount:
+      A: "BASIC-DOS Home Page Demo"
 ---
 
 # PC DOS Reimagined
+
+Wait for it....
+
+{% include machine.html id="ibm5150" %}
 
 Read the [Blog](blog/), check out the [Preview](machines/demos/preview/), see a few of the original [Demos](machines/demos/), and then download the current [Release](#release).
 

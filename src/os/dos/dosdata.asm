@@ -46,6 +46,7 @@ DOS	segment word public 'CODE'
 	ASSERT	<offset scb_locked - offset scb_active>,EQ,SCB_LOCKOFF
 	DEFWORD	load_reserve,0		; sessions to load next (see load_program)
 	DEFWORD	key_boot,0		; records key pressed at boot, if any
+	DEFWORD	dos_len,0		; length of our block, with its tables
 	EXTNEAR	scb_return
 	DEFWORD	scb_stoked,<offset scb_return>
 ;

@@ -116,7 +116,11 @@ ss4b:	cmp	al,cl			; any change?
 ss9:	ret
 ss8:	jmp	strIllegal
 ss4a:	mov	bx,ss:[PSP_HEAP]
-	mov	word ptr ss:[bx].GFX_DATA.GFX_FLAGS,0	; (and GFX_MODE)
+;
+; A new mode ends any VIEW and WINDOW, GFX_MODE is unknown (zero), and the
+; last point referenced becomes the center of the screen (see gfxInit).
+;
+	mov	word ptr ss:[bx].GFX_DATA.GFX_FLAGS,GF_CENTER
 ;
 ; If a program whose mode was saved selects a graphics mode (4-6), mark the
 ; saved mode, so that restoreMode restores it when the program ends.

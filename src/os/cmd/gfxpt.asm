@@ -25,7 +25,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,gfxInit,getPixel,clampCoord,getFPUFunc>
+	EXTNEAR	<strIllegal,gfxInit,getPixel,clampCoord,getFPUFunc,chkCenter>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -190,7 +190,7 @@ ENDPROC	mapPoint
 ;	gfxPt, mapPoint
 ;
 DEFPROC	mapPt
-	mov	bx,ss:[PSP_HEAP]
+	call	chkCenter		; BX -> heap
 	mov	ah,ss:[bx].GFX_DATA.GFX_FLAGS
 	test	ah,GF_WINDOW		; world coordinates?
 	jnz	mpW			; yes

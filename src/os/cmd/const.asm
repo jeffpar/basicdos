@@ -214,6 +214,8 @@ KEYWORDS	macro	PASS
 	PASS	AUTO,   19, cmdAuto
 	PASS	BASE,  205,,PUB
 	PASS	BEEP,   45, genBeep
+	PASS	BLOAD, 115, genBload
+	PASS	BSAVE, 116, genBsave
 	PASS	CD,     16, cmdChdir
 	PASS	CHAIN,  71, genChain
 	PASS	CIRCLE, 82, genCircle
@@ -306,6 +308,7 @@ KEYWORDS	macro	PASS
 	PASS	STEP,  206,,PUB
 	PASS	STOP,   61, genEnd,PUB
 	PASS	SWAP,   97, genSwap
+	PASS	SYSTEM,117, genEnd
 	PASS	TAN,   110,,PUB
 	PASS	THEN,  204,,PUB
 	PASS	TIME,    4, cmdTime

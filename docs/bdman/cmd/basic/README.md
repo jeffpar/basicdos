@@ -9,14 +9,42 @@ permalink: /docs/bdman/cmd/basic/
 BASIC programs can use any BASIC-DOS [command](../) in combination with the BASIC statements described below, along with any of the [BASIC Functions](func/).  See [BASIC-DOS Programming](../../lang/) for an overview of programs, variables, and expressions.
 
 - Variables and types: [CLEAR](#clear), [DEF](def/), [DEFDBL](#defdbl), [DEFINT](#defint), [DEFSTR](#defstr), [DIM](#dim), [ERASE](#erase), [LET](let/), [LOCAL](def/#local-variables), [OPTION BASE](#option-base), [RANDOMIZE](#randomize), [SWAP](#swap)
-- Control flow: [CHAIN](#chain), [COMMON](#common), [END](#end), [FOR](#for)/[NEXT](#for), [GOSUB](#gosub), [GOTO](goto/), [IF](if/), [ON](#on), [RETURN](return/), [STOP](#end), [WHILE](#while)/[WEND](#while)
+- Control flow: [CHAIN](#chain), [COMMON](#common), [END](#end), [FOR](#for)/[NEXT](#for), [GOSUB](#gosub), [GOTO](goto/), [IF](if/), [ON](#on), [RETURN](return/), [STOP](#end), [SYSTEM](#end), [WHILE](#while)/[WEND](#while)
 - Error handling: [ERROR](#error), [ON ERROR](#on-error), [RESUME](#resume)
 - Data: [DATA](#data), [READ](#read), [RESTORE](#restore)
 - Input: [INPUT](#input), [LINE INPUT](#line-input)
 - Files: [OPEN](#open), [CLOSE](#close), [INPUT #](#input), [LINE INPUT #](#line-input), [PRINT #](../device/screen/#print), [PRINTF #](../device/screen/#printf), [WRITE #](#write), and the [file functions](func/#file-functions)
 - Random access files: [FIELD](#field), [GET #](#get), [PUT #](#put), [LSET](#lset), [RSET](#lset)
-- Memory and DOS: [DEF SEG](#def-seg), [POKE](#poke), [DOS](#dos)
+- Memory and DOS: [DEF SEG](#def-seg), [POKE](#poke), [BLOAD](#bload), [BSAVE](#bsave), [DOS](#dos)
 - Remarks: [REM](#rem)
+
+### BLOAD
+
+> BLOAD *file*[,*offset*]
+
+Loads a memory image file, which [BSAVE](#bsave) (or Microsoft BASIC's) saved, at *offset* in the segment set by [DEF SEG](#def-seg).  Without an *offset*, the memory is loaded at the segment and offset that it was saved from, whatever DEF SEG is (and DEF SEG isn't changed).  The file name is used as is: no extension is added, and [PATH$](func/#path) isn't searched.
+
+	DEF SEG=&HB800
+	BLOAD "PICTURE.DAT",0
+
+As with [POKE](#poke), memory that can't be written is left alone: in protected mode, that's any segment except BASIC-DOS's own data segment and the console's own video memory, and any memory image that extends past the end of its segment (eg, a 16K graphics image loaded in a text mode, where the console's own screen is 4K, loads nothing).
+
+If the file can't be found, the error is "File not found" (53), as for [OPEN](#open); a file that isn't a memory image is "Bad file mode" (54), one that's shorter than its header says is "Input past end" (62), and an *offset* that would put the memory past 65535 is an "Illegal function call" (5).
+
+BLOAD and BSAVE aren't available on low memory systems.
+
+### BSAVE
+
+> BSAVE *file*,*offset*,*length*
+
+Saves *length* bytes (0-65535) of memory, starting at *offset* in the segment set by [DEF SEG](#def-seg), as a memory image file, which [BLOAD](#bload) loads.  For example, this saves a graphics screen (SCREEN 1 or 2):
+
+	DEF SEG=&HB800
+	BSAVE "PICTURE.DAT",0,&H4000
+
+The file has the same format as Microsoft BASIC's: a 7-byte header (FDh, and the segment, offset, and length as 16-bit words), the memory, and an end-of-file character (1Ah).  Memory saved from BASIC-DOS's own data segment (DEF SEG without a segment) has a segment of FFFFh, and BLOAD without an *offset* returns it there.
+
+All of the memory must be in the segment, or the error is an "Illegal function call" (5); in protected mode, some segments are shorter than 64K (see [DEF SEG](#def-seg)).  A file that can't be created is an error as for [OPEN](#open), and if the disk fills up, the error is "Disk full" (61); the partial file isn't deleted.
 
 ### CHAIN
 
@@ -124,9 +152,10 @@ A failure (ie, DOS returned with carry set) is a runtime error that [ON ERROR](#
 ### END
 
 > END [*n*]  
-> STOP [*n*]
+> STOP [*n*]  
+> SYSTEM [*n*]
 
-Ends the program, and sets [ERRORLEVEL](func/#errorlevel) to *n* (only its low 8 bits are used, so its range is 0-255), or 0 if *n* is omitted.  A program that runs off its last line, without an END, leaves ERRORLEVEL as its last command set it.  STOP is currently the same as END.
+Ends the program, and sets [ERRORLEVEL](func/#errorlevel) to *n* (only its low 8 bits are used, so its range is 0-255), or 0 if *n* is omitted.  A program that runs off its last line, without an END, leaves ERRORLEVEL as its last command set it.  STOP and SYSTEM are currently the same as END (in Microsoft BASIC, STOP also prints a "Break" message, and SYSTEM returns to DOS).
 
 ### ERASE
 
@@ -194,12 +223,12 @@ Executes statements based on the value of an expression.  See [IF](if/).
 
 ### INPUT {#input}
 
-> INPUT [*prompt*;]*variable*[,*variable*]...  
+> INPUT[;] [*prompt*;]*variable*[,*variable*]...  
 > INPUT #*n*,*variable*[,*variable*]...
 
 Reads the next item of file *n* (which must be open for INPUT) into each variable, as [READ](#read) does with DATA items.  Leading spaces, tabs, and line breaks are skipped, and an item ends at a comma or line break, or for a numeric variable, at a space or tab, too.  A quoted item ends at its closing quote, and can contain commas.  This means INPUT # can read back what PRINT # (or [WRITE](#write)) wrote.  Reading past the end of the file is an "Input past end" error (see [EOF](func/#eof)).
 
-Without #*n*, INPUT displays the *prompt* (if any), followed by "? " (unless the prompt is followed by a comma instead of a semicolon), reads a line from the keyboard, and takes the items from that line the same way.  Unlike Microsoft BASIC, missing items are simply empty (or zero), and extra items are ignored, instead of displaying "Redo from start".
+Without #*n*, INPUT displays the *prompt* (if any), followed by "? " (unless the prompt is followed by a comma instead of a semicolon), reads a line from the keyboard, and takes the items from that line the same way.  Unlike Microsoft BASIC, missing items are simply empty (or zero), and extra items are ignored, instead of displaying "Redo from start".  As in Microsoft BASIC, a semicolon right after INPUT (eg, `INPUT; "Name";N$`) keeps the cursor on the same line when the input ends, instead of moving to the next line, so a line at the bottom of the screen doesn't scroll.
 
 	INPUT "Name and age"; N$, A
 
@@ -222,10 +251,10 @@ Assigns the value of an expression to a variable.  See [LET](let/).
 
 ### LINE INPUT {#line-input}
 
-> LINE INPUT [*prompt*;]*variable$*  
+> LINE INPUT[;] [*prompt*;]*variable$*  
 > LINE INPUT #*n*,*variable$*
 
-Reads the next line of file *n* (which must be open for INPUT), or without #*n*, displays the *prompt* (if any) and reads a line from the keyboard, into the string variable.  The line ends at a CR, LF, or CRLF, which isn't included.  A line longer than 255 characters is read 255 characters at a time.
+Reads the next line of file *n* (which must be open for INPUT), or without #*n*, displays the *prompt* (if any) and reads a line from the keyboard, into the string variable.  The line ends at a CR, LF, or CRLF, which isn't included.  A line longer than 255 characters is read 255 characters at a time.  A semicolon right after LINE INPUT keeps the cursor on the same line when the input ends, as for [INPUT](#input).
 
 ### LSET {#lset}
 

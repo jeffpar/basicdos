@@ -325,6 +325,7 @@ GF_VIEW		equ	01h		; VIEW defined a viewport
 GF_VREL		equ	02h		; and coordinates are relative to it
 GF_WINDOW	equ	04h		; WINDOW defined world coordinates
 GF_WSCRN	equ	08h		; and y increases downward (SCREEN)
+GF_CENTER	equ	80h		; CLS or a new mode (see gfxInit)
 	ENDIF	; GFXDEFS
 
 ;

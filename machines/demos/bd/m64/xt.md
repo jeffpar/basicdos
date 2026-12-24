@@ -22,7 +22,7 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 
 Unlike the 64K version of this demo, there's room for all of COMMAND.COM and the FPU driver, so floating-point, the sound and file statements, and LOAD's support for tokenized BAS files (like the originals on the PC DOS 1.00 diskette) are all available; the graphics statements are too, but without a graphics adapter, they report `Illegal function call`.  To build BASIC-DOS, type `CD \SRC` and then `MK` to rebuild whatever has changed, or `MK FINAL CLEAN` to rebuild everything.
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
+Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
 
 ### Related Demo Options
 

@@ -896,7 +896,8 @@ ENDPROC	push_output
 ;	AX, BX, DX, SI
 ;
 ; Called by:
-;	check_cts, push_input, switch_to, wait_output (via rso9)
+;	check_cts, ddcom_shutdown, push_input, switch_to, wait_output (via
+;	rso9)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	resume_output
@@ -915,7 +916,8 @@ ENDPROC	resume_output
 ;
 ; Called when a context's last reference is closed, so that output still in
 ; its buffer is sent before the buffer is freed (eg, a program's last PRINT #
-; to a COM device before CLOSE).  It waits the way ddcom_write waits for room:
+; to a COM device before CLOSE), and for DDC_SHUTDOWN, before the system
+; restarts.  It waits the way ddcom_write waits for room:
 ; pull_output clears CTSTAT_XMTFULL when the buffer is empty, and wake_packet
 ; then ends the wait (which CTRL-C can also end, discarding the rest).
 ;
@@ -930,7 +932,7 @@ ENDPROC	resume_output
 ;	AX, BX, SI
 ;
 ; Called by:
-;	ddcom_close
+;	ddcom_close, ddcom_shutdown
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_output

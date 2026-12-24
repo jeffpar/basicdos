@@ -23,6 +23,7 @@
 	BIOSAPI equ 1
 	DISKIOCTL equ 1
 	include	macros.inc
+	include	8086.inc
 	include	bios.inc
 	include	disk.inc
 	include	dev.inc
@@ -118,18 +119,19 @@ ENDPROC	ddfdd_req
 ;
 ; Reports whether the media may have changed: unchanged within 2 seconds of the
 ; last check, unknown otherwise (or changed, if the BPB hasn't been built).
+; With a BIOS that supports change lines, chg_mediachk takes its place.
 ;
 ; Inputs:
 ;	ES:DI -> DDP
 ;
 ; Outputs:
-;	DDP_CONTEXT contains the MC (media check) status code
+;	DDP_CONTEXT contains the MC (media check) status code (also in AX)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DS
 ;
 ; Called by:
-;	CMDTBL
+;	CMDTBL, chg_mediachk
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdd_mediachk
@@ -145,9 +147,7 @@ DEFPROC	ddfdd_mediachk
 	mov	ax,MC_UNKNOWN	; default to UNKNOWN
 	jz	mc1		; existing timestamp is zero, treat as UNKNOWN
 	sub	dx,[si].BPB_TIMESTAMP._OFF
-	sbb	cx,bx
-	jb	mc1		; underflow, use default
-	test	cx,cx		; large difference?
+	sbb	cx,bx		; large difference (or underflow)?
 	jnz	mc1		; yes, use default
 	cmp	dx,38		; more than 2 seconds of ticks?
 	jae	mc1		; yes, use default
@@ -180,7 +180,7 @@ ENDPROC	ddfdd_mediachk
 ;	AX, BX, CX, DX, BP, SI, DS
 ;
 ; Called by:
-;	CMDTBL
+;	CMDTBL, chg_buildbpb
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddfdd_buildbpb
@@ -926,46 +926,6 @@ ENDPROC	readwrite_sectors
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; bios_rw
-;
-; Calls the BIOS to read/write sectors, retrying once on a media change.
-;
-; On a PC AT, if a drive's change line is active, the BIOS resets the line
-; and fails the request with FDCERR_CHANGED, so the request must be retried.
-; We retry only once, because the line stays active if the drive is empty.
-; In protected mode, requests go to pm_rw first (see int_rw).
-;
-; Inputs:
-;	Same as INT_FDC
-;
-; Outputs:
-;	Same as INT_FDC
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	fdd_mbr, format_track, pm_rw (via int_rw), readwrite_sectors
-;
-DEFPROC	bios_rw
-	cmp	cs:[rw_pm],0		; protected mode?
-	jne	pm_rw			; yes
-	DEFLBL	int_rw,near
-	push	di
-	mov	di,ax			; DI = BIOS cmd and # sectors
-	int	INT_FDC			; AX and carry are from the ROM
-	jnc	if9
-	cmp	ah,FDCERR_CHANGED	; media changed?
-	stc
-	jne	if9			; no
-	xchg	ax,di
-	int	INT_FDC			; yes, so try again
-if9:	pop	di
-	ret
-ENDPROC	bios_rw
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; fdd_rw (far entry for the HDD driver)
 ;
 ; Performs a read or write request for another block driver (ie, the HDD),
@@ -1063,6 +1023,181 @@ DEFPROC	fdd_rdbuf,far
 	call	read_buffer
 	ret
 ENDPROC	fdd_rdbuf
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; bios_rw
+;
+; Calls the BIOS to read/write sectors, retrying once on a media change.
+;
+; On a PC AT, if a drive's change line is active, the BIOS resets the line
+; and fails the request with FDCERR_CHANGED, so the request must be retried.
+; We retry only once, because the line stays active if the drive is empty.
+; With a BIOS that supports change lines, chg_retry does the retry instead
+; (see ddfdd_init), so that the next media check knows about the change.
+; In protected mode, requests go to pm_rw first (see int_rw).
+;
+; Inputs:
+;	Same as INT_FDC
+;
+; Outputs:
+;	Same as INT_FDC
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	fdd_mbr, format_track, pm_rw (via int_rw), readwrite_sectors
+;
+DEFPROC	bios_rw
+	cmp	cs:[rw_pm],0		; protected mode?
+	jne	pm_rw			; yes
+	DEFLBL	int_rw,near
+	push	di
+	mov	di,ax			; DI = BIOS cmd and # sectors
+	int	INT_FDC			; AX and carry are from the ROM
+	jnc	if9
+	cmp	ah,FDCERR_CHANGED	; media changed?
+	stc
+	jne	if9			; no
+	DEFLBL	chg_jmp,near		; (ddfdd_init may store a JMP here)
+	xchg	ax,di
+	int	INT_FDC			; yes, so try again
+if9:	pop	di
+	ret
+ENDPROC	bios_rw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chg_mediachk
+;
+; ddfdd_mediachk for a BIOS that supports change lines (ie, a PC AT or later;
+; see ddfdd_init).  When ddfdd_mediachk doesn't know (it's been 2 seconds or
+; more) and the drive has a change line, the media is unchanged unless the
+; line is active.  The BIOS resets an active line on the next read or write
+; (and the line stays active while the drive is empty), so if that wasn't
+; ddfdd_buildbpb's read, chg_retry sets the drive's bit in fdd_chg, and then
+; the drive's BPB must be rebuilt, however recent the last check was.
+;
+; Without that support, all the code from fdd_chg to pm_rw is part of ddbuf
+; in real mode.
+;
+; Inputs:
+;	ES:DI -> DDP
+;
+; Outputs:
+;	DDP_CONTEXT contains the MC (media check) status code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DS
+;
+; Called by:
+;	CMDTBL (see ddfdd_init)
+;
+	DEFBYTE	fdd_chg,0		; bit 0: A: has changed, bit 1: B:
+
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	chg_mediachk
+	mov	al,[rw_drive]
+	inc	ax			; AL = the drive's bit in fdd_chg
+	test	[fdd_chg],al		; has bios_rw seen its media change?
+	jz	cm1			; no
+	lds	si,es:[di].DDPRW_BPB
+	ASSUME	DS:NOTHING		; DS:SI -> BPB
+	mov	[si].BPB_SECBYTES,0	; yes, so the BPB must be rebuilt
+cm1:	call	ddfdd_mediachk		; AX = MC status code
+	ASSERT	<MC_UNKNOWN>,EQ,0
+	test	ax,ax			; unknown?
+	jnz	cm9			; no
+;
+; Both of these functions change only AH and the flags.
+;
+	mov	dl,es:[di].DDP_UNIT	; DL = BIOS drive #
+	mov	ah,FDC_GETTYPE
+	int	INT_FDC
+	cmp	ah,FDCTYPE_CHGLINE	; does the drive have a change line?
+	jne	cm9			; no (eg, a 360K drive)
+	mov	ah,FDC_CHANGE
+	int	INT_FDC			; carry set if the line is active
+	ASSERT	<MC_CHANGED>,EQ,<-MC_UNCHANGED>
+	sbb	ax,ax
+	or	al,MC_UNCHANGED		; AX = MC_UNCHANGED or MC_CHANGED
+	mov	es:[di].DDP_CONTEXT,ax
+cm9:	ret
+ENDPROC	chg_mediachk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chg_buildbpb
+;
+; ddfdd_buildbpb for a BIOS that supports change lines: once the BPB has been
+; rebuilt, any change that bios_rw saw (including one that it just saw) is
+; old news.
+;
+; Inputs:
+;	ES:DI -> DDP (in particular, DDPRW_BPB -> BPB)
+;
+; Outputs:
+;	BPB is updated
+;
+; Modifies:
+;	AX, BX, CX, DX, BP, SI, DS
+;
+; Called by:
+;	CMDTBL (see ddfdd_init)
+;
+	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+DEFPROC	chg_buildbpb
+	call	ddfdd_buildbpb
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	al,[rw_drive]
+	inc	ax
+	not	al			; AL = every bit but the drive's
+	and	[fdd_chg],al
+	ret
+ENDPROC	chg_buildbpb
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chg_retry
+;
+; bios_rw's retry of a request that failed with FDCERR_CHANGED, for a BIOS
+; that supports change lines: it also sets the drive's bit in fdd_chg (see
+; chg_mediachk), unless the request is from format_track, since the BPB of
+; a diskette that's being formatted has just been set (see IOCTL_SETPARMS),
+; and its boot sector can't rebuild it.
+;
+; Inputs:
+;	DI = BIOS cmd and # sectors (the caller's DI is on the stack)
+;	Otherwise, same as INT_FDC
+;
+; Outputs:
+;	Same as INT_FDC
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	bios_rw (see chg_jmp)
+;
+DEFPROC	chg_retry
+	ASSUME	DS:NOTHING
+	cmp	di,FDC_VERIFY SHL 8	; reading or writing?
+	jae	cr1			; no
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	inc	dx			; (DL is drive 0 or 1)
+	or	[fdd_chg],dl		; set the drive's bit
+	dec	dx
+	pop	ds
+	ASSUME	DS:NOTHING
+cr1:	xchg	ax,di
+	int	INT_FDC			; try again
+	pop	di
+	ret
+ENDPROC	chg_retry
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1260,8 +1395,9 @@ DEFPROC	ddfdd_init,far
 ;
 ; We're not keeping any of this code, but we are reserving 512 bytes
 ; for an internal sector buffer (ddbuf), which begins at pm_rw (and
-; overlays the code that only protected mode needs) unless we're in
-; protected mode (AH is unchanged, ie, zero, if there's no CPU).
+; overlays the code that only protected mode needs), or at fdd_chg (see
+; below), unless we're in protected mode (AH is unchanged, ie, zero, if
+; there's no CPU).
 ;
 ; In protected mode, ddbuf begins here instead, and it holds a track of the
 ; drive with the most sectors per track, since most buffers go through it (see
@@ -1270,7 +1406,22 @@ DEFPROC	ddfdd_init,far
 ; BIOS can reach all of it (see pm_rw).
 ;
 ddin0:	push	ax
-	mov	ah,CPU_GETINFO
+;
+; If the BIOS has FDC_GETTYPE (ie, a PC AT or later), its drives may have
+; change lines, so install the handlers that use them (see chg_mediachk);
+; otherwise, in real mode, ddbuf begins with their code.
+;
+	mov	ah,FDC_GETTYPE
+	mov	dl,0			; DL = BIOS drive #
+	int	INT_FDC			; carry set if there's no such function
+	jnc	ddin0a
+	mov	[ddbuf_ptr]._OFF,offset fdd_chg
+	jmp	short ddin0b
+ddin0a:	mov	CMDTBL[DDC_MEDIACHK * 2],offset chg_mediachk
+	mov	CMDTBL[DDC_BUILDBPB * 2],offset chg_buildbpb
+	mov	byte ptr ds:[chg_jmp],OP_JMP
+	mov	word ptr ds:[chg_jmp+1],offset chg_retry - offset chg_jmp - 3
+ddin0b:	mov	ah,CPU_GETINFO
 	call	far ptr DDINT_CPU	; AH = CPUF_* flags
 	mov	si,1			; SI = # sectors in ddbuf
 	test	ah,CPUF_PM		; protected mode?

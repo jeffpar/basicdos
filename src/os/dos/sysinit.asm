@@ -23,6 +23,7 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<bpb_total,sfh_debug,def_drive,def_swchar,def_pathchar>
 	EXTBYTE	<scb_locked>
 	EXTWORD	<mcb_limit,buf_head,key_boot,scb_active,ivt_save,tbl_next>
+	EXTWORD	<dos_len>
 	EXTWORD	<dos_data,mem_size,cfg_counts>
 	EXTLONG	<bpb_table,scb_table,sfb_table,cdir_table,clk_ptr,fpu_table>
 	EXTLONG	<dev_head>
@@ -657,6 +658,7 @@ sb3:
 	call	dos_size
 	mov	es,[dos_seg]
 	ASSUME	ES:DOS
+	mov	es:[dos_len],bx		; (for item_query)
 ;
 ; Before we create any sessions (and our first PSPs), we need to open all the
 ; devices required for the 5 STD handles: the console (CON) first, so that

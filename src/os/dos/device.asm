@@ -518,8 +518,8 @@ ENDPROC	reset_keys
 ;
 ; Builds a request packet (DDP) on the stack and calls the driver's DDH_REQUEST
 ; entry, converting any driver error to a DOS error code; a block device error
-; (other than an IOCTL error) goes to dev_error first, and its response decides
-; whether the request is reissued, ignored, or failed.
+; (other than an IOCTL or DDC_SHUTDOWN error) goes to dev_error first, and its
+; response decides whether the request is reissued, ignored, or failed.
 ;
 ; Inputs:
 ;	AH = device driver command (DDC)
@@ -556,7 +556,7 @@ ENDPROC	reset_keys
 ;	file_request, find_dirent, flush_console, get_bpb, get_dtime,
 ;	hdl_ioctl, msc_getdate, msc_gettime, msc_setdate, msc_settime,
 ;	read_buffer, sfb_close, sfb_open, sfb_read, sfb_write, stdin_req,
-;	utl_getdate, utl_sleep, utl_sound, write_buffer
+;	utl_getdate, utl_restart, utl_sleep, utl_sound, write_buffer
 ;
 DEFPROC	dev_request,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -710,12 +710,15 @@ dr8b:	mov	al,cs:[si+1]
 ; request (the packet is still on the stack, and the driver has advanced it
 ; to the failing sector), IGNORE reports the request as complete, and FAIL
 ; returns the error.  IOCTL errors (eg, a FORMAT failure) are returned to
-; the caller, which is presumably prepared to deal with them.
+; the caller, which is presumably prepared to deal with them, and so are
+; DDC_SHUTDOWN errors, since few drivers have a use for it (see utl_restart).
 ;
 	test	byte ptr es:[di].DDH_ATTR+1,DDATTR_CHAR SHR 8
 	jnz	dr8f			; character device errors just fail
 	cmp	[bp].DDP_CMD,DDC_IOCTLIN
 	je	dr8f			; as do IOCTL errors
+	cmp	[bp].DDP_CMD,DDC_SHUTDOWN
+	je	dr8f			; (a driver needn't support it)
 	push	ax
 	call	dev_error		; AL = response
 	mov	dl,al			; DL = response

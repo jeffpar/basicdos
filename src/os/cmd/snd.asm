@@ -345,33 +345,6 @@ ENDPROC	getLen
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chkLen
-;
-; Checks that a PLAY length (eg, L4) is 1-64.
-;
-; Inputs:
-;	AX = length
-;
-; Outputs:
-;	None (an "Illegal function call" error occurs if AX isn't 1-64)
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	doPlay, needNum (via cl9), playNote (also via cl9)
-;
-DEFPROC	chkLen
-	dec	ax
-	cmp	ax,64
-	inc	ax
-	jae	cl9
-	ret
-cl9:	jmp	strIllegal
-ENDPROC	chkLen
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; playChar
 ;
 ; Returns the next non-space character of a PLAY or DRAW string, upper-cased.
@@ -407,7 +380,8 @@ ENDPROC	playChar
 ; playNum
 ;
 ; Returns the decimal number at DS:SI in a PLAY or DRAW string, or for
-; "=variable;", the variable's value (see getStrVar).
+; "=variable;", the variable's value (see getStrVar).  Spaces before the
+; number are skipped, as MSBASIC does (eg, DRAW "BM 253,74").
 ;
 ; Inputs:
 ;	DS:SI -> PLAY characters (CX remaining)
@@ -422,6 +396,7 @@ ENDPROC	playChar
 ;	doPlay, drNum, drSigned, gfxDraw, needNum
 ;
 DEFPROC	playNum
+	call	playSkip
 	jcxz	pn0
 	cmp	byte ptr [si],'='	; variable (eg, "O=J;")?
 	jne	pn0			; no
@@ -451,6 +426,61 @@ pn8:	xchg	ax,bx
 	cmp	di,1			; carry set if no digits
 	ret
 ENDPROC	playNum
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; playSkip
+;
+; Skips any spaces at DS:SI in a PLAY or DRAW string.
+;
+; Inputs:
+;	DS:SI -> PLAY characters (CX remaining)
+;
+; Outputs:
+;	DS:SI -> the next non-space character (CX remaining)
+;
+; Modifies:
+;	CX, SI
+;
+; Called by:
+;	drSigned, playNum
+;
+DEFPROC	playSkip
+	jcxz	psk9
+	cmp	byte ptr [si],' '
+	jne	psk9
+	inc	si
+	dec	cx
+	jmp	playSkip
+psk9:	ret
+ENDPROC	playSkip
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkLen
+;
+; Checks that a PLAY length (eg, L4) is 1-64.
+;
+; Inputs:
+;	AX = length
+;
+; Outputs:
+;	None (an "Illegal function call" error occurs if AX isn't 1-64)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	doPlay, needNum (via cl9), playNote (also via cl9)
+;
+DEFPROC	chkLen
+	dec	ax
+	cmp	ax,64
+	inc	ax
+	jae	cl9
+	ret
+cl9:	jmp	strIllegal
+ENDPROC	chkLen
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

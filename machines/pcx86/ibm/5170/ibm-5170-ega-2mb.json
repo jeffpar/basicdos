@@ -138,6 +138,10 @@
           "type": "list"
         },
         {
+          "id": "ledDrive",
+          "type": "rled"
+        },
+        {
           "id": "listDisks",
           "type": "list",
           "options": {
@@ -180,18 +184,6 @@
           "name": "BASICDOS-20MB",
           "type": 2,
           "path": "/disks/current/BASICDOS-20MB.json"
-        }
-      ],
-      "controls": [
-        {
-          "id": "saveHD0",
-          "type": "button",
-          "label": "Save HD",
-          "style": {
-            "padding-right": "8px",
-            "padding-bottom": "8px",
-            "height": "22px"
-          }
         }
       ]
     },

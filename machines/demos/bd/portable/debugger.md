@@ -9,8 +9,7 @@ machines:
     config: /machines/pcx86/compaq/portable/compaq-portable-vdu-256kb.json
     debugger: true
     autoMount:
-      A:
-        path: /disks/current/BASICDOS-360K-DISK1.json
+      A: "BASIC-DOS COMPAQ Demo"
       B:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---

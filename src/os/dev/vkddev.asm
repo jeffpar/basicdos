@@ -39,6 +39,7 @@ CODE	segment para public 'CODE'
 ; The driver's screen functions (see vkdscr.asm), linked after this module.
 ;
 	EXTNEAR	<draw_border,draw_cursor,get_curpos,move_cursor,update_cursor>
+	EXTNEAR	<get_cursor>
 ;
 ; The driver's keyboard functions (see vkdkbd.asm), linked after those.
 ;
@@ -313,14 +314,15 @@ ENDPROC	ddvkd_getdim
 ;	DX = current cursor position (DL = col, DH = row), zero-based.
 ;
 ; Modifies:
-;	DX
+;	AX, DX
 ;
 ; Called by:
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddvkd_getpos
-	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
+	call	get_cursor
+	xchg	dx,ax			; DX = current cursor position
 	sub	dx,ds:[CT_CURMIN]	; make both row and col zero-based
 	ret
 ENDPROC	ddvkd_getpos
@@ -717,7 +719,7 @@ ENDPROC	ddvkd_setclr
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddvkd_setpos
-	mov	ax,ds:[CT_CURPOS]
+	call	get_cursor
 	sub	ax,ds:[CT_CURMIN]	; AL = current col, AH = current row
 	cmp	cl,-1			; keep the current col?
 	jne	dsp0b			; no

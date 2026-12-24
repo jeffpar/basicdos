@@ -30,10 +30,16 @@ Prompts for program lines, starting with *line* (default 10) and adding *increme
 [b+]BEEP
 Sounds the speaker at 800 Hz for about a quarter second, like SOUND 800,5.
 
+[b+]BLOAD *file*[,*offset*]
+Loads a memory image file (see BSAVE) at *offset* in the segment set by DEF SEG, or without an *offset*, at the segment and offset it was saved from.
+
 [e]BROGUE [~M] [*seed* [*level*]]
 A BASIC dungeon demo in the style of ROGUE.
 Options:\
 	~M  Play with other players
+
+[b+]BSAVE *file*,*offset*,*length*
+Saves *length* bytes at *offset* in the segment set by DEF SEG as a memory image file, which BLOAD loads (eg, DEF SEG=&HB800:BSAVE "PIC",0,&H4000 saves a graphics screen).
 
 [c]CD [*drive*:][*path*]
 Changes the current directory of *drive* (or the current drive) to *path*, or without a *path*, prints it.
@@ -192,7 +198,7 @@ Turns the echo of BAT file lines on (the default) or off, or alone, prints the s
 Displays the specified program line for editing.  Press ENTER to store the edited line.
 
 [b]END [*n*]
-Ends the program, and sets ERRORLEVEL to *n* (0-255), or 0 if *n* is omitted.  STOP is the same.
+Ends the program, and sets ERRORLEVEL to *n* (0-255), or 0 if *n* is omitted.  STOP and SYSTEM are the same.
 
 [f]EOF(*n*)
 Returns -1 (true) if file *n* is at its end, or 0 (false) if not (eg, WHILE NOT EOF(1)).
@@ -267,7 +273,7 @@ Compacts string memory and returns the number of bytes available, or if *x* is n
 Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands (eg, DIR, CD *dir*, GET *file* [*local*], and QUIT).  On the release diskettes, FTP is on Disk 2.
 
 [b+]GET (*x1*,*y1*)-(*x2*,*y2*),*array* or GET #*n*[,*record*]
-Stores the pixels of the specified rectangle in an integer or double *array* (see PUT).
+Stores the pixels of the specified rectangle in an integer or double *array* (see PUT), or in a string array, whose strings it replaces.
 With a file number, reads the specified record (or the next one) of random access file *n* into its FIELD variables.
 
 [b]GOSUB *label*
@@ -305,8 +311,8 @@ Executes the statements after THEN if the *expression* is TRUE (non-zero), or ot
 [f]INKEY$
 Returns the next key pressed, without waiting (an empty string if no key was pressed).  An extended key (eg, a cursor key) is a null and the key's scan code.
 
-[b]INPUT [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
-Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.
+[b]INPUT[;] [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
+Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.  A semicolon right after INPUT keeps the cursor on the same line when the input ends.
 
 [f]INPUT$(*n*[,#*f*])
 Returns *n* (1-255) characters read from file *f*, or if *f* is omitted, from the keyboard, without printing them.
@@ -360,7 +366,7 @@ Assigns the value of the *expression* to the *variable*.  LET is optional (eg, A
 
 [b]LINE [(*x1*,*y1*)]-(*x2*,*y2*)[,[*color*][,B|BF]]
 Draws a line (or with B, a box; or with BF, a filled box) in a graphics mode.  If the first point is omitted, the last point is used.
-LINE INPUT [*prompt*;]*variable$* (or LINE INPUT #*n*,*variable$*) reads a whole line from the keyboard (or file *n*) into the string variable.
+LINE INPUT[;] [*prompt*;]*variable$* (or LINE INPUT #*n*,*variable$*) reads a whole line from the keyboard (or file *n*) into the string variable; the first semicolon works as it does for INPUT.
 
 [b]LIST [*line*][-[*line*]] or LIST DRIVES|FILES|MODULES|SESSIONS|VARS
 Lists the lines (or the specified range of lines) of the loaded BAS or BAT program.  LIST VARS lists the variables and their values.
@@ -418,7 +424,7 @@ Creates a new directory.
 [c]MEM [~D]
 Prints the total memory, the memory available for programs, the memory free for BASIC, and any unavailable features (eg, floating-point; see HELP CORE).
 Options:\
-	~D  Print memory usage by drivers, buffers, and files
+	~D  Also print the memory used by each driver, DOS, COMMAND, and others
 
 [b+]MERGE *file*
 Adds the numbered lines of the specified BAS file (searching PATH$ if necessary) to the loaded program, replacing any lines with the same numbers.  In a program, use CHAIN MERGE instead.
@@ -538,8 +544,9 @@ Returns the cursor's column, starting at 1 (*n* is ignored).  See also CSRLIN.
 [b+]PRESET (*x*,*y*)[,*color*]
 Same as PSET, except that the default color is the background color.
 
-[b]PRINT [#*n*,][*expression*][*separator*][*expression*]...
-Prints a series of values (or with #*n*, writes them to file *n*).  A semicolon (or space) between values adds nothing, a comma adds a tab, and either one at the end keeps the cursor on the same line.  A line that ends with :> *file* (or :>> *file* to append) sends its output to a file, and > @*n* to session *n*'s console.  For formatted output, use PRINTF USING.
+[b]PRINT [#*n*,][*expression*][*separator*][*expression*]... or PRINT USING *template*;[*number*][*separator*][*number*]...
+Prints a series of values (or with #*n*, writes them to file *n*).  A semicolon (or space) between values adds nothing, a comma adds a tab, and either one at the end keeps the cursor on the same line.  A line that ends with :> *file* (or :>> *file* to append) sends its output to a file, and > @*n* to session *n*'s console.
+With USING, prints each number in a field of the *template*: a series of #, with an optional period, and a comma before it to print commas between thousands (eg, "###,###.##").  For other formats, use PRINTF USING.
 
 [b+]PRINTF [#*n*,]USING *format*;[*value*][*separator*][*value*]...
 Writes values to the screen (or, with #*n*, to file *n*) using format codes:
@@ -620,8 +627,8 @@ Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
 	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
 
-[b]RUN [*file*]
-Runs the loaded BAS or BAT program, or loads BAS *file* (searching PATH$ if necessary) and runs it, clearing variables and closing files.  In a program, RUN restarts it, and RUN *file* replaces it (as CHAIN does).
+[b]RUN [*file*|*line*]
+Runs the loaded BAS or BAT program, or loads BAS *file* (searching PATH$ if necessary) and runs it, clearing variables and closing files.  In a program, RUN restarts it (at *line*, if given), and RUN *file* replaces it (as CHAIN does).
 
 [b]SAVE *file*
 Saves the loaded program as a text file (if no file extension is specified, BAS is used).
@@ -700,6 +707,9 @@ Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
 To use the dual-boot feature, press Esc at the "loading..." prompt.
+
+[b]SYSTEM [*n*]
+Same as END.
 
 [f]TAB(*n*)
 Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.

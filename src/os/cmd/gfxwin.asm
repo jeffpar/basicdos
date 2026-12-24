@@ -53,8 +53,8 @@ DEFPROC	getFrame
 	mov	bx,ss:[PSP_HEAP]
 	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME
 	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
-	dec	dl			; is the mode cached?
-	jns	gf9			; yes (and carry is clear)
+	sub	dl,1			; is the mode cached?
+	jnc	gf9			; yes (and carry is clear, unlike DEC)
 	push	cx
 	mov	cl,1
 	mov	al,IOCTL_GETMODE

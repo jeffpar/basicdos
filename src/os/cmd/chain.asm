@@ -33,7 +33,7 @@ CODE    SEGMENT
 	EXTNEAR	<chkProgram,cmdLoad,storeLine,nextLine,freeAllBlocks>
 	EXTNEAR	<getFileName,cmdRunFlags,closeFile,codeSeg,getNextSymbol>
 	EXTNEAR	<addVar,findVar,getVarLen,freeVarStr,freeArray,freeCache>
-	EXTNEAR	<evFree>
+	EXTNEAR	<evFree,getNum,usageError>
 	EXTSTR	<BAS_EXT>
 	EXTABS	<TOK_MERGE>
 
@@ -623,7 +623,8 @@ ENDPROC	cmdMerge
 ; In a program, RUN file replaces the program, as CHAIN file does (see
 ; doChain), and RUN alone restarts the program (as a BAT file, if it is one),
 ; and either way, all open files are closed first.  An empty string variable
-; (eg, RUN E$) is the same as RUN alone.
+; (eg, RUN E$) is the same as RUN alone.  A number instead of a file (eg, RUN
+; 100) restarts the program at that line, which only a program can do.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -644,9 +645,27 @@ DEFPROC	runFile
 	sub	cx,cx			; (no default)
 	call	getFileName		; DS:SI -> filename, CX = length
 	mov	al,CH_RUN		; AL = CH_* flags (if there's no file)
+	mov	dx,0			; DX = line # (none)
 	jc	rf1			; there's no file (or it's empty)
+;
+; If the name is all digits, it's the line to restart the program at.
+;
+	push	si
+	add	cx,si			; CX -> end of the name
+	call	getNum			; AX = value, SI -> 1st non-digit
+	cmp	si,cx			; was that all of it?
+	pop	si
+	jne	rf0			; no, so it's a file
+	xchg	dx,ax			; DX = line #
+	cmp	[bx].CBLKDEF.BDEF_NEXT,0; is a program running?
+	mov	al,CH_RUN
+	jne	rf3			; yes
+	jmp	usageError		; no ("Syntax error")
+rf0:	sub	cx,si			; CX = length again
+	push	dx
 	mov	dx,offset BAS_EXT
 	call	findProgram		; find the file
+	pop	dx
 	jc	rf8
 	mov	al,0			; AL = CH_* flags (none)
 rf1:	cmp	[bx].CBLKDEF.BDEF_NEXT,0; is a program running?
@@ -658,7 +677,8 @@ rf1:	cmp	[bx].CBLKDEF.BDEF_NEXT,0; is a program running?
 	jc	rf9
 rf2:	mov	al,GEN_BASIC
 	jmp	cmdRunFlags		; and run it
-rf3:	push	ax
+rf3:	push	dx
+	push	ax
 	push	bx
 	sub	ax,ax
 	push	ax
@@ -667,7 +687,7 @@ rf3:	push	ax
 	call	closeFile		; close them (a FAR function)
 	pop	bx
 	pop	cx			; CX = CH_* flags
-	sub	dx,dx			; DX = line # (none)
+	pop	dx			; DX = line # (if any)
 	jmp	dc4a			; replace or restart the program
 rf8:	jmp	openError		; report error (AX) opening file (SI)
 rf9:	ret

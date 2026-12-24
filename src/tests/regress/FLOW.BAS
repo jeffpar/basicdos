@@ -19,6 +19,10 @@
 170 NEXT J, I : GOTO 190
 180 REM unreachable
 190 IF T <> 10 THEN PRINT "GOTO in FOR failed:"; T : FAILS = FAILS + 1
+192 T = 0 : FOR I = 1 TO 4 : IF I <> 3 THEN NEXT ELSE T = I
+194 IF T <> 3 OR I <> 3 THEN PRINT "NEXT ELSE failed:"; T; I : FAILS = FAILS + 1
+196 T = 0 : FOR I = 1 TO 4 : IF I <> 9 THEN NEXT ELSE T = I
+198 IF T <> 0 OR I <> 5 THEN PRINT "NEXT ELSE end failed:"; T; I : FAILS = FAILS + 1
 200 N = 0 : WHILE N < 5 : N = N + 1 : WEND
 210 IF N <> 5 THEN PRINT "WHILE failed" : FAILS = FAILS + 1
 220 N = 0 : T = 0 : WHILE N < 3 : M = 0 : WHILE M < 2 : M = M + 1 : T = T + 1 : WEND : N = N + 1 : WEND

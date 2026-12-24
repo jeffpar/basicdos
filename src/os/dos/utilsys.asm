@@ -25,7 +25,7 @@ DOS	segment word public 'CODE'
 
 	EXTBYTE	<scb_locked>
 	EXTWORD	<scb_active>
-	EXTLONG	<scb_table,clk_ptr,ivt_brk>
+	EXTLONG	<scb_table,clk_ptr,ivt_brk,dev_head>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -597,12 +597,19 @@ ENDPROC	utl_term
 ;
 ; utl_restart (AH = 21h)
 ;
-; Any modified disk buffers are written before restarting, and RESET_FLAG is
-; set so that the ROM performs a warm boot, as it does for CTRL-ALT-DEL (which
-; BASIC-DOS otherwise keeps for itself).  In protected mode, we can't jump to
-; the ROM's reset vector (FFFFh isn't a selector), so we have
-; the 8042 pulse the reset line instead, as CPU does to leave protected mode.
-; CPU clears the CMOS shutdown code afterward, so the ROM restarts normally.
+; Any modified disk buffers are written before restarting, and then every
+; driver is sent DDC_SHUTDOWN (with no context), so that it can finish what
+; it's doing: the COM driver returns only after sending the output it has
+; buffered (eg, the CR and LF after EXIT /R's "Y"), and a driver with nothing
+; to do simply fails the request, which isn't a critical error, even from a
+; block driver (see dev_request, which gives one the BPB of the drive in AL).
+;
+; RESET_FLAG is set so that the ROM performs a warm boot, as it does for
+; CTRL-ALT-DEL (which BASIC-DOS otherwise keeps for itself).  In protected
+; mode, we can't jump to the ROM's reset vector (FFFFh isn't a selector), so
+; we have the 8042 pulse the reset line instead, as CPU does to leave
+; protected mode.  CPU clears the CMOS shutdown code afterward, so the ROM
+; restarts normally.
 ;
 ; Inputs:
 ;	None
@@ -611,7 +618,7 @@ ENDPROC	utl_term
 ;	None
 ;
 ; Modifies:
-;	AX, ES
+;	Any
 ;
 ; Called by:
 ;	UTILTBL
@@ -619,7 +626,15 @@ ENDPROC	utl_term
 DEFPROC	utl_restart,DOS
 	mov	al,-1
 	call	flush_buffers		; write all modified buffers
-	mov	ax,BIOS
+	les	di,[dev_head]		; ES:DI -> 1st driver
+ur1:	cmp	di,-1			; end of the list?
+	je	ur2			; yes
+	mov	ax,DDC_SHUTDOWN SHL 8	; (AL = 0, a drive that always exists)
+	cwd				; (no context)
+	call	dev_request
+	les	di,es:[di]		; on to the next one
+	jmp	ur1
+ur2:	mov	ax,BIOS
 	mov	es,ax
 	ASSUME	ES:BIOS
 	mov	[RESET_FLAG],RESET_WARM
@@ -627,9 +642,9 @@ DEFPROC	utl_restart,DOS
 	call	mem_pmode		; protected mode?
 	cli
 	jnc	ur8			; no
-ur1:	in	al,64h
+ur3:	in	al,64h
 	test	al,02h			; is the 8042's input buffer full?
-	jnz	ur1			; yes
+	jnz	ur3			; yes
 	mov	al,0FEh			; 8042 command: pulse reset
 	out	64h,al
 	jmp	$

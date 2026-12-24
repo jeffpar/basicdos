@@ -92,9 +92,9 @@ See [BASIC Functions](basic/func/) for the list of functions and predefined cons
 The following commands, statements, and functions from PC DOS and IBM PC BASIC aren't supported yet:
 
 - PC DOS commands: DISKCOMP and PRINT (background printing); the other PC DOS 1.00 utilities (eg, CHKDSK, DISKCOPY, FORMAT, and SYS) are BASIC programs in the BD\\BAS directory (see [External Commands](external/))
-- BASIC statements: BLOAD, BSAVE, CALL, CHAIN's DELETE option, CONT, DEF USR, OUT, PCOPY, RUN *line* (and RUN's R option), TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
+- BASIC statements: CALL, CHAIN's DELETE option, CONT, DEF USR, OUT, PCOPY, RUN's R option, TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
 - BASIC functions: INP, STICK, STRIG, USR, VARPTR, and VARPTR$
 
-Some features of PC DOS and IBM PC BASIC aren't planned at all, such as PAUSE and the rest of PC DOS's batch file syntax (BAT files are BASIC programs; see [Batch Files](../lang/#batch-files)), CTTY (see [CON=](../cfg/#con)), and PRINT USING (see [How to replace PRINT USING](device/screen/#how-to-replace-print-using)).
+Some features of PC DOS and IBM PC BASIC aren't planned at all, such as PAUSE and the rest of PC DOS's batch file syntax (BAT files are BASIC programs; see [Batch Files](../lang/#batch-files)), CTTY (see [CON=](../cfg/#con)), and most of PRINT USING (only its numeric `#` fields are supported; see [How to replace PRINT USING](device/screen/#how-to-replace-print-using)).
 
 {% include footer.html prev="Contents:../" next="BASIC Commands:basic/" %}

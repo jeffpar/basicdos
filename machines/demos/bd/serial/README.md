@@ -40,7 +40,7 @@ Click the **Serial Display** pane to the right of the machine and type a command
 
 Its CONFIG.BD creates both consoles and launches `C:COMMAND.COM` for each.  Each session starts on the drive named in its SHELL line, so both sessions start on C:.  The [hard disk](../hd/xt/) supplies programs and files.
 
-Changes to the hard disk are lost when you leave the page.  Use **Save HD** to download a copy as an IMG file.
+Changes to the hard disk are lost when you leave the page.  To download a copy as an IMG file, choose **HD1** in the drive list and click **Save**.
 
 ### Related Demo Options
 

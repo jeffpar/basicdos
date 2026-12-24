@@ -126,28 +126,33 @@ The available memory includes the transient portion of COMMAND.COM, since it's s
 
 A line follows for anything that's unavailable: `Floating-point disabled` when the FPU driver was skipped or couldn't be loaded, and `Features limited (see HELP CORE)` when there wasn't enough memory for all of COMMAND.COM (see [Low Memory](../../lang/#low-memory) for what's left out).
 
-With `/D`, MEM first lists how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for the disk buffers (see [BUFFERS=](../../cfg/#buffers)) and the open file table (see [FILES=](../../cfg/#files)).  A driver's memory includes any other memory that belongs to it, such as a VDISK.SYS RAM disk (even one in extended memory), or the table of where a disk image's sectors are, and on a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
+With `/D`, MEM lists, after the total, how much memory each device driver keeps (in the order that DOS finds devices, so drivers loaded by [DEVICE=](../../cfg/#device) lines come first), followed by the memory for DOS itself (the kernel and its tables), the disk buffers (see [BUFFERS=](../../cfg/#buffers)), and the open file table (see [FILES=](../../cfg/#files)).  "Bytes for COMMAND" is what this session's COMMAND.COM keeps that isn't available: its resident portion, its data, and the loaded BASIC program with its code and variables (so it grows when a program is loaded or run, and shrinks after [NEW](#new)).  "Bytes for other uses" is everything that the lines above it don't account for: the interrupt vectors and BIOS data at the bottom of memory, a 16-byte header for each memory block, and the memory of any other sessions.  "Bytes used" is the sum of those lines, and the total less that sum is "bytes available".  The difference between "bytes available" and "bytes free" is COMMAND.COM's transient portion (all of BASIC), which is why a machine with little memory has much less free for a BASIC program than is available for an external one.  A driver's memory includes any other memory that belongs to it, such as a VDISK.SYS RAM disk (even one in extended memory), or the table of where a disk image's sectors are, and on a machine with 64K of memory, MEM /D displays `Not enough memory` (see [Low Memory](../../lang/#low-memory)).  To see every memory block, with its address, use the DM command of [DEBUG.COM](../external/debug/#dm).
 
 	MEM
 	   262,144 bytes total
-	   191,440 bytes available
-	   144,400 bytes free
+	   196,368 bytes available
+	   139,456 bytes free
 
 	MEM /D
+	   262,144 bytes total
 	     1,312 bytes for CPU:
 	        32 bytes for NUL:
-	     5,504 bytes for COM1:
+	    10,576 bytes for VKD:
+	     5,536 bytes for COM1:
 	        64 bytes for COM2:
 	       208 bytes for LPT1:
 	     1,008 bytes for CLOCK:
-	     1,744 bytes for FDD:
+	     1,760 bytes for FDD:
 	       752 bytes for PIPE:
-	     6,000 bytes for FPU:
-	     2,112 bytes for 4 buffers
+	     6,016 bytes for FPU:
+	    22,232 bytes for DOS
+	     4,224 bytes for 8 buffers
 	     1,080 bytes for 20 files
-	   262,144 bytes total
-	   191,440 bytes available
-	   144,400 bytes free
+	     4,784 bytes for COMMAND
+	     6,192 bytes for other uses
+	    65,776 bytes used
+	   196,368 bytes available
+	   139,456 bytes free
 
 ### NEW
 
@@ -157,11 +162,11 @@ Erases the loaded program, functions, and variables.  It's not allowed in a prog
 
 ### RUN
 
-> RUN [*file*]
+> RUN [*file*\|*line*]
 
 Runs the currently loaded BAS or BAT program.  If the whole program was compiled when it last ran, and neither the program nor its variables have changed since, its compiled code is reused instead of being compiled again.  Programs can also be run without the RUN command, by typing their names.
 
-In a program, RUN restarts the program at its first line, as in Microsoft BASIC: its variables are cleared, any open files are closed, [READ](../basic/#read) starts over at the first DATA item, and any GOSUBs, FOR and WHILE loops, and [ON ERROR](../basic/#on-error) handler in progress are ended.  A BAT file restarts as a BAT file.
+In a program, RUN restarts the program at its first line (or at *line*, if a line number is given, which isn't allowed at the prompt), as in Microsoft BASIC: its variables are cleared, any open files are closed, [READ](../basic/#read) starts over at the first DATA item, and any GOSUBs, FOR and WHILE loops, and [ON ERROR](../basic/#on-error) handler in progress are ended.  A BAT file restarts as a BAT file.
 
 With *file*, RUN runs that BAS file, as in Microsoft BASIC.  If the file isn't in the current directory, and its name doesn't include a drive or directory, the directories listed in [PATH$](../basic/func/#path) are searched, and if the name has no extension, .BAS is added.  At the prompt, RUN loads the file (replacing any loaded program) and runs it, so it remains loaded when it ends.  In a program, RUN replaces the program, as [CHAIN](../basic/#chain) *file* does, except that any open files are closed first; a program run by name instead (eg, `MENU`) returns to the program that ran it.  *file* can be written as is, quoted, or as a string variable (see [Command Arguments](../../lang/#command-arguments)), and an empty string variable is the same as no file.  If the file can't be found, RUN fails like any other command, so the program continues, with ERRORLEVEL set to 1.  RUN *line* and the R option (which keeps files open) aren't supported, and RUN *file* and RUN in a program aren't available on low memory systems.
 

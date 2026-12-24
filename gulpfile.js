@@ -442,6 +442,17 @@ function stageDisk(diskName, mode)
                 }
             }
         }
+        /*
+         * A folder that the disk lists in "dates" (eg, the COMPAQ Demo diskette's BD/DEMOS/COMPAQ, whose files are
+         * from the COMPAQ MS-DOS 1.10 diskette) gets that date, as do its files, since a checkout's timestamps vary.
+         */
+        if (disk.dates && disk.dates[folder]) {
+            let date = new Date(disk.dates[folder]);
+            for (let entry of fs.readdirSync(dirTarget, { withFileTypes: true })) {
+                if (entry.isFile()) fs.utimesSync(path.join(dirTarget, entry.name), date, date);
+            }
+            fs.utimesSync(dirTarget, date, date);
+        }
         //
         // A subfolder is part of its folder's entry, which a disk may not list on its own (eg, a demo diskette's TESTS).
         //

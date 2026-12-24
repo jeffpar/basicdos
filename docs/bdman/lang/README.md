@@ -168,7 +168,7 @@ Function names don't need to begin with FN.  A function block ends with its firs
 - [GOSUB](../cmd/basic/#gosub) *label* and [RETURN](../cmd/basic/return/), and ON *expression* GOSUB *labels*
 - [FOR](../cmd/basic/#for) ... [NEXT](../cmd/basic/#for) and [WHILE](../cmd/basic/#while) ... [WEND](../cmd/basic/#while)
 - [ON KEY](../cmd/basic/#on-key)(*n*) and ON TIMER(*seconds*) GOSUB *label*, with [KEY](../cmd/device/keyboard/#key)(*n*) and [TIMER](../cmd/device/clock/#timer) ON, OFF, and STOP (event trapping)
-- [END](../cmd/basic/#end) (or STOP), and [CHAIN](../cmd/basic/#chain) to replace the program with another BAS file (or merge one into it), passing the variables that [COMMON](../cmd/basic/#common) lists
+- [END](../cmd/basic/#end) (or STOP or SYSTEM), and [CHAIN](../cmd/basic/#chain) to replace the program with another BAS file (or merge one into it), passing the variables that [COMMON](../cmd/basic/#common) lists
 
 Press **Ctrl-C** to stop a running program.
 
@@ -230,13 +230,14 @@ BASIC-DOS runs many IBM PC BASIC programs unchanged (eg, DONKEY.BAS, from the or
 - INPUT doesn't display "Redo from start"; missing items are empty (or zero), and extra items are ignored
 - NAME, CHDIR, MKDIR, and RMDIR aren't supported; use the DOS commands REN, CD, MD, and RD instead
 - KILL doesn't delete files, as it does in MSBASIC; use the DOS command DEL (BASIC-DOS's [KILL](../cmd/system/#kill) command ends sessions)
-- RESET and SYSTEM aren't supported; use CLOSE (with no file numbers) and END (or STOP) instead
+- RESET isn't supported; use CLOSE (with no file numbers) instead
+- SYSTEM ends the program, like END (and STOP), instead of leaving BASIC
 - DEL, LOAD, MERGE, RUN, and SAVE are DOS commands, so their file names don't need quotes, but can't be expressions (eg, `DEL "TEMP" + N$` is a syntax error; see [Command Arguments](#command-arguments))
 - RANDOMIZE without a seed uses the BIOS tick count instead of prompting for a seed
-- Not supported yet: PCOPY, RUN *line*, and RUN's R option (which keeps files open)
+- Not supported yet: PCOPY, and RUN's R option (which keeps files open); RUN *line* works only in a program
 - RESUME requires a label: RESUME without one (or with 0) and RESUME NEXT aren't supported (see [RESUME](../cmd/basic/#resume))
 - Events (ON KEY and ON TIMER) are checked at the start of every 16th line or WEND, rather than after every statement, and only in lines compiled after the program's first ON KEY or ON TIMER; ON COM, ON PEN, ON PLAY, and ON STRIG aren't supported
 - KEY *n*,*string* is accepted, but the function keys always return their key codes (as after KEY *n*,""), and WIDTH *device*,*width* is accepted, but output to a device is never broken into lines
-- PRINT USING isn't supported (and won't be); use PRINTF USING instead (see [How to replace PRINT USING](../cmd/device/screen/#how-to-replace-print-using))
+- PRINT USING supports only numeric fields (`#`, comma, and period; see [PRINT](../cmd/device/screen/#print)); for string fields and the other numeric fields, and for LPRINT USING and PRINT # USING, use PRINTF USING instead (see [How to replace PRINT USING](../cmd/device/screen/#how-to-replace-print-using))
 
 {% include footer.html prev="System Commands:../cmd/system/" next="Configuring BASIC-DOS:../cfg/" %}

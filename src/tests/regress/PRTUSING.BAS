@@ -1,4 +1,4 @@
-10 REM PRTUSING.BAS: BASIC-DOS PRINTF USING tests (prints "failed" on error)
+10 REM PRTUSING.BAS: PRINTF USING and PRINT USING tests (prints "failed" on error)
 20 OPEN "FT3.DAT" FOR OUTPUT AS #1
 30 PRINTF #1, USING "%d|%5d|%-5d|%ld|%u"; 42, -7, 3, 123456, 65535
 40 PRINTF #1, USING "%s|%-6s|%.2s|%c%c|%%"; "abc", "de", "fgh", 65, "xyz"
@@ -32,5 +32,9 @@
 238 LINE INPUT #1, L$
 239 IF L$ <> "1,234,567.89| 4,294,967,296|123,456.5|-999.5|0000000042" THEN PRINT "double commas failed: "; L$ : FAILS = FAILS + 1
 240 CLOSE
+242 REM PRINT USING (numeric fields only, converted to PRINTF formats)
+244 PRINT USING "##|###,###.##|#.# ";7,1234.567,2;45 :> FT3.DAT
+246 OPEN "FT3.DAT" FOR INPUT AS #1 : LINE INPUT #1, L$ : CLOSE
+248 IF L$ <> " 7|  1,234.57|2.0 45|" THEN PRINT "PRINT USING failed: "; L$ : FAILS = FAILS + 1
 250 DEL FT3.DAT
 260 IF FAILS THEN PRINT "PRTUSING failed" ELSE PRINT "PRTUSING passed"

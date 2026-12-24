@@ -17,7 +17,7 @@ The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memo
 {% include machine.html id="ibm5160" %}
 {% include modem.html id="ibm5160" %}
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first click **Save HD** to download the hard disk as an IMG file.
+Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
 
 {% capture options %}
 ### Related Demo Options

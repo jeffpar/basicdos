@@ -904,8 +904,9 @@ ENDPROC	genMouse
 ;
 ; genArrayVar
 ;
-; Generate code to push a far pointer to an integer or double array variable
-; (eg, the CAR% in "PUT (X,Y),CAR%"), for statements that use an entire array.
+; Generate code to push a far pointer to an array variable (eg, the CAR% in
+; "PUT (X,Y),CAR%"), for statements that use an entire array.  As in MSBASIC,
+; a string array is allowed, too (see rawArray).
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -926,6 +927,8 @@ DEFPROC	genArrayVar
 	jbe	gav9
 	and	ah,VAR_TYPE		; convert CLS_VAR_* to VAR_*
 	cmp	ah,VAR_LONG
+	je	gav1
+	cmp	ah,VAR_STR
 	je	gav1
 	cmp	ah,VAR_DOUBLE
 	jne	gav9

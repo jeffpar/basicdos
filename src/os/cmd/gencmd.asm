@@ -201,7 +201,14 @@ gi1:	mov	[bx].GEN_FLAGS,al
 	test	si,si
 	jnz	gi4
 	mov	[bx].DATA_STATE.DATA_SEG,cx	; start READ at the first DATA item
-	mov	[bx].GFX_DATA.GFX_FLAGS,cl	; and end any VIEW and WINDOW
+;
+; As in MSBASIC (see GRPRST), a program starts without a VIEW or WINDOW, with
+; DRAW's default scale, angle, and color, and with the screen's center as the
+; last point (GF_CENTER); GFX_FLAGS follows GFX_SCALE.
+;
+	mov	word ptr [bx].GFX_DATA.GFX_SCALE,GF_CENTER SHL 8
+	mov	[bx].GFX_DATA.GFX_ANGLE,cx
+	mov	byte ptr [bx].GFX_DATA.GFX_COLOR,cl
 	mov	dx,[bx].TBLKDEF.BLK_NEXT
 	test	dx,dx			; anything to run?
 	jz	gi9			; no (TODO: display a message?)
