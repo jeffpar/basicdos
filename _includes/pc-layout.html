@@ -1,8 +1,11 @@
 {%- comment -%}
 Lays out the controls of PC machine include.id compactly (its screen on top, with its diskette, hard disk, and keyboard
 controls in rows below), for pages that put a PC beside another machine (see vt100-demo.html and pc-pair.html).
+A second screen goes below the first one, so the machine keeps the default width of a machine with one screen (see
+--machine-width in assets/css/pcjs.css).
 {%- endcomment %}
 <style>
+#{{ include.id }} { --machine-width: initial; }
 #{{ include.id }} .pcjs-chassis { display: flex; flex-wrap: wrap; align-items: center; }
 #{{ include.id }} .pcjs-chassis > div { order: 30; }
 #{{ include.id }} .pcjs-chassis > .pcjs-video { order: 10; flex-basis: 100%; }

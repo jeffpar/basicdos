@@ -106,7 +106,7 @@ pt1:	push	ax			; save exit code/type on stack
 	cmp	es:[PSP_RAWKEYS],0	; did the program leave raw keys on?
 	je	pt1a			; no
 	call	reset_keys		; yes, so turn them off (and any use of
-					; its libraries; see ddcon_focus)
+					; its libraries; see ddvkd_focus)
 pt1a:	call	[end_hook]		; (in protected mode, ne_end)
 	call	psp_close		; close all the process file handles
 	call	psp_restvec		; restore any vectors left hooked

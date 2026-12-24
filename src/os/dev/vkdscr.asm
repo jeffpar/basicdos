@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's screen functions (drawing borders, characters, and the cursor,
-; and writing to a context), which are linked after condev.asm.
+; and writing to a context), which are linked after vkddev.asm.
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -16,7 +16,7 @@
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
-	include	condev.inc
+	include	vkddev.inc
 
 DEV	group	CODE
 
@@ -50,7 +50,7 @@ CODE	segment byte public 'CODE'
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	ddcon_open, ddcon_scroll, ddcon_setclr, ddcon_setmode, release_now,
+;	ddvkd_open, ddvkd_scroll, ddvkd_setclr, ddvkd_setmode, release_now,
 ;	switch_focus, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -183,7 +183,7 @@ ENDPROC	draw_char
 ;	AX, BX, DX
 ;
 ; Called by:
-;	ddcon_getchar, hide_cursor (via set_cursor), move_cursor, open_nofocus,
+;	ddvkd_getchar, hide_cursor (via set_cursor), move_cursor, open_nofocus,
 ;	show_cursor
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -302,7 +302,7 @@ ENDPROC	draw_vertpair
 ;	BX
 ;
 ; Called by:
-;	ddcon_getchar, draw_cursor, scroll_buf, write_curpos
+;	ddvkd_getchar, draw_cursor, scroll_buf, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_curpos
@@ -369,8 +369,8 @@ ENDPROC	hide_cursor
 ;	AX, BX, DX
 ;
 ; Called by:
-;	ddcon_movcur, ddcon_scroll (via update_cursor),
-;	ddcon_setmode (via update_cursor), ddcon_setpos (via update_cursor),
+;	ddvkd_movcur, ddvkd_scroll (via update_cursor),
+;	ddvkd_setmode (via update_cursor), ddvkd_setpos (via update_cursor),
 ;	gfx_setmode (via update_cursor), write_context (via update_cursor)
 ;
 DEFPROC	move_cursor
@@ -439,7 +439,7 @@ ENDPROC	move_cursor
 ;	None
 ;
 ; Called by:
-;	ddcon_int29, ddcon_write
+;	ddvkd_int29, ddvkd_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_char
@@ -471,7 +471,7 @@ ENDPROC	write_char
 ;	None
 ;
 ; Called by:
-;	ddcon_int29, ddcon_write
+;	ddvkd_int29, ddvkd_write
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_context
@@ -563,7 +563,7 @@ ENDPROC	write_context
 ;	AL, DI
 ;
 ; Called by:
-;	ddcon_setpos, draw_char, draw_horzpair, draw_vertpair
+;	ddvkd_setpos, draw_char, draw_horzpair, draw_vertpair
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_curpos
@@ -598,7 +598,7 @@ wcp3:	cli
 	pop	es
 	pop	dx
 	DEFLBL	write_mark,near
-	call	mark_cell		; the cell changed (see ddcon_init)
+	call	mark_cell		; the cell changed (see ddvkd_init)
 	sti
 	pop	bx
 	ret

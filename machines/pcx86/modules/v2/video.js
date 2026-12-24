@@ -3001,6 +3001,28 @@ export default class VideoX86 extends Component {
         this.sSmoothing = WebLib.findProperty(this.contextScreen, 'imageSmoothingEnabled');
 
         /**
+         * A browser can discard the contents of every canvas on the page (see restoreCanvas()).  Browsers that
+         * fire "contextrestored" events tell us when a canvas is usable again (see watchCanvas()); for those that
+         * don't (eg, Safari), we keep one opaque pixel in a canvas of our own, which updateScreen() checks about
+         * once a second (see checkCanvas()).
+         */
+        this.onRestore = this.contextCheck = null;
+        if (canvas) {
+            if ("oncontextrestored" in canvas) {
+                let video = this;
+                this.onRestore = function onCanvasRestored() {
+                    video.restoreCanvas();
+                };
+                this.watchCanvas(canvas);
+            } else {
+                let canvasCheck = document.createElement("canvas");
+                canvasCheck.width = canvasCheck.height = 1;
+                this.contextCheck = canvasCheck.getContext("2d");
+                this.contextCheck.fillRect(0, 0, 1, 1);
+            }
+        }
+
+        /**
          * initBus() will determine touch-screen support; for now, just record values and set defaults.
          */
         this.sTouchScreen = parmsVideo['touchScreen'];
@@ -5205,6 +5227,7 @@ export default class VideoX86 extends Component {
             canvasFont = document.createElement("canvas");
             canvasFont.width = font.cxCell << 4;
             canvasFont.height = font.cyCell << 4;
+            this.watchCanvas(canvasFont);
         }
         let contextFont = canvasFont.getContext("2d");
         let imageChar = contextFont.createImageData(font.cxCell, font.cyCell);
@@ -5895,6 +5918,7 @@ export default class VideoX86 extends Component {
             this.canvasBuffer = document.createElement("canvas");
             this.canvasBuffer.width = this.cxBuffer;
             this.canvasBuffer.height = this.cyBuffer;
+            this.watchCanvas(this.canvasBuffer);
                 if (!this.imageCache[this.cxBuffer]) this.imageCache[this.cxBuffer] = {};
             this.imageCache[this.cxBuffer][this.cyBuffer] = this.imageBuffer;
             if (!this.canvasCache[this.cxBuffer]) this.canvasCache[this.cxBuffer] = {};
@@ -6594,6 +6618,63 @@ export default class VideoX86 extends Component {
     }
 
     /**
+     * watchCanvas(canvas)
+     *
+     * Called for every canvas we draw on (the screen, the off-screen buffers, and the font canvases), so that
+     * we're told when the browser has restored one whose contents it discarded.  Canvases can be restored at
+     * different times, so each one's event redraws everything; the last event finds them all usable.
+     *
+     * @this {VideoX86}
+     * @param {HTMLCanvasElement} canvas
+     */
+    watchCanvas(canvas)
+    {
+        if (this.onRestore) canvas.addEventListener("contextrestored", this.onRestore);
+    }
+
+    /**
+     * checkCanvas()
+     *
+     * Called by updateScreen() about once a second, in browsers that don't tell us when a canvas has been restored,
+     * to see if our own canvas has lost its pixel.  The pixel is redrawn last, so that if anything we redraw first
+     * is lost as well, the next check redraws it all again.
+     *
+     * @this {VideoX86}
+     */
+    checkCanvas()
+    {
+        let context = this.contextCheck;
+        if (!context.getImageData(0, 0, 1, 1).data[3]) {
+            this.restoreCanvas();
+            context.fillRect(0, 0, 1, 1);
+        }
+    }
+
+    /**
+     * restoreCanvas()
+     *
+     * Redraws everything after the browser has discarded the contents of our canvases, which Safari does when
+     * its GPU process ends (eg, while a machine sits idle overnight); the canvases can be drawn on again, but they
+     * all start out blank.  That includes the font canvases, and since createFont() rebuilds a font only when the
+     * font has changed, every character drawn from then on would be blank too, leaving a black screen with nothing
+     * but a cursor (which, like the cell backgrounds, is drawn with fillRect() instead).
+     *
+     * So we make every font look new to createFont(), including those that aren't in use at the moment, and then
+     * redraw the screen from the video buffer.
+     *
+     * @this {VideoX86}
+     */
+    restoreCanvas()
+    {
+        this.aFonts.forEach(function(font) {
+            if (font) font.aCSSColors = new Array(font.aCSSColors.length);
+        });
+        this.blankScreen();
+        this.buildFont(true);
+        this.updateScreen(true);
+    }
+
+    /**
      * clearRandomized()
      *
      * Blanks the screen if it still shows the random contents from reset(), on the first write to a mode register
@@ -6689,6 +6770,13 @@ export default class VideoX86 extends Component {
         if (!fForce && !(++this.cUpdates % 10) && this.cBlinks >= 0) {
             this.cBlinks++;
             fBlinkUpdate = true;
+        }
+
+        /**
+         * About once a second, make sure the browser hasn't discarded the contents of our canvases.
+         */
+        if (!fForce && this.contextCheck && !(this.cUpdates % VideoX86.UPDATES_PER_SECOND)) {
+            this.checkCanvas();
         }
 
         let iCell = 0;

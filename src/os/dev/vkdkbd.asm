@@ -8,10 +8,10 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's keyboard functions (the keyboard interrupt handler, hotkeys,
-; and the key buffers), which are linked after conscr.asm.  The updates of a
+; and the key buffers), which are linked after vkdscr.asm.  The updates of a
 ; program's own BIOS keyboard data (kbd_scan and kbd_now) and the key traps
-; (trap_key) are in confocus.asm, after con_opt (see convid.asm), since the
-; only console never has any (see ddcon_setkeys and ddcon_traps).
+; (trap_key) are in vkdfocus.asm, after con_opt (see vkdvid.asm), since the
+; only console never has any (see ddvkd_setkeys and ddvkd_traps).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -21,7 +21,7 @@
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
-	include	condev.inc
+	include	vkddev.inc
 	include	sm.inc
 
 DEV	group	CODE
@@ -36,7 +36,7 @@ CODE	segment byte public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_int09 (keyboard hardware interrupt handler)
+; ddvkd_int09 (keyboard hardware interrupt handler)
 ;
 ; When keys appear in the BIOS keyboard buffer, deliver them to whichever
 ; context 1) has focus, and 2) has a pending read request.  Otherwise, let
@@ -52,10 +52,10 @@ CODE	segment byte public 'CODE'
 ;	None
 ;
 ; Called by:
-;	ddcon_init
+;	ddvkd_init
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_int09,far
+DEFPROC	ddvkd_int09,far
 	call	far ptr DDINT_ENTER
 	jc	i09c
 
@@ -206,7 +206,7 @@ i09x:
 	pop	bx
 	pop	ax
 i09z:	jmp	far ptr DDINT_LEAVE
-ENDPROC	ddcon_int09
+ENDPROC	ddvkd_int09
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -251,7 +251,7 @@ ENDPROC	ddcon_int09
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	ddcon_int09
+;	ddvkd_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	check_hotkey
@@ -260,7 +260,7 @@ DEFPROC	check_hotkey
 	mov	ds,bx
 	ASSUME	DS:BIOS
 ;
-; HOLD_STATE is set if ddcon_int09 stopped a CTRL-NUMLOCK pause in the BIOS
+; HOLD_STATE is set if ddvkd_int09 stopped a CTRL-NUMLOCK pause in the BIOS
 ; (or if this key ended a BIOS pause that began some other way), so we clear
 ; it before enabling interrupts (otherwise the BIOS would discard the next key
 ; to end the pause), and pause the console instead (see ch1c).
@@ -298,7 +298,7 @@ ch0a:	stc				; (no system hotkey)
 	ret
 ;
 ; CTRL-BREAK (which the BIOS stores as zero) is reported to DOS as hotkey zero,
-; which DOS treats like CTRL-ALT-DEL (see ddcon_int09): DOS only notices CTRLC
+; which DOS treats like CTRL-ALT-DEL (see ddvkd_int09): DOS only notices CTRLC
 ; when a program calls DOS, whereas an ABORT also stops a program that doesn't
 ; (eg, a BASIC loop with no I/O).  If it was an ABORT, the key is removed from
 ; the buffer; otherwise (a program has hooked INT 1Bh; see utl_hotkey), it's
@@ -405,7 +405,7 @@ ENDPROC	check_hotkey
 ;	AX
 ;
 ; Called by:
-;	ddcon_int09, ddcon_read
+;	ddvkd_int09, ddvkd_read
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_kbd
@@ -471,7 +471,7 @@ ENDPROC	pull_kbd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_instat (AL = 06h: Input Status)
+; ddvkd_instat (AL = 06h: Input Status)
 ;
 ; Returns whether a key is waiting for the context: the rest of a non-ASCII
 ; key (see pull_kbd), or while the context has focus, a key in the BIOS
@@ -491,7 +491,7 @@ ENDPROC	pull_kbd
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_instat
+DEFPROC	ddvkd_instat
 	mov	dl,ds:[CT_SCAN]
 	mov	dh,0			; DX = nonzero if a scan code waits
 	mov	ax,ds
@@ -507,11 +507,11 @@ DEFPROC	ddcon_instat
 	ASSUME	DS:NOTHING
 	or	dx,ax			; (carry clear)
 di9:	ret
-ENDPROC	ddcon_instat
+ENDPROC	ddvkd_instat
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_setkeys (IOCTL_SETKEYS)
+; ddvkd_setkeys (IOCTL_SETKEYS)
 ;
 ; In raw keys mode, CTRLC, CTRLS, and CTRLP are just keys, rather than hotkeys
 ; (see check_hotkey); non-ASCII keys (eg, cursor keys) are always returned as
@@ -529,7 +529,7 @@ ENDPROC	ddcon_instat
 ;
 ; CL = SETKEYS_FOCUS changes nothing else, but gives the context the keyboard
 ; (for the session manager, which keeps the screen; see set_kbd), or with
-; the context on the screen, takes it back; ddcon_focus does that, except for
+; the context on the screen, takes it back; ddvkd_focus does that, except for
 ; the only console (see con_opt), which always has the keyboard.
 ;
 ; Inputs:
@@ -546,12 +546,12 @@ ENDPROC	ddcon_instat
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	IOCTBL, ddcon_focus
+;	IOCTBL, ddvkd_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_setkeys
+DEFPROC	ddvkd_setkeys
 	test	cl,SETKEYS_FOCUS	; giving the only console the keyboard?
-	jnz	dsk6			; yes, and it has it (see ddcon_focus)
+	jnz	dsk6			; yes, and it has it (see ddvkd_focus)
 	mov	ds:[CT_SCAN],0
 	and	ds:[CT_STATUS],NOT CTSTAT_RAWKEYS
 	test	cl,1			; raw keys requested?
@@ -566,19 +566,19 @@ dsk2:	call	chk_opt			; one console only?
 	jmp	set_bios
 dsk6:	clc
 dsk7:	ret
-ENDPROC	ddcon_setkeys
+ENDPROC	ddvkd_setkeys
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; kbd_update
 ;
-; If the context's program has BIOS data of its own (see ddcon_setkeys),
+; If the context's program has BIOS data of its own (see ddvkd_setkeys),
 ; copies the BIOS's keyboard data (the shift states and the buffer) to it;
 ; a context without focus has no keys, so its buffer is empty.  It's called
 ; whenever that data may have changed: after a keyboard interrupt, a read, a
 ; flush, and a change of focus.
 ;
-; The only console never has any (see ddcon_setkeys), so only this test is
+; The only console never has any (see ddvkd_setkeys), so only this test is
 ; resident, and the rest is in kbd_now.
 ;
 ; Inputs:
@@ -591,7 +591,7 @@ ENDPROC	ddcon_setkeys
 ;	None (the flags are preserved, too)
 ;
 ; Called by:
-;	ddcon_inflush, ddcon_int09, ddcon_read, set_bios, set_kbd,
+;	ddvkd_inflush, ddvkd_int09, ddvkd_read, set_bios, set_kbd,
 ;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING

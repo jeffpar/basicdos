@@ -12,9 +12,9 @@ The hard disk has the system files and CONFIG.BD in the root directory, along wi
 CONFIG.BD sets PATH$ to `C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN`, so programs in those directories (including the PC DOS 1.00 BASIC samples in C:\BD\SAMPLES) can be run from anywhere.  Its startup menus, each of which lists only what the machine supports, are:
 
 1. On an 80286 or later, real mode or protected mode (the default is the most protected mode that the processor has)
-2. A console layout: one video console (the default), whose SHELL line runs `HELLO.BAT` to display a colorful greeting; the split-screen demo; the multiple console demo; or a video console and another on a VT100 terminal connected to COM1
-3. No networking, or the networking drivers (the default), each of which is installed only if the machine has its adapter
-4. No debugger (the default), or [DEBUG](/docs/bdman/cmd/external/debug/) as a driver, on a terminal connected to COM1, COM2, or COM3 (eg, the VT100 on the [Networking](/machines/demos/bd/net/386/debug/) demos' debugger pages)
+2. A console layout: one video console (the default), whose SHELL line runs `HELLO.BAT` to display a colorful greeting; the split-screen demo; the multiple console demo; or a video console and another on a terminal connected to COM1, COM2, or COM3 (one item for each port that the machine has; the terminal is a VT100, or a program that emulates one, at 9600 baud)
+3. No debugger (the default), or [DEBUG](/docs/bdman/cmd/external/debug/) as a driver, on a terminal connected to COM1, COM2, or COM3 (eg, the VT100 on the [Networking](/machines/demos/bd/net/386/debug/) demos' debugger pages); the debugger is installed before the other drivers, and since the hard disk has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system, every driver, and every program, it can display and accept their symbols (eg, `LM`, or `U COMMAND!cmdDir`)
+4. No networking, or the networking drivers (the default), each of which is installed only if the machine has its adapter
 
 Pressing **Enter** at a menu selects its default, and none of the menus has a time limit.
 

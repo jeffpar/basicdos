@@ -67,6 +67,12 @@ To compare BASIC-DOS features to other systems, check out these featured [PCjs](
 - [COMPAQ DeskPro 386 running BASIC-DOS with Long Filenames](bd/lfn/)
 - [DEC VT100 Terminal connected to SDF.ORG](misc/sdf/)
 
+To use symbolic debugging with the built-in DEBUG.COM driver, try the following machines.  Each has a VT100 for the debugger, and boots directly from the 20Mb hard disk, which has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system and for every driver and program on it; choose `Install debugger on COM2` from the hard disk's startup menus:
+
+- [BASIC-DOS on an IBM PC XT with 20Mb Hard Disk and VT100 Debugger](bd/hd/xt/debug/)
+- [BASIC-DOS on an IBM PC AT with 20Mb Hard Disk and VT100 Debugger](bd/hd/at/debug/)
+- [BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger](bd/hd/386/debug/)
+
 When the boot sector displays `Diskette loading...`, you can press a key or wait 2 seconds to continue.  The XT, AT, and 386 machines also have the 20Mb BASIC-DOS hard disk (drive C:), so when they boot a diskette, you can press **Esc** to boot from the hard disk instead.
 
 On a PC AT or DeskPro 386, most demos run in protected mode (and on the DeskPro 386, with the 80386's features, so DOS programs run in V86 machines).  Exceptions include the PC AT CD-ROM and Multimedia demos, which default to real-mode to provide better DOS compatibility.  However, you can always press **P** at the "loading..." prompt to select protected-mode or **R** to select real-mode.

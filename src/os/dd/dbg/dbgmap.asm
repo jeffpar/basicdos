@@ -7,12 +7,14 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The DM command's display of the memory map (see dump_blocks), and LN,
-; which names the memory that an address is in (see cmd_l).  It's resident,
+; The DM command's display of the memory map (see dump_blocks), LN, which
+; names the memory that an address is in (see cmd_l), and K, which does the
+; same for the return addresses on the stack (see cmd_k).  It's resident,
 ; and it's separate because dbgdev.asm has no symbol space for it; the I and
 ; O commands are here because dbgcmd.asm has none for them.
 ;
 	include	macros.inc
+	include	8086.inc
 	include	bios.inc
 	include	dev.inc
 	include	devapi.inc
@@ -24,13 +26,32 @@
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<cpu_call,fetch_word,hex_addr,hex_byte,hex_word,ip_mem>
-	EXTNEAR	<lin_addr,newline,peek_b,put_char,put_string,space>
+	EXTNEAR	<lin_addr,newline,pad,peek_b,put_char,put_string,space>
 	EXTNEAR	<end_command,parse_addr,skip_space,sym_list,sym_put>
 	EXTNEAR	<chk_386,get_size,hex_eax,parse_h32,parse_hex>
-	EXTBYTE	<cpu_mode,ln_find,mem_mode,mute>
-	EXTWORD	<dos_seg,ln_addr,mem_seg>
+	EXTNEAR	<mem_io>
+	EXTBYTE	<col,cpu_mode,ln_find,mem_mode,mute>
+	EXTWORD	<dos_seg,ln_addr,mem_seg,mem_val,regs>
+	EXTABS	<R_SP,R_SS>
+	public	ll1,ll2			; (patched by dbginit.asm)
 
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
+
+;
+; K's data is here, ahead of the code that uses it, because MASM 4.00 has to
+; know each variable's size on its first pass.
+;
+K_LINES		equ	20	; the addresses that K displays by default
+K_MAXGAP	equ	512	; the most stack K reads with no address
+	DEFWORD	k_cnt,0			; the addresses left for K to display
+	DEFLONG	ln_end,0		; the end of the memory ln_span marked
+	DEFWORD	k_sp,0			; K's place on the stack (see cmd_k),
+	DEFWORD	k_ss,0			; its segment (or its bits 16-31),
+	DEFWORD	k_cs,0			; the segment of the last address,
+	DEFWORD	k_left,0		; the bytes of stack left to read,
+	DEFWORD	k_gap,0			; the bytes since the last address,
+	DEFBYTE	k_mode,0		; the mode of its addresses,
+	DEFBYTE	k_buf,0,10		; and what precedes one (see k_chk)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -39,7 +60,7 @@ CODE	segment word public 'CODE'
 ; LN [address] ("list near") displays an address (CS:IP by default), its
 ; linear address, the name of the memory it's in, as DM would show it, and
 ; the nearest symbol at or below it, if its program's symbols are loaded (see
-; sym_put); LM [map] lists the symbol files that are, or the symbols of the
+; ln_line); LM [map] lists the symbol files that are, or the symbols of the
 ; one with that map's name (see sym_list).
 ;
 ; Inputs:
@@ -69,11 +90,13 @@ clm:	lodsb
 	call	end_command
 	jc	cl9
 	jmp	sym_list
+cl8:	stc
+cl9:	ret
 cl0:	cmp	al,'N'
 	jne	cl8
 	call	ip_mem			; mem_seg:DI = CS:IP (the default)
 	call	end_command
-	jnc	cl1			; no address
+	jnc	ln_line			; no address
 	mov	bp,[mem_seg]
 	call	parse_addr		; BP:AX = address
 	jc	cl9
@@ -81,25 +104,496 @@ cl0:	cmp	al,'N'
 	xchg	di,ax
 	call	end_command
 	jc	cl9			; there's more
-cl1:	mov	bx,[mem_seg]
+ENDPROC	cmd_l				; fall into ln_line
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ln_line
+;
+; Displays an address, its linear address, the name of the memory it's in,
+; as DM would show it (see put_name), padded so that every line's symbol is
+; in the same column (see ln_off), and the nearest symbol at or below it (see
+; sym_put), and ends the line.  Program mode at ring 3, where we have no
+; linear addresses (see r3_cpu), makes ll1 a JMP to ll2, so that the address
+; and the symbol are all that it displays.
+;
+; Inputs:
+;	mem_seg:DI (in mem_mode) = address
+;
+; Outputs:
+;	Carry set if the address isn't valid (and nothing was displayed)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	cmd_l (falls into it), k_hit
+;
+DEFPROC	ln_line
+	mov	bx,[mem_seg]
 	mov	al,[mem_mode]
 	call	lin_addr		; DX:CX = linear address
-	jc	cl9
+	jc	ll9
 	call	hex_addr		; (with its mode's prefix)
-	mov	ax,cx
+ll1:	mov	ax,cx			; (com_main changes this)
 	call	hex_addr6
 	push	di
 	call	put_name
-	call	space
 	pop	di
-	mov	ax,-1			; (the nearest symbol, however far)
+ll2:	mov	ax,-1			; (the nearest symbol, however far)
 	call	sym_put
 	call	newline
 	clc
+ll9:	ret
+ENDPROC	ln_line
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cmd_k
+;
+; K [count] ("stack trace") displays CS:IP as LN does (see ln_line), and
+; then, the same way, each return address that it finds on the stack, until
+; it has displayed count addresses (K_LINES by default), reading up from
+; SS:SP (or in a flat machine, from ESP, where each entry is a dword and a
+; return address is a linear address).  An entry is a return address only if
+; a CALL or an INT ends at it (see k_chk): a far one (the entry and the next,
+; as offset and segment) if a far CALL or an INT does, and otherwise a near
+; one, in the segment of the address before it, if a near CALL does.  So
+; data that happens to pass is displayed as well, and an address that no
+; CALL or INT precedes (eg, a hardware interrupt's) isn't.
+;
+; An INT's address is followed by its FLAGS.  In protected mode, a far
+; address in another ring's code is one that a gate switched stacks for, so
+; the SP and SS that follow it (and the FLAGS, after an INT) are where that
+; code's stack continues (eg, from a function of the system's to the ring 3
+; program that called it), and we continue there.
+;
+; The trace also ends where the stack does (see k_stack), where it can't be
+; read (eg, at its selector's limit), or after K_MAXGAP bytes with no return
+; address.
+;
+; Inputs:
+;	SI -> command text after K
+;
+; Outputs:
+;	Carry set if invalid
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	CMD_TABLE
+;
+DEFPROC	cmd_k
+	mov	ax,K_LINES
+	call	end_command
+	jnc	ck0			; no count
+	call	parse_hex		; AX = count
+	jc	ck0a
+	call	end_command
+	jnc	ck0
+ck0a:	ret
+ck0:	mov	[k_cnt],ax
+	call	ip_mem			; mem_seg:DI = CS:IP
+	mov	bp,di
+	mov	ax,[mem_seg]
+	mov	[k_cs],ax
+	mov	al,[mem_mode]
+	mov	[k_mode],al
+	sub	ax,ax
+	call	k_hit			; display it (and zero k_gap)
+	jbe	ck0a			; (it's invalid, or the only one)
+	mov	si,offset regs
+	mov	bx,[si+R_SS]
+	test	[k_mode],ADDR_LIN	; in a flat machine?
+	jz	ck1			; no
+	mov	bx,[si+VR_ESP+2-VR_DSSEL]	; yes (bits 16-31 of ESP)
+ck1:	mov	ax,[si+R_SP]
+	call	k_stack
+ck2:	mov	cx,2			; CX = the size of a stack entry
+	test	[k_mode],ADDR_LIN
+	jz	ck2a
+	mov	cl,4
+ck2a:	cmp	[k_left],cx		; is there another entry?
+	jb	ck9			; no
+	cmp	[k_gap],K_MAXGAP	; or too much stack with no address?
+	jae	ck9			; yes
+	sub	bx,bx
+	call	k_rd			; AX = the entry
+	jc	ck9			; (the stack can't be read)
+	xchg	bp,ax			; BP = offset
+	cmp	cl,4			; a flat machine's (always near)?
+	je	ck5			; yes
+	cmp	[k_left],4		; is there a segment after it?
+	jb	ck5			; no
+	mov	bl,2
+	call	k_rd			; AX = segment
+	jc	ck5
+	xchg	bx,ax			; BX:BP = a far address?
+	mov	dh,18h			; (FF /3 is a far CALL)
+	call	k_chk
+	jc	ck5			; no
+	cbw
+	add	al,4			; AX = 4 (after a CALL) or 6 (an INT)
+	cmp	al,6
+	jne	ck3
+;
+; An INT also pushed FLAGS, whose bits 1, 3, and 5 are always 1, 0, and 0.
+;
+	cmp	[k_left],ax
+	jb	ck5
+	push	bx
+	mov	bx,4
+	mov	cx,2
+	call	k_rd			; AX = FLAGS
+	pop	bx
+	jc	ck5
+	and	al,2Ah
+	cmp	al,02h			; could it be FLAGS?
+	jne	ck5			; no
+	mov	ax,6
+ck3:	mov	dx,bx
+	xor	dx,[k_cs]		; DL = the RPL bits that differ
+	mov	[k_cs],bx
+	push	dx
+	call	k_hit
+	pop	dx
+	jz	ck9			; (that's the last one)
+	test	[k_mode],ADDR_SEL	; protected mode?
+	jz	ck4			; no
+	test	dl,3			; is the address in another ring?
+	jz	ck4			; no
+	call	k_ring			; yes, so continue on its stack
+	jnc	ck4
+ck9:	clc
 	ret
-cl8:	stc
-cl9:	ret
-ENDPROC	cmd_l
+ck4:	jmp	ck2
+ck5:	mov	bx,[k_cs]
+	mov	ax,2
+	test	[k_mode],ADDR_LIN
+	jz	ck5a
+	mov	bx,[mem_val+2]		; (bits 16-31 of a flat machine's)
+	mov	al,4
+ck5a:	push	ax
+	mov	dh,10h			; (FF /2 is a near CALL)
+	call	k_chk			; is BX:BP a near address?
+	pop	ax			; AX = the entry's size
+	jc	ck6			; no
+	mov	[k_cs],bx
+	call	k_hit
+	jnz	ck4
+	ret				; (that's the last one)
+ck6:	add	[k_gap],ax
+	call	k_adv
+	jmp	ck2
+ENDPROC	cmd_k
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_ring
+;
+; For cmd_k, after a return address in another ring's code: the SP and SS
+; that a gate pushed are next, so that's the stack to read now.
+;
+; Inputs:
+;	k_ss:k_sp -> SP and SS
+;
+; Outputs:
+;	Carry clear if successful (see k_stack)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmd_k
+;
+DEFPROC	k_ring
+	mov	cx,2
+	mov	bx,cx
+	call	k_rd			; AX = SS
+	jc	ks9a
+	push	ax
+	sub	bx,bx
+	call	k_rd			; AX = SP
+	pop	bx
+	jc	ks9a
+ENDPROC	k_ring				; fall into k_stack
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_stack
+;
+; Sets the stack that cmd_k reads, and how much of it there can be: no more
+; than 64K (which is all of a flat machine's that we'll read), or up to the
+; end of its segment, or in real mode, up to the end of the memory that it's
+; in, as DM divides it (see put_name and ln_span), since that's where a
+; program's stack usually begins (in protected mode, the stack selector's
+; limit is there, and stops k_rd).
+;
+; Inputs:
+;	BX:AX = stack address (in k_mode)
+;
+; Outputs:
+;	Carry clear, and k_ss, k_sp, and k_left set
+;
+; Modifies:
+;	AX, CX, DX, SI, DI
+;
+; Called by:
+;	cmd_k, k_ring (falls into it)
+;
+DEFPROC	k_stack
+	mov	[k_sp],ax
+	mov	[k_ss],bx
+	xchg	di,ax			; BX:DI = the stack
+	mov	si,-1			; SI = the most to read
+	mov	[ln_end].LW,si
+	mov	[ln_end].HW,si
+	mov	al,[k_mode]
+	test	al,ADDR_LIN		; a flat machine's stack?
+	jnz	ks9			; yes
+	mov	si,di
+	neg	si			; SI = bytes to the end of its segment
+	test	al,al			; a real-mode stack?
+	jnz	ks9			; no
+	call	lin_addr		; DX:CX = its address
+	push	cx
+	push	dx
+	inc	[mute]			; (so that put_name displays nothing)
+	call	put_name		; ln_end = the end of its memory
+	dec	[mute]
+	pop	dx
+	pop	cx
+	mov	ax,[ln_end].LW
+	sub	ax,cx
+	mov	cx,[ln_end].HW
+	sbb	cx,dx			; CX:AX = bytes to the end of that
+	jnz	ks9
+	cmp	ax,si			; fewer than to the segment's end?
+	jae	ks9			; no
+	xchg	si,ax
+ks9:	mov	[k_left],si
+	clc
+ks9a:	ret
+ENDPROC	k_stack
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_rd
+;
+; Reads an entry of the stack that cmd_k is tracing (see mem_io).
+;
+; Inputs:
+;	BX = its offset from k_sp, CX = its size (2 or 4)
+;
+; Outputs:
+;	Carry clear if successful: AX = mem_val
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	cmd_k, k_ring
+;
+DEFPROC	k_rd
+	mov	al,[k_mode]
+	mov	[mem_mode],al
+	mov	ax,[k_ss]
+	mov	[mem_seg],ax
+	mov	di,[k_sp]
+	add	di,bx
+	mov	ah,cl
+	mov	al,0
+	jmp	mem_io
+ENDPROC	k_rd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_hit
+;
+; For cmd_k: advances past a return address, displays it (see ln_line), and
+; counts it.  Its k_adv entry only advances.
+;
+; Inputs:
+;	AX = bytes to advance, k_cs:BP = the address (k_hit only)
+;
+; Outputs:
+;	k_sp, k_ss, k_left (and k_gap and k_cnt) updated; k_hit only: carry
+;	set if the address isn't valid, and ZF set if it's the last to display
+;
+; Modifies:
+;	AX, BX, CX, DX, DI (k_adv: none)
+;
+; Called by:
+;	cmd_k
+;
+DEFPROC	k_hit
+	mov	[k_gap],0
+	call	k_adv
+	mov	ax,[k_cs]
+	mov	[mem_seg],ax
+	mov	al,[k_mode]
+	mov	[mem_mode],al
+	mov	di,bp
+	call	ln_line
+	dec	[k_cnt]			; (DEC leaves carry as it was)
+	ret
+	DEFLBL	k_adv,near
+	add	[k_sp],ax
+	adc	[k_ss],0		; (only a flat machine's ESP carries)
+	sub	[k_left],ax
+	ret
+ENDPROC	k_hit
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_chk
+;
+; Checks whether the instruction that ends at an address is a CALL or an INT
+; of the kind that would have pushed it, from the (up to) 8 bytes before it:
+; for a near address, CALL rel16 (or rel32, in a flat machine's 32-bit code)
+; or FF /2 (CALL r/m), and for a far one, CALL seg:off, INT n, or FF /3 (CALL
+; far [m]).  A far CALL's operand isn't checked (the function may be another
+; that it jumped to), and neither is an INT's.
+;
+; Inputs:
+;	BX:BP = address (in k_mode), DH = 10h (near) or 18h (far)
+;
+; Outputs:
+;	Carry clear if it is: AL = 2 if it's an INT, 0 otherwise
+;
+; Modifies:
+;	AX, CX, SI, DI, ES
+;
+; Called by:
+;	cmd_k
+;
+DEFPROC	k_chk
+	push	bx
+	push	dx
+	push	ds
+	pop	es
+	mov	di,offset k_buf
+	sub	ax,ax
+	mov	cx,4
+	rep	stosw			; DI -> the end of the 8 bytes
+	mov	cl,8
+	mov	si,bp
+	sub	si,cx			; BX:SI -> the 8 bytes before it
+	jnb	kc2
+	test	[k_mode],ADDR_LIN	; a linear address?
+	jz	kc1			; no
+	dec	bx			; yes (so they start below its 64K)
+	jmp	short kc2
+kc1:	add	cx,si			; no, so read the BP bytes before it
+	jz	kc3			; (if any; and carry is set)
+	sub	si,si
+kc2:	sub	di,cx
+	mov	al,[k_mode]
+	mov	ah,CPU_RWMEM
+	call	cpu_call		; (r3_cpu preserves only DS)
+kc3:	pop	dx
+	pop	bx
+	jc	kc9
+	mov	si,offset k_buf+6	; SI -> the 2 bytes before it
+	mov	di,si
+	cmp	dh,18h			; a far address?
+	jne	kc4			; no
+	mov	al,0
+	cmp	byte ptr [si-3],OP_CALLF
+	je	kc9			; it follows a far CALL
+	mov	al,2
+	cmp	byte ptr [si],OP_INT
+	je	kc9			; it follows an INT
+	jmp	short kc6
+kc4:	dec	di			; DI -> the 3 bytes before it
+	test	[k_mode],ADDR_LIN	; 32-bit code?
+	jz	kc5			; no
+	dec	di
+	dec	di			; (5 bytes, for a CALL rel32)
+kc5:	cmp	byte ptr [di],OP_CALL
+	je	kc9			; it follows a near CALL
+;
+; Look for FF /2 (or /3) at each place where one could end at the address:
+; 2 to 4 bytes before it, or as many as 7 in 32-bit code (see k_len).
+;
+kc6:	mov	cx,2			; CX = bytes from SI to the address
+kc7:	cmp	byte ptr [si],0FFh
+	jne	kc8
+	mov	al,[si+1]		; AL = ModRM
+	mov	ah,al
+	and	ah,38h
+	cmp	ah,dh			; the CALL we're looking for?
+	jne	kc8			; no
+	call	k_len			; AL = its length
+	cmp	al,cl			; does it end at the address?
+	mov	al,0
+	je	kc9			; yes
+kc8:	dec	si
+	inc	cx
+	cmp	cl,8
+	jb	kc7
+	stc
+kc9:	ret
+ENDPROC	k_chk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; k_len
+;
+; Returns the length of an FF /r instruction from its ModRM (and SIB): the
+; 2 bytes and its displacement, which in 16-bit code is as many bytes as mod
+; (1 or 2), or 2 for mod 0 with r/m 6, and in 32-bit code is 1 byte for mod
+; 1, 4 for mod 2, or 4 for mod 0 with r/m 5 (or SIB base 5), plus the SIB that
+; r/m 4 means.
+;
+; Inputs:
+;	AL = ModRM, SI -> the instruction (in k_buf), k_mode
+;
+; Outputs:
+;	AL = length
+;
+; Modifies:
+;	AX, DL
+;
+; Called by:
+;	k_chk
+;
+DEFPROC	k_len
+	mov	ah,al
+	and	ah,7			; AH = r/m
+	mov	dl,ah			; DL = r/m (or SIB base)
+	rol	al,1
+	rol	al,1
+	and	al,3			; AL = mod
+	cmp	al,3			; a register?
+	je	kl7			; yes
+	test	[k_mode],ADDR_LIN	; 32-bit code?
+	jnz	kl2			; yes
+	test	al,al
+	jnz	kl9			; mod 1 or 2
+	cmp	ah,6			; mod 0: a 16-bit address?
+	jne	kl9			; no
+	mov	al,2
+	jmp	short kl9
+kl2:	cmp	ah,4			; an SIB?
+	jne	kl3			; no
+	mov	dl,[si+2]
+	and	dl,7			; DL = its base
+kl3:	cmp	al,1
+	je	kl5			; mod 1
+	ja	kl4			; mod 2
+	cmp	dl,5			; mod 0: a 32-bit address?
+	jne	kl5			; no
+kl4:	mov	al,4
+kl5:	cmp	ah,4			; count the SIB
+	jne	kl9
+	inc	ax
+	jmp	short kl9
+kl7:	mov	al,0
+kl9:	add	al,2
+	ret
+ENDPROC	k_len
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -734,7 +1228,7 @@ ENDPROC	ma_name
 ;	AX, CX, DX
 ;
 ; Called by:
-;	cmd_l
+;	k_stack, ln_line
 ;
 DEFPROC	put_name
 	push	bx
@@ -774,7 +1268,7 @@ ENDPROC	put_name
 ;	DX:AX = start, SI:CX = end
 ;
 ; Outputs:
-;	ln_find = 2 if it's the memory to name
+;	ln_find = 2 if it's the memory to name (and ln_end = its end)
 ;
 ; Modifies:
 ;	None
@@ -797,6 +1291,8 @@ DEFPROC	ln_span
 	sbb	bx,si			; is it below the end?
 	jnb	lsp8			; no
 	inc	[ln_find]		; yes, so name this memory
+	mov	[ln_end].LW,cx		; (and its end is K's; see k_stack)
+	mov	[ln_end].HW,si
 lsp8:	pop	bx
 lsp9:	ret
 ENDPROC	ln_span
@@ -806,7 +1302,7 @@ ENDPROC	ln_span
 ; ln_on
 ;
 ; Unmutes the output for the name of the memory that ln_span marked (if this
-; is that memory).
+; is that memory), and zeros col, so that ln_off can pad the name.
 ;
 ; Inputs:
 ;	None
@@ -824,6 +1320,7 @@ DEFPROC	ln_on
 	cmp	[ln_find],2		; naming this memory?
 	jne	lo9			; no
 	dec	[mute]
+	mov	[col],0
 lo9:	ret
 ENDPROC	ln_on
 
@@ -832,7 +1329,8 @@ ENDPROC	ln_on
 ; ln_off
 ;
 ; Mutes the output again after ln_on (if this memory was named), which also
-; ends put_name's search.
+; ends put_name's search, after padding the name to 8 columns and a space
+; (a type's name, such as <DOS>, is shorter than a program's or a driver's).
 ;
 ; Inputs:
 ;	None
@@ -849,6 +1347,10 @@ ENDPROC	ln_on
 DEFPROC	ln_off
 	cmp	[ln_find],2		; was this memory named?
 	jne	lf9			; no
+	push	ax
+	mov	ah,9
+	call	pad
+	pop	ax
 	inc	[mute]
 	dec	[ln_find]		; (and we're done)
 lf9:	ret

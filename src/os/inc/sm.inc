@@ -160,7 +160,7 @@ WGF_LOAD	equ	10	; or the buffer to the window (VKD$ only)
 ; GFXDRAW calls INT 10h with AH = VIDEO_WINDOW, and the rectangle of pixels
 ; that it's about to draw on (CX, DX = top left x and y, SI, DI = bottom
 ; right), so that MOUSE hides a pointer that's there; VKD$ then calls GFXDRAW
-; again, with the same BP, to draw (see ddcon_vid).  AX, BX, CX, DX, SI, and
+; again, with the same BP, to draw (see ddvkd_vid).  AX, BX, CX, DX, SI, and
 ; DI aren't preserved.
 ;
 VIDEO_WINDOW	equ	0DFh

@@ -486,7 +486,7 @@ ENDPROC	GFXATTACH
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	draw_window and ddcon_vid in the VKD driver (see conwin.asm)
+;	draw_window and ddvkd_vid in the VKD driver (see vkdwin.asm)
 ;
 	ASSUME	DS:NOTHING
 DEFPROC	GFXDRAW,FAR

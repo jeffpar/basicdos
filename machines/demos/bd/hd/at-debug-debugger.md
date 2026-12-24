@@ -20,9 +20,6 @@ machines:
     config: /machines/pcx86/ibm/5170/ibm-5170-ega-640kb.json
     debugger: true
     connection: com2->vt100.serialPort
-    autoMount:
-      A: "BASIC-DOS Serial Debugger Demo"
-      B: "BASIC-DOS Tests"
 ---
 
 {% include vt100-demo.html id="ibm5170" %}

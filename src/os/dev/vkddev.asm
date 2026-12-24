@@ -15,15 +15,15 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
-	include	condev.inc
+	include	vkddev.inc
 
 DEV	group	CODE,DATA
 
 CODE	segment para public 'CODE'
 
 ;
-; The rest of the driver (see conscr.asm, conkbd.asm, convid.asm,
-; conwin.asm, and confocus.asm), which is linked after this module.
+; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm,
+; vkdwin.asm, and vkdfocus.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
@@ -33,35 +33,35 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
 	EXTNEAR	<open_nofocus,close_focus,close_sound,show_other,set_font>
-	EXTNEAR	<ddcon_traps,ddcon_focus,chk_offpage,get_bpage>
+	EXTNEAR	<ddvkd_traps,ddvkd_focus,chk_offpage,get_bpage>
 	EXTNEAR	<gfx_getclr,gfx_getmode,gfx_request,gfx_setclr,gfx_setmode>
 ;
-; The driver's screen functions (see conscr.asm), linked after this module.
+; The driver's screen functions (see vkdscr.asm), linked after this module.
 ;
 	EXTNEAR	<draw_border,draw_cursor,get_curpos,move_cursor,update_cursor>
 ;
-; The driver's keyboard functions (see conkbd.asm), linked after those.
+; The driver's keyboard functions (see vkdkbd.asm), linked after those.
 ;
-	EXTNEAR	<ddcon_instat,ddcon_setkeys,kbd_update,pull_kbd>
-	extrn	ddcon_init:far
+	EXTNEAR	<ddvkd_instat,ddvkd_setkeys,kbd_update,pull_kbd>
+	extrn	ddvkd_init:far
 
 	public	VKD
-VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_CHAR,offset ddcon_init,-1,2020202020444B56h>
+VKD	DDH	<offset DEV:ddvkd_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR_OPEN+DDATTR_CHAR,offset ddvkd_init,-1,2020202020444B56h>
 
 	DEFLBL	CMDTBL,word
-	dw	ddcon_none,   ddcon_none,   ddcon_none,   ddcon_ioctl	; 00-03
-	dw	ddcon_read,   ddcon_none,   ddcon_none,   ddcon_inflush	; 04-07
-	dw	ddcon_write,  ddcon_none,   ddcon_none,   ddcon_outflush; 08-0B
-	dw	ddcon_none,   ddcon_open,   ddcon_close			; 0C-0E
+	dw	ddvkd_none,   ddvkd_none,   ddvkd_none,   ddvkd_ioctl	; 00-03
+	dw	ddvkd_read,   ddvkd_none,   ddvkd_none,   ddvkd_inflush	; 04-07
+	dw	ddvkd_write,  ddvkd_none,   ddvkd_none,   ddvkd_outflush; 08-0B
+	dw	ddvkd_none,   ddvkd_open,   ddvkd_close			; 0C-0E
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 
 	DEFLBL	IOCTBL,word
-	dw	ddcon_getdd,  ddcon_none,   ddcon_none,   ddcon_none	; 00-03
-	dw	ddcon_none,   ddcon_none,   ddcon_instat, ddcon_none	; 04-07
-	dw	ddcon_none,   ddcon_getdim, ddcon_getpos, ddcon_getlen	; D0-D3
-	dw	ddcon_movcur, ddcon_setins, ddcon_scroll, gfx_getclr	; D4-D7
-	dw	gfx_setclr,   ddcon_setpos, gfx_getmode,  gfx_setmode	; D8-DB
-	dw	gfx_request,  ddcon_focus,  set_font,     ddcon_traps	; DC-DF
+	dw	ddvkd_getdd,  ddvkd_none,   ddvkd_none,   ddvkd_none	; 00-03
+	dw	ddvkd_none,   ddvkd_none,   ddvkd_instat, ddvkd_none	; 04-07
+	dw	ddvkd_none,   ddvkd_getdim, ddvkd_getpos, ddvkd_getlen	; D0-D3
+	dw	ddvkd_movcur, ddvkd_setins, ddvkd_scroll, gfx_getclr	; D4-D7
+	dw	gfx_setclr,   ddvkd_setpos, gfx_getmode,  gfx_setmode	; D8-DB
+	dw	gfx_request,  ddvkd_focus,  set_font,     ddvkd_traps	; DC-DF
 	DEFABS	IOCTBL_SIZE,<($ - IOCTBL) SHR 1>
 
 	DEFLBL	CON_PARMS,word
@@ -78,7 +78,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFWORD	vga_state,0	; and the length of its state
 	DEFWORD	frame_seg,0	; frame buffer segment of PRIMARY adapter
 	DEFBYTE	max_rows,25	; TODO: use this for something...
-	DEFBYTE	max_cols,80	; TODO: set to correct value in ddcon_init
+	DEFBYTE	max_cols,80	; TODO: set to correct value in ddvkd_init
 	DEFBYTE	bios_lock,0	; non-zero if BIOS lock in effect
 	DEFBYTE	req_switch,0	; non-zero if a context switch is requested
 	DEFBYTE	one_con,0	; non-zero if only one console (see con_opt)
@@ -91,8 +91,8 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFBYTE	font_rows,0	; and its rows, if it's not for 25 rows
 ;
 ; Where the next context goes on each adapter (primary, then alternate; see
-; ddcon_open): the position (X,Y) of its top left, followed by its page (LO)
-; and the adapter's number of pages (HI), which ddcon_init sets to 1 for an
+; ddvkd_open): the position (X,Y) of its top left, followed by its page (LO)
+; and the adapter's number of pages (HI), which ddvkd_init sets to 1 for an
 ; MDA (a CGA has 4 pages of 4K each).  Pages beyond those are virtual pages,
 ; kept in system memory (see swap_page).
 ;
@@ -100,8 +100,8 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 ;
 ; The page that each adapter is displaying, followed by its text mode (see
 ; show_page), indexed like con_place (so only bytes 0, 1, 4, and 5 are
-; used).  ddcon_init sets the primary adapter's mode, and an alternate MDA's;
-; an alternate CGA starts in MODE_CO80 (see ddcon_open).
+; used).  ddvkd_init sets the primary adapter's mode, and an alternate MDA's;
+; an alternate CGA starts in MODE_CO80 (see ddvkd_open).
 ;
 	DEFBYTE	shown_page,<0,0,0,0,0,MODE_CO80>
 
@@ -110,7 +110,7 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFPTR	wait_ptr,0FFFFh,0	; chain of waiting packets (none)
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_req
+; ddvkd_req
 ;
 ; Driver request: calls the request's CMDTBL handler.
 ;
@@ -124,10 +124,10 @@ VKD	DDH	<offset DEV:ddcon_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 ;	Any
 ;
 ; Called by:
-;	ddcon_init (sets DDH_REQUEST), ddcon_reqw
+;	ddvkd_init (sets DDH_REQUEST), ddvkd_reqw
 ;
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_req,far
+DEFPROC	ddvkd_req,far
 	mov	di,bx			; ES:DI -> DDP
 	mov	bl,es:[di].DDP_CMD
 	cmp	bl,CMDTBL_SIZE
@@ -139,13 +139,13 @@ ddq1:	mov	ds,cs:[0].DDH_DATA
 	add	bx,bx
 	call	CMDTBL[bx]
 	ret
-ENDPROC	ddcon_req
+ENDPROC	ddvkd_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_ioctl
+; ddvkd_ioctl
 ;
-; Calls the IOCTBL handler for an IOCTL (or ddcon_none, without a context or a
+; Calls the IOCTBL handler for an IOCTL (or ddvkd_none, without a context or a
 ; handler), waiting first, for an IOCTL that draws on the screen, while the
 ; context's output must wait, and for a mode change, while another context has
 ; the screen or the context doesn't have focus.
@@ -163,14 +163,14 @@ ENDPROC	ddcon_req
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_ioctl
+DEFPROC	ddvkd_ioctl
 	mov	bl,es:[di].DDP_CODE	; IOCTL code from DDP_CODE
 	cmp	bl,IOCTL_OUTSTATUS	; standard sub-function code?
 	jbe	dio1			; yes
 	sub	bl,IOCTL_CON - 8	; no, BASIC-DOS specific sub-function
 dio1:	mov	dx,es:[di].DDP_CONTEXT
 	test	dx,dx			; was a context provided?
-	jz	dio2			; no, force call to ddcon_none
+	jz	dio2			; no, force call to ddvkd_none
 	mov	ds,dx
 	ASSUME	DS:NOTHING
 	cmp	bl,IOCTBL_SIZE		; table entry exist?
@@ -185,7 +185,7 @@ dio1:	mov	dx,es:[di].DDP_CONTEXT
 	cmp	bl,IOCTL_SETCOLOR - (IOCTL_CON - 8)
 	je	dio1a
 	cmp	bl,IOCTL_SETPOS - (IOCTL_CON - 8)
-	je	dio1a			; (it can erase; see ddcon_setpos)
+	je	dio1a			; (it can erase; see ddvkd_setpos)
 	cmp	bl,IOCTL_SETMODE - (IOCTL_CON - 8)
 	jne	dio3
 dio1a:	mov	ax,ds
@@ -205,12 +205,12 @@ dio1a:	mov	ax,ds
 	jnc	dio3			; no
 	DEFLBL	ioctl_offpage,near
 	call	chk_offpage		; can it change in place, off screen?
-	jnc	dio3			; yes (see ddcon_init)
+	jnc	dio3			; yes (see ddvkd_init)
 	mov	ax,ds			; AX = context again
 	call	chk_mode		; does another context have the screen?
 	jnc	dio1d			; no
 dio1b:	push	bx
-	call	add_packet		; yes, so wait (as ddcon_write does)
+	call	add_packet		; yes, so wait (as ddvkd_write does)
 	pop	bx
 	jnc	dio1a			; check again
 dio1c:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
@@ -225,7 +225,7 @@ dio1d:	cli
 	je	dio3			; no wait was needed
 	jnc	dio1a			; the wait ended, so check again
 	jmp	dio1c			; the wait was interrupted
-dio2:	mov	bl,8			; no, use entry for C0h (ddcon_none)
+dio2:	mov	bl,8			; no, use entry for C0h (ddvkd_none)
 dio3:	mov	bh,0
 	add	bx,bx
 	mov	cx,es:[di].DDPRW_LENGTH	; CX = IOCTL input value
@@ -239,11 +239,11 @@ dio3:	mov	bh,0
 dio7:	mov	es:[di].DDP_CONTEXT,dx	; return pos or length in packet context
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 dio9:	ret
-ENDPROC	ddcon_ioctl
+ENDPROC	ddvkd_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getdd (AL = 00h: Get Device Data)
+; ddvkd_getdd (AL = 00h: Get Device Data)
 ;
 ; Returns the device data.
 ;
@@ -261,7 +261,7 @@ ENDPROC	ddcon_ioctl
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getdd
+DEFPROC	ddvkd_getdd
 ;
 ; This is enough to make PC DOS 2.00 BASICA start successfully on BASIC-DOS.
 ; I haven't checked but it's probably verifying STDIN/STDOUT wasn't redirected.
@@ -269,11 +269,11 @@ DEFPROC	ddcon_getdd
 	; mov	dx,[VKD].DDH_ATTR	; TODO: PC DOS 2.00 returns 80D3h
 	mov	dx,80D3h
 	ret
-ENDPROC	ddcon_getdd
+ENDPROC	ddvkd_getdd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getdim
+; ddvkd_getdim
 ;
 ; Returns the dimensions of the context's cursor area (IOCTL_GETDIM).
 ;
@@ -292,14 +292,14 @@ ENDPROC	ddcon_getdd
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getdim
+DEFPROC	ddvkd_getdim
 	mov	dx,ds:[CT_CURDIM]
 	ret
-ENDPROC	ddcon_getdim
+ENDPROC	ddvkd_getdim
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getpos
+; ddvkd_getpos
 ;
 ; This IOCTL is used in conjunction with IOCTL_GETLEN to obtain the display
 ; length of a series of bytes (up to 255).  Generally, all the caller cares
@@ -319,15 +319,15 @@ ENDPROC	ddcon_getdim
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getpos
+DEFPROC	ddvkd_getpos
 	mov	dx,ds:[CT_CURPOS]	; DX = current cursor position
 	sub	dx,ds:[CT_CURMIN]	; make both row and col zero-based
 	ret
-ENDPROC	ddcon_getpos
+ENDPROC	ddvkd_getpos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getchar (IOCTL_GETCHAR)
+; ddvkd_getchar (IOCTL_GETCHAR)
 ;
 ; Returns the character and attributes at a position in the context (for the
 ; SCREEN function).  A context using INT 10h passthrough (which includes every
@@ -350,7 +350,7 @@ ENDPROC	ddcon_getpos
 ;	gfx_request, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getchar
+DEFPROC	ddvkd_getchar
 	mov	dx,ds:[CT_CURMAX]
 	sub	dx,ds:[CT_CURMIN]	; DL, DH = max col, row (zero-based)
 	cmp	cl,dl
@@ -381,12 +381,12 @@ dgr5:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	pop	dx
 	clc
 	ret
-dgr8:	jmp	dsp8			; (DDERR_SEEK, like ddcon_setpos)
-ENDPROC	ddcon_getchar
+dgr8:	jmp	dsp8			; (DDERR_SEEK, like ddvkd_setpos)
+ENDPROC	ddvkd_getchar
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getlen
+; ddvkd_getlen
 ;
 ; This IOCTL returns the display length of a series of bytes (up to 255).
 ;
@@ -414,7 +414,7 @@ ENDPROC	ddcon_getchar
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getlen
+DEFPROC	ddvkd_getlen
 	mov	bx,dx			; BX = starting cursor position
 	add	bx,ds:[CT_CURMIN]	; zero-based, so adjust to our mins
 	sub	dx,dx			; DL = current len, DH = previous len
@@ -461,11 +461,11 @@ dgl5:	loop	dgl2
 	add	dh,dl			; DH = total length
 
 dgl9:	ret
-ENDPROC	ddcon_getlen
+ENDPROC	ddvkd_getlen
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_movcur
+; ddvkd_movcur
 ;
 ; Moves the cursor (IOCTL_MOVCUR).
 ;
@@ -484,14 +484,14 @@ ENDPROC	ddcon_getlen
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_movcur
+DEFPROC	ddvkd_movcur
 	call	move_cursor
 	ret
-ENDPROC	ddcon_movcur
+ENDPROC	ddvkd_movcur
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_setins
+; ddvkd_setins
 ;
 ; NOTE: There is no "insert mode" flag; the mode is considered OFF (0)
 ; if bits 0-4 of CT_CURTYPE.HB are set, and ON (1) if bits 0-4 are clear.
@@ -508,10 +508,10 @@ ENDPROC	ddcon_movcur
 ;	AX, CX, DX
 ;
 ; Called by:
-;	ddcon_setpos (via focus_curtype), IOCTBL
+;	ddvkd_setpos (via focus_curtype), IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_setins
+DEFPROC	ddvkd_setins
 	mov	ax,ds:[CT_DEFTYPE]
 	ror	cl,1			; move CL bit 0 to bit 7 (and carry)
 	jnc	dsi1			; "insert mode" requested?
@@ -539,13 +539,13 @@ dsi2:	push	ds
 	jne	dsi9			; no, leave cursor alone
 	call	set_curtype		; update CT_CURTYPE
 dsi9:	call	unlock_bios
-	clc				; (ddcon_ioctl requires carry clear)
+	clc				; (ddvkd_ioctl requires carry clear)
 	ret
-ENDPROC	ddcon_setins
+ENDPROC	ddvkd_setins
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_scroll
+; ddvkd_scroll
 ;
 ; Scrolls or clears the context's scrolling rows, which are all the rows of
 ; its interior, unless CX = 0 and DX is non-zero, which sets them instead:
@@ -571,7 +571,7 @@ ENDPROC	ddcon_setins
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_scroll
+DEFPROC	ddvkd_scroll
 	test	cx,cx			; clearing the scrolling rows?
 	jnz	dcs1			; no
 	test	dx,dx			; setting them?
@@ -595,12 +595,12 @@ dcs3:	cmp	dl,dh			; is there at least one row?
 	mov	ds:[CT_SCRMIN].HB,dl
 	mov	ds:[CT_SCRMAX].HB,dh
 	jmp	dcs2
-dcs7:	jmp	ddcon_none
-ENDPROC	ddcon_scroll
+dcs7:	jmp	ddvkd_none
+ENDPROC	ddvkd_scroll
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getclr
+; ddvkd_getclr
 ;
 ; Returns the context's attributes (IOCTL_GETCOLOR).
 ;
@@ -613,26 +613,26 @@ ENDPROC	ddcon_scroll
 ;	DH = border attributes
 ;
 ; In graphics modes, DL contains the background color (low nibble) and
-; palette (high nibble) instead; see ddcon_setclr.
+; palette (high nibble) instead; see ddvkd_setclr.
 ;
 ; Modifies:
 ;	AH, DX
 ;
 ; Called by:
-;	ddcon_setclr, gfx_getclr, IOCTBL (one console)
+;	ddvkd_setclr, gfx_getclr, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getclr
+DEFPROC	ddvkd_getclr
 	mov	dx,ds:[CT_COLOR]
 	call	chk_graphics		; graphics mode?
 	jnc	dgc9			; no
 	mov	dl,dh			; yes, return background and palette
 dgc9:	ret
-ENDPROC	ddcon_getclr
+ENDPROC	ddvkd_getclr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_setclr
+; ddvkd_setclr
 ;
 ; Sets the context's attributes (IOCTL_SETCOLOR), or in a graphics mode, its
 ; background and palette.
@@ -660,9 +660,9 @@ ENDPROC	ddcon_getclr
 ;	gfx_setclr, IOCTBL (one console), show_mode (via set_gfxclr)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_setclr
+DEFPROC	ddvkd_setclr
 	mov	bx,dx			; BX = bits to set
-	call	ddcon_getclr		; DX = current attributes
+	call	ddvkd_getclr		; DX = current attributes
 	xor	cx,dx
 	and	cx,bx
 	xor	cx,dx			; CX = attributes with those bits set
@@ -688,11 +688,11 @@ sc5:	mov	ds:[CT_COLOR].HB,cl
 	DEFLBL	set_palette,near
 	mov	ah,VIDEO_SETPAL
 	jmp	video_ctx		; (with the context's BIOS data)
-ENDPROC	ddcon_setclr
+ENDPROC	ddvkd_setclr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_setpos
+; ddvkd_setpos
 ;
 ; Sets the cursor position (IOCTL_SETPOS), and optionally erases to the end of
 ; the row and shows or hides the cursor.
@@ -716,7 +716,7 @@ ENDPROC	ddcon_setclr
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_setpos
+DEFPROC	ddvkd_setpos
 	mov	ax,ds:[CT_CURPOS]
 	sub	ax,ds:[CT_CURMIN]	; AL = current col, AH = current row
 	cmp	cl,-1			; keep the current col?
@@ -748,7 +748,7 @@ dsp0:	call	update_cursor		; (which also clears carry)
 	cmp	dl,1			; change the cursor's visibility?
 	ja	dsp9			; no
 ;
-; Like ddcon_setins, we start with the default cursor type; to hide the
+; Like ddvkd_setins, we start with the default cursor type; to hide the
 ; cursor, we set bit 5 of the top scan line (the 6845's "no cursor" mode).
 ; As a result, the next IOCTL_SETINS (eg, from the DOS line editor) makes
 ; the cursor visible again, which is how BASIC's LOCATE ,,0 behaves, too.
@@ -762,11 +762,11 @@ dsp1:	mov	ds:[CT_CURTYPE],ax
 dsp8:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_SEEK
 	stc
 dsp9:	ret
-ENDPROC	ddcon_setpos
+ENDPROC	ddvkd_setpos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_getmode
+; ddvkd_getmode
 ;
 ; Returns the context's video mode, or (if CL is 1) the segment of its video
 ; memory, which is all a program needs to draw directly (eg, the graphics
@@ -801,7 +801,7 @@ ENDPROC	ddcon_setpos
 ;	gfx_getmode, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_getmode
+DEFPROC	ddvkd_getmode
 	mov	dl,ds:[CT_VMODE]
 	dec	dl			; is there a virtual mode?
 	jns	dgm0a			; yes, so that's the context's mode
@@ -828,7 +828,7 @@ dgm0:	mov	dx,ds:[CT_SLOT]
 	test	dx,dx			; does it have a selector yet?
 	jnz	dgm3			; yes
 	push	si
-	push	di			; (ES:DI -> DDPRW, for ddcon_none)
+	push	di			; (ES:DI -> DDPRW, for ddvkd_none)
 	call	slot_addr		; DX:CX = address, SI:DI = length
 	mov	ax,(CPU_MAP SHL 8) OR MEMF_LDT OR MEMF_USER
 	call	far ptr DDINT_CPU	; AX = selector (or segment), DX = ID
@@ -856,12 +856,12 @@ dgm1:	pop	di
 dgm9:	ret
 dgm8:	pop	di
 	pop	si
-	jmp	ddcon_none
-ENDPROC	ddcon_getmode
+	jmp	ddvkd_none
+ENDPROC	ddvkd_getmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_setmode
+; ddvkd_setmode
 ;
 ; Sets a new video mode (0-6 on a CGA, or 7 on an MDA, where modes 2 and 3
 ; are treated as 7 as well; an EGA or VGA has its own graphics modes, too,
@@ -894,7 +894,7 @@ ENDPROC	ddcon_getmode
 ;	gfx_setmode, IOCTBL (one console)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_setmode
+DEFPROC	ddvkd_setmode
 	call	chk_vmode		; does the screen's mode change?
 	jc	dsm0			; yes
 	mov	bh,0			; BH = no border
@@ -935,7 +935,7 @@ dsm1:	cmp	cl,6			; CGA modes 0-6,
 	test	[adapters],ADAPTER_EGA	; of an EGA or VGA (which ignores
 	jz	dsm8			; any mode that it doesn't have)
 ;
-; ddcon_int10 does the rest for this context, which may not be the session's
+; ddvkd_int10 does the rest for this context, which may not be the session's
 ; context (see video_ctx): it locks the BIOS and the session, displays a
 ; virtual page, and updates the context for the new mode (see update_mode).
 ;
@@ -971,8 +971,8 @@ dsm5:	mov	ds:[CT_VMODE],0		; (a virtual mode ends here, too)
 	call	video_ctx
 	clc
 	ret
-dsm8:	jmp	ddcon_none
-ENDPROC	ddcon_setmode
+dsm8:	jmp	ddvkd_none
+ENDPROC	ddvkd_setmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -988,7 +988,7 @@ ENDPROC	ddcon_setmode
 ; mode ends the virtual mode, and so does a mode of -1, which is a request to
 ; do only that (it fails if there's no virtual mode; see COMMAND's CLS).
 ;
-; More than 25 rows are never virtual (see ddcon_setmode): they always change
+; More than 25 rows are never virtual (see ddvkd_setmode): they always change
 ; the screen's mode, and so does any request from a context that has them.
 ;
 ; Inputs:
@@ -1004,7 +1004,7 @@ ENDPROC	ddcon_setmode
 ;	AX, CL
 ;
 ; Called by:
-;	ddcon_ioctl, ddcon_setmode
+;	ddvkd_ioctl, ddvkd_setmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_vmode
@@ -1043,7 +1043,7 @@ ENDPROC	chk_vmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_read
+; ddvkd_read
 ;
 ; Reads keys for the request's context, waiting for them unless the request
 ; doesn't block; a context without focus gets none.
@@ -1061,7 +1061,7 @@ ENDPROC	chk_vmode
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_read
+DEFPROC	ddvkd_read
 	mov	cx,es:[di].DDPRW_LENGTH
 	jcxz	dcr8
 ;
@@ -1101,7 +1101,7 @@ dcr1:	mov	ds,dx
 	jc	dcr2
 ;
 ; The wait can also end without the request being satisfied (eg, when an
-; ABORT ends it; see ddcon_int09), in which case it's a read fault too, since
+; ABORT ends it; see ddvkd_int09), in which case it's a read fault too, since
 ; whatever is in the caller's buffer was never read.
 ;
 	cmp	es:[di].DDPRW_LENGTH,0	; was the request satisfied?
@@ -1114,11 +1114,11 @@ dcr8:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 
 dcr9:	sti
 	ret
-ENDPROC	ddcon_read
+ENDPROC	ddvkd_read
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_write
+; ddvkd_write
 ;
 ; Writes the request's bytes to its context (or without one, with INT 10h),
 ; waiting while the context is paused or its output must wait.
@@ -1136,7 +1136,7 @@ ENDPROC	ddcon_read
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_write
+DEFPROC	ddvkd_write
 	mov	cx,es:[di].DDPRW_LENGTH
 	jcxz	dcw8
 
@@ -1186,13 +1186,13 @@ dcw4:	lodsb
 dcw8:	mov	es:[di].DDPRW_LENGTH,cx	; CX is zero
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 dcw9:	ret
-ENDPROC	ddcon_write
+ENDPROC	ddvkd_write
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; con_atoi
 ;
-; Gets the next value of a context descriptor (see ddcon_open).  ATOI16
+; Gets the next value of a context descriptor (see ddvkd_open).  ATOI16
 ; advances SI past whatever follows a value, so if that was the null that
 ; ends the descriptor, SI goes back to it first; otherwise, the values that
 ; a short descriptor omits (eg, "VKD:80,25") would come from whatever
@@ -1210,7 +1210,7 @@ ENDPROC	ddcon_write
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	con_atoi
@@ -1223,7 +1223,7 @@ ENDPROC	con_atoi
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_open
+; ddvkd_open
 ;
 ; Opens a context (or with no descriptor, adds a reference to the session's).
 ;
@@ -1238,7 +1238,7 @@ ENDPROC	con_atoi
 ; the session's own context, which START uses), or its name (MDA or CGA, as
 ; START /A gives it), and [focus] is 1 to take
 ; the focus (eg, for START), which goes back to the context that had it when
-; this one closes (see ddcon_close).  The first context always gets the focus.
+; this one closes (see ddvkd_close).  The first context always gets the focus.
 ; Values can be omitted (eg, "VKD:,,1"), including all those at the end (eg,
 ; "VKD:80,25"), and their defaults (see CON_PARMS) are 80, 25, 0, 0, and 0.
 ;
@@ -1272,7 +1272,7 @@ ENDPROC	con_atoi
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_open
+DEFPROC	ddvkd_open
 	push	di
 	push	es
 
@@ -1558,7 +1558,7 @@ dco3a:	cmp	dx,[ADDR_6845]		; does the BIOS data describe it?
 	mov	bl,MODE_CO80
 dco3b:	xchg	[EQUIP_FLAG],cx
 ;
-; We bypass ddcon_int10 here, because it would treat this mode change as a
+; We bypass ddvkd_int10 here, because it would treat this mode change as a
 ; change to the session's context (see update_mode), which isn't this one.
 ;
 	mov	al,bl			; AL = new video mode
@@ -1630,11 +1630,11 @@ dco7:	pop	es
 dco8:	mov	es:[di].DDP_CONTEXT,ds
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 dco9:	ret
-ENDPROC	ddcon_open
+ENDPROC	ddvkd_open
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_close
+; ddvkd_close
 ;
 ; Closes a reference to a context, and once it has none, restores its original
 ; mode (if another), gives its focus back, and frees it.
@@ -1652,7 +1652,7 @@ ENDPROC	ddcon_open
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_close
+DEFPROC	ddvkd_close
 	mov	cx,es:[di].DDP_CONTEXT
 	push	es
 	jcxz	dcc0			; no context
@@ -1698,7 +1698,7 @@ dcc1c:	cmp	[ct_focus],cx		; is there another context?
 ;
 ; Remove the context from our chain.
 ;
-; Clear the context first, because ddcon_int10 must still find it in our chain
+; Clear the context first, because ddvkd_int10 must still find it in our chain
 ; (see chk_context); otherwise, the BIOS would clear whichever page is active.
 ;
 dcc2:	push	ds
@@ -1738,7 +1738,7 @@ dcc7:	pop	es
 
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
-ENDPROC	ddcon_close
+ENDPROC	ddvkd_close
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1757,7 +1757,7 @@ ENDPROC	ddcon_close
 ;	AX, BX, CX, DX, ES
 ;
 ; Called by:
-;	ddcon_close, get_vbuf (via free_seg)
+;	ddvkd_close, get_vbuf (via free_seg)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_ctx
@@ -1789,14 +1789,14 @@ ENDPROC	free_ctx
 ;	AX
 ;
 ; Called by:
-;	ddcon_open, gfx_setmode, set_font
+;	ddvkd_open, gfx_setmode, set_font
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	alloc_sys
 	push	bx
 	push	cx
 	push	dx
-	push	si			; (ddcon_open's con_place index)
+	push	si			; (ddvkd_open's con_place index)
 	sub	si,si			; SI:DI = length
 	mov	bx,MCBOWNER_SYSTEM
 	mov	ax,CPU_ALLOC SHL 8	; AL = 0 (a GDT data selector)
@@ -1837,7 +1837,7 @@ ENDPROC	free_buf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_none
+; ddvkd_none
 ;
 ; Handler for unimplemented functions.
 ;
@@ -1851,19 +1851,19 @@ ENDPROC	free_buf
 ;	None
 ;
 ; Called by:
-;	CMDTBL, ddcon_getmode, ddcon_init, ddcon_scroll, ddcon_setmode,
-;	ddcon_traps, gfx_request, gfx_setmode, IOCTBL, set_font
+;	CMDTBL, ddvkd_getmode, ddvkd_init, ddvkd_scroll, ddvkd_setmode,
+;	ddvkd_traps, gfx_request, gfx_setmode, IOCTBL, set_font
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_none
+DEFPROC	ddvkd_none
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_UNKCMD
 	stc
 	ret
-ENDPROC	ddcon_none
+ENDPROC	ddvkd_none
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_inflush
+; ddvkd_inflush
 ;
 ; Discards the context's keyboard type-ahead, which can only be in the BIOS
 ; keyboard buffer if the context has focus.
@@ -1881,7 +1881,7 @@ ENDPROC	ddcon_none
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_inflush
+DEFPROC	ddvkd_inflush
 	mov	ax,es:[di].DDP_CONTEXT
 	cmp	ax,[kbd_focus]		; does the context have the keyboard?
 	jne	dif9			; no
@@ -1899,11 +1899,11 @@ DEFPROC	ddcon_inflush
 	ASSUME	DS:CODE
 dif9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
-ENDPROC	ddcon_inflush
+ENDPROC	ddvkd_inflush
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_outflush
+; ddvkd_outflush
 ;
 ; Ends the context's pause (see check_hotkey), if any; VKD output isn't
 ; buffered, so there's nothing to discard.
@@ -1921,7 +1921,7 @@ ENDPROC	ddcon_inflush
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_outflush
+DEFPROC	ddvkd_outflush
 	mov	ax,es:[di].DDP_CONTEXT
 	test	ax,ax			; is there a context?
 	jz	dof9			; no
@@ -1933,11 +1933,11 @@ DEFPROC	ddcon_outflush
 	ASSUME	DS:CODE
 dof9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
-ENDPROC	ddcon_outflush
+ENDPROC	ddvkd_outflush
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_int10 (BIOS video services)
+; ddvkd_int10 (BIOS video services)
 ;
 ; Originally, the plan was to ignore apps that issue INT 10h and support only
 ; "well-behaved" apps that use DOS/CONSOLE interfaces, but we can't ignore the
@@ -1954,10 +1954,10 @@ ENDPROC	ddcon_outflush
 ;	None
 ;
 ; Called by:
-;	ddcon_init, ddcon_vid
+;	ddvkd_init, ddvkd_vid
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_int10,far
+DEFPROC	ddvkd_int10,far
 ;
 ; We preserve the original AX for inspection after the call (but we still
 ; return the updated AX), and we preserve BP, which has the added benefit of
@@ -2102,11 +2102,11 @@ i10x:	pop	ax			; clean up the stack
 i10p:	pop	ds
 	push	ax			; (i10x removes two words)
 	jmp	i10x
-ENDPROC	ddcon_int10
+ENDPROC	ddvkd_int10
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_int29 (handler for INT_FASTCON: fast console I/O)
+; ddvkd_int29 (handler for INT_FASTCON: fast console I/O)
 ;
 ; The handler for INT_FASTCON (fast console output), which writes to the
 ; context with focus.
@@ -2121,10 +2121,10 @@ ENDPROC	ddcon_int10
 ;	None
 ;
 ; Called by:
-;	ddcon_init
+;	ddvkd_init
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_int29,far
+DEFPROC	ddvkd_int29,far
 	push	dx
 	mov	dx,[ct_focus]		; for now, use the context with focus
 	test	dx,dx
@@ -2137,7 +2137,7 @@ i29a:	push	es
 	pop	es
 i29b:	pop	dx
 	iret
-ENDPROC	ddcon_int29
+ENDPROC	ddvkd_int29
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2156,7 +2156,7 @@ ENDPROC	ddcon_int29
 ;	AX
 ;
 ; Called by:
-;	ddcon_ioctl, ddcon_read, ddcon_write, gfx_request
+;	ddvkd_ioctl, ddvkd_read, ddvkd_write, gfx_request
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	add_packet
@@ -2251,7 +2251,7 @@ CODE	ends
 
 DATA	segment para public 'DATA'
 
-ddcon_end	db	16 dup(0)
+ddvkd_end	db	16 dup(0)
 
 DATA	ends
 

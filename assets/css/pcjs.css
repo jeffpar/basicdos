@@ -4,10 +4,28 @@
   -webkit-user-select: none;
 }
 */
+/*
+ * A machine's default width is --machine-share of its column's: 80% (ie, of
+ * the window's), or all of it when it's beside other machines (see
+ * machine-columns below), but no less than --machine-width, unless the
+ * column is narrower.  That width makes its screen about as wide as an
+ * 80-column text block (div.language-plaintext in
+ * _sass/jekyll-theme-midnight.scss): 80 characters at 7.8px, plus the block's
+ * 32px of padding and border, plus the chassis's 18px.  The grips below make
+ * it any width up to its column's.
+ *
+ * A machine whose screen takes half its width (49%), beside a second screen
+ * or a pane that a page puts there (eg, machines/demos/bd/parallel), sets
+ * --machine-width to 1357px, which makes that screen as wide.
+ */
 .machine {
   margin: 0 auto;
   overflow: auto;
   padding-bottom: 16px;
+  width: max(var(--machine-share, 80%), min(100%, var(--machine-width, 674px)));
+}
+.machine:has(.pcjs-video[style*="float"] ~ .pcjs-video[style*="float"]) {
+  --machine-width: 1357px;
 }
 .machine h3 {
   color: #6091b7;
@@ -57,6 +75,29 @@
   cursor: ew-resize;
   user-select: none;
   -webkit-user-select: none;
+}
+/*
+ * Machines in columns (see _includes/pc-pair.html and vt100-demo.html) fill
+ * them, so that together they fill the window.  Two machines side by side
+ * also stay next to each other when they're made narrower, so each one has a
+ * grip on its outer edge only.  The columns are side by side once the page
+ * is 1040px wide (two 484px columns, a 16px gap, the page's 40px of padding,
+ * and a scroll bar); in a narrower page, each machine is centered above the
+ * next one, at its usual width.
+ */
+@media (min-width: 1040px) {
+  .machine-columns {
+    --machine-share: 100%;
+  }
+  .machine-pair-left .machine {
+    margin-right: 0;
+  }
+  .machine-pair-right .machine {
+    margin-left: 0;
+  }
+  .machine-pair-left .machine-grip-right, .machine-pair-right .machine-grip-left {
+    display: none;
+  }
 }
 .pcjs-embed {
 }

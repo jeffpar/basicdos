@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's code for contexts attached to GFX.DLL's windows (see
-; ddcon_focus and set_window), whose text and graphics GFX.DLL draws for us.
-; Like the rest of the code after con_opt (see convid.asm), only more than one
+; ddvkd_focus and set_window), whose text and graphics GFX.DLL draws for us.
+; Like the rest of the code after con_opt (see vkdvid.asm), only more than one
 ; console needs it.
 ;
 	BIOSAPI equ 1
@@ -20,7 +20,7 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
-	include	condev.inc
+	include	vkddev.inc
 	include	sm.inc
 
 DEV	group	CODE
@@ -30,11 +30,11 @@ CODE	segment byte public 'CODE'
 	EXTBYTE	<adapters,bios_lock,mode_hid>
 	EXTWORD	<ct_head,kbd_focus,mode_ctx>
 	EXTLONG	<video_int>
-	extrn	ddcon_int10:far
-	extrn	ddcon_req:far
-	EXTNEAR	<add_packet,alloc_sys,chk_context,ddcon_getchar>
-	EXTNEAR	<ddcon_getclr,ddcon_getmode,ddcon_none,ddcon_setclr>
-	EXTNEAR	<ddcon_setkeys,ddcon_setmode,free_buf,get_sesctx,scroll>
+	extrn	ddvkd_int10:far
+	extrn	ddvkd_req:far
+	EXTNEAR	<add_packet,alloc_sys,chk_context,ddvkd_getchar>
+	EXTNEAR	<ddvkd_getclr,ddvkd_getmode,ddvkd_none,ddvkd_setclr>
+	EXTNEAR	<ddvkd_setkeys,ddvkd_setmode,free_buf,get_sesctx,scroll>
 	EXTNEAR	<set_geometry,set_kbd,set_slot,unlock_bios,update_cursor>
 	EXTNEAR	<wake_ctxs>
 
@@ -42,24 +42,24 @@ win_draw	dd	0	; -> GFXDRAW (see draw_window)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_focus (IOCTL_SETKEYS)
+; ddvkd_focus (IOCTL_SETKEYS)
 ;
 ; Gives the context the keyboard for CL = SETKEYS_FOCUS (see set_kbd),
 ; attaches it to a window for SETKEYS_WINDOW (see set_window), and leaves any
-; other IOCTL_SETKEYS to ddcon_setkeys.  The only console (see
-; con_opt) always has the keyboard, so ddcon_init points IOCTBL at
-; ddcon_setkeys instead.
+; other IOCTL_SETKEYS to ddvkd_setkeys.  The only console (see
+; con_opt) always has the keyboard, so ddvkd_init points IOCTBL at
+; ddvkd_setkeys instead.
 ;
 ; CL = 0 for the context that has the screen can mean that its program ended
 ; (see PSP_RAWKEYS), and GFX.DLL with it, so we stop using it (see set_window).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
-;	CL = IOCTL_SETKEYS bits (see ddcon_setkeys)
+;	CL = IOCTL_SETKEYS bits (see ddvkd_setkeys)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
-;	Carry clear, unless ddcon_setkeys or set_window sets it
+;	Carry clear, unless ddvkd_setkeys or set_window sets it
 ;	DX = window # and keyboard (SETKEYS_WINDOW with CH = GETWINDOW only)
 ;
 ; Modifies:
@@ -69,7 +69,7 @@ win_draw	dd	0	; -> GFXDRAW (see draw_window)
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_focus
+DEFPROC	ddvkd_focus
 	test	cl,SETKEYS_FOCUS	; giving the context the keyboard?
 	jnz	dfc1			; yes
 	test	cl,SETKEYS_WINDOW	; attaching it to a window?
@@ -89,16 +89,16 @@ dfc2a:	mov	ax,ds:[CT_NEXT]
 	test	ax,ax
 	jnz	dfc2
 	mov	ds,[mode_ctx]
-dfc3:	jmp	ddcon_setkeys
+dfc3:	jmp	ddvkd_setkeys
 dfc1:	mov	ax,ds
 	jmp	set_kbd
-ENDPROC	ddcon_focus
+ENDPROC	ddvkd_focus
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; set_window
 ;
-; For ddcon_focus: attaches the context to one of GFX.DLL's windows on the
+; For ddvkd_focus: attaches the context to one of GFX.DLL's windows on the
 ; session manager's screen, for a session that then shares the video ports
 ; (see SETKEYS_WINDOW), or detaches it, or returns its window.  If it's
 ; attached to one already, for the same session, only the window changes.
@@ -106,7 +106,7 @@ ENDPROC	ddcon_focus
 ; With WINDOW_TEXT, we draw the context's text there (see draw_window), and
 ; its programs' graphics (see gfx_request), so no session shares the ports,
 ; but the request has to come from the session that has the screen, since we
-; use its GFX.DLL until it ends (see ddcon_focus).  Until then, a context
+; use its GFX.DLL until it ends (see ddvkd_focus).  Until then, a context
 ; that's detached keeps WINDOW_TEXT in CT_WIN, without a window #, since its
 ; programs' graphics can still go to its buffer (see gfx_draw).
 ;
@@ -126,7 +126,7 @@ ENDPROC	ddcon_focus
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	ddcon_focus
+;	ddvkd_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_window
@@ -152,7 +152,7 @@ swn1:	mov	al,ch
 	call	far ptr DDINT_CPU	; share the ports with session DL
 	jnc	swn1a
 swn8:	pop	ax
-	jmp	ddcon_none
+	jmp	ddvkd_none
 swn5:	test	ds:[CT_STATUS],CTSTAT_INT10
 	jnz	swn8			; (it has no text)
 	call	get_sesctx		; AX = this session's context
@@ -348,9 +348,9 @@ ENDPROC	chk_window
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_reqw
+; ddvkd_reqw
 ;
-; Driver request, for more than one console: calls ddcon_req, and then, if the
+; Driver request, for more than one console: calls ddvkd_req, and then, if the
 ; request's context has been attached to one of GFX.DLL's windows for its text
 ; (see set_window), draws whatever the request changed (see draw_window).
 ;
@@ -358,19 +358,19 @@ ENDPROC	chk_window
 ;	ES:BX -> DDP
 ;
 ; Outputs:
-;	As for ddcon_req
+;	As for ddvkd_req
 ;
 ; Modifies:
 ;	Any
 ;
 ; Called by:
-;	ddcon_init (sets DDH_REQUEST)
+;	ddvkd_init (sets DDH_REQUEST)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_reqw,far
+DEFPROC	ddvkd_reqw,far
 	push	es:[bx].DDP_CONTEXT	; (an IOCTL replaces it)
 	push	cs
-	call	near ptr ddcon_req
+	call	near ptr ddvkd_req
 	pop	ax
 	call	chk_context		; is the context ours (and still open)?
 	jz	drq9			; no
@@ -379,7 +379,7 @@ DEFPROC	ddcon_reqw,far
 	jge	drq9			; no
 	call	draw_window
 drq9:	ret
-ENDPROC	ddcon_reqw
+ENDPROC	ddvkd_reqw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -390,7 +390,7 @@ ENDPROC	ddcon_reqw
 ; window that's shown, only a context in a graphics mode is drawn, in its
 ; buffer (see gfx_setmode).  Neither the session nor the console with focus
 ; can change meanwhile, and the BIOS stays locked for our INT 10h call (see
-; ddcon_vid).
+; ddvkd_vid).
 ;
 ; When set_window attaches the context, its session may be in the middle of
 ; scrolling it, so CT_SCROLL is -1 then, and we draw everything both now and
@@ -406,7 +406,7 @@ ENDPROC	ddcon_reqw
 ;	Any but DS
 ;
 ; Called by:
-;	ddcon_reqw
+;	ddvkd_reqw
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_window
@@ -522,18 +522,18 @@ ENDPROC	chk_gmode
 ;
 ; Unlike a real mode, text is in color 3 on color 0, which are the VGA's 7 and
 ; 4 (see WGFX_COLOR); CT_COLOR.HB has the background and palette, as it does
-; in a real one (see ddcon_setclr), plus bit 7 if the palette is intense, as
+; in a real one (see ddvkd_setclr), plus bit 7 if the palette is intense, as
 ; it is until something sets either one.
 ;
-; The only console is never in a window, so ddcon_init has IOCTBL use
-; ddcon_setmode instead, and the usual handlers instead of the other gfx_*
+; The only console is never in a window, so ddvkd_init has IOCTBL use
+; ddvkd_setmode instead, and the usual handlers instead of the other gfx_*
 ; functions here.
 ;
 ; Inputs:
-;	As for ddcon_setmode
+;	As for ddvkd_setmode
 ;
 ; Outputs:
-;	As for ddcon_setmode
+;	As for ddvkd_setmode
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
@@ -566,7 +566,7 @@ gsm0a:	cmp	cl,0Dh
 	pop	bx
 	cmp	al,1Ah			; is it a VGA?
 	jne	gsm8			; no
-gsm0b:	jmp	ddcon_setmode
+gsm0b:	jmp	ddvkd_setmode
 gsm0:	push	cx
 	call	gfx_end
 	pop	cx
@@ -599,7 +599,7 @@ gsm2:	inc	cx
 	call	win_colors
 	mov	dx,ds:[CT_CURMIN]
 	jmp	update_cursor		; home the cursor (and clear carry)
-gsm8:	jmp	ddcon_none
+gsm8:	jmp	ddvkd_none
 ENDPROC	gfx_setmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -721,13 +721,13 @@ ENDPROC	win_colors
 ;
 ; gfx_getclr (IOCTL_GETCOLOR)
 ;
-; Like ddcon_getclr, for a graphics mode in a window, too.
+; Like ddvkd_getclr, for a graphics mode in a window, too.
 ;
 ; Inputs:
-;	As for ddcon_getclr
+;	As for ddvkd_getclr
 ;
 ; Outputs:
-;	As for ddcon_getclr
+;	As for ddvkd_getclr
 ;
 ; Modifies:
 ;	AH, DX
@@ -737,7 +737,7 @@ ENDPROC	win_colors
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_getclr
-	call	ddcon_getclr
+	call	ddvkd_getclr
 	cmp	ds:[CT_GBUF],0		; (which clears carry)
 	je	ggc9
 	mov	dl,dh
@@ -749,10 +749,10 @@ ENDPROC	gfx_getclr
 ;
 ; gfx_setclr (IOCTL_SETCOLOR)
 ;
-; Like ddcon_setclr, for a graphics mode in a window, too.
+; Like ddvkd_setclr, for a graphics mode in a window, too.
 ;
 ; Inputs:
-;	As for ddcon_setclr
+;	As for ddvkd_setclr
 ;
 ; Outputs:
 ;	None
@@ -767,7 +767,7 @@ ENDPROC	gfx_getclr
 DEFPROC	gfx_setclr
 	cmp	ds:[CT_GBUF],0
 	jne	gsc1
-	jmp	ddcon_setclr
+	jmp	ddvkd_setclr
 gsc1:	mov	al,ds:[CT_COLOR].HB
 	xor	cl,al
 	and	cl,dl
@@ -783,14 +783,14 @@ ENDPROC	gfx_setclr
 ;
 ; gfx_getmode (IOCTL_GETMODE)
 ;
-; Like ddcon_getmode, except that in a graphics mode in a window, there's no
+; Like ddvkd_getmode, except that in a graphics mode in a window, there's no
 ; video memory (DX = 0), so programs have to use gfx_request.
 ;
 ; Inputs:
-;	As for ddcon_getmode
+;	As for ddvkd_getmode
 ;
 ; Outputs:
-;	As for ddcon_getmode
+;	As for ddvkd_getmode
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
@@ -806,7 +806,7 @@ DEFPROC	gfx_getmode
 	mov	dx,0
 	jne	ggm9
 ggm1:	clc
-	jmp	ddcon_getmode
+	jmp	ddvkd_getmode
 ggm9:	ret
 ENDPROC	gfx_getmode
 
@@ -816,7 +816,7 @@ ENDPROC	gfx_getmode
 ;
 ; With CH = DRAW_GFX, has GFX.DLL draw (or get) some of the context's pixels
 ; (see WGFX and gfx_draw), for a program in a graphics mode for a window;
-; otherwise, it's ddcon_getchar's.  If the session manager has ended, and
+; otherwise, it's ddvkd_getchar's.  If the session manager has ended, and
 ; GFX.DLL with it, the program waits until another one attaches the context to
 ; a window (see set_window).
 ;
@@ -825,7 +825,7 @@ ENDPROC	gfx_getmode
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_ADDR -> WGFX)
-;	CH = DRAW_GFX (CX is ddcon_getchar's input otherwise)
+;	CH = DRAW_GFX (CX is ddvkd_getchar's input otherwise)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -842,7 +842,7 @@ ENDPROC	gfx_getmode
 DEFPROC	gfx_request
 	cmp	ch,DRAW_GFX
 	je	grq1
-	jmp	ddcon_getchar
+	jmp	ddvkd_getchar
 grq1:	push	bp
 	sub	sp,size WGFX
 	mov	bp,sp
@@ -876,7 +876,7 @@ grq3:	cmp	[bp].WG_FUNC,WGF_LAST	; is it a WGF_* function?
 	cli
 	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
 	jl	grq4			; yes
-	call	add_packet		; no, so wait (as ddcon_write does)
+	call	add_packet		; no, so wait (as ddvkd_write does)
 	jnc	grq3			; check again
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
 	jmp	short grq8
@@ -888,7 +888,7 @@ grq4:	sti
 	pop	es
 	jc	grq3			; (it isn't now)
 	jmp	short grq9
-grq7:	call	ddcon_none
+grq7:	call	ddvkd_none
 grq8:	stc
 grq9:	lea	sp,[bp+size WGFX]	; (carry is unchanged)
 	pop	bp
@@ -1016,28 +1016,28 @@ ENDPROC	load_page
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_vid
+; ddvkd_vid
 ;
 ; INT 10h, for more than one console: GFXDRAW, which draw_window called, uses
 ; VIDEO_WINDOW to have us call it again, now that MOUSE has hidden any pointer
 ; that's in the way.  The video ports are ours until the session that had them
-; uses them again (see VIO_NONE).  Everything else is for ddcon_int10.
+; uses them again (see VIO_NONE).  Everything else is for ddvkd_int10.
 ;
 ; Inputs:
 ;	AH = function
 ;	SS:BP -> WDRAW (VIDEO_WINDOW only)
 ;
 ; Outputs:
-;	As for ddcon_int10
+;	As for ddvkd_int10
 ;
 ; Modifies:
 ;	None, or for VIDEO_WINDOW, AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ddcon_init (installs it)
+;	ddvkd_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_vid,far
+DEFPROC	ddvkd_vid,far
 	cmp	ah,VIDEO_WINDOW
 	jne	dvd1
 	cmp	[bios_lock],0		; is it GFXDRAW's?
@@ -1048,8 +1048,8 @@ DEFPROC	ddcon_vid,far
 	mov	ah,VIDEO_WINDOW
 	call	[win_draw]
 	iret
-dvd1:	jmp	near ptr ddcon_int10
-ENDPROC	ddcon_vid
+dvd1:	jmp	near ptr ddvkd_int10
+ENDPROC	ddvkd_vid
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1060,7 +1060,7 @@ ENDPROC	ddcon_vid
 ; all of the context scrolls up, only the new lines at the bottom are added:
 ; the rectangle moves up with its cells, and CT_SCROLL counts the lines, so
 ; that the pixels can be moved, too (see draw_window).  The only console (see
-; con_opt) has no such rectangle, so ddcon_init skips their calls (see
+; con_opt) has no such rectangle, so ddvkd_init skips their calls (see
 ; scroll_mark and write_mark) instead.
 ;
 ; Inputs:

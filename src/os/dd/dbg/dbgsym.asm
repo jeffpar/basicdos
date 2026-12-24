@@ -1278,6 +1278,11 @@ ENDPROC	sym_ext
 ; loaded (see sym_walk), so nothing here uses what a walk does, and the new
 ; file's entry is filled in last (sym_new stays ours).
 ;
+; LM lists the files in sym_tab's order, so its first entry is kept for the
+; file of BASDEV's drivers, which the kernel reports last, and which are
+; first in memory: sym_int comes in at sld0 with BX -> the first entry to
+; consider.
+;
 ; Inputs:
 ;	CL = ADDR_SEL in protected mode (the memory has a selector), or 0
 ;	sym_own and sym_nldt = SYI_OWNER and SYI_LDT (both zero as a program)
@@ -1293,9 +1298,9 @@ ENDPROC	sym_ext
 ;	com_sym, sym_int
 ;
 DEFPROC	sym_load
-	push	es
+	mov	bx,offset sym_tab + size SYMIMG
+sld0:	push	es
 	mov	[sym_nmode],cl
-	mov	bx,offset sym_tab
 sld1:	cmp	[bx].SYI_LEN,0		; a free entry?
 	je	sld2			; yes
 	add	bx,size SYMIMG
@@ -1511,14 +1516,20 @@ sin2:	push	ax
 	push	cx
 	push	dx
 	push	di
-	sub	ax,ax
+	mov	bx,offset sym_tab	; BX -> the entry for BASDEV's file,
+	cmp	al,SYMT_DEV
+	je	sin2a
+	add	bx,size SYMIMG		; or the first for any other
+sin2a:	sub	ax,ax
 	xchg	al,[sym_pend]
 	test	al,al			; is there a file to load?
 	jz	sin4			; no
 	sti
+	push	bx
 	mov	di,offset sym_buf
 	mov	ah,CPU_SYSREGS
 	call	cpu_call		; AX = MSW, CX = LDTR
+	pop	bx
 	jnc	sin3
 	sub	ax,ax
 	sub	cx,cx
@@ -1527,7 +1538,7 @@ sin3:	and	al,ADDR_SEL		; (the MSW's PE bit)
 	mov	[sym_own],bp
 	xchg	cx,ax
 	push	bp
-	call	sym_load
+	call	sld0			; (see sym_load)
 	pop	bp
 	jc	sin4
 	mov	ax,[sym_new]

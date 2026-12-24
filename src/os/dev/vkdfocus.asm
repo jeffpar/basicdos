@@ -7,11 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The rest of the driver's code after con_opt (see convid.asm), which is
-; separate only because convid.asm has no symbol space for it: the key traps,
+; The rest of the driver's code after con_opt (see vkdvid.asm), which is
+; separate only because vkdvid.asm has no symbol space for it: the key traps,
 ; focus switching, scroll buffers, video buffers and slots, and pages (but not
-; windows; see conwin.asm), and then the driver's initialization code
-; (ddcon_init), which is where the resident code ends.
+; windows; see vkdwin.asm), and then the driver's initialization code
+; (ddvkd_init), which is where the resident code ends.
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -23,7 +23,7 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
-	include	condev.inc
+	include	vkddev.inc
 
 DEV	group	CODE
 
@@ -35,22 +35,22 @@ CODE	segment byte public 'CODE'
 	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,kbd_focus,mode_ctx>
 	EXTWORD	<save_seg>
 	EXTWORD	<IOCTBL>
-	extrn	ddcon_int09:far
-	extrn	ddcon_int10:far
-	extrn	ddcon_int29:far
-	extrn	ddcon_req:far
+	extrn	ddvkd_int09:far
+	extrn	ddvkd_int10:far
+	extrn	ddvkd_int29:far
+	extrn	ddvkd_req:far
 	EXTNEAR	<draw_border,draw_cursor,free_buf,get_curpos,hide_cursor>
-	EXTNEAR	<free_seg,ddcon_none,kbd_update>
+	EXTNEAR	<free_seg,ddvkd_none,kbd_update>
 	EXTNEAR	<chk_blocked,chk_mem,chk_owner,chk_snow,chk_vpage,con_opt>
-	extrn	ddcon_int0a:far
+	extrn	ddvkd_int0a:far
 	EXTNEAR	<copy_addr,get_frame,get_place,get_start,get_text>
 	EXTNEAR	<mode_switch,restore_screen,show_ctx,show_cursor,show_page>
 	EXTNEAR	<slot_addr,unlock_bios,update_biosdata>
 	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage,key_sels>
-	EXTNEAR	<ddcon_getchar,ddcon_setkeys>
-	EXTNEAR	<ddcon_getclr,ddcon_setclr,ddcon_getmode,ddcon_setmode>
-	extrn	ddcon_reqw:far
-	extrn	ddcon_vid:far
+	EXTNEAR	<ddvkd_getchar,ddvkd_setkeys>
+	EXTNEAR	<ddvkd_getclr,ddvkd_setclr,ddvkd_getmode,ddvkd_setmode>
+	extrn	ddvkd_reqw:far
+	extrn	ddvkd_vid:far
 	EXTNEAR	<chk_window,end_window,gfx_end>
 	EXTLONG	<kbd_int,video_int,wait_ptr>
 
@@ -61,7 +61,7 @@ kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
 ; kbd_scan
 ;
 ; If the context with focus has a program with BIOS data of its own (see
-; ddcon_setkeys), adds a scan code to the queue there (see KQ_TAIL in
+; ddvkd_setkeys), adds a scan code to the queue there (see KQ_TAIL in
 ; bios.inc), unless the queue is full.  The data is the program's to change,
 ; so the selector covers the queue wherever a byte's index puts it.
 ;
@@ -78,7 +78,7 @@ kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
 ;	None
 ;
 ; Called by:
-;	ddcon_int09
+;	ddvkd_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	kbd_scan
@@ -169,7 +169,7 @@ ENDPROC	kbd_now
 ;
 ; trap_key
 ;
-; If the context with focus traps keys (see ddcon_traps), and the BIOS has
+; If the context with focus traps keys (see ddvkd_traps), and the BIOS has
 ; just added one of them to its keyboard buffer, removes it from the buffer
 ; and marks it pending.  A key matches a trap with its scan code and the same
 ; SHIFT (03h for either one), CTRL, and ALT states.
@@ -184,7 +184,7 @@ ENDPROC	kbd_now
 ;	AX, BX, DX, DI, ES
 ;
 ; Called by:
-;	ddcon_int09
+;	ddvkd_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	trap_key
@@ -228,13 +228,13 @@ ENDPROC	trap_key
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_traps (IOCTL_TRAPKEYS)
+; ddvkd_traps (IOCTL_TRAPKEYS)
 ;
 ; Sets the keys that the context traps (see trap_key), if CX is nonzero, and
 ; returns the number of one that's pending, if any, which is then no longer
 ; pending.  Each key is a word, with a scan code (LO) and the states it needs
 ; (HI: 03h for SHIFT, 04h for CTRL, 08h for ALT), or zero for none; a key that
-; is set again stays pending.  The only console has none (see ddcon_init).
+; is set again stays pending.  The only console has none (see ddvkd_init).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_ADDR -> the keys)
@@ -252,7 +252,7 @@ ENDPROC	trap_key
 ;	IOCTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_traps
+DEFPROC	ddvkd_traps
 	cmp	cx,TRAP_MAX		; too many keys?
 	ja	dt8			; yes
 	cld
@@ -286,9 +286,9 @@ dt4:	inc	dx
 	ret
 dt5:	and	byte ptr [si-1],7Fh	; it's no longer pending (carry clear)
 	ret
-dt8:	jmp	ddcon_none
+dt8:	jmp	ddvkd_none
 dt9:	ret
-ENDPROC	ddcon_traps
+ENDPROC	ddvkd_traps
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -311,7 +311,7 @@ ENDPROC	ddcon_traps
 ;	AX
 ;
 ; Called by:
-;	close_focus, ddcon_focus, switch_focus
+;	close_focus, ddvkd_focus, switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_kbd
@@ -337,7 +337,7 @@ ENDPROC	set_kbd
 ;
 ; This is called from check_hotkey, which is called at interrupt time, as
 ; well as whenever the bios_lock is released with a switch request pending.
-; ddcon_open and ddcon_close use switch_to instead, which switches focus to a
+; ddvkd_open and ddvkd_close use switch_to instead, which switches focus to a
 ; particular context (BX), unless BX is zero.
 ;
 ; Inputs:
@@ -743,7 +743,7 @@ ENDPROC	swap_now
 ;	ES
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_vbuf
@@ -912,7 +912,7 @@ ENDPROC	update_slots
 ;
 ; wait_sels
 ;
-; For ddcon_int09, before it restores ES and DS: if the key switched consoles
+; For ddvkd_int09, before it restores ES and DS: if the key switched consoles
 ; while a program was drawing on its context's video memory, the program's
 ; selector may not be present now (see set_slot), and an interrupt handler
 ; can't wait for it, as DOS does when it resumes a program (see sel_wait).  So
@@ -931,7 +931,7 @@ ENDPROC	update_slots
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	ddcon_int09
+;	ddvkd_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_sels
@@ -1004,7 +1004,7 @@ ENDPROC	chk_sel
 ; set_slot
 ;
 ; In protected mode, a program draws on a context's video memory through an
-; LDT selector that we create for the context (see ddcon_getmode) and decide
+; LDT selector that we create for the context (see ddvkd_getmode) and decide
 ; what it maps (CPU_MAP with MEMF_REMAP), which we change only when the
 ; sessions that use it aren't running (eg, when another context's mode change
 ; blocks them, or a key interrupts one; see wait_sels).  It maps the adapter's
@@ -1036,7 +1036,7 @@ ENDPROC	chk_sel
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ddcon_getmode, update_slots
+;	ddvkd_getmode, update_slots
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_slot
@@ -1138,7 +1138,7 @@ ENDPROC	set_slot
 ;	AX, CX, DX
 ;
 ; Called by:
-;	ddcon_close
+;	ddvkd_close
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	free_vbuf
@@ -1202,7 +1202,7 @@ ENDPROC	find_page
 ;
 ; next_page
 ;
-; For ddcon_open: a context that starts a page goes on the first page with no
+; For ddvkd_open: a context that starts a page goes on the first page with no
 ; contexts, so that the pages of closed contexts (eg, from START) are used
 ; again, before any virtual page that would need a buffer.  So does a context
 ; whose adapter's next position is on a page that no context uses any more
@@ -1224,7 +1224,7 @@ ENDPROC	find_page
 ;	AX, ES
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_page
@@ -1268,7 +1268,7 @@ ENDPROC	next_page
 ;
 ; next_place
 ;
-; For ddcon_open: advances the adapter's next position: downward, then
+; For ddvkd_open: advances the adapter's next position: downward, then
 ; rightward, and then to the top left of the next page.  It also clears the
 ; fields that only more than one console needs.
 ;
@@ -1285,7 +1285,7 @@ ENDPROC	next_page
 ;	ES
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	next_place
@@ -1312,7 +1312,7 @@ ENDPROC	next_place
 ;
 ; open_nofocus
 ;
-; For ddcon_open, when the new context doesn't have the focus: its cursor is
+; For ddvkd_open, when the new context doesn't have the focus: its cursor is
 ; hidden, the BIOS data is restored from the context with focus, and the
 ; focus goes to the new context if it's taking it (see switch_to).
 ;
@@ -1326,7 +1326,7 @@ ENDPROC	next_place
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	open_nofocus
@@ -1345,7 +1345,7 @@ ENDPROC	open_nofocus
 ;
 ; close_focus
 ;
-; For ddcon_close: any context that took the focus from the closing context
+; For ddvkd_close: any context that took the focus from the closing context
 ; takes it back from that context's parent instead (eg, if START made B from
 ; A and C from B, and B closes first, then C's focus goes back to A), and if
 ; the closing context has focus, it goes back to the parent, if any (or else
@@ -1361,7 +1361,7 @@ ENDPROC	open_nofocus
 ;	AX, BX, DX
 ;
 ; Called by:
-;	ddcon_close
+;	ddvkd_close
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	close_focus
@@ -1394,7 +1394,7 @@ ENDPROC	close_focus
 ;
 ; close_sound
 ;
-; For ddcon_close: has the CLOCK driver turn off the closing context's sound,
+; For ddvkd_close: has the CLOCK driver turn off the closing context's sound,
 ; if it owns the current one (see CLKX_SOUND), so that a session that ends
 ; (eg, with KILL) doesn't leave its sound playing.
 ;
@@ -1408,7 +1408,7 @@ ENDPROC	close_focus
 ;	AX, BX
 ;
 ; Called by:
-;	ddcon_close
+;	ddvkd_close
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	close_sound
@@ -1451,7 +1451,7 @@ ENDPROC	close_sound
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	ddcon_close
+;	ddvkd_close
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	show_other
@@ -1630,7 +1630,7 @@ ENDPROC	set_vio
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_init
+; ddvkd_init
 ;
 ; Driver initialization.
 ;
@@ -1647,7 +1647,7 @@ ENDPROC	set_vio
 ;	VKD (DDH_REQUEST, for DDC_INIT)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_init,far
+DEFPROC	ddvkd_init,far
 	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS
@@ -1658,34 +1658,34 @@ DEFPROC	ddcon_init,far
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	mov	shown_page[1],dl	; the mode displayed (see show_page)
-	mov	es:[bx].DDPI_END._OFF,offset ddcon_init
+	mov	es:[bx].DDPI_END._OFF,offset ddvkd_init
 	ja	ddn0			; yes
 	mov	es:[bx].DDPI_END._OFF,offset con_opt
 	inc	[one_con]		; one console only (see con_opt)
-	mov	IOCTBL[(IOCTL_SETFONT - (IOCTL_CON - 8)) * 2],offset ddcon_none
-	mov	IOCTBL[(IOCTL_TRAPKEYS - (IOCTL_CON-8)) * 2],offset ddcon_none
+	mov	IOCTBL[(IOCTL_SETFONT - (IOCTL_CON - 8)) * 2],offset ddvkd_none
+	mov	IOCTBL[(IOCTL_TRAPKEYS - (IOCTL_CON-8)) * 2],offset ddvkd_none
 ;
 ; Nor is there room for what only the Session Manager uses (see mark_scroll,
-; chk_offpage, ddcon_focus, and gfx_request) or only protected mode needs (see
+; chk_offpage, ddvkd_focus, and gfx_request) or only protected mode needs (see
 ; wait_sels):
 ; calls to it are skipped, and its IOCTLs go straight to their usual handlers.
-; Requests and INT 10h calls go straight to theirs, too (see ddcon_reqw).
+; Requests and INT 10h calls go straight to theirs, too (see ddvkd_reqw).
 ;
 	mov	word ptr [scroll_mark],01EBh	; (JMP $+3 over the CALL)
 	mov	word ptr [write_mark],01EBh
 	mov	word ptr [key_sels],01EBh
 	mov	word ptr [ioctl_offpage],03EBh	; (and the JNC after it)
-	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddcon_setkeys
-	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddcon_getchar
-	mov	IOCTBL[(IOCTL_GETCOLOR-(IOCTL_CON-8))*2],offset ddcon_getclr
-	mov	IOCTBL[(IOCTL_SETCOLOR-(IOCTL_CON-8))*2],offset ddcon_setclr
-	mov	IOCTBL[(IOCTL_GETMODE-(IOCTL_CON-8))*2],offset ddcon_getmode
-	mov	IOCTBL[(IOCTL_SETMODE-(IOCTL_CON-8))*2],offset ddcon_setmode
+	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddvkd_setkeys
+	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddvkd_getchar
+	mov	IOCTBL[(IOCTL_GETCOLOR-(IOCTL_CON-8))*2],offset ddvkd_getclr
+	mov	IOCTBL[(IOCTL_SETCOLOR-(IOCTL_CON-8))*2],offset ddvkd_setclr
+	mov	IOCTBL[(IOCTL_GETMODE-(IOCTL_CON-8))*2],offset ddvkd_getmode
+	mov	IOCTBL[(IOCTL_SETMODE-(IOCTL_CON-8))*2],offset ddvkd_setmode
 ddn0:
-	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_req
+	mov	ds:[0].DDH_REQUEST,offset DEV:ddvkd_req
 	cmp	[one_con],0
 	jne	ddn0a
-	mov	ds:[0].DDH_REQUEST,offset DEV:ddcon_reqw
+	mov	ds:[0].DDH_REQUEST,offset DEV:ddvkd_reqw
 ddn0a:
 ;
 ; Determine what kind of video console we're dealing with (MONO or COLOR)
@@ -1704,7 +1704,7 @@ ddn1:	mov	[frame_seg],dx
 ;
 ; Record which adapters are present (see ADAPTER_*), by writing a test value
 ; to each adapter's cursor position (low) register, which is readable, and
-; reading it back; ddcon_open uses this to reject a context for an absent
+; reading it back; ddvkd_open uses this to reject a context for an absent
 ; alternate adapter.
 ;
 	push	bx
@@ -1746,7 +1746,7 @@ ddn4:	pop	bx
 ; keys added to the BIOS keyboard buffer.
 ;
 	mov	al,INT_HW_KBD
-	mov	cx,offset ddcon_int09
+	mov	cx,offset ddvkd_int09
 	mov	dx,cs
 	cli
 	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
@@ -1757,10 +1757,10 @@ ddn4:	pop	bx
 ; Install an INT 10h services handler to reflect context data into BIOS data.
 ;
 	mov	al,INT_VIDEO
-	mov	cx,offset ddcon_int10
+	mov	cx,offset ddvkd_int10
 	cmp	[one_con],0
 	jne	ddn5
-	mov	cx,offset ddcon_vid
+	mov	cx,offset ddvkd_vid
 ddn5:	mov	dx,cs
 	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
 	mov	[video_int]._OFF,cx
@@ -1772,18 +1772,18 @@ ddn5:	mov	dx,cs
 ; now is nothing more than whichever console was opened first.
 ;
 	mov	al,INT_FASTCON
-	mov	cx,offset ddcon_int29
+	mov	cx,offset ddvkd_int29
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
 ;
-; Install an IRQ2 handler (see ddcon_int0a).
+; Install an IRQ2 handler (see ddvkd_int0a).
 ;
 	mov	al,INT_HW_IRQ2
-	mov	cx,offset ddcon_int0a
+	mov	cx,offset ddvkd_int0a
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
 	ret
-ENDPROC	ddcon_init
+ENDPROC	ddvkd_init
 
 CODE	ends
 

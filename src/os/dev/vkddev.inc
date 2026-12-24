@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The context and adapter definitions that the VKD driver's modules
-; (condev.asm, conscr.asm, conkbd.asm, convid.asm, conwin.asm, and
-; confocus.asm) share.
+; (vkddev.asm, vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdwin.asm, and
+; vkdfocus.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are
@@ -62,9 +62,9 @@ CT_VMODE	db	?	; 3Ah: virtual mode + 1, if any (see chk_vmode)
 CT_ROWS		db	?	; 3Bh: rows for next mode set, if not 25
 CT_BIOS		dw	?	; 3Ch: BIOS data selector (see kbd_update)
 CT_SCAN		db	?	; 3Eh: pending scan code (see pull_kbd)
-CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddcon_traps)
+CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddvkd_traps)
 ;
-; The only console has no key traps (see ddcon_init), so its context ends here.
+; The only console has no key traps (see ddvkd_init), so its context ends here.
 ;
 CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
 ;
@@ -86,7 +86,7 @@ SIG_CT		equ	'C'
 
 CTSTAT_BORDER	equ	01h	; context has border
 CTSTAT_ADAPTER	equ	02h	; context is using alternate adapter
-CTSTAT_SAME	equ	04h	; session's adapter requested (ddcon_open only)
+CTSTAT_SAME	equ	04h	; session's adapter requested (ddvkd_open only)
 CTSTAT_ABORT	equ	08h	; ABORT condition detected
 CTSTAT_INT10	equ	10h	; context writes characters using INT 10h
 CTSTAT_RAWKEYS	equ	20h	; hotkeys are just keys (see IOCTL_SETKEYS)

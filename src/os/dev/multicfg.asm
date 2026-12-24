@@ -759,7 +759,7 @@ ENDPROC	show_choice
 ;
 ; Records the hardware that blocks' conditions can name (see HW_KEYS), and
 ; the conventional and extended memory sizes.  Adapters are found as VKD
-; finds them (see ddcon_init): an MDA or CGA by writing its cursor position
+; finds them (see ddvkd_init): an MDA or CGA by writing its cursor position
 ; (low) register and reading it back, and an EGA or VGA (and the ports that it
 ; uses, so they don't also count as an MDA or CGA) with the EGA BIOS function
 ; that returns its information.  Processors are told apart as CPU does (see

@@ -419,7 +419,7 @@ st2e:	test	al,al
 	dec	di			; DI -> the null
 ;
 ; The adapter's name is the 4th value, so it follows the 3rd comma, and the
-; values that the settings omit get their defaults (see ddcon_open).
+; values that the settings omit get their defaults (see ddvkd_open).
 ;
 st2f:	mov	al,','
 	stosb
@@ -589,7 +589,7 @@ cad3:	cmp	byte ptr [bp+2],'A'	; MDA or CGA?
 	jne	cad8
 ;
 ; A video console's settings are its columns, rows, and border, so they can
-; have at most 2 commas (the values themselves are checked by ddcon_open).
+; have at most 2 commas (the values themselves are checked by ddvkd_open).
 ;
 cad4:	mov	ah,0			; AH = # of commas
 cad5:	lodsb
@@ -874,7 +874,7 @@ ENDPROC	needTrans
 
 ;
 ; For VKD, an adapter of 2 is the adapter of our own console, and it can also
-; be named (see ddcon_open).  A COM port's ":N" asks for a new console on its
+; be named (see ddvkd_open).  A COM port's ":N" asks for a new console on its
 ; terminal, whose focus value is the 5th (see ddcom_open).  A_LEN is room for
 ; /A's value (up to 32 characters, and 2 nulls; see cmdStartSes), and CON_LEN
 ; for the longest console name: "VKD:", the value's settings (up to 28

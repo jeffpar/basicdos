@@ -24,8 +24,8 @@
 ; run at ring 3 (unless CONFIG.BD has RING=0), the program and DEBUG both do,
 ; and DEBUG can't call CPU, so it reaches memory only through selectors that
 ; ring 3 can use (and reads other memory below 1Mb; see r3_base in dbgr3.asm)
-; and it has no LN, & or # addresses, system registers, or fault traps (see
-; r3_cpu).  The driver also has DG, DI, and DL.
+; and it has no linear addresses (see ln_line), & or # addresses, system
+; registers, or fault traps (see r3_cpu).  The driver also has DG, DI, and DL.
 ;
 ; Ctrl-C or a serial BREAK stops the machine as soon as it arrives (via the
 ; port's hardware interrupt), as do breakpoints, single-steps (T and P), and
@@ -74,9 +74,9 @@
 ;
 ; The disassembler is in dbgdis.asm, which LINK puts after this module, and
 ; which is resident, too, as are dbgcmd.asm (command input, I/O, and D)
-; and dbgmap.asm (DM and LN).  Only INIT calls DOS, and it's in dbginit.asm,
-; which LINK puts after the resident code, along with program mode (which
-; is there and in dbgr3.asm).  The
+; and dbgmap.asm (DM, LN, and K).  Only INIT calls DOS, and it's in
+; dbginit.asm, which LINK puts after the resident code, along with program
+; mode (which is there and in dbgr3.asm).  The
 ; monitor can interrupt DOS (or an IRQ handler), so it runs on a private
 ; stack with interrupts disabled, polling the UART of a COM port that INIT
 ; opened with MODE_DENY_RW.  For the same reason, it can't use the DOS
@@ -99,6 +99,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<chk_sess,chk_trap,cmd_v,get_sess,list_sess,put_vec,rpt_vec>
 	EXTNEAR	<dump_memory>
 	EXTNEAR	<end_command,find_ereg,find_reg,get_line,parse_addr,parse_h32>
+	EXTNEAR	<get_cmd,cmd_k>
 	EXTNEAR	<parse_hex,parse_range,skip_space,cmd_i,cmd_o,get_size,put_val>
 	EXTNEAR	<hw_arm,hw_ip,hw_off,set_hw>
 	EXTNEAR	<cmd_l>
@@ -138,7 +139,9 @@ IN_MASK		equ	127	; in_buf is a ring buffer, with one slot unused
 ;
 R_SP		equ	0
 R_SS		equ	2
+	public	R_SP,R_SS	; (see dbgmap.asm)
 R_DS		equ	6
+R_DX		equ	14
 R_IP		equ	22
 	public	R_IP		; (see dbgcmd.asm)
 R_CS		equ	24
@@ -243,6 +246,7 @@ TRACE_OVER	equ	02h	; step over CALL, INT, LOOP, and REP (P)
 	DEFWORD	start_hook,0		; -> com_exec2 (see com_main)
 	DEFBYTE	tracing,0		; 1 for T or P, 2 for G past a BP
 	DEFBYTE	trace_mode,0		; TRACE_* flags (0 after other stops)
+	DEFWORD	step_imr,0		; IRQ mask + FF00h if a step masked it
 	DEFBYTE	col,0			; output column (see pad)
 	DEFBYTE	mute,0			; nonzero to discard output
 	DEFBYTE	help_key,0		; ? or a command letter (see cmd_help)
@@ -294,6 +298,7 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"G [addr]",9,"go (to address)",13,10
 	db	"GT",9,9,"go (to trap handler)",13,10
 	db	"I[W|D] port",9,"input from port",13,10
+	db	"K [count]",9,"stack trace",13,10
 	db	"LM [map]",9,"list symbol maps, a map's symbols",13,10
 	db	"LN [addr]",9,"list nearest block, symbol",13,10
 	db	"O[W|D] port val",9,"output to port",13,10
@@ -306,7 +311,7 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"VL [n]",9,9,"list vector traps",13,10
 	db	"VT n",9,9,"trap vector",13,10
 	DEFLBL	HELP_END,byte		; (program mode adds lines here)
-	db	"CTRL-A",9,9,"repeat last command",13,10,0
+	db	"CTRL-A, CTRL-E",9,"repeat, recall last command",13,10,0
 
 	DEFLBL	ASSERT_MSG,byte
 	db	"Assertion failure",0
@@ -362,6 +367,8 @@ PM_FLAG_MASK	equ	0FD5h	; OF, DF, IF, TF, SF, ZF, AF, PF, and CF
 	dw	cmd_i
 	db	'O'
 	dw	cmd_o
+	db	'K'
+	dw	cmd_k
 	DEFLBL	CMD_LN,byte		; (program mode at ring 3 changes this)
 	db	'L'
 	dw	cmd_l
@@ -388,7 +395,7 @@ PM_FLAG_MASK	equ	0FD5h	; OF, DF, IF, TF, SF, ZF, AF, PF, and CF
 
 CMD_MAX		equ	79
 	public	CMD_MAX		; (see dbgcmd.asm)
-	DEFBYTE	last_cmd,0,CMD_MAX+1	; the last command (for CTRL-A)
+	DEFBYTE	last_cmd,0,CMD_MAX+1	; the last command (see get_cmd)
 	DEFBYTE	command,0,CMD_MAX+1
 	DEFWORD	mon_stack,0,128
 	DEFLBL	mon_stack_end
@@ -539,7 +546,8 @@ ENDPROC	dbgdev_com
 ;	cmd_g (via mon_sp, and it pushes dbg_fatal as a return address),
 ;	cmd_p (compares vectors with dbg_int13 and dbg_int21),
 ;	COM_JMPS (via dbg_brk, which com_main makes cm5c jump to),
-;	com_main (via dbg_brk), dbgdev_com (via dbg_brk),
+;	com_main (via dbg_brk, and via mon_sp for a program's entry),
+;	dbgdev_com (via dbg_brk),
 ;	dbgdev_init (installs dbg_fault; see CPU_SETFAULT),
 ;	vec_save (dbg_int0, dbg_int4, dbg_int1, dbg_int3, dbg_int13, and
 ;	dbg_int21, which swap_vecs and dbgdev_init install),
@@ -808,7 +816,15 @@ mon0a:	mov	[cpu_mode],bl
 	mov	regs[R_SS],es		; yes, so get its SS:SP from the frame
 mon0b:	call	flat_fault
 	call	disarm
-	mov	dl,0			; DL = nonzero if a T or P step is done
+;
+; Restore the hardware interrupt mask if the step masked them (see cmd_p).
+;
+	sub	ax,ax
+	xchg	ax,[step_imr]
+	test	ah,ah			; did it?
+	jz	mon0f			; no
+	out	21h,al
+mon0f:	mov	dl,0			; DL = nonzero if a T or P step is done
 	mov	al,0
 	xchg	al,[tracing]
 ;
@@ -954,23 +970,12 @@ mon3b:	call	show_step		; (com_main changes this, and mon4)
 	call	do_trace		; (which never returns)
 
 mon4:	call	put_prompt
-	call	get_line
+	call	get_cmd
 mon4a:	mov	si,offset command
 	call	skip_space
-	lodsb
+	lodsb				; AL = the command's first character
 	test	al,al			; empty line?
 	jz	mon4			; yes
-	push	ax
-	push	si
-	mov	si,offset command
-	mov	bx,offset last_cmd
-mon4b:	lodsb				; save it for CTRL-A (see get_line)
-	mov	[bx],al
-	inc	bx
-	test	al,al
-	jnz	mon4b
-	pop	si
-	pop	ax			; AL = the command's first character
 	mov	[dump_base],0		; (a DS command sets it; see dump_sec)
 	mov	bx,offset CMD_TABLE
 mon5:	cmp	al,[bx]
@@ -999,7 +1004,7 @@ ENDPROC	monitor
 ; Abandons whatever the monitor is doing, for a Ctrl-C while it's displaying
 ; something (see put_char, or in program mode, com_ctrlc), so we can't assume
 ; anything about the stack (but SS is the monitor's, whose top is mon_sp's,
-; which program mode changes), and go back to the prompt, as get_line does
+; which program mode changes), and go back to the prompt, as get_raw does
 ; for a Ctrl-C; this also ends a T or P with steps remaining.  Nothing that
 ; we can interrupt needs more than that, because breakpoints aren't in memory
 ; while the monitor runs, and any muted output (see put_name) wouldn't have
@@ -1955,6 +1960,7 @@ ct1:	mov	[trace_cnt],ax
 	dec	[trace_cnt]
 	call	ip_mem
 	call	peek_w			; AX = first two bytes at CS:IP
+	mov	bp,ax			; (see ct3)
 	cmp	al,0CCh			; INT 3 (one byte)?
 	je	ct1b			; yes, so skip it
 	cmp	al,0CDh			; INT n?
@@ -2008,7 +2014,46 @@ ct2a:	call	chk_over		; DI -> next instruction
 	call	put_bp			; (replacing any temporary breakpoint)
 	or	bp_tab[5],BP_STEP
 	jmp	cg1
-ct3:	mov	al,1
+;
+; Before the 80286, a pending hardware interrupt takes priority over a step's
+; trap, which then stops us at the first instruction of the interrupt's
+; handler, with the interrupt still in service (so a console that needs a
+; lower-priority one hangs).  So on those processors, the step runs with
+; every hardware interrupt masked, and the monitor restores the mask.  A byte
+; IN or OUT would then read FFh as the mask (or its new mask would be lost),
+; so we perform that instruction ourselves instead, as we do an INT, and a
+; HLT would never end, so we skip it, as if an interrupt had ended it.
+;
+ct3:	cmp	[cpu_flags],CPUTYPE_80286 SHL 6
+	jae	ct3d			; an 80286 or later
+	xchg	ax,bp			; AX = first two bytes at CS:IP
+	cmp	al,0F4h			; HLT?
+	je	ct1b			; yes
+	mov	cl,al
+	and	al,0F5h
+	cmp	al,0E4h			; IN AL or OUT AL (E4h, E6h, ECh, EEh)?
+	jne	ct3c			; no
+	mov	dl,ah
+	mov	dh,0			; DX = the port that follows the opcode
+	test	cl,08h			; or is the port in DX?
+	jz	ct3a			; no
+	mov	dx,regs[R_DX]
+ct3a:	mov	al,byte ptr regs[R_AX]
+	test	cl,02h			; OUT?
+	jnz	ct3b			; yes
+	in	al,dx
+	mov	byte ptr regs[R_AX],al
+	jmp	short ct3e
+ct3b:	out	dx,al
+ct3e:	test	cl,08h			; a one-byte instruction?
+	jnz	ct1b			; yes
+	jmp	ct1a
+ct3c:	in	al,21h
+	mov	ah,0FFh
+	mov	[step_imr],ax		; (the mask, and a nonzero high byte)
+	mov	al,ah
+	out	21h,al
+ct3d:	mov	al,1
 	jmp	step
 ENDPROC	cmd_p
 
@@ -2238,7 +2283,7 @@ ENDPROC	cmd_u
 ; ? displays the list of commands (HELP_MSG), with a group's line (eg, D?)
 ; in place of the group's commands, and a command letter followed by ? (eg,
 ; D?) displays only the lines for that letter's commands (see help_key),
-; without the last line (for CTRL-A).
+; without the last line (for CTRL-A and CTRL-E).
 ;
 ; Inputs:
 ;	help_key = '?' or a command letter
@@ -2820,7 +2865,7 @@ ENDPROC	poll_rx
 ;	AL
 ;
 ; Called by:
-;	cmd_b, cmd_r, cmd_v, decode, dt_line, dump_memory, get_line, hex_addr,
+;	cmd_b, cmd_r, cmd_v, decode, dt_line, dump_memory, erase, hex_addr,
 ;	hex_addr6, list_sess, ma_drvs, ma_name, ma_type, pad, put_opnd,
 ;	put_regval, put_vec, rpt_vec, show_flags, show_regs
 ;
@@ -2855,7 +2900,7 @@ ENDPROC	space				; fall into put_char
 ; Called by:
 ;	cmd_b, cmd_e, cmd_r, cmd_v, help_line,
 ;	COM_JMPS (com_main makes put_raw a JMP to dos_put),
-;	dbgdev_req, decode, dt_line, dump_memory, get_line, hex_addr,
+;	dbgdev_req, decode, dt_line, dump_memory, erase, get_raw, hex_addr,
 ;	hex_digit, list_sess, ma_drvs, monitor, newline, put_2ch, put_ah,
 ;	put_desc, put_err, put_fmt, put_mnemx, put_n, put_opnd, put_prompt,
 ;	put_regval, put_sbyte, put_seg, put_string, put_type, put_vec,
@@ -2929,7 +2974,7 @@ ENDPROC	put_char
 ;	AL
 ;
 ; Called by:
-;	cmd_a, cmd_v, decode, dis_line, list_sess
+;	cmd_a, cmd_v, decode, dis_line, list_sess, ln_off
 ;
 DEFPROC	pad
 pd1:	call	space
@@ -2955,7 +3000,7 @@ ENDPROC	pad
 ;	AX, DX
 ;
 ; Called by:
-;	COM_JMPS (com_main makes it a JMP to dos_get), get_line, sw_get
+;	COM_JMPS (com_main makes it a JMP to dos_get), get_raw, sw_get
 ;
 DEFPROC	get_char
 	push	bx
@@ -3020,7 +3065,7 @@ ENDPROC	put_string
 ;
 ; Called by:
 ;	cmd_a, cmd_l, cmd_r, cmd_stop, cmd_v, com_main, dis_line, dsl_show,
-;	dump_memory, dump_sec, get_line, list_sess, ma_drvs, ma_name, monitor,
+;	dump_memory, dump_sec, get_raw, list_sess, ma_drvs, ma_name, monitor,
 ;	put_err, put_type, rpt_vec, show_regs
 ;
 DEFPROC	newline

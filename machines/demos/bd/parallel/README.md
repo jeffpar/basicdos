@@ -18,6 +18,7 @@ machines:
 This IBM PC XT boots the BASIC-DOS Single Screen Demo diskette and runs a single 80x25 console on the Color Display, with its parallel port (LPT1) connected to the **Printer** pane, which shows everything the machine prints.  BASIC-DOS's printer device, PRN, is LPT1.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
 <style>
+#ibm5160 { --machine-width: 1357px; }
 #ibm5160 .pcjs-chassis { display: flow-root; }
 #ibm5160 .pcjs-video { float: left; width: 49%; }
 #ibm5160 .pcjs-parallel { float: right; width: 49%; }

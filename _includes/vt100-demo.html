@@ -3,18 +3,31 @@ Lays out a PC machine (include.id) and its DEC VT100 terminal (id "vt100") side 
 With headless=true (a PC with no video; see machines/demos/bd/term), the terminal spans the page, above the PC's controls.
 With terminal2 (the id of a second terminal, eg "vt100b"), the two terminals are side by side.
 With no id, there's only the terminal (eg, machines/demos/misc/sdf, connected to SDF.ORG).
+Machines that are side by side fill their columns (see machine-columns in assets/css/pcjs.css), and two that are side by
+side on their own (the PC and its terminal, or a headless PC's two terminals) stay next to each other when they're made
+narrower (see machine-pair-left); every other machine is centered in its column.
 {%- endcomment %}
-<div class="vt100-demo{% if include.headless %} vt100-demo-headless{% endif %}{% if include.terminal2 %} vt100-demo-dual{% endif %}">
+{%- assign pair_pc = "" -%}{%- assign pair_vt = "" -%}{%- assign pair_vt2 = "" -%}{%- assign pair_cols = "" -%}
+{%- if include.terminal2 -%}{%- assign pair_cols = " machine-columns" -%}{%- endif -%}
+{%- if include.headless and include.terminal2 -%}
+  {%- assign pair_vt = " machine-pair-left" -%}{%- assign pair_vt2 = " machine-pair-right" -%}
+{%- elsif include.id -%}
+  {%- unless include.headless -%}{%- assign pair_cols = " machine-columns" -%}{%- endunless -%}
+  {%- unless include.headless or include.terminal2 -%}
+    {%- assign pair_pc = " machine-pair-left" -%}{%- assign pair_vt = " machine-pair-right" -%}
+  {%- endunless -%}
+{%- endif %}
+<div class="vt100-demo{{ pair_cols }}{% if include.headless %} vt100-demo-headless{% endif %}{% if include.terminal2 %} vt100-demo-dual{% endif %}">
 {%- if include.id %}
-<div class="vt100-demo-pc">
+<div class="vt100-demo-pc{{ pair_pc }}">
 {% include machine.html id=include.id %}
 </div>
 {%- endif %}
-<div class="vt100-demo-terminal">
+<div class="vt100-demo-terminal{{ pair_vt }}">
 {% include machine.html id="vt100" %}
 </div>
 {%- if include.terminal2 %}
-<div class="vt100-demo-terminal">
+<div class="vt100-demo-terminal{{ pair_vt2 }}">
 {% include machine.html id=include.terminal2 %}
 </div>
 {%- endif %}

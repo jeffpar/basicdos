@@ -40,19 +40,19 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<cmd_help,cmd_l,disarm,resume,skip_space>
 	EXTNEAR	<hw_off,le_sym,map_v86,r3_cpu,r3_go,rc8>
 	EXTNEAR	<end_command,parse_addr,parse_hex,poke_b>
-	EXTNEAR	<get_char,get_line,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
-	EXTNEAR	<cmd_reset,newline,put_char,put_cmd,put_raw,put_string>
+	EXTNEAR	<get_char,get_raw,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
+	EXTNEAR	<cmd_reset,ll1,ll2,newline,put_char,put_raw,put_string>
 	EXTNEAR	<dc_0f,dc_386,op_sreg,parse_sec,rsc5,rsc6,rsc7>
 	EXTNEAR	<help_line,help_tail>
 	EXTNEAR	<sym_int,sym_load,sym_ext,sym_prog>
 	EXTBYTE	<sym_buf,sym_pmode>
 	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
-	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG,ip_mode,sec_buf>
+	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG,ip_mode,sec_buf,why>
 	EXTWORD	<VEC_DRV,dump_base,dump_seg,prog_chars,start_hook>
 	EXTWORD	<com_port,dos_scb,dos_seg,dos_vars,mem_seg,vec_save>
-	EXTWORD	<le_psp,xregs>
-	EXTLONG	<old_com,old_fault>
+	EXTWORD	<le_psp,regs,xregs>
+	EXTLONG	<frame_ptr,old_com,old_fault>
 	EXTABS	<CMD_MAX>
 
 CMD_TAIL	equ	80h	; PSP_CMDTAIL (see com_main)
@@ -86,7 +86,7 @@ com_last	equ	sec_buf+SEC_BYTES+INP_BYTES
 ; Program entry (via the DDH and in_buf).  Rebase CS so that offset 0 is the
 ; start of the file, as it is for the driver (see com_sels), and DDH_DATA is
 ; a data segment (or selector) for the same memory,
-; then patch put_char and get_line to use DOS console I/O, enable Q, hook
+; then patch put_char and get_raw to use DOS console I/O, enable Q, hook
 ; INT 00h, 01h, and 03h (unless there's a switch), and run the monitor on our
 ; own stack (just below the frame) rather than its small one (DOS calls run
 ; on the caller's stack).
@@ -265,8 +265,9 @@ cm6b:	mov	byte ptr [di],0
 	jmp	cm5a
 cm4:	mov	byte ptr [di],0
 	cmp	di,offset command	; was there a name?
-	je	cm5			; no
-	dec	si			; ES:SI -> the rest of the tail
+	jne	cm4a			; yes
+	jmp	cm5
+cm4a:	dec	si			; ES:SI -> the rest of the tail
 	mov	cx,si
 	mov	al,es:[CMD_TAIL]
 	add	al,CMD_TAIL+1
@@ -293,27 +294,52 @@ cm4c:	mov	[com_runs],2
 	call	com_sym
 	mov	ah,DOS_PSP_GET
 	int	21h			; BX = the program's PSP
+;
+; Store the program's first registers in regs ourselves (in regs' order; see
+; R_SP), and enter the monitor at mon_sp, as dbgdev_enter would.  Nothing can
+; be pushed on the program's stack yet: the REG_FRAME that DOS built there,
+; just below its initial SP, holds the registers that DOS_PSP_EXEC2 starts
+; it with (see com_exec2).  The monitor reads only an IP and CS through
+; frame_ptr before the program starts (see get_v86), and regs ends as an
+; interrupt frame does, so that's the "frame".
+;
+	push	ds
+	pop	es
+	mov	di,offset regs		; ES:DI -> regs
+	lds	si,[epb_sp]		; DS:SI -> the program's initial AX
+	ASSUME	DS:NOTHING
+	lodsw
+	xchg	dx,ax			; DX = it, DS:SI = its initial SS:SP
+	mov	ax,si
+	stosw				; SP
+	mov	ax,ds
+	stosw				; SS
+	push	es
+	pop	ds
+	ASSUME	DS:CODE
+	xchg	ax,bx
+	stosw
+	stosw				; ES = DS = PSP
+	sub	ax,ax
+	mov	[why],al		; (as for dbg_brk)
+	mov	cx,6
+	rep	stosw			; DI, SI, BP, DX, CX, and BX are zero
+	xchg	ax,dx
+	stosw				; AX
+	mov	si,offset epb_ip
+	movsw
+	movsw				; IP and CS
 	pushf
-	pop	cx			; CX = flags (with interrupts enabled)
+	pop	ax
+	stosw				; flags (with interrupts enabled)
+	mov	[frame_ptr]._OFF,di
+	mov	[frame_ptr]._SEG,ds
 	cmp	[com_r3],0		; at ring 3 (where we can't CLI)?
 	jne	cm4t			; yes (and interrupts land on SP0)
 	cli
-cm4t:	mov	ss,[epb_sp]._SEG	; (MOV SS holds interrupts for MOV SP)
-	mov	sp,[epb_sp]._OFF
-	pop	ax			; AX = the program's initial AX
-	push	cx
-	push	[epb_ip]._SEG
-	push	[epb_ip]._OFF		; its CS:IP (as if interrupted there)
-	mov	ds,bx
-	mov	es,bx			; DS = ES = PSP, and the rest are zero
-	sub	bx,bx
-	mov	cx,bx
-	mov	dx,bx
-	mov	si,bx
-	mov	di,bx
-	mov	bp,bx
-	jmp	short cm5c
-	ASSUME	DS:CODE
+cm4t:	push	ds
+	pop	ss			; (which holds interrupts for the JMP)
+	jmp	mon_sp
 cm5:	call	hook_vecs
 cm5b:	call	com_mem			; AX = code segment, ES = its data segment
 	jmp	short cm5f
@@ -545,7 +571,7 @@ ENDPROC	com_sym
 ;
 ; com_quit
 ;
-; Program mode's Q command.
+; Program mode's Q command, which can be spelled QUIT, too.
 ;
 ; Inputs:
 ;	SI -> command text after the Q
@@ -560,7 +586,12 @@ ENDPROC	com_sym
 ;	CMD_Q (its CMD_TABLE entry, which com_main enables)
 ;
 DEFPROC	com_quit
-	call	end_command
+	cmp	word ptr [si],"IU"	; QUIT?
+	jne	cq1			; no
+	cmp	byte ptr [si+2],'T'
+	jne	cq1
+	add	si,3
+cq1:	call	end_command
 	jc	cq9
 	jmp	cm9
 cq9:	ret
@@ -641,9 +672,8 @@ ENDPROC	com_exec2
 ; of the line becomes our PSP's command tail, and with the vectors unhooked
 ; (since com_main hooks them again), com_main parses it on its original
 ; stack; if the program can't be loaded, com_main comes back to com_lf, which
-; stops again, as it does with no program.  LM and LN are still cmd_l's (but
-; not LN at ring 3, where it needs CPU), and LS reads sectors (see com_rd),
-; whether or not a program is loaded.
+; stops again, as it does with no program.  LM and LN are still cmd_l's, and
+; LS reads sectors (see com_rd), whether or not a program is loaded.
 ;
 ; Inputs:
 ;	SI -> command text after the L
@@ -664,8 +694,6 @@ DEFPROC	com_l
 	je	ld0			; yes
 	cmp	al,'N'			; LN?
 	jne	ld1			; no
-	cmp	[com_r3],0		; at ring 3?
-	jne	ld9			; yes (no LN)
 ld0:	jmp	cmd_l
 ld1:	cmp	al,'S'			; LS?
 	je	com_rd			; yes
@@ -1217,7 +1245,7 @@ ENDPROC	dos_put
 ;
 ; com_line
 ;
-; Program version of get_line: reads a command with DOS_TTY_INPUT, so that
+; Program version of get_raw: reads a command with DOS_TTY_INPUT, so that
 ; DOS's line editing works, with the last line that wasn't empty as the one
 ; that UP (or F3) recalls.  CTRL-C goes back to the prompt (see com_ctrlc).
 ; Tabs become spaces, and any other control characters (eg, the LF of a line
@@ -1233,7 +1261,7 @@ ENDPROC	dos_put
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	COM_JMPS (makes get_line a JMP to it)
+;	COM_JMPS (makes get_raw a JMP to it)
 ;
 DEFPROC	com_line
 	push	si
@@ -1257,13 +1285,14 @@ DEFPROC	com_line
 	mov	cl,INP_BYTES/2		; (CX was zero)
 	rep	movsw
 	mov	si,offset com_inp+2	; SI -> INP_DATA
-cln1:	lodsb				; (CL = 0 for put_cmd)
+cln1:	lodsb
 	cmp	al,CHR_TAB
 	jne	cln1a
 	mov	al,' '
 cln1a:	cmp	al,' '
 	jb	cln2
-	call	put_cmd
+	mov	command[bx],al
+	inc	bx
 cln2:	dec	dl
 	jnz	cln1
 cln3:	mov	command[bx],dl
@@ -1319,7 +1348,7 @@ ENDPROC	com_ctrlc
 ;
 ; The arguments are the COM descriptor and then any switches (using the
 ; current switch char), each of which is a monitor command (eg, /BP 70:100).
-; If there are any, our final RET becomes an INT 3, and get_line reads them
+; If there are any, our final RET becomes an INT 3, and get_raw reads them
 ; from sw_get, as if they had been typed, followed by a G, so that booting
 ; continues with any breakpoints set; /H omits the G, so that the monitor
 ; prompts instead.  /G is ignored, since it would resume us before the end
@@ -1371,7 +1400,7 @@ din0a:	test	al,al			; end of the arguments?
 	push	bx
 	mov	bx,offset gl1
 	mov	ax,offset sw_get
-	call	set_rel			; get_line calls sw_get
+	call	set_rel			; get_raw calls sw_get
 	pop	bx
 	pop	ax
 	mov	byte ptr [din7],0CCh	; INT 3
@@ -1489,10 +1518,10 @@ ENDPROC	dbgdev_init
 ;
 ; sw_get
 ;
-; get_line's input (in place of get_char) while INIT performs its switches:
+; get_raw's input (in place of get_char) while INIT performs its switches:
 ; the text of each switch is a line, ended by the next switch char or the
 ; end of the arguments.  Then we supply a G, or after a /H, read from the
-; port; either way, get_line's get_char call is restored at the end of the
+; port; either way, get_raw's get_char call is restored at the end of the
 ; last line (or immediately, if there were no lines), since we're not
 ; resident.
 ;
@@ -1535,7 +1564,7 @@ sg2:	test	al,al			; end of the switches?
 sg3:	push	bx
 	mov	bx,offset gl1
 	mov	ax,offset get_char
-	call	set_rel			; get_line calls get_char again
+	call	set_rel			; get_raw calls get_char again
 	pop	bx
 	cmp	[sw_last],CHR_RETURN	; at the start of a line?
 	jne	sg4			; no, so end it
@@ -1543,7 +1572,7 @@ sg3:	push	bx
 	pop	si
 	jmp	get_char
 sg4:	mov	al,CHR_RETURN
-sg5:	pop	ds			; DS = our data again (see get_line)
+sg5:	pop	ds			; DS = our data again (see get_raw)
 	mov	[sw_ptr]._OFF,si
 	mov	[sw_last],al
 	pop	si
@@ -1867,20 +1896,20 @@ ENDPROC	swap_vecs
 	DEFLBL	com_lines,byte
 	db	"L file [args]",9,"load program",13,10
 	db	"LS drv: s n a",9,"load sector(s)",13,10
-	db	"Q",9,9,"quit",13,10,0FFh
+	db	"Q[UIT]",9,9,"quit",13,10,0FFh
 	db	"See HELP KEYS for a list of all line-editing keys",13,10,0
 	DEFLBL	R3_NOHELP,byte
-	db	"DGDIDLGTLNV?VCVLVTI[O["
+	db	"DGDIDLGTV?VCVLVTI[O["
 COM_NNOHELP	equ	3
-R3_NNOHELP	equ	11
+R3_NNOHELP	equ	10
 ;
 ; The instructions that com_main makes JMPs (see set_jmp), each paired with
 ; its new target: COM_NJMPS of them in any mode, and R3_NJMPS more at ring 3.
 ;
-	DEFWORD	COM_JMPS,<put_raw,dos_put,get_line,com_line,cmd_help,com_help>
-	dw	cpu_call,r3_cpu,ct1v,ct2a,cg1,r3_go,cm5c,dbg_brk
+	DEFWORD	COM_JMPS,<put_raw,dos_put,get_raw,com_line,cmd_help,com_help>
+	dw	cpu_call,r3_cpu,ct1v,ct2a,cg1,r3_go,cm5c,dbg_brk,ll1,ll2
 COM_NJMPS	equ	3
-R3_NJMPS	equ	4
+R3_NJMPS	equ	5
 ;
 ; The EPB for DOS_PSP_EXEC1 (we define DOSHEAP, not DOSPSP, so this is laid
 ; out by hand, and CMD_TAIL is PSP_CMDTAIL).

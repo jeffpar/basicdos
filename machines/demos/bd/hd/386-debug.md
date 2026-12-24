@@ -23,16 +23,13 @@ machines:
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-1mb.json
     debugger: available
     connection: com2->vt100.serialPort
-    autoMount:
-      A: "BASIC-DOS Serial Debugger Demo"
-      B: "BASIC-DOS Tests"
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 1Mb of memory (640K of it conventional memory), a VGA Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Serial Debugger Demo diskette with a local console and a debugger on a DEC VT100 connected to COM2 at 9600 baud.  Like the PC AT, the DeskPro 386 has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 1Mb of memory (640K of it conventional memory), a VGA Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, and a serial mouse on COM1.  A DEC VT100 is connected to COM2 at 9600 baud.  The machine has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer real or protected mode, a console layout, a debugger, and networking: press **Enter** at each one for the default, except at the debugger's menu, where `Install debugger on COM2` loads DEBUG.COM as a device driver that uses the VT100.  Like the PC AT, the DeskPro 386 has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
 
 {% include vt100-demo.html id="deskpro386" %}
 
-Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume.
+Once the debugger's startup message appears on the VT100, click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume.  The hard disk has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system, every driver, and every program, so the debugger can display and accept their symbols (eg, `LM` lists the loaded modules, and `U COMMAND!cmdDir` disassembles one of COMMAND's routines).
 
 {% capture options %}
 ### Related Demo Options

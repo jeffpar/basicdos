@@ -20,9 +20,6 @@ machines:
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-1mb.json
     debugger: true
     connection: com2->vt100.serialPort
-    autoMount:
-      A: "BASIC-DOS Serial Debugger Demo"
-      B: "BASIC-DOS Tests"
 ---
 
 {% include vt100-demo.html id="deskpro386" %}

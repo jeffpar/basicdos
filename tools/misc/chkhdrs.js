@@ -13,7 +13,7 @@
  * Microsoft's (src/msbasic, and the original tools in src/tools/dos and os2).  --list prints the callers that were found
  * for each procedure, and --fix updates (or adds) the Called by section of
  * every header that has the other sections, keeping the text of any entry that
- * already names a caller (eg, "ddcon_init (installs it)"); nothing else is
+ * already names a caller (eg, "ddvkd_init (installs it)"); nothing else is
  * changed, so a missing header, name, or description must still be written.
  *
  * How callers are found:
@@ -316,7 +316,7 @@ function moduleOf(file)
 }
 
 /**
- * Returns a folder's link groups: a map from each module's name (eg, "convid")
+ * Returns a folder's link groups: a map from each module's name (eg, "vkdvid")
  * to the names of the modules linked with it, from the makefile's LINK lines
  * that join OBJ files with "+" and from any .lrf files.
  */

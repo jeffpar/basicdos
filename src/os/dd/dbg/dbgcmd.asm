@@ -7,12 +7,12 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; get_line, which reads a command line (program mode uses com_line instead),
-; and the functions that parse its registers, values, addresses, and ranges,
-; and the D commands that dump memory and disk sectors (see dump_memory and
-; dump_sec), and the hardware breakpoint functions (set_hw, hw_arm, and
-; hw_off).  It's resident, and
-; it's separate because dbgdev.asm has no symbol space for it.
+; get_cmd and get_line, which read a command line (see get_raw; program mode
+; uses com_line instead), and the functions that parse its registers,
+; values, addresses, and ranges, and the D commands that dump memory and disk
+; sectors (see dump_memory and dump_sec), and the hardware breakpoint
+; functions (set_hw, hw_arm, and hw_off).  It's resident, and it's separate
+; because dbgdev.asm has no symbol space for it.
 ;
 	include	macros.inc
 	include	bios.inc
@@ -47,11 +47,10 @@ CODE	segment word public 'CODE'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_line
+; get_cmd
 ;
-; Read and echo a command (in upper case, except inside quotes); Ctrl-C
-; cancels the line, and on an empty line, CTRL-A echoes the last command (see
-; mon4a) and returns it.
+; Reads a command for the monitor: get_line, which also saves the line as it
+; was typed (unless it's empty) for CTRL-A and CTRL-E (see get_raw).
 ;
 ; Inputs:
 ;	None
@@ -63,101 +62,198 @@ CODE	segment word public 'CODE'
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	cmd_a, cmd_e, cmd_r, monitor
+;	monitor
+;
+DEFPROC	get_cmd
+	call	get_raw
+	push	si
+	mov	si,offset command
+	call	skip_space
+	cmp	byte ptr [si],0		; an empty line?
+	je	gln1			; yes (so keep the last command)
+	sub	bx,bx
+gc1:	mov	al,command[bx]
+	mov	last_cmd[bx],al
+	inc	bx
+	test	al,al
+	jnz	gc1
+	jmp	short gln1
+ENDPROC	get_cmd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_line
+;
+; Reads a line (see get_raw) and converts it to upper case, except inside
+; quotes.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	command contains a null-terminated line
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	cmd_a, cmd_e, cmd_r, get_cmd (via gln1)
 ;
 DEFPROC	get_line
-	sub	bx,bx
-	sub	cx,cx			; CL = 1 inside quotes, CH = 1 to skip
+	call	get_raw
+	push	si
+gln1:	mov	si,offset command
+	mov	cl,0			; CL = 1 inside quotes
+gln2:	lodsb
+	test	al,al
+	jz	gln9
+	call	quote
+	test	cl,cl			; inside quotes?
+	jnz	gln2			; yes
+	cmp	al,'a'
+	jb	gln2
+	cmp	al,'z'
+	ja	gln2
+	sub	byte ptr [si-1],'a'-'A'
+	jmp	gln2
+gln9:	pop	si
+	ret
+ENDPROC	get_line
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_raw
+;
+; Reads and echoes a line, as typed.  BACKSPACE (or DEL) erases a character,
+; CTRL-X (or DOWN) erases the line, CTRL-E (or UP) replaces it with the last
+; command (see get_cmd), which can then be edited, CTRL-A on an empty line
+; repeats the last command, and CTRL-C cancels the line.  UP and DOWN are a
+; terminal's key sequences (ESC [ A or ESC O A, and B), so the rest of any
+; other key's sequence is skipped; an ESC followed by anything else is
+; ignored.  Program mode makes this a JMP to com_line (see COM_JMPS).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	command contains a null-terminated line
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	get_cmd, get_line
+;
+DEFPROC	get_raw
+	sub	bx,bx			; BX = line length
+	mov	ch,bl			; CH = 1 after ESC, 2 in a sequence
 gl1:	call	get_char		; (dbgdev_init changes this)
-;
-; A non-ASCII key (eg, a cursor key) is a null followed by its scan code,
-; which must be skipped, too.
-;
-	shr	ch,1			; skipping a scan code?
-	jc	gl1			; yes
-	test	al,al			; non-ASCII key?
-	jnz	gl1a			; no
-	inc	ch			; yes, so skip its scan code next
+	test	ch,ch			; in a key sequence?
+	jz	gl2			; no
+	dec	ch			; yes, after its ESC?
+	jnz	gl1b			; no
+	cmp	al,'['			; yes, so does a sequence follow?
+	je	gl1a			; yes
+	cmp	al,'O'
+	jne	gl2			; no
+gl1a:	mov	ch,2
 	jmp	gl1
-gl1a:	cmp	al,CHR_RETURN
+gl1b:	cmp	al,'@'			; a parameter (eg, of a shifted key)?
+	jb	gl1a			; yes, so skip it
+	mov	ch,0			; no, so this ends the sequence
+	mov	ah,CHR_CTRLE
+	cmp	al,'A'			; UP?
+	je	gl1c			; yes
+	mov	ah,CHR_CTRLX
+	cmp	al,'B'			; DOWN?
+	jne	gl1			; no (ignore any other key)
+gl1c:	mov	al,ah
+gl2:	cmp	al,CHR_RETURN
 	je	gl9
+	cmp	al,CHR_CTRLC
+	je	gl8
 	cmp	al,CHR_BACKSPACE
 	je	gl3
 	cmp	al,CHR_DEL
 	je	gl3
-	cmp	al,CHR_CTRLC
-	je	gl4
-	cmp	al,CHR_CTRLA		; the last command?
+	cmp	al,CHR_ESCAPE		; the start of a key sequence?
+	je	gl4			; yes
+	cmp	al,CHR_CTRLA		; repeat the last command?
+	jne	gl2a			; no
+	test	bx,bx			; yes, but only on an empty line
+	jz	gl5
+gl2a:	cmp	al,CHR_CTRLE		; recall the last command?
+	je	gl5			; yes
+	cmp	al,CHR_CTRLX		; erase the line?
 	je	gl5			; yes
 	cmp	al,' '			; ignore any other control characters
 	jb	gl1
 	cmp	bx,CMD_MAX
 	jae	gl1
 	call	put_char
-	call	put_cmd
+	mov	command[bx],al
+	inc	bx
 	jmp	gl1
-gl3:	test	bx,bx
-	jz	gl1
-	dec	bx
-	mov	al,command[bx]
-	call	quote
+gl3:	call	erase
+	jmp	gl1
+gl4:	inc	ch
+	jmp	gl1
+;
+; Erase the line, and then, unless this is CTRL-X, display the last command,
+; which CTRL-A also enters.
+;
+gl5:	call	erase
+	jnz	gl5
+	cmp	al,CHR_CTRLX
+	je	gl1
+gl6:	mov	ah,last_cmd[bx]
+	test	ah,ah
+	jz	gl7
+	mov	command[bx],ah
+	inc	bx
+	xchg	al,ah
+	call	put_char
+	xchg	al,ah
+	jmp	gl6
+gl7:	cmp	al,CHR_CTRLA
+	je	gl9
+	jmp	gl1
+gl8:	sub	bx,bx
+gl9:	mov	command[bx],0
+	jmp	newline
+ENDPROC	get_raw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; erase
+;
+; Erases the last character of the line that get_raw is reading, if any.
+;
+; Inputs:
+;	BX = line length
+;
+; Outputs:
+;	BX updated; ZF set if the line is empty now
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	get_raw
+;
+DEFPROC	erase
+	test	bx,bx
+	jz	er9
+	push	ax
 	mov	al,CHR_BACKSPACE
 	call	put_char
 	call	space
 	mov	al,CHR_BACKSPACE
 	call	put_char
-	jmp	gl1
-gl4:	sub	bx,bx
-gl9:	mov	command[bx],0
-	jmp	newline
-gl5:	test	bx,bx			; is the line empty?
-	jnz	gl1			; no (so ignore CTRL-A)
-	push	si
-	mov	si,offset last_cmd
-gl6:	lodsb
-	mov	command[bx],al
-	inc	bx
-	test	al,al
-	jz	gl7
-	call	put_char
-	jmp	gl6
-gl7:	pop	si
-	jmp	newline
-ENDPROC	get_line
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; put_cmd
-;
-; Adds a character to command, in upper case unless it's inside quotes.
-;
-; Inputs:
-;	AL = character
-;	BX = its position
-;	CL = 1 inside quotes, 0 otherwise
-;
-; Outputs:
-;	BX and CL updated
-;
-; Modifies:
-;	AL, BX, CL
-;
-; Called by:
-;	com_line, get_line
-;
-DEFPROC	put_cmd
-	call	quote
-	test	cl,cl			; inside quotes?
-	jnz	pcm1			; yes
-	cmp	al,'a'
-	jb	pcm1
-	cmp	al,'z'
-	ja	pcm1
-	sub	al,'a'-'A'
-pcm1:	mov	command[bx],al
-	inc	bx
-	ret
-ENDPROC	put_cmd
+	pop	ax
+	dec	bx
+er9:	ret
+ENDPROC	erase
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -176,7 +272,7 @@ ENDPROC	put_cmd
 ;	CL
 ;
 ; Called by:
-;	get_line, put_cmd
+;	get_line
 ;
 DEFPROC	quote				; toggle CL if AL is a quote
 	cmp	al,'"'
@@ -194,7 +290,7 @@ ENDPROC	quote
 ; Skips any spaces in the command text.
 ;
 ; Inputs:
-;	SI -> command text (which never contains tabs; see get_line)
+;	SI -> command text (which never contains tabs; see get_raw)
 ;
 ; Outputs:
 ;	SI -> first non-space
@@ -203,9 +299,9 @@ ENDPROC	quote
 ;	SI
 ;
 ; Called by:
-;	asm_line, cmd_b, cmd_r, cmd_v, com_l, com_rd, end_command, get_num,
-;	h32_term, hex_term, monitor, parse_addr, parse_opnd, parse_range,
-;	parse_sec, store_list
+;	asm_line, cmd_b, cmd_r, cmd_v, com_l, com_rd, end_command, get_cmd,
+;	get_num, h32_term, hex_term, monitor, parse_addr, parse_opnd,
+;	parse_range, parse_sec, store_list
 ;
 DEFPROC	skip_space
 ss1:	cmp	byte ptr [si],' '
@@ -231,8 +327,8 @@ ENDPROC	skip_space
 ;	SI
 ;
 ; Called by:
-;	asm_line, cmd_a, cmd_b, cmd_e, cmd_g, cmd_l, cmd_p, cmd_r, cmd_v,
-;	com_quit, com_rd, dump_blocks, dump_sec, dump_tbl, parse_range,
+;	asm_line, cmd_a, cmd_b, cmd_e, cmd_g, cmd_k, cmd_l, cmd_p, cmd_r,
+;	cmd_v, com_quit, com_rd, dump_blocks, dump_sec, dump_tbl, parse_range,
 ;	set_bp
 ;
 DEFPROC	end_command

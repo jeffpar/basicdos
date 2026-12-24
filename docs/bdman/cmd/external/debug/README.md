@@ -27,7 +27,7 @@ Either way, it displays the registers and the next instruction, and then accepts
 	0E2F:0100 BE8100        MOV     SI,0081
 	-
 
-G runs the program, and when it terminates, DEBUG reports `Program terminated normally` and exits with the program's exit code.  Q ends the program and DEBUG at any time.  A change to a register before the program's first G, T, or P isn't applied, since the program always starts at its loaded entry point.
+G runs the program, and when it terminates, DEBUG reports `Program terminated normally` and exits with the program's exit code.  Q (or QUIT) ends the program and DEBUG at any time.  A change to a register before the program's first G, T, or P isn't applied, since the program always starts at its loaded entry point.
 
 In protected mode on an 80386, *program* can also be a 32-bit (LE) program (eg, `DEBUG \BD\BIN\MEM32.EXE`), which is loaded only when programs run at [ring 3](#ring-3).  DEBUG stops at its entry point, in its 32-bit code, just as [the driver](#loading-debug-as-a-driver) stops in one: the registers are the program's 32-bit ones, its code is disassembled (and assembled) as 32-bit code, and every address is a linear address in the program's own memory, with or without `%` (eg, `U 10012`, `D ESP+8`, `E %00012000 0`, or `DB DS:11000`).  T and P step it (over an INT, so a DOS call is one step), BP and G *address* take its addresses, and the program's own INT 3 or failed assertion stops there, too, with G continuing past it (if the driver is also loaded, it stops first at a failed assertion, and with `/H`, at any INT 3).  A change to a register is applied even before the first step.  [BR, BW](#br-and-bw), and [BE](#be) display `?` while a 32-bit program is loaded.  If the program has a [symbol file](#symbols), its symbols are those addresses:
 
@@ -71,11 +71,11 @@ A stop in a 32-bit (LE) program is similar: when CTRL-C (or BREAK) interrupts on
 
 The driver's device name is DEBUG, and data written to it is sent to the terminal; DEBUG builds of BASIC-DOS send their diagnostic (DPRINTF) messages there.
 
-See the [DEBUG demo](/machines/demos/bd/hd/at/debug/) for a machine with the driver loaded, and a VT100 terminal.
+See the [DEBUG demo](/machines/demos/bd/hd/at/debug/) for a machine with a VT100 terminal, whose hard disk's startup menus install the driver.
 
 ### Typing Commands
 
-A command line can have up to 79 characters.  As a program, DEBUG has the same [editing keys](../../../intro/#typing-commands) as the command prompt, except that **Up Arrow** (or F3) recalls only the last line that was typed (at any of DEBUG's prompts), **Down Arrow** erases the line, and **Tab** counts as a space.  The driver can't use DOS to read a line, so it's simpler: BACKSPACE (or DEL) erases a character, and any other control characters and non-ASCII keys (eg, cursor keys) are ignored, except [CTRL-A](#ctrl-a).  Either way, CTRL-C cancels the line.  Letters are converted to upper case, except inside quotes.  A command that isn't valid displays `?`.
+A command line can have up to 79 characters.  As a program, DEBUG has the same [editing keys](../../../intro/#typing-commands) as the command prompt, except that **Up Arrow** (or F3) recalls only the last line that was typed (at any of DEBUG's prompts), **Down Arrow** erases the line, and **Tab** counts as a space.  The driver can't use DOS to read a line, so it has only a few of those keys: BACKSPACE (or DEL) erases a character, CTRL-X (or the terminal's **Down Arrow**) erases the line, [CTRL-E](#ctrl-a-and-ctrl-e) (or **Up Arrow**) replaces the line with the last command, which can then be changed (from its end) before pressing **Enter**, and [CTRL-A](#ctrl-a-and-ctrl-e) repeats the last command; any other control characters and keys (eg, the other cursor keys) are ignored.  Either way, CTRL-C cancels the line.  Commands can be typed in either case (the debugger reads letters as upper case, except inside quotes), and the last command is recalled as it was typed.  A command that isn't valid displays `?`.
 
 All numbers in commands are hexadecimal, and any number may also be a 16-bit register name, such as DS or DX, or a sum or difference of numbers and register names, with no spaces (eg, `IP+2` or `SP-6`).  An *address* is [*segment*:]*offset* (eg, `DS:DX`), or the name of a [symbol](#symbols), and a *range* is *address* [*end* \| L *count*].  Bytes that can't be read (eg, past the end of a segment) are displayed as `??`.
 
@@ -83,7 +83,7 @@ On an 80286 or later, unless real mode is requested (see [CPU](../../../cfg/#cpu
 
 ### Commands
 
-The L, LS, and Q commands exist only in program mode, the commands marked "Driver" exist only in the driver, and the commands marked "Not at ring 3" aren't available in program mode in [protected mode](#ring-3).  [?](#help) lists the commands that are available.
+The L, LS, and Q (or QUIT) commands exist only in program mode, the commands marked "Driver" exist only in the driver, and the commands marked "Not at ring 3" aren't available in program mode in [protected mode](#ring-3).  [?](#help) lists the commands that are available.
 
 | Command | Description | Available |
 |---------|-------------|-----------|
@@ -103,13 +103,14 @@ The L, LS, and Q commands exist only in program mode, the commands marked "Drive
 | [G](#g) | Resume, optionally to an address | Always |
 | [GT](#gt) | Pass on the exception that stopped the debugger | Not at ring 3 |
 | [I, IW, ID](#i-iw-and-id) | Read an I/O port | Not at ring 3 |
+| [K](#k) | Display a stack trace | Always |
 | [L](#l) | Load a program | Program mode |
 | [LM](#lm) | List the symbol files in memory, or one's symbols | Always |
-| [LN](#ln) | Name the memory at an address, and the nearest symbol | Not at ring 3 |
+| [LN](#ln) | Name the memory at an address, and the nearest symbol | Always |
 | [LS](#ls) | Load disk sectors | Program mode |
 | [O, OW, OD](#o-ow-and-od) | Write an I/O port | Not at ring 3 |
 | [P, PR](#p-and-pr) | Step over an instruction | Always |
-| [Q](#q) | Quit | Program mode |
+| [Q, QUIT](#q) | Quit | Program mode |
 | [R](#r) | Display or change the registers | Always |
 | [T, TR](#t-and-tr) | Trace an instruction | Always |
 | [U](#u) | Disassemble instructions | Always |
@@ -117,7 +118,7 @@ The L, LS, and Q commands exist only in program mode, the commands marked "Drive
 | [VL](#vl) | List traps | Not at ring 3 |
 | [VT](#vt) | Set traps | Not at ring 3 |
 | [?](#help) | List the commands | Always |
-| [CTRL-A](#ctrl-a) | Repeat the last command | Driver |
+| [CTRL-A, CTRL-E](#ctrl-a-and-ctrl-e) | Repeat or recall the last command | Driver |
 | [CTRL-C](#ctrl-c) | Stop a command's output | Always |
 
 #### A
@@ -328,6 +329,35 @@ Passes on the exception that stopped the debugger (see [Exceptions and Faults](#
 
 Reads a byte (or with IW, a word, or on an 80386, with ID, a 32-bit dword) from I/O port *port* and displays it (eg, `I 21` displays the interrupt mask of the first interrupt controller).  ID must be followed by a space, since D is also a hex digit (`ID21` reads a byte from port D21h).  IB is the same as I.
 
+#### K
+
+> K [*count*]
+
+Displays a stack trace: the current address (CS:IP), as [LN](#ln) displays it, and then, the same way, each return address that it finds on the stack, from the most recent call to the earliest, until it has displayed *count* addresses (20 by default, which is 14 in hex).  For example, with the driver stopped by CTRL-C while SLEEP.COM is waiting, K shows where the system is, and how it got there from the program (through DOS, the CLOCK driver, and DOS again):
+
+	[1]K
+	#0148:3EF0 00D5E0 <DOS>    BASDOS!scb_yield+0018
+	#0148:0410 009B00 <DOS>    BASDOS!dos_check+003F
+	#0148:3F84 00D674 <DOS>    BASDOS!scb_wait+001B
+	#0148:04FB 009BEB <DOS>    BASDOS!int_util+0014
+	#00F8:00EE 00620E CLOCK    CLKDEV!ddclk_ctlin+0085
+	#00F8:0068 006188 CLOCK    CLKDEV!ddclk_req+001A
+	#0148:0C66 00A356 <DOS>    BASDOS!dev_request+006D
+	#0148:4ABC 00E1AC <DOS>    BASDOS!utl_sleep+000D
+	#0148:0410 009B00 <DOS>    BASDOS!dos_check+003F
+	#005F:0156 100E16 SLEEP
+
+K reads the stack a word at a time, from SS:SP up, and takes a word for a return address only if the instruction that ends at that address is one that would have pushed it:
+
+- A word and the word after it are a far return address (offset and segment) if a far CALL or an INT ends there; after an INT, the next word must also look like the flags
+- Otherwise, a word is a near return address, in the segment of the address displayed before it, if a near CALL ends there
+
+In protected mode, a far return address in another ring's code means that the processor switched stacks on the way in (eg, from a ring 3 program to DOS, at ring 0), so the SP and SS that it pushed are next, and K continues on that stack, which is how the trace above gets from DOS's code to the program's (the address after SLEEP's INT), and it would go on to the program's own callers, if SLEEP had any.  In a 32-bit program's code, K reads dwords from ESP, each a linear address that a near CALL must precede.
+
+The trace also ends at the end of the stack, where one can be found (in protected mode, the limit of the stack's selector; in real mode, the end of the memory that the stack is in, as [DM](#dm) divides it, or of its segment), or after 512 bytes of stack with no return address.
+
+A stack has no record of what its words are, so K can be wrong in both directions.  Any word that happens to follow a CALL is displayed, too (eg, a return address left over from an earlier call, in memory that a later function reserved but hasn't written, or a pointer to code), and a far one changes the segment that the near addresses after it are looked for in.  And an address that no CALL or INT precedes isn't displayed: the address that a hardware interrupt or a fault returns to, or one that code pushed itself.  Where the stack is followed by other data in the same memory (eg, at a `/H` stop), the addresses after the first few are usually noise; a smaller *count* shows just the first few (eg, `K 5`).
+
 #### L
 
 > L *program* [*arguments*]
@@ -338,7 +368,7 @@ Available only in program mode.  L loads a program, if none is loaded, as if it 
 
 > LM [*map*]
 
-"List maps" displays each segment of every [symbol file](#symbols) in memory, as *map*!*segment*, followed by the segment's address, if DEBUG knows where the segment is (eg, `SLEEP!CODE 21E5:0000`, or for a 32-bit program's, its linear address in the program's memory, such as `MEM32!_TEXT %00010000`); only those segments' symbols have addresses.
+"List maps" displays each segment of every [symbol file](#symbols) in memory, as *map*!*segment*, followed by the segment's address, if DEBUG knows where the segment is (eg, `SLEEP!CODE 21E5:0000`, or for a 32-bit program's, its linear address in the program's memory, such as `MEM32!_TEXT %00010000`); only those segments' symbols have addresses.  The built-in drivers' maps are first (they're first in memory, too), followed by the other files in the order they were loaded: DEVICE= drivers, BASIC-DOS itself, and then programs and libraries.
 
 With *map* (a name that LM displays before a `!`), only that map's segments are displayed, each followed by its symbols, in address order, one to a line: the symbol's address and name (eg, `21E5:0100 main`), or in a segment without an address, its offset and name (eg, `0100 main`).
 
@@ -346,7 +376,7 @@ With *map* (a name that LM displays before a `!`), only that map's segments are 
 
 > LN [*address*]
 
-"List near" displays *address* (CS:IP by default), its linear address, the name of the memory it's in, as DM shows it, and the nearest [symbol](#symbols) at or below it in its segment, with its distance from the symbol, if any (eg, `21E5:0123 021F73 FIND FIND!main+0023`).
+"List near" displays *address* (CS:IP by default), its linear address, the name of the memory it's in, as DM shows it (in 8 columns, so that the symbols of successive lines, such as [K](#k)'s, line up), and the nearest [symbol](#symbols) at or below it in its segment, with its distance from the symbol, if any (eg, `21E5:0123 021F73 FIND     FIND!main+0023`).  As a program at [ring 3](#ring-3), DEBUG has no linear addresses, so LN displays just the address and the symbol (eg, `005F:0123 FIND!main+0023`), and so does [K](#k).
 
 #### LS
 
@@ -373,7 +403,8 @@ Steps as T (or TR) does, except that a CALL, INT, LOOP (or LOOPZ or LOOPNZ), or 
 
 #### Q
 
-> Q
+> Q  
+> QUIT
 
 Available only in program mode.  Ends the loaded program, if any, and exits.
 
@@ -433,6 +464,8 @@ R F displays the flags and prompts for new flag names (eg, `CY ZR`).  An empty l
 
 Executes *count* instructions (default 1), displaying the next instruction after each (TR displays the registers, too, as R does).  Like DEBUG, T steps into an INT by simulating it, except that it steps over an INT 3 (or any other INT the debugger handles itself), as if it had returned; an INT that VT can report (eg, INT 13h) goes straight to its previous handler, without a report.
 
+On an 8088 or 8086, a pending hardware interrupt takes priority over a step (an 80286 or later completes the step first), which would stop T at the first instruction of the interrupt's handler, so on those processors, each step runs with hardware interrupts masked.  T performs an IN or OUT of a byte itself there, so that code which reads or writes the interrupt mask (port 21h) still works, and it steps over a HLT, which no interrupt could end.
+
 #### U
 
 > U [*range*]
@@ -489,11 +522,13 @@ Traps what VL lists: an exception's vector (hex, or decimal with a trailing peri
 > ?
 > *letter*?
 
-Lists the commands that are available, with the breakpoint, dump, edit, and vector commands (BC, BE, BL, BP, BR, and BW; D, DB, DW, DD, and the other D commands; E, EB, EW, and ED; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, `E?`, and `V?`), followed by a line for [CTRL-A](#ctrl-a), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
+Lists the commands that are available, with the breakpoint, dump, edit, and vector commands (BC, BE, BL, BP, BR, and BW; D, DB, DW, DD, and the other D commands; E, EB, EW, and ED; and VC, VL, and VT) grouped into one line each (`B?`, `D?`, `E?`, and `V?`), followed by a line for [CTRL-A and CTRL-E](#ctrl-a-and-ctrl-e), or in program mode, `See HELP KEYS for a list of all line-editing keys`.  A command letter followed by `?` lists just the commands that start with it (eg, `D?` lists the dump commands, and `L?` in program mode lists L, LN, and LS).  A letter that isn't a command displays `?`.
 
-#### CTRL-A
+#### CTRL-A and CTRL-E
 
-In the driver, CTRL-A at an empty prompt displays the last command and performs it again, so pressing CTRL-A repeatedly repeats a command (eg, T or P).  As a program, DEBUG uses DOS's [editing keys](#typing-commands), where CTRL-A moves the cursor left one word, so press **Up Arrow** and then **Enter** instead.
+In the driver, CTRL-A at an empty prompt displays the last command, as it was typed, and performs it again, so pressing CTRL-A repeatedly repeats a command (eg, T or P).  CTRL-E (or **Up Arrow**) displays the last command without performing it, in place of anything already typed, so that it can be changed first: BACKSPACE erases from its end, and **Enter** performs it (eg, to dump the next range of memory, or to set a breakpoint like the last one).  The last command is the last one typed at the debugger's own prompt, not an answer to a command's prompt (eg, a value for E or R), though both keys work at those prompts, too.
+
+As a program, DEBUG uses DOS's [editing keys](#typing-commands), where CTRL-A moves the cursor left one word, and CTRL-E (or **Up Arrow**) recalls the last line, so press CTRL-E and then **Enter** to repeat a command.
 
 #### CTRL-C
 
@@ -549,7 +584,7 @@ When DEBUG loads a program (`DEBUG` *program*, or [L](#l)), it also loads the pr
 
 - Every program, whatever loads it, and every library (DLL) that a program uses; a program's file is freed when it ends, and a library's when the last program that uses it ends.
 - Each driver on a DEVICE= line after DEBUG's own, and any driver that's loaded later (eg, TCP.SYS, the first time `TCP:` is used).
-- BASIC-DOS itself, once every DEVICE= driver is loaded: BASDOS.SYM (or BASDOS32.SYM, with the 80386 kernel) and BASDEV.SYM, which are in the root of the boot drive, beside the system files.  BASDEV.SYM has a map for each built-in driver (eg, `CONDEV` and `FDDDEV`), whose segment is `DEV`, as a DEVICE= driver's is (eg, `VDISK!DEV`); DEBUG removes the maps of the ones that aren't in memory (eg, `HDDDEV` on a machine with no hard disk, or `X86DEV` on an 80386), so LM doesn't list them.  Together, the two files take about 26K of memory.
+- BASIC-DOS itself, once every DEVICE= driver is loaded: BASDOS.SYM (or BASDOS32.SYM, with the 80386 kernel) and BASDEV.SYM, which are in the root of the boot drive, beside the system files.  BASDEV.SYM has a map for each built-in driver (eg, `VKDDEV` and `FDDDEV`), whose segment is `DEV`, as a DEVICE= driver's is (eg, `VDISK!DEV`); DEBUG removes the maps of the ones that aren't in memory (eg, `HDDDEV` on a machine with no hard disk, or `X86DEV` on an 80386), so LM doesn't list them.  Together, the two files take about 26K of memory.
 
 So at any stop, the symbols of everything in memory that has a file are there (up to 16 files); with the driver installed, every load looks for one more file.  Then:
 
@@ -558,7 +593,7 @@ So at any stop, the symbols of everything in memory that has a file are there (u
 - [LN](#ln) displays the nearest symbol at or below an address.
 - A symbol's name is an *address*, to which numbers and register names can be added or subtracted, as with an offset (eg, `U main`, `BP SLEEP!main+2`, or `DB heap L 10`).
 
-A symbol's name is [*map*!]*name*, where *map* is the name that [LM](#lm) displays (the program's).  Names contain letters, digits, and `_`, `?`, `@`, and `$`, and case doesn't matter.  A name that could be a hex number or a 16-bit register (eg, `ADD` or `AX`) is taken as one unless it follows *map*`!`, and without *map*, the first file with the name is used.  Up to 32 characters of a name are compared and displayed.
+A symbol's name is [*map*!]*name*, where *map* is the name that [LM](#lm) displays (the program's).  Names contain letters, digits, and `_`, `?`, `@`, and `$`, and case doesn't matter.  A name that could be a hex number or a 16-bit register (eg, `ADD` or `AX`) is taken as one unless it follows *map*`!`, and without *map*, the first file with the name is used, in LM's order.  Up to 32 characters of a name are compared and displayed.
 
 In real mode, every segment of the program has an address.  In protected mode, each segment has a selector of its own: DOS tells the driver about every segment of an NE program or library, so the driver has all of their addresses, but DEBUG as a program knows only the segment with the program's entry point (which is all of a COM program), so only that segment's symbols have addresses.
 
@@ -566,7 +601,7 @@ A 32-bit program's segments are the parts of its own 4Gb address space, so their
 
 ### Ring 3 {#ring-3}
 
-In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), and there's no GT, I, LN, O, VC, VL, or VT (a ring 3 program can't use I/O ports), and no `&`, `#`, `%`, or `%%` addresses (except in a [32-bit program](#running-debug-as-a-program), whose addresses are all linear ones).  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
+In protected mode, DEBUG.COM run from the prompt runs at ring 3, as other programs do (unless CONFIG.BD has [RING](../../../cfg/#ring)=0), and so does the program it loads, so it can't use the CPU driver, and it has fewer commands than the driver: it can write only memory that a ring 3 program can (eg, the program's own memory, including its code, but not DOS's, the drivers', or the BIOS data area), though it can also read any selector in the GDT whose memory is below 1Mb (eg, `D 40:0`), R displays the registers as it does in real mode (with no system registers, or segment bases and limits), [LN](#ln) and [K](#k) display addresses without their linear addresses or the names of their memory, and there's no GT, I, O, VC, VL, or VT (a ring 3 program can't use I/O ports), and no `&`, `#`, `%`, or `%%` addresses (except in a [32-bit program](#running-debug-as-a-program), whose addresses are all linear ones).  T steps over an INT instruction, as P does, since the INT's handler runs at ring 0.  The driver has none of these limits, and can debug ring 3 programs, too.
 
 Source: [dbgdev.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdev.asm), [dbgvec.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgvec.asm), [dbgdis.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgdis.asm), [dbgcmd.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgcmd.asm), [dbgmap.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgmap.asm), [dbgsym.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgsym.asm), [dbginit.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbginit.asm), and [dbgr3.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/dd/dbg/dbgr3.asm)
 

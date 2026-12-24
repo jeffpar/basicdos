@@ -19,6 +19,7 @@ machines:
 This IBM PC XT boots the BASIC-DOS HD Serial Port Demo diskette and runs two independent consoles: an 80x25 console on the Color Display and a serial console on COM1 at 9600 baud, with no parity, eight data bits, and one stop bit.  The serial console uses the GENERIC terminal mode for this text pane.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
 <style>
+#ibm5160 { --machine-width: 1357px; }
 #ibm5160 .pcjs-chassis { display: flow-root; }
 #ibm5160 .pcjs-video { float: left; width: 49%; }
 #ibm5160 .pcjs-serial { float: right; width: 49%; }

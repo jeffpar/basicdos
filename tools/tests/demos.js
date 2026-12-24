@@ -88,6 +88,7 @@ const DEMOS = {
     'dual/debug':   () => ({ ...DEMOS['dual'](), debug: 2 }),
     'dual/multi':   () => ({ screen: [HELLO, DIR, PRIMES, PIPES] }),
     'debug':        () => ({ screen: [HELLO], debug: 2 }),
+    'hd/debug':     () => ({ screen: [HELLO], debug: 2, choose: /(\d)\. Install debugger on COM2/ }),
     'serial':       () => ({ screen: [HELLO], com: [1] }),
     'serial/debug': () => ({ screen: [HELLO], com: [1], debug: 2 }),
     'parallel':     () => ({ screen: [HELLO] }),
@@ -237,11 +238,12 @@ function getDemos()
     //
     // The pages in other pages' lists of additional demo configurations aren't in the table: the VT100
     // Console (with and without the AVO), VT100 Debugger, and empty 47Mb hard disk configurations of the Hard Disk
-    // demo, and the CD-ROM and Multimedia PC demos' VT100 Debuggers (which boot the same diskette).
+    // demo (its VT100 Debugger boots the hard disk, and installs the debugger from its startup menus), and the
+    // CD-ROM and Multimedia PC demos' VT100 Debuggers (which boot the Serial Debugger diskette).
     //
     for (const hw of ['xt', 'at', '386']) {
         for (const sub of ['vt100/', 'vt100/noavo/']) demos.push({ path: `bd/hd/${hw}/${sub}`, key: 'vt100', hw });
-        demos.push({ path: `bd/hd/${hw}/debug/`, key: 'debug', hw });
+        demos.push({ path: `bd/hd/${hw}/debug/`, key: 'hd/debug', hw });
     }
     //
     // (the VT100 Debugger versions of the other demos' machines, which boot the Serial Debugger diskette, or one of
@@ -405,18 +407,22 @@ async function runDemo(demo)
         // PCjs supplies a PC or XT's date and time, so its first SHELL shouldn't prompt for them, but if one
         // does on a serial console (eg, the Terminal demo), we press Enter.
         //
-        let halted = spec.halt, menus = 0;
+        let halted = spec.halt, menus = 0, chosen = false;
         const tick = async (i, s) => {
             //
             // The hard disk's CONFIG.BD has startup menus, which wait for a choice, so at each one, we press Enter
             // for its default (together, the configuration that these checks expect: protected mode where the
             // machine has it, one video console that runs HELLO, networking, and no debugger); the screen keeps
-            // every menu's prompt until the system starts, so a new one is one more than we've answered.
+            // every menu's prompt until the system starts, so a new one is one more than we've answered.  A demo
+            // that needs another item (eg, the debugger) has a pattern for it, whose number we type first, at the
+            // menu that first displays it.
             //
             const prompts = (s.screen.match(/Enter a choice: \d/g) || []).length;
             if (prompts > menus && !s.typing) {
                 menus = prompts;
-                await page.evaluate(`__dx.type("\\r", 0, ${ms})`);
+                const item = !chosen && spec.choose && s.screen.match(spec.choose);
+                if (item) chosen = true;
+                await page.evaluate(`__dx.type(${JSON.stringify((item? item[1] : '') + '\r')}, 0, ${ms})`);
             }
             //
             // A debugger loaded with /H stops the machine as it starts, and waits at its prompt (eg, "[1]") for a G.

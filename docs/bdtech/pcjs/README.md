@@ -227,7 +227,7 @@ pc.js runs PCjs machines in Node, and builds their disks.  With `--sys=bd`, the 
 - replaces the boot message with "Hard disk loading..." when building a hard disk (as SYS and FORMAT do);
 - accepts FAT16 volumes, which BASIC-DOS 2.x supports (DOS needed 3.00);
 - with `--floppy`, removes a PC XT's hard disk controller, whose empty drive would make the BASIC-DOS boot sector wait for a key;
-- with `--serial`, translates the terminal's arrow, function, and editing keys to the control characters that BASIC-DOS treats as their aliases (see the scan code table in condev.asm); and
+- with `--serial`, translates the terminal's arrow, function, and editing keys to the control characters that BASIC-DOS treats as their aliases (see the scan code table in vkddev.asm); and
 - when it saves a disk after running faster than real time (eg, `--speed`), scales file dates that are in the future back into the time since the machine loaded, keeping their order, so MAKE doesn't rebuild everything.
 
 pc.js's own programs, which it puts on the disks it builds, end with "PCJS" after an INT, which pc.js intercepts:

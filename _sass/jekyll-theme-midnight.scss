@@ -107,6 +107,20 @@ code {
   border-radius: 2px;
 }
 
+/*
+ * A text block (eg, a directory listing or CONFIG.BD) is at most 80 columns
+ * wide, and stays at the left, like its heading, when the page is wider; a
+ * longer line scrolls.  The block has its text's font, so that a "ch" is the
+ * width of a character at the block's 14px, which is scaled to the text's
+ * 13px, and the 32px is the padding and border of its <pre>.  A machine's
+ * screen is at least as wide by default, where there's room (see .machine in
+ * assets/css/pcjs.css).
+ */
+div.language-plaintext {
+  font-family: Monaco, Bitstream Vera Sans Mono, Lucida Console, Terminal, monospace;
+  max-width: calc(80ch * 13 / 14 + 32px);
+}
+
 pre {
   padding:8px 15px;
   background: #191919;

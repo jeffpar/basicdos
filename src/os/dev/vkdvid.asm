@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's video code (scrolling, pages, and modes), which is linked
-; after condev.asm, conscr.asm, and conkbd.asm, and before conwin.asm and
-; confocus.asm (the rest of the code after con_opt, which ends with the
+; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdwin.asm and
+; vkdfocus.asm (the rest of the code after con_opt, which ends with the
 ; driver's initialization code).
 ;
 	BIOSAPI equ 1
@@ -21,7 +21,7 @@
 	include	devapi.inc
 	include	dosapi.inc
 	include	cpu.inc
-	include	condev.inc
+	include	vkddev.inc
 
 DEV	group	CODE
 
@@ -32,7 +32,7 @@ CODE	segment byte public 'CODE'
 	EXTWORD	<bios_ctx,con_place,ct_focus,ct_head,mode_ctx>
 	EXTWORD	<save_seg,save_addr,vga_addr,vga_state,font_seg>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
-	EXTNEAR	<write_crtc16,write_crtc8,ddcon_none,kbd_update>
+	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
 	EXTNEAR	<block_now,mark_scroll,set_vio,wait_now,wake_ctxs>
 	EXTNEAR	<chk_gmode,hide_windows,show_windows>
@@ -43,7 +43,7 @@ CODE	segment byte public 'CODE'
 ; scroll
 ;
 ; Set CL to +/- lines to scroll (negative scrolls down).  To clear all the
-; scrolling rows (the entire interior, unless ddcon_scroll changed them), set
+; scrolling rows (the entire interior, unless ddvkd_scroll changed them), set
 ; CL >= # lines (eg, 100).  To clear the entire context, including any border,
 ; set CL to zero (typically only done when destroying a context).
 ;
@@ -58,7 +58,7 @@ CODE	segment byte public 'CODE'
 ;	AX
 ;
 ; Called by:
-;	ddcon_close, ddcon_open, ddcon_scroll, ddcon_setmode, draw_char,
+;	ddvkd_close, ddvkd_open, ddvkd_scroll, ddvkd_setmode, draw_char,
 ;	gfx_setmode, save_screen, set_pmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -109,7 +109,7 @@ scr2a:	call	chk_graphics		; graphics mode?
 ; A focus switch at interrupt time can change which page is displayed, and
 ; move the context to or from a virtual page (see swap_page), so interrupts
 ; stay off from this check until the BIOS is locked (by scroll_buf, or by
-; ddcon_int10; see video_ctx).
+; ddvkd_int10; see video_ctx).
 ;
 scr3:	mov	ah,bl
 	cli
@@ -134,7 +134,7 @@ scr9:	pop	dx
 	pop	cx
 	pop	bx
 	DEFLBL	scroll_mark,near
-	call	mark_scroll		; the cells changed (see ddcon_init)
+	call	mark_scroll		; the cells changed (see ddvkd_init)
 	ret
 ENDPROC	scroll
 
@@ -142,7 +142,7 @@ ENDPROC	scroll
 ;
 ; video_ctx
 ;
-; Issues INT 10h on behalf of a context, which ddcon_int10 uses instead of the
+; Issues INT 10h on behalf of a context, which ddvkd_int10 uses instead of the
 ; session's context, and without waiting for the context to have focus.
 ;
 ; Inputs:
@@ -156,7 +156,7 @@ ENDPROC	scroll
 ;	Whatever the INT 10h function modifies
 ;
 ; Called by:
-;	ddcon_close, ddcon_getchar, ddcon_setclr, ddcon_setmode, draw_cursor,
+;	ddvkd_close, ddvkd_getchar, ddvkd_setclr, ddvkd_setmode, draw_cursor,
 ;	scroll, set_bios, set_font, write_context, write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -197,7 +197,7 @@ ENDPROC	video_ctx
 ;	None
 ;
 ; Called by:
-;	ddcon_int10, ddcon_ioctl
+;	ddvkd_int10, ddvkd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	wait_focus
@@ -219,7 +219,7 @@ ENDPROC	wait_focus
 ;
 ; Outputs:
 ;	Carry set if the context's page is in a CGA's video memory (not an
-;	EGA's or VGA's, which have no "snow"; see ddcon_init)
+;	EGA's or VGA's, which have no "snow"; see ddvkd_init)
 ;
 ; Modifies:
 ;	None
@@ -256,7 +256,7 @@ ENDPROC	chk_snow
 ;	AX, CX
 ;
 ; Called by:
-;	ddcon_setins, show_cursor
+;	ddvkd_setins, show_cursor
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_curtype
@@ -272,11 +272,11 @@ DEFPROC	set_curtype
 ;
 ; Unfortunately, when we call the BIOS here, we are NOT necessarily running
 ; in the session for which the call is intended.  When we're called from
-; ddcon_setins, we are, but when we're called from show_cursor, which is
+; ddvkd_setins, we are, but when we're called from show_cursor, which is
 ; called from switch_focus, we may not be.
 ;
 ; The simplest solution is to call update_biosdata and then invoke the
-; original INT 10h code, bypassing ddcon_int10.  Be aware that this will be
+; original INT 10h code, bypassing ddvkd_int10.  Be aware that this will be
 ; required for any video BIOS call made on behalf of a context that is not
 ; ALSO the running context.
 ;
@@ -336,7 +336,7 @@ ENDPROC	show_cursor
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_setins, draw_window, gfx_draw, scroll_buf,
+;	ddvkd_int10, ddvkd_setins, draw_window, gfx_draw, scroll_buf,
 ;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -379,7 +379,7 @@ ENDPROC	unlock_bios
 ;	AH
 ;
 ; Called by:
-;	ddcon_getclr, ddcon_setclr, get_text, scroll, update_mode
+;	ddvkd_getclr, ddvkd_setclr, get_text, scroll, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_graphics
@@ -406,7 +406,7 @@ ENDPROC	chk_graphics
 ;	None
 ;
 ; Called by:
-;	ddcon_ioctl
+;	ddvkd_ioctl
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_mode
@@ -422,8 +422,8 @@ ENDPROC	chk_mode
 ; While a context is in any mode other than its original mode (see
 ; update_mode), every other context on the same adapter is blocked: it can't
 ; display its page, move the cursor, or change the mode, and unless its
-; memory is in a buffer (see chk_output), its output waits (see ddcon_write
-; and ddcon_ioctl) and its border isn't drawn, until that context returns to
+; memory is in a buffer (see chk_output), its output waits (see ddvkd_write
+; and ddvkd_ioctl) and its border isn't drawn, until that context returns to
 ; its original mode (see release_mode).  While that context is hidden
 ; instead (see hide_mode), it's the only one that's blocked, but chk_mode
 ; still says that another context has the screen, since none of the others
@@ -439,7 +439,7 @@ ENDPROC	chk_mode
 ;	None
 ;
 ; Called by:
-;	chk_mode (via cb0), chk_output, ddcon_open, draw_cursor, hide_cursor,
+;	chk_mode (via cb0), chk_output, ddvkd_open, draw_cursor, hide_cursor,
 ;	mode_switch, save_screen, scroll, set_curtype, set_slot, show_now,
 ;	swap_now, wait_focus
 ;
@@ -522,7 +522,7 @@ ENDPROC	release_mode
 ;	None
 ;
 ; Called by:
-;	ddcon_ioctl, ddcon_write, draw_border
+;	ddvkd_ioctl, ddvkd_write, draw_border
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_output
@@ -549,7 +549,7 @@ ENDPROC	chk_output
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	copy_alloc, ddcon_getmode, hide_vga, keep_others, restore_screen,
+;	copy_alloc, ddvkd_getmode, hide_vga, keep_others, restore_screen,
 ;	set_slot, xchg_copy
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -583,7 +583,7 @@ ENDPROC	slot_addr
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_open, set_window
+;	ddvkd_int10, ddvkd_open, set_window
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_sesctx
@@ -614,7 +614,7 @@ ENDPROC	get_sesctx			; fall into chk_context
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, ddcon_open, ddcon_reqw, get_sesctx (falls into it)
+;	ddvkd_int10, ddvkd_open, ddvkd_reqw, get_sesctx (falls into it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_context
@@ -653,7 +653,7 @@ ENDPROC	chk_context
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, get_biosdata, open_nofocus, set_curtype, set_hwmode
+;	ddvkd_int10, get_biosdata, open_nofocus, set_curtype, set_hwmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_biosdata
@@ -709,7 +709,7 @@ ENDPROC	update_biosdata
 ;
 ; set_rows
 ;
-; If ddcon_setmode asked for more than 25 rows (CT_ROWS, which applies only
+; If ddvkd_setmode asked for more than 25 rows (CT_ROWS, which applies only
 ; to this mode set), the BIOS gives us those rows when we load its 8x8 font,
 ; or the font from set_font that has them (see load_rows), while the BIOS data
 ; still describes this context.  An EGA's BIOS assumes 14-line characters when
@@ -801,7 +801,7 @@ ENDPROC	set_rows
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, set_pmode (via um0c)
+;	ddvkd_int10, set_pmode (via um0c)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_mode
@@ -926,7 +926,7 @@ ENDPROC	update_mode
 ;	AX, CX, DX
 ;
 ; Called by:
-;	ddcon_open, ddcon_setmode, gfx_setmode, update_mode
+;	ddvkd_open, ddvkd_setmode, gfx_setmode, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_geometry
@@ -979,7 +979,7 @@ ENDPROC	set_geometry
 ;	AX
 ;
 ; Called by:
-;	ddcon_getmode, set_slot
+;	ddvkd_getmode, set_slot
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_text
@@ -1066,7 +1066,7 @@ ENDPROC	get_place
 ;	None
 ;
 ; Called by:
-;	chk_snow, ddcon_open, free_vbuf, get_start, set_slot, show_now,
+;	chk_snow, ddvkd_open, free_vbuf, get_start, set_slot, show_now,
 ;	swap_page
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -1102,7 +1102,7 @@ ENDPROC	chk_vpage
 ;	BH
 ;
 ; Called by:
-;	ddcon_getchar, draw_cursor, update_biosdata, update_context,
+;	ddvkd_getchar, draw_cursor, update_biosdata, update_context,
 ;	write_curpos
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -1129,7 +1129,7 @@ ENDPROC	get_bpage
 ;	AX
 ;
 ; Called by:
-;	chk_mem, ddcon_open, hide_vga, keep_others, restore_screen,
+;	chk_mem, ddvkd_open, hide_vga, keep_others, restore_screen,
 ;	save_screen, slot_addr, swap_now, xchg_copy
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -1158,7 +1158,7 @@ ENDPROC	get_frame
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10, get_biosdata, update_mode
+;	ddvkd_int10, get_biosdata, update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	update_context
@@ -1214,7 +1214,7 @@ ENDPROC	update_context
 ; BIOS data only while update_biosdata has put them there, so we do the same,
 ; with interrupts off, and read the byte before update_context puts the others
 ; back.  Every other session is stopped while one uses the BIOS (see
-; ddcon_int10), so no BIOS call is in progress.
+; ddvkd_int10), so no BIOS call is in progress.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_LBA = offset of the byte in the BIOS data, eg,
@@ -1228,7 +1228,7 @@ ENDPROC	update_context
 ;	AX, BX, DX
 ;
 ; Called by:
-;	ddcon_getmode
+;	ddvkd_getmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_biosdata
@@ -1280,7 +1280,7 @@ ENDPROC	get_biosdata
 ;	AX
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:BIOS, SS:NOTHING
 DEFPROC	update_curtype
@@ -1316,7 +1316,7 @@ ENDPROC	update_curtype
 ;	None
 ;
 ; Called by:
-;	ddcon_close, ddcon_int09, ddcon_int10, ddcon_open, ddcon_setkeys,
+;	ddvkd_close, ddvkd_int09, ddvkd_int10, ddvkd_open, ddvkd_setkeys,
 ;	release_mode, show_page (also via co9), update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
@@ -1328,7 +1328,7 @@ ENDPROC	chk_opt
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; ddcon_int0a (IRQ2 hardware interrupt handler)
+; ddvkd_int0a (IRQ2 hardware interrupt handler)
 ;
 ; Ends an IRQ2 interrupt, which an EGA or VGA can raise at every vertical
 ; retrace (on a PC AT, as IRQ9, which the ROM ends on the slave PIC and then
@@ -1346,16 +1346,16 @@ ENDPROC	chk_opt
 ;	None
 ;
 ; Called by:
-;	ddcon_init (installs it)
+;	ddvkd_init (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddcon_int0a,far
+DEFPROC	ddvkd_int0a,far
 	push	ax
 	mov	al,20h			; EOI the master PIC
 	out	20h,al
 	pop	ax
 	iret
-ENDPROC	ddcon_int0a
+ENDPROC	ddvkd_int0a
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1389,14 +1389,14 @@ ENDPROC	show_page			; fall into show_now (after con_opt)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; Everything from here to ddcon_init is for more than one console: switching
+; Everything from here to ddvkd_init is for more than one console: switching
 ; the focus, the virtual pages that consoles beyond an adapter's own pages
 ; use, the text modes that pages can have, unblocking contexts after a mode
 ; change (see release_mode), placing, opening, and closing contexts beside
 ; others, and updating the BIOS keyboard data of a program with its own (see
 ; set_bios).  A machine with 64K or less has room for none of it, so
-; ddcon_init ends the resident code here instead, sets one_con, and
-; ddcon_open then refuses a second console; nothing before this calls any of
+; ddvkd_init ends the resident code here instead, sets one_con, and
+; ddvkd_open then refuses a second console; nothing before this calls any of
 ; it for the only console (see chk_opt), which always has the focus and a page
 ; of its own.  The video memory selectors (see set_slot) are here too, since
 ; they exist only in protected mode, which needs more than 64K.
@@ -1596,7 +1596,7 @@ ENDPROC	set_hwmode
 ;
 ; Inputs:
 ;	DS = CONSOLE context
-;	[BP+4] = mode requested (ie, the AL that ddcon_int10 was given)
+;	[BP+4] = mode requested (ie, the AL that ddvkd_int10 was given)
 ;
 ; Outputs:
 ;	Carry clear if the mode was set in place; otherwise, carry set
@@ -1605,7 +1605,7 @@ ENDPROC	set_hwmode
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10
+;	ddvkd_int10
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_pmode
@@ -1665,7 +1665,7 @@ ENDPROC	set_pmode
 ; and neither does a request of -1, which never changes the mode, or a mode
 ; that it can use in a window (see chk_gmode).  chk_pmode
 ; checks just the mode (in AL), for set_pmode.  The only console (see
-; con_opt) is never on a virtual page, so ddcon_init skips its call there
+; con_opt) is never on a virtual page, so ddvkd_init skips its call there
 ; (see ioctl_offpage).
 ;
 ; Inputs:
@@ -1680,7 +1680,7 @@ ENDPROC	set_pmode
 ;	AL (chk_offpage only)
 ;
 ; Called by:
-;	ddcon_ioctl (chk_offpage), set_pmode (chk_pmode)
+;	ddvkd_ioctl (chk_offpage), set_pmode (chk_pmode)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_offpage
@@ -1780,7 +1780,7 @@ ENDPROC	swap_page
 ;
 ; save_screen
 ;
-; Called by ddcon_int10 before the BIOS sets a mode that set_pmode can't,
+; Called by ddvkd_int10 before the BIOS sets a mode that set_pmode can't,
 ; after swap_page has displayed the context's page.  The BIOS clears the
 ; adapter's memory, and the context then has the entire screen (see
 ; update_mode), so if no context has it yet, and other contexts on the
@@ -1807,7 +1807,7 @@ ENDPROC	swap_page
 ;	AX
 ;
 ; Called by:
-;	ddcon_int10
+;	ddvkd_int10
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	save_screen
@@ -1975,7 +1975,7 @@ ENDPROC	copy_alloc
 ;
 ; save_ctx
 ;
-; A context that ddcon_open puts in the adapter's memory while another
+; A context that ddvkd_open puts in the adapter's memory while another
 ; context is blocking it uses the other contexts' copy (see save_screen), or
 ; if there's none yet (eg, the context that has the screen was alone), a new
 ; one, which starts blank.
@@ -1991,7 +1991,7 @@ ENDPROC	copy_alloc
 ;	AX
 ;
 ; Called by:
-;	ddcon_open
+;	ddvkd_open
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	save_ctx
@@ -2920,11 +2920,11 @@ ENDPROC	set_mode
 ;
 ; Or if bit 7 of DH is set, the font is for as many rows as the adapter's scan
 ; lines have room for (font_rows), so it's kept as it is, and only a mode set
-; that asks for those rows loads it (see ddcon_setmode and load_rows); until
+; that asks for those rows loads it (see ddvkd_setmode and load_rows); until
 ; then, and in other consoles, 25-row modes use the adapter's own font.  Such
 ; a font has at least 8 lines, for 50 rows at most.  There's only one font at
 ; a time, whichever kind it is.  The only console has no fonts (see
-; ddcon_init).
+; ddvkd_init).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW (DDPRW_ADDR -> the characters' lines)
@@ -2949,7 +2949,7 @@ DEFPROC	set_font
 	jz	fn1			; no
 	cmp	ds:[CT_PORT].LB,0B4h	; is the context on it?
 	jne	fn2			; yes
-fn1:	jmp	ddcon_none
+fn1:	jmp	ddvkd_none
 fn2:	mov	ax,VIDEO_GETDCC
 	pushf
 	call	[video_int]
@@ -3058,7 +3058,7 @@ fn10:	pop	ds
 	pop	bp
 	pop	es
 	pop	di
-	jmp	ddcon_none
+	jmp	ddvkd_none
 ENDPROC	set_font
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -3502,7 +3502,7 @@ ENDPROC	chk_paged
 ;
 ; set_bios
 ;
-; The rest of ddcon_setkeys, for a request with CL bit 1 set, or one that
+; The rest of ddvkd_setkeys, for a request with CL bit 1 set, or one that
 ; ends the updates, which means that the program whose BIOS data it was (a
 ; V86 machine) has ended, normally or not (eg, DOS's reset_keys after a
 ; CTRL-ALT-DEL): if it left the context in one of an EGA or VGA's graphics
@@ -3520,7 +3520,7 @@ ENDPROC	chk_paged
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	ddcon_setkeys
+;	ddvkd_setkeys
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_bios

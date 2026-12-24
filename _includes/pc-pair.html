@@ -1,12 +1,13 @@
 {%- comment -%}
 Lays out two PC machines (include.id and include.id2) side by side (or one above the other, on a narrow page), each
-with its controls laid out compactly (see pc-layout.html); see machines/demos/bd/net/shared.
+with its controls laid out compactly (see pc-layout.html); see machines/demos/bd/net/shared.  Side by side, the two fill
+their columns and stay next to each other (see machine-columns and machine-pair-left in assets/css/pcjs.css).
 {%- endcomment %}
-<div class="pc-pair">
-<div>
+<div class="pc-pair machine-columns">
+<div class="machine-pair-left">
 {% include machine.html id=include.id %}
 </div>
-<div>
+<div class="machine-pair-right">
 {% include machine.html id=include.id2 %}
 </div>
 </div>

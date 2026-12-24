@@ -1,4 +1,6 @@
-The BASIC-DOS Serial Debugger Demo diskette boots with a local console and a debugger on a DEC VT100 connected to COM2 at 9600 baud.  On a machine with a hard disk, the console starts on drive A: too, but with the hard disk's folders in its PATH$ after the diskette's.  `DEBUG.COM` (in the **BD\\BIN** directory) is loaded by `DEVICE=` in CONFIG.BD, independently of BASDEV.  It opens and exclusively claims COM2; subsequent attempts to open that port fail.
+The hard disk's CONFIG.BD (below) has a startup menu for the debugger, after the console layout's and before networking's; its default is `No debugger`, so type the number of `Install debugger on COM2` and press **Enter**.  That choice's `DEVICE=` line loads `DEBUG.COM` (in the **BD\\BIN** directory) before any other driver, independently of BASDEV.  It opens and exclusively claims COM2; subsequent attempts to open that port fail.
+
+Since the debugger is installed first, the system reports every driver, program, and library that's loaded after it, and the debugger loads each one's [symbol file](/docs/bdman/cmd/external/debug/#symbols) from the same directory (the hard disk has one for every binary, hidden and last in each directory).  `LM` lists the loaded modules and their segments, `LN` displays the nearest symbol at or below an address, and any address can be a symbol (eg, `U COMMAND!cmdDir`).
 
 Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** (or BREAK).  The local machine stops and the terminal displays the interrupted registers, the current instruction, and a `-` prompt.  Type `?` for help, `R` to display registers, `U` to disassemble, `T` to single-step, `P` to step over a call, or `G` to resume the local session.  Breakpoints and any other INT 1 or INT 3 also enter the debugger.
 
@@ -23,15 +25,15 @@ Breakpoints use INT 3, so they work only in RAM.  While stopped, interrupts and 
 
 The resident driver uses local string and hex formatting with polling serial I/O.  The kernel's public `SPRINTF` and `ITOA` utilities enable interrupts and enter through the DOS dispatcher, so they are unsafe when the debugger has stopped inside DOS or an IRQ handler.  This deliberately duplicates a small amount of formatting code to keep inspection independent of the suspended kernel.  A selectable kernel formatter would first need a reentrant entry point that keeps interrupts disabled.  Only initialization calls DOS.
 
-The BASIC-DOS Tests diskette in drive B: has DBGTESTS.  Run `B:\TESTS\MISC\DBGTESTS` on the local console to check that COM2 is reserved and registers and flags survive INT 3; resume with `G` at each of its two stops.  The local console should report `DBGTESTS passed`.
+The hard disk's **TESTS\\MISC** directory has DBGTESTS.  Run `C:\TESTS\MISC\DBGTESTS` on the local console to check that COM2 is reserved and registers and flags survive INT 3; resume with `G` at each of its two stops.  The local console should report `DBGTESTS passed`.
 
-A successful build (`./mkdos.sh` or `./mk.sh`, with or without `debug`) updates this disk automatically (if PCJS is set; see gulpfile.js).  DEBUG kernel builds provide runtime assertions; the driver also works with release builds.  If the full DEBUG build reaches MASM's symbol-space limit in the command shell, the kernel and driver can still be built separately and used with the release shell.
+A successful build (`./mkdos.sh` or `./mk.sh`, with or without `debug`) updates the hard disk's image automatically (if PCJS is set; see gulpfile.js).  DEBUG kernel builds provide runtime assertions; the driver also works with release builds.  If the full DEBUG build reaches MASM's symbol-space limit in the command shell, the kernel and driver can still be built separately and used with the release shell.
 
 {{ include.options }}
 
-### **CONFIG.BD** from the BASIC-DOS Serial Debugger Demo Diskette
+### **CONFIG.BD** from the BASICDOS-20MB Hard Disk
 
 ```
-{% include_relative debug/CONFIG.BD %}
+{% include_relative CONFIG.BD %}
 ```
 {% include listings.html %}

@@ -365,7 +365,7 @@ _sm_find endp
 ;
 ; int sm_start(char *con, char *cmdline)
 ;
-; Opens a new console (con, eg, "CON:40,25,0,2,0"; see ddcon_open), loads a
+; Opens a new console (con, eg, "CON:40,25,0,2,0"; see ddvkd_open), loads a
 ; program into a new session on it (cmdline is the entire command line, as
 ; for DOS_UTL_LOAD), and starts it, as START does, and returns the session #,
 ; or the negative of an error code if it can't.
