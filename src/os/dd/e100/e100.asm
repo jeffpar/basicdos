@@ -35,6 +35,7 @@
 	include	pci.inc
 	include	e100.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 ;

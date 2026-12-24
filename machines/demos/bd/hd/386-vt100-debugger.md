@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with a VT100 Terminal and Debugger
+title: BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk, VT100 Console, and Debugger
 permalink: /machines/demos/bd/hd/386/vt100/debugger/
 redirect_from:
   - /machines/demos/bd/vt100/386/debugger/

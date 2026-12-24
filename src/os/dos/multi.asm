@@ -268,7 +268,7 @@ iq1:	LOCK_SCB
 	stosb				; FI_FCB (and carry is clear)
 	jmp	short iq9
 ;
-; Only protected mode has libraries, and keeps neload.asm (see set_fault).
+; Only protected mode has libraries, and keeps nelib.asm (see set_fault).
 ;
 iq4:	cmp	al,5			; a driver?
 	je	iqd			; yes

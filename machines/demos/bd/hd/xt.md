@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC XT Hard Disk
+title: BASIC-DOS on an IBM PC XT with 20Mb Hard Disk
 permalink: /machines/demos/bd/hd/xt/
 redirect_from:
   - /demos/bd/hd/xt/
@@ -12,7 +12,7 @@ machines:
     debugger: available
 ---
 
-The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, an Enhanced Color Display, two diskette drives, a 20Mb hard disk, and a serial mouse on COM1.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:) and runs one full-screen 80x25 console.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
+The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, an Enhanced Color Display, two diskette drives, a 20Mb hard disk, and a serial mouse on COM1.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer a console layout, networking, and a debugger: press **Enter** at each one for the default, which is one full-screen 80x25 console with networking.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
 {% include machine.html id="ibm5160" %}
 {% include modem.html id="ibm5160" %}

@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, COM1, COM2, No Video",
+  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, No Video",
   "defaults": {
     "ram": "640K",
     "fpu": "None",

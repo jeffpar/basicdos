@@ -380,7 +380,7 @@ A block's name can be followed by a colon and a list of conditions, separated by
 | *n*K | at least *n*K of conventional memory (eg, 256K or 640K) |
 | *n*M | at least *n*Mb of extended memory (eg, 1M) |
 
-Any other keyword is never met.  An EGA or VGA counts only as itself, so a machine with a VGA and an MDA meets VGA and MDA, but not CGA.  Memory is what the ROM BIOS reports, before any [MEMSIZE](#memsize) line.
+Any other keyword is never met.  COM3 and COM4 are met by a port at 3E8h or 2E8h, too, as the COM driver finds them, since IBM's ROM BIOS records only COM1 and COM2.  An EGA or VGA counts only as itself, so a machine with a VGA and an MDA meets VGA and MDA, but not CGA.  Memory is what the ROM BIOS reports, before any [MEMSIZE](#memsize) line.
 
 For example, this CONFIG.BD offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 

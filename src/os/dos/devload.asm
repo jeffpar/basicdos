@@ -15,6 +15,7 @@
 	include	dos.inc
 	include	dosapi.inc
 	include	cpu.inc
+	include	symapi.inc
 
 DOS	segment word public 'CODE'
 
@@ -174,6 +175,8 @@ ENDPROC	dev_auto
 ;	dev_auto
 ;
 DEFPROC	dev_load,DOS
+	mov	ah,SYMN_FILE
+	int	INT_SYM			; tell a debugger (DS:DX -> its path)
 	mov	ax,DOS_HDL_OPENRO
 	int	21h
 	jc	dl9
@@ -307,6 +310,15 @@ dl11:	push	dx
 	call	far ptr DDINT_CPU
 	pop	dx			; DX = code selector (or segment)
 	push	ds
+;
+; Tell a debugger where the driver is (see symapi.inc).
+;
+	push	es
+	pop	ds
+	ASSUME	DS:NOTHING
+	mov	cx,dx
+	mov	ax,(SYMN_SEG SHL 8) OR SYMT_IMAGE
+	int	INT_SYM
 	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS

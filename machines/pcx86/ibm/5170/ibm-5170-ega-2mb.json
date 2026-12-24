@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, EGA, Serial Mouse, NE2000",
+  "name": "IBM PC AT, 2Mb RAM, 20Mb Hard Disk, EGA",
   "defaults": {
     "ram": "2Mb",
     "fpu": "None",

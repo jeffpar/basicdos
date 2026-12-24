@@ -31,7 +31,8 @@
     "  final        built only with FINAL binaries (so it's only in disks/current)",
     "  debug        built only with DEBUG binaries, and (as a download) only in disks/current",
     "  syms         also has each binary's symbol file (the SYM file that the build makes beside it, which DEBUG.COM",
-    "               loads), in the binary's folder (eg, BASDOS.SYM in the root, and BD/BIN/FIND.SYM)",
+    "               loads), in the binary's folder (eg, BASDOS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
+    "               on the disk is hidden, and they're the last entries of each directory that has any",
     "  kb           its size, if not 360"
   ],
   "lists": {

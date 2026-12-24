@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with a CD-ROM Drive and Debuggers
+title: BASIC-DOS on a COMPAQ DeskPro 386 with CD-ROM and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/cdrom/386/debug/debugger/
 redirect_from:
   - /machines/demos/bd/cdrom/debug/386/debugger/

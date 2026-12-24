@@ -36,6 +36,7 @@
 	include	pci.inc
 	include	rtl8139.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 ;

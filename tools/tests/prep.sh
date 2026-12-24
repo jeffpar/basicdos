@@ -69,11 +69,14 @@ if [ "$(basename "$dir")" = fpe ]; then
 fi
 #
 # The fpu configuration, which has HELP.TXT instead, leaves out TESTS\MISC (which no script runs there; use fpe for
-# those programs), and MSDOS.COM and VI.COM (which no test that quick.sh runs there uses), so that there's enough free
-# space for CMDS (eg, the directories its COPY /S test creates).
+# those programs), MSDOS.COM and VI.COM (which no test that quick.sh runs there uses), and the regression tests that
+# need the most free space themselves (BUFTESTS, FCBTESTS, FILEIO, HARDERR, IOERR, and MOVES, which quick.sh runs on
+# fpe, and which REGRESS.BAT can't find here), so that there's enough free space for CMDS (eg, the directories its
+# COPY /S test creates), even with the larger system files of a DEBUG build.
 #
 if [ "$(basename "$dir")" = fpu ]; then
     files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(MSDOS|VI)\.COM$'))
+    files_regress=($(printf '%s\n' "${files_regress[@]}" | grep -v -E '/((BUFTESTS|FCBTESTS|HARDERR|IOERR)\.COM|(FILEIO|IOERR|MOVES)\.BAS)$'))
     files_misc=()
 fi
 #

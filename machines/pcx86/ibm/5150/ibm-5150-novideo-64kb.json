@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC, 64Kb RAM, Dual Floppy Drives, COM1, No Video",
+  "name": "IBM PC, 64Kb RAM, Dual Floppy Drives, No Video",
   "defaults": {
     "ram": "64K",
     "fpu": "None",

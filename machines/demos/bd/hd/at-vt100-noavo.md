@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC AT with a VT100 Terminal (No AVO)
+title: BASIC-DOS on an IBM PC AT with 20Mb Hard Disk and VT100 Console (No AVO)
 permalink: /machines/demos/bd/hd/at/vt100/noavo/
 redirect_from:
   - /machines/demos/bd/vt100/at/noavo/

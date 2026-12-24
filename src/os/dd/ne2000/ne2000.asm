@@ -29,6 +29,7 @@
 	include	eth.inc
 	include	ne2000.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 ;

@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC AT with a CD-ROM Drive and Debuggers
+title: BASIC-DOS on an IBM PC AT with CD-ROM and VT100 and PCjs Debuggers
 permalink: /machines/demos/bd/cdrom/at/debug/debugger/
 redirect_from:
   - /machines/demos/bd/cdrom/debug/at/debugger/

@@ -405,8 +405,19 @@ async function runDemo(demo)
         // PCjs supplies a PC or XT's date and time, so its first SHELL shouldn't prompt for them, but if one
         // does on a serial console (eg, the Terminal demo), we press Enter.
         //
-        let halted = spec.halt;
+        let halted = spec.halt, menus = 0;
         const tick = async (i, s) => {
+            //
+            // The hard disk's CONFIG.BD has startup menus, which wait for a choice, so at each one, we press Enter
+            // for its default (together, the configuration that these checks expect: protected mode where the
+            // machine has it, one video console that runs HELLO, networking, and no debugger); the screen keeps
+            // every menu's prompt until the system starts, so a new one is one more than we've answered.
+            //
+            const prompts = (s.screen.match(/Enter a choice: \d/g) || []).length;
+            if (prompts > menus && !s.typing) {
+                menus = prompts;
+                await page.evaluate(`__dx.type("\\r", 0, ${ms})`);
+            }
             //
             // A debugger loaded with /H stops the machine as it starts, and waits at its prompt (eg, "[1]") for a G.
             //

@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 80287, 20Mb Hard Disk, CGA, Serial Mouse",
+  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, CGA",
   "defaults": {
     "ram": "640K",
     "fpu": "80287",

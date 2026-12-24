@@ -1,14 +1,14 @@
 	@ECHO OFF
-	REM Usage: MK [FINAL or DEBUG] [CLEAN] (FINAL is the default, unless
-	REM there's an MKDEBUG file in the parent directory, as there is on a
-	REM hard disk with DEBUG binaries; CLEAN deletes everything in each OBJ
-	REM folder for a clean build).
+	REM Usage: MK [FINAL or DEBUG] [CLEAN] (the default is the mode of the
+	REM BASIC-DOS that's running, which DOS function 30h returns in CL, so
+	REM a hard disk with DEBUG binaries builds DEBUG ones; CLEAN deletes
+	REM everything in each OBJ folder for a clean build).
 	REM Builds BASIC-DOS on BASIC-DOS (eg, in SRC on BASICDOS-20MB).
 	REM NOTE: MAKE can't tell when the mode changes, so use CLEAN to
 	REM rebuild everything in a new mode.  ERRORLEVEL is 1 if MK fails
 	REM (E saves it, since a command that works, like CD, resets it).
 	M$ = UCASE$(ARG$(1))
-	IF M$ = "" AND EXISTS("..\MKDEBUG") THEN M$ = "DEBUG"
+	DOS &H3000 : IF M$ = "" AND (DOS(2) AND 1) THEN M$ = "DEBUG"
 	IF M$ = "" THEN M$ = "FINAL"
 	IF M$ <> "FINAL" AND M$ <> "DEBUG" THEN 200
 	C$ = UCASE$(ARG$(2))

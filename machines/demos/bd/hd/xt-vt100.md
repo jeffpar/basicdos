@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC XT with a VT100 Terminal
+title: BASIC-DOS on an IBM PC XT with 20Mb Hard Disk and VT100 Console
 permalink: /machines/demos/bd/hd/xt/vt100/
 redirect_from:
   - /machines/demos/bd/vt100/xt/

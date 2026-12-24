@@ -798,6 +798,25 @@ gh1:	lodsw
 	or	bx,dx
 gh2:	shl	dx,1
 	loop	gh1
+;
+; The IBM ROM BIOS looks only for COM1 and COM2, so a COM3 or COM4 that it
+; didn't find is looked for as the COM driver does (see ddcom_init): a UART
+; at its usual port (3E8h or 2E8h) keeps the line control setting we write.
+;
+	ASSERT	HW_COM4,EQ,80h
+	mov	dx,03E8h + REG_LCR	; COM3's usual port
+	mov	cl,HW_COM3
+gh2a:	test	bl,cl			; did the BIOS find the port?
+	jnz	gh2b			; yes
+	mov	al,LCR_DATA8
+	out	dx,al
+	in	al,dx
+	cmp	al,LCR_DATA8		; did a UART keep the setting?
+	jne	gh2b			; no
+	or	bl,cl
+gh2b:	dec	dh			; then COM4's (2E8h)
+	shl	cl,1
+	jnc	gh2a
 	mov	ax,[MEMORY_SIZE]
 	mov	cx,[RS232_BASE]
 	mov	dl,byte ptr [BOOT_KEY]

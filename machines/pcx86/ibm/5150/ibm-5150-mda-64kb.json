@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC, 64Kb RAM, Dual Floppy Drives, MDA, No Ports",
+  "name": "IBM PC, 64Kb RAM, Dual Floppy Drives, MDA",
   "defaults": {
     "ram": "64K",
     "fpu": "None",

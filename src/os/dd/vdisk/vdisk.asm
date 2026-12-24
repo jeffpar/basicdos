@@ -49,6 +49,7 @@
 	include	cpu.inc
 	include	version.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 ;

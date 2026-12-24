@@ -17,4 +17,4 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-{% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA, No Ports" %}
+{% include machine.html id="ibm5150" name="IBM PC, 256Kb RAM, Dual Floppy Drives, MDA" %}

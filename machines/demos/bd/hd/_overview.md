@@ -1,4 +1,4 @@
-These machines have no diskettes loaded; instead, they boot BASIC-DOS from a 20Mb hard disk (drive C:) and run one full-screen 80x25 console.
+These machines have no diskettes loaded; instead, they boot BASIC-DOS from a 20Mb hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer the same choices as the 1.44M release diskette's.
 
 The hard disk has the system files and CONFIG.BD in the root directory, along with these subdirectories:
 
@@ -9,7 +9,14 @@ The hard disk has the system files and CONFIG.BD in the root directory, along wi
 - **TESTS** contains BENCH.BAS, STRESS.BAT, and REGRESS.BAT, which runs the regression tests in its **REGRESS** subdirectory (eg, DOSTESTS.COM; type `CD \TESTS` and then `REGRESS`); its **MISC** subdirectory has other test programs (eg, GFXTESTS.BAS, and the BAT and EXE versions of PRIMES)
 - **TOOLS\BIN** contains MASM5, MASM, LINK, MAKE, EXE2BIN, and the other tools used to build BASIC-DOS, along with DISKREAD.COM, DISKWRIT.COM, SYMDEB.EXE, and MSBASIC.EXE
 
-CONFIG.BD sets PATH$ to `C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN`, so programs in those directories (including the PC DOS 1.00 BASIC samples in C:\BD\SAMPLES) can be run from anywhere, and the session's SHELL line runs `HELLO.BAT` to display a colorful greeting.
+CONFIG.BD sets PATH$ to `C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN`, so programs in those directories (including the PC DOS 1.00 BASIC samples in C:\BD\SAMPLES) can be run from anywhere.  Its startup menus, each of which lists only what the machine supports, are:
+
+1. On an 80286 or later, real mode or protected mode (the default is the most protected mode that the processor has)
+2. A console layout: one video console (the default), whose SHELL line runs `HELLO.BAT` to display a colorful greeting; the split-screen demo; the multiple console demo; or a video console and another on a VT100 terminal connected to COM1
+3. No networking, or the networking drivers (the default), each of which is installed only if the machine has its adapter
+4. No debugger (the default), or [DEBUG](/docs/bdman/cmd/external/debug/) as a driver, on a terminal connected to COM1, COM2, or COM3 (eg, the VT100 on the [Networking](/machines/demos/bd/net/386/debug/) demos' debugger pages)
+
+Pressing **Enter** at a menu selects its default, and none of the menus has a time limit.
 
 Type `CLAUDE` to ask Claude questions; the page asks for your Claude API key, or you can add it to the page's address as `#claudekey=` followed by the key (see [CLAUDE](/docs/bdman/cmd/external/claude/)).
 

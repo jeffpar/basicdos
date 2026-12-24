@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA, Serial Mouse",
+  "name": "IBM PC, 256Kb RAM, Dual Floppy Drives, MDA and CGA",
   "defaults": {
     "ram": "256K",
     "fpu": "None",

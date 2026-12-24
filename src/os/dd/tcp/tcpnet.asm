@@ -26,6 +26,7 @@
 	include	eth.inc
 	include	tcp.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<find_ct,get_ip,get_num,get_ticks,go_back,in_flight,poll_tick>

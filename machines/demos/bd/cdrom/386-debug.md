@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with a CD-ROM Drive and Debugger on VT100
+title: BASIC-DOS on a COMPAQ DeskPro 386 with CD-ROM and VT100 Debugger
 permalink: /machines/demos/bd/cdrom/386/debug/
 redirect_from:
   - /machines/demos/bd/cdrom/debug/386/
@@ -26,7 +26,7 @@ machines:
 
 The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 2Mb of memory (640K of conventional memory and 1Mb of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with the hard disk's folders (on drive C:) in PATH$, and the CD-ROM drive is drive D:.
 
-Pressing **Esc** at the boot message boots from the hard disk without the debugger.
+Pressing **Esc** at the boot message boots from the hard disk, whose [startup menus](/docs/bdman/cfg/#startup-menus) install no debugger by default (press **Enter** at each one).
 
 {% include vt100-demo.html id="deskpro386" %}
 

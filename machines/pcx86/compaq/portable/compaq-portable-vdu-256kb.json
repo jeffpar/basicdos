@@ -1,5 +1,5 @@
 {
-  "name": "COMPAQ Portable, 256Kb RAM, Dual Floppy Drives, Monochrome Graphics, Serial Mouse",
+  "name": "COMPAQ Portable, 256Kb RAM, Dual Floppy Drives, Monochrome Graphics",
   "defaults": {
     "ram": "256K",
     "fpu": "None",

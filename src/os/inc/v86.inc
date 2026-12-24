@@ -124,10 +124,12 @@
 ;	it), a hardware interrupt exits after the system's handler (V86X_TICK),
 ;	and anything else is a fault (V86X_FAULT, with VR_EIP at the
 ;	instruction): it has no ports, no vectors of its own, and IOPL 0.
-;	An INT 3 doesn't exit: the system's INT 03h handler gets it (eg, a
+;	An INT 3 goes to the system's INT 03h handler first (eg, a
 ;	debugger's, which AL = 2 and 3 give the machine's registers), with
 ;	VR_VEC = 03h, and so does a single-step trap after AL = 3 with a
-;	nonzero VR_VEC, and then the machine runs again.  That handler gets
+;	nonzero VR_VEC, and then the machine runs again, unless it was an
+;	INT 3 and the handler didn't call AL = 3: that exits (V86X_INT), so
+;	that the host can give it to a debugger at ring 3.  That handler gets
 ;	a fault, too, before the exit (with the fault's VR_VEC and VR_ERR),
 ;	as it does an INT 3 that follows a NOP (a failed assertion, which
 ;	then exits as a fault with VR_VEC = 03h); if it calls AL = 3, the

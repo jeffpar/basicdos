@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC XT Hard Disk with Debugger
+title: BASIC-DOS on an IBM PC XT with 20Mb Hard Disk and Debugger
 permalink: /machines/demos/bd/hd/xt/debugger/
 redirect_from:
   - /demos/bd/hd/xt/debugger/

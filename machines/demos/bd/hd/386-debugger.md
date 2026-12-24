@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 Hard Disk with Debugger
+title: BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk and Debugger
 permalink: /machines/demos/bd/hd/386/debugger/
 redirect_from:
   - /demos/bd/hd/386/debugger/

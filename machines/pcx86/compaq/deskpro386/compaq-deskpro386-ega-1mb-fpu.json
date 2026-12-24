@@ -1,5 +1,5 @@
 {
-  "name": "COMPAQ DeskPro 386, 1Mb RAM, 80387, 20Mb Hard Disk, EGA, Serial Mouse",
+  "name": "COMPAQ DeskPro 386, 1Mb RAM, 20Mb Hard Disk, EGA",
   "defaults": {
     "ram": "1Mb",
     "fpu": "80387",

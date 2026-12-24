@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC AT Hard Disk with Debugger
+title: BASIC-DOS on an IBM PC AT with 20Mb Hard Disk and Debugger
 permalink: /machines/demos/bd/hd/at/debugger/
 redirect_from:
   - /demos/bd/hd/at/debugger/

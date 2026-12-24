@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on a COMPAQ DeskPro 386 with a VT100 Terminal (No AVO)
+title: BASIC-DOS on a COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Console (No AVO)
 permalink: /machines/demos/bd/hd/386/vt100/noavo/
 redirect_from:
   - /machines/demos/bd/vt100/386/noavo/

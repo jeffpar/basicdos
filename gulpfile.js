@@ -91,7 +91,8 @@ function checkOutput(task, outputFile)
  * download too, its one image is in disks/current, with the other distribution diskettes (so it's updated only when
  * DEBUG binaries exist, either current or saved).  A disk marked "syms" also has the symbol
  * file (for DEBUG.COM) that the build makes beside each binary (eg, FIND.SYM, in src/os/util/misc/obj with FIND.COM),
- * in the binary's folder on the disk (see stageDisk()).  "gulp demos" (which mk.sh and mkdos.sh run after a build)
+ * in the binary's folder on the disk (see stageDisk()), as a hidden file, after the folder's other entries.  "gulp
+ * demos" (which mk.sh and mkdos.sh run after a build)
  * updates the set of the current build mode (the mode of the last mkdos.sh or mk.sh build, which tools/pc/disks/mkmode
  * records), and "gulp build" updates both.  A diskette whose mode isn't the current one gets that mode's saved binaries
  * (see SAVED), so any change to a diskette's files (eg, its CONFIG.BD) updates it in both sets ("gulp watch" updates
@@ -148,6 +149,13 @@ const DIQUIET = VERBOSE? "" : " --quiet";
  * On every disk, the rest of BD's folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
 const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
+/*
+ * On a disk marked "syms", the symbol files are hidden (DEBUG.COM opens them by name, and DIR /A lists them), and
+ * they're the last entries of every directory that has any, so that they aren't in the way of the files that are
+ * read at startup; diskimage.js and pc.js both do that with --last and --attr (quoted, since each has a "*").
+ */
+const SYMLAST = "\"*.SYM\"";
+const SYMATTRS = "\"*.SYM:AH\"";
 /*
  * A diskette marked "dos32" (eg, BASICDOS-1440K) also has BASDOS32.COM, the kernel for an 80386 or later, in its root,
  * after BASDOS.COM, as a read-only hidden system file, too; pc.js adds it to a hard disk only if the hard disk is a FAT32
@@ -327,7 +335,8 @@ function stageDisk(diskName, mode)
     /*
      * On a disk marked "syms", a binary's symbol file (the file with its name and the extension SYM, in the same
      * build folder, if there is one) goes in the same folder as the binary, with the same date; the root's symbol
-     * files are listed after its other entries.
+     * files are listed after its other entries, and buildDisk() makes every folder's symbol files its last entries,
+     * and hidden (see SYMLAST and SYMATTRS).
      */
     let copySym = function(file, dirTarget, dated) {
         if (!disk.syms || !/[\\\/](obj|bin)[\\\/][^\\\/]+\.(COM|EXE|SYS|DLL)$/i.test(file)) return;
@@ -383,15 +392,6 @@ function stageDisk(diskName, mode)
         if (disk.autoexec && launchesAutoexec) copyFiles([disk.autoexec], dirStage, "AUTOEXEC.BAT", true);
     }
     if (disk.dos32 && !disk.data && !disk.hd) copyFiles([DOS32], dirStage, undefined, true);
-    /*
-     * MK.BAT (in SRC, and in SRC\SDK) builds FINAL binaries unless there's an MKDEBUG file in the root directory, so
-     * the hard disk gets one if its binaries are DEBUG.
-     */
-    if (disk.hd && mode == "DEBUG") {
-        fs.writeFileSync(path.join(dirStage, "MKDEBUG"), "");
-        fs.utimesSync(path.join(dirStage, "MKDEBUG"), DIST_DATE, DIST_DATE);
-        entries.push(path.join(dirStage, "MKDEBUG"));
-    }
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
         if (!files.length) continue;
@@ -502,11 +502,14 @@ function buildDisk(diskName, mode, diskImage)
                 }
             }
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
-                  " --order=" + order.join(",") + "," + SYSORDER + " --save=" + diskNew;
+                  " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST + " --attr=" + SYMATTRS : "") + " --save=" + diskNew;
         } else {
+            let attrs = [];
+            if (!disks[diskName].data) attrs.push(SYSATTRS + (disks[diskName].dos32? ",BASDOS32.COM:RHS" : ""));
+            if (disks[diskName].syms) attrs.push(SYMATTRS);
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files \"" + entries.join(",") + "\"" +
-                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM") + " --attr=" + SYSATTRS +
-                    (disks[diskName].dos32? ",BASDOS32.COM:RHS" : "")) +
+                  (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM")) +
+                  (attrs.length? " --attr=" + attrs.join(",") : "") + (disks[diskName].syms? " --last=" + SYMLAST : "") +
                   " --order=" + SYSORDER + " --output " + diskNew +
                   " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" +
                   (disks[diskName].lfn? " --lfn" : "") + DIQUIET;

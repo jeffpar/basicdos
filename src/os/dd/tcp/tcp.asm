@@ -96,6 +96,7 @@
 	include	eth.inc
 	include	tcp.inc
 
+DEV	group	CODE
 CODE	segment word public 'CODE'
 
 	EXTNEAR	<arp_in,arp_resolve,dns_lookup,ip_hdr,link_idle,link_up,pseudo>

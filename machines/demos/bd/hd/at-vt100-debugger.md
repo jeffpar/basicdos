@@ -1,6 +1,6 @@
 ---
 layout: page
-title: BASIC-DOS on an IBM PC AT with a VT100 Terminal and Debugger
+title: BASIC-DOS on an IBM PC AT with 20Mb Hard Disk, VT100 Console, and Debugger
 permalink: /machines/demos/bd/hd/at/vt100/debugger/
 redirect_from:
   - /machines/demos/bd/vt100/at/debugger/

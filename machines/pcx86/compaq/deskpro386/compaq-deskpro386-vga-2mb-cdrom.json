@@ -1,5 +1,5 @@
 {
-  "name": "COMPAQ DeskPro 386, 2Mb RAM, 20Mb Hard Disk, Multimedia",
+  "name": "COMPAQ DeskPro 386, 2Mb RAM, 20Mb Hard Disk, CD-ROM, VGA",
   "defaults": {
     "ram": "2Mb",
     "fpu": "None",

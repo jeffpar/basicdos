@@ -256,11 +256,33 @@ lh7a:	mov	word ptr ds:[LED_REGS].VR_EAX,ax
 	or	byte ptr ds:[LED_REGS].VR_EFL,FL_CARRY
 	jmp	lh1
 ;
+; An INT 3, or a single-step trap, becomes an INT 3 of our own, for a
+; debugger at ring 3 (CPU has already given one at ring 0 the INT 3, and
+; any fault; see fl_event), which it asks for by setting LED_DBG (so that
+; one at ring 0 never sees ours): it finds the machine's registers here, in
+; LED_REGS, and zeroes VR_VEC if the machine should run again.  Without
+; one, we ignore the machine's INT 3, as DOS does a 16-bit program's.
+;
+lh8:	mov	bx,ds:[LED_REGS].VR_VEC
+	cmp	bx,INT_BP		; an INT 3 (or an assertion's)?
+	je	lh8b			; yes
+	cmp	bx,INT_DB		; a single-step trap?
+	jne	lh8d			; no
+lh8b:	mov	cx,ds:[LED_DBG]
+	jcxz	lh8e			; no debugger at ring 3 wants it
+	int	3
+	cmp	ds:[LED_REGS].VR_VEC,0	; did the debugger take it?
+	je	lh8c			; yes
+lh8e:	cmp	al,V86X_INT		; no, so was it an INT,
+	jne	lh8d
+	cmp	bl,INT_BP		; and an INT 3?
+	jne	lh8d			; no
+lh8c:	jmp	lh1
+;
 ; A fault (or an INT that the program can't issue, which is reported as the
 ; general protection fault that it would be in any ring 3 program).
 ;
-lh8:	mov	bx,ds:[LED_REGS].VR_VEC
-	mov	dx,word ptr ds:[LED_REGS].VR_ERR
+lh8d:	mov	dx,word ptr ds:[LED_REGS].VR_ERR
 	cmp	al,V86X_INT
 	jne	lh8a
 	shl	bx,3
@@ -300,8 +322,9 @@ lh_mem:	mov	di,word ptr ds:[LED_REGS].VR_EBX
 	mov	bx,LED_REGS + VR_EBX	; (DX:CX = the most it could add)
 lhm1:	mov	[bx],cx
 	mov	[bx+2],dx
-	jc	lh7a
-	jmp	lh1
+	jnc	lhm2
+	jmp	lh7a
+lhm2:	jmp	lh1
 ;
 ; LEF_RW: transfer ECX bytes at DS:EDX, as much at a time as one selector
 ; covers (see fl_lin), until they're all done, or one transfers less than it

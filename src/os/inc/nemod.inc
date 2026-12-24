@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; NEMOD is the kernel's record of a library that's loaded (see neload.asm),
+; NEMOD is the kernel's record of a library that's loaded (see nelib.asm),
 ; which DOS_UTL_QRYSCB copies for LIST MODULES (see item_query).  Its users
 ; are the programs' IDs (see ne_who), which are also what DOS_UTL_QRYSCB
 ; returns for a program (see PROGINFO in query.inc).
@@ -22,3 +22,13 @@ NM_NUSERS	dw	?	; 3Dh: # of programs that use it
 NM_USERS	dw	?	; 3Fh: their IDs (up to NM_MAXUSERS)
 NEMOD		ends
 NM_SIZE		equ	256	; size of NEMOD with all its users (see NEBUF)
+;
+; While a module is being loaded, its block holds its NE header at NEBUF (see
+; neload.asm), which is where a library's record ends, so that's what limits
+; its users.
+;
+	IFDEF	DOSNE			; (which has the PSP's definition)
+NEBUF		equ	size PSP
+NM_MAXUSERS	equ	(NEBUF - NM_USERS) / 2
+	ASSERT	NEBUF,EQ,NM_SIZE
+	ENDIF

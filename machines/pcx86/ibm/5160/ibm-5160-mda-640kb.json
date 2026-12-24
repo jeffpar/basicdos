@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, MDA, Serial Mouse",
+  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, MDA",
   "defaults": {
     "ram": "640K",
     "fpu": "None",

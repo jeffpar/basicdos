@@ -66,6 +66,7 @@ CODE	segment word public 'CODE'
 	DEFWORD	sym_mptr,0		; -> its map's name, if any
 	DEFWORD	sym_pseg,0		; sym_place's segment (or selector),
 	DEFWORD	sym_pnum,0		; and segment number (-1 for all)
+	DEFWORD	sym_plim,-1		; and limit in real mode (see spl_seg)
 	DEFWORD	sym_new,0		; -> sym_tab entry that sym_load fills
 	DEFWORD	sym_own,0		; its SYI_OWNER (0 if DOS has it)
 	DEFWORD	sym_nldt,0		; and its SYI_LDT
@@ -157,7 +158,7 @@ ENDPROC	sym_rd
 ;	AX
 ;
 ; Called by:
-;	sad_seg, snr_seg
+;	snr_seg, sym_ent
 ;
 DEFPROC	sym_rdw
 	push	cx
@@ -215,7 +216,7 @@ ENDPROC	sym_rdn
 ;	AX, DX, SI
 ;
 ; Called by:
-;	sad_seg, snr_seg
+;	snr_seg, sym_ent
 ;
 DEFPROC	sym_rdv
 	push	cx
@@ -232,6 +233,36 @@ DEFPROC	sym_rdv
 	inc	si			; (which leaves carry clear)
 srv9:	ret
 ENDPROC	sym_rdv
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sym_ent
+;
+; Reads the symbol of an entry in the current segment's table (see sym_rdw
+; and sym_rdv).
+;
+; Inputs:
+;	BX = offset of the entry
+;
+; Outputs:
+;	Carry clear if successful: DX:AX = the symbol's value, and SI -> its
+;	name (in sym_buf, as for sym_rdn)
+;
+; Modifies:
+;	AX, DX, SI, DI
+;
+; Called by:
+;	sad_seg, sdv_seg, sls_seg
+;
+DEFPROC	sym_ent
+	mov	di,bx
+	call	sym_rdw			; AX = offset of its SYMDEF
+	jc	sen9
+	xchg	di,ax
+	add	di,[sym_seg]
+	call	sym_rdv
+sen9:	ret
+ENDPROC	sym_ent
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -778,12 +809,7 @@ DEFPROC	sad_seg
 	call	sym_inmap		; in the map that's wanted?
 	jne	sds8			; no
 	jcxz	sds8
-sds3:	mov	di,bx
-	call	sym_rdw			; AX = offset of the next SYMDEF
-	jc	sds8
-	xchg	di,ax
-	add	di,[sym_seg]
-	call	sym_rdv			; DX:AX = its value, SI -> its name
+sds3:	call	sym_ent			; DX:AX = its value, SI -> its name
 	jc	sds8
 	mov	[sym_val].LW,ax
 	mov	[sym_val].HW,dx
@@ -980,12 +1006,7 @@ sls1:	call	newline
 	cmp	[sym_mlen],0		; list its symbols, too?
 	je	sls9			; no
 	jcxz	sls9
-sls2:	mov	di,bx
-	call	sym_rdw			; AX = offset of the next SYMDEF
-	jc	sls9
-	xchg	di,ax
-	add	di,[sym_seg]
-	call	sym_rdv			; DX:AX = its value, SI -> its name
+sls2:	call	sym_ent			; DX:AX = its value, SI -> its name
 	jc	sls9
 	push	bx
 	push	cx
@@ -1073,7 +1094,7 @@ ENDPROC	sls_adr
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	com_sym (via sym_prog), sym_int (also via sym_prog)
+;	com_sym (via sym_prog), le_sym, sym_int (also via sym_prog)
 ;
 DEFPROC	sym_prog
 	test	ch,ch			; is only CS known?
@@ -1172,7 +1193,7 @@ spl1:	add	bx,ax			; BX = its segment
 	mov	dl,[sym_pmode]
 	test	dl,ADDR_SEL		; a selector?
 	jnz	spl3			; yes
-	mov	ax,-1
+	mov	ax,[sym_plim]		; (-1, unless sym_int knows its limit)
 spl3:	mov	[si].SD_LIMIT,ax
 	mov	[si].SD_RSVD,cx		; (bits 16-31 of an object's)
 	or	dl,SD_PLACED
@@ -1442,7 +1463,7 @@ sin0:	push	ax
 	inc	[sym_pend]
 	jmp	short sin8
 ;
-; SYMN_FREE: BX = the PSP.
+; SYMN_FREE: BX = the owner (a PSP, or a library's record).
 ;
 sin6:	push	bx
 	mov	di,offset sym_buf
@@ -1457,11 +1478,16 @@ sin7a:	add	bx,size SYMIMG
 	jae	sin8
 	cmp	[bx].SYI_LEN,0		; a file?
 	je	sin7a			; no
-	cmp	[bx].SYI_OWNER,dx	; that PSP's?
+	cmp	[bx].SYI_OWNER,dx	; that owner's?
 	jne	sin7a			; no
-	cmp	[bx].SYI_LDT,cx		; (in that LDT)
-	jne	sin7a
-	mov	[bx].SYI_LEN,0
+;
+; An owner in the GDT (a library's record) is the same in every LDT.
+;
+	test	dl,4			; an LDT selector (or a segment)?
+	jz	sin7b			; no
+	cmp	[bx].SYI_LDT,cx		; in this LDT?
+	jne	sin7a			; no
+sin7b:	mov	[bx].SYI_LEN,0
 	dec	[sym_cnt]
 	jmp	sin7a
 sin8:	pop	es
@@ -1477,12 +1503,13 @@ sin8:	pop	es
 	iret
 	ASSUME	DS:CODE
 ;
-; SYMN_SEG: AL = SYMT_*, BP = the program's PSP, and CX = its CS (SYMT_IMAGE)
-; or SS:DI -> SYMPARMS (SYMT_FLAT).  The LDTR is zero in real mode, and so
-; is all that CPU returns when it's the 8086 driver.
+; SYMN_SEG: AL = SYMT_*, BP = the owner (eg, the program's PSP), and CX, DX,
+; and SS:DI are what the type says (see symapi.inc).  The LDTR is zero in
+; real mode, and so is all that CPU returns when it's the 8086 driver.
 ;
 sin2:	push	ax
 	push	cx
+	push	dx
 	push	di
 	sub	ax,ax
 	xchg	al,[sym_pend]
@@ -1507,22 +1534,59 @@ sin3:	and	al,ADDR_SEL		; (the MSW's PE bit)
 	mov	[sym_cur],ax
 sin4:	cli
 	pop	di
+	pop	dx
 	pop	cx
 	pop	ax
 	mov	bx,[sym_cur]
-	test	bx,bx			; does the program have a file?
-	jz	sin5a			; no
+	test	bx,bx			; is there a file for it?
+	jz	sin4c			; no
 	mov	[sym_img],bx
 	cmp	al,SYMT_FLAT
 	je	sin5
-	cmp	al,SYMT_IMAGE
-	jne	sin5a
-	xchg	ax,cx			; AX = CS
-	mov	cl,[bx].SYI_MODE
-	mov	ch,cl
+	mov	ah,[bx].SYI_MODE
+	xchg	ax,cx			; AX = segment (or selector),
+	xchg	cl,ch			; CL = its ADDR_* flags, CH = SYMT_*
+	cmp	ch,SYMT_DEV
+	je	sin6a
+	jb	sin5a			; (SYMT_SEG: segment DX is at AX)
+	cmp	ch,SYMT_IMAGE
+	jne	sin4c
+;
+; SYMT_IMAGE comes last, and by then, a program may have loaded a library,
+; whose file isn't the program's (and SYMT_SEG placed the segments of both).
+;
+	cmp	[bx].SYI_OWNER,bp	; is the file this owner's?
+	jne	sin4c			; no
+;
+; In real mode, a segment has no limit, but an image that's all of its
+; block (see sym_prog) has the block's, which keeps the symbols of code that
+; a driver or the kernel has freed away from whatever is there now.
+;
+	test	cl,ADDR_SEL
+	jnz	sin4a
+	cmp	ax,bp			; is the image its owner's block?
+	jne	sin4a			; no
+	push	ax
+	push	cx
+	xchg	cx,ax
+	mov	dx,-1			; DX:CX = the block
+	mov	bx,dx
+	mov	di,offset sym_fname	; (which is free, with its file loaded)
+	mov	ah,CPU_QUERY
+	call	cpu_call
+	pop	cx
+	pop	ax
+	jc	sin4a
+	mov	dx,[sym_fname].PMB_LEN.LW
+	dec	dx
+	cmp	[sym_fname].PMB_LEN.HW,0; is the block less than 64K?
+	jne	sin4a			; no
+	mov	[sym_plim],dx
+sin4a:	mov	ch,cl
 	mov	bx,bp			; BX = PSP
 	call	sym_prog
-	jmp	short sin5a
+sin4b:	or	[sym_plim],-1
+sin4c:	jmp	sin8
 sin5:	push	ds
 	push	ss
 	pop	ds
@@ -1533,9 +1597,168 @@ sin5:	push	ds
 	pop	ds
 	mov	dx,[sym_parm].SP_NUM
 	mov	cl,ADDR_LIN
-	call	sym_place
-sin5a:	jmp	sin8
+sin5a:	call	sym_place
+	jmp	sin4c
+;
+; SYMT_DEV: one of BASDEV's drivers is at AX, and DX is the segment of what
+; follows it.  Its header says which of the file's maps is its (see sdv_seg).
+;
+sin6a:	mov	[sym_pseg],ax
+	mov	[sym_pmode],cl
+	mov	[sym_bimg],bx		; (BX = sym_img)
+	sub	bp,dx			; BP = 0 if DOS follows it (the last)
+	push	bp
+	test	cl,ADDR_SEL		; does it have a limit?
+	jnz	sin6b			; yes (its selector's)
+	sub	dx,ax			; DX = its length in paragraphs
+;
+; Only a length of less than 64K is a limit (and a DEVICE= driver is in the
+; list, too, where what follows it isn't what's after it in memory).
+;
+	cmp	dx,1000h
+	jae	sin6b
+	push	cx
+	mov	cl,4
+	shl	dx,cl
+	pop	cx
+	dec	dx
+	mov	[sym_plim],dx
+sin6b:	xchg	bx,ax
+	sub	si,si			; BX:SI -> its header
+	xchg	ax,cx			; AL = ADDR_* flags
+	mov	cx,size DDH
+	mov	di,offset sym_fname	; (which is free, with the file loaded)
+	mov	ah,CPU_RWMEM
+	call	cpu_call
+	jc	sin6c
+	or	[sym_pnum],-1		; (the map's segment; see spl_seg)
+	mov	bp,offset sdv_seg
+	call	sym_walk
+;
+; DOS follows the last driver in its list (see symapi.inc), so a map of the
+; file that has no driver by then is of one that BASDEV didn't keep (eg,
+; X86DEV on an 80386), and sdx_seg removes it.
+;
+sin6c:	pop	cx
+	test	cx,cx			; was that the last driver?
+	jnz	sin6d			; no
+	mov	bp,offset sdx_seg
+	call	sym_walk
+sin6d:	jmp	sin4b
 ENDPROC	sym_int
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sdx_seg
+;
+; Removes this segment's map, if it's one of sym_int's file and no driver
+; has the segment (see sdv_seg): the map's MD_NSEGS becomes zero, so no walk
+; finds its segments, and LM doesn't list it.
+;
+; Inputs:
+;	SI -> SEGDEF (see sym_walk)
+;
+; Outputs:
+;	Carry clear (so the walk continues)
+;
+; Modifies:
+;	AX, CX, DI
+;
+; Called by:
+;	sym_int (via sym_walk)
+;
+DEFPROC	sdx_seg
+	mov	ax,[sym_img]
+	cmp	ax,[sym_bimg]		; sym_int's file?
+	jne	sdx9			; no
+	test	[si].SD_MODE,SD_PLACED	; does a driver have it?
+	jnz	sdx9			; yes
+	and	word ptr [si],0		; (sym_buf is ours to change)
+	mov	di,[sym_map]
+	add	di,MD_NSEGS
+	mov	cx,size MD_NSEGS
+	mov	al,ADDR_WRITE
+	call	sym_io
+sdx9:	clc
+	ret
+ENDPROC	sdx_seg
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sdv_seg
+;
+; Places this segment at sym_pseg, if it's the segment of a driver whose
+; header (which sym_int read into sym_fname) is the one there: its first
+; symbol is the header's label, which starts with the device's name, at
+; offset 0, and another symbol is the request entry that the header has (so
+; that of two drivers for a device, only the one that's there matches; eg,
+; CPU's 386DEV and X86DEV).
+;
+; Inputs:
+;	SI -> SEGDEF (see sym_walk), ES = DS
+;
+; Outputs:
+;	Carry set if it's placed (which ends the walk)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	sym_int (via sym_walk)
+;
+DEFPROC	sdv_seg
+	mov	ax,[sym_img]
+	cmp	ax,[sym_bimg]		; sym_int's file?
+	jne	sdv8			; no
+	call	sym_ok			; (which sets sym_w32)
+	test	[si].SD_MODE,SD_PLACED	; does a driver have it already?
+	jnz	sdv8			; yes
+	mov	cx,[si].SD_NSYMS
+	mov	bx,[si].SD_SYMS
+	add	bx,[sym_seg]		; BX = offset of its table, CX = count
+	jcxz	sdv8
+	call	sym_ent			; DX:AX = its first symbol's value
+	jc	sdv8
+	or	ax,dx			; is it at the header?
+	jnz	sdv8			; no
+	lodsb
+	cbw
+	xchg	dx,ax			; DX = the label's length
+	mov	di,offset sym_fname + DDH_NAME
+	mov	ah,size DDH_NAME
+sdv1:	cmp	byte ptr [di],' '	; the end of the device's name?
+	je	sdv2			; yes
+	dec	dx			; is the label that long?
+	js	sdv8			; no
+	cmpsb				; with the same character?
+	jne	sdv8			; no
+	dec	ah
+	jnz	sdv1
+;
+; The symbols are in address order, so the search for the request entry's
+; ends at the first one that's above it.
+;
+sdv2:	dec	cx
+	jz	sdv8
+	inc	bx
+	inc	bx
+	call	sym_ent			; DX:AX = the next symbol's value
+	jc	sdv8
+	test	dx,dx
+	jnz	sdv8
+	cmp	ax,word ptr [sym_fname].DDH_REQUEST
+	jb	sdv2
+	jne	sdv8			; (the header's has no symbol)
+	mov	di,[sym_seg]
+	mov	cx,size SEGDEF
+	call	sym_rd			; SI -> the SEGDEF again
+	jc	sdv8
+	call	spl_seg
+	stc
+	ret
+sdv8:	clc
+	ret
+ENDPROC	sdv_seg
 
 CODE	ends
 

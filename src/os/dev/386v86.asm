@@ -1037,7 +1037,8 @@ ENDPROC	v86_exit
 ; the host can act on it (eg, give the machine a tick, or an interrupt that a
 ; driver counted for it; see SND_IRQS), or after an NMI (or a trap that a
 ; debugger gets; see v86_refl), runs the machine again, unless it's a flat
-; machine with a fault pending (see fl_event), which exits (V86X_FAULT).  Its
+; machine with a fault pending (see fl_event), which exits (V86X_FAULT), or
+; with an INT 3 that no debugger took, which exits, too (V86X_INT).  Its
 ; v86_irqret entry is where the system's handler returns (see CPU_SYSREGS).
 ;
 ; Inputs:
@@ -1075,7 +1076,17 @@ DEFPROC	v86_irq
 	xchg	ah,es:[V86_CTX].VC_PEND
 	test	ah,ah			; was one pending?
 	jnz	vi9a			; yes
-	jmp	v86_resume
+;
+; So does its INT 3 that no debugger took (one that did replaced VR_VEC
+; with the registers; see v86_regs), as an INT, so that its host can give
+; it to a debugger at ring 3 (see le_host).
+;
+	cmp	es:[V86_CTX].VC_FLAT,ah	; a flat machine?
+	je	vi8			; no
+	mov	al,V86X_INT
+	cmp	es:[V86_CTX].VR_VEC,INT_BP	; is VR_VEC still its INT 3's?
+	je	vi9a			; yes
+vi8:	jmp	v86_resume
 vi9:	mov	al,V86X_TICK
 vi9a:	jmp	v86_exit
 ENDPROC	v86_irq
@@ -3873,10 +3884,11 @@ ENDPROC	fl_seg
 ; v86_irq), and an INT exits to the host (V86X_INT), with VR_EIP past it;
 ; the machine's IDT has no gates that ring 3 can use, so an INT is a general
 ; protection fault whose error code names the vector's gate.  An INT 3 goes
-; to the system's handler instead (as a 16-bit program's does: a debugger's,
+; to the system's handler first (as a 16-bit program's does: a debugger's,
 ; or else DOS's, which ignores it), with VR_VEC = 03h and VR_EIP past it,
 ; and so does a single-step trap that a debugger wants (see v86_regs), and
-; then the machine runs again.
+; then the machine runs again, or for an INT 3 that no debugger took, exits
+; as any other INT does (see v86_irq).
 ;
 ; Anything else is a fault (including INTO), which exits (V86X_FAULT), but
 ; first, the system's INT 03h handler is called for it, too, with the fault

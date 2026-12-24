@@ -1,5 +1,5 @@
 {
-  "name": "IBM PC XT, 640Kb RAM, Hard Disk and Serial Display",
+  "name": "IBM PC XT, 640Kb RAM, 20Mb Hard Disk, CGA",
   "defaults": {
     "ram": "640K",
     "fpu": "None",

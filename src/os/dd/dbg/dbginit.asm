@@ -8,11 +8,12 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; This is the part of DEBUG.COM that a driver doesn't keep (see dbgdev.asm):
-; INIT, which opens the COM port and installs the hooks, and program mode.
-; LINK puts it after the resident code, at resident_end, and it's the only
-; part that calls DOS (so dbgdev.asm can omit DOSFUNC).  Since the resident
-; code is in another module, the jumps that we patch there are computed at
-; run time (see set_jmp).
+; INIT, which opens the COM port and installs the hooks, and program mode
+; (along with dbgr3.asm, which has what program mode needs only at ring 3).
+; LINK puts them after the resident code, at resident_end, and they're the
+; only parts that call DOS (so dbgdev.asm can omit DOSFUNC).  Since the
+; resident code is in another module, the jumps that we patch there are
+; computed at run time (see set_jmp).
 ;
 ; A driver does keep the first DSEC_AREA bytes, as the DS command's sector
 ; buffer, request packet, and stack (see dump_sec), so program mode's code
@@ -31,35 +32,41 @@
 	include	sym.inc
 	include	symapi.inc
 	include	version.inc
+	include	debug.inc
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<arm,cg1,cpu_call,ct1v,ct2a,dbg_brk,dbg_fault,dbgdev_com>
-	EXTNEAR	<cmd_help,cmd_l,disarm,ip_mem,peek_b,resume,skip_space,step>
-	EXTNEAR	<hw_off>
-	EXTNEAR	<chk_over,end_command,parse_addr,parse_hex,poke_b>
+	EXTNEAR	<cg1,cpu_call,ct1v,ct2a,dbg_brk,dbg_fault,dbgdev_com>
+	EXTNEAR	<cmd_help,cmd_l,disarm,resume,skip_space>
+	EXTNEAR	<hw_off,le_sym,map_v86,r3_cpu,r3_go,rc8>
+	EXTNEAR	<end_command,parse_addr,parse_hex,poke_b>
 	EXTNEAR	<get_char,get_line,gl1,hex_digit,mon3b,mon4,mon4a,mon_sp>
 	EXTNEAR	<cmd_reset,newline,put_char,put_cmd,put_raw,put_string>
 	EXTNEAR	<dc_0f,dc_386,op_sreg,parse_sec,rsc5,rsc6,rsc7>
 	EXTNEAR	<help_line,help_tail>
 	EXTNEAR	<sym_int,sym_load,sym_ext,sym_prog>
 	EXTBYTE	<sym_buf,sym_pmode>
-	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,bp_tab,com_flow,command>
+	EXTBYTE	<CMD_LN,CMD_Q,CMD_VEC,HELP_MSG,OPTAB,com_flow,command>
 	EXTBYTE	<HELP_END,brk_skip,cpu_flags,mute,notstart,sess_num,CMD_IO>
-	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG>
+	EXTBYTE	<tracing,DRIVE_MSG,READ_MSG,UNABLE_MSG,ip_mode,sec_buf>
 	EXTWORD	<VEC_DRV,dump_base,dump_seg,prog_chars,start_hook>
 	EXTWORD	<com_port,dos_scb,dos_seg,dos_vars,mem_seg,vec_save>
+	EXTWORD	<le_psp,xregs>
 	EXTLONG	<old_com,old_fault>
-	EXTABS	<BP_SET,BP_GO,CMD_MAX>
+	EXTABS	<CMD_MAX>
 
 CMD_TAIL	equ	80h	; PSP_CMDTAIL (see com_main)
 CMD_MODE	equ	55h	; PSP_MODE (see com_main)
-SEC_BYTES	equ	512	; bytes per sector (see com_rd)
 DSEC_STACK	equ	512	; DS's stack (see dump_sec)
 DSEC_AREA	equ	SEC_BYTES + DDP_MAXSIZE + DSEC_STACK
-	public	SEC_BYTES
-INP_BYTES	equ	128	; bytes per line buffer (see com_line)
+	public	SEC_BYTES	; (see debug.inc)
 NOPROG_PARAS	equ	800h	; memory without a program (see com_mem)
+;
+; The sector buffer and the line buffers are in the heap, which follows the
+; COMDATA, at the end of dbgr3.asm.
+;
+com_inp		equ	sec_buf+SEC_BYTES
+com_last	equ	sec_buf+SEC_BYTES+INP_BYTES
 
 	DEFLBL	resident_end
 ;
@@ -332,7 +339,8 @@ cm7:	mov	si,offset FIND_MSG
 cm7b:	mov	bx,offset command	; BX -> the program name
 	call	put_err
 	jmp	short cm9r
-cm8:	call	hw_off			; (ended with our breakpoints enabled)
+cm8:	mov	[le_psp],0		; (its flat machine is gone, if any)
+	call	hw_off			; (ended with our breakpoints enabled)
 	cmp	[com_runs],2		; did the program terminate itself?
 	jne	cm9b			; no, Q did
 	mov	ah,DOS_PSP_RETCODE
@@ -464,7 +472,9 @@ ENDPROC	com_mem
 ; com_sym
 ;
 ; Loads the symbol file of the program that we just loaded, if it has one
-; (see sym_load), and records where its segments are (see sym_prog).
+; (see sym_load), and records where its segments are (see sym_prog), or a
+; 32-bit program's objects (see le_sym), after recording whether it is one
+; (le_psp).
 ;
 ; Inputs:
 ;	command (the program's name), epb_ip (its CS:IP)
@@ -485,6 +495,7 @@ DEFPROC	com_sym
 ; The flags are preserved because the program starts with them (see cm4c).
 ;
 	pushf
+	mov	[le_psp],0		; (before the CPU call; see r3_cpu)
 	push	ds
 	pop	es
 	mov	di,offset sym_buf	; ES:DI -> buffer (for GDTR and IDTR)
@@ -494,27 +505,35 @@ DEFPROC	com_sym
 	jc	csy1
 	and	al,ADDR_SEL		; (the MSW's PE bit)
 	mov	cl,al
-csy1:	mov	si,offset command
-	push	cx
-	call	sym_ext
-	pop	cx
-	jc	csy9
-	call	sym_load
-	jc	csy9
-	mov	ah,DOS_PSP_GET
+csy1:	mov	ah,DOS_PSP_GET
 	int	21h			; BX = the program's PSP
-	mov	ax,[epb_ip]._SEG	; AX = the program's CS
 ;
 ; A 32-bit (LE) program's file has nothing that says it's one, but its stack
 ; is in its PSP, and it doesn't start at 100h (see load_le), which is true of
-; no other program.  Its objects are in a flat machine that we can't reach,
-; so they aren't placed: as 16-bit segments, their symbols would be wrong.
+; no other program.  Its code runs in a flat machine, which the monitor stops
+; in from now on (see r3_cpu), and its objects are placed there (see le_sym):
+; as 16-bit segments, their symbols would be wrong.
 ;
 	cmp	bx,[epb_sp]._SEG	; is its stack in its PSP?
 	jne	csy2			; no
 	cmp	[epb_ip]._OFF,100h	; and does it start as a COM does?
-	jne	csy9			; no
-csy2:	mov	cl,[sym_pmode]
+	je	csy2			; yes
+	mov	[le_psp],bx
+csy2:	mov	si,offset command
+	push	bx
+	push	cx
+	call	sym_ext
+	pop	cx
+	jc	csy8
+	call	sym_load
+csy8:	pop	bx
+	jc	csy9
+	cmp	[le_psp],0		; a 32-bit program?
+	je	csy3			; no
+	call	le_sym
+	jmp	short csy9
+csy3:	mov	ax,[epb_ip]._SEG	; AX = the program's CS
+	mov	cl,[sym_pmode]
 	mov	ch,cl
 	or	ch,[com_r3]		; (at ring 3, selectors are segments)
 	call	sym_prog
@@ -563,7 +582,10 @@ ENDPROC	com_quit
 ; the monitor was tracing (T or P), we start the program single-stepping (its
 ; trap flag), which psp_exec keeps, so no breakpoint is written (eg, in an NE
 ; program's code).  A register the user changed before this first resume isn't
-; applied (the program starts at its loaded entry).
+; applied (the program starts at its loaded entry), except in a 32-bit
+; program, whose registers are its flat machine's: those we store where
+; le_host will find them, as any later resume does (see resume and le_regs),
+; trap flag included, and it's le_host that starts at its entry.
 ;
 ; Inputs:
 ;	DS = our data, and epb set by DOS_PSP_EXEC1 (see com_main)
@@ -587,12 +609,22 @@ cx1:	mov	ss,[com_ss]		; (MOV SS holds interrupts for MOV SP)
 	cmp	[com_r3],0
 	jne	cx2			; (ring 3 keeps interrupts on)
 	sti
-cx2:	sub	dx,dx			; DX = 0 (no trap flag)
-	cmp	[tracing],0		; a T or P (single-step the first)?
+cx2:	push	ds
+	pop	es
+	sub	dx,dx			; DX = 0 (no trap flag)
+	test	[ip_mode],ADDR_LIN	; a 32-bit program's machine?
+	jz	cx2a			; no
+	inc	dx
+	call	map_v86			; (regs to xregs, with DL = 1)
+	mov	di,offset xregs		; ES:DI -> V86REGS
+	mov	ax,(CPU_V86 SHL 8) OR 3
+	call	cpu_call
+	sub	dx,dx
+	jmp	short cx3
+cx2a:	cmp	[tracing],0		; a T or P (single-step the first)?
 	jz	cx3			; no
 	mov	dx,0100h		; yes, so ask psp_exec to set FL_TRAP
-cx3:	push	ds
-	pop	es
+cx3:
 	mov	bx,offset epb		; ES:BX -> EPB
 	mov	ax,DOS_PSP_EXEC2
 	int	21h			; start it (termination returns here)
@@ -1118,350 +1150,6 @@ DEFPROC	com_free
 	pop	cx
 	ret
 ENDPROC	com_free
-
-;
-; DTREG assembles SGDT or SIDT (op) with a 6-byte operand (mem), as it does in
-; 386dev.inc: MASM5 calls that size an FWORD, but MASM 4.00 has no FWORD (.TYPE
-; says it's undefined) and wants a QWORD.
-;
-DTREG	macro	op,mem
-IF .TYPE FWORD
-	op	fword ptr mem
-ELSE
-	op	qword ptr mem
-ENDIF
-	endm
-
-	.286p
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_cpu
-;
-; At ring 3, CPU calls come here (see cpu_call), since ring 3 code can't call
-; CPU: CPU_RWMEM accesses the memory itself (see r3_rwmem), CPU_QUERY asks DOS
-; for the block (see DOS_UTL_QRYMEM), and CPU_SEGINFO returns a GDT selector's
-; base (see r3_base), or an LDT selector (with RPL 3) in place of its base, so
-; that at_ip can still compare addresses; anything else fails (eg, CPU_SYSREGS,
-; so that the monitor works as it does with the 8086 CPU).  DM's first
-; CPU_QUERY also finds DOS's selector (see r3_dos), for md_sys.  CPU_DEBUG
-; goes to DOS as well (see DOS_UTL_MAPSEG), which takes a breakpoint's
-; address as it was set (BX:SI; see hw_arm), not as a linear address.
-;
-; Inputs:
-;	The same as CPU's
-;
-; Outputs:
-;	The same as CPU's (but a failure leaves AX unchanged)
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	COM_JMPS (makes cpu_call a JMP to it),
-;	com_main (via rc8, which it makes CMD_VEC's entry, so VC, VL, VT fail)
-;
-DEFPROC	r3_cpu
-	cmp	ah,CPU_RWMEM
-	je	r3_rwmem
-	cmp	ah,CPU_DEBUG
-	jne	rc0a
-	push	cx
-	push	di
-	mov	di,cx			; DX:DI = value
-	xchg	cx,ax			; CL = debug register #
-	DOSUTIL	MAPSEG,7
-	pop	di
-	pop	cx
-	ret
-rc0a:
-	cmp	ah,CPU_QUERY
-	jne	rc1
-	test	bx,bx			; the first block?
-	jnz	rc0			; no
-	call	r3_dos
-rc0:	mov	cx,bx			; CX = PMB #
-	mov	dl,4			; DL = 4 (copy its PMB to ES:DI)
-	DOSUTIL	QRYMEM
-	ret
-rc1:	cmp	ah,CPU_SEGINFO
-	jne	rc8
-	test	al,ADDR_PHYS OR ADDR_LIN OR ADDR_RIGHTS	; (we can't tell)
-	jnz	rc8
-	mov	dx,bx
-	or	dl,3
-	sub	cx,cx			; DX:CX = the selector, as an address
-	test	bl,4			; an LDT selector (and carry clear)?
-	jnz	rc9			; yes
-	push	bx
-	push	si
-	call	r3_base			; DX:CX = its base
-	pop	si
-	pop	bx
-rc9:	ret
-rc8:	stc
-	ret
-ENDPROC	r3_cpu
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_rwmem
-;
-; Copies CX bytes from BX:SI to ES:DI (or with ADDR_WRITE, from ES:DI to
-; BX:SI), if LSL, VERR, and VERW say that the selector allows it (so that
-; we don't fault).  A code selector isn't writable, so if it's the code alias
-; of a block (eg, a COM program's CS, or an NE program's code segment, for a
-; breakpoint or an E), we write through the block's own selector instead.  A
-; selector that LSL rejects may still be readable, by address (see r3_base),
-; which stores whole words, as mem_val has room for.  It preserves only DS
-; (mem_io, the only caller, saves the rest).
-;
-; Inputs:
-;	AL = ADDR_* flags (ADDR_WRITE for a write), CX = number of bytes
-;	BX:SI -> memory, ES:DI -> buffer
-;
-; Outputs:
-;	Carry set if the memory can't be accessed
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	r3_cpu
-;
-DEFPROC	r3_rwmem
-	push	ds
-	mov	dx,cx
-	dec	dx
-	add	dx,si			; DX = offset of the last byte
-	jc	rw8			; (it wraps)
-	push	ax
-	lsl	ax,bx			; AX = the segment's limit
-	jnz	rw5			; (it's not one that we can use)
-	cmp	dx,ax			; is the last byte within it?
-	pop	ax
-	ja	rw8			; no
-	test	al,ADDR_WRITE		; a write?
-	jnz	rw2			; yes
-	verr	bx			; can we read it?
-	jnz	rw8			; no
-	mov	ds,bx			; DS:SI -> memory (ES:DI -> buffer)
-	jmp	short rw4
-rw2:	verw	bx			; can we write it?
-	jz	rw3			; yes
-	DOSUTIL	ALIAS,1			; AX = the block it's a code alias of
-	jc	rw8			; (it's not)
-	verw	ax			; can we write that?
-	jnz	rw8			; no
-	xchg	bx,ax			; BX = the block's selector
-rw3:	push	es
-	pop	ds			; DS:DI -> buffer
-	mov	es,bx
-	xchg	si,di			; DS:SI -> buffer, ES:DI -> memory
-rw4:	rep	movsb
-	clc
-	jmp	short rw9
-rw5:	pop	ax
-	test	al,ADDR_WRITE		; a write?
-	jnz	rw8			; yes (we can only read by address)
-	push	si
-	push	dx
-	call	r3_base			; DX:CX = base, AX = limit
-	pop	bx			; BX = offset of the last byte
-	pop	si
-	jc	rw8
-	cmp	ax,bx			; is it within the limit?
-	jb	rw8			; no
-	sub	bx,si			; BX = number of bytes - 1
-	add	cx,si
-	adc	dx,0			; DX:CX = address of the bytes
-rw6:	push	bx
-	call	r3_peek			; AX = the word there
-	pop	bx
-	jc	rw8
-	stosw
-	sub	bx,2			; more bytes?
-	jns	rw6			; yes
-	clc
-	jmp	short rw9
-rw8:	stc
-rw9:	pop	ds
-	ret
-ENDPROC	r3_rwmem
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_dos
-;
-; Records the selector in the INT 20h gate as DOS's (DOS_MSC_GETVARS's ES
-; doesn't survive the return to ring 3).  SIDT and SGDT aren't privileged.
-;
-; Inputs:
-;	DS = our data
-;
-; Outputs:
-;	dos_seg = DOS's selector (unless the gate can't be read)
-;
-; Modifies:
-;	AX, CX, DX, SI
-;
-; Called by:
-;	r3_cpu
-;
-DEFPROC	r3_dos
-	push	bx
-	sub	sp,6
-	mov	si,sp
-	DTREG	sidt,<ss:[si]>
-	pop	ax
-	pop	cx
-	pop	dx
-	mov	dh,0			; DX:CX = the IDT's base
-	add	cx,INT_DOSTERM * 8 + 2
-	adc	dl,0			; DX:CX -> the gate's selector
-	call	r3_peek			; AX = the selector
-	jc	rds8
-	mov	[dos_seg],ax
-rds8:	pop	bx
-	ret
-ENDPROC	r3_dos
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_base
-;
-; Reads the descriptor of a GDT selector.  Ring 3 can't use one that isn't
-; DPL 3 (eg, the BIOS data selector or a driver's), but its base and limit
-; are in the GDT, which is below 1Mb, in memory that we can read (see
-; r3_peek), and which doesn't cross a 64K boundary.
-;
-; Inputs:
-;	BX = selector
-;
-; Outputs:
-;	Carry clear if valid: DX:CX = base, AX = limit
-;
-; Modifies:
-;	AX, BX, CX, DX, SI
-;
-; Called by:
-;	r3_cpu, r3_rwmem
-;
-DEFPROC	r3_base
-	test	bl,4			; is it in the LDT?
-	jnz	rb8			; yes
-	sub	sp,6
-	mov	si,sp
-	DTREG	sgdt,<ss:[si]>
-	pop	ax			; AX = the GDT's limit
-	pop	cx
-	pop	dx
-	mov	dh,0			; DX:CX = its base
-	and	bl,NOT 7
-	cmp	ax,bx			; is the selector within the limit?
-	jb	rb9			; no (and carry is set)
-	add	cx,bx
-	adc	dl,0			; DX:CX -> descriptor
-	call	r3_peek			; AX = its limit
-	push	ax
-	call	r3_peek			; AX = its base (bits 0-15)
-	push	ax
-	call	r3_peek			; AL = base (bits 16-23), AH = access
-	pop	cx			; CX = base (bits 0-15)
-	pop	bx			; BX = limit
-	test	ah,ah			; is it present (the top bit)?
-	jns	rb8			; no
-	mov	dl,al
-	mov	dh,0			; DX:CX = base
-	xchg	ax,bx			; AX = limit (and carry is clear)
-	ret
-rb8:	stc
-rb9:	ret
-ENDPROC	r3_base
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_peek
-;
-; Returns the word at physical address DX:CX, below 1Mb, and advances CX
-; past it.  It doesn't use DOS_UTL_MAPSEG's selector, because a session has
-; only one, and replacing it would free one that our parent may still be using
-; (eg, for a BASIC program's DEF SEG).
-;
-; Inputs:
-;	DX:CX = physical address
-;
-; Outputs:
-;	Carry clear if successful: AX = word
-;
-; Modifies:
-;	AX, BX, CX, SI
-;
-; Called by:
-;	r3_base, r3_dos, r3_rwmem
-;
-DEFPROC	r3_peek
-	mov	bx,dx
-	mov	si,cx
-	DOSUTIL	MAPSEG,1
-	inc	cx
-	inc	cx			; (which leaves carry alone)
-	ret
-ENDPROC	r3_peek
-	.8086
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; r3_go
-;
-; At ring 3, G, P, and T resume through here (in place of cg1).  To go past a
-; breakpoint at CS:IP, cg1 single-steps its instruction (with TF), but for an
-; INT n, the single-step trap would come from the INT's ring 0 handler, where
-; we can't see it (and where a debugger loaded as a driver would stop).  So
-; at an INT n, if the temporary breakpoint is free, we put it after the INT
-; (or after the string that follows it; see chk_over), with BP_GO, so that
-; reaching it resumes (see mon1), and resume without TF, as we do if P put
-; it there.
-;
-; Inputs:
-;	DS = our data
-;
-; Outputs:
-;	None (it resumes the machine)
-;
-; Modifies:
-;	Any
-;
-; Called by:
-;	COM_JMPS (makes cg1 a JMP to it)
-;
-DEFPROC	r3_go
-	call	ip_mem			; mem_seg:DI -> CS:IP
-	call	peek_b			; AL = its opcode
-	cmp	al,0CDh			; INT n?
-	jne	rg8			; no
-	call	chk_over		; mem_seg:DI -> the next instruction
-	test	bp_tab[5],BP_SET	; is the temporary breakpoint free?
-	jnz	rg1			; no
-	mov	word ptr bp_tab[0],di
-	mov	ax,[mem_seg]
-	mov	word ptr bp_tab[2],ax
-	mov	al,BP_SET
-	or	al,BP_GO
-	mov	bp_tab[5],al
-rg1:	cmp	word ptr bp_tab[0],di	; is it after the INT (eg, for P)?
-	jne	rg8			; no (eg, for G addr)
-	mov	ax,[mem_seg]
-	cmp	word ptr bp_tab[2],ax
-	jne	rg8
-	call	arm
-	jmp	short rg9		; (with no TF)
-rg8:	call	arm			; (as cg1 does)
-	mov	al,2
-	jnc	rg9
-	jmp	step
-rg9:	jmp	resume
-ENDPROC	r3_go
 
 	IFDEF DEBUG
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2203,16 +1891,6 @@ R3_NJMPS	equ	4
 	DEFPTR	epb_fcb2		; EPB_FCB2
 	DEFPTR	epb_sp			; EPB_INIT_SP (returned)
 	DEFPTR	epb_ip			; EPB_INIT_IP (returned)
-;
-; The COMDATA tells the loader that we need only a small heap (for com_rd's
-; and com_ds's sector buffer, com_line's line buffers, and the stack in
-; program mode); without it, we'd get half of the available memory.  As a
-; driver, everything past DS's area (see dsec_end) is discarded anyway.
-;
-	COMHEAP	<SEC_BYTES+2*INP_BYTES+2048>
-sec_buf	equ	$
-com_inp	equ	$+SEC_BYTES
-com_last equ	$+SEC_BYTES+INP_BYTES
 
 CODE	ends
 

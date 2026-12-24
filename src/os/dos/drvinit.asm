@@ -16,6 +16,7 @@
 	include	dosapi.inc
 	include	cpu.inc
 	include	fpu.inc
+	include	symapi.inc
 
 	.8087
 
@@ -24,7 +25,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<next_line,set_ddint,dos_call5>
 	EXTBYTE	<bpb_total>
 	EXTWORD	<dos_seg,call5_gate,mem_size,init_base,init_len,init_data>
-	EXTWORD	<key_boot>
+	EXTWORD	<key_boot,dos_code>
 	EXTWORD	<fpu_seg,cfg_data>
 	EXTLONG	<init_addr>
 	EXTLONG	<dev_head,bpb_table>
@@ -169,9 +170,44 @@ ld0:	or	al,20h			; AL = boot key, in lower-case
 	mov	di,[cfg_data]		; DI -> 1st line
 	jmp	short ld1b
 
-ld9:	pop	es
-	pop	ds
+;
+; Every DEVICE= driver is loaded, and a debugger may be one of them, so tell
+; it where the kernel is (see symapi.inc), and then where each of BASDEV's
+; drivers is: the driver list is in memory order, a driver can have several
+; headers, and DOS follows the last one.
+;
+ld9:	mov	dx,offset DOS_SYM
+	mov	ah,SYMN_FILE
+	int	INT_SYM
+	mov	cx,[dos_code]
+	mov	ds,[dos_seg]
 	ASSUME	DS:NOTHING
+	mov	ax,(SYMN_SEG SHL 8) OR SYMT_IMAGE
+	int	INT_SYM
+	push	ss
+	pop	ds
+	ASSUME	DS:DOS
+	mov	dx,offset DEV_SYM
+	mov	ah,SYMN_FILE
+	int	INT_SYM
+	mov	ds,[dos_seg]
+	les	di,ds:[dev_head]	; (in the kernel's data)
+	ASSUME	DS:NOTHING
+ld9a:	mov	cx,es			; CX = a driver's segment
+ld9b:	mov	dx,ds
+	cmp	word ptr es:[di],-1	; its last header (and the list's)?
+	je	ld9c			; yes
+	les	di,es:[di]
+	mov	dx,es			; DX = the next header's segment
+	cmp	dx,cx			; the same driver's?
+	je	ld9b			; yes
+ld9c:	mov	ax,(SYMN_SEG SHL 8) OR SYMT_DEV
+	int	INT_SYM
+	mov	ax,es
+	cmp	ax,cx			; is there another driver?
+	jne	ld9a			; yes
+	pop	es
+	pop	ds
 	pop	bp
 	pop	cx
 	pop	bx
@@ -228,6 +264,8 @@ ld3a:
 	jnc	ld3b
 	jmp	ld8
 ld3b:	xchg	bx,ax			; BX = handle
+	mov	ah,SYMN_FILE
+	int	INT_SYM			; tell a debugger (DS:DX -> its path)
 	sub	cx,cx
 	sub	dx,dx
 	mov	ax,DOS_HDL_SEEKEND
@@ -426,6 +464,15 @@ ld11:	push	dx
 	call	far ptr DDINT_CPU
 	pop	dx			; DX = code selector (or segment)
 	push	ds
+;
+; Tell a debugger where the driver is (see symapi.inc).
+;
+	push	es
+	pop	ds
+	ASSUME	DS:NOTHING
+	mov	cx,dx
+	mov	ax,(SYMN_SEG SHL 8) OR SYMT_IMAGE
+	int	INT_SYM
 	mov	ax,BIOS
 	mov	ds,ax
 	ASSUME	DS:BIOS
@@ -779,6 +826,16 @@ init_pkt	MOVEPKT	<0,0,0>
 
 CFG_DEVICE	db	7,"DEVICE="
 CFG_SWITCHES	db	9,"SWITCHES="
+;
+; The symbol files of the kernel and of BASDEV's drivers (see load_devices),
+; which are in the root of the system drive, as they are.
+;
+	IFDEF	DOS32
+DOS_SYM		db	"BASDOS32.SYM",0
+	ELSE
+DOS_SYM		db	"BASDOS.SYM",0
+	ENDIF
+DEV_SYM		db	"BASDEV.SYM",0
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
 

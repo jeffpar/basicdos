@@ -55,13 +55,8 @@ DOS	segment word public 'CODE'
 ; and the loader's variables (LEV_*), followed by a buffer for one page's
 ; fixup records.
 ;
-NEBUF		equ	size PSP	; (see neload.asm)
-LE_MAXOBJ	equ	16		; the most objects a program can have
+NEBUF		equ	size PSP	; (see nemod.inc)
 LE_MEMHI	equ	4		; initial memory: 256K at most (64K's)
-LE_HDR		equ	200h		; LE header (LEH_LEN bytes)
-LE_OBJS		equ	LE_HDR + LEH_LEN; object table (LE_MAXOBJ entries)
-LEV_TMP		equ	LE_OBJS + LE_MAXOBJ * LEO_LEN
-LEV_DELTA	equ	LEV_TMP + 8	; dword: added to the file's addresses
 LEV_HI		equ	LEV_DELTA + 4	; dword: the image's end (in the file)
 LEV_LIN		equ	LEV_HI + 4	; dword: linear address of the page
 LEV_VAL		equ	LEV_LIN + 4	; dword: a fixup's value
@@ -337,7 +332,7 @@ le7:
 	mov	word ptr ds:[LED_REGS].VR_ESP,ax
 	mov	word ptr ds:[LED_REGS].VR_ESP+2,dx
 	mov	ax,ds:[LED_MACH]
-	add	ax,4 * 8 + 3		; AX = its data selector (see fl_lin)
+	add	ax,LE_MDATA		; AX = its data selector
 	mov	word ptr ds:[LED_REGS].VR_DS,ax
 	mov	word ptr ds:[LED_REGS].VR_ES,ds
 	mov	ax,ds:[LEV_HI]
@@ -387,7 +382,7 @@ le7a:	inc	bx			; BX = the object's number
 	push	dx
 	push	ax
 	mov	ax,ds:[LED_MACH]
-	add	ax,3 * 8 + 3
+	add	ax,LE_MCODE
 	push	ax
 	push	bx
 	mov	di,sp			; SS:DI -> SYMPARMS

@@ -23,7 +23,7 @@
 ; be a 16-bit register name (eg, DB DS:DX).  In protected mode, where programs
 ; run at ring 3 (unless CONFIG.BD has RING=0), the program and DEBUG both do,
 ; and DEBUG can't call CPU, so it reaches memory only through selectors that
-; ring 3 can use (and reads other memory below 1Mb; see r3_base in dbginit.asm)
+; ring 3 can use (and reads other memory below 1Mb; see r3_base in dbgr3.asm)
 ; and it has no LN, & or # addresses, system registers, or fault traps (see
 ; r3_cpu).  The driver also has DG, DI, and DL.
 ;
@@ -75,7 +75,8 @@
 ; The disassembler is in dbgdis.asm, which LINK puts after this module, and
 ; which is resident, too, as are dbgcmd.asm (command input, I/O, and D)
 ; and dbgmap.asm (DM and LN).  Only INIT calls DOS, and it's in dbginit.asm,
-; which LINK puts after the resident code, along with program mode.  The
+; which LINK puts after the resident code, along with program mode (which
+; is there and in dbgr3.asm).  The
 ; monitor can interrupt DOS (or an IRQ handler), so it runs on a private
 ; stack with interrupts disabled, polling the UART of a COM port that INIT
 ; opened with MODE_DENY_RW.  For the same reason, it can't use the DOS
@@ -161,7 +162,7 @@ BP_GO		equ	10h	; temporary breakpoint resumes (see r3_go)
 BP_HLT		equ	40h	; breakpoint is a HLT in ring 3 code (see arm)
 BP_FLAT		equ	80h	; a flat machine's (with ADDR_V86; see put_bp)
 BP_LIN		equ	ADDR_V86 OR BP_FLAT
-	public	BP_SET,BP_GO	; (see com_main)
+	public	BP_SET,BP_GO	; (see r3_go)
 	public	BP_ARMED,BP_LIN	; (see dbgcmd.asm)
 CPU_DUAL	equ	80h	; cpu_mode: CPU is the 80386 driver
 	public	CPU_DUAL	; (see dbgcmd.asm)
@@ -311,13 +312,16 @@ FLAG_MASK	equ	0ED5h	; OF, DF, IF, SF, ZF, AF, PF, and CF
 	db	"Assertion failure",0
 ;
 ; The names of the registers that show_regs displays in protected mode after
-; the segment registers, in order (A20 is always enabled then), and the
-; flags' letters in the PCjs Debugger's format.
+; the segment registers, in order on an 80386 (A20 is always enabled then;
+; before an 80386, it follows ES instead, and the MSW follows the TR), and
+; the flags' letters in the PCjs Debugger's format.
 ;
 	DEFLBL	SYS_NAMES,byte
 	db	"LD=",0
 	DEFLBL	SYS_GD,byte
-	db	" GD=",0," ID=",0," TR=",0," A20=ON ",0
+	db	" GD=",0," ID=",0," TR=",0," "
+	DEFLBL	SYS_A20,byte
+	db	"A20=ON ",0
 	db	"CR0=",0," CR2=",0," CR3=",0
 	DEFLBL	SYS_MS,byte
 	db	" MS=",0," PS=",0
@@ -915,7 +919,18 @@ mon2e:	call	ip_mem			; DI -> byte after the INT 3
 	je	mon2b			; yes, so it's an ASSERT
 	cmp	[brk_skip],0		; should a DBGBRK stop us?
 	je	mon3			; yes
-	jmp	cg1			; no, so resume
+;
+; No, so we resume, as G would (only the driver sets brk_skip, so cg1 is
+; still ours), except that a flat machine's is passed on (see rs_pass):
+; giving its registers back would take the INT 3 from its host, which may
+; have a debugger at ring 3 that set it (see le_host).
+;
+	call	arm
+	jc	mon2g			; (and a breakpoint follows it)
+	test	[ip_mode],ADDR_LIN	; in a flat machine?
+	jz	mon2g			; no
+	jmp	rs_pass
+mon2g:	jmp	cg1a
 mon2b:	mov	si,offset ASSERT_MSG
 mon2c:	call	put_string
 	call	newline
@@ -1062,6 +1077,11 @@ ENDPROC	mon_reset
 ; rs3 asks for them) the same way.  It falls into map_v86 (with DL zero) to
 ; copy the machine's registers to regs.
 ;
+; A program at ring 3 stops in the flat machine of a 32-bit program that it
+; loaded, too (see r3_cpu, which makes a stop in the program's 16-bit code
+; look like one here); ip_mode is then just ADDR_LIN, since ADDR_SEL would
+; also mean that we can display the system's registers (see show_regs).
+;
 ; Inputs:
 ;	frame_ptr -> end of the interrupt frame's FLAGS, and sys_regs as
 ;	CPU_SYSREGS stored them
@@ -1093,7 +1113,8 @@ DEFPROC	get_v86
 	mov	al,ADDR_V86
 	test	byte ptr xregs[VR_EFL+2],02h	; is it a V86 machine (VM)?
 	jnz	mv0			; yes
-	mov	al,ADDR_SEL OR ADDR_LIN	; no, a flat machine
+	mov	al,ADDR_LIN		; no, a flat machine
+	or	al,[ip_mode]		; (and ADDR_SEL, unless it's ring 3)
 mv0:	mov	[ip_mode],al
 	mov	dl,0
 ENDPROC	get_v86				; fall into map_v86
@@ -1115,7 +1136,7 @@ ENDPROC	get_v86				; fall into map_v86
 ;	AX, BX, SI, DI
 ;
 ; Called by:
-;	get_v86 (via mv9, also falls into it), resume
+;	com_exec2, get_v86 (via mv9, also falls into it), resume
 ;
 DEFPROC	map_v86
 	mov	si,offset V86_MAP
@@ -1150,7 +1171,8 @@ ENDPROC	map_v86
 ; and the handler that we interrupted gets its own (still on its stack),
 ; since its caller (CPU) resumes the machine with the machine's.  Its
 ; rs_pass entry resumes that handler without giving the machine its
-; registers back (see flat_fault).  A loaded program that hasn't started yet
+; registers back (see flat_fault and mon2g).  A loaded program that hasn't
+; started yet
 ; is started instead (see start_hook).
 ;
 ; Inputs:
@@ -1163,7 +1185,8 @@ ENDPROC	map_v86
 ;	Any (every register becomes its value in regs)
 ;
 ; Called by:
-;	cmd_g (also via rs_pass), flat_fault (via rs_pass), monitor, r3_go
+;	cmd_g (also via rs_pass), flat_fault (via rs_pass),
+;	monitor (also via rs_pass), r3_go
 ;
 DEFPROC	resume
 	cmp	[notstart],0		; a loaded program not yet started?
@@ -1513,7 +1536,7 @@ ENDPROC	cmd_b
 ;	AX, CX, DX, SI, BP
 ;
 ; Called by:
-;	cmd_b, cmd_g, cmd_p (via put_bp)
+;	cmd_b, cmd_g, cmd_p (via put_bp), r3_go (via put_bp)
 ;
 DEFPROC	set_bp
 	call	ip_seg
@@ -1815,7 +1838,7 @@ ENDPROC	store_list
 ;	Any
 ;
 ; Called by:
-;	cmd_p (via cg1, via step), CMD_TABLE, monitor (via cg1),
+;	cmd_p (via cg1, via step), CMD_TABLE, monitor (via cg1, via cg1a),
 ;	r3_go (via step)
 ;
 DEFPROC	cmd_g
@@ -1829,7 +1852,7 @@ DEFPROC	cmd_g
 	call	set_bp
 	jc	cg9
 cg1:	call	arm
-	mov	al,2
+cg1a:	mov	al,2			; (see mon2g)
 	jnc	cg8
 	DEFLBL	step,near
 	mov	[tracing],al
@@ -3304,21 +3327,29 @@ sr4a:	cmp	si,offset FLAG_NAMES
 	mov	si,offset SYS_MS+6	; "PS="
 	jmp	sr7
 ;
-; In protected mode, they're SS, DS, and ES, and then CS (and FS and GS),
-; followed by the LDTR, GDTR, IDTR, TR, and A20, and then CR0, CR2, and CR3
-; on an 80386 (or else the MSW), and the flags.
+; In protected mode on an 80386, they're SS, DS, and ES, and then CS, FS,
+; and GS, followed by the LDTR, GDTR, IDTR, TR, and A20, and then CR0, CR2,
+; and CR3, and the flags.  Before an 80386, there's a line less, as in the
+; PCjs Debugger: A20 follows ES, the LDTR, GDTR, and IDTR follow CS, and
+; the TR and the MSW precede the flags.
 ;
 sr5:	call	put_regval		; SS, DS, and ES
 	cmp	si,offset SEG_386+3*3	; CS's entry?
 	jb	sr5
-	call	newline
+	call	chk_386			; an 80386?
+	jnc	sr5a			; yes
+	push	si
+	mov	si,offset SYS_A20
+	call	put_string		; "A20=ON "
+	pop	si
+sr5a:	call	newline
 	call	put_regval		; CS
 	call	chk_386			; an 80386?
-	jc	sr5a			; no
+	jc	sr5b			; no
 	call	put_regval		; FS
 	call	put_regval		; GS
-sr5a:	call	newline
-	mov	si,offset SYS_NAMES
+	call	newline
+sr5b:	mov	si,offset SYS_NAMES
 	call	put_string		; "LD="
 	mov	ax,sys_regs[18]
 	push	ax
@@ -3331,13 +3362,17 @@ sr5a:	call	newline
 	call	put_string		; " ID="
 	mov	bx,offset sys_regs+6
 	call	put_dtr
-	call	put_string		; " TR="
+	call	chk_386			; an 80386?
+	jnc	sr5c			; yes
+	call	newline
+	inc	si			; (past the space in " TR=")
+sr5c:	call	put_string		; " TR=" (or "TR=")
 	mov	ax,sys_regs[20]
 	call	hex_word
-	call	put_string		; " A20=ON "
-	call	newline
 	call	chk_386			; an 80386?
 	jc	sr6			; no
+	call	put_string		; " A20=ON "
+	call	newline
 	call	put_string		; "CR0="
 	db	0Fh,20h,0C0h		; MOV EAX,CR0
 	call	hex_eax
@@ -3349,8 +3384,8 @@ sr5a:	call	newline
 	call	hex_eax
 	add	si,5			; (past " MS=")
 	jmp	short sr7
-sr6:	mov	si,offset SYS_MS+1
-	call	put_string		; "MS="
+sr6:	mov	si,offset SYS_MS
+	call	put_string		; " MS="
 	mov	ax,sys_regs[16]
 	call	hex_word
 sr7:	call	put_string		; " PS="
