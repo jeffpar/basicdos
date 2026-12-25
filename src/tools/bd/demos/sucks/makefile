@@ -1,7 +1,7 @@
 #
 # Builds SUCKS1.EXE and SUCKS2.EXE, two programs that play Ataxx (see
 # README.TXT), twice each: in BIN with Microsoft C 5.10, and in BDC with BDC,
-# the BASIC-DOS C compiler.  SUCKS2 uses bit boards.  MAKE386 builds them a
+# the BASIC-DOS C compiler.  SUCKS2 uses bit boards.  MAKE32 builds them a
 # third time, in BIN32, with the Microsoft 386 C Compiler.
 #
 # Run "MAKE MAKEFILE" in this folder (TOOLS\DEMOS\SUCKS on a BASIC-DOS hard

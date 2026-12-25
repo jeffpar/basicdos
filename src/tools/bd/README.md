@@ -49,7 +49,7 @@ where HELLO.DEF contains these lines (the heap and the stack share the sum of th
     STACKSIZE 2048
     HEAPSIZE 8192
 
-HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it with Microsoft C and BDC, `MAKE MAKE386` with the 386 C compiler, and `MK` in **TOOLS\\DEMOS** runs both, and builds SUCKS, too; it skips `MAKE386` on an 8088, since that compiler's passes need an 80286 or later).
+HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it with Microsoft C and BDC, `MAKE MAKE32` with the 386 C compiler, and `MK` in **TOOLS\\DEMOS** runs both, and builds SUCKS, too; it skips `MAKE32` on an 8088, since that compiler's passes need an 80286 or later).
 
 STUB is itself a C program built that way (see [bd/stub](stub/)), and it writes the same file as `node tools/misc/mkne.js --stub in.exe out.exe` on the host.  Its copy of the stub's code comes from `nestub.asm`, which is also the source of `NESTUB.BIN`, the copy that mkne.js uses.
 
@@ -71,7 +71,7 @@ Its switches are `/I`*dir* (a directory to look for include files in), `/D`*name
 
 Like Microsoft C 5.10, it accepts function definitions that declare their parameters inside the parentheses, and comments that start with two slashes.  It doesn't support floating point, bit fields, structures as arguments or return values, initializers for local arrays and structures, or any memory model but small.
 
-BDC is written in C that both compilers accept (see [bd/bdc](bdc/); `MAKE MAKEFILE` there builds it with Microsoft C, whose smaller and faster code is what BDC.EXE contains).  It also compiles itself, and that copy of it compiles the same object files, as does the 32-bit version that `MAKE MAKE386` builds there with the 386 C compiler (and copies to TOOLS\\BIN\\BDC.EXE, replacing the 16-bit one; it runs only on an 80386 in protected mode).
+BDC is written in C that both compilers accept (see [bd/bdc](bdc/); `MAKE MAKEFILE` there builds it with Microsoft C, whose smaller and faster code is what BDC.EXE contains).  It also compiles itself, and that copy of it compiles the same object files, as does the 32-bit version that `MAKE MAKE32` builds there with the 386 C compiler (and copies to TOOLS\\BIN\\BDC.EXE, replacing the 16-bit one; it runs only on an 80386 in protected mode).
 
 BDC's tests are in [tools/bdc](../../../tools/bdc/), since they don't run on BASIC-DOS: `test.sh` builds BDC on this machine, compiles each test program with it, and runs the programs on MS-DOS in pc.js, comparing their output with that of the same programs compiled by Microsoft C; it also builds BDC there with Microsoft C and with itself, and checks that every copy compiles the same object files.  `mkbdc.sh` rebuilds BDC.EXE the same way.
 

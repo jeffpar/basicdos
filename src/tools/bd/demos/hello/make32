@@ -3,7 +3,7 @@
 # 32-bit program, which runs on an 80386 in protected mode.  MAKEFILE builds
 # the 16-bit ones.
 #
-# Run "MAKE MAKE386" in this folder, with TOOLS\BIN in PATH$, or MK in the
+# Run "MAKE MAKE32" in this folder, with TOOLS\BIN in PATH$, or MK in the
 # DEMOS folder.  CL386 needs an 80286 or later (its passes use that
 # processor's instructions), so on an 8088, MK doesn't run this file.
 #

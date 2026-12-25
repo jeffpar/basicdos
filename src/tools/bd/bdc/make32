@@ -5,7 +5,7 @@
 # ..\BIN\BDC.EXE, replacing the 16-bit BDC there (which also runs on an 8088
 # and in real mode).  Both compile the same object files.
 #
-# Run "MAKE MAKE386" in this folder (TOOLS\BDC on a BASIC-DOS hard disk),
+# Run "MAKE MAKE32" in this folder (TOOLS\BDC on a BASIC-DOS hard disk),
 # with TOOLS\BIN in PATH$, in protected mode; see ..\demos\hello\makefile for
 # what the steps do.
 #

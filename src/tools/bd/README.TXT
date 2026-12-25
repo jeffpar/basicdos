@@ -13,9 +13,9 @@ BDC.EXE in TOOLS\BIN isn't one of the original tools: it's a small, fast C
 compiler written for BASIC-DOS, with its source in TOOLS\BDC.  Its object
 files link with the Microsoft C libraries, as the makefiles in
 TOOLS\DEMOS\HELLO and SUCKS show (MAKEFILE builds each program with both
-16-bit compilers, and MAKE386 with the 386 C compiler, which needs an 80286
+16-bit compilers, and MAKE32 with the 386 C compiler, which needs an 80286
 or later to build, and an 80386 to run; MK in TOOLS\DEMOS runs them all,
-skipping MAKE386 on an 8088).  "MAKE MAKE386" in TOOLS\BDC
+skipping MAKE32 on an 8088).  "MAKE MAKE32" in TOOLS\BDC
 builds a 32-bit BDC with the 386 C compiler and copies it to
 TOOLS\BIN\BDC.EXE, replacing the 16-bit one; it compiles the same object
 files, but it runs only on an 80386 in protected mode.

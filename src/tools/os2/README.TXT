@@ -67,8 +67,8 @@ is in TOOLS\LIB32.  The library is for OS/2 2.0: its startup code expects
 OS/2's, and the rest of it calls a few OS/2 2.0 functions, so a program for
 BASIC-DOS is linked with BDCRT386.OBJ (in TOOLS\LIB32, too) first, which
 replaces the startup code and makes those functions DOS calls (see
-TOOLS\CRT\BDCRT386.ASM, the makefiles in TOOLS\DEMOS\HELLO and SUCKS, and
-MAKE386 in TOOLS\BDC):
+TOOLS\CRT\BDCRT386.ASM, and MAKE32 in TOOLS\DEMOS\HELLO, TOOLS\DEMOS\SUCKS,
+and TOOLS\BDC):
 
     CL386 /c /I\TOOLS\INC32 PROG.C
     LINK386 /NOE \TOOLS\LIB32\BDCRT386 PROG,,NUL,\TOOLS\LIB32\,PROG.DEF;

@@ -6,7 +6,7 @@
 # with TOOLS\BIN in PATH$; see ..\demos\hello\makefile for what the steps do.
 # This builds it with Microsoft C, whose code is smaller and faster than
 # BDC's own, but BDC can build it, too: replace "cl /c /FPa /Gs" with "bdc".
-# "MAKE MAKE386" builds a 32-bit version (in BIN32) with the Microsoft 386 C
+# "MAKE MAKE32" builds a 32-bit version (in BIN32) with the Microsoft 386 C
 # Compiler.
 #
 # BDC is a small model program, and its tables (see BDC.H) take most of its

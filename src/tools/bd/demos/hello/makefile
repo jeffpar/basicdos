@@ -5,11 +5,11 @@
 #   BIN     Microsoft C 5.10; it runs in protected mode and real mode
 #   BDC     BDC, the BASIC-DOS C compiler (see TOOLS\BDC); so does this one
 #
-# MAKE386 builds it a third time, in BIN32, with the Microsoft 386 C Compiler.
+# MAKE32 builds it a third time, in BIN32, with the Microsoft 386 C Compiler.
 #
 # Run "MAKE MAKEFILE" in this folder, with TOOLS\BIN in PATH$, or MK in the
 # DEMOS folder, which builds SUCKS, too, and on an 80286 or later, runs both
-# folders' MAKE386.
+# folders' MAKE32.
 #
 # The steps for BIN are:
 #
