@@ -524,7 +524,8 @@ ENDPROC	chkMod
 ;
 ; COMMAND's memory is every block that we own (our resident portion, our data,
 ; and the loaded program's text, code, and variables), without our transient
-; portion, since memFree counts that as available.  "Used" is the total less
+; portion, since memFree counts that as available, or with the shared code
+; that we use, if it's not in our own block.  "Used" is the total less
 ; what's available, so that the two add up, which leaves an amount that no
 ; line above accounts for: the memory below the first driver (the interrupt
 ; vectors and the BIOS data), the block headers, and other sessions' blocks.
@@ -614,6 +615,15 @@ md4:	push	ss
 	mov	di,[bp + size SYSINFO + 4].HW
 	sub	si,ax
 	sbb	di,dx			; DI:SI = our blocks, without it
+;
+; Shared code (eg, in protected mode, or another copy's) isn't in our
+; blocks (see main), and it's not available, either, so add its size.
+;
+	cmp	word ptr ds:[PSP_HEAP],size PSP
+	jne	md5			; the code is in our own block
+	add	si,ds:[PSP_CODESIZE]
+	adc	di,0
+md5:
 	pop	bx
 	pop	cx			; CX:BX = free memory
 	add	bx,ax

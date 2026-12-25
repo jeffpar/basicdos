@@ -173,8 +173,8 @@
   padding-bottom: 8px;
 }
 /*
- * Space between a display's title row (eg, "Color Display" through Full
- * Screen) and its screen.
+ * Space between a display's title row (eg, "Color Display" through the
+ * screen menu) and its screen.
  */
 .pcjs-video > .pcjs-title {
   margin-bottom: 4px;
