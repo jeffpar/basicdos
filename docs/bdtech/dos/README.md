@@ -164,7 +164,7 @@ Returns the BASIC-DOS version, whose major number is 2, so that PC DOS 2.x progr
 - AH = minor version
 - BX = 4442h ("BD" in memory; SIG_BASICDOS in dosapi.inc), which identifies BASIC-DOS, since a PC DOS 2.x BX holds an OEM number and serial number instead (a COM program that requires BASIC-DOS can include chkdos.inc at the start of its code, which checks BX, and on any other DOS, prints `BASIC-DOS required` and ends with exit code 1)
 - CH = revision letter ('A' through 'Z'), or 0 if none (eg, 2.10A returns AL = 2, AH = 10, and CH = 'A')
-- CL = internal state (bit 0 is set in DEBUG builds)
+- CL = internal state: bit 0 is set in DEBUG builds, and bits 6-7 are the processor's type (0 for an 8088 or 8086, 1 for an 80186, 2 for an 80286, and 3 for an 80386 or later), whatever mode it's in (eg, in a BAT file, `DOS &H3000 : C = DOS(2) AND 128` makes C nonzero on an 80286 or later)
 
 A program that demands one exact version, by following the INT 21h with `XCHG AH,AL` and `CMP AX,imm16` (as EXE2BIN 3.20 does, comparing with 0314h), gets that version instead: when the byte at the caller's CS:IP+2 is 3Dh, AX returns the word that follows it, byte-swapped.
 

@@ -1,18 +1,22 @@
 	@ECHO OFF
 	REM Usage: MK
 	REM Builds the C demos (HELLO and SUCKS, in TOOLS\DEMOS on
-	REM BASICDOS-20MB), each with the makefile in its folder.  If one
-	REM fails, MK still builds the other, and ERRORLEVEL is 1.
+	REM BASICDOS-20MB), each with the makefiles in its folder: MAKEFILE
+	REM and, on an 80286 or later, MAKE386 (the 386 C compiler needs
+	REM one; DOS function 30h returns the processor's type in bits 6-7
+	REM of CL).  ERRORLEVEL is 1 if MK fails.
 	REM If the tools aren't in PATH$ (eg, after booting a diskette),
 	REM add ..\BIN, using CURDIR$ there for its full path.
 	D$ = CURDIR$ : T = INSTR(UCASE$(PATH$), "\TOOLS\BIN") = 0
 	IF T THEN CD ..\BIN : PATH$ = PATH$ + ";" + CURDIR$ : CD D$
+	DOS &H3000 : C = DOS(2) AND 128
 	FOR I = 1 TO 2
 	READ N$
 	CD N$
 	MAKE MAKEFILE
-	IF ERRORLEVEL THEN E = 1
+	E = ERRORLEVEL
+	IF E = 0 AND C THEN MAKE MAKE386 : E = ERRORLEVEL
 	CD D$
-	NEXT
 	IF E THEN PRINT "MK failed" : END 1
+	NEXT
 	DATA HELLO, SUCKS

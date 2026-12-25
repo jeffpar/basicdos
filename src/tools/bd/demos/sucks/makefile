@@ -1,13 +1,12 @@
 #
 # Builds SUCKS1.EXE and SUCKS2.EXE, two programs that play Ataxx (see
-# README.TXT), three times each: in BIN with Microsoft C 5.10, in BDC with
-# BDC, the BASIC-DOS C compiler, and in BIN32 with the Microsoft 386 C
-# Compiler.  SUCKS2 uses bit boards.
+# README.TXT), twice each: in BIN with Microsoft C 5.10, and in BDC with BDC,
+# the BASIC-DOS C compiler.  SUCKS2 uses bit boards.  MAKE386 builds them a
+# third time, in BIN32, with the Microsoft 386 C Compiler.
 #
 # Run "MAKE MAKEFILE" in this folder (TOOLS\DEMOS\SUCKS on a BASIC-DOS hard
 # disk), with TOOLS\BIN in PATH$, or MK in the DEMOS folder, which builds
-# HELLO, too; see ..\hello\makefile for what the steps do.  CL386 needs an
-# 80286 or later; on an 8088, MAKE warns that BIN32's programs weren't built.
+# HELLO, too; see ..\hello\makefile for what the steps do.
 #
 # The C files are the originals, unchanged.
 #
@@ -53,25 +52,4 @@ bdc\sucks2.exe: bdc\sucks2.obj bdc\sucks2.def
 	stub bdc\sucks2.ne bdc\sucks2.exe
 	cd bdc
 	mapsym sucks2.map
-	cd ..
-
-#
-# These are 32-bit programs, which run on an 80386 in protected mode.
-#
-bin32\sucks1.obj: sucks1.c
-	cl386 /c /I..\..\inc32 /Fobin32\sucks1.obj sucks1.c
-
-bin32\sucks1.exe: bin32\sucks1.obj bin32\sucks1.def
-	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks1,bin32\sucks1,bin32\sucks1.map/map,..\..\lib32\,bin32\sucks1.def
-	cd bin32
-	mapsym32 sucks1.map
-	cd ..
-
-bin32\sucks2.obj: sucks2.c
-	cl386 /c /I..\..\inc32 /Fobin32\sucks2.obj sucks2.c
-
-bin32\sucks2.exe: bin32\sucks2.obj bin32\sucks2.def
-	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks2,bin32\sucks2,bin32\sucks2.map/map,..\..\lib32\,bin32\sucks2.def
-	cd bin32
-	mapsym32 sucks2.map
 	cd ..

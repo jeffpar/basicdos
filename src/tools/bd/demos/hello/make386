@@ -1,0 +1,30 @@
+#
+# Builds HELLO.EXE in BIN32 with CL386, the Microsoft 386 C Compiler; it's a
+# 32-bit program, which runs on an 80386 in protected mode.  MAKEFILE builds
+# the 16-bit ones.
+#
+# Run "MAKE MAKE386" in this folder, with TOOLS\BIN in PATH$, or MK in the
+# DEMOS folder.  CL386 needs an 80286 or later (its passes use that
+# processor's instructions), so on an 8088, MK doesn't run this file.
+#
+# The steps are:
+#
+#   1. CL386 compiles HELLO.C to BIN32\HELLO.OBJ.  /I names the 386
+#      compiler's include folder, whose files are its own, not Microsoft C's.
+#
+#   2. LINK386 links BDCRT386.OBJ (the BASIC-DOS startup code, which must be
+#      the first object file) and BIN32\HELLO.OBJ with the 386 compiler's
+#      library, all in ..\..\LIB32, making an LE program, as BIN32\HELLO.DEF
+#      asks.  /NOE keeps it from loading the library's own startup code.
+#
+#   3. MAPSYM32 makes the symbol file, as MAPSYM does for the others: it's
+#      the MAPSYM that reads LINK386's maps, whose offsets are 32 bits.
+#
+bin32\hello.obj: hello.c
+	cl386 /c /I..\..\inc32 /Fobin32\hello.obj hello.c
+
+bin32\hello.exe: bin32\hello.obj bin32\hello.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\hello,bin32\hello,bin32\hello.map/map,..\..\lib32\,bin32\hello.def
+	cd bin32
+	mapsym32 hello.map
+	cd ..

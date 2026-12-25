@@ -49,7 +49,7 @@ You can also check this box <label><input type="checkbox" id="bdRelease"> to rep
 | 6. 80-Col Split Screen | [256K, CGA](bd/d80/pc/) | [640K, CGA](bd/d80/xt/) | [640K, CGA](bd/d80/at/) | [1Mb, EGA](bd/d80/386/) |
 | 7. Multiple Pages | [256K, MDA](bd/p80/pc/) | [640K, CGA](bd/p80/xt/) | [640K, CGA](bd/p80/at/) | [1Mb, EGA](bd/p80/386/) |
 | 8. Dual Monitors | [256K, MDA, CGA](bd/dual/pc/) | [640K, MDA, CGA](bd/dual/xt/) | [640K, MDA, CGA](bd/dual/at/) | [1Mb, MDA, CGA](bd/dual/386/) |
-| 9. Hard Disk | | [640K, EGA](bd/hd/xt/) | [640K, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
+| 9. Hard Disk | | [640K, EGA](bd/hd/xt/) | [2Mb, EGA](bd/hd/at/) | [1Mb, VGA](bd/hd/386/) |
 | 10. CD-ROM | | | [640K, VGA, CD](bd/cdrom/at/) | [2Mb, VGA, CD](bd/cdrom/386/) |
 | 11. CD-ROM Multi-Monitor | | | [640K, MDA, CGA, CD](bd/cdrom/dual/at/) | [2Mb, MDA, CGA, CD](bd/cdrom/dual/386/) |
 | 12. Networking | [640K, CGA, Modem](bd/net/pc/) | [640K, CGA, Modem](bd/net/xt/) | [2Mb, EGA, NE2000](bd/net/at/) | [2Mb, VGA, E100](bd/net/386/) |

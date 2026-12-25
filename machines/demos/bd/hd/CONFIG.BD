@@ -2,7 +2,7 @@ REM BASIC-DOS hard disk configuration file: its startup menus offer the
 REM configurations that the machine's hardware supports (see "Startup Menus"
 REM in the manual): a processor mode (on an 80286 or later), a console layout,
 REM a debugger, and then networking.  Pressing ENTER at every menu selects
-REM protected mode, one video console, no debugger, and networking.  The
+REM protected mode, one video console, no debugger, and no networking.  The
 REM debugger is installed before any other driver, so that it has every
 REM driver's symbols (see "Symbols" in DEBUG's manual page).
 
@@ -114,7 +114,7 @@ INCLUDE=NETWORK
 [NETWORK]
 MENUITEM=NONET,No networking
 MENUITEM=NET,Install networking drivers
-MENUDEFAULT=NET
+MENUDEFAULT=NONET
 
 [NONET]
 

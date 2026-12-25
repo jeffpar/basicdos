@@ -1,0 +1,26 @@
+#
+# Builds SUCKS1.EXE and SUCKS2.EXE in BIN32 with the Microsoft 386 C
+# Compiler; they're 32-bit programs, which run on an 80386 in protected mode.
+# MAKEFILE builds the 16-bit ones.
+#
+# Run "MAKE MAKE386" in this folder, with TOOLS\BIN in PATH$, or MK in the
+# DEMOS folder; see ..\hello\make386 for what the steps do.  CL386 needs an
+# 80286 or later, so on an 8088, MK doesn't run this file.
+#
+bin32\sucks1.obj: sucks1.c
+	cl386 /c /I..\..\inc32 /Fobin32\sucks1.obj sucks1.c
+
+bin32\sucks1.exe: bin32\sucks1.obj bin32\sucks1.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks1,bin32\sucks1,bin32\sucks1.map/map,..\..\lib32\,bin32\sucks1.def
+	cd bin32
+	mapsym32 sucks1.map
+	cd ..
+
+bin32\sucks2.obj: sucks2.c
+	cl386 /c /I..\..\inc32 /Fobin32\sucks2.obj sucks2.c
+
+bin32\sucks2.exe: bin32\sucks2.obj bin32\sucks2.def
+	link386 /NOE ..\..\lib32\bdcrt386 bin32\sucks2,bin32\sucks2,bin32\sucks2.map/map,..\..\lib32\,bin32\sucks2.def
+	cd bin32
+	mapsym32 sucks2.map
+	cd ..

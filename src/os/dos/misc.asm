@@ -15,6 +15,7 @@
 	include	devapi.inc
 	include	dos.inc
 	include	dosapi.inc
+	include	cpu.inc
 	include	version.inc
 
 DOS	segment word public 'CODE'
@@ -362,15 +363,27 @@ ENDPROC	msc_settime
 ;	REG_AH = minor version #
 ;	REG_BX = SIG_BASICDOS
 ;	REG_CH = revision letter ('A'-'Z'), or 0 if none
-;	REG_CL = 0 (1 if DEBUG build)
+;	REG_CL = the processor's type in bits 6-7 (see CPUF_HWTYPE), and
+;		 bit 0 set if DEBUG build
 ;
 ; Modifies:
-;	AX, SI, ES
+;	AX, CX, DX, SI, ES
 ;
 ; Called by:
 ;	FUNCTBL
 ;
 DEFPROC	msc_getver,DOS
+;
+; CPU is called first, since it may change ES.
+;
+	mov	ah,CPU_GETINFO
+	call	far ptr DDINT_CPU	; AH = CPUF_* flags
+	and	ah,CPUF_HWTYPE		; AH = the processor's type
+	IFDEF DEBUG
+	inc	ah			; (and bit 0, in a DEBUG build)
+	ENDIF
+	mov	[bp].REG_CL,ah
+	mov	byte ptr [bp].REG_CH,VERSION_LTR
 	mov	ax,(VERSION_MINOR SHL 8) OR VERSION_MAJOR
 ;
 ; Some programs demand one exact version; EXE2BIN 3.20, for example, follows
@@ -385,11 +398,6 @@ DEFPROC	msc_getver,DOS
 	xchg	al,ah
 gvr1:	mov	[bp].REG_AX,ax
 	mov	[bp].REG_BX,SIG_BASICDOS	; BX = "BD" (identifies BASIC-DOS)
-	IFNDEF DEBUG
-	mov	[bp].REG_CX,VERSION_LTR SHL 8
-	ELSE
-	mov	[bp].REG_CX,(VERSION_LTR SHL 8) OR 1
-	ENDIF
 	ret
 ENDPROC	msc_getver
 

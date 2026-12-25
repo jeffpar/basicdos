@@ -412,7 +412,7 @@ async function runDemo(demo)
             //
             // The hard disk's CONFIG.BD has startup menus, which wait for a choice, so at each one, we press Enter
             // for its default (together, the configuration that these checks expect: protected mode where the
-            // machine has it, one video console that runs HELLO, networking, and no debugger); the screen keeps
+            // machine has it, one video console that runs HELLO, no networking drivers, and no debugger); the screen keeps
             // every menu's prompt until the system starts, so a new one is one more than we've answered.  A demo
             // that needs another item (eg, the debugger) has a pattern for it, whose number we type first, at the
             // menu that first displays it.

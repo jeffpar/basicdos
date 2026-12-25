@@ -49,7 +49,7 @@ where HELLO.DEF contains these lines (the heap and the stack share the sum of th
     STACKSIZE 2048
     HEAPSIZE 8192
 
-HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it with each of the C compilers, and `MK` in **TOOLS\\DEMOS** builds SUCKS, too).
+HELLO.NE runs in protected mode only.  STUB copies an NE program, replacing its MZ stub with the BASIC-DOS NE loader stub, and the copy runs in real mode, too, like the tools above.  [bd/demos/hello](demos/hello/) has that sample, with a makefile that explains each step (`MAKE MAKEFILE` builds it with Microsoft C and BDC, `MAKE MAKE386` with the 386 C compiler, and `MK` in **TOOLS\\DEMOS** runs both, and builds SUCKS, too; it skips `MAKE386` on an 8088, since that compiler's passes need an 80286 or later).
 
 STUB is itself a C program built that way (see [bd/stub](stub/)), and it writes the same file as `node tools/misc/mkne.js --stub in.exe out.exe` on the host.  Its copy of the stub's code comes from `nestub.asm`, which is also the source of `NESTUB.BIN`, the copy that mkne.js uses.
 
