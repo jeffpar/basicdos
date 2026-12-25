@@ -23,6 +23,7 @@ On an 80386, BASIC-DOS loads BASDOS32.COM, which supports long filenames on FAT 
 ### Related Demo Options
 
 - **COMPAQ DeskPro 386 with Long Filenames**
+- [COMPAQ DeskPro 386 with Long Filenames and VT100 Debugger](debug/)
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../hd/386/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager](../sm/)
 

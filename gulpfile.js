@@ -157,11 +157,13 @@ const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
 const SYMLAST = "\"*.SYM\"";
 const SYMATTRS = "\"*.SYM:AH\"";
 /*
- * A diskette marked "dos32" (eg, BASICDOS-1440K) also has BASDOS32.COM, the kernel for an 80386 or later, in its root,
- * after BASDOS.COM, as a read-only hidden system file, too; pc.js adds it to a hard disk only if the hard disk is a FAT32
- * volume (see "files32" in tools/pc/pc.json5).
+ * A disk marked "dos32" (eg, BASICDOS-1440K) also has BASDOS32.COM, the kernel for an 80386 or later, in its root,
+ * after BASDOS.COM (on a hard disk, after CONFIG.BD), as a read-only hidden system file, too.  pc.js adds it to a
+ * hard disk itself only if the hard disk is a FAT32 volume (see "files32" in tools/pc/pc.json5), so a FAT16 hard
+ * disk gets it from its staging directory, like any other file (see DOS32ATTRS).
  */
 const DOS32 = SRC + "/os/dos32/obj/BASDOS32.COM";
+const DOS32ATTRS = "BASDOS32.COM:RHS";
 const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM,BD/BIN/COMMAND.OVL";
 const manifest = {};
 let section;
@@ -391,7 +393,7 @@ function stageDisk(diskName, mode)
             /^SHELL=/i.test(line) && /\bAUTOEXEC(?:\.BAT)?\b/i.test(line));
         if (disk.autoexec && launchesAutoexec) copyFiles([disk.autoexec], dirStage, "AUTOEXEC.BAT", true);
     }
-    if (disk.dos32 && !disk.data && !disk.hd) copyFiles([DOS32], dirStage, undefined, true);
+    if (disk.dos32 && !disk.data) copyFiles([DOS32], dirStage, undefined, true);
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
         if (!files.length) continue;
@@ -506,6 +508,9 @@ function buildDisk(diskName, mode, diskImage)
             // are the last entries.
             //
             let order = entries.map(entry => path.basename(entry));
+            let attrs = [];
+            if (disks[diskName].dos32) attrs.push(DOS32ATTRS);
+            if (disks[diskName].syms) attrs.push(SYMATTRS);
             for (let folder in disks[diskName].folders) {
                 if (typeof disks[diskName].folders[folder] != "string") continue;
                 for (let entry of fs.readdirSync(path.join(dirStage, folder), { withFileTypes: true })) {
@@ -513,10 +518,10 @@ function buildDisk(diskName, mode, diskImage)
                 }
             }
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
-                  " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST + " --attr=" + SYMATTRS : "") + " --save=" + diskNew;
+                  " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST : "") + (attrs.length? " --attr=" + attrs.join(",") : "") + " --save=" + diskNew;
         } else {
             let attrs = [];
-            if (!disks[diskName].data) attrs.push(SYSATTRS + (disks[diskName].dos32? ",BASDOS32.COM:RHS" : ""));
+            if (!disks[diskName].data) attrs.push(SYSATTRS + (disks[diskName].dos32? "," + DOS32ATTRS : ""));
             if (disks[diskName].syms) attrs.push(SYMATTRS);
             cmd = "node \"" + process.env["PCJS"] + "/tools/diskimage/diskimage.js\" --files \"" + entries.join(",") + "\"" +
                   (disks[diskName].data? "" : " --boot " + binPath(mode, SRC + "/os/boot/obj/BOOT1.COM")) +
@@ -633,8 +638,8 @@ function diskSources(diskName, mode)
     let sources = [disk.config, disk.autoexec];
     if (!disk.data && !disk.hd) {
         sources.push(...manifest.ROOT.filter(file => file != "CONFIG.BD"), SRC + "/os/boot/obj/BOOT1.COM");
-        if (disk.dos32) sources.push(DOS32);
     }
+    if (disk.dos32 && !disk.data) sources.push(DOS32);
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
         if (typeof files == "string") sources.push(files + "/**"); else sources.push(...files);

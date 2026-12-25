@@ -225,6 +225,7 @@ pc.js runs PCjs machines in Node, and builds their disks.  With `--sys=bd`, the 
 - adds its startup commands (from `--commands`, `--test`, and the current drive and directory) to the first SHELL line, separated by ` : `, as long as the command tail fits in a PSP (126 characters) and no IF precedes the last command; otherwise it puts them in AUTOEXEC.BAT (starting with @ECHO OFF) and adds that to the SHELL line, since BASIC-DOS doesn't run AUTOEXEC.BAT itself;
 - writes program paths with `/`, and with no path for a program in the root;
 - replaces the boot message with "Hard disk loading..." when building a hard disk (as SYS and FORMAT do);
+- makes the volume label the root's first entry, ahead of the system files, as on the diskettes that diskimage.js builds (the entry's "labelFirst"; PC DOS needs its system files first);
 - accepts FAT16 volumes, which BASIC-DOS 2.x supports (DOS needed 3.00);
 - with `--floppy`, removes a PC XT's hard disk controller, whose empty drive would make the BASIC-DOS boot sector wait for a key;
 - with `--serial`, translates the terminal's arrow, function, and editing keys to the control characters that BASIC-DOS treats as their aliases (see the scan code table in vkddev.asm); and

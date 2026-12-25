@@ -1,0 +1,7 @@
+REM Demonstration of long filenames, which BASDOS32.COM supports on an 80386,
+REM with the serial debugger exclusively on COM2
+LIBPATH=B:\BD\DLL
+SESSIONS=3
+DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1
+PATH$="A:\BD\BIN;B:\BD\BAS;B:\BD\DEMOS;B:\BD\SAMPLES"
+SHELL=BD\BIN\COMMAND.COM CD "My Documents" : DIR

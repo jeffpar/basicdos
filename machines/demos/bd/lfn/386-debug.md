@@ -1,0 +1,44 @@
+---
+layout: page
+title: BASIC-DOS Long Filenames on a COMPAQ DeskPro 386 with VT100 Debugger
+permalink: /machines/demos/bd/lfn/debug/
+machines:
+  - id: vt100
+    type: vt100
+    name: DEC VT100 Debugger Terminal (COM2)
+    config: /machines/dec/vt100/vt100.json
+    avo: true
+    layout: /_includes/machines/vt100/vt100-display.html
+    compiled: true
+    connection: serialPort->deskpro386.com2
+  - id: deskpro386
+    type: pcx86
+    config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-1mb.json
+    debugger: available
+    connection: com2->vt100.serialPort
+    floppies: "[1440,1200]"
+    autoMount:
+      A: "BASIC-DOS Long Filenames Debugger Demo"
+      B:
+        path: /disks/current/BASICDOS-360K-DISK2.json
+---
+
+The machine below is the same COMPAQ DeskPro 386 as the [Long Filenames](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Long Filenames Debugger Demo diskette, which starts in its **My Documents** folder and lists it, as the demo does, and loads DEBUG.COM as a driver on COM2.
+
+{% include vt100-demo.html id="deskpro386" %}
+
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).  The diskette has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system (including BASDOS32.COM, the kernel that an 80386 loads), every driver, and every program, so the debugger can display and accept their symbols (eg, `LM` lists the loaded modules, and `U COMMAND!cmdDir` disassembles one of COMMAND's routines).
+
+### Related Demo Options
+
+- [COMPAQ DeskPro 386 with Long Filenames](../)
+- **COMPAQ DeskPro 386 with Long Filenames and VT100 Debugger**
+- [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger](../../hd/386/debug/)
+- [COMPAQ DeskPro 386 running BASIC-DOS Session Manager and VT100 Debugger](../../sm/debug/)
+
+### **CONFIG.BD** from the BASIC-DOS Long Filenames Debugger Demo Diskette
+
+```
+{% include_relative debug/CONFIG.BD %}
+```
+{% include listings.html %}

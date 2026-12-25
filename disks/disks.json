@@ -185,14 +185,49 @@
       "lfn": true,
       "folders": [ "demo", { "My Documents": "./machines/demos/bd/lfn/My Documents" } ]
     },
-    "BASICDOS-360K-SM": {
+    "BASICDOS-1440K-LFNDEBUG": {
       "comment": [
-        "The Session Manager diskette is a demo diskette with SM.EXE (which only the hard disk also has), in BD/BIN,",
+        "The Long Filenames Debugger diskette is the Long Filenames Demo diskette with DEBUG.COM on COM2, and since a",
+        "1.44M diskette has room, each binary's symbol file beside it (syms), including BASDOS32.SYM."
+      ],
+      "config": "./machines/demos/bd/lfn/debug/CONFIG.BD",
+      "title": "BASIC-DOS Long Filenames Debugger Demo",
+      "label": "BD-LFNDEBUG",
+      "kb": 1440,
+      "dos32": true,
+      "lfn": true,
+      "syms": true,
+      "folders": [ "demo", { "My Documents": "./machines/demos/bd/lfn/My Documents" } ]
+    },
+    "BASICDOS-1440K-SM": {
+      "comment": [
+        "The Session Manager diskette is a 1.44M demo diskette (SM needs a PC AT or better, and a 360K diskette has no",
+        "room for BASDOS32.COM, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
         "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers) or ARCHIVE.COM."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",
+      "label": "BD-SM",
+      "kb": 1440,
+      "dos32": true,
+      "folders": [ "demo", {
+        "BD/BIN": [ "[BD/BIN]", "-ARCHIVE.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
+        "BD/SYS": null,
+        "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
+      } ]
+    },
+    "BASICDOS-1440K-SMDEBUG": {
+      "comment": [
+        "The Session Manager Debugger diskette is the Session Manager diskette with DEBUG.COM on COM2, and each",
+        "binary's symbol file beside it (syms), including BASDOS32.SYM."
+      ],
+      "config": "./machines/demos/bd/sm/debug/CONFIG.BD",
+      "title": "BASIC-DOS Session Manager Debugger Demo",
+      "label": "BD-SMDEBUG",
+      "kb": 1440,
+      "dos32": true,
+      "syms": true,
       "folders": [ "demo", {
         "BD/BIN": [ "[BD/BIN]", "-ARCHIVE.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
         "BD/SYS": null,
@@ -265,8 +300,9 @@
     },
     "BASICDOS-20MB": {
       "comment": [
-        "The hard disk has everything, including every font (the diskettes have only [BD/FNT]'s, which leaves room),",
-        "SM.EXE and GFX.DLL (see BASICDOS-360K-SM), each binary's symbol file beside it (syms), WOLF3D (with WOLF3D.BAT in",
+        "The hard disk has everything, including BASDOS32.COM (so an 80386 loads that kernel, and SYS copies it to",
+        "other disks), every font (the diskettes have only [BD/FNT]'s, which leaves room),",
+        "SM.EXE and GFX.DLL (see BASICDOS-1440K-SM), each binary's symbol file beside it (syms), WOLF3D (with WOLF3D.BAT in",
         "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",
         "on BASIC-DOS), and the build tools.  TOOLS/BIN has the tools in src/tools/dos/bin and src/tools/os2/bin32",
         "(see src/tools/README.TXT), overlaid with the BASIC-DOS versions in src/tools/bd/bin (eg, MASM,",
@@ -284,6 +320,7 @@
         "include files and libraries are in the OS2 subfolders of TOOLS/INC and TOOLS/LIB."
       ],
       "hd": true,
+      "dos32": true,
       "syms": true,
       "config": "./machines/demos/bd/hd/CONFIG.BD",
       "folders": [ "bd", {

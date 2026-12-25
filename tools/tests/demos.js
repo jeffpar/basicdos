@@ -117,6 +117,10 @@ const DEMOS = {
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'cdrom/dual/debug': (hw) => ({ ...DEMOS['cdrom/dual'](hw), debug: 2 }),
     'mpc':          (hw) => ({ screen: [], keys: false, graphics: true, pm: hw != 'at', mouse: true }),
+    'lfn':          () => ({ screen: [/Read Me First\.txt/], keys: false, pm: true, mouse: true }),
+    'lfn/debug':    () => ({ ...DEMOS['lfn'](), debug: 2 }),
+    'sm':           () => ({ screen: [], keys: false, graphics: true, pm: true, mouse: true }),
+    'sm/debug':     () => ({ ...DEMOS['sm'](), debug: 2 }),
     'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
     'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 3 }),
     'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
@@ -271,6 +275,18 @@ function getDemos()
     }
     for (const hw of ['at', '386']) demos.push({ path: `bd/net/shared/${hw}/debug/`, key: 'net/shared/debug', hw });
     demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
+    //
+    // (the Session Manager demo, which is in the Demos page's list of featured demos, and its VT100 Debugger,
+    // which boots a diskette whose CONFIG.BD loads DEBUG.COM and runs SM.EXE from the hard disk; and the Long
+    // Filenames demo, from the same list, whose prompt is in a directory with a space in its name, so nothing
+    // is typed there, and its VT100 Debugger)
+    //
+    demos.push({ path: 'bd/lfn/', key: 'lfn', hw: '386' });
+    demos.push({ path: 'bd/lfn/debug/', key: 'lfn/debug', hw: '386' });
+    for (const [dir, hw] of [['', '386'], ['at/', 'at']]) {
+        demos.push({ path: `bd/sm/${dir}`, key: 'sm', hw });
+        demos.push({ path: `bd/sm/${dir}debug/`, key: 'sm/debug', hw });
+    }
     for (const hw of ['pc', 'xt', 'at', '386']) demos.push({ path: `bd/dual/multi/${hw}/`, key: 'dual/multi', hw });
     for (const path of ['serial', 'parallel', 'hd/at/47mb']) demos.push({ path: `bd/${path}/`, key: path, hw: '' });
     return demos;
