@@ -292,7 +292,7 @@ BERR_USAGE	equ	80		; usage error (same as ERR_USAGE)
 ; that define GFXDEFS need (since structure fields are costly in MASM's
 ; symbol space)
 ;
-GFXDATA_LEN	equ	1Ch		; size of GFXDATA
+GFXDATA_LEN	equ	1Eh		; size of GFXDATA
 
 	IFDEF	GFXDEFS
 GFXDATA		struc
@@ -312,8 +312,8 @@ GFX_VX1		dw	?		; 12h: the viewport (or screen)
 GFX_VY1		dw	?		; 14h: that drawing is clipped to
 GFX_VX2		dw	?		; 16h: (see gfxInit and gfxView)
 GFX_VY2		dw	?		; 18h
-GFX_FRAME	dw	?		; 1Ah: video memory (see gfxInit)
-GFXDATA		ends
+GFX_FRAME	dd	?		; 1Ah: video memory, and the console's
+GFXDATA		ends			; far drawing entry (see getFrame)
 	ASSERT	<SIZE GFXDATA>,EQ,GFXDATA_LEN
 
 GFX_MARK	equ	8000h		; high word of a converted coordinate
@@ -425,19 +425,19 @@ ERR_ADDR	dd	?		; 4A6h: ON ERROR handler (0 if none)
 ERR_LINE	dw	?		; 4AAh: line # of last error (see ERL)
 PLAY_STATE	dw    4 dup (?)		; 4ACh: PLAY/SOUND state (see doPlay)
 GFX_DATA	db GFXDATA_LEN dup (?)	; 4B4h: graphics and mouse state
-GFX_WORLD	db GFXWORLD_LEN dup (?)	; 4D0h: WINDOW state
-CODE_CACHE	dw	?		; 528h: cached code (see keepCode)
-EDIT_STATE	dw    2 dup (?)		; 52Ah: line to edit (see edit.asm)
-DATA_STATE	db	size DATASTATE dup (?)	; 52Eh: next DATA item
-PATH_CHAR	db	?		; 536h: path char (fixed at boot)
-SWITCH_CHAR	db	?		; 537h: switch char (fixed at boot)
-FILE_DATA	db   44 dup (?)		; 538h: OPEN files (see fileio.inc)
-PIPE_SCB	dd	?		; 564h: pipeline sessions (endPipes)
-PATH_BUF	db  128 dup (?)		; 568h: PATH$ (length, 120 chars, null)
-PROMPT_BUF	db   64 dup (?)		; 5E8h: PROMPT$ (length, 62 chars, null)
-DOS_REGS	dw    4 dup (?)		; 628h: AX-DX from DOS (see dosCall)
-HIST_SEG	dw	?		; 630h: command history (see readCmd)
-EVT_SEG		dw	?		; 632h: event block (see event.asm)
+GFX_WORLD	db GFXWORLD_LEN dup (?)	; 4D2h: WINDOW state
+CODE_CACHE	dw	?		; 52Ah: cached code (see keepCode)
+EDIT_STATE	dw    2 dup (?)		; 52Ch: line to edit (see edit.asm)
+DATA_STATE	db	size DATASTATE dup (?)	; 530h: next DATA item
+PATH_CHAR	db	?		; 538h: path char (fixed at boot)
+SWITCH_CHAR	db	?		; 539h: switch char (fixed at boot)
+FILE_DATA	db   44 dup (?)		; 53Ah: OPEN files (see fileio.inc)
+PIPE_SCB	dd	?		; 566h: pipeline sessions (endPipes)
+PATH_BUF	db  128 dup (?)		; 56Ah: PATH$ (length, 120 chars, null)
+PROMPT_BUF	db   64 dup (?)		; 5EAh: PROMPT$ (length, 62 chars, null)
+DOS_REGS	dw    4 dup (?)		; 62Ah: AX-DX from DOS (see dosCall)
+HIST_SEG	dw	?		; 632h: command history (see readCmd)
+EVT_SEG		dw	?		; 634h: event block (see event.asm)
 ;
 ; The BASIC-DOS loader always set the stack pointer for a COM file to the top
 ; of the segment, which means we must declare our stack at the end of CMDHEAP.
@@ -448,8 +448,8 @@ EVT_SEG		dw	?		; 632h: event block (see event.asm)
 ; COM file can request the stack be located elsewhere, since there's no way for
 ; us to prevent a hardware interrupt from arriving before switching stacks.
 ;
-SYM_CHAIN	dw	?		; 634h: nulled symbols (see parseDOS)
-STACK		dw  685 dup (?)		; 636h
+SYM_CHAIN	dw	?		; 636h: nulled symbols (see parseDOS)
+STACK		dw  684 dup (?)		; 638h
 CMDHEAP		ends			; B90h
 SIG_CMD		equ	'H'
 

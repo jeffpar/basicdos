@@ -13,14 +13,14 @@ permalink: /docs/bdman/cmd/external/archive/
 
 Lists the files in an ARC or ZIP file, extracts them, displays their contents, or adds files to it.  It can also list, extract, and display the files in a [disk image](#disk-images) (an IMG file).  There's usually no need to run it by name, since [DIR, COPY, and TYPE](../../disk/#archives) run it when their input (or COPY's output) is an archive followed by the path character: `DIR FOO.ZIP\` is the same as `ARCHIVE DIR FOO.ZIP\`.  They need the path character, to tell an archive's contents from the archive itself, but since ARCHIVE only works with their contents, it's optional for its input (eg, `ARCHIVE DIR FOO.ZIP`).
 
-*archive* is the name of the ARC or ZIP file, which can be followed by the path of a directory or file in it, including wildcards (eg, `FOO.ZIP\SRC\*.ASM`).  Without `/S`, only the files in that directory (or at the top of the archive) are listed, extracted, or displayed.  A listing shows each file's compressed size in parentheses after its size, unless the console has fewer than 51 columns.  For example:
+*archive* is the name of the ARC or ZIP file, which can be followed by the path of a directory or file in it, including wildcards (eg, `FOO.ZIP\SRC\*.ASM`).  Without `/S`, only the files in that directory (or at the top of the archive) are listed, extracted, or displayed.  A listing shows each file's compressed size in parentheses after its size, unless the console has fewer than 53 columns.  For example:
 
 	DIR FOO.ZIP\
 	Directory of FOO.ZIP
 
-	README   TXT         5         (5) 12-19-26  8:39a
-	SUB1             <DIR>
-	SUB2             <DIR>
+	README   TXT          5          (5) 12-19-26  8:39a
+	SUB1              <DIR>
+	SUB2              <DIR>
 	       1 files           5 bytes
 
 	COPY FOO.ZIP\ SUBDIR /S

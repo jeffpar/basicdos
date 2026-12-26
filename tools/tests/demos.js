@@ -65,9 +65,9 @@ const DONKEY = /Press space bar to continue/;
  *                  CLAUDE and then FETCH are typed on the keyboard's console, or if there isn't one, on the
  *                  first com console
  *      fetch       true to type only FETCH (eg, on the Networking PC page, whose diskette has no CLAUDE)
- *      smb         the network drive's letter (C on a PC, or D with a hard disk), to connect it to the GAMES share on
+ *      smb         the network drive's letter (C on a PC, or E with two hard disks), to connect it to the GAMES share on
  *                  the keyboard's console, and list one of its folders (which fetches that disk image)
- *      pair        true if the page has a second machine, whose network drive (D:) is connected to the same share
+ *      pair        true if the page has a second machine, whose network drive (E:) is connected to the same share
  *                  as the first's (see _includes/pc-pair.html): it must show the same screen patterns, display
  *                  a file that the first machine copies to the share, and play BROGUE /M:BASICDOS.COM with the
  *                  first machine, through the gateway's pipe server (keys are typed more slowly on both, since
@@ -121,7 +121,7 @@ const DEMOS = {
     'lfn/debug':    () => ({ ...DEMOS['lfn'](), debug: 2 }),
     'sm':           () => ({ screen: [], keys: false, graphics: true, pm: true, mouse: true }),
     'sm/debug':     () => ({ ...DEMOS['sm'](), debug: 2 }),
-    'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'd' }),
+    'net':          (hw) => ({ screen: [HELLO], claude: hw != 'pc', fetch: true, smb: hw == 'pc' ? 'c' : 'e' }),
     'net/debug':    (hw) => ({ ...DEMOS['net'](hw), debug: 3 }),
     'net/shared':   () => ({ screen: [HELLO, WORK], pair: true }),
     'net/shared/debug': () => ({ screen: [HELLO, WORK], pair: true, debug: 3 }),
@@ -143,8 +143,8 @@ const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
-const SAVE = 'copy a:config.bd d:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
-const SHOW = 'type d:quokka.txt\r', SHOWN = /INCLUDE=PATH[^]*\[PATH\]/;  // (the file's end, which can't scroll off)
+const SAVE = 'copy a:config.bd e:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
+const SHOW = 'type e:quokka.txt\r', SHOWN = /INCLUDE=PATH[^]*\[PATH\]/;  // (the file's end, which can't scroll off)
 const BROGUE = 'b:\rbd\\demos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 //
 // BROGUE leaves its map's seed in SEED$ when it quits, so each machine quits and prints SEED$ to compare their maps.

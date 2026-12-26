@@ -84,7 +84,7 @@
 930 IF A$ <> "  z" THEN PRINT "RSET failed" : FAILS = FAILS + 1
 940 DEL FT1.DAT
 950 DEL FT2.DAT
-955 GOSUB 2500
+955 GOSUB 2500 : GOSUB 2800
 960 IF FAILS THEN PRINT "FILEIO failed" ELSE PRINT "FILEIO passed"
 970 END
 1000 E = ERR : RESUME 430
@@ -175,3 +175,15 @@
 2750 E = ERR : RESUME 2668
 2760 F = ERR : RESUME 2672
 2770 E = ERR : RESUME 2674
+2800 REM A device (a named pipe) can't seek, so reading an item must leave the rest, whatever ends it
+2810 C$ = CHR$(13) : F$ = CHR$(10) : Q$ = CHR$(34)
+2820 OPEN "PIPE:FT" AS #1 : OPEN "PIPE:FT" AS #2
+2830 PRINT #1, "1,2,3" + C$ + F$ + Q$ + "a,b" + Q$ + " , c " + C$ + "5 6" + F$ + "one" + C$ + F$ + "two" + C$ + "three" + F$ + C$ + F$ + "end";
+2840 INPUT #2, A, B : INPUT #2, C : N = LOC(2) : INPUT #2, A$, B$
+2850 IF A <> 1 OR B <> 2 OR C <> 3 OR N <> 35 OR A$ <> "a,b" OR B$ <> "c" THEN PRINT "device INPUT # failed" : FAILS = FAILS + 1
+2860 E = EOF(2) : INPUT #2, A, B : LINE INPUT #2, L$ : N = LOC(2)
+2870 IF E OR A <> 5 OR B <> 6 OR L$ <> "one" OR N <> 15 THEN PRINT "device EOF and LOC failed" : FAILS = FAILS + 1
+2880 LINE INPUT #2, A$ : LINE INPUT #2, B$ : LINE INPUT #2, L$ : C$ = INPUT$(LOC(2), #2)
+2890 IF A$ <> "two" OR B$ <> "three" OR L$ <> "" OR C$ <> "end" OR NOT EOF(2) OR LOC(2) THEN PRINT "device LINE INPUT # failed" : FAILS = FAILS + 1
+2900 CLOSE
+2910 RETURN

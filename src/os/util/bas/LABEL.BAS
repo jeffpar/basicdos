@@ -91,6 +91,6 @@
 	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to label drive "; D$; " (error"; ERR; ")" : END ERR
+	PRINT "Unable to label drive "; D$; " (error"; STR$(ERR); ")" : END ERR
 910	PRINT "Invalid characters in volume label" : END 1
 990	END 80 ' BERR_USAGE

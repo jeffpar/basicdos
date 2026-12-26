@@ -22,7 +22,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same COMPAQ DeskPro 386 as the [CD-ROM with Dual Monitors](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS CD-ROM Dual-Monitor Debugger Demo diskette, which runs the demo's configuration (a shell on the hard disk, drive C:, on each monitor, in protected mode) and loads DEBUG.COM as a driver on COM2, and the CD-ROM drive is drive D:.
+The machine below is the same COMPAQ DeskPro 386 as the [CD-ROM with Dual Monitors](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS CD-ROM Dual-Monitor Debugger Demo diskette, which runs the demo's configuration (a shell on the hard disk, drive C:, on each monitor, in protected mode) and loads DEBUG.COM as a driver on COM2, and the CD-ROM drive is drive E:.
 
 {% include vt100-demo.html id="deskpro386" %}
 

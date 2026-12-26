@@ -8,7 +8,7 @@ machines:
     type: pcx86
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-4mb.json
     debugger: true
-    drives: '[{name:"OS/2 2.0 Pre-Release (47Mb)",type:5,path:"/disks/historical/os2/2.0/pr2/MSOS2-2.0-PR2-47MB.json"}]'
+    drives: '[{name:"OS/2 2.0 Pre-Release (47Mb)",type:5,path:"/disks/historical/os2/2.0/pr2/MSOS2-2.0-PR2-47MB.json"},{name:"68Mb Hard Disk",type:4}]'
 ---
 
 {% include machine.html id="deskpro386" %}

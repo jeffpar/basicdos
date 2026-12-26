@@ -13,7 +13,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive, and a serial mouse on COM1.  It boots the BASIC-DOS CD-ROM Dual-Monitor Demo diskette, which runs BASIC-DOS in real mode, so DOS programs on the discs can run, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive D:.
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 640K of memory, two monitors (a Monochrome Display and a Color Display), a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an empty 62Mb hard disk, an ATAPI CD-ROM drive, and a serial mouse on COM1.  It boots the BASIC-DOS CD-ROM Dual-Monitor Demo diskette, which runs BASIC-DOS in real mode, so DOS programs on the discs can run, with a shell on the hard disk (drive C:) on each monitor, and the CD-ROM drive is drive E:.
 
 Pressing **Esc** at the boot message boots from the hard disk, whose [startup menus](/docs/bdman/cfg/#startup-menus) run BASIC-DOS in protected mode by default (press **Enter** at each one).
 

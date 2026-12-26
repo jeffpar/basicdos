@@ -26,13 +26,13 @@ machines:
       B: "BASIC-DOS Tests"
 ---
 
-The machine below is an IBM PC AT (Model 5170) with the original 1984 ROM BIOS, a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, two 1.2Mb diskette drives, an empty (unpartitioned and unformatted) 47Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which runs one console and loads DEBUG.COM as a driver on COM2.
+The machine below is an IBM PC AT (Model 5170) with the original 1984 ROM BIOS, a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, two 1.2Mb diskette drives, an empty (unpartitioned and unformatted) 47Mb hard disk, an empty 62Mb hard disk, a serial mouse on COM1, and a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which runs one console and loads DEBUG.COM as a driver on COM2.
 
 See [Protected-Mode Initialization](/docs/bdtech/mmu/#pminit) for more details.
 
 {% include vt100-demo.html id="ibm5170" %}
 
-To set up the hard disk, type `FORMAT C: /S`: since the disk has no partition table, FORMAT offers to create one, with a single volume of up to 32Mb, and then formats the volume and copies the system files to it.  Then reset the machine and press **Esc** at the boot message to boot from the hard disk.  Changes to the hard disk are lost when you leave the page; to download a copy, choose **HD1** in the drive list and click **Save** as an IMG file.
+To set up the 47Mb hard disk (drive C:), type `FORMAT C: /S`: since the disk has no partition table, FORMAT offers to create one, with a single volume of up to 32Mb, and then formats the volume and copies the system files to it.  Then reset the machine and press **Esc** at the boot message to boot from the hard disk.  Changes to the hard disk are lost when you leave the page; to download a copy, choose **HD1** in the drive list and click **Save** as an IMG file.
 
 
 

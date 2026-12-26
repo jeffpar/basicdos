@@ -13,7 +13,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, a 20Mb hard disk, a serial mouse on COM1, and a Hayes-compatible modem on COM2.
+The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, a Color Display, two diskette drives, a 20Mb hard disk, an empty 25Mb hard disk, a serial mouse on COM1, and a Hayes-compatible modem on COM2.
 
 When the boot disk displays the "loading..." message, you can press **V** for verbose driver messages, or **?** for the option to skip drivers.
 

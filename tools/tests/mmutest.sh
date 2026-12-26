@@ -113,7 +113,7 @@ EOF
                    ! grep -q "Utility  Version 4.02BD" "$log" || ! grep -q "Generator  Version 4.00BD" "$log" ||
                    [ "$(grep -c "^EXITOK" "$log")" -ne 2 ] || grep -q "EXITBAD" "$log" || grep -q "CPU fault" "$log" ||
                    [ "$(grep -c "Files compare ok" "$log")" -ne 2 ] || ! grep -q "Linker  Version 1.01.015" "$log" ||
-                   ! grep -q "^M  *SYM " "$log" || ! grep -q "^PRIMES  *SYM " "$log" || ! grep -q "^SLEEP  *SYM " "$log" || ! grep -q "^FIND16  *SYM " "$log" || ! grep -q "^MEM32  *SYM " "$log" || ! grep -q "^FIND32  *SYM " "$log" || ! grep -q "Generator  Version 6.01" "$log" || ! grep -q "^MEM32  *EXE " "$log" || ! grep -q "^FIND32  *EXE " "$log" || ! grep -q "^MEM32\.DEF: 1" "$log" ||
+                   ! grep -q "^M  *SYM " "$log" || ! grep -q "^PRIMES  *SYM " "$log" || ! grep -q "^SLEEP  *SYM " "$log" || ! grep -q "^FIND16  *SYM " "$log" || ! grep -q "^MEM32  *SYM " "$log" || ! grep -q "^FIND32  *SYM " "$log" || ! grep -q "Generator  Version 5.01" "$log" || ! grep -q "^MEM32  *EXE " "$log" || ! grep -q "^FIND32  *EXE " "$log" || ! grep -q "^MEM32\.DEF: 1" "$log" ||
                    ! grep -q "386 C Compiler" "$log"; then
                     failed="$failed $name"
                 fi

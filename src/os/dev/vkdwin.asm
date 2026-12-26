@@ -34,11 +34,15 @@ CODE	segment byte public 'CODE'
 	extrn	ddvkd_req:far
 	EXTNEAR	<add_packet,alloc_sys,chk_context,ddvkd_getchar>
 	EXTNEAR	<ddvkd_getclr,ddvkd_getmode,ddvkd_none,ddvkd_setclr>
-	EXTNEAR	<ddvkd_setkeys,ddvkd_setmode,free_buf,get_sesctx,scroll>
+	EXTNEAR	<ddvkd_setkeys,ddvkd_setmode,free_buf,get_cursor,get_sesctx>
+	EXTNEAR	<scroll>
 	EXTNEAR	<set_geometry,set_kbd,set_slot,unlock_bios,update_cursor>
 	EXTNEAR	<wake_ctxs>
 
 win_draw	dd	0	; -> GFXDRAW (see draw_window)
+	public	win_gate,gfx_seg
+win_gate	dw	0	; call gate to gfx_gate (see ddvkd_init)
+gfx_seg		dw	0	; gfx_far's segment (or selector), if any
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -167,6 +171,7 @@ swn5:	test	ds:[CT_STATUS],CTSTAT_INT10
 	mov	[win_draw]._SEG,ax
 	pop	ds
 	ASSUME	DS:NOTHING
+	mov	ds:[CT_DRAWN].LB,0	; (GFX.DLL draws all of a new window)
 	cmp	ds:[CT_GBUF],0
 	jne	swn1a			; (its new cells will do)
 	mov	ds:[CT_SCROLL],-1	; (see draw_window)
@@ -285,9 +290,10 @@ ENDPROC	hide_windows
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; get_win
+; get_draw, get_win
 ;
-; Finds where GFX.DLL draws for a context now.
+; Finds where GFX.DLL draws for a context now.  The get_draw entry returns
+; what its cursor looks like there, too.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -295,23 +301,30 @@ ENDPROC	hide_windows
 ; Outputs:
 ;	AL = its window # with WINDOW_TEXT, or just WINDOW_TEXT if it has none
 ;	or it's hidden (so graphics go to its buffer)
+;	AH = WD_CURHI (get_draw only)
 ;	SF clear if GFX.DLL doesn't draw for it
 ;
 ; Modifies:
-;	AL
+;	AX (get_win: AL)
 ;
 ; Called by:
-;	draw_window, gfx_draw
+;	draw_window (get_draw), gfx_draw (get_win)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	get_win
+DEFPROC	get_draw
+	mov	ah,ds:[CT_CURTYPE].HB
+	and	ah,NOT WDGFX
+	cmp	ds:[CT_GBUF],0		; is it in a graphics mode?
+	je	get_win			; no
+	mov	ah,WDGFX OR WDCUR_OFF	; yes, and it has no cursor
+	DEFLBL	get_win,near
 	mov	al,ds:[CT_WIN].LB
 	cmp	[mode_hid],0		; is the screen hidden?
 	je	gwn1			; no
 	and	al,WINDOW_TEXT
 gwn1:	test	al,al
 	ret
-ENDPROC	get_win
+ENDPROC	get_draw
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -396,6 +409,10 @@ ENDPROC	ddvkd_reqw
 ; scrolling it, so CT_SCROLL is -1 then, and we draw everything both now and
 ; the next time.
 ;
+; Most requests change nothing that GFX.DLL draws (eg, a program that polls
+; the keyboard), so CT_DRAWN records what it last drew, and we return before
+; locking anything if that's the same, and no cells changed or scrolled.
+;
 ; Inputs:
 ;	DS = CONSOLE context
 ;
@@ -410,7 +427,21 @@ ENDPROC	ddvkd_reqw
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	draw_window
-	push	ds
+	cmp	ds:[CT_DIRTY].LB,-1	; did any cells change?
+	jne	drw0a			; yes
+	cmp	ds:[CT_SCROLL],0	; did they scroll (or are all new)?
+	jne	drw0a			; yes
+	call	get_draw
+	cmp	ax,ds:[CT_DRAWN]	; the same window and cursor type?
+	jne	drw0a			; no
+	call	get_cursor
+	cmp	ax,ds:[CT_DRAWN+2]	; has the cursor moved?
+	jne	drw0a			; yes
+	mov	ax,ds:[CT_CONDIM]
+	cmp	ax,ds:[CT_DRAWN+4]	; new dimensions?
+	jne	drw0a			; yes
+	ret				; no, so there's nothing to draw
+drw0a:	push	ds
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	inc	[bios_lock]
@@ -418,7 +449,7 @@ DEFPROC	draw_window
 	ASSUME	DS:NOTHING
 	mov	ah,DOS_UTL_LOCK
 	call	far ptr DDINT_UTIL
-	call	get_win			; is GFX.DLL still there?
+	call	get_draw		; is GFX.DLL still there?
 	jns	drw9			; no
 	cmp	al,WINDOW_TEXT		; does it have a window?
 	jne	drw0			; yes
@@ -438,20 +469,24 @@ drw1:	push	cx			; WD_SCROLL
 	push	ds:[CT_SCREEN]._OFF
 	push	ds:[CT_COLS]		; WD_COLS
 	push	ds:[CT_CONDIM]		; WD_DIM
-	push	ds:[CT_CURPOS]		; WD_CUR
+	xchg	si,ax
+	call	get_cursor
+	push	ax			; WD_CUR
+	xchg	ax,si
 	push	dx			; WD_BR
 	push	bx			; WD_TL
-	mov	ah,ds:[CT_CURTYPE].HB
-	and	ah,NOT WDGFX
-	cmp	ds:[CT_GBUF],0		; is it in a graphics mode?
-	je	drw2			; no
-	mov	ah,WDGFX OR WDCUR_OFF	; yes, and it has no cursor
-drw2:	push	ax			; WD_WIN and WD_CURHI
+	push	ax			; WD_WIN and WD_CURHI
 	mov	bp,sp
 	mov	dx,ds:[CT_GBUF]
 	mov	ah,0			; (not VIDEO_WINDOW)
 	call	[win_draw]
-	add	sp,size WDRAW
+	pop	ds:[CT_DRAWN]		; record WD_WIN and WD_CURHI,
+	pop	ax
+	pop	ax
+	pop	ds:[CT_DRAWN+2]		; WD_CUR,
+	pop	ds:[CT_DRAWN+4]		; and WD_DIM
+	ASSERT	<WD_DIM>,EQ,<8>
+	add	sp,size WDRAW - 10
 drw9:	call	unlock_bios
 	mov	ah,DOS_UTL_UNLOCK
 	call	far ptr DDINT_UTIL
@@ -786,11 +821,20 @@ ENDPROC	gfx_setclr
 ; Like ddvkd_getmode, except that in a graphics mode in a window, there's no
 ; video memory (DX = 0), so programs have to use gfx_request.
 ;
+; For CL = 4, it returns the segment (or selector) of the context's far entry
+; for drawing, which programs call at offset 0 with DS:SI -> WGFX: gfx_far
+; (see vkdgfx.asm), which draws in the video memory that the caller has in
+; ES, or in a graphics mode in a window, a call gate to gfx_gate, which does
+; what gfx_request does.  There's no gate (DX = 0) in real mode, or if the
+; context isn't the session's own, which is the only one that gfx_gate can
+; find.  The only console has no entry, and doesn't know that (see
+; ddvkd_init), but nor is there room for a program that would ask.
+;
 ; Inputs:
-;	As for ddvkd_getmode
+;	As for ddvkd_getmode, or CL = 4
 ;
 ; Outputs:
-;	As for ddvkd_getmode
+;	As for ddvkd_getmode, or DX = the entry's selector (0 if none)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
@@ -800,6 +844,8 @@ ENDPROC	gfx_setclr
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_getmode
+	cmp	cl,4			; the drawing entry?
+	je	ggm2			; yes
 	cmp	cl,1			; video memory?
 	jne	ggm1			; no
 	cmp	ds:[CT_GBUF],0		; (which clears carry)
@@ -807,6 +853,16 @@ DEFPROC	gfx_getmode
 	jne	ggm9
 ggm1:	clc
 	jmp	ddvkd_getmode
+ggm2:	call	get_sesctx		; AX = this session's context
+	mov	cx,ds
+	mov	dx,[gfx_seg]
+	cmp	ds:[CT_GBUF],0		; in a graphics mode in a window?
+	je	ggm9			; no (and carry is clear)
+	sub	dx,dx
+	cmp	ax,cx			; yes, but is it this context?
+	jne	ggm8			; no
+	mov	dx,[win_gate]
+ggm8:	clc
 ggm9:	ret
 ENDPROC	gfx_getmode
 
@@ -859,20 +915,8 @@ grq1:	push	bp
 	pop	di
 	pop	es
 	pop	ds
-	and	[bp].WG_COLOR,3
-	or	[bp].WG_COLOR,WGFX_COLOR
-	mov	ax,319
-	cmp	[bp].WG_VX2,ax
-	jle	grq2
-	mov	[bp].WG_VX2,ax
-grq2:	mov	ax,199
-	cmp	[bp].WG_VY2,ax
-	jle	grq3
-	mov	[bp].WG_VY2,ax
-grq3:	cmp	[bp].WG_FUNC,WGF_LAST	; is it a WGF_* function?
-	ja	grq7			; no
-	cmp	ds:[CT_GBUF],0		; is it (still) in such a mode?
-	je	grq7			; no
+grq3:	call	gfx_chk			; can it (still) draw that?
+	jc	grq7			; no
 	cli
 	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
 	jl	grq4			; yes
@@ -897,10 +941,52 @@ ENDPROC	gfx_request
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; gfx_chk
+;
+; For gfx_gate and gfx_request: limits a program's WGFX to the mode's colors
+; and pixels, and checks that it's something a program can ask for.
+;
+; Inputs:
+;	SS:BP -> WGFX
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if so, set if it's not a WGF_* function, or the context
+;	isn't in a graphics mode for a window
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfx_gate, gfx_request
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_chk
+	and	[bp].WG_COLOR,3
+	or	[bp].WG_COLOR,WGFX_COLOR
+	mov	ax,319
+	cmp	[bp].WG_VX2,ax
+	jle	gck1
+	mov	[bp].WG_VX2,ax
+gck1:	mov	ax,199
+	cmp	[bp].WG_VY2,ax
+	jle	gck2
+	mov	[bp].WG_VY2,ax
+gck2:	mov	al,WGF_LAST
+	cmp	al,[bp].WG_FUNC		; is it a WGF_* function?
+	jb	gck9			; no
+	cmp	ds:[CT_GBUF],1		; in such a mode (carry set if not)?
+gck9:	ret
+ENDPROC	gfx_chk
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; gfx_draw
 ;
 ; Has GFX.DLL draw (or get) some of the context's pixels, with the same locks
-; as draw_window: in its window, or in its buffer (see get_win).
+; as draw_window: in its window, or in its buffer (see get_win).  gfx_gate
+; has locked the session already, since it has to before it locks the BIOS:
+; a program that's ended while only the BIOS is locked would leave it locked.
 ;
 ; Inputs:
 ;	SS:BP -> WGFX (WG_WIN is set here)
@@ -913,18 +999,19 @@ ENDPROC	gfx_request
 ;	Any but BP, DS, and WGFX
 ;
 ; Called by:
-;	gfx_page, gfx_request
+;	gfx_gate (gfx_locked), gfx_page, gfx_request
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_draw
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	DEFLBL	gfx_locked,near
 	push	ds
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
 	inc	[bios_lock]
 	pop	ds
 	ASSUME	DS:NOTHING
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL
 	call	get_win			; is GFX.DLL there?
 	stc
 	jns	gdr9			; no
@@ -940,6 +1027,116 @@ gdr9:	pushf
 	popf
 	ret
 ENDPROC	gfx_draw
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_gate
+;
+; What gfx_request does, without a request: a ring 3 program in a graphics
+; mode for a window calls this through the call gate that gfx_getmode returns
+; (see ddvkd_init), so we're at ring 0, on its session's ring 0 stack, with
+; the gate's frame (IP, CS, SP, and SS).  Nothing in DOS knows that we're
+; here, so the session can be switched, or its program ended, whenever it's
+; not locked; ending a program starts over at the top of that stack, where an
+; interrupt's frame has to be (see r3_term), so we make it one first, with
+; the caller's flags, and return with IRET.
+;
+; We do what DOS does for a request, too (see r3_ioctl): the caller loaded
+; its DS, so only the WGFX has to be inside it, but the data's selector is
+; just a number, which gets the caller's RPL, and has to be writable there.
+;
+; A caller that the gate can't help makes the request instead: one at ring 0
+; (the gate didn't switch stacks), or with an address that isn't valid, or
+; with no GFX.DLL to draw anything (when gfx_request waits for one).
+;
+; Inputs:
+;	DS:SI -> WGFX
+;
+; Outputs:
+;	Carry clear if successful, set if the caller has to make the request
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	Programs (through the gate)
+;
+	.286p
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_gate,far
+	pushf				; (the caller's, so interrupts are on)
+	cli
+	push	bp
+	mov	bp,sp
+	test	byte ptr [bp+6],3	; did the gate switch stacks?
+	jnz	ggt1			; yes
+	pop	bp
+	popf
+	stc
+	ret
+ggt1:	push	ax
+	mov	ax,[bp+2]
+	xchg	ax,[bp+6]		; FLAGS go after CS,
+	xchg	ax,[bp+4]		; which goes after IP,
+	mov	[bp+2],ax		; which goes first
+	pop	ax
+	sti				; SS:BP -> BP, IP, CS, FLAGS, SP, SS
+	pusha
+	push	ds
+	push	es
+	sub	sp,size WGFX
+	mov	bp,sp			; SS:BP -> our WGFX
+	mov	dx,ds
+	lsl	ax,dx			; AX = limit of the caller's segment
+	jnz	ggt7
+	sub	ax,si
+	jb	ggt7
+	cmp	ax,size WGFX - 1	; is all of its WGFX inside?
+	jb	ggt7			; no
+	push	ss
+	pop	es
+	mov	di,bp
+	mov	cx,size WGFX / 2
+	cld
+	rep	movsw
+	or	[bp].WG_DATA._SEG,3	; (its RPL is the caller's)
+	mov	cx,[bp].WG_LEN
+	jcxz	ggt2			; (there's no more)
+	mov	dx,[bp].WG_DATA._SEG
+	verw	dx			; can the caller read and write that?
+	jnz	ggt7			; no
+	lsl	ax,dx
+	sub	ax,[bp].WG_DATA._OFF
+	jb	ggt7
+	dec	cx
+	cmp	ax,cx			; is all of the data inside?
+	jb	ggt7			; no
+ggt2:	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL	; AX = the session's context
+	call	chk_context		; is it one of ours?
+	jz	ggt6			; no
+	mov	ds,ax
+	call	gfx_chk			; can it draw that?
+	jc	ggt6			; no
+	call	gfx_locked		; (carry set if GFX.DLL isn't there)
+	jmp	short ggt8
+ggt6:	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+ggt7:	stc
+;
+; The caller gets our carry in the FLAGS of its frame, which follow our WGFX,
+; ES, DS, the registers that PUSHA saved, BP, IP, and CS.
+;
+ggt8:	lahf
+	mov	byte ptr [bp+size WGFX+2+2+16+6],ah
+	lea	sp,[bp+size WGFX]
+	pop	es
+	pop	ds
+	popa
+	pop	bp
+	iret
+ENDPROC	gfx_gate
+	.8086
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

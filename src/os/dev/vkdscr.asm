@@ -262,8 +262,8 @@ ENDPROC	draw_cursor
 ;	AX
 ;
 ; Called by:
-;	ddvkd_getpos, ddvkd_setpos, draw_cursor, update_biosdata,
-;	update_context
+;	ddvkd_getpos, ddvkd_setpos, draw_cursor, draw_window,
+;	update_biosdata, update_context
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_cursor

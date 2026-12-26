@@ -16,9 +16,10 @@
 ;
 ; Nothing is buffered between statements: INPUT # and LINE INPUT # read a
 ; chunk of the file into LINEBUF, take the next item (or line) from it, and
-; seek back to the end of that item.  INPUT and LINE INPUT (from the keyboard)
-; read a line into LINEBUF and take items from it, much like INPUT # (see
-; inputLine).
+; seek back to the end of that item.  A device can't seek, so its data is read
+; only through the end of the item (see fileMore).  INPUT and LINE INPUT (from
+; the keyboard) read a line into LINEBUF (see inputLine) and take items from it
+; the same way.
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -26,7 +27,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<rtError,allocStr,releaseStr,hideCursor,printCRLF>
+	EXTNEAR	<rtError,newStr,releaseStr,hideCursor,printCRLF>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -68,8 +69,7 @@ DEFPROC	inputLine,FAR
 	PRINTF	<"%.*ls">,cx,si,ds
 	les	di,[pPrompt]
 	call	releaseStr
-il1:	mov	ax,[wInFlags]
-	test	al,1			; display "? "?
+il1:	test	byte ptr [wInFlags],1	; display "? "?
 	jz	il2			; no
 	PRINTF	<"? ">
 il2:	push	ss
@@ -85,10 +85,12 @@ il2:	push	ss
 	call	printCRLF
 il3:	mov	ax,[wInFlags]
 	shr	al,1
-	mov	ah,al			; AH = 1 for LINE INPUT
-	mov	al,KBD_HDL
-	mov	word ptr [bx].FILE_CUR,ax
-	mov	byte ptr [bx].FILE_POS,0	; start of the line
+	cbw				; AX = 1 for LINE INPUT (and no slot)
+	mov	[bx].FILE_CUR,ax
+	mov	al,INP_DATA		; the line starts after its length
+	mov	ah,[bx].LINEBUF.INP_CNT
+	add	ah,al
+	mov	word ptr [bx].FILE_POS,ax ; (this sets FILE_END, too)
 	pop	ds
 	LEAVE
 	RETURN
@@ -110,6 +112,11 @@ ENDPROC	inputLine
 ; a CTRLZ marks the end of the file.  Reading past the end of the file is an
 ; "Input past end" error.
 ;
+; Whatever follows the item in LINEBUF is left for the statement's next item
+; (see FILE_POS), unless it's from a file, which we seek back over instead.  A
+; device may not have sent the LF of a CRLF yet, so rather than wait for it,
+; we set FS_STATE, so that the next read (see nextByte) can skip it.
+;
 ; Inputs:
 ;	32-bit return value
 ;	16-bit variable type (popped)
@@ -127,234 +134,330 @@ DEFPROC	fileItem,FAR
 	RETVAR	retFI,dword
 	ARGVAR	wFIType,word
 	LOCVAR	fiEnd,word		; end of the data read
-	LOCVAR	fiFile,word		; handle and LINE flag
+	LOCVAR	fiSlot,word		; slot (0 if the keyboard)
 	ENTER
 	push	ds
 	push	ss
 	pop	ds
-	push	ss
-	pop	es
 	mov	bx,ds:[PSP_HEAP]
-	mov	ax,word ptr [bx].FILE_CUR
-	mov	[fiFile],ax
-;
-;
-; Read as much of the file as LINEBUF will hold, up to any CTRLZ, unless
-; it's INPUT (from the keyboard), which already read a line into LINEBUF.
-;
-fi0:	mov	bx,ds:[PSP_HEAP]
-	cmp	al,KBD_HDL		; keyboard?
-	jne	fi0a			; no
-	lea	si,[bx].LINEBUF+1
-	lodsb				; AL = # characters
-	mov	ah,0
+	lea	si,[bx].LINEBUF
 	mov	di,si
-	add	di,ax			; DI -> end of the line
-	mov	[fiEnd],di
-	mov	al,[bx].FILE_POS
+	mov	ax,word ptr [bx].FILE_POS
+	sub	cx,cx
+	xchg	cl,ah			; AX = FILE_POS, CX = FILE_END
 	add	si,ax			; SI -> next character
-	jmp	short fi2
-fi0a:	lea	dx,[bx].LINEBUF		; DS:DX -> LINEBUF
-	mov	bx,[fiFile]
-	mov	bh,0			; BX = handle
-	mov	cx,255
-	mov	ah,DOS_HDL_READ
-	int	21h			; AX = # bytes read
-	jnc	fi1
-	sub	ax,ax			; (treat an error like the end)
-fi1:	mov	si,dx			; SI -> data
-	xchg	cx,ax			; CX = # bytes read
-	mov	di,si
-	add	di,cx
-	mov	[fiEnd],di		; save the end of the data
-	mov	di,si
-	jcxz	fi2
-	mov	al,CHR_CTRLZ
-	repne	scasb			; any CTRLZ?
-	jne	fi2			; no (DI -> end of data)
-	dec	di			; yes (DI -> CTRLZ)
-fi2:	mov	dx,[wFIType]		; DL = variable type
-	mov	ax,[fiFile]
-	test	ah,ah			; LINE INPUT?
-	jz	fi3			; no
-	jmp	fi7			; yes
+	add	di,cx			; DI -> end of the data
+	mov	[fiEnd],di
+	sub	cx,cx			; CX = 0 (no item yet)
+	mov	ax,[bx].FILE_CUR
+	test	al,1			; LINE INPUT?
+	jz	fi0			; no
+	dec	ax
+	mov	[wFIType],cx		; yes, so the type is 0 (see fileScan)
+fi0:	mov	[fiSlot],ax
+	mov	dx,[wFIType]		; DL = variable type
 ;
-; Skip leading whitespace, and then find the end of the item.
+; Skip leading whitespace (unless it's LINE INPUT, which takes everything up
+; to the end of the line), and then find the end of the item.
 ;
-fi3:	cmp	si,di
-	jae	fiEOF
+fi1:	call	fileMore		; is there any more data?
+	jc	fiEOF			; no
+	test	dl,dl			; LINE INPUT?
+	jz	fi3			; yes
 	lodsb
 	cmp	al,' '
-	je	fi3
+	je	fi1
 	cmp	al,CHR_TAB
-	je	fi3
+	je	fi1
 	cmp	al,CHR_RETURN
-	je	fi3
+	je	fi1
 	cmp	al,CHR_LINEFEED
-	je	fi3
-	dec	si
-	mov	cx,si			; CX -> start of item
-	cmp	al,'"'			; quoted item?
-	jne	fi5			; no
-	inc	si
-	inc	cx
-fi4:	cmp	si,di			; find the closing quote
-	jae	fi4a
+	je	fi1
+	mov	cx,si			; CX -> start of the item, if it's
+	cmp	al,'"'			; a quoted item
+	jne	fi2a			; it isn't
+fi2:	mov	bx,si			; BX -> end of the item, so far
+	call	fileMore
+	jc	fi4			; there's no closing quote
 	lodsb
-	cmp	al,'"'
-	jne	fi4
-	dec	si
-fi4a:	mov	bx,si			; BX -> end of item
-	cmp	si,di
-	jae	fi4c
-	inc	si			; skip the closing quote
-fi4b:	cmp	si,di			; and anything up to the delimiter
-	jae	fi4c
-	lodsb
-	cmp	al,','
-	je	fi4c
-	cmp	al,CHR_RETURN
-	je	fi4d
-	cmp	al,CHR_LINEFEED
-	jne	fi4b
-fi4c:	jmp	fi9
-fi4d:	jmp	fi8a
-;
-; If we ran out of data, but LINEBUF was full (eg, of blank lines), there
-; may be more, so read again; otherwise, we're at the end of the file.
-;
-fiEOF:	mov	cx,si
-	mov	bx,si			; (an empty item)
-	mov	ax,[fiFile]
-	cmp	al,KBD_HDL		; keyboard?
-	je	fi4c			; yes, so the item is empty
-	cmp	di,[fiEnd]		; did a CTRLZ end the data?
-	jne	fiX			; yes
-	mov	bx,ds:[PSP_HEAP]
-	lea	ax,[bx].LINEBUF + 255
-	cmp	ax,di			; was LINEBUF full?
-	jne	fiX			; no
-	mov	ax,[fiFile]
-	jmp	fi0			; yes, so read more
-fiX:	mov	al,BERR_INPUTEND	; "Input past end"
-	jmp	rtError
-
-fi5:	cmp	si,di			; find the end of the unquoted item
-	jae	fi6
-	mov	al,[si]
-	cmp	al,','
-	je	fi6
-	cmp	al,CHR_RETURN
-	je	fi6
-	cmp	al,CHR_LINEFEED
-	je	fi6
-	cmp	dl,VAR_STR		; string variable?
-	je	fi5a			; yes (spaces don't end the item)
-	cmp	al,' '
-	je	fi6
-	cmp	al,CHR_TAB
-	je	fi6
-fi5a:	inc	si
-	jmp	fi5
-fi6:	mov	bx,si			; BX -> end of item
-fi6a:	cmp	bx,cx			; remove trailing whitespace
-	jbe	fi8
-	mov	al,[bx-1]
-	cmp	al,' '
-	je	fi6b
-	cmp	al,CHR_TAB
-	jne	fi8
-fi6b:	dec	bx
-	jmp	fi6a
-;
-; LINE INPUT # takes everything up to the end of the line.
-;
-fi7:	cmp	si,di
-	jae	fiEOF
-	mov	cx,si			; CX -> start of line
-fi7a:	cmp	si,di
-	jae	fi7b
-	mov	al,[si]
-	cmp	al,CHR_RETURN
-	je	fi7b
-	cmp	al,CHR_LINEFEED
-	je	fi7b
-	inc	si
-	jmp	fi7a
-fi7b:	mov	bx,si			; BX -> end of line
-;
-; Consume the delimiter at SI (if any), and if it's a CR, a following LF.
-; At the read boundary, use the spare room after the data to read one more
-; byte; fi9 seeks it back unless it's the LF that completes the delimiter.
-;
-fi8:	cmp	si,di
-	jae	fi9
-	lodsb
-	cmp	al,CHR_RETURN
-	jne	fi9
-fi8a:	cmp	si,di
-	jb	fi8b
-	cmp	si,[fiEnd]		; did CR consume all the bytes read?
-	jne	fi9
-	mov	ax,[fiFile]		; (keyboard data has no CR)
-	push	bx
-	push	cx
-	xchg	ax,bx
-	mov	bh,0			; BX = handle
-	mov	dx,si			; DS:DX -> byte after the buffered CR
-	mov	cx,1
-	mov	ah,DOS_HDL_READ
-	int	21h
-	pop	cx
+	cmp	al,'"'			; closing quote?
+	jne	fi2			; no
+	mov	dl,VAR_STR		; yes, so skip anything (even spaces)
+	push	bx			; up to the delimiter
+	call	fileScan
 	pop	bx
-	jc	fi9
-	dec	ax			; was a byte actually read?
-	jnz	fi9
-	inc	word ptr [fiEnd]	; count it in the seek back
-fi8b:	cmp	byte ptr [si],CHR_LINEFEED
-	jne	fi9
-	inc	si
+	jmp	short fi4
 ;
-; The item is from CX to BX, and SI is the end of what we used, so seek back
-; over the rest of the data, and then return the item as a string.
+; There's no more data, which is fine for the keyboard (the item is empty).
 ;
-fi9:	push	cx
-	push	bx
-	mov	ax,[fiFile]
-	cmp	al,KBD_HDL		; keyboard?
-	jne	fi9b			; no
-	mov	bx,ds:[PSP_HEAP]
-	lea	ax,[bx].LINEBUF+2
-	sub	ax,si
-	neg	ax
-	mov	[bx].FILE_POS,al	; save the position in the line
-	jmp	short fi9a
-fi9b:	mov	dx,[fiEnd]
-	sub	dx,si			; DX = # bytes not used
-	jz	fi9a
-	neg	dx
-	mov	cx,-1			; CX:DX = -DX
-	mov	bx,[fiFile]
-	mov	bh,0			; BX = handle
-	mov	ax,DOS_HDL_SEEKCUR
-	int	21h
-fi9a:	pop	cx
-	pop	si			; SI -> start of item
-	sub	cx,si			; CX = length of item
-	sub	ax,ax
-	cwd				; DX:AX = empty string
-	jcxz	fi10
-	call	allocStr		; ES:DI -> new string
-	mov	ax,di
-	mov	dx,es			; DX:AX = string value
-	inc	di
-	rep	movsb			; copy the item to it
-fi10:	mov	[retFI]._OFF,ax
+fiEOF:	cmp	[fiSlot],0		; keyboard?
+	je	fi3			; yes
+	mov	al,BERR_INPUTEND	; "Input past end"
+	jmp	rtError
+fi2a:	dec	si
+fi3:	mov	cx,si			; CX -> start of the item (or line)
+	mov	bx,si
+	call	fileScan		; BX -> end of the item
+;
+; The item is from CX to BX, and SI is at its delimiter (or the end of the
+; data), so return the item as a string, and then LINEBUF can be reused.
+;
+fi4:	push	si
+	push	di
+	mov	si,cx			; SI -> start of the item
+	mov	cx,bx
+	sub	cx,si			; CX = length of the item
+	call	newStr			; DX:AX = string value
+	mov	[retFI]._OFF,ax
 	mov	[retFI]._SEG,dx
+	pop	di
+	pop	si
+;
+; Consume the delimiter, and if it's a CR, an LF that follows it.
+;
+	mov	bx,[fiSlot]
+	cmp	si,di			; is there a delimiter?
+	jae	fi6			; no
+	lodsb
+	cmp	al,CHR_RETURN
+	jne	fi6
+	cmp	si,di			; is the next byte here, too?
+	jb	fi5			; yes
+	cmp	byte ptr [bx].FS_RLEN,0	; a device?
+	je	fi7			; yes, so check later (AL = FSS_CR)
+	sub	cx,cx			; no, so read some more of the file
+	call	fileMore
+	jc	fi6
+fi5:	cmp	byte ptr [si],CHR_LINEFEED
+	jne	fi6
+	inc	si
+fi6:	mov	al,0
+;
+; SI is the end of what we used, so if it's a file, seek back over the rest.
+;
+fi7:	test	bx,bx			; keyboard?
+	jz	fi9			; yes
+	mov	[bx].FS_STATE,al
+	cmp	byte ptr [bx].FS_RLEN,0	; a device?
+	je	fi9			; yes
+	mov	dx,si
+	sub	dx,[fiEnd]		; DX = -(# bytes not used)
+	jz	fi9			; none
+	mov	di,si			; (nothing is left in LINEBUF)
+	mov	cx,-1			; CX:DX = distance
+	mov	ax,DOS_HDL_SEEKCUR
+	call	fileCall
+fi9:	mov	bx,ds:[PSP_HEAP]
+	lea	cx,[bx].LINEBUF
+	sub	si,cx			; SI = position of the next item
+	sub	di,cx			; DI = end of the data
+	mov	cx,di
+	xchg	ax,si
+	mov	ah,cl
+	mov	word ptr [bx].FILE_POS,ax ; (this sets FILE_END, too)
 	pop	ds
 	LEAVE
 	RETURN
 ENDPROC	fileItem
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileScan
+;
+; Finds the delimiter at the end of an item (or line).
+;
+; Inputs:
+;	CX, SI, DI = the same as fileMore, but CX must be nonzero
+;	BX -> end of the item if SI is already at the delimiter
+;	DL = variable type (0 for LINE INPUT)
+;
+; Outputs:
+;	BX -> end of the item (without trailing whitespace, unless it's a line)
+;	SI -> its delimiter (or SI = DI if there isn't one)
+;
+; Modifies:
+;	AL, BX, SI, DI, ES
+;
+; Called by:
+;	fileItem
+;
+DEFPROC	fileScan
+fs1:	cmp	si,di			; any data left?
+	jae	fs8			; no
+fs2:	mov	al,[si]
+	cmp	al,CHR_RETURN
+	je	fs9
+	cmp	al,CHR_LINEFEED
+	je	fs9
+	test	dl,dl			; LINE INPUT?
+	jz	fs4			; yes, so nothing else ends it
+	cmp	al,','
+	je	fs9
+	cmp	al,' '
+	je	fs3
+	cmp	al,CHR_TAB
+	jne	fs4
+fs3:	cmp	dl,VAR_STR		; string variable?
+	jne	fs9			; no (whitespace ends a number)
+	inc	si			; yes, but don't include this unless
+	jmp	fs1			; there's more to the item
+fs4:	inc	si
+	mov	bx,si			; BX -> end of the item, so far
+	jmp	fs1
+fs8:	call	fileMore		; any more data?
+	jnc	fs2			; yes
+fs9:	ret
+ENDPROC	fileScan
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileMore
+;
+; Checks for more data in LINEBUF, and if there isn't any, reads more from the
+; file: up to LINEBUF's 255-byte limit, since fileItem seeks back over what it
+; doesn't use.  A device can't do that, so we ask its driver how many bytes we
+; can read without going past the end of the item (see IOCTL_INSCAN), and if
+; the driver doesn't support that, we read only one byte.  The console returns
+; only one line in any case.
+;
+; Every byte that can end an item is a comma or less, and every byte that can
+; end a line is less than a space; anything else that is, too, just ends the
+; read early (ie, another read follows).
+;
+; Inputs:
+;	CX = 0 if there's no item yet (ie, LINEBUF can be reused)
+;	SI -> next character
+;	DI -> end of the data
+;	fileItem's stack frame
+;
+; Outputs:
+;	Carry clear if there's more data at SI (and DI is updated), or carry
+;	set if not (or if the item has reached LINEBUF's limit)
+;
+; Modifies:
+;	AX, SI, DI, ES
+;
+; Called by:
+;	fileItem, fileScan
+;
+DEFPROC	fileMore
+	cmp	si,di			; any data left?
+	cmc
+	jnc	fm9			; yes
+	push	bx
+	push	cx
+	push	dx
+	mov	bx,ds:[PSP_HEAP]
+	lea	dx,[bx].LINEBUF		; DX -> LINEBUF
+	mov	bx,[fiSlot]
+	cmp	bx,1			; keyboard?
+	jb	fm8			; yes, so there's no more (carry set)
+	cmp	di,[fiEnd]		; did a CTRLZ end the data?
+	jb	fm8			; yes (carry set)
+	mov	ax,dx
+	add	ax,255
+	jcxz	fm1			; there's no item yet, so start over
+	mov	dx,di			; DX -> room for more
+fm1:	sub	ax,dx			; AX = # bytes of room
+	stc
+	jz	fm8			; none
+	xchg	cx,ax			; CX = # bytes
+	cmp	word ptr [bx].FS_RLEN,0	; a device (and not the console)?
+	jne	fm3			; no
+	push	dx
+	mov	ch,cl			; CH = most bytes to read
+	mov	cl,','			; CL = highest byte that ends an item
+	cmp	byte ptr [wFIType],0	; LINE INPUT?
+	jne	fm2			; no
+	mov	cl,' '-1		; yes
+fm2:	mov	dx,1			; (DX is unchanged if this fails)
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_INSCAN
+	call	fileCall		; DX = # bytes
+	mov	cx,dx
+	pop	dx
+fm3:	call	fileRead		; AX = # bytes read
+	mov	si,dx			; SI -> data
+	mov	di,dx
+	add	di,ax
+	mov	[fiEnd],di		; save the end of the data
+	xchg	cx,ax
+	mov	di,si
+	push	ss
+	pop	es
+	mov	al,CHR_CTRLZ
+	repne	scasb			; any CTRLZ?
+	jne	fm4			; no (DI -> end of the data)
+	dec	di			; yes (DI -> CTRLZ)
+fm4:	cmp	si,di
+	cmc				; carry set if there's no data
+fm8:	pop	dx
+	pop	cx
+	pop	bx
+fm9:	ret
+ENDPROC	fileMore
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileRead
+;
+; Reads from an OPEN file.  An error is treated like the end of the file,
+; except for a general failure (eg, a COM port whose input buffer overflowed;
+; see ddcom_read), which is a "Device I/O error".
+;
+; Inputs:
+;	DS:BX -> slot
+;	CX = # bytes
+;	DS:DX -> buffer
+;
+; Outputs:
+;	AX = # bytes read (carry set if none)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	fileMore, readByte, strInput
+;
+DEFPROC	fileRead
+	mov	ah,DOS_HDL_READ
+	call	fileCall
+	jnc	frd1
+	cmp	al,ERR_GENFAIL		; was any input lost?
+	je	frd2			; yes
+	sub	ax,ax
+frd1:	cmp	ax,1
+	ret
+frd2:	mov	al,BERR_DEVIO		; "Device I/O error"
+	jmp	rtError
+ENDPROC	fileRead
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileCall
+;
+; Calls DOS with the handle of an OPEN file.
+;
+; Inputs:
+;	DS:BX -> slot
+;	AX = function (and any other registers that it needs, except BX)
+;
+; Outputs:
+;	As for the function (including the carry flag)
+;
+; Modifies:
+;	As for the function (BX is preserved)
+;
+; Called by:
+;	fileEof, fileItem, fileMore, fileRead, inCount
+;
+DEFPROC	fileCall
+	push	bx
+	mov	bl,[bx].FILE_DATA
+	mov	bh,0			; BX = handle
+	int	21h
+	pop	bx
+	ret
+ENDPROC	fileCall
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -406,8 +509,7 @@ wv2:	xchg	si,ax
 wv3:	PRINTF	<34,"%.*ls",34>,cx,si,ds
 	les	di,[wvValue]
 	call	releaseStr
-wv8:	mov	ax,[wvLast]
-	test	al,al			; more values?
+wv8:	cmp	byte ptr [wvLast],0	; more values?
 	jnz	wv9			; no
 	PRINTF	<",">
 	jmp	short wv10

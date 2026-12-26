@@ -23,7 +23,7 @@ connects to Telehack, a re-creation of the 1980s ARPANET and Usenet, and `ATDT v
 
 ### Flow Control
 
-A *port* without settings is opened as `COM2:9600,N,8,1,RTS,1024` (or COM1, and so on), which uses RTS/CTS flow control (the RTS option of [CON=](../../../cfg/#con)): whenever TERM falls behind (eg, displaying a screenful of colors on a 4.77 MHz PC), the port drops RTS, and the modem holds what it receives until TERM catches up, so nothing is lost.  With settings of your own, add RTS for the same, if the other end supports it (eg, `TERM COM1:9600,N,8,1,RTS`); without it, characters that arrive while TERM is behind can be lost.
+A *port* without settings is opened as `COM2:9600,N,8,1,RTS,1024` (or COM1, and so on), which uses RTS/CTS flow control (the RTS option of [CON=](../../../cfg/#con)): whenever TERM falls behind (eg, displaying a screenful of colors on a 4.77 MHz PC), the port drops RTS, and the modem holds what it receives until TERM catches up, so nothing is lost.  With settings of your own, add RTS for the same, if the other end supports it (eg, `TERM COM1:9600,N,8,1,RTS`); without it, characters that arrive while TERM is behind can be lost, and TERM then displays `Device I/O error` (once, until it catches up) and continues.
 
 ### Errors
 

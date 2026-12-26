@@ -8,10 +8,10 @@ machines:
     type: pcx86
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-4mb.json
     debugger: available
-    drives: '[{name:"OS/2 2.0 Pre-Release (47Mb)",type:5,path:"/disks/historical/os2/2.0/pr2/MSOS2-2.0-PR2-47MB.json"}]'
+    drives: '[{name:"OS/2 2.0 Pre-Release (47Mb)",type:5,path:"/disks/historical/os2/2.0/pr2/MSOS2-2.0-PR2-47MB.json"},{name:"68Mb Hard Disk",type:4}]'
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 4Mb of memory (640K of conventional memory, 384K of "COMPAQ Built-in Memory" used for ROM Relocation and CEMM, and 3Mb of extended memory), a VGA Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 47Mb hard disk, and a serial mouse on COM1.  The hard disk contains Microsoft's second pre-release of OS/2 2.0 (revision 6.78, May 1990), which is running below to help us make some comparisons between BASIC-DOS and OS/2 2.0 capabilities.
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 4Mb of memory (640K of conventional memory, 384K of "COMPAQ Built-in Memory" used for ROM Relocation and CEMM, and 3Mb of extended memory), a VGA Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 47Mb hard disk, an empty 68Mb hard disk, and a serial mouse on COM1.  The hard disk contains Microsoft's second pre-release of OS/2 2.0 (revision 6.78, May 1990), which is running below to help us make some comparisons between BASIC-DOS and OS/2 2.0 capabilities.
 
 While [BASIC-DOS](/machines/demos/bd/hd/386/) has no graphical user interface (yet), it does have the ability to run 16-bit and 32-bit protected-mode programs, as well as DOS programs in V86-mode.  Take a look at the `SDK` folder in [BASIC-DOS on a COMPAQ DeskPro 386](/machines/demos/bd/hd/386/) for some examples.
 

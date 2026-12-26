@@ -65,5 +65,5 @@
 	' A file that's open for random access (read/write) can't be opened
 	' again, so a file can't be compared with itself, unless it's read-only
 	IF ERR = 55 THEN PRINT "Unable to open both files (the same file?)" : RESUME 70 ' BERR_FILEOPEN
-	PRINT "Unable to compare (error"; ERR; ")" : RESUME 70
+	PRINT "Unable to compare (error"; STR$(ERR); ")" : RESUME 70
 990	END 80 ' BERR_USAGE

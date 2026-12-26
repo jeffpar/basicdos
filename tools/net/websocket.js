@@ -6,6 +6,9 @@
  * The server listens only on the loopback address, so only programs on this computer can connect to it.  That
  * includes every page in its browsers, though, and a WebSocket isn't subject to the same-origin policy, so the
  * server also checks each page's origin (which a browser always sends, and a page can't change).
+ *
+ * It can also answer ordinary requests for the URLs that start with a prefix (see discs.js), but only from this
+ * computer's own pages.
  */
 
 import crypto from "crypto";
@@ -34,7 +37,7 @@ function isAllowed(origin, origins)
 }
 
 /**
- * listen(port, origins, onConnect, onRefuse, onReady)
+ * listen(port, origins, onConnect, onRefuse, onReady, prefix, onRequest)
  *
  * Calls onConnect(url, send) for each WebSocket, with the URL it asked for (eg, "/?ethernet") and a function that
  * sends it a binary message; onConnect returns its handlers: {receive(data), close()}, where data is a binary
@@ -45,11 +48,30 @@ function isAllowed(origin, origins)
  * @param {function(string,function(Uint8Array))} onConnect
  * @param {function(string)} onRefuse (called with the origin of a page that isn't allowed)
  * @param {function()} onReady
+ * @param {string} [prefix] (of the URLs that onRequest serves, eg, "/private/?")
+ * @param {function(http.IncomingMessage,http.ServerResponse)} [onRequest]
  * @returns {http.Server}
  */
-export function listen(port, origins, onConnect, onRefuse, onReady)
+export function listen(port, origins, onConnect, onRefuse, onReady, prefix, onRequest)
 {
     let server = http.createServer(function(req, res) {
+        if (prefix && req.url.startsWith(prefix)) {
+            let origin = req.headers["origin"];
+            if (!isAllowed(origin, [])) {
+                res.writeHead(403);
+                res.end();
+                return;
+            }
+            res.setHeader("Access-Control-Allow-Origin", origin);
+            res.setHeader("Vary", "Origin");
+            if (req.method == "OPTIONS") {
+                res.writeHead(204, {"Access-Control-Allow-Methods": "GET", "Access-Control-Allow-Headers": "Range"});
+                res.end();
+            } else {
+                onRequest(req, res);
+            }
+            return;
+        }
         res.writeHead(426, {"Content-Type": "text/plain", "Upgrade": "websocket"});
         res.end("This port is for WebSockets.\n");
     });

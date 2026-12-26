@@ -212,6 +212,6 @@
 	CLOSE
 	IF ERR = 5 THEN PRINT "Illegal function call" : END ERR ' BERR_ILLFUNC
 	IF ERR = 53 OR ERR = 68 THEN PRINT "Unable to find "; F$ : END ERR ' BERR_NOFILE and BERR_NODEVICE
-	PRINT "Unable to set the mode (error"; ERR; ")" : END ERR
+	PRINT "Unable to set the mode (error"; STR$(ERR); ")" : END ERR
 910	RESUME 340
 990	END 80 ' BERR_USAGE

@@ -15,7 +15,7 @@ machines:
     debugger: available
 ---
 
-The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, and an NE2000 network adapter.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer real or protected mode, a console layout, a debugger, and networking: press **Enter** at each one for the default, which is one full-screen 80x25 console in protected mode, without networking drivers.  Unlike the PC and PC XT, the PC AT has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
+The machine below is an IBM PC AT (Model 5170) with a 6Mhz 80286, 2Mb of memory (640K of conventional memory and 1408K of extended memory), an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an empty 62Mb hard disk, a serial mouse on COM1, and an NE2000 network adapter.  It has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer real or protected mode, a console layout, a debugger, and networking: press **Enter** at each one for the default, which is one full-screen 80x25 console in protected mode, without networking drivers.  Unlike the PC and PC XT, the PC AT has a battery-powered real-time clock, so BASIC-DOS starts with the current date and time (type `DATE` or `TIME` to see them).
 
 {% include machine.html id="ibm5170" %}
 {% include modem.html id="ibm5170" nic="ne2000" %}

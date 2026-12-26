@@ -17,7 +17,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is an IBM PC AT (Model 5170) equipped as a multimedia PC, with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an ATAPI CD-ROM drive (drive D:), and a serial mouse on COM1.  It boots the BASIC-DOS Wolf3D Demo diskette, which runs BASIC-DOS in real mode with its shell on the hard disk (drive C:), and then runs WOLF3D.BAT, which runs the shareware version (1.4) of [Wolfenstein 3D](https://www.pcjs.org/software/pcx86/game/id/wolf3d/) from the hard disk's BD\DEMOS\WOLF3D directory.
+The machine below is an IBM PC AT (Model 5170) equipped as a multimedia PC, with a 6Mhz 80286, 16Mb of memory (640K of conventional memory and 15,296K of extended memory), a VGA Color Display, a Sound Blaster, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an empty 62Mb hard disk, an ATAPI CD-ROM drive (drive E:), and a serial mouse on COM1.  It boots the BASIC-DOS Wolf3D Demo diskette, which runs BASIC-DOS in real mode with its shell on the hard disk (drive C:), and then runs WOLF3D.BAT, which runs the shareware version (1.4) of [Wolfenstein 3D](https://www.pcjs.org/software/pcx86/game/id/wolf3d/) from the hard disk's BD\DEMOS\WOLF3D directory.
 
 {% include machine.html id="ibm5170" %}
 

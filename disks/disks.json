@@ -158,13 +158,13 @@
         "The Serial Debugger diskette is the only demo diskette with BD/BAS, since its pages load the Tests diskette,",
         "which has no room for it, in drive B:, and some of their machines have no hard disk (or an empty one, which",
         "FORMAT sets up).  It leaves out the networking utilities, and ATTRIB.BAS, COMP.BAS, DISKCOPY.BAS,",
-        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, and TREE.BAS, to leave room (its DEBUG copy is nearly full, and a disk",
+        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TREE.BAS, and VOL.BAS, to leave room (its DEBUG copy is full, and a disk",
         "that doesn't fit isn't updated, which also stops the rest of its set's disks from being updated)."
       ],
       "config": "./machines/demos/bd/hd/debug/CONFIG.BD",
       "title": "BASIC-DOS Serial Debugger Demo",
       "folders": [ "demo", {
-        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TREE.BAS", "-WEB.BAS" ]
+        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ]
       } ]
     },
     "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.BD", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
@@ -175,7 +175,8 @@
     "BASICDOS-1440K-LFN": {
       "comment": [
         "The Long Filenames Demo diskette is a 1.44M demo diskette with BASDOS32.COM, which supports long filenames,",
-        "and a My Documents folder of files with long names, whose CONFIG.BD starts in My Documents and lists it."
+        "and a My Documents folder of files with long names, whose CONFIG.BD starts in My Documents and lists it.  BD/SYS",
+        "has the FAT32 boot code, too, for formatting the machine's second hard disk."
       ],
       "config": "./machines/demos/bd/lfn/CONFIG.BD",
       "title": "BASIC-DOS Long Filenames Demo",
@@ -183,7 +184,10 @@
       "kb": 1440,
       "dos32": true,
       "lfn": true,
-      "folders": [ "demo", { "My Documents": "./machines/demos/bd/lfn/My Documents" } ]
+      "folders": [ "demo", {
+        "BD/SYS": [ "[BD/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS", "-E100.SYS", "-RTL8139.SYS", "src/os/boot/obj/BOOT32.BIN" ],
+        "My Documents": "./machines/demos/bd/lfn/My Documents"
+      } ]
     },
     "BASICDOS-1440K-LFNDEBUG": {
       "comment": [
@@ -197,14 +201,18 @@
       "dos32": true,
       "lfn": true,
       "syms": true,
-      "folders": [ "demo", { "My Documents": "./machines/demos/bd/lfn/My Documents" } ]
+      "folders": [ "demo", {
+        "BD/SYS": [ "[BD/SYS]", "-TCP.SYS", "-SMB.SYS", "-NE2000.SYS", "-E100.SYS", "-RTL8139.SYS", "src/os/boot/obj/BOOT32.BIN" ],
+        "My Documents": "./machines/demos/bd/lfn/My Documents"
+      } ]
     },
     "BASICDOS-1440K-SM": {
       "comment": [
         "The Session Manager diskette is a 1.44M demo diskette (SM needs a PC AT or better, and a 360K diskette has no",
         "room for BASDOS32.COM, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
-        "CONFIG.BD has no LIBPATH line), and no BD/SYS (its CONFIG.BD loads no drivers) or ARCHIVE.COM."
+        "CONFIG.BD has no LIBPATH line), and no drivers (its CONFIG.BD loads none) or ARCHIVE.COM; BD/SYS has only the",
+        "FAT32 boot code, for formatting the machine's second hard disk."
       ],
       "config": "./machines/demos/bd/sm/CONFIG.BD",
       "title": "BASIC-DOS Session Manager Demo",
@@ -213,7 +221,7 @@
       "dos32": true,
       "folders": [ "demo", {
         "BD/BIN": [ "[BD/BIN]", "-ARCHIVE.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
-        "BD/SYS": null,
+        "BD/SYS": [ "src/os/boot/obj/BOOT32.BIN" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
       } ]
     },
@@ -230,7 +238,7 @@
       "syms": true,
       "folders": [ "demo", {
         "BD/BIN": [ "[BD/BIN]", "-ARCHIVE.COM", "-SERVER.COM", "src/os/sm/obj/SM.EXE" ],
-        "BD/SYS": null,
+        "BD/SYS": [ "src/os/boot/obj/BOOT32.BIN" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ]
       } ]
     },
@@ -301,7 +309,7 @@
     "BASICDOS-20MB": {
       "comment": [
         "The hard disk has everything, including BASDOS32.COM (so an 80386 loads that kernel, and SYS copies it to",
-        "other disks), every font (the diskettes have only [BD/FNT]'s, which leaves room),",
+        "other disks), the FAT32 boot code (so FORMAT can use all of the demos' second hard disk), every font (the diskettes have only [BD/FNT]'s, which leaves room),",
         "SM.EXE and GFX.DLL (see BASICDOS-1440K-SM), each binary's symbol file beside it (syms), WOLF3D (with WOLF3D.BAT in",
         "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",
         "on BASIC-DOS), and the build tools.  TOOLS/BIN has the tools in src/tools/dos/bin and src/tools/os2/bin32",
@@ -325,6 +333,7 @@
       "config": "./machines/demos/bd/hd/CONFIG.BD",
       "folders": [ "bd", {
         "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
+        "BD/SYS": [ "[BD/SYS]", "src/os/boot/obj/BOOT16.BIN", "src/os/boot/obj/BOOT32.BIN" ],
         "BD/FNT": [ "src/os/fonts/*.FNT" ],
         "BD/DLL": [ "[BD/DLL]", "src/os/dll/gfx/obj/GFX.DLL" ],
         "BD/DEMOS": [ "@allDemos", "./machines/demos/bd/mpc/WOLF3D.BAT" ],

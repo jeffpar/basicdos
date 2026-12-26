@@ -74,7 +74,8 @@ ENDPROC	ddcom_req
 	EXTNEAR	<shadow_put,shadow_erase,shadow_scroll,switch_to,switch_now>
 	EXTNEAR	<ioctl_cmd,close_ctx>
 	EXTNEAR	<raw_input,push_key>
-	EXTNEAR	<add_packet,end_esc,get_parms,pull_input,pull_output,push_input>
+	EXTNEAR	<add_packet,count_input,end_esc,get_parms,pull_input>
+	EXTNEAR	<pull_output,push_input>
 	EXTNEAR	<push_output,resume_output,wait_output,wake_packet>
 
 	DEFLBL	CMDTBL,word
@@ -85,7 +86,7 @@ ENDPROC	ddcom_req
 	DEFABS	CMDTBL_SIZE,<($ - CMDTBL) SHR 1>
 
 	DEFLBL	COM_PARMS,word
-	dw	9600,110,19200, 8,7,8, 1,1,2, 128,0,4096
+	dw	9600,110,19200, 8,7,8, 1,1,2, 256,0,4096
 
 ;
 ; Options, which may be specified in any order after the stop bits (eg,
@@ -177,7 +178,8 @@ ENDPROC	ddcom_cmd
 ;
 ; Reads DDPRW_LENGTH bytes into DDPRW_ADDR: from the context's input buffer,
 ; waiting for any that haven't arrived yet (unless it's an IO_DIRECT request),
-; or with no context, from the BIOS.
+; or with no context, from the BIOS.  A DDPU_HANDLE request fails if any input
+; was lost.
 ;
 ; Inputs:
 ;	CX = context, if any
@@ -223,18 +225,26 @@ dcr1:	mov	ah,2			; AH = READ, DX = card #
 
 dcr1a:	mov	ds,ax
 	ASSUME	DS:NOTHING
-
-	cli
-	call	pull_input
+;
+; If any input was lost since the last read, a DDPU_HANDLE request fails once
+; (and what's in the buffer is left for the next one).  Any other request (eg,
+; for a console's keys) has no way to return an error, so it doesn't.
+;
+dcr1b:	sub	ax,ax
+	xchg	ax,ds:[CT_LOST]
+	test	ax,ax			; was any input lost?
+	jz	dcr1d			; no
+	cmp	es:[di].DDP_UNIT,DDPU_HANDLE
+	mov	ax,DDSTAT_ERROR + DDERR_GENFAIL
+	je	dcr9b
+dcr1d:	call	pull_input
 	jnc	dcr9
 ;
 ; An IO_DIRECT request (eg, a DOS_TTY_IO input check) never waits.
 ;
 	cmp	es:[di].DDP_UNIT,0
-	jge	dcr1b
-	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_NOTREADY
-	jmp	short dcr9a
-dcr1b:
+	mov	ax,DDSTAT_ERROR + DDERR_NOTREADY
+	jl	dcr9b
 ;
 ; For READ requests that cannot be satisfied, we add this packet to an
 ; internal chain of "reading" packets, and then tell DOS that we're waiting;
@@ -245,13 +255,14 @@ dcr1b:
 	or	ds:[CT_STATUS],CTSTAT_INPUT
 
 	call	add_packet
-	jnc	dcr9
+	jnc	dcr1b			; there's more data now
 	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
-	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_RDFAULT
-	jmp	short dcr9a
+	mov	ax,DDSTAT_ERROR + DDERR_RDFAULT
+	jmp	short dcr9b
 
-dcr9:	mov	es:[di].DDP_STATUS,DDSTAT_DONE
-dcr9a:	sti
+dcr9:	mov	ax,DDSTAT_DONE
+dcr9b:	mov	es:[di].DDP_STATUS,ax
+	sti
 	pop	cx
 	ret
 ENDPROC	ddcom_read
@@ -1208,9 +1219,9 @@ dco2a:	push	bx			; save parity and terminal type
 ; one in its ring.
 ;
 	sub	ax,ax
-	mov	cx,6
-	rep	stosw			; CT_SHADOW through CT_NTRAPS
-	ASSERT	<CT_NEXT>,EQ,<CT_SHADOW + 12>
+	mov	cx,7
+	rep	stosw			; CT_SHADOW through CT_LOST
+	ASSERT	<CT_NEXT>,EQ,<CT_SHADOW + 14>
 	mov	ax,es
 	stosw				; set CT_NEXT
 	mov	ax,bp
@@ -1554,6 +1565,7 @@ DEFPROC	ddcom_inflush
 	cli
 	mov	ax,ds:[CT_INPUT].BUFTAIL
 	mov	ds:[CT_INPUT].BUFHEAD,ax
+	mov	ds:[CT_LOST],0		; (nor does it matter what was lost)
 	sti
 	pop	ds
 	ASSUME	DS:CODE
@@ -1876,8 +1888,7 @@ ENDPROC	write_mcr
 ;
 ; With RTS/CTS flow control, RTS is high only while CT_INPUT is less than half
 ; full, so that the other end stops sending before the buffer fills (what it
-; sends after RTS drops still fits), and starts again once it's read.  Call
-; with interrupts off.
+; sends after RTS drops still fits), and starts again once it's read.
 ;
 ; Inputs:
 ;	DS = context
@@ -1894,19 +1905,13 @@ ENDPROC	write_mcr
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	check_rts
 	pushf
+	cli
 	push	ax
 	push	bx
 	push	dx
 	test	ds:[CT_STATUS],CTSTAT_RTS
 	jz	cr8			; no RTS/CTS flow control
-	mov	ax,ds:[CT_INPUT].BUFEND
-	sub	ax,ds:[CT_INPUT].BUFOFF	; AX = buffer size
-	mov	bx,ds:[CT_INPUT].BUFTAIL
-	sub	bx,ds:[CT_INPUT].BUFHEAD; BX = bytes buffered
-	jns	cr1
-	add	bx,ax			; (they wrap around the end)
-cr1:	shr	ax,1
-	cmp	bx,ax			; less than half full?
+	call	count_input		; less than half full?
 	sbb	bl,bl			; BL = FFh if so, zero if not
 	and	bl,MCR_RTS		; BL = the RTS bit we want
 	mov	dx,ds:[CT_PORT]
@@ -2502,6 +2507,10 @@ in3:	mov	[ddcom_cmdp]._SEG,ax
 	cmp	cx,64			; more than 64K?
 	ja	in0			; yes
 	mov	ax,offset DEV:con_opt
+;
+; And there, a port's default input buffer is only half as large.
+;
+	mov	word ptr ds:[COM_PARMS+18],128
 in0:
 	cmp	bl,3			; COM4?
 	jne	in1			; no

@@ -9,11 +9,10 @@
 ;
 ; Runtime functions for LINE, PRESET, PSET, and VIEW (see gengfx.asm; DRAW
 ; is in gfxdraw.asm, PAINT is in gfxpaint.asm, GET and PUT are in gfximg.asm,
-; and POINT, PMAP, and WINDOW are in gfxpt.asm), which draw directly into CGA
-; video memory in video modes 4 and 5 (320x200, 4 colors) and 6 (640x200, 2
-; colors); in any other mode, they report an "Illegal function call" error.
-; A console in a window has no video memory in modes 4 and 5, so then they use
-; the functions in gfxwin.asm instead.
+; and POINT, PMAP, and WINDOW are in gfxpt.asm), which draw in video modes 4
+; and 5 (320x200, 4 colors) and 6 (640x200, 2 colors); in any other mode, they
+; report an "Illegal function call" error.  The console does the drawing (see
+; gfxwin.asm), so nothing here knows where a pixel is.
 ; The MOUSE statement and function are here, too (except for mouseReset,
 ; which is in libc.asm).
 ;
@@ -33,7 +32,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,mouseReset,mapPoint,setScale>
 	EXTNEAR	<releaseStr,getFrame>
-	EXTNEAR	<chkWin,winFill,winLine,winPixel,winPoint,winRow>
+	EXTNEAR	<winFill,winLine,winPixel,winRow>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -198,20 +197,7 @@ DEFPROC	drawBox
 	mov	si,cx
 	call	drawLine		; left
 	jmp	short db9
-db3:	call	chkWin			; draw a filled box; in a window?
-	jnz	db3a			; no
-	call	winFill			; yes, so one request will do
-	jmp	short db9
-db3a:	cmp	dx,di
-	jle	db4
-	xchg	dx,di			; make sure DX <= DI
-db4:	push	di
-	mov	di,dx
-	call	drawLine		; draw each row
-	pop	di
-	inc	dx
-	cmp	dx,di
-	jle	db4
+db3:	call	winFill			; draw a filled box
 db9:	pop	di
 	pop	si
 	pop	dx
@@ -412,7 +398,7 @@ DEFPROC	gfxPset,FAR
 	mov	si,cx
 	mov	di,dx
 	call	mouseArea		; hide the mouse pointer, if necessary
-	call	setPixel
+	call	winPixel
 	LEAVE
 	RETURN
 ENDPROC	gfxPset
@@ -421,19 +407,17 @@ ENDPROC	gfxPset
 ;
 ; drawLine
 ;
-; Draws a line from DX:CX to DI:SI; horizontal lines (eg, the rows of a filled
-; box) are drawn by hline instead.
+; Draws a line from DX:CX to DI:SI; horizontal lines are drawn by winRow
+; instead.  The console clips whatever it draws to the clip rectangle.
 ;
 ; If both points are in the clip rectangle (the screen, or the viewport that
-; VIEW defines), we use the same algorithm as MSBASIC (see DOGRPH in
-; msbasic/GENGRP.ASM), so that the same pixels are drawn, but we update the
-; video address and pixel mask as we go (see dlFast); otherwise, we use
-; Bresenham's algorithm with setPixel, which clips each pixel to the screen.
+; VIEW defines), the console draws the same pixels that MSBASIC does (see
+; DOGRPH in msbasic/GENGRP.ASM), which means starting from the point with the
+; smaller y, so that's the one we give it first.
 ;
 ; Inputs:
 ;	CX = x1, DX = y1, SI = x2, DI = y2
 ;	BL = color, BH = mode (see gfxInit)
-;	ES -> video memory
 ;
 ; Outputs:
 ;	None
@@ -447,175 +431,21 @@ ENDPROC	gfxPset
 DEFPROC	drawLine
 	cmp	dx,di			; horizontal?
 	jne	dl0			; no
-	jmp	hline			; yes
-dl0:	call	inClip			; are both points in the clip rect?
-	jc	dl0b			; no
+	jmp	winRow			; yes
+dl0:	call	inClip			; is this point in the clip rect?
+	jc	dl2			; no
 	xchg	cx,si
 	xchg	dx,di
-	call	inClip
+	call	inClip			; and the other one?
+	jc	dl1			; no
+	cmp	dx,di			; yes, but is it above this one?
+	jb	dl3			; yes, so it's first
+dl1:	xchg	cx,si
+	xchg	dx,di
+dl2:	jmp	winLine
+dl3:	call	winLine
 	xchg	cx,si
 	xchg	dx,di
-	jc	dl0b			; no
-	jmp	dlFast			; yes
-dl0b:	call	chkWin			; in a window?
-	jnz	dl0c			; no
-	jmp	winLine			; yes (GFX.DLL uses either algorithm)
-dl0c:	push	cx
-	push	dx
-	push	bp
-	sub	sp,10
-	mov	bp,sp			; [bp] = dx, [bp+2] = dy, [bp+4] = sx,
-	mov	ax,si			; [bp+6] = sy, [bp+8] = err
-	sub	ax,cx
-	mov	word ptr [bp+4],1
-	jge	dl1
-	neg	ax
-	neg	word ptr [bp+4]
-dl1:	mov	[bp],ax			; dx = abs(x2 - x1)
-	mov	ax,di
-	sub	ax,dx
-	mov	word ptr [bp+6],1
-	jge	dl2
-	neg	ax
-	neg	word ptr [bp+6]
-dl2:	neg	ax
-	mov	[bp+2],ax		; dy = -abs(y2 - y1)
-	add	ax,[bp]
-	mov	[bp+8],ax		; err = dx + dy
-dl3:	call	setPixel
-	cmp	cx,si
-	jne	dl4
-	cmp	dx,di
-	je	dl9
-dl4:	mov	ax,[bp+8]
-	add	ax,ax			; AX = e2
-	cmp	ax,[bp+2]		; e2 >= dy?
-	jl	dl5			; no
-	push	ax
-	mov	ax,[bp+2]
-	add	[bp+8],ax		; err += dy
-	pop	ax
-	add	cx,[bp+4]		; x += sx
-dl5:	cmp	ax,[bp]			; e2 <= dx?
-	jg	dl3			; no
-	mov	ax,[bp]
-	add	[bp+8],ax		; err += dx
-	add	dx,[bp+6]		; y += sy
-	jmp	dl3
-dl9:	add	sp,10
-	pop	bp
-	pop	dx
-	pop	cx
-	ret
-;
-; Like MSBASIC, we draw from the point with the smaller y, along the major
-; axis (the axis with the larger delta, or y if they're equal), adding the
-; minor delta to a sum (which starts at half the major delta) at every point,
-; and advancing along the minor axis whenever the sum reaches the major delta.
-; We keep the sum biased by -major in BX, so that only its sign is checked.
-;
-; AH is the inverted mask of the current pixel and AL is the color bits at that
-; position, so drawing a pixel is just an AND and an OR.  Moving in x rotates
-; both by the # of bits per pixel (CL), and the carry from rotating AH updates
-; DI when we move to another byte.  Moving down in y toggles between the even
-; and odd row banks, and advances DI to the next row of the even bank.
-;
-dlFast:	push	bx
-	push	cx
-	push	dx
-	push	si
-	push	di
-	push	bp
-	cmp	di,dx			; is y2 < y1?
-	jae	df1			; no
-	xchg	cx,si			; yes, so swap the points
-	xchg	dx,di
-df1:	call	chkWin			; in a window?
-	jnz	df1a			; no
-	call	winLine
-	jmp	df9
-df1a:	sub	di,dx
-	sub	si,cx
-	push	di			; push dy
-	push	si			; push x2 - x1
-	call	pixAddr			; DI -> byte, CL = shift, CH = mask
-	mov	al,bl
-	and	al,ch
-	shl	al,cl			; AL = color bits
-	mov	ah,ch
-	shl	ah,cl
-	not	ah			; AH = inverted mask
-	mov	cl,2
-	sub	cl,bh			; CL = bits per pixel
-	pop	si			; SI = x2 - x1
-	pop	bp			; BP = dy
-	mov	ch,0			; CH = 0 if x increases
-	test	si,si
-	jns	df2
-	neg	si			; SI = dx
-	dec	ch			; CH = -1 if x decreases
-df2:	cmp	bp,si			; is dy >= dx?
-	jae	df5			; yes, so y is the major axis
-	xchg	si,bp			; no, so x is: BP = dx, SI = dy
-	mov	dx,bp
-	mov	bx,bp
-	shr	bx,1
-	sub	bx,bp			; BX = sum - major
-	inc	dx			; DX = # of points
-df3:	and	es:[di],ah		; draw the pixel
-	or	es:[di],al
-	add	bx,si			; time to move in y?
-	jl	df4			; no
-	sub	bx,bp
-	xor	di,2000h		; move down a row
-	test	di,2000h
-	jnz	df4
-	add	di,80
-df4:	test	ch,ch			; move in x
-	jnz	df4b
-	ror	al,cl			; to the right
-	ror	ah,cl
-	sbb	di,-1
-df4a:	dec	dx
-	jnz	df3
-	jmp	short df9
-df4b:	rol	al,cl			; to the left
-	rol	ah,cl
-	adc	di,-1
-	jmp	df4a
-
-df5:	mov	dx,bp			; BP = dy, SI = dx
-	mov	bx,bp
-	shr	bx,1
-	sub	bx,bp			; BX = sum - major
-	inc	dx			; DX = # of points
-df6:	and	es:[di],ah		; draw the pixel
-	or	es:[di],al
-	add	bx,si			; time to move in x?
-	jl	df7			; no
-	sub	bx,bp
-	test	ch,ch
-	jnz	df6a
-	ror	al,cl			; to the right
-	ror	ah,cl
-	sbb	di,-1
-	jmp	short df7
-df6a:	rol	al,cl			; to the left
-	rol	ah,cl
-	adc	di,-1
-df7:	xor	di,2000h		; move down a row
-	test	di,2000h
-	jnz	df8
-	add	di,80
-df8:	dec	dx
-	jnz	df6
-
-df9:	pop	bp
-	pop	di
-	pop	si
-	pop	dx
-	pop	cx
-	pop	bx
 	ret
 ENDPROC	drawLine
 
@@ -859,7 +689,7 @@ ENDPROC	setClip
 ;	None
 ;
 ; Called by:
-;	drawLine, gfxPaint, pixAddr
+;	drawLine, gfxGet, gfxPaint, gfxPut, winPoint
 ;
 DEFPROC	inClip
 	push	bx
@@ -944,313 +774,6 @@ DEFPROC	setLastPt
 	pop	bx
 	ret
 ENDPROC	setLastPt
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; setPixel
-;
-; Sets a pixel to a color.
-;
-; Inputs:
-;	CX = x, DX = y
-;	BL = color, BH = mode (see gfxInit)
-;	ES -> video memory
-;
-; Outputs:
-;	None (pixels outside the screen aren't drawn)
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ciPoint, drawLine, gfxPset
-;
-DEFPROC	setPixel
-	call	chkWin			; in a window?
-	jnz	sp1			; no
-	jmp	winPixel
-sp1:	push	ax
-	push	cx
-	push	di
-	call	pixAddr			; DI, CL = shift, CH = mask
-	jc	sp9
-	mov	al,bl
-	and	al,ch
-	shl	al,cl
-	shl	ch,cl
-	not	ch
-	and	ch,es:[di]
-	or	al,ch
-	mov	es:[di],al
-sp9:	pop	di
-	pop	cx
-	pop	ax
-	ret
-ENDPROC	setPixel
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; getPixel
-;
-; Gets a pixel's color.
-;
-; Inputs:
-;	CX = x, DX = y
-;	BH = mode (see gfxInit)
-;	ES -> video memory
-;
-; Outputs:
-;	Carry clear if AL = color, set if the pixel is off the screen
-;
-; Modifies:
-;	AL
-;
-; Called by:
-;	gfxPoint
-;
-DEFPROC	getPixel
-	call	chkWin			; in a window?
-	jnz	gp0			; no
-	jmp	winPoint
-gp0:	push	cx
-	push	di
-	push	ax
-	call	pixAddr			; DI, CL = shift, CH = mask
-	pop	ax
-	jc	gp9
-	mov	al,es:[di]
-	shr	al,cl
-	and	al,ch
-gp9:	pop	di
-	pop	cx
-	ret
-ENDPROC	getPixel
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; pixAddr
-;
-; CGA video memory has the even rows at B800:0000 and the odd rows at
-; B800:2000, each row being 80 bytes.
-;
-; Inputs:
-;	CX = x, DX = y
-;	BH = mode (see gfxInit)
-;
-; Outputs:
-;	Carry clear if on the screen (and in the viewport, if any), with:
-;	DI = offset of the pixel's byte
-;	CL = bit shift of the pixel within the byte
-;	CH = pixel mask (before shifting): 3 or 1
-;
-; Modifies:
-;	AX, CX, DI
-;
-; Called by:
-;	chkPixel, drawLine, getPixel, setPixel
-;
-DEFPROC	pixAddr
-	call	inClip
-	jc	pa9
-	call	rowAddr
-	mov	di,ax
-	mov	ax,cx
-	test	bh,bh			; 2 bits per pixel?
-	jnz	pa2			; no
-	shr	ax,1
-	shr	ax,1
-	add	di,ax			; DI = offset of the byte
-	not	cl
-	and	cl,3
-	shl	cl,1			; CL = (3 - (x AND 3)) * 2
-	mov	ch,3
-	ret				; (carry is clear)
-pa2:	shr	ax,1
-	shr	ax,1
-	shr	ax,1
-	add	di,ax			; DI = offset of the byte
-	not	cl
-	and	cl,7			; CL = 7 - (x AND 7)
-	mov	ch,1
-	clc
-	ret
-pa9:	stc
-	ret
-ENDPROC	pixAddr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; rowAddr
-;
-; CGA video memory has the even rows at B800:0000 and the odd rows at
-; B800:2000, each row being 80 bytes.
-;
-; Inputs:
-;	DX = y (0-199)
-;
-; Outputs:
-;	AX = offset of the row
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	gfxGet, gfxPut, hline, pixAddr, pixRef
-;
-DEFPROC	rowAddr
-	push	dx
-	mov	ax,dx
-	shr	ax,1
-	mov	dx,ax
-	shl	ax,1
-	shl	ax,1
-	add	ax,dx			; AX = (y / 2) * 5
-	shl	ax,1
-	shl	ax,1
-	shl	ax,1
-	shl	ax,1			; AX = (y / 2) * 80
-	pop	dx
-	test	dl,1			; odd row?
-	jz	ra9			; no
-	add	ah,20h			; yes
-ra9:	ret
-ENDPROC	rowAddr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; hline
-;
-; Draws a horizontal line from CX to SI on row DX, clipped to the screen (or
-; viewport), a byte at a time (with masks for the partial bytes at either
-; end).
-;
-; Inputs:
-;	CX = x1, SI = x2, DX = y
-;	BL = color (masked; see getColor), BH = mode (see gfxInit), plus 80h
-;	if BL is a byte pattern instead
-;	ES -> video memory
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	drawLine, gfxPaint
-;
-DEFPROC	hline
-	push	bx
-	push	cx
-	push	dx
-	push	si
-	push	di
-	mov	di,ss:[PSP_HEAP]
-	cmp	dx,ss:[di].GFX_DATA.GFX_VY1
-	jl	hl8x			; the row is outside the clip rectangle
-	cmp	dx,ss:[di].GFX_DATA.GFX_VY2
-	jg	hl8x
-	cmp	cx,si
-	jle	hl1
-	xchg	cx,si			; CX = left, SI = right
-hl1:	mov	ax,ss:[di].GFX_DATA.GFX_VX1
-	cmp	si,ax
-	jl	hl8x			; the line is entirely outside it
-	cmp	cx,ax
-	jge	hl2
-	xchg	cx,ax			; (CX = leftmost x)
-hl2:	mov	ax,ss:[di].GFX_DATA.GFX_VX2	; AX = rightmost x
-	cmp	cx,ax
-	jg	hl8x
-hl3:	cmp	si,ax
-	jle	hl4
-	mov	si,ax
-hl4:	call	chkWin			; in a window?
-	jnz	hl4a			; no
-	call	winRow
-hl8x:	jmp	short hl8
-hl4a:	call	rowAddr
-	mov	di,ax			; DI = offset of the row
-	mov	al,bl			; AL = color (or pattern)
-	test	bh,1			; 2 bits per pixel?
-	jnz	hl5			; no
-	shl	cx,1
-	shl	si,1
-	inc	si			; CX, SI = bit positions
-	mov	ah,55h			; (to repeat the color 4 times)
-	jmp	short hl5a
-hl5:	mov	ah,0FFh			; (or 8 times)
-hl5a:	test	bh,bh			; is AL a pattern?
-	js	hl6			; yes
-	mul	ah			; no, so repeat the color
-hl6:	mov	bl,al			; BL = fill pattern
-	mov	ax,cx
-	shr	ax,1
-	shr	ax,1
-	shr	ax,1			; AX = first byte
-	mov	dx,si
-	shr	dx,1
-	shr	dx,1
-	shr	dx,1			; DX = last byte
-	sub	dx,ax			; DX = # bytes after the first
-	add	di,ax			; ES:DI -> first byte
-	and	cl,7
-	mov	ah,0FFh
-	shr	ah,cl			; AH = mask for the first byte
-	mov	cx,si
-	and	cl,7
-	neg	cl
-	add	cl,7
-	mov	ch,0FFh
-	shl	ch,cl			; CH = mask for the last byte
-	test	dx,dx			; just one byte?
-	jnz	hl7			; no
-	and	ah,ch
-	call	maskByte
-	jmp	short hl8
-hl7:	call	maskByte		; the first byte
-	inc	di
-	mov	ah,ch			; AH = mask for the last byte
-	mov	cx,dx
-	dec	cx			; CX = # whole bytes
-	mov	al,bl
-	cld
-	rep	stosb
-	call	maskByte		; the last byte
-hl8:	pop	di
-	pop	si
-	pop	dx
-	pop	cx
-	pop	bx
-	ret
-ENDPROC	hline
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; maskByte
-;
-; Replaces the masked bits of a byte of video memory with a pattern.
-;
-; Inputs:
-;	AH = mask, BL = pattern
-;	ES:DI -> byte
-;
-; Outputs:
-;	The masked bits of the byte are replaced with the pattern
-;
-; Modifies:
-;	AL
-;
-; Called by:
-;	hline
-;
-DEFPROC	maskByte
-	mov	al,es:[di]
-	xor	al,bl
-	and	al,ah
-	xor	es:[di],al
-	ret
-ENDPROC	maskByte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

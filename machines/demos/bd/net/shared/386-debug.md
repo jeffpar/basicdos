@@ -19,7 +19,7 @@ machines:
       A: "BASIC-DOS Networking Debugger Demo"
       B:
         path: /disks/current/BASICDOS-360K-DISK2.json
-    autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
+    autoType: 'NET USE E: \\\\BASICDOS.COM\\WORK\r'
   - id: deskpro386b
     type: pcx86
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-2mb-e100.json
@@ -27,7 +27,7 @@ machines:
       A: "BASIC-DOS Networking Demo"
       B:
         path: /disks/current/BASICDOS-360K-DISK2.json
-    autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
+    autoType: 'NET USE E: \\\\BASICDOS.COM\\WORK\r'
 ---
 
 The machines below are the same two COMPAQ DeskPro 386s as the [Shared Network Drive](../) demo, plus a DEC VT100 on the left machine's COM3 for BASIC-DOS's own debugger (the modem is on COM2).  The left machine boots the BASIC-DOS Networking Debugger Demo diskette, which is the Networking Demo diskette with DEBUG.COM loaded as a driver on COM3, and the right machine boots the Networking Demo diskette.

@@ -207,7 +207,7 @@ DEFPROC	hdl_read,DOS
 	jne	hr1			; no
 	call	con_read
 	jmp	short hr8
-hr1:	mov	al,IO_COOKED
+hr1:	mov	al,DDPU_HANDLE		; (like IO_COOKED)
 	call	sfb_read
 hr8:	mov	[bp].REG_AX,ax		; update REG_AX and return CARRY
 hr9:	ret

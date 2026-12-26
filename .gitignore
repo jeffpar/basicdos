@@ -10,6 +10,7 @@ obj/
 tmp/
 package-lock.json
 private.md
+private-discs.json
 /_site
 /disks/debug
 /node_modules

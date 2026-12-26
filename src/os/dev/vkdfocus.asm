@@ -33,7 +33,7 @@ CODE	segment byte public 'CODE'
 	EXTBYTE	<mode_hid,vio_ses>
 	EXTBYTE	<one_con>
 	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,kbd_focus,mode_ctx>
-	EXTWORD	<save_seg>
+	EXTWORD	<save_seg,win_gate,gfx_seg>
 	EXTWORD	<IOCTBL>
 	extrn	ddvkd_int09:far
 	extrn	ddvkd_int10:far
@@ -50,6 +50,9 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<ddvkd_getchar,ddvkd_setkeys>
 	EXTNEAR	<ddvkd_getclr,ddvkd_setclr,ddvkd_getmode,ddvkd_setmode>
 	extrn	ddvkd_reqw:far
+	extrn	gfx_gate:far
+	extrn	gfx_far:far
+	EXTNEAR	<gfx_farend>
 	extrn	ddvkd_vid:far
 	EXTNEAR	<chk_window,end_window,gfx_end>
 	EXTLONG	<kbd_int,video_int,wait_ptr>
@@ -1686,6 +1689,44 @@ ddn0:
 	cmp	[one_con],0
 	jne	ddn0a
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddvkd_reqw
+;
+; Programs draw with gfx_far, which needs a segment of its own (see
+; vkdgfx.asm), and in protected mode, programs in a window's graphics mode
+; can draw through a call gate (see gfx_gate), which is faster than a request.
+;
+	push	ax
+	push	bx
+	mov	ah,CPU_GETINFO
+	call	far ptr DDINT_CPU	; AH = CPUF_* flags
+	and	ah,CPUF_PM
+	push	ax
+	mov	al,0
+	jz	ddn0c			; (in real mode, CS is a segment)
+	mov	al,ADDR_SEL
+ddn0c:	mov	ah,CPU_SEGINFO
+	mov	bx,cs
+	call	far ptr DDINT_CPU	; DX:CX = our address
+	add	cx,offset DEV:gfx_far
+	adc	dx,0
+	sub	si,si
+	mov	di,offset DEV:gfx_farend
+	sub	di,offset DEV:gfx_far	; SI:DI = gfx_far's length
+	mov	ax,(CPU_MAP SHL 8) OR MEMF_CODE OR MEMF_CONFORM
+	call	far ptr DDINT_CPU	; AX = its segment (or selector)
+	jc	ddn0d
+	mov	[gfx_seg],ax
+ddn0d:	pop	ax
+	test	ah,ah			; protected mode?
+	jz	ddn0b			; no
+	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_GATE OR MEMF_USER
+	mov	bx,cs
+	mov	dx,offset DEV:gfx_gate
+	mov	cl,0			; (no parameters)
+	call	far ptr DDINT_CPU	; AX = the gate's selector
+	jc	ddn0b
+	mov	[win_gate],ax
+ddn0b:	pop	bx
+	pop	ax
 ddn0a:
 ;
 ; Determine what kind of video console we're dealing with (MONO or COLOR)

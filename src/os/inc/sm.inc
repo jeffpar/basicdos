@@ -114,6 +114,12 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 ; bytes, each having 4 pixels, in 16-bit values that are WG_SKIP (2 or 4)
 ; bytes apart (always 2 for WGF_GET).
 ;
+; IOCTL_GETMODE with CL = 4 returns a console's far entry for drawing, which
+; is faster: it takes DS:SI -> WGFX, too, and it's a call gate to VKD$ for
+; such a console (see gfx_gate), or code that draws in the video memory of a
+; console that has its own (see gfx_far), which also has a function WGFX_ROW
+; bytes in that returns the offset of row DX there.
+;
 ; While such a console isn't attached to a window, or the window is hidden
 ; (eg, by SHIFT-TAB), GFXDRAW draws its text and graphics in a buffer instead,
 ; for a window # of 0 (with WINDOW_TEXT): one bit per pixel for plane 0
@@ -125,6 +131,7 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 DRAW_GFX	equ	0FFh
 WINDOW_GFX	equ	01h
 WGFX_COLOR	equ	04h
+WGFX_ROW	equ	2
 GBUF_ROW	equ	40	; bytes per row of the buffer (320/8)
 GBUF_PLANE	equ	8000	; bytes per plane (GBUF_ROW*200)
 GBUF_LEN	equ	16002	; both planes, and a word, since draw_bits can

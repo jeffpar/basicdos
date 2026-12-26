@@ -5,7 +5,7 @@
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "serial": "COM1, COM2",
-    "hdc": "20Mb hard disk"
+    "hdc": "20Mb hard disk, empty 62Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
@@ -114,6 +114,10 @@
           "name": "BASICDOS-20MB",
           "type": 2,
           "path": "/disks/current/BASICDOS-20MB.json"
+        },
+        {
+          "name": "62Mb Hard Disk",
+          "type": 4
         }
       ]
     },

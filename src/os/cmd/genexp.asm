@@ -25,7 +25,6 @@ CODE    SEGMENT
 	EXTNEAR	<addVar>
 	EXTNEAR	<genArrayRef>
 
-	EXTBYTE	<OPDEFS>
 	EXTWORD	<EVAL_LONG,EVAL_STR>
 	EXTNEAR	<genCallFPU,genCallFPUDst,genCallFPUDst2>
 	EXTNEAR	<genConstDouble,genFnCall>
@@ -33,7 +32,7 @@ CODE    SEGMENT
 	EXTABS	<TOK_TIMER>
 	EXTNEAR	<genPushVarLong,genPushVarPtr,getNextToken>
 	EXTNEAR	<validateOp>
-	EXTNEAR	<genCallCS,genCallFar,genPushImmLong>
+	EXTNEAR	<genCallCS,genPushImmLong>
 	EXTNEAR	<genPushStr,compError>
 
         

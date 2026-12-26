@@ -620,7 +620,9 @@ ENDPROC	pick_dos
 ;
 ; If protected mode is available, the FDD driver will grow by up to a track
 ; (see ddfdd_init), moving the drivers after it up, so we move up first, and
-; include the room in the drivers' block (which i9 shrinks to fit).  If not,
+; include the room in the drivers' block (which i9 shrinks to fit), less the
+; 8086 CPU, which is next and always unloads itself then (see its ddcpu_init),
+; since our new address still has to be in the first 64K.  If not,
 ; the 80386 CPU unloaded itself and the drivers after it moved down, so we
 ; move down to the end of the drivers (plus a paragraph for our MCB), rather
 ; than leave a gap below us.  Either way, we also leave room for the CDD
@@ -669,6 +671,7 @@ cu1:	push	si
 	test	ah,CPUF_PMOK		; is protected mode available?
 	jz	cu1b			; no
 	add	di,DV_ROOM		; yes, so the drivers need more room
+	sub	di,[si]			; (less the 8086 CPU, which unloads)
 cu1b:	call	dv_move			; (and continue with the copy)
 	mov	[bp].DDP_PTR._SEG,cs	; (protected mode replaces it)
 	mov	cx,si

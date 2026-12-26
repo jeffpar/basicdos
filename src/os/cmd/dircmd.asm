@@ -14,7 +14,7 @@
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
-; period instead (eg, "CONFIG.BD"), with its size ending in column 21.
+; period instead (eg, "CONFIG.BD"), with its size ending in column 23.
 ;
 ;	DIRDOTS equ 1
 	DOSFFB equ 1
@@ -208,6 +208,7 @@ DEFPROC	dirTree
 	call	dirFirst		; find the first match
 	jnc	dt1
 	cmp	al,ERR_NOFILE		; no matches?
+	mov	cx,0			; (CX = # of files; see dirAdd)
 	je	dt2			; yes
 	stc				; no, some other error
 dt9:	ret
@@ -292,16 +293,16 @@ dl0:	call	dirHeader
 	mov	al,[dirWide]
 	mov	[dirCol],al		; (for /W, a new row)
 ;
-; Use DX to maintain the total number of clusters, and CX to maintain
-; the total number of files.
+; Use CX to maintain the total number of files, and the top two words of the
+; stack to maintain the total number of bytes.
 ;
-	sub	dx,dx
 	sub	cx,cx
+	push	cx
+	push	cx
 	test	[dirFlags],DIRF_EMPTY	; is there nothing to list?
 	jz	dl4			; no
 	jmp	dl7			; yes
 dl4:	push	cx
-	push	dx
 	call	splitName		; AX = name length, CX, SI, DI
 	mov	dl,' '			; (a hidden file gets '*' instead)
 	mov	dh,ds:[PSP_DTA].FFB_ATTR ; DH = attributes (%c ignores it)
@@ -333,16 +334,18 @@ dl5b:	jmp	dl6c
 	IFDEF	DIRDOTS
 ;
 ; Otherwise, each entry is its entire name and its '*' or space, followed by
-; its size (or <DIR>) right-aligned to end in column 22, so that a line takes
-; 38 columns (unless a long name and a large size need more), or one column
+; its size (or <DIR>) right-aligned to end in column 23, so that a line takes
+; 39 columns (unless a long name and a large size need more), or two columns
 ; less if the console has only 38 (see below).
 ;
-dl6:	mov	ax,21
-	cmp	[bx].CON_COLS,39	; (CH is zero)
-	sbb	ax,cx			; AX = width of the size field
+dl6:	mov	ax,22
+	cmp	[bx].CON_COLS,40	; is there room for that?
+	jae	dl6g			; yes
+	mov	al,20
+dl6g:	sub	ax,cx			; AX = width of the size field
 	test	dh,10h			; DIRATTR_SUBDIR?
 	jnz	dl6a			; yes
-	PRINTF	<"%s%c%*ld">,si,dx,ax,ds:[PSP_DTA].FFB_SIZE,:2
+	PRINTF	<"%s%c%*lu">,si,dx,ax,ds:[PSP_DTA].FFB_SIZE,:2
 	jmp	short dl6b
 dl6a:	sub	al,4			; AX = width of the '<' field
 	mov	cl,3Ch			; CX = '<'
@@ -351,17 +354,18 @@ dl6a:	sub	al,4			; AX = width of the '<' field
 ;
 ; Otherwise, each entry is its name and extension in PC DOS's columns (eg,
 ; "CONFIG   SYS", with the extension in column 10) and its '*' or space,
-; followed by its size (or <DIR>) in 9 columns, so that a line takes 38
-; columns.  But a 40-column console with borders has only 38, where a line
-; that long is followed by a blank line, so there, sizes get 8 columns.
+; followed by its size (or <DIR>) in 10 columns, so that a line takes 39
+; columns.  But a 40-column console with borders has only 38, and a line that
+; fills the console is followed by a blank line, so there, sizes get 8 columns.
 ;
 dl6:	PRINTF	<"%-8.*s %-3s%c">,ax,si,di,dx
-	mov	ax,9
-	cmp	[bx].CON_COLS,39
-	sbb	al,ah			; AX = width of the size field
-	test	dh,10h			; DIRATTR_SUBDIR?
+	mov	ax,10			; AX = width of the size field
+	cmp	[bx].CON_COLS,40	; is there room for that?
+	jae	dl6g			; yes
+	mov	al,8
+dl6g:	test	dh,10h			; DIRATTR_SUBDIR?
 	jnz	dl6a			; yes
-	PRINTF	<"%*ld">,ax,ds:[PSP_DTA].FFB_SIZE,:2
+	PRINTF	<"%*lu">,ax,ds:[PSP_DTA].FFB_SIZE,:2
 	jmp	short dl6b
 dl6a:	sub	al,4			; AX = width of the '<' field
 	mov	cl,3Ch			; CX = '<' (%c ignores CH)
@@ -379,19 +383,20 @@ dl6b:	mov	ax,offset dirSum
 	call	printCRLF
 	DEFLBL	dirNoSum,near		; (or if there isn't one, an error)
 ;
-; Update our totals (directories, whose sizes are zero, aren't counted)
+; Update our totals (directories, whose sizes are zero, aren't counted).  If
+; the bytes reach 4Gb, their total stays there (it's always within 64K of it).
 ;
 dl6c:	mov	si,PSP_DTA + FFB_SIZE
-	lodsw
-	mov	dx,[si]			; DX:AX = FFB_SIZE
-	mov	cx,[dirClus]
-	dec	cx
-	add	ax,cx			; add cluster size - 1 to file size
-	adc	dx,0
-	div	[dirClus]		; # clusters = file size/cluster size
-	pop	dx
+	lodsw				; AX = FFB_SIZE.LW, SI -> FFB_SIZE.HW
 	pop	cx
-	add	dx,ax			; update our cluster total
+	pop	di
+	add	ax,di
+	pop	dx
+	adc	dx,[si]			; DX:AX = our updated byte total
+	sbb	di,di
+	or	dx,di			; (DX = FFFFh if it reached 4Gb)
+	push	dx
+	push	ax
 	test	byte ptr [si+FFB_ATTR-FFB_SIZE-2],10h
 	jnz	dl6f			; it's a DIRATTR_SUBDIR
 	inc	cx			; increment our file total
@@ -408,11 +413,9 @@ dl7:	mov	al,[dirCol]
 	cmp	al,[dirWide]		; is a /W row unfinished?
 	je	dl7a			; no
 	call	printCRLF		; yes
-dl7a:	xchg	ax,dx			; AX = total # of clusters used
-	mul	[dirClus]		; DX:AX = total # bytes
-	push	ax
-	PRINTF	<"%8,d files %11,ld bytes",13,10>,cx,ax,dx
-	pop	ax
+dl7a:	PRINTF	<"%8,d files %11,lu bytes",13,10>,cx; (the # of bytes is
+	pop	ax			; already on the stack)
+	pop	dx			; DX:AX = total # bytes
 	pop	di
 	ret				; (PRINTF leaves carry clear)
 ENDPROC	dirList
@@ -425,8 +428,8 @@ ENDPROC	dirList
 ; listed (which the kernel derives from the FFB of the filespec's first
 ; match), and a blank line.  Before the first listing, the drive's volume
 ; label is printed, too, and the drive's cluster size and available clusters
-; are saved for the totals; searching for the volume label replaces the FFB,
-; so the first match is found again (unless there's none; see DIRF_EMPTY).
+; are saved for the bytes free; searching for the volume label replaces the
+; FFB, so the first match is found again (unless there's none; see DIRF_EMPTY).
 ; For /N, /T, or /Z, dirSort then sorts the matches.
 ;
 ; Inputs:

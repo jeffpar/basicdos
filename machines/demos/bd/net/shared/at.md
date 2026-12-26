@@ -10,7 +10,7 @@ machines:
       A: "BASIC-DOS Networking Demo"
       B:
         path: /disks/current/BASICDOS-360K-DISK2.json
-    autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
+    autoType: 'NET USE E: \\\\BASICDOS.COM\\WORK\r'
   - id: ibm5170b
     type: pcx86
     config: /machines/pcx86/ibm/5170/ibm-5170-ega-2mb.json
@@ -18,10 +18,10 @@ machines:
       A: "BASIC-DOS Networking Demo"
       B:
         path: /disks/current/BASICDOS-360K-DISK2.json
-    autoType: 'NET USE D: \\\\BASICDOS.COM\\WORK\r'
+    autoType: 'NET USE E: \\\\BASICDOS.COM\\WORK\r'
 ---
 
-The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.
+The machines below are two IBM PC ATs (Model 5170), each with a 6Mhz 80286, 2Mb of memory, an Enhanced Color Display, a 1.2Mb and a 1.44Mb diskette drive, a 20Mb hard disk, an empty 62Mb hard disk, a serial mouse on COM1, a Hayes-compatible modem on COM2, and an NE2000 network adapter.
 
 When the boot disk displays the "loading..." message, you can press **P** for protected-mode, **R** for real-mode (the default in this case), **V** for verbose driver messages, or **?** for the option to skip drivers.
 

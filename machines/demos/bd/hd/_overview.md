@@ -25,7 +25,9 @@ Pressing **Enter** at a menu selects its default, and none of the menus has a ti
 
 Type `CLAUDE` to ask Claude questions; the page asks for your Claude API key, or you can add it to the page's address as `#claudekey=` followed by the key (see [CLAUDE](/docs/bdman/cmd/external/claude/)).
 
-Any changes you make to the hard disk are lost when you leave the page, unless you first choose **HD1** in the drive list and click **Save** to download the hard disk as an IMG file.
+The machine's second hard disk (drive D:) is empty, with no partition table, so that you can try FORMAT: type `FORMAT D:`, and it offers to create a partition table, and then formats the volume.  {% if include.hw == "xt" %}It's a 25Mb disk, the largest that the PC XT's hard disk controller supports.{% elsif include.hw == "at" %}It's a 62Mb disk, but the largest volume that BASIC-DOS supports on an 80286 is 32Mb, so FORMAT leaves the rest of the disk unused.{% else %}It's a 68Mb disk, and since BASDOS32.COM supports volumes over 32Mb, FORMAT makes the whole disk a FAT32 volume (see [Large Volumes](/docs/bdman/cmd/external/format/#large-volumes)).{% endif %}
+
+Any changes you make to the hard disks are lost when you leave the page, unless you first choose **HD1** (or **HD2**, for drive D:) in the drive list and click **Save** to download that hard disk as an IMG file.
 
 {{ include.options }}
 

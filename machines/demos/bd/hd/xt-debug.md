@@ -22,7 +22,7 @@ machines:
     connection: com2->vt100.serialPort
 ---
 
-The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, an Enhanced Color Display, two diskette drives, a 20Mb hard disk, and a serial mouse on COM1.  A DEC VT100 is connected to COM2 at 9600 baud.  The machine has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer a console layout, a debugger, and networking: press **Enter** at each one for the default, except at the debugger's menu, where `Install debugger on COM2` loads DEBUG.COM as a device driver that uses the VT100.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
+The machine below is an IBM PC XT (Model 5160) with a 4.77Mhz 8088, 640K of memory, an Enhanced Color Display, two diskette drives, a 20Mb hard disk, an empty 25Mb hard disk, and a serial mouse on COM1.  A DEC VT100 is connected to COM2 at 9600 baud.  The machine has no diskettes loaded; instead, it boots BASIC-DOS from its hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer a console layout, a debugger, and networking: press **Enter** at each one for the default, except at the debugger's menu, where `Install debugger on COM2` loads DEBUG.COM as a device driver that uses the VT100.  The PC XT has no clock to keep the date and time, so PCjs supplies them at startup.
 
 {% include vt100-demo.html id="ibm5160" %}
 

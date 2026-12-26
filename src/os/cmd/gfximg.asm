@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; Runtime functions for GET and PUT (see gengfx.asm), which copy rectangles
-; of CGA video memory to and from integer or double arrays (see arr.inc); the
+; of the screen to and from integer or double arrays (see arr.inc), in the
+; format of CGA video memory (the console does that; see gfxwin.asm); the
 ; rest of the graphics runtime functions are in gfx.asm.
 ;
 	include	cmd.inc
@@ -16,8 +17,8 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,gfxInit,getPoint,pixAddr,rowAddr,freeVarStr>
-	EXTNEAR	<chkWin,winGet,winPut>
+	EXTNEAR	<strIllegal,gfxInit,getPoint,inClip,freeVarStr>
+	EXTNEAR	<winGet,winPut>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -59,13 +60,9 @@ DEFPROC	gfxGet,FAR
 	ARGVAR	gtX2,dword
 	ARGVAR	gtY2,dword
 	ARGVAR	gtArray,dword
-	LOCVAR	gtShift,byte		; bit offset of the left edge
-	LOCVAR	gtMask,byte		; mask for the last byte of each row
-	LOCVAR	gtOdd,byte		; toggled for every byte stored
 	LOCVAR	gtRaw,byte		; non-zero for a double array
 	LOCVAR	gtBytes,word		; bytes per row
 	LOCVAR	gtRows,word		; rows remaining
-	LOCVAR	gtByte0,word		; offset of the left edge within a row
 	ENTER
 	lea	si,[gtX1]
 	call	getRect			; CX,DX = top left, SI,DI = bottom rt
@@ -81,45 +78,12 @@ DEFPROC	gfxGet,FAR
 	lds	di,[gtArray]
 	call	getImage		; DS:DI -> 1st byte of pixels
 	mov	[gtRaw],ah
-	pop	ax			; AX = left
-	call	chkWin			; is the screen a window?
-	jz	gtw1			; yes
-	call	bitPos			; CL = shift, AX = byte offset
-	mov	[gtShift],cl
-	mov	[gtByte0],ax
-	mov	ax,si
-	call	rowBytes		; AX = bytes per row, CH = last mask
-	mov	[gtBytes],ax
-	mov	[gtMask],ch
-	mov	[gtOdd],0
-gt1:	call	rowAddr			; AX = offset of row DX
-	add	ax,[gtByte0]
-	mov	si,ax			; ES:SI -> 1st screen byte
-	mov	cx,[gtBytes]
-gt2:	mov	ah,es:[si]
-	mov	al,es:[si+1]
-	inc	si
-	push	cx
-	mov	cl,[gtShift]
-	shl	ax,cl
-	pop	cx
-	mov	al,ah			; AL = next byte of the image
-	cmp	cx,1			; last byte of the row?
-	jne	gt3			; no
-	and	al,[gtMask]
-gt3:	call	gtPut
-	loop	gt2
-	inc	dx
-	dec	[gtRows]
-	jnz	gt1
-gt9:	pop	ds
-	LEAVE
-	RETURN
+	pop	cx			; CX = left
 ;
 ; Get all of the image at once (see gfxwin.asm), and then expand its values,
 ; starting with the last, for an integer array.
 ;
-gtw1:	push	ax
+	push	cx
 	push	dx
 	mov	ax,si
 	call	rowBytes		; AX = bytes per row
@@ -129,8 +93,10 @@ gtw1:	push	ax
 	mov	[gtBytes],ax		; gtBytes = size of all of its values
 	pop	dx			; DX = top
 	pop	cx			; CX = left
-	shr	si,1
-	add	si,cx
+	test	bh,bh			; 2 bits per pixel?
+	jnz	gt1			; no
+	shr	si,1			; SI = width in pixels
+gt1:	add	si,cx
 	dec	si			; SI = right
 	mov	bx,di
 	add	bx,ax			; BX -> the end of the values
@@ -158,50 +124,10 @@ gtw3:	dec	bx
 	mov	[di],ax
 	mov	[di+2],dx
 	loop	gtw3
-	jmp	gt9
+gt9:	pop	ds
+	LEAVE
+	RETURN
 ENDPROC	gfxGet
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; gtPut (gfxGet internal function, using its frame)
-;
-; Stores the byte in AL in the next element (low byte first), or for a double
-; array, in the next byte.
-;
-; Inputs:
-;	AL = image byte
-;	DS:DI -> next element (or byte, for a double array)
-;
-; Outputs:
-;	DI advanced past the element once both of its bytes are stored (or
-;	past the byte, for a double array)
-;
-; Modifies:
-;	AX, DI
-;
-; Called by:
-;	gfxGet
-;
-DEFPROC	gtPut
-	cmp	[gtRaw],0		; double array?
-	je	gtp0			; no
-	mov	[di],al
-	inc	di
-	ret
-gtp0:	not	[gtOdd]
-	cmp	[gtOdd],0
-	je	gtp1
-	mov	ah,0
-	mov	[di],ax
-	mov	word ptr [di+2],0
-	ret
-gtp1:	mov	[di+1],al
-	cbw
-	mov	al,ah
-	mov	[di+2],ax		; sign-extend the 16 bits
-	add	di,4
-	ret
-ENDPROC	gtPut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -239,14 +165,7 @@ DEFPROC	gfxPut,FAR
 	ARGVAR	puY,dword
 	ARGVAR	puArray,dword
 	ARGVAR	puAction,dword
-	LOCVAR	puShift,byte		; bit offset of the left edge
-	LOCVAR	puFirst,byte		; mask for the 1st screen byte of a row
-	LOCVAR	puLast,byte		; mask for the last screen byte
-	LOCVAR	puBytes,byte		; image bytes per row
-	LOCVAR	puDest,byte		; screen bytes per row
-	LOCVAR	puOp,word		; function for the action (see putOps)
 	LOCVAR	puRows,word		; rows remaining
-	LOCVAR	puRow,word		; offset of the current row
 	LOCVAR	puCount,word		; # of 16-bit values in the array
 	LOCVAR	puSkip,word		; offset of the next 16-bit value
 	ENTER
@@ -290,38 +209,27 @@ pu0a:	mov	[puSkip],ax
 	push	cx			; CX = left
 	add	cx,ax
 	dec	cx			; CX = right
-	call	chkPixel		; is the bottom right on the screen?
+	call	inClip		; is the bottom right on the screen?
 	pop	cx
 	pop	dx
 	jc	puErr
-	call	chkPixel		; and the top left?
+	call	inClip		; and the top left?
 	jnc	puOK
 puErr:	jmp	strIllegal
 pu0:	jmp	pu9
 
 puOK:	mov	[puX].LW,cx
 	mov	[puY].LW,dx
-	mov	ax,cx
-	call	bitPos			; CL = shift, AX = byte offset
-	mov	[puShift],cl
-	push	ax
-	call	rowAddr			; AX = offset of the top row
-	pop	cx
-	add	ax,cx
-	mov	[puRow],ax
 	mov	ax,si
 	call	rowBytes		; AX = image bytes per row
 	cmp	ax,81
 	jae	puErr
-	mov	[puBytes],al
 	mul	[puRows]
 	inc	ax
 	shr	ax,1
 	add	ax,2			; AX = # elements required
 	cmp	ax,[puCount]
 	ja	puErr
-	call	chkWin			; is the screen a window?
-	jnz	pu0b			; no
 ;
 ; Put all of the image at once (see gfxwin.asm).
 ;
@@ -333,8 +241,10 @@ puOK:	mov	[puX].LW,cx
 	add	di,[puSkip]
 	push	di
 	mov	cx,[puX].LW
-	shr	si,1
-	add	si,cx
+	test	bh,bh			; 2 bits per pixel?
+	jnz	pu1			; no
+	shr	si,1			; SI = width in pixels
+pu1:	add	si,cx
 	dec	si			; SI = right
 	mov	dx,[puY].LW
 	mov	di,dx
@@ -343,203 +253,10 @@ puOK:	mov	[puX].LW,cx
 	mov	al,byte ptr [puAction]
 	mov	ah,byte ptr [puSkip]
 	call	winPut
-	jmp	pu9
-pu0b:	mov	al,[puShift]
-	mov	ah,0
-	add	ax,si			; AX = bits spanned on the screen
-	call	rowBytes		; AX = screen bytes per row, CH = mask
-	mov	[puDest],al
-	mov	[puLast],ch
-	mov	cl,[puShift]
-	mov	al,0FFh
-	shr	al,cl
-	mov	[puFirst],al
-	mov	bl,byte ptr [puAction]
-	mov	bh,0
-	add	bx,bx
-	mov	ax,cs:PUT_OPS[bx]
-	mov	[puOp],ax
-	mov	si,di
-	add	si,[puSkip]		; DS:SI -> 3rd value
-	mov	bh,0			; BH = 0 (load the low byte next)
-	mov	cl,[puShift]
-
-pu1:	mov	di,[puRow]		; ES:DI -> 1st screen byte of the row
-	mov	ch,[puDest]
-	mov	dh,[puBytes]
-	mov	dl,[puFirst]
-	mov	bl,0			; BL = previous image byte
-pu2:	mov	al,0
-	dec	dh			; any image bytes left?
-	js	pu4			; no (use zero)
-	xor	bh,0FFh			; yes, so load the next one
-	mov	al,[si]
-	jnz	pu4
-	mov	al,[si+1]
-	add	si,[puSkip]
-pu4:	mov	ah,bl			; AX = previous:current
-	mov	bl,al
-	shr	ax,cl			; AL = next screen byte
-	cmp	ch,1			; last screen byte of the row?
-	jne	pu5			; no
-	and	dl,[puLast]
-pu5:	call	[puOp]
-	inc	di
-	mov	dl,0FFh
-	dec	ch
-	jnz	pu2
-	mov	ax,[puRow]		; advance to the next row
-	add	ax,2000h
-	cmp	ax,4000h		; was it an odd row?
-	jb	pu6			; no
-	sub	ax,4000h-80		; yes
-pu6:	mov	[puRow],ax
-	dec	[puRows]
-	jnz	pu1
 pu9:	pop	ds
 	LEAVE
 	RETURN
 ENDPROC	gfxPut
-
-PUT_OPS		dw	opXor, opPset, opPreset, opOr, opAnd
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; opXor
-;
-; One of the PUT_OPS functions, which combine the masked bits of the screen
-; byte with the image byte; opXor is PUT's XOR action.
-;
-; Inputs:
-;	AL = image byte
-;	DL = mask
-;	ES:DI -> screen byte
-;
-; Outputs:
-;	The masked bits of the screen byte are combined with the image byte
-;
-; Modifies:
-;	AX, DL
-;
-; Called by:
-;	PUT_OPS
-;
-DEFPROC	opXor
-	and	al,dl
-	xor	es:[di],al
-	ret
-ENDPROC	opXor
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; opPreset
-;
-; The PUT_OPS function for PUT's PRESET action, which stores the inverted
-; image byte in the masked bits of the screen byte (by inverting AL and
-; falling into opPset).
-;
-; Inputs:
-;	AL = image byte
-;	DL = mask
-;	ES:DI -> screen byte
-;
-; Outputs:
-;	The masked bits of the screen byte are replaced by the inverted image
-;	byte
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	PUT_OPS
-;
-DEFPROC	opPreset
-	not	al			; fall into opPset
-ENDPROC	opPreset
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; opPset
-;
-; The PUT_OPS function for PUT's PSET action, which stores the image byte in
-; the masked bits of the screen byte.
-;
-; Inputs:
-;	AL = image byte
-;	DL = mask
-;	ES:DI -> screen byte
-;
-; Outputs:
-;	The masked bits of the screen byte are replaced by the image byte
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	opPreset (falls into it), PUT_OPS
-;
-DEFPROC	opPset
-	mov	ah,es:[di]
-	xor	al,ah
-	and	al,dl
-	xor	es:[di],al
-	ret
-ENDPROC	opPset
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; opOr
-;
-; The PUT_OPS function for PUT's OR action, which ORs the masked bits of the
-; image byte into the screen byte.
-;
-; Inputs:
-;	AL = image byte
-;	DL = mask
-;	ES:DI -> screen byte
-;
-; Outputs:
-;	The masked bits of the screen byte are ORed with the image byte
-;
-; Modifies:
-;	AL
-;
-; Called by:
-;	PUT_OPS
-;
-DEFPROC	opOr
-	and	al,dl
-	or	es:[di],al
-	ret
-ENDPROC	opOr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; opAnd
-;
-; The PUT_OPS function for PUT's AND action, which ANDs the image byte into
-; the masked bits of the screen byte.
-;
-; Inputs:
-;	AL = image byte
-;	DL = mask
-;	ES:DI -> screen byte
-;
-; Outputs:
-;	The masked bits of the screen byte are ANDed with the image byte
-;
-; Modifies:
-;	AL, DL
-;
-; Called by:
-;	PUT_OPS
-;
-DEFPROC	opAnd
-	not	dl
-	or	al,dl
-	and	es:[di],al
-	ret
-ENDPROC	opAnd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -733,82 +450,19 @@ DEFPROC	getRect
 gr1:	cmp	dx,di
 	jle	gr2
 	xchg	dx,di
-gr2:	call	chkPixel
+gr2:	call	inClip
 	jc	gr9
 	push	cx
 	push	dx
 	mov	cx,si
 	mov	dx,di
-	call	chkPixel
+	call	inClip
 	pop	dx
 	pop	cx
 	jc	gr9
 	ret
 gr9:	jmp	strIllegal
 ENDPROC	getRect
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; chkPixel
-;
-; Checks whether a pixel is on the screen (see pixAddr).
-;
-; Inputs:
-;	CX = x, DX = y
-;	BH = mode (see gfxInit)
-;
-; Outputs:
-;	Carry set if the pixel is off the screen
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	getRect, gfxPut
-;
-DEFPROC	chkPixel
-	push	ax
-	push	cx
-	push	di
-	call	pixAddr
-	pop	di
-	pop	cx
-	pop	ax
-	ret
-ENDPROC	chkPixel
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; bitPos
-;
-; Returns the position of x's pixel within a row, as a byte offset and a bit
-; offset.
-;
-; Inputs:
-;	AX = x
-;	BH = mode (see gfxInit)
-;
-; Outputs:
-;	AX = offset of x's byte within a row
-;	CL = bit offset of x within the byte (from the high bit)
-;
-; Modifies:
-;	AX, CL
-;
-; Called by:
-;	gfxGet, gfxPut
-;
-DEFPROC	bitPos
-	test	bh,bh			; 2 bits per pixel?
-	jnz	bp1			; no
-	shl	ax,1			; yes
-bp1:	mov	cl,al
-	and	cl,7
-	shr	ax,1
-	shr	ax,1
-	shr	ax,1
-	ret
-ENDPROC	bitPos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

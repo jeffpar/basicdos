@@ -16,7 +16,7 @@ machines:
     config: /machines/pcx86/compaq/deskpro386/compaq-deskpro386-vga-4mb.json
     debugger: available
     connection: com2->vt100.serialPort
-    drives: '[{name:"BASICDOS-20MB",type:2,path:"/disks/current/BASICDOS-20MB.json"}]'
+    drives: '[{name:"BASICDOS-20MB",type:2,path:"/disks/current/BASICDOS-20MB.json"},{name:"68Mb Hard Disk",type:4}]'
     floppies: "[1440,1200]"
     autoMount:
       A: "BASIC-DOS Session Manager Debugger Demo"

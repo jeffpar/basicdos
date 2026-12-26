@@ -29,7 +29,7 @@
 10	K$ = INKEY$
 	IF K$ = CHR$(29) THEN CLOSE : END
 	IF LEN(K$) = 1 THEN PRINT #1, K$;
-	IF EOF(1) THEN 10
+	IF EOF(1) THEN L = 0 : GOTO 10
 	N = 255 - LEN(S$) : IF N > LOC(1) THEN N = LOC(1)
 	S$ = S$ + INPUT$(N, #1)
 20	K = INSTR(S$, E$)
@@ -73,7 +73,10 @@
 	IF N >= 40 AND N <= 47 THEN BG = X
 	IF A$ <> "" THEN 210
 	COLOR FG + B, BG : RETURN
-900	' Report a runtime error, whose number (ERR) is the exit code
+900	' Report a runtime error, whose number (ERR) is the exit code, unless
+	' the port's buffer overflowed (BERR_DEVIO), which loses only some of
+	' its input; L keeps that from being reported again until EOF
+	IF ERR = 57 THEN IF L THEN RESUME 10 ELSE L = 1 : PRINT "Device I/O error" : RESUME 10
 	CLOSE
 	IF ERR = 24 THEN PRINT "Device timeout" : END ERR ' BERR_TIMEOUT
 	IF ERR = 68 THEN PRINT "Device unavailable" : END ERR ' BERR_NODEVICE

@@ -86,6 +86,14 @@
       "webRoot": "${workspaceFolder}"
     },
     {
+      "type": "chrome",
+      "request": "launch",
+      "name": "BASIC-DOS with CD-ROM (DeskPro 386)",
+      "url": "http://localhost:4040/machines/demos/bd/cdrom/386/?speaker=false&debug=true#gateway=ws://localhost:5151",
+      "runtimeArgs": ["http://localhost:4040/machines/demos/bd/cdrom/386/?speaker=false&debug=true#gateway=ws://localhost:5151"],
+      "webRoot": "${workspaceFolder}"
+    },
+    {
       "name": "gulp build",
       "type": "node",
       "request": "launch",

@@ -587,10 +587,10 @@ ENDPROC	newDir
 ; totals at the end, too.
 ; With /N, /T, or /Z, we have to go through all the entries first (see addRec).
 ;
-; Our lines take 47 columns (or 38, like DIR's, without the compressed sizes,
-; which a console with fewer than 48 columns doesn't get, since the lines would
-; wrap there), unless the console has only 38, where sizes get 8 columns
-; instead of 9.
+; Our lines take 52 columns (or 39, like DIR's, without the compressed sizes,
+; which a console with fewer than 53 columns doesn't get, since the lines would
+; wrap there), unless the console has fewer than 40, where sizes get 8 columns
+; instead of 10.
 ;
 ; Inputs:
 ;	None
@@ -610,9 +610,10 @@ DEFPROC	listArc
 	int	21h			; DL = # columns
 	jnc	li1
 	mov	dl,80			; (STDOUT isn't a console)
-li1:	cmp	dl,39
-	sbb	byte ptr [sizeCols],0
-	cmp	dl,51			; is there room for compressed sizes?
+li1:	cmp	dl,40			; is there room for DIR's 39 columns?
+	jae	li1a			; yes
+	mov	byte ptr [sizeCols],8
+li1a:	cmp	dl,53			; is there room for compressed sizes?
 	sbb	al,al
 	or	al,[isImg]		; (an IMG file has no compressed sizes)
 	mov	[narrow],al		; (nonzero if not)
@@ -843,14 +844,13 @@ le6:	mov	si,offset entFCB + FCB_NAME
 	jmp	le8
 le7:	mov	ax,[entSize].LW
 	mov	dx,[entSize].HW
-	PRINTF	<"%*ld">,bx,ax,dx
+	PRINTF	<"%*lu">,bx,ax,dx
 	cmp	[narrow],0		; any room for the compressed size?
 	jne	le7c			; no
 ;
 ; The compressed size has room for as many digits as the size, after a space
 ; and inside parentheses, so count its digits to find how many spaces go
-; before it (PRINTF's %c prints one even with a width of zero, which only
-; a 10-digit compressed size would need).
+; before it.
 ;
 	mov	cx,bx
 	inc	cx			; CX = spaces + digits
@@ -871,7 +871,7 @@ le7b:	dec	cx			; one less space for each digit
 	mov	ax,[entCSize].LW
 	mov	dx,[entCSize].HW
 	mov	bl,' '
-	PRINTF	<"%*c(%ld)">,cx,bx,ax,dx
+	PRINTF	<"%*c(%lu)">,cx,bx,ax,dx
 le7c:	test	byte ptr [swFlags],SW_V
 	jz	le7a
 	call	verify			; (returns to our caller if an error)
@@ -1043,7 +1043,7 @@ lt1:	mov	di,offset byteCount
 	add	[allFiles],cx
 	test	[swFlags],SW_F
 	jnz	lt2
-	PRINTF	<"%8,d files %11,ld bytes",13,10>,cx,ax,dx
+	PRINTF	<"%8,d files %11,lu bytes",13,10>,cx,ax,dx
 lt2:	sub	ax,ax
 	stosw
 	stosw
@@ -1603,7 +1603,7 @@ inner		dw	0		; -> end of the archive's name
 entRel		dw	0		; -> entName, without innerDir
 outDir		dw	0		; see getOutput
 dirCount	dw	0		; number of subdirectories listed
-sizeCols	dw	9		; width of a file's size
+sizeCols	dw	10		; width of a file's size
 byteCount	dd	0		; totals for the last header
 fileCount	dw	0		; (must follow byteCount)
 allBytes	dd	0		; grand totals, for /S and /F

@@ -92,12 +92,12 @@ BASIC-DOS has built-in support for TCP/IP and network drives, so a machine on yo
 
        http://localhost:4040/machines/demos/bd/net/at/#gateway=ws://localhost:5151
 
-3. At the BASIC-DOS prompt, connect drive D: to the share:
+3. At the BASIC-DOS prompt, connect drive E: to the share:
 
-       NET USE D: \\BASICDOS.COM\MAC
-       DIR D:
+       NET USE E: \\BASICDOS.COM\MAC
+       DIR E:
 
-   The network drive is D: on this machine, but it can have another letter on others (eg, C: on the [IBM PC](machines/demos/bd/net/pc/) demo); `NET USE` by itself displays it.
+   The network drive is E: on this machine, but it can have another letter on others (eg, C: on the [IBM PC](machines/demos/bd/net/pc/) demo); `NET USE` by itself displays it.
 
 The drive is the folder itself, not a copy, so anything that BASIC-DOS saves, changes, or deletes there changes on your computer, too.  Only files with valid DOS names (up to 8 characters, plus an extension of up to 3) are visible.  The gateway accepts connections only from your own computer, and only from its local web pages.
 

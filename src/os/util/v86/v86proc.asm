@@ -1225,7 +1225,8 @@ DEFPROC	fpu_copy
 	clc
 fc9:	ret
 ;
-; Copy CX bytes (less than 32K) from SI:0 to the machine's AX:0.
+; Copy CX bytes (less than 32K) from SI:0 to the machine's AX:0 (and
+; return with carry clear).
 ;
 fc_copy:
 	sub	di,di
@@ -1237,6 +1238,55 @@ fc_copy:
 	pop	ds
 	ret
 ENDPROC	fpu_copy
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_copy
+;
+; Copies the code that draws in our console's video memory (the far entry
+; from IOCTL_GETMODE with CL = 4, which works wherever it is; see gfx_far in
+; the VKD driver) into a block of the machine's, the first time one of its
+; programs asks for it.  A console in a graphics mode in a window has a call
+; gate instead, which the machine can't use, so its programs get no entry.
+;
+; Inputs:
+;	AX = the entry's selector
+;
+; Outputs:
+;	Carry clear: AX = the copy's segment (0 if there's nothing to copy)
+;	Carry set: AX = error code
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	i21ioctl
+;
+DEFPROC	gfx_copy
+	verr	ax			; is it code that we can read?
+	jnz	gc8			; no
+	xchg	si,ax			; SI = selector
+	mov	ax,[gc_seg]
+	test	ax,ax			; do we have a copy?
+	jnz	gc9			; yes (and carry is clear)
+	lsl	cx,si
+	inc	cx			; CX = the code's length
+	mov	bx,cx
+	add	bx,15
+	shr	bx,4			; BX = paragraphs
+	push	cx
+	push	si
+	mov	al,MCBTYPE_HIGH
+	mov	dx,MCBOWNER_SYSTEM
+	call	mem_alloc		; AX = segment
+	pop	si
+	pop	cx
+	jc	gc9
+	mov	[gc_seg],ax
+	jmp	fc_copy
+gc8:	sub	ax,ax			; (and carry is clear)
+gc9:	ret
+ENDPROC	gfx_copy
 
 	DEFWORD	ld_hdl,0		; the program's handle
 	DEFWORD	ld_env,0		; its environment
@@ -1257,6 +1307,7 @@ ENDPROC	fpu_copy
 	DEFWORD	fc_csel,0		; the shared code's selector
 	DEFWORD	fc_clen,0		; and its length
 	DEFWORD	fc_paras,0		; and paragraphs
+	DEFWORD	gc_seg,0		; (for gfx_copy) the copy's segment
 
 CODE	ENDS
 

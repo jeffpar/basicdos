@@ -6,7 +6,7 @@
     "fdc": "2 diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
-    "hdc": "20Mb hard disk"
+    "hdc": "20Mb hard disk, empty 25Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
@@ -191,6 +191,10 @@
           "name": "BASICDOS-20MB",
           "type": 3,
           "path": "/disks/current/BASICDOS-20MB.json"
+        },
+        {
+          "name": "25Mb Hard Disk",
+          "type": 1
         }
       ]
     },

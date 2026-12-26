@@ -582,21 +582,28 @@ ENDPROC	ddpipe_write
 ; since the caller is likely waiting (eg, BASIC's EOF or LOC in a loop).
 ; Other pipes don't, so that EOF still reads a pipeline's input.
 ;
+; IOCTL_INSCAN returns the number of bytes (at most CH) through the first one
+; waiting that's CL or less, or if there isn't one, one more than are waiting,
+; so that BASIC's INPUT # and LINE INPUT # can read that many without reading
+; past the end of an item.
+;
 ; Inputs:
-;	ES:DI -> DDP
+;	ES:DI -> DDPRW
 ;	DS = device context
 ;
 ; Outputs:
 ;	DDP_CONTEXT = # bytes waiting
 ;
 ; Modifies:
-;	AX
+;	AX, BX, CX, DX
 ;
 ; Called by:
 ;	CMDTBL
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddpipe_ioctl
+	cmp	es:[di].DDP_CODE,IOCTL_INSCAN
+	je	ddi1
 	test	ds:[CT_STATUS],CTSTAT_NAMED
 	jz	ddi9
 	cmp	es:[di].DDP_CODE,IOCTL_INSTATUS
@@ -607,6 +614,20 @@ DEFPROC	ddpipe_ioctl
 	call	pipe_count
 ddi8:	mov	es:[di].DDP_CONTEXT,ax
 	jmp	ddpipe_done
+ddi1:	mov	cx,es:[di].DDPRW_LENGTH
+	mov	ax,1			; AX = # bytes
+	mov	bx,ds:[CT_HEAD]
+ddi2:	cmp	bx,ds:[CT_TAIL]
+	je	ddi8			; there are no more
+	mov	dl,ds:[CT_DATA][bx]
+	inc	bx
+	and	bx,size CT_DATA - 1
+	cmp	dl,cl			; could it end an item?
+	jbe	ddi8			; yes
+	cmp	al,ch			; is that enough?
+	je	ddi8			; yes
+	inc	ax
+	jmp	ddi2
 ddi9:	jmp	ddpipe_none
 ENDPROC	ddpipe_ioctl
 

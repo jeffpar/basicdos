@@ -25,7 +25,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,gfxInit,getPixel,clampCoord,getFPUFunc,chkCenter>
+	EXTNEAR	<strIllegal,gfxInit,winPoint,clampCoord,getFPUFunc,chkCenter>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -1081,7 +1081,7 @@ po1:	pop	bp
 	jmp	short po3
 po2:	mov	al,0			; (POINT doesn't change the last point)
 	call	mapPoint		; CX = x, DX = y
-	call	getPixel		; AL = color (carry set if off screen)
+	call	winPoint		; AL = color (carry set if off screen)
 	mov	ah,0
 	jnc	po3
 	mov	ax,-1

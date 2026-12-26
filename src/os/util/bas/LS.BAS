@@ -157,6 +157,6 @@
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
 	' A subscript is out of range only if E$ or D$ is full
 	IF ERR = 9 THEN PRINT "Too many matching files" : END ERR ' BERR_SUBSCRIPT
-	PRINT "Unable to list files (error"; ERR; ")" : END ERR
+	PRINT "Unable to list files (error"; STR$(ERR); ")" : END ERR
 910	O = -1 : RESUME 20
 990	END 80 ' BERR_USAGE

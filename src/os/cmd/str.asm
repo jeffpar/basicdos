@@ -76,9 +76,9 @@ MAX_PINS	equ	16		; max pinned strings per block
 ;	AX, DI, ES
 ;
 ; Called by:
-;	doFields, evalAddStr, fileIoctlStr, fileItem, fileMkd, fillStr,
-;	getSubStr, lsetStr, newStr, readData, setStr, strChr, strHistory,
-;	strTab, strUCase
+;	doFields, evalAddStr, fileIoctlStr, fileMkd, fillStr, getSubStr,
+;	lsetStr, newStr, readData, setStr, strChr, strHistory, strTab,
+;	strUCase
 ;
 DEFPROC	allocStr
 	push	bx
@@ -1065,8 +1065,8 @@ ENDPROC	getSubStr
 ;	AX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	strArg, strCurDir, strDir, strHex, strInkey, strInput, strPath, strStr,
-;	strTime
+;	fileItem, strArg, strCurDir, strDir, strHex, strInkey, strInput,
+;	strPath, strStr, strTime
 ;
 DEFPROC	newStr
 	sub	ax,ax

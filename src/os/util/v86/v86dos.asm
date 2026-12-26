@@ -22,7 +22,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<run,do_exit,do_ctrlc,seg_ptr,v86_get,v86_put>
 	EXTNEAR	<get_word,put_word,push_word,pop_word,mem_need>
 	EXTNEAR	<mem_alloc,mem_free,mem_realloc,mem_freeall,mcb_ptr,load_prog>
-	EXTNEAR	<start_prog,set_dta,fpu_copy,idle>
+	EXTNEAR	<start_prog,set_dta,fpu_copy,gfx_copy,idle>
 	EXTWORD	<ld_cs,ld_ip,ld_ss,ld_sp>
 
 	.286c
@@ -720,7 +720,9 @@ ENDPROC	sfh_close
 ; the machine (see fpu_copy), which its programs call directly, and
 ; IOCTL_GETMODE with CL = 1 gets the segment of our console's video memory in
 ; the machine (see m4), instead of the console's selector for it (or an error,
-; for another console's); every other IOCTL is passed on.
+; for another console's), and with CL = 4, the segment of a copy of the
+; console's code for drawing there (see gfx_copy), or 0 if what the console
+; has isn't code (ie, a call gate); every other IOCTL is passed on.
 ;
 ; Inputs:
 ;	The machine's registers (AL = IOCTL_*)
@@ -739,8 +741,11 @@ DEFPROC	i21ioctl
 	je	ii3
 	cmp	al,IOCTL_GETMODE
 	jne	ii1
-	cmp	byte ptr [VARS+VR_ECX],1	; its video memory?
+	mov	ah,byte ptr [VARS+VR_ECX]
+	cmp	ah,1			; its video memory?
 	je	ii2			; yes
+	cmp	ah,4			; its drawing entry?
+	je	ii6			; yes
 ii1:	jmp	pass21
 ii2:	mov	al,INT_DOSFUNC
 	call	call_dos		; the program's DX = the selector
@@ -753,6 +758,16 @@ ii2:	mov	al,INT_DOSFUNC
 	je	ii9			; (and carry is clear)
 	mov	ax,ERR_INVALID
 	jmp	i21err
+ii6:	mov	al,INT_DOSFUNC
+	call	call_dos		; the program's DX = its selector
+	test	al,FL_CARRY
+	jnz	ii9
+	mov	ax,word ptr [VARS+VR_EDX]
+	call	gfx_copy		; AX = its copy's segment (0 if none)
+	jc	ii7
+	mov	word ptr [VARS+VR_EDX],ax
+	sub	ax,ax
+	jmp	short ii9
 ii3:	mov	al,INT_DOSFUNC
 	call	call_dos		; the program's DS:SI = FPU's pointer
 	test	al,FL_CARRY
@@ -767,7 +782,7 @@ ii3:	mov	al,INT_DOSFUNC
 	call	get_word		; AX = the FPUTBL's selector
 	call	fpu_copy		; AX = its copy's segment
 	jnc	ii4
-	jmp	i21err
+ii7:	jmp	i21err
 ii4:	mov	[fpu_seg],ax
 ii5:	xchg	dx,ax
 	mov	ax,word ptr [VARS+VR_DS]

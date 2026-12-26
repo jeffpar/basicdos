@@ -166,7 +166,10 @@ ENDPROC	ln_line
 ; address in another ring's code is one that a gate switched stacks for, so
 ; the SP and SS that follow it (and the FLAGS, after an INT) are where that
 ; code's stack continues (eg, from a function of the system's to the ring 3
-; program that called it), and we continue there.
+; program that called it), and we continue there.  A gate is only ever called
+; from an outer ring, so an address in an inner ring's code, or one that no
+; stack of its ring's follows (see k_ring), is just data; that also means that
+; we can't switch stacks more than 3 times.
 ;
 ; The trace also ends where the stack does (see k_stack), where it can't be
 ; read (eg, at its selector's limit), or after K_MAXGAP bytes with no return
@@ -254,19 +257,27 @@ ck2a:	cmp	[k_left],cx		; is there another entry?
 	mov	ax,6
 ck3:	mov	dx,bx
 	xor	dx,[k_cs]		; DL = the RPL bits that differ
-	mov	[k_cs],bx
-	push	dx
-	call	k_hit
-	pop	dx
-	jz	ck9			; (that's the last one)
 	test	[k_mode],ADDR_SEL	; protected mode?
-	jz	ck4			; no
+	jz	ck3a			; no
 	test	dl,3			; is the address in another ring?
-	jz	ck4			; no
-	call	k_ring			; yes, so continue on its stack
-	jnc	ck4
+	jz	ck3a			; no
+	call	k_ring			; DX:AX = its stack
+	jc	ck5			; (it has none, so it's not an address)
+	mov	[k_cs],bx
+	push	ax
+	push	dx
+	sub	ax,ax
+	call	k_hit
+	pop	bx
+	pop	ax
+	jz	ck9			; (that's the last one)
+	call	k_stack			; continue on that stack
+	jmp	short ck4
 ck9:	clc
 	ret
+ck3a:	mov	[k_cs],bx
+	call	k_hit
+	jz	ck9			; (that's the last one)
 ck4:	jmp	ck2
 ck5:	mov	bx,[k_cs]
 	mov	ax,2
@@ -292,32 +303,66 @@ ENDPROC	cmd_k
 ;
 ; k_ring
 ;
-; For cmd_k, after a return address in another ring's code: the SP and SS
-; that a gate pushed are next, so that's the stack to read now.
+; For cmd_k, finds the stack that a gate switched from: the SP and SS that
+; follow a return address in another ring's code, or that follow the FLAGS
+; after it, which a gate's function may have added (see VKD's gfx_gate).  It
+; has to be an outer ring, and SS has to be writable data with the same RPL
+; (so an SP isn't mistaken for one, since a ring 3 selector is odd).
 ;
 ; Inputs:
-;	k_ss:k_sp -> SP and SS
+;	BX = the address's selector, AX = its offset from k_sp to SP (4, or 6
+;	if there are FLAGS)
 ;
 ; Outputs:
-;	Carry clear if successful (see k_stack)
+;	Carry clear if successful: DX:AX = stack
 ;
 ; Modifies:
-;	AX, BX, CX, DX, SI, DI
+;	AX, CX, DX, SI, DI
 ;
 ; Called by:
 ;	cmd_k
 ;
 DEFPROC	k_ring
-	mov	cx,2
-	mov	bx,cx
+	push	bx
+	mov	dx,bx
+	and	dl,3
+	mov	cl,byte ptr [k_cs]
+	and	cl,3
+	cmp	dl,cl			; is it an outer ring?
+	jb	kr9			; no
+	xchg	bx,ax			; BX = offset (and DL = its RPL)
+kr1:	mov	cx,2
+	add	bx,cx
 	call	k_rd			; AX = SS
-	jc	ks9a
-	push	ax
-	sub	bx,bx
+	jc	kr9			; (the stack can't be read)
+	push	bx
+	push	dx
+	xchg	bx,ax			; BX = SS
+	xor	dl,bl
+	test	dl,3			; does it have the same RPL?
+	jnz	kr2			; no
+	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL OR ADDR_RIGHTS
+	call	cpu_call		; AL = its access rights
+	jnc	kr1a
+	mov	al,0			; (it's not a valid selector)
+kr1a:	and	al,1Ah
+	cmp	al,12h			; is it writable data?
+kr2:	mov	ax,bx			; AX = SS
+	pop	dx
+	pop	bx			; BX = its offset
+	jz	kr3			; yes
+	cmp	bx,8			; did we try the words after FLAGS?
+	jb	kr1			; no
+	stc
+	jmp	short kr9
+kr3:	push	ax
+	mov	cx,2
+	sub	bx,cx
 	call	k_rd			; AX = SP
-	pop	bx
-	jc	ks9a
-ENDPROC	k_ring				; fall into k_stack
+	pop	dx			; DX = SS
+kr9:	pop	bx
+	ret
+ENDPROC	k_ring
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -334,13 +379,13 @@ ENDPROC	k_ring				; fall into k_stack
 ;	BX:AX = stack address (in k_mode)
 ;
 ; Outputs:
-;	Carry clear, and k_ss, k_sp, and k_left set
+;	k_ss, k_sp, and k_left set
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	cmd_k, k_ring (falls into it)
+;	cmd_k
 ;
 DEFPROC	k_stack
 	mov	[k_sp],ax
@@ -373,8 +418,7 @@ DEFPROC	k_stack
 	jae	ks9			; no
 	xchg	si,ax
 ks9:	mov	[k_left],si
-	clc
-ks9a:	ret
+	ret
 ENDPROC	k_stack
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -456,6 +500,9 @@ ENDPROC	k_hit
 ; far [m]).  A far CALL's operand isn't checked (the function may be another
 ; that it jumped to), and neither is an INT's.
 ;
+; A far address's selector has to be a code segment's, if we can tell (at
+; ring 3, CPU_SEGINFO can't).
+;
 ; Inputs:
 ;	BX:BP = address (in k_mode), DH = 10h (near) or 18h (far)
 ;
@@ -471,7 +518,17 @@ ENDPROC	k_hit
 DEFPROC	k_chk
 	push	bx
 	push	dx
-	push	ds
+	cmp	dh,18h			; a far address?
+	jne	kc0			; no
+	test	[k_mode],ADDR_SEL	; protected mode?
+	jz	kc0			; no
+	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL OR ADDR_RIGHTS
+	call	cpu_call		; AL = the selector's access rights
+	jc	kc0			; (unknown, or k_buf's read will fail)
+	and	al,18h
+	cmp	al,18h			; is it code?
+	jne	kc3			; no (and carry is set)
+kc0:	push	ds
 	pop	es
 	mov	di,offset k_buf
 	sub	ax,ax

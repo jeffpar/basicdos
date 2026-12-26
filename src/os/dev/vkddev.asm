@@ -22,8 +22,8 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 ;
-; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm,
-; vkdwin.asm, and vkdfocus.asm), which is linked after this module.
+; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdwin.asm,
+; vkdgfx.asm, and vkdfocus.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
@@ -1073,9 +1073,10 @@ DEFPROC	ddvkd_read
 ;
 	mov	dx,es:[di].DDP_CONTEXT
 	cmp	dx,[kbd_focus]
-	jne	dcr0
+	jne	dcr0a
+	ASSUME	DS:NOTHING
 
-	call	pull_kbd
+dcr0:	call	pull_kbd
 	push	ds
 	mov	ds,dx
 	call	kbd_update		; (which preserves the flags)
@@ -1090,24 +1091,23 @@ DEFPROC	ddvkd_read
 ; For character devices, DDP_UNIT contains the I/O mode (IO_RAW, IO_COOKED,
 ; or IO_DIRECT).
 ;
-dcr0:	cmp	es:[di].DDP_UNIT,0
+dcr0a:	cmp	es:[di].DDP_UNIT,0
 	jge	dcr1		; normal blocking request (not IO_DIRECT)
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_NOTREADY
 	jmp	short dcr9
 
 dcr1:	mov	ds,dx
-	ASSUME	DS:NOTHING
 	ASSERT	STRUCT,ds:[0],CT
 	or	ds:[CT_STATUS],CTSTAT_INPUT
 	call	add_packet
 	jc	dcr2
 ;
-; The wait can also end without the request being satisfied (eg, when an
-; ABORT ends it; see ddvkd_int09), in which case it's a read fault too, since
-; whatever is in the caller's buffer was never read.
+; The wait ends when there's a key for us to read (see ddvkd_int09), unless an
+; ABORT ends it, in which case it's a read fault too, since the request wasn't
+; satisfied.
 ;
-	cmp	es:[di].DDPRW_LENGTH,0	; was the request satisfied?
-	je	dcr8			; yes
+	cmp	es:[di].DDP_STATUS,0	; is there a key?
+	je	dcr0			; yes
 dcr2:	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_RDFAULT
 	jmp	short dcr9

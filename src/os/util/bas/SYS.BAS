@@ -264,7 +264,7 @@
 	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to transfer the system (error"; ERR; ")" : END ERR
+	PRINT "Unable to transfer the system (error"; STR$(ERR); ")" : END ERR
 910	PRINT "Drive "; D$; " doesn't have a FAT volume" : END 1
 920	PRINT "Drive "; D$; " already contains BASIC-DOS" : END 1
 930	PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1

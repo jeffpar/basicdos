@@ -504,6 +504,9 @@ function buildDisk(diskName, mode, diskImage)
             //
             // pc.js adds the system files (and CONFIG.BD) itself, so it dates them (see DIST_TIME).
             //
+            // The drive type is AT:2 (615:4:17), because a custom geometry (even that one) would make the MBR install a
+            // drive table that hides the PC XT's own, including its entry for the demos' second hard disk.
+            //
             // A copied directory (eg, SRC) lists its subdirectories first, so that its files (HELP.TXT and MK.BAT)
             // are the last entries.
             //
@@ -517,7 +520,7 @@ function buildDisk(diskName, mode, diskImage)
                     if (entry.isDirectory()) order.push(folder + "/" + entry.name);
                 }
             }
-            cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=615:4:17 --fat=16:2048 --normalize --bare --label=" + label +
+            cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=AT:2 --fat=16:2048 --normalize --bare --label=" + label +
                   " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST : "") + (attrs.length? " --attr=" + attrs.join(",") : "") + " --save=" + diskNew;
         } else {
             let attrs = [];

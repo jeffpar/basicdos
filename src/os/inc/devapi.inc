@@ -60,6 +60,7 @@ IOCTL_OUTSTATUS	equ	007h	; check output status (AL)
 ; BASIC-DOS specific IOCTL sub-functions start here (IOCTL_COMDEBUG is in
 ; dev.inc, since only drivers and the kernel use it).
 ;
+IOCTL_INSCAN	equ	0B2h	; DX = # bytes to read (<= CH) thru 1st <= CL
 IOCTL_CLOCK	equ	0C0h	; CLOCK: DX = 1 if date from a real-time clock
 IOCTL_WAIT	equ	0C1h	; CLOCK: wait # ms in packet's LENGTH:OFFSET
 IOCTL_SETDATE	equ	0C2h	; CLOCK: set yr,mon,day from CL,DH,DL
@@ -78,7 +79,7 @@ IOCTL_SCROLL	equ	0D6h	; CON: scroll (or clear) interior of context
 IOCTL_GETCOLOR	equ	0D7h	; CON: get fill (DL) and border (DH) colors
 IOCTL_SETCOLOR	equ	0D8h	; CON: set fill, border (CL,CH) bits in DL,DH
 IOCTL_SETPOS	equ	0D9h	; CON: set pos (CL,CH; -1 keeps), cursor (DL)
-IOCTL_GETMODE	equ	0DAh	; CON: mode (CL=0), memory (1), count (2), BIOS (3)
+IOCTL_GETMODE	equ	0DAh	; CON: mode, memory, count, BIOS, draw (CL=0-4)
 IOCTL_SETMODE	equ	0DBh	; CON: set video mode (CL), rows (CH; 0 = 25)
 MODE_WIDE	equ	23h	; CON: a terminal's 132-column "video mode"
 IOCTL_GETCHAR	equ	0DCh	; CON: get char/attr (DL/DH) at col,row (CL,CH)

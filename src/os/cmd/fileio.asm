@@ -21,7 +21,9 @@
 ; Nothing is buffered between statements: GET # and PUT # build each record
 ; in LINEBUF, and INPUT # and LINE INPUT # take their items from LINEBUF, too
 ; (see fileItem), so there's nothing to discard (or keep in sync) when another
-; command or program runs.
+; command or program runs.  The exception is a device's next byte, which EOF or
+; LOC may have to read, and since they can't put it back, FS_NEXT has it until
+; the next read (see nextByte).
 ;
 	DOSFUNC equ 1
 	include	cmd.inc
@@ -30,6 +32,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<rtError,releaseStr,openMode,strIllegal,getByteArg,newStr>
+	EXTNEAR	<fileCall,fileRead>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -99,6 +102,7 @@ of0b:	push	ss
 	push	cs
 	pop	ds
 	mov	si,offset CON_NAME	; DS:SI -> "CON:" instead
+	inc	byte ptr [lRecLen+1]	; (this becomes FS_LINE)
 of0:	lodsb
 	mov	cl,al
 of0a:	lodsb				; copy the filename to LINEBUF
@@ -129,8 +133,6 @@ of1a:	push	ax
 	call	openMode		; AX = handle
 of1b:	pop	cx			; CL = mode (CH set if a device)
 	jc	of8
-	cmp	cl,3			; random access?
-	jne	of2			; no
 	push	ax
 	push	bx
 	xchg	bx,ax			; BX = handle
@@ -138,16 +140,18 @@ of1b:	pop	cx			; CL = mode (CH set if a device)
 	int	21h			; DL bit 7 is set for a device
 	pop	bx
 	pop	ax
-	jc	of2
-	test	dl,80h			; a device?
-	jz	of2			; no
+	shl	dl,1			; a device?
+	jnc	of2			; no
+	mov	byte ptr [lRecLen],0	; yes, so it has no record length
+	cmp	cl,3			; random access?
+	jne	of2			; no
 	inc	cx			; yes, so it's mode 4 (FM_DEVICE)
 of2:	mov	ah,cl
 	mov	word ptr ss:[bx].FILE_DATA,ax	; record the handle and mode
 	mov	ax,[lRecLen].LW
-	mov	word ptr ss:[bx].FS_RLEN,ax	; record length
+	mov	word ptr ss:[bx].FS_RLEN,ax	; record length (or FS_LINE)
 	sub	ax,ax
-	mov	word ptr ss:[bx].FS_REC,ax	; no records used yet
+	mov	word ptr ss:[bx].FS_REC,ax	; no records (or bytes) yet
 	mov	word ptr ss:[bx].FS_FIELDS+2,ax	; and no FIELD table
 	pop	ds
 	LEAVE
@@ -324,45 +328,12 @@ ENDPROC	prnOut
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; selectInput
-;
-; Used by "INPUT #n" and "LINE INPUT #n" to select file n for fileItem.
-;
-; Inputs:
-;	32-bit file number (popped)
-;	16-bit flag (popped): 0 for INPUT #, 1 for LINE INPUT #
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX
-;
-; Called by:
-;	genInputFile
-;
-DEFPROC	selectInput,FAR
-	ARGVAR	lInNum,dword
-	ARGVAR	wInLine,word
-	ENTER
-	mov	ax,[lInNum].LW
-	mov	dl,FM_INPUT OR FM_DEVICE
-	call	getFile			; AL = handle
-	mov	cx,[wInLine]
-	mov	ah,cl
-	mov	bx,ss:[PSP_HEAP]
-	mov	word ptr ss:[bx].FILE_CUR,ax
-	LEAVE
-	RETURN
-ENDPROC	selectInput
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; fileEof (EOF)
 ;
 ; Returns -1 (true) if file n (open for INPUT) is at its end (or at a CTRLZ),
 ; or 0 (false) if not.  For a device that reports how many bytes are waiting
-; (eg, COM1; see inCount), it's true if none are, as in MSBASIC.
+; (eg, COM1; see inCount), it's true if none are, as in MSBASIC.  We have to
+; read the next byte of any other device, so we save it for the next read.
 ;
 ; Inputs:
 ;	32-bit return value
@@ -382,38 +353,36 @@ DEFPROC	fileEof,FAR
 	ARGVAR	lEofNum,dword
 	ENTER
 	push	ds
+	push	ss
+	pop	ds
 	mov	ax,[lEofNum].LW
 	mov	dl,FM_INPUT OR FM_RANDOM OR FM_DEVICE
-	call	getFile			; AL = handle
-	mov	bl,al
-	mov	bh,0			; BX = handle
+	call	getFile			; DS:BX -> slot
+	cmp	byte ptr [bx].FS_RLEN,0	; a device?
+	jne	fe2			; no
+	cmp	byte ptr [bx].FS_STATE,FSS_NEXT ; do we have its next byte?
+	je	fe1			; yes (so don't wait for another)
 	call	inCount			; AX = # bytes waiting (eg, for COM1)
-	jc	fe0			; not a device that reports it
+	jc	fe1			; it doesn't report that
 	cmp	ax,1			; carry set if none
-	sbb	dx,dx			; DX = -1 (true) if none
 	jmp	short fe9
-fe0:	push	ss
-	pop	ds
-	push	ax			; (room for one byte)
-	mov	dx,sp			; DS:DX -> room
-	mov	cx,1
-	mov	ah,DOS_HDL_READ
-	int	21h			; read the next byte, if any
-	pop	cx			; CL = byte
-	mov	dx,-1			; DX = -1 (true)
-	jc	fe9			; (treat an error like the end)
-	dec	ax			; was a byte read?
-	jnz	fe9			; no
-	push	cx
-	mov	cx,dx			; CX:DX = -1
+fe1:	call	nextByte		; AL = next byte
+	jc	fe9			; there isn't one
+	mov	ah,FSS_NEXT
+	mov	word ptr [bx].FS_NEXT,ax ; save it for the next read
+	jmp	short fe3
+fe2:	call	readByte		; AL = next byte
+	jc	fe9			; there isn't one
+	push	ax
+	mov	cx,-1
+	mov	dx,cx			; CX:DX = -1
 	mov	ax,DOS_HDL_SEEKCUR
-	int	21h			; yes, so seek back over it
-	pop	cx
-	mov	dx,-1
-	cmp	cl,CHR_CTRLZ		; was it a CTRLZ?
-	je	fe9			; yes
-	inc	dx			; no, so DX = 0 (false)
-fe9:	mov	[retEof].LW,dx
+	call	fileCall		; seek back over the byte
+	pop	ax
+fe3:	xor	al,CHR_CTRLZ		; is it a CTRLZ?
+	cmp	al,1			; carry set if so
+fe9:	sbb	dx,dx			; DX = -1 (true) or 0 (false)
+	mov	[retEof].LW,dx
 	mov	[retEof].HW,dx
 	pop	ds
 	LEAVE
@@ -478,7 +447,7 @@ ENDPROC	fileLof
 ;	32-bit return value updated
 ;
 ; Modifies:
-;	AX, BX, CX, DX, DI
+;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
 ;	PREDEF_VARS
@@ -487,9 +456,13 @@ DEFPROC	fileLoc,FAR
 	RETVAR	retLoc,dword
 	ARGVAR	lLocNum,dword
 	ENTER
+	push	ds
+	push	ss
+	pop	ds
 	mov	ax,[lLocNum].LW
 	call	seekCur			; DX:AX = position (CL = mode)
 	xchg	di,ax			; DX:DI = position
+	mov	bx,si			; DS:BX -> slot
 	call	inCount			; AX = # bytes waiting (eg, for COM1)
 	jc	fl0			; not a device that reports it
 	sub	dx,dx
@@ -500,10 +473,9 @@ DEFPROC	fileLoc,FAR
 fl0:	xchg	ax,di			; DX:AX = position
 	cmp	cl,3			; random access?
 	jne	fl1			; no
-	mov	bx,si
-	mov	ax,word ptr ss:[bx].FS_REC
+	mov	ax,word ptr [bx].FS_REC
 	sub	dx,dx
-	mov	dl,ss:[bx].FS_RECHI
+	mov	dl,[bx].FS_RECHI
 	jmp	short fl9
 fl1:	mov	cx,7
 fl2:	shr	dx,1
@@ -511,6 +483,7 @@ fl2:	shr	dx,1
 	loop	fl2			; DX:AX = position / 128
 fl9:	mov	[retLoc].LW,ax
 	mov	[retLoc].HW,dx
+	pop	ds
 	LEAVE
 	RETURN
 ENDPROC	fileLoc
@@ -555,12 +528,13 @@ ENDPROC	seekCur
 ; inCount
 ;
 ; Returns the number of bytes waiting to be read from a device that reports
-; it with IOCTL_INSTATUS (eg, COM1; see ddcom_ioctl).  Any error other than
-; ERR_BADCMD (a driver without IOCTL_INSTATUS) is a runtime error (eg, the
-; end of a TCP connection opened with NOWAIT).
+; it with IOCTL_INSTATUS (eg, COM1; see ddcom_ioctl), including one that's in
+; FS_NEXT, but not an LF that nextByte will skip (which we have to read to be
+; sure).  Any error other than ERR_BADCMD (a driver without IOCTL_INSTATUS) is
+; a runtime error (eg, the end of a TCP connection opened with NOWAIT).
 ;
 ; Inputs:
-;	BX = handle
+;	DS:BX -> slot (DS = SS)
 ;
 ; Outputs:
 ;	If carry clear, AX = # bytes
@@ -573,23 +547,101 @@ ENDPROC	seekCur
 ;
 DEFPROC	inCount
 	push	dx
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDATA
-	int	21h			; DL bit 7 is set for a device
-	jc	ic9
-	shl	dl,1			; is it a device?
+	cmp	byte ptr [bx].FS_RLEN,1	; a device (ie, no record length)?
 	cmc
 	jc	ic9			; no
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_INSTATUS
-	int	21h			; DX = # bytes (if the driver has it)
-	jnc	ic8
+ic0:	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_INSTATUS
+	call	fileCall		; DX = # bytes (if the driver has it)
+	jnc	ic1
 	cmp	ax,ERR_BADCMD		; does the driver lack IOCTL_INSTATUS?
 	stc
 	je	ic9			; yes
 	jmp	ioctlErr
-ic8:	xchg	ax,dx
+ic1:	mov	ax,word ptr [bx].FS_NEXT
+	cmp	ah,FSS_NEXT
+	jb	ic8			; FS_NEXT is empty
+	je	ic3			; FS_NEXT has a byte, so count it
+	test	dx,dx			; has anything arrived since the CR?
+	jz	ic8			; no
+	call	readByte		; AL = next byte
+	jc	ic8			; (there must be one)
+	mov	ah,FSS_NEXT
+	cmp	al,CHR_LINEFEED		; the LF of a CRLF?
+	jne	ic2			; no, so save it in FS_NEXT
+	sub	ax,ax			; yes, so FS_NEXT is empty
+ic2:	mov	word ptr [bx].FS_NEXT,ax
+	je	ic0			; it was an LF, so ask again (and wait
+	dec	dx			; again, if it's a driver that waits)
+ic3:	inc	dx
+ic8:	xchg	ax,dx			; AX = # bytes
+	clc
 ic9:	pop	dx
 	ret
 ENDPROC	inCount
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; nextByte
+;
+; Returns the next byte from an INPUT file or device: the byte in FS_NEXT, if
+; there is one; otherwise, we read one, and if it's the LF of a CRLF whose CR
+; ended the last item, we skip it (see fileItem).
+;
+; Inputs:
+;	DS:BX -> slot (DS = SS)
+;
+; Outputs:
+;	AL = byte (carry set if none), and FS_NEXT is empty
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	fileEof, selectInput, strInput
+;
+DEFPROC	nextByte
+	sub	ax,ax
+	xchg	ax,word ptr [bx].FS_NEXT
+	cmp	ah,FSS_NEXT		; do we already have the byte?
+	je	nb9			; yes (carry is clear)
+	call	readByte		; AL = byte (AH is unchanged)
+	jc	nb9			; there isn't one
+	cmp	ax,(FSS_CR SHL 8) OR CHR_LINEFEED
+	je	nextByte		; skip the LF of a CRLF
+	clc
+nb9:	ret
+ENDPROC	nextByte
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; readByte
+;
+; Reads one byte from an OPEN file.
+;
+; Inputs:
+;	DS:BX -> slot (DS = SS)
+;
+; Outputs:
+;	AL = byte (carry set if none)
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	fileEof, inCount, nextByte
+;
+DEFPROC	readByte
+	push	cx
+	push	dx
+	push	ax			; (the byte replaces AL)
+	mov	dx,sp			; DS:DX -> byte
+	mov	cx,1
+	call	fileRead
+	pop	ax
+	pop	dx
+	pop	cx
+	ret
+ENDPROC	readByte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -642,17 +694,26 @@ sn1:	mov	ah,DOS_TTY_READ
 	loop	sn1
 	pop	cx
 	jmp	short sn8
-sn2:	push	dx
+sn2:	push	cx
+	push	dx
 	mov	dl,FM_INPUT OR FM_DEVICE
-	call	getFile			; AL = handle
+	call	getFile			; DS:BX -> slot
 	pop	dx
-	mov	bl,al
-	mov	bh,0			; BX = handle
-	mov	ah,DOS_HDL_READ
-	int	21h			; AX = # bytes read
-	jc	sn9
+	push	dx
+	cmp	[bx].FS_STATE,ch	; is FS_STATE set?
+	je	sn3			; no
+	call	nextByte		; AL = next byte
+	jc	sn9			; there isn't one
+	mov	si,dx
+	mov	[si],al
+	inc	dx
+	dec	cx			; is that all we need?
+	jz	sn4			; yes
+sn3:	call	fileRead		; AX = # bytes read
 	cmp	ax,cx			; were there enough?
 	jb	sn9			; no
+sn4:	pop	dx
+	pop	cx
 sn8:	mov	si,dx			; SS:SI -> characters
 	call	newStr			; DX:AX = string
 	mov	[retInput]._OFF,ax
@@ -664,6 +725,55 @@ sn9:	mov	al,BERR_INPUTEND	; "Input past end"
 	jmp	rtError
 snX:	jmp	strIllegal
 ENDPROC	strInput
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; selectInput
+;
+; Used by "INPUT #n" and "LINE INPUT #n" to select file n for fileItem, which
+; reads the file as needed, starting with an empty LINEBUF, unless we have to
+; get a device's next byte first (see nextByte).
+;
+; Inputs:
+;	32-bit file number (popped)
+;	16-bit flag (popped): 0 for INPUT #, 1 for LINE INPUT #
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, DI
+;
+; Called by:
+;	genInputFile (generated code)
+;
+DEFPROC	selectInput,FAR
+	ARGVAR	lInNum,dword
+	ARGVAR	wInLine,word
+	ENTER
+	push	ds
+	push	ss
+	pop	ds
+	mov	ax,[lInNum].LW
+	mov	dl,FM_INPUT OR FM_DEVICE
+	call	getFile			; DS:BX -> slot
+	mov	di,ds:[PSP_HEAP]
+	sub	cx,cx			; CL = FILE_POS, CH = FILE_END
+	cmp	[bx].FS_STATE,cl	; is FS_STATE set?
+	je	si1			; no
+	call	nextByte		; AL = next byte
+	jc	si1			; (there isn't one; see fileItem)
+	cmp	al,CHR_CTRLZ
+	je	sn9			; "Input past end"
+	mov	[di].LINEBUF,al		; it's the first byte of the data
+	inc	ch
+si1:	mov	word ptr [di].FILE_POS,cx
+	or	bx,[wInLine]
+	mov	[di].FILE_CUR,bx
+	pop	ds
+	LEAVE
+	RETURN
+ENDPROC	selectInput
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

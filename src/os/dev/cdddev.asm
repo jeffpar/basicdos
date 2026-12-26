@@ -223,7 +223,7 @@ ENDPROC	ddcdd_mediachk
 ; BPB for a volume without a FAT: 2K sectors (whatever the volume's logical
 ; block size: 512, 1024, or 2048 bytes; see cd_shift), a "cluster" of 16
 ; sectors (so that a cluster count fits in 16 bits for any CD-ROM file,
-; directory, or disc; eg, see DIR's totals), and no free space.
+; directory, or disc), and no free space.
 ;
 ; Inputs:
 ;	cd_ddp -> DDPRW (in particular, DDPRW_BPB -> BPB)

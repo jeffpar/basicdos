@@ -8,9 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's video code (scrolling, pages, and modes), which is linked
-; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdwin.asm and
-; vkdfocus.asm (the rest of the code after con_opt, which ends with the
-; driver's initialization code).
+; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdwin.asm,
+; vkdgfx.asm, and vkdfocus.asm (the rest of the code after con_opt, which
+; ends with the driver's initialization code).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1

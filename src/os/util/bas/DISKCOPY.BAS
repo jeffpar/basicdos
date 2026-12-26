@@ -115,7 +115,7 @@
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 72 THEN PRINT "Unrecoverable read or format error" : END ERR ' BERR_MEDIA
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Copy failed (error"; ERR; ")" : END ERR
+	PRINT "Copy failed (error"; STR$(ERR); ")" : END ERR
 910	CLOSE
 	PRINT "DISKCOPY works only with diskettes in a known format" : END 1
 990	END 80 ' BERR_USAGE

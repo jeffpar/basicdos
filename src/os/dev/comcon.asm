@@ -30,7 +30,7 @@ CODE	segment para public 'CODE'
 	EXTNEAR	<csi_pair,csi_out,write_cell,wide_reset,wide_row,ioctl_out>
 	EXTNEAR	<ioctl_fault,clear_screen,ddcom_none,set_pos,scroll_shadow>
 	EXTNEAR	<esc_timer,push_buffer,erase_shadow,peek_buffer,set_rows>
-	EXTNEAR	<write_mcr>
+	EXTNEAR	<count_input,scan_input,write_mcr>
 	EXTWORD	<ct_seg>
 	EXTBYTE	<irq_num>
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -173,6 +173,8 @@ DEFPROC	ioctl_cmd
 	mov	dx,es:[di].DDPRW_LBA	; DX = IOCTL input value
 	cmp	al,IOCTL_INSTATUS
 	je	dio0g
+	cmp	al,IOCTL_INSCAN
+	je	dio0r
 	cmp	al,IOCTL_GETDIM
 	je	dio0
 	cmp	al,IOCTL_GETPOS
@@ -219,12 +221,13 @@ dio0:	mov	dx,word ptr ds:[CT_COLS]
 ; IOCTL_INSTATUS: return the number of bytes waiting in CT_INPUT (zero if
 ; none), which BASIC's EOF, LOC, and INPUT$ use for a COM file.
 ;
-dio0g:	mov	si,offset CT_INPUT
-	mov	dx,[si].BUFTAIL
-	sub	dx,[si].BUFHEAD		; DX = tail - head
-	jae	dio7			; (unless the input wrapped around)
-	add	dx,[si].BUFEND
-	sub	dx,[si].BUFOFF		; plus the size of the buffer
+dio0g:	call	count_input
+	jmp	short dio7
+;
+; IOCTL_INSCAN: return the number of bytes that BASIC's INPUT # and LINE
+; INPUT # can read without reading past the end of an item.
+;
+dio0r:	call	scan_input
 	jmp	short dio7
 ;
 ; IOCTL_GETCOLOR: return the fill (DL) and border (DH) attributes.

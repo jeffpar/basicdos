@@ -18,7 +18,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,releaseStr>
-	EXTNEAR	<getColor,getPoint,gfxInit,hline,inClip,rowAddr,setLastPt>
+	EXTNEAR	<getColor,getPoint,gfxInit,winRow,inClip,setLastPt>
 	EXTNEAR	<winScan>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -56,8 +56,8 @@ PT_TABLE	equ	PT_BUF + 80	; size of all three (seeds follow them)
 ; its pixels that don't have the paint color (with bits from ptFirst down to
 ; 1, for the pixels from left to right), so that we can test a pixel with
 ; XLAT, and skip entire bytes that are fillable (or not).  And if the screen
-; is a window, which we can't read directly, the block has a copy of a row, too
-; (see pixRef).
+; is a window, which has no video memory to read, the block has a copy of a
+; row, too (see pixRef).
 ;
 ; Inputs:
 ;	Coordinates, paint color (or tile), border color (the colors are -1
@@ -102,7 +102,8 @@ DEFPROC	gfxPaint,FAR
 	LOCVAR	ptPR,word		; right end of the parent span
 	LOCVAR	ptSR,word		; right end of the range to seed
 	LOCVAR	ptFrame,word		; video memory (0 if it's a window)
-	LOCVAR	ptCopy,word		; row that's at PT_BUF (-1 if none)
+	LOCVAR	ptCopy,word		; row that's at ptAddr (-1 if none)
+	LOCVAR	ptAddr,dword		; address of that row (see pixRef)
 	ENTER
 	call	gfxInit
 	mov	[ptFrame],es
@@ -235,9 +236,9 @@ pt3:	mov	cx,[ptXL]
 	je	pt3a			; no
 	call	ptPat
 	mov	bl,al			; BL = tile byte
-	or	bh,80h			; (which hline uses as is)
+	or	bh,80h			; (which winRow uses as is)
 pt3a:	mov	es,[ptFrame]
-	call	hline			; fill the span
+	call	winRow			; fill the span
 	mov	[ptCopy],-1
 	mov	al,[ptDir]
 	cbw
@@ -531,8 +532,9 @@ ENDPROC	ptPush
 ;
 ; pixRef (gfxPaint internal function, using its frame)
 ;
-; Returns the address and mask bit of a pixel.  If the screen is a window, the
-; address is in a copy of the pixel's row, which stays until gfxPaint draws.
+; Returns the address and mask bit of a pixel.  The console says where the
+; pixel's row is (see winScan), which is a copy of it at PT_BUF if the screen
+; is a window; either way, the address is good until gfxPaint draws.
 ;
 ; Inputs:
 ;	BP -> gfxPaint's frame
@@ -549,18 +551,16 @@ ENDPROC	ptPush
 ;	gfxPaint, ptSeeds
 ;
 DEFPROC	pixRef
-	call	rowAddr
-	cmp	[ptFrame],0		; a window?
-	jne	pr0			; no
+	cmp	dx,[ptCopy]		; do we have the row's address?
+	je	pr0			; yes
+	mov	[ptCopy],dx
 	push	ds
 	pop	es
 	mov	di,PT_BUF
-	cmp	dx,[ptCopy]		; is the row there already?
-	mov	[ptCopy],dx
-	je	pr0a			; yes
-	call	winScan
-pr0a:	mov	ax,di
-pr0:	mov	di,ax
+	call	winScan			; ES:DI -> the row
+	mov	[ptAddr].LW,di
+	mov	[ptAddr].HW,es
+pr0:	les	di,[ptAddr]
 	mov	ax,cx
 	push	cx
 	mov	cl,[ptBpp]

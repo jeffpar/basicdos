@@ -159,7 +159,7 @@ Deletes the specified range of program lines.  Typing a line number by itself de
 Dimensions arrays (eg, DIM A(10), B$(5,5)), where each bound is the largest subscript.  An array used without DIM has a largest subscript of 10.
 
 [c]DIR [*filespec*] [~A] [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z]
-Lists the files matching *filespec* (or all files), or the files in it if it's a directory.  With BASDOS32.COM, each file's long name (or its short name) follows its time, ~F lists long names, ~N sorts by them, headings, ~F paths, and the prompt show long directory names, and wildcards match long names too (eg, DIR *notes*).  An ARC, ZIP, or IMG file can be used like a directory, with any option but ~A (eg, DIR FOO.ZIP\ or DIR DISK.IMG\*.TXT ~S).  ~F and ~S print the total files and bytes at the end.  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
+Lists the files matching *filespec*.  An ARC, ZIP, or IMG file can be used like a directory (eg, DIR FOO.ZIP\ or DIR DISK.IMG\*.TXT ~S).  ~F and ~S print the total files and bytes at the end.  Only one of ~N, ~T, and ~Z can be used, and only one of ~F, ~V, and ~W.  Some options need all of COMMAND (see HELP CORE).
 Options:\
 	~A  List hidden files\
 	~F  List only full names\
@@ -189,7 +189,7 @@ Draws lines from the last point, using these commands: U, D, L, R, E, F, G, and 
 The driver for an Intel PRO/100 network adapter on a PCI bus, which a CONFIG.BD line like DEVICE=BD\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
-	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
+	~V  Print the adapter's port and address (or why it isn't loaded)
 
 [b]ECHO [ON|OFF]
 Turns the echo of BAT file lines on (the default) or off, or alone, prints the setting.  A line that begins with @ isn't echoed.
@@ -484,7 +484,7 @@ Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS 
 The driver for an NE2000 network adapter, which a CONFIG.BD line like DEVICE=BD\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
-	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
+	~V  Print the adapter's port and address (or why it isn't loaded)
 
 [e]NET USE [*drive*: \\*host*\*share* [*pw*|*] [~U:*user*]|*drive*: ~D] or NET STAT
 Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.  On the release diskettes, NET is on Disk 2.
@@ -625,7 +625,7 @@ Same as LSET, but right-justified.
 The driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+) on a PCI bus, which a CONFIG.BD line like DEVICE=BD\SYS\RTL8139.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
-	~V  Print the adapter's port and address (or why it isn't loaded); so does V at the boot message, or SWITCHES=~V in CONFIG.BD
+	~V  Print the adapter's port and address (or why it isn't loaded)
 
 [b]RUN [*file*|*line*]
 Runs the loaded BAS or BAT program, or loads BAS *file* (searching PATH$ if necessary) and runs it, clearing variables and closing files.  In a program, RUN restarts it (at *line*, if given), and RUN *file* replaces it (as CHAIN does).
@@ -669,7 +669,7 @@ Options:\
 The network drive driver, which a CONFIG.BD line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol or LANMAN 1.0, through the network (see FETCH).
 Options:\
 	~N  Connect as older servers do (eg, Windows 95), using the server's NetBIOS name
-	~V  Print its drive when loaded; so does V at the boot message, or SWITCHES=~V in CONFIG.BD
+	~V  Print its drive when loaded
 
 [b+]SOUND *frequency*,*duration*
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone, as does CTRL-C or the end of the session.
@@ -788,7 +788,7 @@ A RAM disk driver, which a CONFIG.BD line like DEVICE=BD\SYS\VDISK.SYS 160 loads
 Options:\
 	~E[:*max*]  Use extended memory\
 	~R        Don't allow changes to a disk image\
-	~V        Print size and drive; so does V at the boot message, or SWITCHES=~V in CONFIG.BD
+	~V        Print size and drive
 
 [c]VER
 Prints the BASIC-DOS version number and revision letter, if any.

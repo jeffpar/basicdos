@@ -6,7 +6,7 @@
     "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
     "serial": "COM1 (serial mouse), COM2",
-    "hdc": "47Mb hard disk"
+    "hdc": "47Mb hard disk, empty 68Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
@@ -166,6 +166,10 @@
         {
           "name": "47Mb Hard Disk",
           "type": 5
+        },
+        {
+          "name": "68Mb Hard Disk",
+          "type": 4
         }
       ]
     },

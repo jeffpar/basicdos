@@ -38,9 +38,9 @@ CODE	segment byte public 'CODE'
 ;
 ; ddvkd_int09 (keyboard hardware interrupt handler)
 ;
-; When keys appear in the BIOS keyboard buffer, deliver them to whichever
-; context 1) has focus, and 2) has a pending read request.  Otherwise, let
-; them stay in the BIOS buffer.
+; When a key appears in the BIOS keyboard buffer, and the context with focus
+; has a read request waiting for one, end its wait, so that ddvkd_read reads
+; the key.  Otherwise, let it stay in the BIOS buffer.
 ;
 ; Inputs:
 ;	None
@@ -153,10 +153,17 @@ i09f:	cmp	di,-1			; end of chain?
 	jz	i09h			; yes, we're no longer paused
 	jmp	short i09i		; still paused, check next packet
 
-i09g:	call	pull_kbd		; pull keyboard data
-	jnc	i09h
+;
+; We can't store the key in the request's buffer, which can belong to any
+; session's program: with programs at ring 3, every session has its own LDT,
+; and the one that's active now may give the buffer's selector other memory.
+;
+i09g:	call	ddvkd_instat
+	test	dx,dx			; is a key waiting?
+	jnz	i09h			; yes
 	test	ds:[CT_STATUS],CTSTAT_ABORT
-	jz	i09i			; not enough data, and no ABORT pending
+	jz	i09i			; no, and no ABORT is pending
+	inc	es:[di].DDP_STATUS	; (tell ddvkd_read that there's no key)
 ;
 ; Notify DOS that this packet is done waiting.
 ;
@@ -165,12 +172,10 @@ i09h:	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
 	mov	ah,DOS_UTL_ENDWAIT
 	call	far ptr DDINT_UTIL	; end the wait on DX:DI (see int_util)
 ;
-; If carry is set, ENDWAIT failed.  There are two cases: 1) the WAIT request
-; hasn't been set yet (eg, a race condition), and 2) the WAIT request was
-; aborted (nothing we can do about that).
-;
-; TODO: To avoid the potential race condition, the entire pull_kbd + add_packet
-; path disables interrupts.  Consider lighter-weight solutions.
+; If carry is set, ENDWAIT failed, because an ABORT or CTRLC interrupted the
+; wait (nothing we can do about that).  It can't be because the wait hasn't
+; started yet, since pull_kbd leaves interrupts off when it finds no key, and
+; they stay off until DOS has recorded the wait (see add_packet).
 ;
 ; In any case, proceed with packet removal now.
 ;
@@ -399,13 +404,14 @@ ENDPROC	check_hotkey
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
-;	Carry clear if request satisfied, set if not
+;	Carry clear if request satisfied; otherwise, set, with interrupts off
+;	(so that ddvkd_read can't miss a key before it waits for one)
 ;
 ; Modifies:
 ;	AX
 ;
 ; Called by:
-;	ddvkd_int09, ddvkd_read
+;	ddvkd_read
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_kbd
@@ -429,16 +435,14 @@ pl1:	mov	ds,es:[di].DDP_CONTEXT
 	mov	bx,[BUFFER_HEAD]
 	cmp	bx,[BUFFER_TAIL]
 	stc
-	je	pl3			; BIOS buffer empty
+	je	pl9			; BIOS buffer empty
 	mov	ax,[bx]			; AL = char code, AH = scan code
 	add	bx,2
 	cmp	bx,offset KB_BUFFER + size KB_BUFFER
 	jne	pl2
 	sub	bx,size KB_BUFFER
 pl2:	mov	[BUFFER_HEAD],bx
-	clc
-pl3:	sti
-	jc	pl9
+	sti
 
 	test	al,al			; ASCII zero?
 	jz	pl4			; yes, must be a special-function key
@@ -488,7 +492,7 @@ ENDPROC	pull_kbd
 ;	AX, DX
 ;
 ; Called by:
-;	IOCTBL
+;	IOCTBL, ddvkd_int09
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddvkd_instat

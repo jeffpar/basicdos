@@ -32,6 +32,9 @@
  * open the same pipe (eg, BROGUE /M:BASICDOS.COM in several sessions).  The network itself is in
  * assets/js/net-gateway.js.
  *
+ * With --ws, it also serves this computer's CD-ROM images, if there's a private-discs.json, to the CD-ROM drives on
+ * the local web site's pages (see discs.js).
+ *
  * Options:
  *
  *      --root=dir      directory of the web server's pages (default _site)
@@ -62,6 +65,7 @@ import { fileURLToPath } from "url";
 import { NetGateway, PC_IP, PipeHub, SERVER_IP, contentType, getWayback } from "../../assets/js/net-gateway.js";
 import { getRemote } from "../../assets/js/net-ftp.js";
 import { DiskShare, dosName } from "../../assets/js/net-smb.js";
+import { DISCS_PATH, serveDiscs } from "./discs.js";
 import { listen } from "./websocket.js";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
@@ -368,7 +372,8 @@ if (args.ws) {
         process.stderr.write("gateway.js: refused a page from " + origin + " (see --origin)\n");
     };
     let ready = () => process.stdout.write("Add #gateway=ws://localhost:" + args.ws + " to a page's address to connect it\n");
-    listen(+args.ws, typeof args.origin == "string"? args.origin.split(",") : [], connectSocket, refuse, ready).on("error", function(err) {
+    let origins = typeof args.origin == "string"? args.origin.split(",") : [];
+    listen(+args.ws, origins, connectSocket, refuse, ready, DISCS_PATH, serveDiscs).on("error", function(err) {
         process.stderr.write("gateway.js: " + err.message + "\n");
         process.exit(1);
     });

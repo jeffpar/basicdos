@@ -233,6 +233,6 @@
 	CLOSE
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to check drive "; D$; " (error"; ERR; ")" : END ERR
+	PRINT "Unable to check drive "; D$; " (error"; STR$(ERR); ")" : END ERR
 910	PRINT "Drive "; D$; " doesn't have a FAT volume" : END 1
 990	END 80 ' BERR_USAGE

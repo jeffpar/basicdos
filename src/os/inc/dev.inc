@@ -57,12 +57,18 @@ SIG_DDP		equ	'D'
 ;
 ; In a request that SMB.SYS makes of TCP.SYS, DDP_UNIT is DDPU_FINISH, so that
 ; a CTRLC doesn't interrupt it, and TCP.SYS polls for the reply (see wait_more
-; in tcp.asm).  It's greater than any value that the kernel uses for a
-; character device (see IO_RAW in dos.inc).  SMB.SYS looks for a CTRLC itself,
-; at DDSCB_CTRLC in the active SCB (SCB_CTRLC_ACT in dos.inc, which is too
-; large for drivers to include; see msc_readctrlc).
+; in tcp.asm).  It isn't a value that the kernel uses for a character device
+; (see IO_RAW in dos.inc).  SMB.SYS looks for a CTRLC itself, at DDSCB_CTRLC in
+; the active SCB (SCB_CTRLC_ACT in dos.inc, which is too large for drivers to
+; include; see msc_readctrlc).
+;
+; DOS_HDL_READ uses DDPU_HANDLE for a character device: it's like IO_COOKED,
+; but the caller can be given an error (see ddcom_read), unlike the callers of
+; the DOS functions that just return a character.  It can't be a drive # (see
+; smb_read).
 ;
 DDPU_FINISH	equ	2
+DDPU_HANDLE	equ	40h
 DDSCB_CTRLC	equ	2Bh
 
 DDSTAT_ERROR	equ	8000h

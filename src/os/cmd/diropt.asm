@@ -125,7 +125,7 @@ ENDPROC	dirOpts
 ;	DTA -> FFB of the first match
 ;
 ; Outputs:
-;	Carry set on error (AX = error code); otherwise, AL is nonzero, since
+;	Carry set on error (AX = error code); otherwise, CX is zero, since
 ;	the totals have already been added (see dirAdd)
 ;
 ; Modifies:
@@ -138,15 +138,6 @@ DEFPROC	dirFull
 	push	di
 	test	DIR_FLAGS,DIRF_LISTED	; is this the first directory?
 	jnz	df0			; no
-	mov	dl,ds:[PSP_DTA].FFB_DRIVE
-	inc	dx			; DL = 1-based drive #
-	push	bx
-	mov	ah,DOS_DSK_GETINFO
-	int	21h
-	pop	bx
-	jc	df8a
-	mul	cx
-	mov	DIR_CLUS,ax		; bytes per cluster (see dirHeader)
 	call	dirZero
 	test	DIR_FLAGS,DIRF_EMPTY	; is there anything to list?
 	jnz	df4a			; no
@@ -161,7 +152,7 @@ df0:	lea	si,[bx].LINEBUF+191	; DS:SI -> 64-byte path buffer
 	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
 	mov	ah,DOS_DSK_GETCWD
 	int	21h
-df8a:	jc	df8
+	jc	df8
 	lea	di,[si-3]		; DI -> the prefix
 	mov	al,ds:[PSP_DTA].FFB_DRIVE
 	add	al,'A'
@@ -189,17 +180,10 @@ df3:	cmp	ds:[PSP_DTA].FFB_NAME,'.'
 	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
 	jnz	df4			; yes, so it's not in the totals
 ;
-; Add the file to the totals, with its size rounded up to a whole number of
-; clusters (as in dirList's totals); the cluster size is a power of 2.
+; Add the file to the totals.
 ;
 	mov	ax,ds:[PSP_DTA].FFB_SIZE.LW
 	mov	dx,ds:[PSP_DTA].FFB_SIZE.HW
-	mov	cx,DIR_CLUS
-	dec	cx
-	add	ax,cx
-	adc	dx,0
-	not	cx
-	and	ax,cx			; DX:AX = # of bytes
 	mov	cx,1
 	call	dirAdd
 df4:	test	DIR_FLAGS,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
@@ -213,7 +197,7 @@ df6:	jnc	df3
 	TESTSW	<'S'>			; /S?
 	jnz	df7a			; yes, so dirSubs prints the totals
 df7:	call	dirTotal
-df7a:	or	al,1			; AL is nonzero (and carry is clear)
+df7a:	sub	cx,cx			; nothing left to add (carry is clear)
 df8:	pop	di
 	ret
 ENDPROC	dirFull
@@ -229,10 +213,9 @@ ENDPROC	dirFull
 ;
 ; Inputs:
 ;	BP -> cmdDir's frame
-;	CX = # of files, DX:AX = # of bytes (dirAdd only); since the bytes are
-;	always a multiple of the cluster size (512 or more), a nonzero AL means
-;	that there's nothing to add (ie, dirTree's ERR_NOFILE, if no files
-;	matched, or dirFull's return value)
+;	CX = # of files, DX:AX = # of bytes (dirAdd only); if CX is zero,
+;	there's nothing to add, and DX:AX is undefined (ie, if dirTree found
+;	no matches, or dirFull has already added them)
 ;
 ; Outputs:
 ;	None (carry is clear after dirTotal)
@@ -244,8 +227,7 @@ ENDPROC	dirFull
 ;	dirFull, dirSubs (all three)
 ;
 DEFPROC	dirAdd
-	test	al,al			; is there anything to add?
-	jnz	da9			; no
+	jcxz	da9			; there's nothing to add
 	add	DIR_FC.LW,cx
 	adc	DIR_FC.HW,0
 	add	DIR_BC.LW,ax
@@ -895,8 +877,8 @@ ENDPROC	dirLong
 ; Inputs:
 ;	BX -> CMDHEAP
 ;	DTA -> the entry's FFB
-;	dirList's CX, DX, and DI (the end of the directory part of the filespec
-;	in LINEBUF) are on the stack
+;	dirList's CX, its total # of bytes (a dword), and DI (the end of the
+;	directory part of the filespec in LINEBUF) are on the stack
 ;
 ; Outputs:
 ;	None (if there's an error, it's reported, ERRORLEVEL is set, and we
@@ -918,7 +900,7 @@ DEFPROC	dirSum
 su0:	ret
 su1:	push	bp
 	mov	bp,sp
-	mov	di,[bp+8]		; DI -> end of the directory part
+	mov	di,[bp+10]		; DI -> end of the directory part
 	mov	bp,bx			; BP -> CMDHEAP
 	mov	si,PSP_DTA + FFB_NAME
 	mov	cx,size FFB - FFB_NAME

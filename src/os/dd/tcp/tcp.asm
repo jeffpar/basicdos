@@ -197,7 +197,7 @@ NS_LEN		equ	16 + 6 + size ETHS + NS_COUNT * 2 ; (see tcp_stat)
 ; tcp_req
 ;
 ; Handles every request after DDC_INIT (see tcp_init): OPEN, CLOSE, READ,
-; WRITE, and IOCTLIN (IOCTL_INSTATUS only); any other is DDERR_UNKCMD.  Every
+; WRITE, and IOCTLIN (see tcp_ioctl); any other is DDERR_UNKCMD.  Every
 ; request but OPEN has its connection's context, where we save the packet's
 ; address (CT_PKT), since the handlers address the context with ES.
 ;
@@ -618,6 +618,11 @@ ENDPROC	st_group
 ; is a read fault instead.  A connection that the other end began, but didn't
 ; complete within TIMEOUT, is forgotten, so that another can begin.
 ;
+; IOCTL_INSCAN returns the number of bytes (at most CH) through the first one
+; waiting that's CL or less, or if there isn't one, one more than are waiting
+; (but it doesn't wait for any), so that BASIC's INPUT # and LINE INPUT # can
+; read that many without reading past the end of an item.
+;
 ; IOCTL_OUTSTATUS fails with the last write's error, if any (and clears it),
 ; as a printer's does, for a program that ignores write errors (eg, PRINT #;
 ; see chkOut in libc.asm).
@@ -639,17 +644,34 @@ DEFPROC	tcp_ioctl
 	lds	bx,es:[CT_PKT]
 	ASSUME	DS:NOTHING
 	mov	al,[bx].DDP_CODE
+	mov	cx,[bx].DDPRW_LENGTH	; (for IOCTL_INSCAN)
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
+	cmp	al,IOCTL_INSCAN
+	je	tl5
+	cmp	al,IOCTL_INSTATUS
+	je	tl0
 	cmp	al,IOCTL_OUTSTATUS
-	jne	tl0
+	jne	tcp_none
 	sub	dx,dx
 	xchg	dx,es:[CT_ERR]		; DX = the last write's status
 	or	dh,DDSTAT_DONE SHR 8
 	ret
-tl0:	cmp	al,IOCTL_INSTATUS
-	jne	tcp_none
-	call	tcp_lock
+tl5:	call	tcp_lock
+	mov	ax,1			; AX = # bytes
+	mov	di,es:[CT_HEAD]
+tl6:	cmp	di,es:[CT_TAIL]
+	je	tl2			; there are no more
+	mov	dl,es:[CT_DATA][di]
+	inc	di
+	and	di,es:[CT_MASK]
+	cmp	dl,cl			; could it end an item?
+	jbe	tl2			; yes
+	cmp	al,ch			; is that enough?
+	je	tl2			; yes
+	inc	ax
+	jmp	tl6
+tl0:	call	tcp_lock
 tl1:	call	poll_rx
 	call	rx_count		; AX = bytes waiting
 	jnz	tl2			; some

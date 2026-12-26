@@ -81,6 +81,8 @@ CT_GBUF		dw	?	; 6Eh: buffer for its pixels, if it's in mode 4
 				; or 5 for a window (see gfx_setmode; ditto)
 CT_SCROLL	db	?	; 70h: # of lines that the context scrolled up
 				; since then (see mark_scroll; ditto)
+CT_DRAWN	dw	3 dup (?) ; 71h: the WD_WIN and WD_CURHI, WD_CUR, and
+				; WD_DIM last drawn (see draw_window; ditto)
 CONTEXT		ends
 SIG_CT		equ	'C'
 

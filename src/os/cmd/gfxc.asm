@@ -20,8 +20,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getColor,getPoint,setLastPt,getRadius>
-	EXTNEAR	<setPixel,drawLine>
-	EXTNEAR	<chkWin,winPoints>
+	EXTNEAR	<drawLine,winPoints>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -410,11 +409,7 @@ cpt6:	jz	cpt7
 	mov	di,[ciCY]
 	call	drawLine
 	jmp	short cpt9
-cpt7:	call	chkWin			; in a window?
-	jz	cpt8			; yes
-	call	setPixel
-	jmp	short cpt9
-cpt8:	push	dx
+cpt7:	push	dx
 	lea	di,[ciPoints]
 	add	di,[ciSize]
 	mov	ss:[di],cx
@@ -432,8 +427,8 @@ ENDPROC	ciPoint
 ;
 ; ciFlush (gfxCircle internal function, using its frame)
 ;
-; Draws the points that ciPoint saved in ciPoints, if any: when the console is
-; in a window, a request for each one would be slow (see gfxwin.asm).
+; Draws the points that ciPoint saved in ciPoints, if any: a call to the
+; console for each one would be slower (see gfxwin.asm).
 ;
 ; Inputs:
 ;	BL = color

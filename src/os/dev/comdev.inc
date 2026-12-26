@@ -35,6 +35,12 @@ RINGBUF		ends
 ;
 LINE_MAX	equ	128	; maximum columns saved in CT_LINE
 ;
+; How many bytes of input end the wait of a read that needs even more (see
+; wake_packet).  The rest of CT_INPUT is room for what arrives until that
+; read's session has its turn, since the other end may not stop sending.
+;
+INPUT_STEP	equ	16
+;
 ; The key that gives the focus to a port's next console (see push_input),
 ; unless CONFIG.BD has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
 ; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
@@ -66,6 +72,7 @@ CT_PEND		dw	?	; console waiting for our focus, if any
 CT_BACK		db	?	; non-zero if it doesn't have the focus
 CT_BUSY		db	?	; # of IOCTLs in progress (see switch_to)
 CT_NTRAPS	dw	?	; # of keys in CT_TRAPS (see set_traps)
+CT_LOST		dw	?	; non-zero if input was lost (see push_byte)
 CT_NEXT		dw	?	; next console on the port (a ring)
 CT_DRV		dw	?	; the port's data segment (for ct_seg)
 CT_PAINT	db	4 dup (?) ; repaint state (see paint)

@@ -7,12 +7,14 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; When a console is in a window of the session manager's screen, it has no
-; video memory in video modes 4 and 5: getFrame returns 0, and the graphics
-; statements' drawing functions (see gfx.asm, gfximg.asm, and gfxpaint.asm)
-; have these functions ask the CON driver to draw instead (see WGFX in
-; sm.inc), with one request for as much as possible.  getFrame is here, too,
-; along with peekBios, which also asks the driver about the console.
+; The graphics statements' drawing functions (see gfx.asm, gfximg.asm, and
+; gfxpaint.asm) don't draw: these functions have the console do it (see WGFX
+; in sm.inc), with one call for as much as possible, since only it knows
+; where the pixels are.  It may have video memory, in the CGA's format, or
+; none at all, in video modes 4 and 5 in a window of the session manager's
+; screen (getFrame returns 0), but either way it has a far entry that draws
+; (see winData).  getFrame is here, too, along with peekBios, which also asks
+; the driver about the console.
 ;
 	GFXDEFS equ 1
 	include	cmd.inc
@@ -34,7 +36,9 @@ CODE    SEGMENT
 ; Returns the video mode of STDOUT's console and the segment (or, in
 ; protected mode, the selector) of its own video memory, which are cached in
 ; GFX_MODE and GFX_FRAME (see gfxInit).  In a graphics mode in a window, it
-; has none, and the segment is 0 (see gfxwin.asm).
+; has none, and the segment is 0.  GFX_FRAME's high word is the segment (or
+; selector) of the console's far entry for drawing, or 0 if it has none (see
+; winData).
 ;
 ; Inputs:
 ;	None
@@ -51,7 +55,7 @@ CODE    SEGMENT
 ;
 DEFPROC	getFrame
 	mov	bx,ss:[PSP_HEAP]
-	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME
+	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME.LW
 	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
 	sub	dl,1			; is the mode cached?
 	jnc	gf9			; yes (and carry is clear, unlike DEC)
@@ -67,9 +71,20 @@ DEFPROC	getFrame
 	pop	ax
 	jc	gf8
 	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].GFX_DATA.GFX_FRAME,ax
+	mov	ss:[bx].GFX_DATA.GFX_FRAME.LW,ax
 	inc	dx
 	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,dl
+	push	ax
+	push	dx
+	mov	cl,4
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DX = its drawing entry
+	jnc	gf7
+	sub	dx,dx			; (it has none)
+gf7:	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].GFX_DATA.GFX_FRAME.HW,dx
+	pop	dx
+	pop	ax
 	dec	dx			; (and carry is clear)
 gf8:	pop	cx
 gf9:	ret
@@ -133,32 +148,6 @@ ENDPROC	peekBios
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; chkWin
-;
-; Checks whether the console is in a window.
-;
-; Inputs:
-;	ES -> video memory (see gfxInit)
-;
-; Outputs:
-;	ZF set if so (ES is 0), clear if not
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	ciPoint, drawBox, drawLine, getPixel, gfxGet, gfxPut, hline, setPixel
-;
-DEFPROC	chkWin
-	push	ax
-	mov	ax,es
-	test	ax,ax
-	pop	ax
-	ret
-ENDPROC	chkWin
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; winLine
 ;
 ; Draws a line, or a pixel (winPixel), or a filled rectangle (winFill), in
@@ -175,7 +164,7 @@ ENDPROC	chkWin
 ;	AX (none for winPixel)
 ;
 ; Called by:
-;	drawBox (via winFill), drawLine, setPixel (via winPixel), winRow (via
+;	drawBox (via winFill), drawLine, gfxPset (via winPixel), winRow (via
 ;	winFill)
 ;
 DEFPROC	winLine
@@ -183,7 +172,8 @@ DEFPROC	winLine
 	jmp	short wl1
 	DEFLBL	winFill,near
 	mov	al,WGF_FILL
-wl1:	push	bx
+	DEFLBL	wl1,near
+	push	bx
 	mov	ah,bl
 	sub	bx,bx
 	push	bx			; (it has no data)
@@ -209,11 +199,18 @@ ENDPROC	winLine
 ;
 ; winGet
 ;
-; Makes a request (see WGFX).  winGet gets an image, stored as consecutive
+; Has the console draw (see WGFX), with a far call to its entry for that, if
+; it has one (see getFrame), or a request if not, or if the entry sets carry
+; (eg, the program has to wait).  winGet gets an image, stored as consecutive
 ; 16-bit values, and winPut puts one.
 ;
+; The entry's either code that draws in the console's video memory, at ES,
+; which also has to know how many bits a pixel has, or a call gate to the
+; driver (see VKD's gfx_far and gfx_gate).
+;
 ; Inputs:
-;	AL = WGF_* function, or PUT's action (winPut only)
+;	AL = WGF_* function (plus 80h if the color is a byte of pixels; see
+;	winRow), or PUT's action (winPut only)
 ;	AH = color, or WG_SKIP for an image (none for winGet)
 ;	CX, DX = one end (or corner), and SI, DI = the other
 ;	The data's length (0 if none), segment, and offset on the stack
@@ -242,23 +239,30 @@ DEFPROC	winGet
 	push	cx
 	push	dx
 	push	ds
+	push	es
 	push	[bp+8]			; WG_LEN
 	push	[bp+6]			; WG_DATA
 	push	[bp+4]
 	mov	bh,ah
 	mov	bl,ah
 	push	bx			; WG_COLOR and WG_SKIP
-	mov	bx,319
-	cmp	al,WGF_GET		; an image?
+	mov	ah,al
+	and	ax,7F80h		; AH = WG_FUNC, AL = WG_WIN
+	mov	bx,ss:[PSP_HEAP]
+	cmp	byte ptr ss:[bx].GFX_DATA.GFX_MODE,6 + 1
+	jne	wd0
+	inc	ax			; (the mode has 1 bit per pixel)
+wd0:	mov	es,ss:[bx].GFX_DATA.GFX_FRAME.LW
+	cmp	ah,WGF_GET		; an image?
 	jb	wd1			; no
+	mov	bx,639
 	push	bx			; yes, and it's never clipped
 	push	bx			; (more than WG_VY2 needs)
 	sub	bx,bx
 	push	bx
 	push	bx
 	jmp	short wd2
-wd1:	mov	bx,ss:[PSP_HEAP]
-	push	ss:[bx].GFX_DATA.GFX_VY2
+wd1:	push	ss:[bx].GFX_DATA.GFX_VY2
 	push	ss:[bx].GFX_DATA.GFX_VX2
 	push	ss:[bx].GFX_DATA.GFX_VY1
 	push	ss:[bx].GFX_DATA.GFX_VX1
@@ -266,7 +270,6 @@ wd2:	push	di			; WG_Y2, WG_X2, WG_Y1, and WG_X1
 	push	si
 	push	dx
 	push	cx
-	mov	ah,al
 	push	ax			; WG_WIN and WG_FUNC
 	push	si
 	mov	si,sp
@@ -274,11 +277,24 @@ wd2:	push	di			; WG_Y2, WG_X2, WG_Y1, and WG_X1
 	inc	si
 	push	ss
 	pop	ds			; DS:SI -> WGFX
-	mov	ch,DRAW_GFX
+	mov	bx,ss:[PSP_HEAP]
+	mov	bx,ss:[bx].GFX_DATA.GFX_FRAME.HW
+	test	bx,bx			; is there an entry?
+	jz	wd3			; no
+	sub	ax,ax
+	push	bx
+	push	ax
+	mov	bx,sp			; (a call gate has to be called)
+	call	dword ptr ss:[bx]
+	pop	bx
+	pop	bx
+	jnc	wd4
+wd3:	mov	ch,DRAW_GFX
 	mov	al,IOCTL_GETCHAR
 	call	ioctlCon
-	pop	si
+wd4:	pop	si
 	add	sp,size WGFX
+	pop	es
 	pop	ds
 	pop	dx
 	pop	cx
@@ -292,12 +308,16 @@ ENDPROC	winGet
 ;
 ; winRow
 ;
-; Draws a horizontal line, for hline.  A line with a pattern is an image,
-; whose first pixel is CX's in the pattern.
+; Draws a horizontal line from CX to SI on row DX, which the console clips.
+; A line with a pattern is a byte of the console's pixels, to repeat, if it
+; has video memory; if not, it's an image, whose first pixel is CX's in the
+; pattern, so CX and SI must be in order and in the clip rectangle already
+; (as gfxPaint's are).
 ;
 ; Inputs:
-;	CX = left, SI = right (both already clipped), DX = y
+;	CX = x1, SI = x2, DX = y
 ;	BL = color, or a byte pattern if BH's bit 7 is set
+;	ES -> video memory (see gfxInit)
 ;
 ; Outputs:
 ;	None
@@ -306,14 +326,19 @@ ENDPROC	winGet
 ;	AX, DI
 ;
 ; Called by:
-;	hline
+;	drawLine, gfxPaint
 ;
 DEFPROC	winRow
 	mov	di,dx
 	test	bh,bh			; a pattern?
 	js	wr0			; yes
 	jmp	winFill
-wr0:	push	bp
+wr0:	mov	ax,es
+	test	ax,ax			; does the console have video memory?
+	jz	wr0a			; no
+	mov	al,WGF_FILL OR 80h
+	jmp	wl1
+wr0a:	push	bp
 	push	cx
 	and	cl,3
 	add	cl,cl
@@ -341,10 +366,11 @@ ENDPROC	winRow
 ;
 ; winPoint
 ;
-; Gets a pixel's color, for getPixel.
+; Gets a pixel's color.
 ;
 ; Inputs:
 ;	CX = x, DX = y
+;	BH = mode (see gfxInit)
 ;
 ; Outputs:
 ;	Carry clear if AL = color, set if the pixel is off the screen
@@ -353,7 +379,7 @@ ENDPROC	winRow
 ;	AL
 ;
 ; Called by:
-;	getPixel
+;	gfxPoint
 ;
 DEFPROC	winPoint
 	call	inClip
@@ -370,12 +396,13 @@ DEFPROC	winPoint
 	mov	si,cx
 	mov	di,dx
 	call	winGet
-	pop	di			; DI = the image (its LO byte's top 2
+	pop	di			; DI = the image (its LO byte's top
 	pop	ax			; bits are the pixel)
 	push	cx
 	mov	cx,di
 	mov	al,cl
 	mov	cl,6
+	add	cl,bh
 	shr	al,cl			; AL = color (and carry is clear)
 	pop	cx
 	pop	di
@@ -387,14 +414,16 @@ ENDPROC	winPoint
 ;
 ; winScan
 ;
-; Gets a row of the screen, for pixRef.
+; Returns the address of a row of the screen's pixels, for pixRef: in the
+; console's video memory, if it has any (its far entry has a function that
+; returns a row's offset there; see WGFX_ROW), or else a copy of the row.
 ;
 ; Inputs:
 ;	DX = y
-;	DS:DI -> where the row's bytes go
+;	ES:DI -> where a copy of the row's bytes can go (ES = DS)
 ;
 ; Outputs:
-;	None
+;	ES:DI -> the row's bytes
 ;
 ; Modifies:
 ;	AX
@@ -403,20 +432,35 @@ ENDPROC	winPoint
 ;	pixRef
 ;
 DEFPROC	winScan
-	push	cx
 	push	si
+	mov	si,ss:[PSP_HEAP]
+	mov	ax,ss:[si].GFX_DATA.GFX_FRAME.LW
+	test	ax,ax			; does the console have video memory?
+	jz	ws0			; no
+	mov	es,ax
+	push	ss:[si].GFX_DATA.GFX_FRAME.HW
+	mov	ax,WGFX_ROW
+	push	ax
+	mov	si,sp
+	call	dword ptr ss:[si]	; AX = the row's offset
+	pop	di
+	pop	di
+	xchg	di,ax
+	pop	si
+	ret
+ws0:	push	cx
 	push	di
 	mov	ax,WINROW_LEN
 	push	ax
 	push	ds
 	push	di
+	mov	si,319			; (only modes 4 and 5 have no memory)
 	sub	cx,cx
-	mov	si,319
 	mov	di,dx
 	call	winGet
 	pop	di
-	pop	si
 	pop	cx
+	pop	si
 	ret
 ENDPROC	winScan
 

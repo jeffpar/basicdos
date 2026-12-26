@@ -206,7 +206,7 @@ gp1:	or	al,ah			; AL = terminal type and options
 	DOSUTIL	ATOI16			; AX = input buffer length
 	sub	di,6			; use the input limits for output, too
 gp2:	push	ax			; save input buffer length
-	mov	ax,es:[di]		; AX = default output buffer length
+	mov	ax,128			; AX = default output buffer length
 	cmp	byte ptr [si-1],','	; any more parameters?
 	jne	gp3			; no
 	DOSUTIL	ATOI16			; AX = output buffer length
@@ -395,7 +395,7 @@ ENDPROC	pull_buffer
 ;	BX
 ;
 ; Called by:
-;	push_input, push_key, push_output
+;	push_byte, push_key, push_output
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	push_buffer
@@ -419,29 +419,108 @@ ENDPROC	push_buffer
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; count_input
+;
+; Counts the bytes in CT_INPUT.
+;
+; Inputs:
+;	DS = context
+;
+; Outputs:
+;	DX = # of bytes
+;	AX = half the buffer's size, and carry set if DX is less
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	check_rts, ioctl_cmd, wake_packet
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	count_input
+	mov	ax,ds:[CT_INPUT].BUFEND
+	sub	ax,ds:[CT_INPUT].BUFOFF	; AX = buffer size
+	mov	dx,ds:[CT_INPUT].BUFTAIL
+	sub	dx,ds:[CT_INPUT].BUFHEAD; DX = bytes buffered
+	jns	ci1
+	add	dx,ax			; (they wrap around the end)
+ci1:	shr	ax,1
+	cmp	dx,ax
+	ret
+ENDPROC	count_input
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; scan_input
+;
+; Counts the bytes in CT_INPUT through the first one that could end an item,
+; or if there isn't one, one more than what's there, since a read of the item
+; has to wait for at least that (see IOCTL_INSCAN).  The interrupt handler can
+; only add bytes after BUFTAIL, so interrupts can stay on.
+;
+; Inputs:
+;	DS = context
+;	CL = highest byte that could end an item
+;	CH = most bytes to count
+;
+; Outputs:
+;	DX = # of bytes (at least 1)
+;
+; Modifies:
+;	AL, BX, DX
+;
+; Called by:
+;	ioctl_cmd
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	scan_input
+	mov	dx,1
+	mov	bx,ds:[CT_INPUT].BUFHEAD
+sci1:	cmp	bx,ds:[CT_INPUT].BUFTAIL
+	je	sci9			; there are no more
+	mov	al,[bx]
+	inc	bx
+	cmp	bx,ds:[CT_INPUT].BUFEND
+	jb	sci2
+	mov	bx,ds:[CT_INPUT].BUFOFF
+sci2:	cmp	al,cl			; could it end an item?
+	jbe	sci9			; yes
+	cmp	dl,ch			; is that enough?
+	je	sci9			; yes
+	inc	dx
+	jmp	sci1
+sci9:	ret
+ENDPROC	scan_input
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; pull_input
 ;
-; Remove bytes from CT_INPUT and transfer them to the request buffer.
+; Moves bytes from CT_INPUT to a READ request's buffer, until it's satisfied
+; or there are no more bytes.
 ;
 ; Inputs:
 ;	DS = context
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
-;	If carry clear, AL = byte; otherwise carry set
+;	Carry clear if request satisfied; otherwise, set, with interrupts off
+;	(so that ddcom_read can't miss a byte before it waits for one)
 ;
 ; Modifies:
 ;	AX, SI
 ;
 ; Called by:
-;	ddcom_read, wake_packet
+;	ddcom_read
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	pull_input
 	push	bx
 	mov	si,offset CT_INPUT
-pli1:	call	pull_buffer
+pli1:	cli
+	call	pull_buffer
 	jc	pli9
+	sti
 	push	ds
 	lds	bx,es:[di].DDPRW_ADDR	; DS:BX -> next read/write address
 	mov	[bx],al
@@ -449,8 +528,7 @@ pli1:	call	pull_buffer
 	mov	es:[di].DDPRW_ADDR._OFF,bx
 	pop	ds
 	dec	es:[di].DDPRW_LENGTH	; have we satisfied the request yet?
-	jnz	pli1
-	clc
+	jnz	pli1			; no (and carry is still clear)
 pli9:	call	check_rts		; (the buffer may have room again)
 	pop	bx
 	ret
@@ -461,8 +539,8 @@ ENDPROC	pull_input
 ; push_input
 ;
 ; Add a byte from the receiver to CT_INPUT (if there's no more room, it's
-; discarded, but with RTS/CTS flow control, check_rts asks the other end to
-; stop sending first).
+; discarded, and the next read by handle fails, but with RTS/CTS flow control,
+; check_rts asks the other end to stop sending first).
 ;
 ; If the port has more than one console, the HOTKEY setting (or SWITCH_KEY,
 ; without one) isn't input: it gives the focus to the next one (see
@@ -561,19 +639,13 @@ psi3:	test	ds:[CT_STATUS],CTSTAT_RAWKEYS
 	jne	psi3b			; no
 psi3a:	call	raw_input		; translate its keys
 	jc	psi9			; nothing to buffer (yet)
-psi3b:	mov	si,offset CT_INPUT
-	call	push_buffer
-	jc	psi8
-	mov	[bx],al
-psi8:	jmp	short psi9
+psi3b:	call	push_byte
+	jmp	short psi9
 ;
 ; CTRLC detected: buffer it, and notify DOS.
 ;
-psi6:	mov	si,offset CT_INPUT
-	call	push_buffer
-	jc	psi7
-	mov	[bx],al
-psi7:	push	cx
+psi6:	call	push_byte
+	push	cx
 	mov	cx,ds			; CX = context
 	mov	dx,CHR_CTRLC		; DL = char code, DH = scan code (none)
 	mov	ah,DOS_UTL_HOTKEY
@@ -588,6 +660,37 @@ psi5:	test	ds:[CT_STATUS],CTSTAT_PAUSED
 	call	resume_output
 psi9:	jmp	check_rts
 ENDPROC	push_input
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; push_byte
+;
+; Adds a byte to CT_INPUT, or if there's no more room, records that input was
+; lost (see ddcom_read).
+;
+; Inputs:
+;	AL = byte
+;	DS = context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	BX, SI
+;
+; Called by:
+;	push_input
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	push_byte
+	mov	si,offset CT_INPUT
+	call	push_buffer
+	jc	psb8
+	mov	[bx],al
+	ret
+psb8:	mov	ds:[CT_LOST],si		; (any non-zero value)
+	ret
+ENDPROC	push_byte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -709,9 +812,15 @@ ENDPROC	esc_timeout
 ;
 ; wake_packet
 ;
-; Ends the wait of the first packet for the context that can now be
-; satisfied: a READ packet whose data has arrived, or a WRITE packet whose
-; context is no longer busy (ie, not full, paused, or being repainted).
+; Ends the wait of the first packet for the context that can now proceed: a
+; READ packet whose data has arrived (or INPUT_STEP bytes of it, or enough to
+; half fill a short CT_INPUT), or a WRITE packet whose context is no longer
+; busy (ie, not full, paused, or being repainted).
+;
+; We can't store the data in the READ request's buffer, which can belong to
+; any session's program: with programs at ring 3, every session has its own
+; LDT, and the one that's active now may give the buffer's selector other
+; memory.  So ddcom_read does that, when its session resumes.
 ;
 ; Inputs:
 ;	DS = context
@@ -747,8 +856,12 @@ wk1:	cmp	di,-1			; end of chain?
 	test	ds:[CT_STATUS],CTSTAT_BUSY
 	jz	wk3			; transmitter is no longer busy
 	jmp	short wk8		; still busy, check next packet
-wk2:	call	pull_input		; pull more input data
-	jc	wk8			; not enough data, check next packet
+wk2:	call	count_input		; DX = # of bytes
+	jae	wk3			; half full (so check_rts dropped RTS)
+	cmp	dx,INPUT_STEP		; enough to begin with?
+	jae	wk3			; yes
+	cmp	dx,es:[di].DDPRW_LENGTH	; no, but is it all that's needed?
+	jb	wk8			; no, check next packet
 wk3:	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
 	mov	dx,es			; DX:DI -> packet (aka "wait ID")
 	mov	ah,DOS_UTL_ENDWAIT
@@ -756,11 +869,9 @@ wk3:	and	ds:[CT_STATUS],NOT CTSTAT_INPUT
 ;
 ; If ENDWAIT returns an error, it's because the wait was interrupted (eg, by
 ; ABORT or CTRLC) before we could end it; add_packet will see that the packet
-; has been removed and treat the request as satisfied.  In the past, it could
-; also mean that we got ahead of the WAIT call, but that race was resolved by
-; making the pull_input/add_packet/wait path atomic (ie, no interrupts).
-;
-; TODO: Consider lighter-weight solutions to this race condition.
+; has been removed and treat its wait as ended normally.  It can't be because
+; we got ahead of the WAIT call, since pull_input leaves interrupts off when
+; it needs more data, and they stay off until DOS has recorded the wait.
 ;
 ; In any case, proceed with the packet removal now.
 ;

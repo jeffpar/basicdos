@@ -22,7 +22,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same [Multimedia IBM PC AT](../) (16Mb of memory, a VGA Color Display, a Sound Blaster, a 20Mb hard disk, an ATAPI CD-ROM drive, and a serial mouse on COM1), plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with the hard disk's folders (on drive C:) in PATH$, and the CD-ROM drive is drive D:.
+The machine below is the same [Multimedia IBM PC AT](../) (16Mb of memory, a VGA Color Display, a Sound Blaster, a 20Mb hard disk, an empty 62Mb hard disk, an ATAPI CD-ROM drive, and a serial mouse on COM1), plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Serial Debugger Demo diskette, which loads DEBUG.COM as a driver on COM2 and runs BASIC-DOS in protected mode, with the hard disk's folders (on drive C:) in PATH$, and the CD-ROM drive is drive E:.
 
 {% include vt100-demo.html id="ibm5170" %}
 

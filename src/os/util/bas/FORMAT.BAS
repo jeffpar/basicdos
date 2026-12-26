@@ -463,7 +463,7 @@
 	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
 	IF ERR = 72 AND Z THEN PRINT "Track"; C; "bad - disk unusable" : END ERR ' BERR_MEDIA
 	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Format failed (error"; ERR; ")" : END ERR
+	PRINT "Format failed (error"; STR$(ERR); ")" : END ERR
 910	PRINT "Drive "; D$; " can't format" + STR$(FS) + "K diskettes" : END 1
 920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, "; W$; "F:1200, or "; W$; "F:1440)" : END 1
 930	PRINT "Invalid size" : END 1

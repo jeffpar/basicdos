@@ -787,7 +787,9 @@ ENDPROC	lim_desc
 ; ddcpu_seginfo (CPU_SEGINFO)
 ;
 ; A selector may be any present descriptor in the GDT (including the identity
-; selectors) or the LDT, in either mode.
+; selectors) or the LDT, in either mode, but not the IDT, TSS, PMBs, or LDTs
+; between the GDT's two parts, whose bytes can look like present descriptors
+; for addresses that aren't mapped (so that reading them would fault).
 ;
 ; Inputs:
 ;	AL = ADDR_* flags, BX = segment or selector (and with ADDR_LIN alone,
@@ -842,7 +844,11 @@ sg1:	mov	si,bx
 	jmp	short sg3
 sg2:	cmp	si,GDT_LIMIT		; is it within the GDT?
 	ja	sg8			; no
-	add	si,SYS_GDT
+	cmp	si,GDT_MAX * 8		; one that CPU allocates?
+	jb	sg2a			; yes
+	cmp	si,SEL_VIDEO		; or an identity selector?
+	jb	sg8			; no (it's other data; see 386dev.inc)
+sg2a:	add	si,SYS_GDT
 sg3:	test	ds:[si].DESC_ACC,ACC_PRESENT
 	jz	sg8
 	call	desc_addr		; DX:CX = base address

@@ -187,7 +187,7 @@ ft3:	test	byte ptr es:[di].FS_STEP+3,80h
 	jz	ft4			; step is not negative
 	neg	bl			; negative, so reverse the comparison
 ft4:	sub	ax,ax			; assume we're done
-	cmp	bl,0
+	test	bl,bl
 	jg	ft9			; the variable is past the limit
 	dec	ax			; we're not done
 	jmp	short ft9

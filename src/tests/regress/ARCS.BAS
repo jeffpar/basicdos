@@ -18,7 +18,7 @@
 	V$ = " 98045851"
 	M$ = "DIR /S/V" : W = 8 : GOSUB 100
 	DIR ARCS.ZIP\IMPLODE.TXT /V > ARCS.TMP
-	V$ = "       (868) 98045851 10-01-89"
+	V$ = "        (868) 98045851 10-01-89"
 	M$ = "DIR compressed size" : W = 1 : GOSUB 100
 	V$ = " 98045851"
 	F$ = "ARCS.ARC\"
@@ -55,10 +55,10 @@
 	DIR ARCN.ARC\ /V > ARCS.TMP
 	M$ = "DIR new ARC" : W = 16 : GOSUB 100
 	DIR ARCN.ZIP\STORE.TXT /V > ARCS.TMP
-	V$ = "      (1008) 98045851"
+	V$ = "       (1008) 98045851"
 	M$ = "DIR shrunk size" : W = 1 : GOSUB 100
 	DIR ARCN.ARC\STORE.TXT /V > ARCS.TMP
-	V$ = "       (947) 98045851"
+	V$ = "        (947) 98045851"
 	M$ = "DIR crunched size" : W = 1 : GOSUB 100
 	REM Make a disk image (with FORMAT, and MOUNT on the VDISK drive D:),
 	REM whose output also checks that FORMAT can read the system volume
@@ -104,7 +104,7 @@
 	OPEN "ARCS.TMP" FOR INPUT AS #1
 	WHILE NOT EOF(1)
 	LINE INPUT #1, L$
-	IF MID$(L$, 10, 13) = "TXT      1758" AND INSTR(L$, V$) THEN N = N + 1
+	IF MID$(L$, 10, 14) = "TXT       1758" AND INSTR(L$, V$) THEN N = N + 1
 	WEND
 	CLOSE #1
 	IF N <> W THEN PRINT M$; " failed:"; N; "files" : FAILS = FAILS + 1
@@ -133,4 +133,25 @@
 	DEL F$
 	COPY ARCT\ONE.TXT ARCN.IMG\
 	IF ERRORLEVEL = 0 THEN PRINT "COPY into image failed" : FAILS = FAILS + 1
+	REM Change ONE.TXT's size in the image to 4000000001, to check that DIR
+	REM can list a file that has more clusters than fit in 16 bits
+	OPEN "ARCN.IMG" FOR RANDOM AS #1 LEN = 32
+	FIELD #1, 11 AS N$, 17 AS X$, 4 AS Z$
+	FOR I = 1 TO 200
+	GET #1, I
+	IF N$ = "ONE     TXT" THEN LSET Z$ = MKL$(-294967295) : PUT #1, I
+	NEXT
+	CLOSE #1
+	MOUNT D: ARCN.IMG
+	DIR D:\ONE.TXT > ARCS.TMP
+	DIR D:\ONE.TXT /F >> ARCS.TMP
+	MOUNT D: /D
+	N = 0
+	OPEN "ARCS.TMP" FOR INPUT AS #1
+	WHILE NOT EOF(1)
+	LINE INPUT #1, L$
+	IF LEFT$(L$, 23) = "ONE      TXT 4000000001" OR INSTR(L$, " 4,000,000,001 bytes") THEN N = N + 1
+	WEND
+	CLOSE #1
+	IF N <> 3 THEN PRINT "DIR large file failed" : FAILS = FAILS + 1
 	RETURN

@@ -18,9 +18,13 @@ Internet Archive file (identifier/file), which is read through the CORS proxy in
 proxy's archive.org download prefix.  The drive's list has "Remote Disc" (after "None"), whose value ("??" plus
 cdrom_ia) tells the HDC to ask for a disc's URL (see HDC.loadSelectedDisk()), and gives the HDC the prefix that
 replaces "ia:".
+
+On a developer server, the "discs" setting also has private-discs.json, a list of this computer's own CD-ROM images that
+isn't part of the repository (see tools/net/discs.js); DiskMenu loads it only on localhost, and only if it exists.
 {%- endcomment -%}
 {%- assign fdc_diskettes = "/machines/pcx86/diskettes.json" -%}
 {%- assign hdc_discs = "/machines/pcx86/discs.json" -%}
+{%- if site.developer -%}{%- assign hdc_discs = hdc_discs | append: ",/machines/pcx86/private-discs.json" -%}{%- endif -%}
 {%- assign cdrom_ia = "https://cdproxy.basicdos.workers.dev/?url=https://archive.org/download/" -%}
 {%- assign machine_debugger = nil -%}
 {%- assign machine_page_name = nil -%}
