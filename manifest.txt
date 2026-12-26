@@ -27,10 +27,9 @@
 #            disks/disks.json)
 #   BD/DEMOS  demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
-#            on release Disk 2 and the hard disk; each demo on the Software
-#            Demos page (src/demos/README.md) is in a folder of its own (eg,
-#            src/demos/brogue, or src/demos/batch for the BAT demos), with its
-#            page (index.md) and README
+#            on release Disk 2 and the hard disk; each demo is in a folder of
+#            its own (eg, src/demos/brogue, or src/demos/batch for the BAT
+#            demos), with its README (see src/demos/README.md)
 #   BD/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
 #            machines/demos/dos/basic/*.BAS), on release Disk 2 (which the
 #            demo pages load in drive B:) and the hard disk

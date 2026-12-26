@@ -5,7 +5,7 @@ permalink: /machines/demos/
 redirect_from: /demos/
 ---
 
-Check out the [BASIC-DOS Release Diskettes](/disks/release/) or browse our collection of [BASIC-DOS Software Demos](/src/demos).
+Check out the [BASIC-DOS Release Diskettes](/disks/release/).
 
 ## BASIC-DOS Hardware Demos
 

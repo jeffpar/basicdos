@@ -110,7 +110,7 @@ The operating system is in `src`, the emulated machines that run it are in `mach
 | Folder | Contents |
 |--------|----------|
 | [src/os](https://github.com/jeffpar/basicdos/tree/main/src/os) | BASIC-DOS itself: the boot sector (`boot`), built-in drivers (`dev`), kernel (`dos`, and `dos32` for an 80386), COMMAND.COM and the BASIC compiler (`cmd`), loadable drivers (`dd`), utilities (`util`), libraries (`dll`), session manager (`sm`), and the include files they share (`inc`) |
-| [src/demos](src/demos/) | The demo programs, such as ATAXX and BROGUE |
+| [src/demos](https://github.com/jeffpar/basicdos/tree/main/src/demos) | The demo programs, such as ATAXX and BROGUE |
 | [src/tests](https://github.com/jeffpar/basicdos/tree/main/src/tests) | The regression tests, and other test programs |
 | [src/configs](https://github.com/jeffpar/basicdos/tree/main/src/configs) | The configurations that `boot.sh` and `quick.sh` boot |
 | [src/tools](https://github.com/jeffpar/basicdos/tree/main/src/tools) | The assemblers, compilers, linkers, and other tools that run inside the emulator during a build |

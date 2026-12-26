@@ -1,6 +1,6 @@
 The BASIC-DOS Single Screen Demo diskette's **CONFIG.BD** doesn't define any consoles, so BASIC-DOS creates a single 80-column, 25-row console, running COMMAND.COM, which runs **HELLO.BAT** to display a colorful greeting.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, and **PRIMES.BAS** to run the BASIC version of PRIMES.
 
-The machines also have a serial mouse on COM1, which the MOUSE driver finds at boot.  Type **PAINT** to draw with it: click the screen to capture the mouse, hold the left button down to draw, and press **Esc** twice to exit (see [PAINT](/src/demos/paint/) for more).
+The machines also have a serial mouse on COM1, which the MOUSE driver finds at boot.  Type **PAINT** to draw with it: click the screen to capture the mouse, hold the left button down to draw, and press **Esc** twice to exit.
 
 {{ include.options }}
 

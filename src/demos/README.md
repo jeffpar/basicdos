@@ -1,10 +1,6 @@
----
-layout: page
-title: BASIC-DOS Software Demos
-permalink: /src/demos/
----
+## BASIC-DOS Demo Programs
 
-Each BASIC-DOS software demo runs one of the programs that come with BASIC-DOS, on an IBM PC AT booting BASIC-DOS from its hard disk.  Click a program to run it.  For demos of the machines that BASIC-DOS runs on, and its consoles, sessions, and devices, see the [BASIC-DOS Demos](../../machines/demos/).
+These are the demo programs that come with BASIC-DOS.
 
 | Program | Description |
 |---------|-------------|
@@ -22,4 +18,4 @@ Each BASIC-DOS software demo runs one of the programs that come with BASIC-DOS, 
 
 These programs are in the **BD\\DEMOS** folder of the BASIC-DOS hard disk and of release Disk 2 (and the 1.44M diskette); the Tests diskette's copy of BD\\DEMOS doesn't have CLOCK and TETRIS, which are in the [other](https://github.com/jeffpar/basicdos/tree/main/src/demos/other) folder (along with PUBLIC.zip, whose files, such as `JIVE.EXE`, are extracted into BD\\DEMOS too).
 
-Each program here has a folder of its own (the batch files share one), with the program, a README with its details, and the page (index.md) that runs it.
+Each program here has a folder of its own (the batch files share one), with the program and a README with its details.
