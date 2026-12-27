@@ -34,7 +34,9 @@ CODE    SEGMENT
 ;
 ; Inputs:
 ;	DS:SI -> filespec (with length CX)
-;	DX -> one of: BAT_EXT, BAS_EXT, or cmdLoad
+;	DX -> one of: BAT_EXT, BAS_EXT, or cmdLoad; or zero if HDL_INPUT is
+;	already open (see arcSpec), LINEBUF has the first CX bytes from it,
+;	and the filespec is only for setName
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (the main function doesn't
@@ -44,7 +46,7 @@ CODE    SEGMENT
 ;	Any except DX
 ;
 ; Called by:
-;	cmdFile, doChain, mergeFile, runFile, KEYWORD_TOKENS (LOAD)
+;	arcSpec, cmdFile, doChain, mergeFile, runFile, KEYWORD_TOKENS (LOAD)
 ;
 DEFPROC	cmdLoad
 	LOCVAR	lineLabel,word		; current line label
@@ -80,12 +82,16 @@ lf0a:	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
 	call	findProgram		; as running does (see PATH$)
 	jc	lf1b
 
-lf1a:	call	openInput		; open the specified file
+lf1a:	test	dx,dx			; is the file already open?
+	jz	lf1c			; yes
+	call	openInput		; open the specified file
+	sbb	cx,cx			; CX = 0 (carry unchanged)
 	jnc	lf1c
 lf1b:	call	openError		; report error (AX) opening file (SI)
 	jmp	lf13
 
-lf1c:	cmp	word ptr ds:[PSP_CODESIZE],offset setName
+lf1c:	push	cx
+	cmp	word ptr ds:[PSP_CODESIZE],offset setName
 	jbe	lf1d			; setName isn't loaded (see genUpper)
 	call	setName			; record the program's name
 lf1d:	call	freeAllText		; free any pre-existing blocks
@@ -103,9 +109,9 @@ lf1d:	call	freeAllText		; free any pre-existing blocks
 ; it is skipped; lineTerm remembers the terminator, in case the LINEFEED isn't
 ; read until the next readInput.
 ;
-	lea	ax,[bx].LINEBUF
-	mov	[pLineBuf],ax
-	sub	cx,cx			; DS:SI contains zero bytes now
+	lea	si,[bx].LINEBUF
+	mov	[pLineBuf],si
+	pop	cx			; DS:SI contains CX bytes now
 
 lf3:	jcxz	lf4
 	cmp	[lineTerm],CHR_RETURN	; did the previous line end with CR?
@@ -148,10 +154,9 @@ lf3d:	xchg	si,dx			; restore SI; DX is how far we got
 ;
 ; The end of the current line is not contained in our buffer, so "slide"
 ; everything at DS:SI down to LINEBUF, fill in the rest of LINEBUF, and try
-; again.
+; again, until there's nothing more to read, or no room for it (a pipe's reads
+; can return only part of a line).
 ;
-	cmp	si,[pLineBuf]		; is current line already at LINEBUF?
-	je	lf4y			; yes, we're done
 	push	cx
 	push	di
 	push	es
@@ -177,7 +182,8 @@ lf4:	mov	si,[pLineBuf]		; DS:SI has been adjusted
 	pop	cx
 	jc	lf4x
 	add	cx,ax
-	jcxz	lf4y			; if file is exhausted, we're done
+	test	ax,ax
+	jz	lf4y			; if file is exhausted, we're done
 	jmp	lf3
 lf4x:	jmp	short lf10
 ;

@@ -11,6 +11,7 @@
 ;	 ARCHIVE COPY archive[\path] [output] [/S] [/Y]
 ;	 ARCHIVE COPY input archive\[path] [/S] [/Y]
 ;	 ARCHIVE TYPE archive[\path]
+;	 ARCHIVE LOAD archive\path
 ;
 ; Lists the files in an ARC or ZIP file, or decompresses and copies them (or
 ; prints them), as DIR, COPY, and TYPE do for the files in a directory; or
@@ -21,7 +22,7 @@
 ; for COPY's output.  COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the
 ; command they were given, for a path that goes into a file (eg, "DIR
 ; FOO.ZIP\*.TXT"; see arcSpec in copyopt.asm), so COPY's /B is allowed, but it
-; has no effect.
+; has no effect.  COMMAND's LOAD runs it, too, and reads the file from a pipe.
 ;
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
 ; entries in an archive; arcsort.asm, which sorts them for DIR; arcio.asm,
@@ -43,7 +44,7 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<setSum>
 	EXTNEAR	<sortInit,sortRecs>
 	EXTWORD	<arcLeft,entTime,entDate,outMax,sortSeg>
-	EXTLONG	<arcPos,entCSize,entSize,recPos>
+	EXTLONG	<arcPos,entCSize,entPos,entSize,recPos>
 	EXTBYTE	<entMethod,entFlags,dirTab,argBuf,innerDir,patFCB,entBuf>
 	EXTBYTE	<entName,entFCB,lastDir,outName,isImg>
 
@@ -185,8 +186,13 @@ ga7:	lodsb
 	je	ga2
 	dec	si
 	jmp	ga7
+;
+; COMMAND's LOAD (which has no other way to see our exit code) reads STDOUT,
+; so this goes to STDERR.
+;
 ga9:	cmp	word ptr ds:[PSP_PARENT],0; will our parent display the usage?
 	jne	ga9a			; yes
+	call	swapStd
 	PRINTF	<"Usage error",13,10>
 ga9a:	mov	ax,(DOS_PSP_RETURN SHL 8) OR ERR_USAGE
 	int	21h
@@ -230,19 +236,38 @@ ga12a:	inc	[isCopy]
 	ret
 ga13:	mov	di,offset CMD_TYPE
 	mov	cl,5
+	push	si
+	repe	cmpsb
+	pop	si
+	je	ga13a
+	mov	di,offset CMD_LOAD
+	mov	cl,5
 	repe	cmpsb
 	jne	ga14
-	cmp	bx,offset args + 4	; TYPE needs exactly 1 argument,
-	jne	ga14
+	inc	[typeHdl]		; (STDERR)
+ga13a:	cmp	bx,offset args + 4	; TYPE and LOAD need exactly 1
+	jne	ga14			; argument,
 	cmp	[swFlags],cx		; and no switches
 	jne	ga14
-	or	[swFlags],SW_TYPE
+;
+; LOAD's STDOUT is for nothing but the file, so exchange it with STDERR, and
+; then all of our messages go there instead.
+;
+	cmp	[typeHdl],STDOUT	; TYPE?
+	je	ga13b			; yes
+	call	swapStd
+ga13b:	or	[swFlags],SW_TYPE
 	mov	[outMax],TYPE_LEN
 	mov	si,offset NAME_FILE	; (for "Unable to write file")
 	mov	di,offset outName
 	call	copyStr
 	jmp	ga12a
 ga14:	jmp	ga9
+swapStd:
+	mov	ax,word ptr ds:[PSP_PFT][STDOUT]
+	xchg	al,ah
+	mov	word ptr ds:[PSP_PFT][STDOUT],ax
+	ret
 ENDPROC	getArgs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -956,7 +981,7 @@ DEFPROC	noMatch
 	mov	al,[pathChar]
 	mov	[si-1],al		; put the name back together
 nm1:	mov	si,[args+2]
-	mov	al,ERR_NOFILE
+	mov	ax,ERR_NOFILE
 	call	arcError
 	clc
 	ret
@@ -1070,7 +1095,9 @@ ENDPROC	listTotals
 ; A file that has bad data, or that we can't decompress, is reported, and then
 ; we continue with the next one; an error reading or writing is the end.
 ;
-; TYPE is a COPY to STDOUT (and never has /S).
+; TYPE is a COPY to STDOUT (and never has /S), and so is LOAD, but of only one
+; file, so wildcards aren't allowed; and as in COMMAND, if the name has no
+; extension, it's a BAT file, or else a BAS file (see LOAD_EXTS).
 ;
 ; Inputs:
 ;	None
@@ -1087,15 +1114,30 @@ ENDPROC	listTotals
 ;
 DEFPROC	copyArc
 	test	byte ptr [swFlags+1],SW_TYPE SHR 8
-	jnz	ca1			; (outDir is 0)
+	jnz	ca0			; (outDir is 0)
 	call	getOutput
+ca0:	cmp	[typeHdl],STDERR	; LOAD?
+	jne	ca1			; no
+	cmp	[patWild],0
+	jne	ca0b
+	mov	si,offset LOAD_EXTS
+	cmp	patFCB.FCB_NAME+8,' '	; is there an extension?
+	jne	ca1			; yes
+ca0a:	mov	di,offset patFCB + FCB_NAME + 8
+	movsw				; no, so try the next one
+	movsb
+	mov	[nextExt],si
+	call	rewind
 ca1:	call	nextEntry
 	jnc	ca2
 	stc
 	jnz	ca9
 	cmp	[listed],0		; that was the last one
 	jne	ca9			; (carry is clear)
-	jmp	noMatch			; and none of them matched
+	mov	si,[nextExt]		; and none of them matched
+	cmp	byte ptr [si],0		; is there another extension to try?
+	jne	ca0a			; yes
+ca0b:	jmp	noMatch
 ca9:	ret
 ca2:	call	matchDir
 	jc	ca1
@@ -1117,8 +1159,10 @@ ca4:	call	matchName
 	call	setOutput
 	jc	ca1
 	call	extract
-	jnc	ca1
-	clc				; (the error was reported)
+	jc	ca4a
+	cmp	[typeHdl],STDERR	; LOAD?
+	jne	ca1			; no
+ca4a:	clc				; (any error was reported)
 	ret
 ENDPROC	copyArc
 
@@ -1290,6 +1334,11 @@ ENDPROC	setOutput
 ; complete line if it's on the console, so that what follows (eg, an error, or
 ; the name of the next file) starts on a new one.
 ;
+; For LOAD, the output is a pipe that COMMAND is loading a program from, and by
+; the time it reads any of it, the program that was loaded is gone, so first
+; decompress the file without any output, to make sure that we can.  An empty
+; file isn't a program, and COMMAND would think that we had reported an error.
+;
 ; Inputs:
 ;	outName = output file (or for TYPE, what an error should call it)
 ;
@@ -1316,7 +1365,7 @@ ex1:	call	chkEntry
 	call	askCopy
 	jc	ex2c			; (the answer was no)
 	call	findData
-	jc	ex7
+	jc	ex2b
 	mov	si,offset outName
 	mov	dx,si
 	sub	cx,cx
@@ -1331,6 +1380,7 @@ ex2c:	clc
 ex2a:	call	arcError
 	clc
 	ret
+ex2b:	jmp	ex7
 ex3a:	call	decodeFix
 	mov	bx,[outHdl]
 	jc	ex6
@@ -1343,9 +1393,29 @@ ex3a:	call	decodeFix
 	int	21h
 	jc	ex7			; (it couldn't be written)
 	ret
-ex4:	call	findData
+ex4:	mov	ax,[typeHdl]
+	cmp	al,STDERR		; LOAD?
+	jne	ex4d			; no
+	mov	cx,[entSize].LW
+	or	cx,[entSize].HW		; is the file empty?
+	jnz	ex4b			; no
+	jmp	badFormat		; (which doesn't return)
+ex4b:	push	ax
+	push	[entPos].LW		; (findData changes entPos)
+	push	[entPos].HW
+	call	findData
+	jc	ex4c
+	call	decodeFix		; (outHdl is still 0)
+ex4c:	pop	[entPos].HW
+	pop	[entPos].LW
+	pop	cx
 	jc	ex7
-	mov	[outHdl],STDOUT		; (flush may have changed it)
+	xchg	ax,cx
+ex4d:	push	ax
+	call	findData
+	pop	cx
+	jc	ex7
+	mov	[outHdl],cx		; (flush may have changed it)
 	call	decodeFix
 	pushf
 	push	ax
@@ -1469,7 +1539,8 @@ ENDPROC	chkEntry
 ; flags is set, and then we try again.
 ;
 ; We can't take back what TYPE prints, so if it could be affected by that bug,
-; first decompress it without any output, which sets bugFix if necessary.
+; first decompress it without any output, which sets bugFix if necessary.  LOAD
+; has already done that (see extract).
 ;
 ; Inputs:
 ;	See decode
@@ -1484,6 +1555,8 @@ ENDPROC	chkEntry
 ;	decodeFix, extract, verify
 ;
 DEFPROC	decodeFix
+	cmp	[outHdl],STDERR		; is this LOAD?
+	je	df1			; yes
 	mov	[bugFix],0
 	cmp	[outHdl],STDOUT		; is this TYPE?
 	jne	df1			; no
@@ -1571,6 +1644,8 @@ ENDPROC	askCopy
 CMD_DIR		db	"DIR",0
 CMD_COPY	db	"COPY",0
 CMD_TYPE	db	"TYPE",0
+CMD_LOAD	db	"LOAD",0
+LOAD_EXTS	db	"BATBAS",0	; what LOAD tries, in order
 NAME_FILE	db	"file",0
 SWITCHES	db	"FNRTZVWSYB"	; (see arc.inc's SW_* values)
 SWITCHES_LEN	equ	$ - SWITCHES
@@ -1595,6 +1670,8 @@ narrow		db	0		; nonzero if a console is too narrow
 	DEFWORD	arcHdl,0
 	DEFWORD	swFlags,0		; switches (SW_*)
 	DEFWORD	outHdl,0
+typeHdl		dw	STDOUT		; TYPE's outHdl (STDERR for LOAD)
+nextExt		dw	LOAD_EXTS + 6	; -> next of LOAD_EXTS (if any)
 	DEFWORD	entLast,0		; -> last part of entName
 	DEFWORD	errVerb,<offset VERB_OPEN>
 MAX_ARGS	equ	3

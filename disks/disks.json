@@ -293,7 +293,7 @@
         "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room",
         "for them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS,",
         "too, so that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
-        "B:\\BD\\DEMOS\\HELLO)."
+        "B:\\BD\\DEMOS\\HELLO).  CDTESTS.BAS, which needs a CD-ROM drive, is only on the hard disk, to save room."
       ],
       "title": "BASIC-DOS Tests",
       "data": true,
@@ -302,7 +302,7 @@
         "BD/DEMOS": [ "[BD/DEMOS]" ],
         "TESTS": [ "[TESTS]" ],
         "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
-        "TESTS/MISC": [ "[TESTS/MISC]" ],
+        "TESTS/MISC": [ "[TESTS/MISC]", "-CDTESTS.BAS" ],
         "TOOLS": [ "[TOOLS]" ]
       }
     },

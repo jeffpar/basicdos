@@ -135,13 +135,15 @@ COPY's *output* can be an archive, too, which adds the files to it, compressing 
 	COPY SRC FOO.ZIP\SRC\ /S
 	COPY README.TXT FOO.ARC\
 
-Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR, COPY, and TYPE can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR, TYPE, and COPY can refer to them (so `DEL FOO.ZIP\README.TXT` doesn't work).  COMMAND runs [ARCHIVE.COM](../external/archive/) to do the work, so ARCHIVE.COM must be in the current directory or [PATH$](../basic/func/#path), with about 57K of free memory (and 32K more to add files); see its page for the kinds of archives it can read and write, and the errors it reports.
+Without a path character after its name, an archive is a file like any other (eg, `DIR FOO.ZIP /V` or `COPY FOO.ZIP B:`).  All of their other options work with files in an archive, except for DIR's `/A` (every file in an archive is listed, hidden or not), and `/F` lists names that DIR, COPY, and TYPE can use (eg, `C:\FOO.ZIP\SRC\MAIN.ASM`).  Sorting (`/N`, `/T`, or `/Z`) needs up to 64K more memory, which is enough for 3,000 files or more.  Only DIR, TYPE, COPY, and [LOAD](#load) can refer to them (so `DEL FOO.ZIP\README.TXT` doesn't work).  COMMAND runs [ARCHIVE.COM](../external/archive/) to do the work, so ARCHIVE.COM must be in the current directory or [PATH$](../basic/func/#path), with about 57K of free memory (and 32K more to add files); see its page for the kinds of archives it can read and write, and the errors it reports.
 
 ### LOAD
 
 > LOAD *file*
 
 Loads the specified BAS or BAT file without running it, so that it can be [LIST](../system/#list)ed or [RUN](../system/#run).  If no extension is specified, BAT is tried first, and then BAS (as when running a program).  If the file isn't in the current directory, and its name doesn't include a drive or directory, LOAD searches the directories listed in [PATH$](../basic/func/#path), as running a program does.  The file can be a text file or a tokenized BAS file saved by BASICA or GW-BASIC (but not a protected one).  LOAD can't be used inside a BAS or BAT file yet (it reports "Not allowed in a program"); to run another program from a BAS or BAT file, just use its name.
+
+The *file* can also be in an ARC, ZIP, or IMG file (eg, `LOAD FOO.ZIP\BAR.BAS`, or just `LOAD FOO.ZIP\BAR`); see [Archives](#archives).  Wildcards aren't allowed.  If the file isn't there, or its data is damaged, the program that was already loaded isn't affected.  [ARCHIVE.COM](../external/archive/) decompresses the file in another session while LOAD loads it, so there must be a free session (see [SESSIONS=](../../cfg/#sessions)), and as with TYPE, there must be enough memory for all of COMMAND.COM.  To save the program, use [SAVE](#save) with a new file name.
 
 > LOAD *drive*: [*disk*|*n*]
 

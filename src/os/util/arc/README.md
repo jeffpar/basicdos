@@ -2,7 +2,7 @@
 
 This directory contains the sources for `ARCHIVE.COM` (`ARCHIVE DIR archive [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]` or `ARCHIVE COPY archive [output] [/S] [/Y]` or `ARCHIVE TYPE archive`), which lists, extracts, and prints the files in ARC, ZIP, and IMG (disk image) files, and adds files to ARC and ZIP files.  COMMAND.COM runs it when the input of DIR, COPY, or TYPE (or the output of COPY) is an archive followed by a path character (eg, `DIR FOO.ZIP\` or `COPY *.TXT FOO.ZIP\`), passing along the entire command (see `arcSpec` in [copyopt.asm](../../cmd/copyopt.asm)).
 
-- `archive.asm`: the arguments, the DIR, COPY, and TYPE commands, and their messages
+- `archive.asm`: the arguments, the DIR, COPY, TYPE, and LOAD commands, and their messages
 - `arcdir.asm`: finds an archive's entries (the local headers of an ARC file, or the central directory of a ZIP file) and converts their names
 - `arcsort.asm`: sorts the entries for `DIR /N`, `/T`, and `/Z`
 - `arcio.asm`: reads the input, writes the output (through a window of up to 32K, which the decompressors copy earlier data from), and updates the CRC (`decode`, whose `METHODS` table lists the decompressors)

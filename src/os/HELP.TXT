@@ -1,8 +1,8 @@
 [f]ABS(*x*)
 Returns the absolute value of *x*.
 
-[e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *input* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive*
-Lists, compresses, extracts, or prints files in an ARC or ZIP archive file, or lists, extracts, or prints files in an IMG disk image file.  This is launched automatically by DIR, COPY, and TYPE commands whenever an archive (or disk image) is the source or destination.
+[e]ARCHIVE DIR *archive* [~F] [~N] [~R] [~S] [~T] [~V] [~W] [~Z] or ARCHIVE COPY *input* [*output*] [~S] [~Y] or ARCHIVE TYPE *archive* or ARCHIVE LOAD *archive*
+Lists, compresses, extracts, or prints files in an ARC or ZIP archive file, or lists, extracts, or prints files in an IMG disk image file.  This is launched automatically by DIR, COPY, TYPE, and LOAD commands whenever an archive (or disk image) is the source or destination.
 
 [f]ARG$[(*n*)]
 Returns argument *n* of the command line that ran the current BAS or BAT file (0 is the file's name), or all the arguments if *n* is omitted.
@@ -378,7 +378,7 @@ Use the other options to list disk drives, open files and devices, loaded librar
 Lists program lines like LIST, but to the printer (PRN, normally LPT1).
 
 [b]LOAD *file* or LOAD *drive*: [*disk*|*n*]
-Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC (which needs all of COMMAND; see HELP CORE).  LOAD can't be used in a program.
+Loads the specified BAS or BAT file (searching PATH$ if necessary), which can be text or a tokenized BAS file saved by BASICA or GW-BASIC (which needs all of COMMAND; see HELP CORE), and which can be in an ARC, ZIP, or IMG file (eg, LOAD FOO.ZIP\BAR.BAS).  LOAD can't be used in a program.
 In PCjs, LOAD *drive*: puts the *disk* whose name has the specified words (or which has the specified file, eg, ADVENT.EXE) in the drive, or lists the matches (*n* picks one); without a *disk*, it prints the drive's disk.
 
 [f]LOC(*n*)

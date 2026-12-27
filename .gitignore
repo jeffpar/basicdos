@@ -11,6 +11,7 @@ tmp/
 package-lock.json
 private.md
 private-discs.json
+private-menu.json
 /_site
 /disks/debug
 /node_modules

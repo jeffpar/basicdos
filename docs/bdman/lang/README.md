@@ -207,7 +207,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
 - DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` options
 - COPY's `/S` option (and COPY overwrites files without asking first)
-- DIR, COPY, and TYPE of the files in an ARC or ZIP file
+- DIR, COPY, TYPE, and LOAD of the files in an ARC or ZIP file
 - KILL and START
 - Floating-point: constants like 1.5, and the functions ABS, ATN, COS, EXP, FIX, INT, LOG, SIN, SQR, and TAN (all numbers are 32-bit integers)
 

@@ -1,6 +1,6 @@
-	REM ARCS.BAS: tests DIR, COPY, and TYPE of archives, which run
-	REM ARCHIVE.COM, DIR /V, COPY to new archives, and DIR and COPY of a
-	REM disk image.
+	REM ARCS.BAS: tests DIR, COPY, TYPE, and LOAD of archives, which run
+	REM ARCHIVE.COM, DIR /V, COPY to new archives, and DIR, COPY, and LOAD
+	REM of a disk image.
 	REM ARCS.ZIP and ARCS.ARC have copies of one text file, each stored or
 	REM compressed with a different method (its name says which; SHRINK2 is
 	REM PKZIP 0.92's), and PKZIP 1.02 and ARC 5.12 can extract them all.
@@ -68,6 +68,7 @@
 	MOUNT D: ARCN.IMG
 	IF ERRORLEVEL THEN PRINT "ARCS image skipped (no VDISK drive D:)" ELSE GOSUB 300
 	DEL ARCN.IMG
+	GOSUB 400
 	DEL ARCN.ZIP
 	DEL ARCN.ARC
 	REM TYPE's output must match, too
@@ -131,6 +132,7 @@
 	COPY ARCN.IMG\SUB\SHRINK2.TXT ARCT\IMAGE.TXT
 	F$ = "ARCT\IMAGE.TXT" : GOSUB 200
 	DEL F$
+	A$ = "ARCN.IMG\SUB\SHRINK2.TXT" : GOSUB 500
 	COPY ARCT\ONE.TXT ARCN.IMG\
 	IF ERRORLEVEL = 0 THEN PRINT "COPY into image failed" : FAILS = FAILS + 1
 	REM Change ONE.TXT's size in the image to 4000000001, to check that DIR
@@ -154,4 +156,45 @@
 	WEND
 	CLOSE #1
 	IF N <> 3 THEN PRINT "DIR large file failed" : FAILS = FAILS + 1
+	RETURN
+	REM Test LOAD, including a tokenized program (LET A=26 and PRINT A)
+	REM with a CTRL-Z in it (26), and more data after it than a pipe can
+	REM hold, which LOAD must find without an extension
+400	A$ = "ARCS.ZIP\IMPLODE.TXT" : GOSUB 500
+	A$ = "ARCS.ARC\CRUNCH8.TXT" : GOSUB 500
+	F$ = "ARCT\TOKENS.BAS"
+	OPEN F$ FOR OUTPUT AS #1
+	PRINT #1, CHR$(255); MKI$(1); MKI$(10); CHR$(136); " A"; CHR$(231); CHR$(15); CHR$(26); CHR$(0);
+	PRINT #1, MKI$(1); MKI$(20); CHR$(145); " A"; CHR$(0); MKI$(0);
+	FOR I = 1 TO 4 : PRINT #1, STRING$(250, 26); : NEXT
+	CLOSE #1
+	COPY F$ ARCN.ZIP\
+	DEL F$
+	REM A LOAD that fails must leave the program alone
+	OPEN "ARCS.TMP" FOR OUTPUT AS #1
+	PRINT #1, "LOAD ARCN.ZIP\TOKENS"
+	PRINT #1, "LOAD ARCN.ZIP\NONE"
+	PRINT #1, "IF ERRORLEVEL THEN SAVE ARCT\LOAD.TXT"
+	PRINT #1, "EXIT"
+	CLOSE #1
+	COMMAND < ARCS.TMP > ARCT\LOAD.OUT
+	OPEN "ARCT\LOAD.TXT" FOR INPUT AS #1
+	LINE INPUT #1, A$
+	LINE INPUT #1, B$
+	CLOSE #1
+	IF A$ <> "10 LET A=26" OR B$ <> "20 PRINT A" THEN PRINT "LOAD tokens failed" : FAILS = FAILS + 1
+	DEL ARCT\LOAD.TXT
+	DEL ARCT\LOAD.OUT
+	RETURN
+	REM LOAD A$ (a copy of ARCT\STORE.TXT) and check it.  LOAD can't be
+	REM used in a program, so another COMMAND loads it, and then saves it
+500	OPEN "ARCS.TMP" FOR OUTPUT AS #1
+	PRINT #1, "LOAD "; A$
+	PRINT #1, "SAVE ARCT\LOAD.TXT"
+	PRINT #1, "EXIT"
+	CLOSE #1
+	COMMAND < ARCS.TMP > ARCT\LOAD.OUT
+	F$ = "ARCT\LOAD.TXT" : GOSUB 200
+	DEL F$
+	DEL ARCT\LOAD.OUT
 	RETURN

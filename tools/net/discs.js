@@ -4,8 +4,7 @@
  * @license MIT <https://www.pcjs.org/LICENSE.txt>
  *
  * The images are in the folders named by machines/pcx86/private-discs.json, which isn't part of the repository.  It's a
- * disc list (see DiskMenu in machines/pcx86/modules/v2/diskmenu.js) that every CD-ROM drive on the developer server's
- * pages loads, if it exists (see hdc_discs in _includes/machine.html), with an "@folder" for each of its menus:
+ * disc list (see DiskMenu in machines/pcx86/modules/v2/diskmenu.js) with an "@folder" for each of its menus:
  *
  *      {
  *        "@menus": {
@@ -17,7 +16,19 @@
  *        }
  *      }
  *
- * The menus in each of those are its own folders, or at least the ones with an image in them somewhere.  We serve:
+ * Every CD-ROM drive on the developer server's pages lists those menus inside a "Private" menu, from another list that
+ * isn't part of the repository, machines/pcx86/private-menu.json, if it exists (see hdc_discs in _includes/machine.html):
+ *
+ *      {
+ *        "@menus": {
+ *          "Private": {
+ *            "@menu": "/machines/pcx86/private-discs.json",
+ *            "@prefix": "http://localhost:5151/private/?"
+ *          }
+ *        }
+ *      }
+ *
+ * The menus in each folder's own list are its folders, or at least the ones with an image in them somewhere.  We serve:
  *
  *      /private/?Software/discs.json                   the menus and discs in a folder
  *      /private/?Software/Games/GAMES-CD001.iso        a disc (which must be read with Range requests)

@@ -63,7 +63,7 @@
 # and BD/BIN and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with
 # BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, and BD/SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
 # with ROOT and BD (BIN, SYS, and FNT), the BASICDOS-360K-TESTS diskette with BD/DLL, BD/DEMOS,
-# TESTS (and its REGRESS and MISC subfolders), and TOOLS, and the BASICDOS-20MB
+# TESTS (and its REGRESS and MISC subfolders, except CDTESTS.BAS), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, BD/DEMOS/WOLF3D, and WOLF3D.BAT
 # in BD/DEMOS, SRC, and the build tools in TOOLS/BIN, with the C compiler's include
 # files and libraries in TOOLS/INC and TOOLS/LIB, and the C startup,

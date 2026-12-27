@@ -10,7 +10,7 @@
 ; The parts of COPY that aren't in COMMAND's core: asking before a typed COPY
 ; overwrites a file (unless /Y was specified), /S (subdirectories), and copying
 ; from and to archives (which ARCHIVE.COM reads and writes; see arcSpec, which
-; DIR and TYPE use, too).
+; DIR, TYPE, and LOAD use, too).
 ; This module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
 ; loaded, copyOpen overwrites files without asking, cmdType reaches copySubs
 ; through genUpper, which reports "Not enough memory", and a path that goes
@@ -22,9 +22,10 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<chkDir,chkStrVar,closeInput,cmdCopy,cmdDir,cmdFile,cmdType>
-	EXTNEAR	<copySelf,copyWild,fileError,getToken>
-	EXTNEAR	<openError,openOutput,printCRLF,scanSpec,walkFiles>
+	EXTNEAR	<chkDir,chkProgram,chkStrVar,closeInput,cmdCopy,cmdDir,cmdFile>
+	EXTNEAR	<cmdLoad,cmdType,copySelf,copyWild,fileError,getToken>
+	EXTNEAR	<openError,openOutput,openPipe,printCRLF,readInput,scanSpec>
+	EXTNEAR	<waitPipes,walkFiles>
 	EXTBYTE	<VERB_MD>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
@@ -126,13 +127,19 @@ ENDPROC	askCopy
 ;
 ; arcSpec
 ;
-; Check whether DIR's or TYPE's filespec, or COPY's input, goes into an archive
-; (or in other words, through a file: eg, "FOO.ZIP\", "FOO.ZIP\*.TXT", or
-; "FOO.ZIP\SRC\*.ASM"), or whether COPY's output does (where a ZIP or ARC file
-; that doesn't exist yet counts, too: eg, "NEW.ZIP\").  If so, run ARCHIVE.COM
-; with the command we were given (eg, "DIR FOO.ZIP\ /S" runs "ARCHIVE DIR
-; FOO.ZIP\ /S"), which does the rest; if it's a COPY that isn't supposed to ask
-; before overwriting a file (see askCopy), then add /Y to it.
+; Check whether the filespec of DIR, TYPE, or LOAD, or COPY's input, goes into
+; an archive (or in other words, through a file: eg, "FOO.ZIP\",
+; "FOO.ZIP\*.TXT", or "FOO.ZIP\SRC\*.ASM"), or whether COPY's output does (and
+; there, a ZIP or ARC file that doesn't exist yet counts, too: eg, "NEW.ZIP\").
+; If so, run ARCHIVE.COM with the command we were given (eg, "DIR FOO.ZIP\ /S"
+; runs "ARCHIVE DIR FOO.ZIP\ /S"), which does the rest; if it's a COPY that
+; isn't supposed to ask before overwriting a file (see askCopy), then add /Y to
+; it.
+;
+; For LOAD (eg, "LOAD FOO.ZIP\BAR.BAS"), ARCHIVE runs in another session, as it
+; would in a pipeline, and cmdLoad loads the program from its pipe.  If ARCHIVE
+; reports an error instead, there's nothing in the pipe, and then the program
+; that's already loaded isn't affected.
 ;
 ; We know only that it's a file; ARCHIVE checks that it's an archive.  It also
 ; checks the arguments, and if they're invalid, its exit code is ERR_USAGE, so
@@ -162,6 +169,8 @@ DEFPROC	arcSpec
 	cmp	dx,offset cmdDir
 	je	as0
 	cmp	dx,offset cmdType
+	je	as0
+	cmp	dx,offset cmdLoad
 	je	as0
 	cmp	dx,offset cmdCopy
 	jne	as9
@@ -268,7 +277,12 @@ cp9:	pop	bp
 	ret
 as1a:	add	sp,10			; discard everything we pushed,
 	pop	ax			; our return address, and the handler
-	mov	dl,0			; DL = 0 (no /Y)
+	cmp	ax,offset cmdLoad
+	jne	as1b
+	call	chkProgram		; is a program running?
+	jc	as9			; yes, so it's an error
+	mov	ax,offset cmdLoad
+as1b:	mov	dl,0			; DL = 0 (no /Y)
 	TESTSW	<'Y'>			; /Y?
 	jnz	as2			; yes
 	cmp	ax,offset cmdCopy
@@ -278,7 +292,9 @@ as1a:	add	sp,10			; discard everything we pushed,
 	test	[bx].CMD_FLAGS,CMD_SINGLE ; COMMAND /C?
 	jz	as3			; no
 as2:	inc	dx			; DL = 1 (/Y)
-as3:	sub	sp,ARC_SIZE
+as3:	push	bp
+	xchg	bp,ax			; BP = the command's handler
+	sub	sp,ARC_SIZE
 	mov	di,sp
 	mov	ax,'A' OR ('R' SHL 8)
 	stosw
@@ -302,6 +318,9 @@ as4:	mov	si,[bx].TOKENBUF.TOK_DATA[0].TOKLET_OFF
 	mov	al,' '			; since a path char can follow it
 	stosb
 	mov	cl,ARC_MAX
+	cmp	bp,offset cmdLoad
+	jne	as5
+	lea	si,[bx].LINEBUF		; (LOAD's argument is the filespec)
 as5:	lodsb
 	cmp	al,CHR_RETURN		; the end?
 	jbe	as7			; yes
@@ -321,10 +340,67 @@ as7:	mov	al,0
 	mov	cx,7
 	lea	di,[bx].TOKENBUF
 	mov	[bx].CMD_ARG,ch		; it's the first command, so cmdFile
-	call	cmdFile			; waits for it
-	mov	si,sp
+	cmp	bp,offset cmdLoad	; waits for it (unless it's LOAD)
+	je	as11
+	call	cmdFile
+as10:	mov	si,sp
 	lea	sp,[si+ARC_SIZE]	; (carry unchanged)
+	pop	bp
 	ret
+;
+; Since it's not the first command, cmdFile starts ARCHIVE in another session,
+; with HDL_OUTFILE as its STDOUT.  If LOAD is in a pipeline itself (eg, "LOAD
+; FOO.ZIP\BAR.BAS | MORE"), PIPE_SCB has its sessions, which are waiting for us
+; (and parseDOS saved it), so we have to forget them.
+;
+as11:	call	openPipe		; AX = handle
+	jc	as10			; (the error was reported)
+	xchg	bp,ax			; BP = handle
+	mov	[bx].HDL_OUTFILE,bp
+	mov	[bx].PIPE_SCB.LW,0
+	mov	[bx].PIPE_SCB.HW,0
+	inc	[bx].CMD_ARG
+	call	cmdFile
+	jc	as10			; (the error was reported)
+	mov	bx,ds:[PSP_HEAP]
+	mov	[bx].HDL_INPUT,bp
+	call	as15			; wait for something to load
+	jc	as12
+	push	bx
+	push	ax
+	mov	bx,bp
+	mov	ah,DOS_HDL_DUP
+	int	21h			; AX = a handle for cmdLoad to close
+	pop	cx			; CX = number of bytes read
+	pop	bx
+	jc	as12
+	mov	[bx].HDL_INPUT,ax
+	mov	si,sp			; SI -> "ARCHIVE LOAD filespec"
+	sub	dx,dx			; DX = 0 (it's already open)
+	call	cmdLoad
+;
+; ARCHIVE can't end until everything it writes has been read, and cmdLoad reads
+; only as much as it needs (eg, not what follows a tokenized program).
+; cleanUpTo closes our own handle.
+;
+as12:	pushf
+	mov	bx,ds:[PSP_HEAP]
+	mov	[bx].HDL_INPUT,bp
+as13:	call	as15
+	jnc	as13
+	call	waitPipes
+	popf
+	jmp	as10
+;
+; Read as much as we can into LINEBUF: AX = number of bytes, or carry is set if
+; there's nothing left (modifies CX, DX, and SI).
+;
+as15:	lea	si,[bx].LINEBUF
+	mov	cx,size LINEBUF
+	call	readInput
+	jc	as16
+	cmp	ax,1			; (carry set if AX is 0)
+as16:	ret
 ENDPROC	arcSpec
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -46,7 +46,7 @@ CODE	segment word public 'CODE'
 ; Inputs:
 ;	entMethod, entPos, entCSize, entSize, and entCRC describe the data
 ;	arcHdl and outHdl = handles (outHdl is 0 if there's no output file,
-;	or STDOUT for TYPE)
+;	STDOUT for TYPE, or STDERR for LOAD, which exchanged them)
 ;
 ; Outputs:
 ;	Carry clear if successful, and DX:AX = the CRC (the 32-bit one, if
@@ -463,7 +463,7 @@ fl1:	push	cx
 fl1a:	mov	dx,si			; DS:DX -> buffer
 	mov	ah,DOS_HDL_WRITE
 	int	21h
-	jc	fl8
+	jc	fl8a
 	cmp	ax,cx
 	mov	ax,ERR_DISKFULL
 	jne	fl8
@@ -482,6 +482,8 @@ fl2:	pop	cx
 	pop	ax
 	ret
 fl7:	jmp	decDone
+fl8a:	cmp	bl,STDERR		; is this LOAD?
+	je	fl2			; yes (COMMAND doesn't want the rest)
 fl8:	mov	[errVerb],offset VERB_WRITE
 	jmp	decErr
 ENDPROC	flush

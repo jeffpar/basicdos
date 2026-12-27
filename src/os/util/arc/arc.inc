@@ -189,7 +189,7 @@ ENTF_BIT2	equ	04h	; implode: the literals have a tree, too
 ; Values of swFlags: each switch's bit is 1 SHL the number of letters that
 ; follow it in SWITCHES (see getArgs); SW_TYPE isn't a switch.
 ;
-SW_TYPE		equ	400h	; the command is TYPE
+SW_TYPE		equ	400h	; the command is TYPE (or LOAD)
 SW_F		equ	200h	; full names only
 SW_N		equ	100h	; sort by name
 SW_R		equ	80h	; reverse the sort

@@ -9,7 +9,8 @@ permalink: /docs/bdman/cmd/external/archive/
 > ARCHIVE DIR *archive* [/F] [/N] [/R] [/S] [/T] [/V] [/W] [/Z]  
 > ARCHIVE COPY *archive* [*output*] [/S] [/Y]  
 > ARCHIVE COPY *input* *archive* [/S] [/Y]  
-> ARCHIVE TYPE *archive*
+> ARCHIVE TYPE *archive*  
+> ARCHIVE LOAD *archive*
 
 Lists the files in an ARC or ZIP file, extracts them, displays their contents, or adds files to it.  It can also list, extract, and display the files in a [disk image](#disk-images) (an IMG file).  There's usually no need to run it by name, since [DIR, COPY, and TYPE](../../disk/#archives) run it when their input (or COPY's output) is an archive followed by the path character: `DIR FOO.ZIP\` is the same as `ARCHIVE DIR FOO.ZIP\`.  They need the path character, to tell an archive's contents from the archive itself, but since ARCHIVE only works with their contents, it's optional for its input (eg, `ARCHIVE DIR FOO.ZIP`).
 
@@ -44,6 +45,8 @@ Only one of `/N`, `/T`, and `/Z`, and only one of `/F`, `/V`, and `/W`, can be u
 Like COPY, ARCHIVE COPY asks before overwriting a file (`Y` for yes, `N` to skip the file, or `A` for yes to all), unless `/Y` is used, or the COPY is in a BAT or BAS file or run by COMMAND /C.  Each extracted file gets the date and time that the archive has for it.
 
 Like TYPE, ARCHIVE TYPE displays the contents of one file, or with wildcards (or just a directory), the name and contents of every matching file, and a CTRL-Z ends the contents of each one.  It has no options.  A damaged file is reported after its contents, except for an imploded one, which is checked before anything is displayed.
+
+ARCHIVE LOAD is what [LOAD](../../disk/#load) runs, to load a program from an archive (eg, `LOAD FOO.ZIP\BAR.BAS`).  It writes one file to its standard output, exactly as it is (a CTRL-Z doesn't end it, since a tokenized BAS file can contain one), and only after checking that all of it can be decompressed.  Wildcards aren't allowed, and if the name has no extension, BAT is tried first, and then BAS.  Any error is displayed on the console, even if the output is redirected.
 
 ### Adding Files
 
