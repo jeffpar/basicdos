@@ -158,13 +158,13 @@
         "The Serial Debugger diskette is the only demo diskette with BD/BAS, since its pages load the Tests diskette,",
         "which has no room for it, in drive B:, and some of their machines have no hard disk (or an empty one, which",
         "FORMAT sets up).  It leaves out the networking utilities, and ATTRIB.BAS, COMP.BAS, DISKCOPY.BAS,",
-        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TREE.BAS, and VOL.BAS, to leave room (its DEBUG copy is full, and a disk",
+        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TOUCH.BAS, TREE.BAS, and VOL.BAS, to leave room (its DEBUG copy is full, and a disk",
         "that doesn't fit isn't updated, which also stops the rest of its set's disks from being updated)."
       ],
       "config": "./machines/demos/bd/hd/debug/CONFIG.BD",
       "title": "BASIC-DOS Serial Debugger Demo",
       "folders": [ "demo", {
-        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ]
+        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TOUCH.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ]
       } ]
     },
     "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.BD", "title": "BASIC-DOS HD Serial Port Debugger Demo" },

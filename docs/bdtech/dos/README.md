@@ -28,7 +28,7 @@ The `DOS_*` names are defined in dosapi.inc (define DOSFUNC before including it)
 | 07h | DOS_TTY_IN | | AL = character read from CON; no CTRL-C checks |
 | 08h | DOS_TTY_READ | | AL = character read from CON; checks CTRL-C |
 | 09h | DOS_TTY_PRINT | DS:DX -> `$`-terminated string | |
-| 0Ah | DOS_TTY_INPUT | DS:DX -> input buffer (first byte = maximum characters, including the RETURN) | Second byte = # characters read (excluding the RETURN), followed by the characters |
+| 0Ah | DOS_TTY_INPUT | DS:DX -> input buffer (first byte = maximum characters, including the RETURN) | Second byte = # characters read (excluding the RETURN), followed by the characters; an LF at the beginning of a line is ignored, so that input redirected from a file can be read a line at a time |
 | 0Bh | DOS_TTY_STATUS | | AL = FFh if a character is available, 0 if not |
 | 0Ch | DOS_TTY_FLUSH | AL = function to invoke afterward (01h, 06h, 07h, 08h, or 0Ah) | Same as the function invoked |
 

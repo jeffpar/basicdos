@@ -264,12 +264,12 @@ DEFPROC	msc_gettime,DOS
 	xchg	ax,dx			; AX = "packed" time
 	mov	dh,al
 	and	dh,1Fh			; DH = seconds / 2
-	shl	dh,1			; DH = seconds
 	cmp	dl,100			; hundredths >= 100?
-	jb	mgt9
-	sub	dl,100
-	inc	dh
-mgt9:	mov	[bp].REG_DH,dh		; DH = seconds
+	jb	mgt9			; no (carry set)
+	sub	dl,100			; yes (carry clear, since DL < 200)
+mgt9:	cmc				; carry is the odd second, if any
+	rcl	dh,1			; DH = seconds (and carry is clear)
+	mov	[bp].REG_DH,dh
 	mov	[bp].REG_DL,dl		; DL = hundredths
 	ret
 ENDPROC	msc_gettime

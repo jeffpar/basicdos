@@ -62,10 +62,11 @@ fi
 # The fpe configuration keeps V86.COM, which mmutest.sh runs on every machine (V86TESTS needs an 80386, and elsewhere it
 # must report that V86 mode isn't available), but leaves out HELP.TXT (about 41K), so that there's still enough free space
 # for DOSTESTS, BUFTESTS, and EXPRERR; CMDS.BAT skips its HELP tests where HELP.TXT isn't found, and quick.sh runs CMDS
-# on the fpu configuration, too.
+# on the fpu configuration, too.  It also leaves out TOUCH.BAS, whose CMDS.BAT tests are skipped in the same way.
 #
 if [ "$(basename "$dir")" = fpe ]; then
     files_bin=($(manifest BD/BIN | grep -v -E '/(ARCHIVE\.COM|COMMAND\.(COM|OVL)|DEBUG\.COM|HELP\.TXT|MOUNT\.COM|SERVER\.COM)$'))
+    files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v '/TOUCH\.BAS$'))
 fi
 #
 # The fpu configuration, which has HELP.TXT instead, leaves out TESTS\MISC (which no script runs there; use fpe for

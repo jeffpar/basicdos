@@ -746,6 +746,9 @@ Returns the current time as a string in the form HH:MM:SS.
 Returns the number of seconds since midnight, with hundredths (eg, 45296.17).
 TIMER ON starts the seconds of ON TIMER, which then calls its handler each time they pass, OFF stops them, and STOP keeps counting but waits for TIMER ON to call the handler.
 
+[e]TOUCH *filespec*...
+Gives each matching file the current date and time, and creates a file that doesn't exist (eg, TOUCH *.BAS NOTES.TXT).  On the release diskettes, TOUCH is on Disk 2.
+
 [e]TR [~C] [~D] [~S] *set1* [*set2*]
 Copies input to output, replacing each character in *set1* with the matching character in *set2* (eg, DIR | TR a-z A-Z).
 Options:\

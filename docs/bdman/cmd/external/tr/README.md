@@ -31,4 +31,4 @@ A switch that isn't valid, or a missing set (or only *set1*, without `/D` or `/S
 
 Source: [tr.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/tr.asm)
 
-{% include footer.html prev="TEE:../tee/" next="TREE:../tree/" %}
+{% include footer.html prev="TOUCH:../touch/" next="TREE:../tree/" %}

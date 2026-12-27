@@ -320,7 +320,22 @@ VER | DIR
 IF ERRORLEVEL = 0 THEN PRINT "internal pipe target failed" : FAILS = FAILS + 1
 TREE /Z > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "TREE /Z failed" : FAILS = FAILS + 1
-REM The help of an internal or COM command with a usage error goes to the
+REM TOUCH updates matching files (keeping their contents), and creates a file
+REM only if its name has no wildcards (fpe has no TOUCH.BAS; see prep.sh)
+IF NOT EXISTS("\BD\BAS\TOUCH.BAS") THEN GOTO 125
+OPEN "T1.TMP" FOR OUTPUT AS #1 : PRINT #1, "touched" : CLOSE #1
+DOS &H3D02, 0, 0, "T1.TMP" : H = DOS(0) : DOS &H5701, H, 0, 33 : DOS &H3E00, H
+TOUCH T1.* T2.TMP
+IF ERRORLEVEL OR NOT EXISTS("T2.TMP") THEN PRINT "TOUCH failed" : FAILS = FAILS + 1
+D$ = DATE$ : D = (VAL(MID$(D$, 7)) - 1980) * 512 + VAL(D$) * 32 + VAL(MID$(D$, 4))
+L$ = DIR$("T1.TMP")
+IF CVI(MID$(L$, 4)) <> D OR CVL(MID$(L$, 6)) <> 9 THEN PRINT "TOUCH date failed" : FAILS = FAILS + 1
+DEL T1.TMP : DEL T2.TMP
+TOUCH *.ZZZ > E.TMP
+IF ERRORLEVEL <> 53 THEN PRINT "TOUCH *.ZZZ failed" : FAILS = FAILS + 1
+TOUCH T2.TMP /Z > E.TMP
+IF ERRORLEVEL <> 1 OR EXISTS("T2.TMP") THEN PRINT "TOUCH /Z failed" : FAILS = FAILS + 1
+125	REM The help of an internal or COM command with a usage error goes to the
 REM BAT's output (a BAS utility in T2.BAT would nest too deeply to compile;
 REM see genMore), and a switch is a usage error for HELP, too
 OPEN "T2.BAT" FOR OUTPUT AS #1 : PRINT #1, "TYPE /Z" : PRINT #1, "FIND /Z x"
@@ -345,6 +360,12 @@ REM SYSTEM is the same as END
 OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "SYSTEM 5 : END 6" : CLOSE #1
 T1
 IF ERRORLEVEL <> 5 THEN PRINT "SYSTEM failed" : FAILS = FAILS + 1
+REM LINE INPUT reads each line of redirected input (the 2nd one is blank)
+OPEN "T.TMP" FOR OUTPUT AS #1 : PRINT #1, "ab" : PRINT #1, "" : PRINT #1, "cd" : CLOSE #1
+OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "LINE INPUT A$ : LINE INPUT B$ : LINE INPUT C$"
+PRINT #1, "PRINT C$;B$;A$" : CLOSE #1
+T1 < T.TMP > E.TMP
+C$ = "LINE INPUT" : M$ = "cdab" : GOSUB 900
 DEL T1.BAS
 DEL T.TMP
 DEL E.TMP

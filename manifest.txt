@@ -106,6 +106,7 @@ src/os/util/bas/NET.BAS
 src/os/util/bas/PING.BAS
 src/os/util/bas/SYS.BAS
 src/os/util/bas/TERM.BAS
+src/os/util/bas/TOUCH.BAS
 src/os/util/bas/TREE.BAS
 src/os/util/bas/VOL.BAS
 src/os/util/bas/WEB.BAS

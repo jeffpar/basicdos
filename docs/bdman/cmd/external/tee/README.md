@@ -14,4 +14,4 @@ A switch that isn't valid, or a missing *file*, is a [usage error](../../#usage-
 
 Source: [tee.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/tee.asm)
 
-{% include footer.html prev="SYS:../sys/" next="TR:../tr/" %}
+{% include footer.html prev="SYS:../sys/" next="TOUCH:../touch/" %}

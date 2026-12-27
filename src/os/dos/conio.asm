@@ -1428,7 +1428,15 @@ rl3a:	cmp	al,cs:[si]		; key match?
 	loop	rl3a
 	cmp	al,CHR_RETURN		; no match, so RETURN?
 	je	rl8			; yes
-	call	con_add			; no, so add the character
+;
+; When input is redirected, the LF after a line's RETURN is still unread when
+; the next line is read, so ignore an LF at the beginning of a line.
+;
+	cmp	al,CHR_LINEFEED		; LF?
+	jne	rl3c			; no
+	test	dh,dh			; yes, at the beginning of a line?
+	jz	rl1			; yes, so ignore it
+rl3c:	call	con_add			; add the character
 	jmp	rl1
 rl3b:	call	word ptr cs:[si].EK_FUNC
 	jmp	rl1
