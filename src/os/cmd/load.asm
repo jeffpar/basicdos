@@ -18,6 +18,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<allocText,fitText,freeAllText,findProgram,genUpper>
 	EXTNEAR	<openInput,readInput,closeInput,openError,setName,loadDisk>
+	EXTNEAR	<callUpper,longLine>
 	IF DETOK
 	EXTNEAR	<loadTokens>
 	ENDIF
@@ -40,7 +41,8 @@ CODE    SEGMENT
 ;
 ; Outputs:
 ;	Carry clear if successful, set if error (the main function doesn't
-;	care whether this succeeds, but other callers do)
+;	care whether this succeeds, but other callers do); a line that's too
+;	long is an error, too, but the rest of the program is still loaded
 ;
 ; Modifies:
 ;	Any except DX
@@ -49,17 +51,15 @@ CODE    SEGMENT
 ;	arcSpec, cmdFile, doChain, mergeFile, runFile, KEYWORD_TOKENS (LOAD)
 ;
 DEFPROC	cmdLoad
-	LOCVAR	lineLabel,word		; current line label
 	LOCVAR	lineOffset,word		; current line offset
-	LOCVAR	pTextLimit,word		; current text block limit
-	LOCVAR	pLineBuf,word
 	LOCVAR	lineTerm,byte		; previous line terminator
+	LOCVAR	lineErr,byte		; 1 if any line was too long
 	LOCVAR	pFileExt,word
 
 	ENTER
 	ASSUME	DS:DATA
 	mov	[pFileExt],dx
-	mov	[lineTerm],0
+	mov	word ptr [lineErr],0	; (and lineTerm)
 	cmp	dx,offset cmdLoad	; called with an ambiguous name?
 	jne	lf1a			; no
 ;
@@ -76,29 +76,25 @@ DEFPROC	cmdLoad
 ; own text (and code), so for now, it's an error.
 ;
 lf0:	call	chkProgram		; is a program running?
-	jnc	lf0a			; no
-	jmp	lf13
-lf0a:	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
+	jc	lf1c			; yes
+	mov	dx,offset BAT_EXT	; try .BAT and then .BAS, if necessary,
 	call	findProgram		; as running does (see PATH$)
 	jc	lf1b
 
 lf1a:	test	dx,dx			; is the file already open?
-	jz	lf1c			; yes
+	jz	lf1d			; yes
 	call	openInput		; open the specified file
 	sbb	cx,cx			; CX = 0 (carry unchanged)
-	jnc	lf1c
+	jnc	lf1d
 lf1b:	call	openError		; report error (AX) opening file (SI)
-	jmp	lf13
+lf1c:	jmp	lf13
 
-lf1c:	push	cx
-	cmp	word ptr ds:[PSP_CODESIZE],offset setName
-	jbe	lf1d			; setName isn't loaded (see genUpper)
-	call	setName			; record the program's name
-lf1d:	call	freeAllText		; free any pre-existing blocks
+lf1d:	push	cx
+	mov	ax,offset setName
+	call	callUpper		; record the program's name (if we can)
+	call	freeAllText		; free any pre-existing blocks
 	call	allocText		; ES:DI -> new text block
-	jc	lf4y
-	mov	ax,es:[BLK_SIZE]
-	mov	[pTextLimit],ax
+	jc	lf4z
 ;
 ; For every complete line at DS:SI, determine the line label (if any), and
 ; then add the label # (2 bytes), line length (1 byte), and line contents
@@ -110,15 +106,14 @@ lf1d:	call	freeAllText		; free any pre-existing blocks
 ; read until the next readInput.
 ;
 	lea	si,[bx].LINEBUF
-	mov	[pLineBuf],si
 	pop	cx			; DS:SI contains CX bytes now
 
 lf3:	jcxz	lf4
-	cmp	[lineTerm],CHR_RETURN	; did the previous line end with CR?
-	jne	lf3a			; no
-	mov	[lineTerm],0
-	cmp	byte ptr [si],CHR_LINEFEED
-	jne	lf3a
+	mov	al,[si]
+	mov	ah,[lineTerm]
+	cmp	ax,(CHR_RETURN SHL 8) OR CHR_LINEFEED
+	jne	lf3a			; not a LINEFEED after a CR
+	mov	[lineTerm],al
 	inc	si			; skip LINEFEED from the previous line
 	dec	cx
 	jmp	lf3
@@ -126,15 +121,13 @@ lf3:	jcxz	lf4
 ; Check for a signature byte before looking for the end of the line, because
 ; a tokenized file may have no CR or LF in the first LINEBUF bytes.
 ;
-lf3a:	cmp	byte ptr [si],0FEh	; MSBASIC protected (FEh) files aren't
+lf3a:	cmp	al,0FEh			; MSBASIC protected (FEh) files aren't
 	IF DETOK			; supported, but tokenized (FFh) files
 	jb	lf3b			; are (see loadTokens)
 	je	lf4x
 	mov	ax,offset loadTokens
-	cmp	ax,ds:[PSP_CODESIZE]	; is the tokenized file loader loaded?
-	jae	lf4x			; no (see genUpper): invalid file
-	call	loadTokens
-	jc	lf4x
+	call	callUpper
+	jc	lf4x			; it failed (or isn't loaded)
 	jmp	short lf4z
 	ELSE
 	jae	lf4x			; (unless DETOK is zero)
@@ -150,127 +143,48 @@ lf3c:	lodsb
 	loop	lf3c
 lf3d:	xchg	si,dx			; restore SI; DX is how far we got
 	pop	cx
-	je	lf5			; we found the end of a line
+	jne	lf4
+	jmp	lf5			; we found the end of a line
 ;
 ; The end of the current line is not contained in our buffer, so "slide"
 ; everything at DS:SI down to LINEBUF, fill in the rest of LINEBUF, and try
 ; again, until there's nothing more to read, or no room for it (a pipe's reads
-; can return only part of a line).
+; can return only part of a line, and a read of zero bytes would close it).
 ;
-	push	cx
+lf4:	push	cx
+	lea	ax,[bx].LINEBUF
+	push	ax
 	push	di
 	push	es
 	push	ds
 	pop	es
-	mov	di,[pLineBuf]
+	xchg	di,ax
 	rep	movsb
+	mov	si,di			; DS:SI -> end of the partial line
 	pop	es
 	pop	di
 	pop	cx
-lf4:	mov	si,[pLineBuf]		; DS:SI has been adjusted
-;
-; At DS:SI+CX, read (size LINEBUF - CX) more bytes.
-;
 	push	cx
-	push	si
-	add	si,cx
-	mov	ax,size LINEBUF
-	sub	ax,cx
-	xchg	cx,ax
+	inc	ch			; CX -> end of LINEBUF (ie, + 256)
+	sub	cx,si			; CX = room left
+	jz	lf4e			; none, so the line is too long
 	call	readInput
-	pop	si
+	pop	si			; DS:SI -> LINEBUF
 	pop	cx
 	jc	lf4x
 	add	cx,ax
-	test	ax,ax
-	jz	lf4y			; if file is exhausted, we're done
-	jmp	lf3
-lf4x:	jmp	short lf10
+	test	ax,ax			; did we read anything?
+	jnz	lf3			; yes
+	test	cx,cx			; no, so is there a last line?
+	jnz	lf4a			; yes
 ;
-; Unless allocText failed, the file has been read, so we shrink its last text
-; block (ES:DI) to fit (see fitText).  An edit that needs more room splits it
-; (see insLine).
+; The file has been read, so we shrink its last text block (ES:DI) to fit (see
+; fitText).  An edit that needs more room splits it (see insLine).
 ;
-lf4y:	jc	lf4z
-	call	fitText
-lf4z:	jmp	lf12
-;
-; We found the end of another line starting at DS:SI and ending at DX.
-;
-lf5:	mov	[lineOffset],si
-	push	dx
-	DOSUTIL	ATOI32D			; DS:SI -> decimal string
-	ASSERT	Z,<test dx,dx>		; DX:AX is the result but keep only AX
-	mov	[lineLabel],ax
-	pop	dx
-	jc	lf5b			; no label #
-;
-; Digits followed by a backslash start a path (eg, 386\HELLO runs HELLO in a
-; folder named 386), not a label #.
-;
-	cmp	byte ptr [si],'\'
-	jne	lf6			; we found a label #
-	and	[lineLabel],0
-;
-; There's no label #, so keep any leading whitespace (which ATOI32D skipped),
-; so that SAVE and LIST show the line as it was.
-;
-lf5b:	mov	si,[lineOffset]
-	jmp	short lf7
-;
-; We've extracted the label #; skip over one intervening space.
-;
-lf6:	lodsb
-	cmp	al,CHR_SPACE
-	je	lf7
-	dec	si
-
-lf7:	dec	dx			; back up to the line terminator
-	sub	dx,si			; DX = # of chars on line (may be zero)
-	cmp	[pFileExt],offset BAS_EXT
-	jne	lf7a			; not a BAS file being run
-	call	leanLine
-;
-; Is there room for DX more bytes at ES:DI?
-;
-lf7a:	mov	ax,di
-	add	ax,dx
-	add	ax,3
-	cmp	ax,[pTextLimit]		; overflows the current text block?
-	jbe	lf8			; no
-;
-; No, there's not enough room, so allocate another text block.
-;
-	push	cx
-	push	si
-	call	allocText		; ES:DI -> new text block
-	pop	si
-	pop	cx
-	jc	lf11			; unable to allocate enough memory
-	mov	ax,es:[BLK_SIZE]
-	mov	[pTextLimit],ax
-
-lf8:	mov	ax,[lineLabel]
-	stosw
-	mov	al,dl
-	stosb
-	push	cx
-	mov	cx,dx
-	rep	movsb
-	mov	es:[BLK_FREE],di
-	pop	cx
-	mov	ax,si
-	sub	ax,[lineOffset]
-	sub	cx,ax
-;
-; Consume the line terminator and go back for more.
-;
-	lodsb
-	dec	cx
-	mov	[lineTerm],al		; remember terminator (CR or LF)
-	jmp	lf3
-
-lf10:	PRINTF	<"Invalid file format",13,10>
+lf4y:	call	fitText
+	shr	[lineErr],1		; set carry if any line was too long
+lf4z:	jmp	short lf12
+lf4x:	PRINTF	<"Invalid file format",13,10>
 
 lf11:	call	freeAllText
 	stc
@@ -282,6 +196,105 @@ lf12:	pushf
 lf13:	mov	dx,[pFileExt]		; restore DX for cmdFile calls
 	LEAVE
 	ret
+;
+; Everything left, up to any CTRLZ (which marks the end of some text files),
+; is the last line, so add the LINEFEED that it's missing.
+;
+lf4a:	push	si
+lf4b:	lodsb
+	cmp	al,CHR_CTRLZ
+	loopne	lf4b
+	jne	lf4c
+	dec	si			; SI -> CTRLZ
+lf4c:	mov	byte ptr [si],CHR_LINEFEED
+	mov	cx,si
+	pop	si
+	sub	cx,si			; was there only a CTRLZ?
+	jz	lf4y			; yes (carry clear)
+	inc	cx
+lf4d:	jmp	lf3
+;
+; The line is too long, so longLine (not in the core) reports it, and replaces
+; the rest of it with a terminator.
+;
+lf4e:	pop	si
+	pop	cx
+	mov	ax,offset longLine
+	call	callUpper
+	jc	lf4x
+	or	[lineErr],al
+	jmp	lf4d
+;
+; We found the end of another line starting at DS:SI and ending at DX.
+;
+lf5:	mov	[lineOffset],si
+	push	dx
+	DOSUTIL	ATOI32D			; DS:SI -> decimal string
+	ASSERT	Z,<test dx,dx>		; DX:AX is the result but keep only AX
+	pop	dx
+	jc	lf5b			; no label #
+;
+; Digits followed by a backslash start a path (eg, 386\HELLO runs HELLO in a
+; folder named 386), not a label #.
+;
+	cmp	byte ptr [si],'\'
+	jne	lf6			; we found a label #
+;
+; There's no label #, so keep any leading whitespace (which ATOI32D skipped),
+; so that SAVE and LIST show the line as it was.
+;
+lf5b:	sub	ax,ax			; AX = label # (none)
+	mov	si,[lineOffset]
+	jmp	short lf7
+lf5c:	jmp	short lf11		; (for a jump that's out of range)
+;
+; We've extracted the label #; skip over one intervening space.
+;
+lf6:	cmp	byte ptr [si],CHR_SPACE
+	jne	lf7
+	inc	si
+
+lf7:	push	ax			; save the label #
+	dec	dx			; back up to the line terminator
+	sub	dx,si			; DX = # of chars on line (may be zero)
+	cmp	[pFileExt],offset BAS_EXT
+	jne	lf7a			; not a BAS file being run
+	call	leanLine
+;
+; Is there room for DX more bytes at ES:DI?
+;
+lf7a:	mov	ax,di
+	add	ax,dx
+	add	ax,3
+	cmp	ax,es:[BLK_SIZE]	; overflows the current text block?
+	jbe	lf8			; no
+;
+; No, there's not enough room, so allocate another text block.
+;
+	push	cx
+	push	si
+	call	allocText		; ES:DI -> new text block
+	pop	si
+	pop	cx
+	jc	lf5c			; unable to allocate enough memory
+
+lf8:	pop	ax			; AX = label #
+	stosw
+	xchg	ax,dx			; AX = length
+	stosb
+	push	cx
+	xchg	cx,ax
+	rep	movsb
+	mov	es:[BLK_FREE],di
+	pop	cx
+;
+; Consume the line and its terminator, and go back for more.
+;
+	lodsb
+	mov	[lineTerm],al		; remember terminator (CR or LF)
+	sub	cx,si
+	add	cx,[lineOffset]
+	jmp	lf3
 ENDPROC	cmdLoad
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

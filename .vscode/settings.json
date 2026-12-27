@@ -1576,6 +1576,7 @@
     "RECNUM",
     "RECSIZE",
     "Redir",
+    "redirections",
     "redirector",
     "Redirector",
     "Reenumerate",

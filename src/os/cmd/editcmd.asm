@@ -15,8 +15,8 @@
 ; prompt or in a BAT file) that isn't valid BASIC run a program named like
 ; its keyword (see genCommands), isStrVar, which lets a string variable alone
 ; (eg, "PATH$") print its value, showUsage, which displays a command's usage
-; after a usage error (see cmdUsage), setName and loadDisk (see cmdLoad), and
-; listVars, for LIST VARS (which cmdList reaches through genUpper).
+; after a usage error (see cmdUsage), setName, longLine, and loadDisk (see
+; cmdLoad), and listVars, for LIST VARS (which cmdList reaches through genUpper).
 ;
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM): when
 ; only the core is loaded, cmdDOS refuses these commands with "Not enough
@@ -36,6 +36,7 @@ CODE    SEGMENT
 	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
 	EXTNEAR	<findVar,genPrintArgs,getToken,openError>
 	EXTNEAR	<genEnd,genLet,genNext,genReturn,genWend>
+	EXTNEAR	<firstLine,nextLine,readInput>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -742,6 +743,82 @@ sn5:	mov	al,' '
 	pop	si
 	ret
 ENDPROC	setName
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; longLine
+;
+; Reports a line that's too long for LINEBUF (ie, over 255 characters), with
+; its label # or, if it has none, its position in the file (see getLineNum),
+; and then reads the rest of it one byte at a time, so that its terminator
+; ends up at the end of LINEBUF.
+;
+; If the "line" starts with a CTRLZ, it's just whatever follows the text (eg,
+; padding), so we read (and ignore) the rest of the file instead.
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DS:SI -> LINEBUF (full)
+;
+; Outputs:
+;	If carry clear, CX = # bytes in LINEBUF, and AL = 1 (or both are zero
+;	if there are no more lines); otherwise, the file couldn't be read
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	cmdLoad (via callUpper)
+;
+DEFPROC	longLine
+	push	di
+	push	es
+	push	si
+	cmp	byte ptr [si],CHR_CTRLZ	; is this the end of the text?
+	je	lo6			; yes
+	DOSUTIL	ATOI32D			; DS:SI -> decimal string
+	jc	lo1			; no label #
+	cmp	byte ptr [si],'\'	; the start of a path (see cmdLoad)?
+	jne	lo3			; no, so AX = label #
+lo1:	sub	dx,dx			; count the lines loaded so far
+	call	firstLine
+lo2:	inc	dx			; (carry unchanged)
+	xchg	ax,dx
+	jc	lo3			; AX = position of this line
+	xchg	dx,ax
+	call	nextLine
+	jmp	lo2
+lo3:	PRINTF	<"Line buffer overflow in line %u",13,10>,ax
+	pop	si
+	push	si
+	add	si,size LINEBUF - 1
+lo4:	mov	cx,1
+	call	readInput
+	jc	lo9
+	test	ax,ax			; end of file?
+	mov	al,CHR_LINEFEED
+	jz	lo5			; yes, so end the line there
+	mov	al,[si]
+	cmp	al,CHR_RETURN
+	je	lo5
+	cmp	al,CHR_LINEFEED
+	jne	lo4
+lo5:	mov	[si],al
+	mov	cx,size LINEBUF
+	mov	al,1
+	jmp	short lo8
+lo6:	mov	cx,size LINEBUF
+	call	readInput
+	jc	lo9
+	mov	cx,ax
+	test	ax,ax			; end of file?
+	jnz	lo6			; no
+lo8:	clc
+lo9:	pop	si
+	pop	es
+	pop	di
+	ret
+ENDPROC	longLine
 ;
 ; The size of loadDisk's buffer for PCjs's reply, which holds about 25 lines
 ; of matches (PCjs ends a longer list with how many more there are).

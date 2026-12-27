@@ -202,7 +202,7 @@ On a machine with too little memory for all of COMMAND.COM (eg, 64K), BASIC-DOS 
 - The program editing commands AUTO, DELETE, and EDIT (lines can still be entered and deleted by number)
 - File records (FIELD, GET, PUT, LSET, RSET, CVD, CVI, CVL, MKD$, MKI$, and MKL$), IOCTL, and IOCTL$
 - CHAIN, COMMON, MERGE, RUN *file*, and RUN in a program
-- LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC)
+- LOAD of tokenized BAS files (eg, those saved by BASICA or GW-BASIC), or of files with a line over 255 characters (either one is an "Invalid file format" error)
 - LIST FILES, LIST MODULES, LIST SESSIONS, and LIST VARS
 - A name alone as a command: a string variable or function that prints its value (eg, `PATH$`), or a function without parameters that's called (eg, `SHOWMAP`); the name is a program to run instead
 - DIR's `/F`, `/N`, `/R`, `/S`, `/T`, `/V`, and `/Z` options
