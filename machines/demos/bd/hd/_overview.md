@@ -42,7 +42,7 @@ Any changes you make to the hard disks are lost when you leave the page, unless 
 
 Use the following page parameter to add MSDOS320-C400 as drive D:
 
-    drives: '[{name:"BASICDOS-20MB",type:3,path:"/disks/current/BASICDOS-20MB.json"},{name:"MSDOS320-C400",type:3,path:"/disks/historical/dos/MSDOS320-C400.json"}]'
+    drives: '[{name:"BASIC-DOS 20Mb Hard Disk",type:3,path:"/disks/current/BASICDOS-20MB.json"},{name:"MSDOS320-C400",type:3,path:"/disks/historical/dos/MSDOS320-C400.json"}]'
 
 (on an IBM PC AT or COMPAQ DeskPro 386, use drive type 2 for BASICDOS-20MB)
 

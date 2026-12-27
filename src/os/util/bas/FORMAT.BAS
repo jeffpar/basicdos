@@ -1,6 +1,7 @@
 	' FORMAT.BAS: formats a diskette or a hard disk volume for BASIC-DOS
 	'
 	'   FORMAT drive: [/S] [/V[:label]] [/F:size] [/1] [/8] [/A:size] [/R:entries]
+	'     [/FAT16]
 	'   FORMAT file [size] [/V[:label]] [/A:size] [/R:entries]
 	'
 	' /S runs SYS to transfer the system to the new volume (see SYS.BAS),
@@ -27,15 +28,17 @@
 	' A hard disk's partition table is displayed first (IOCTL$ &HF3): if it
 	' has FAT volumes, one of them is formatted (as above, without track
 	' formatting), and if it has no partition table, FORMAT offers to
-	' create one (IOCTL &HF4) with a single volume of the requested size.
+	' create one (IOCTL &HF4) with a volume of the requested size, and any
+	' space that's left can become more partitions, to format later.
 	'
 	' With BASDOS32.COM (K3), a new volume can exceed 32Mb, as a FAT32
-	' volume (F3); an existing FAT16 partition stays FAT16.
+	' volume (F3), or with /FAT16 (FA), a FAT16 volume; an existing
+	' partition keeps its type.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	D$ = "" : S = 0 : H = 2 : T = 9 : V = 0 : VC$ = "" : FS = 0
-	AK = -1 : RE = -1 : IZ = 0
+	AK = -1 : RE = -1 : IZ = 0 : FA = 0
 	I = 1 : A$ = UCASE$(ARG$(1))
 	WHILE A$ <> ""
 	O$ = "" : IF LEFT$(A$, 1) = W$ THEN O$ = MID$(A$, 2)
@@ -43,6 +46,7 @@
 	IF O$ = "1" THEN H = 1 : GOTO 5
 	IF O$ = "8" THEN T = 8 : GOTO 5
 	IF O$ = "V" THEN V = 1 : GOTO 5
+	IF O$ = "FAT16" THEN FA = 1 : GOTO 5
 	IF LEFT$(O$, 2) = "V:" THEN V = 1 : VC$ = MID$(O$, 3) : GOTO 5
 	IF LEFT$(O$, 2) = "F:" THEN FS = VAL(MID$(O$, 3)) : GOTO 5
 	IF LEFT$(O$, 2) = "A:" THEN AK = VAL(MID$(O$, 3)) : GOTO 5
@@ -58,8 +62,8 @@
 	WEND
 	IF D$ = "" THEN GOTO 990
 	IM = (LEN(D$) <> 2 OR RIGHT$(D$, 1) <> ":")
-	' /S, /F, /1, and /8 are only for drives
-	IF IM AND (S OR FS OR H = 1 OR T = 8) THEN GOTO 990
+	' /S, /F, /1, /8, and /FAT16 are only for drives
+	IF IM AND (S OR FS OR FA OR H = 1 OR T = 8) THEN GOTO 990
 	' /A:size must be a power of two from 512 to 32768 (bytes), which
 	' becomes AK sectors per cluster, and /R:entries must fill whole sectors
 	' (a multiple of 16), up to 1024
@@ -82,8 +86,8 @@
 	P$ = IOCTL$(1, &HF3)
 	IF LEN(P$) > 1 THEN GOTO 100
 	' A diskette's layout is fixed (PC DOS 2.x knew one only by its media
-	' ID), so /A and /R are only for hard disk volumes
-	IF AK > 0 OR RE > 0 THEN GOTO 990
+	' ID), so /A, /R, and /FAT16 are only for hard disk volumes
+	IF AK > 0 OR RE > 0 OR FA THEN GOTO 990
 	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS
 	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which also
 	' formats 720K)
@@ -268,19 +272,10 @@
 	OPEN D$ AS #2 LEN = 8 : FIELD #2, 4 AS Q$
 	GET #2, 126 : U = CN - CVL(Q$)
 	CLOSE #2
-85	' Report the layout, and the rules that chose it (see 50)
-	PRINT
+85	' Report the layout (see 50)
 	Y$ = "12" : IF Y = 4 THEN Y$ = "16"
-	G$ = "PC DOS 2.x rules: FAT12 up to 32680 sectors"
-	IF Y = 4 THEN G$ = "PC DOS 3.x rules: FAT16 over 32680 sectors"
-	IF F3 THEN Y$ = "32" : G$ = "FAT32 over 65535 sectors"
-	IF M <> &HF8 THEN G$ = "standard" + STR$(N \ 2) + "K diskette layout"
-	IF AK THEN G$ = G$ + ", " + W$ + "A"
-	IF RE > 0 THEN G$ = G$ + ", " + W$ + "R"
-	PRINT "FAT"; Y$; ","; CN; "clusters of"; K * 512; "bytes";
-	IF F3 = 0 THEN PRINT ","; E; "root entries";
-	PRINT
-	PRINT "("; G$; ")"
+	IF F3 THEN Y$ = "32"
+	PRINT "FAT"; Y$; ":"; CN; "clusters of"; K * 512; "bytes"
 	C = CN : T$ = "total disk space" : GOSUB 88
 	IF S THEN C = U : T$ = "used by system" : GOSUB 88
 	C = CN - U : T$ = "available on disk"
@@ -350,51 +345,77 @@
 	Y = ASC(MID$(E$, 5)) : F3 = (Y = 11 OR Y = 12)
 	L = (CVL(MID$(E$, 13, 4)) > 65535)
 	IF (F3 OR L) AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
-	IF S AND L AND F3 = 0 THEN PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
+	IF F3 AND FA THEN PRINT "Drive "; D$; " is a FAT32 partition" : END 1
 	GOSUB 310
 	X$ = "on drive " + D$ : GOSUB 90
 	GOTO 300
 200	' Create a partition table with one volume: the volume starts at the
 	' second track (the first holds the MBR) and ends at a cylinder
-	' boundary, and without BASDOS32.COM, it can't have more than 65535
-	' sectors (32Mb), like PC DOS
+	' boundary, and it can't have more than LM sectors: without
+	' BASDOS32.COM, 65535 (32Mb), like PC DOS, and with it, no limit for
+	' FAT32, and 65524 of the largest clusters (2Gb) for FAT16
 	PRINT "Create a partition table (Y/N)? ";
 	GOSUB 60 : PRINT A$
 	IF A$ <> "Y" THEN END
-	CS = H * T : MC = (65535 + T) \ CS
-	IF MC > CY OR K3 THEN MC = CY
+	CS = H * T : LM = 65535
+	IF K3 THEN LM = CY * CS : IF FA THEN LM = 65524 * 64
+	MC = (LM + T) \ CS : IF MC > CY THEN MC = CY
 	MM = (MC * CS - T) \ 2048
-	PRINT "Size of the volume in Mb (1-"; MID$(STR$(MM), 2); ", ENTER for all)";
+	PRINT "Size of the volume in Mb (1-"; MID$(STR$(MM), 2); ", ENTER for largest)";
 	INPUT L$
 	C = MC
 	IF L$ <> "" THEN L = VAL(L$) : C = (L * 2048 + T) \ CS
 	IF C < 1 OR C > MC THEN GOTO 930
-	HS = T : N = C * CS - T
-	' Barely over 32Mb is too small for FAT32, so make it 32Mb
-	IF N > 65535 AND N < 66600 THEN C = (65535 + T) \ CS : N = C * CS - T
-	' The entry has the status (80h = active), the CHS address of the first
-	' and last sectors (head, sector in bits 0-5 and cylinder bits 8-9 in
-	' bits 6-7, and cylinder bits 0-7), the type (01h = FAT12, 04h =
-	' FAT16, 0Bh = FAT32), and the starting LBA and sector count
-	Y = 1 : IF N > 32680 THEN Y = 4
-	F3 = (N > 65535) : IF F3 THEN Y = 11
-	E$ = CHR$(&H80) + CHR$(1) + CHR$(1) + CHR$(0) + CHR$(Y)
-	E$ = E$ + CHR$(H - 1) + CHR$(T + ((C - 1) \ 256) * 64) + CHR$((C - 1) AND 255)
-	E$ = E$ + MKL$(HS) + MKL$(N)
-	GOSUB 310
-	IOCTL #1, &HF4, E$ + STRING$(48, 0)
+	E$ = "" : CF = 0 : GOSUB 320 : F3 = (Y = 11)
+	' The rest of the disk (if it's at least 1Mb) can become up to three
+	' more partitions, which have no drive letters until the system
+	' restarts, and then have "unknown media" until they're formatted
+	NX = 0
+	WHILE LEN(E$) < 64 AND (CY - CF) * CS >= 2048
+	C = CY - CF : GOSUB 320 : NX = NX + N
+	WEND
+	IF NX = 0 THEN GOTO 210
+	PRINT "Add partitions for another"; NX \ 2048; "Mb (Y/N)? ";
+	GOSUB 60 : PRINT A$
+	IF A$ <> "Y" THEN E$ = LEFT$(E$, 16)
+210	GOSUB 310
+	IOCTL #1, &HF4, E$ + STRING$(64 - LEN(E$), 0)
 	PRINT "Partition table created"
 300	' Format the hard disk volume, which needs no track formatting
 	PRINT "Formatting...";
 	GOSUB 53
 	GOSUB 70
 	GOSUB 80
+	' Any partitions that were added aren't drives until the system restarts
+	IF LEN(E$) > 16 THEN PRINT : PRINT "Restart the system (EXIT "; W$; "R) to format additional drive(s)"
 	END X
 310	' Choose the layout (see 50) of the hard disk volume described by the
 	' entry in E$ (HS = its first sector, N = its size), before anything is
 	' written to the disk
 	HS = CVL(MID$(E$, 9, 4)) : N = CVL(MID$(E$, 13, 4)) : M = &HF8
+	IF S AND N > 65535 AND F3 = 0 THEN PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
 	GOTO 50
+320	' Add an entry to the partition table (E$) for a volume of C cylinders,
+	' starting with cylinder CF (or after the first track of cylinder 0), or
+	' as many as LM allows (see 200); one that's barely over 32Mb is too
+	' small for FAT32, so it's limited to 32Mb
+	HS = CF * CS : IF CF = 0 THEN HS = T
+	N = (CF + C) * CS - HS
+	A = LM : IF FA = 0 AND N < 66600 THEN A = 65535
+	IF N > A THEN C = (A + HS - CF * CS) \ CS : GOTO 320
+	' The entry has the status (80h = active, for the first volume), the CHS
+	' address of the first and last sectors (head, sector in bits 0-5 and
+	' cylinder bits 8-9 in bits 6-7, and cylinder bits 0-7), the type (01h =
+	' FAT12, 04h = FAT16, 06h = FAT16 over 32Mb, 0Bh = FAT32), and the
+	' starting LBA and sector count
+	Y = 1 : IF N > 32680 THEN Y = 4
+	IF N > 65535 THEN Y = 11 : IF FA THEN Y = 6
+	A = (CF = 0)
+	E$ = E$ + CHR$(A AND 128) + CHR$(A AND 1) + CHR$(1 + (CF \ 256) * 64) + CHR$(CF AND 255)
+	CF = CF + C : A = CF - 1
+	E$ = E$ + CHR$(Y) + CHR$(H - 1) + CHR$(T + (A \ 256) * 64) + CHR$(A AND 255)
+	E$ = E$ + MKL$(HS) + MKL$(N)
+	RETURN
 400	' Give the volume a label (VC$, from /V:label, or one that's typed),
 	' with a root directory entry that has attribute 8 (the first entry)
 	VL$ = VC$

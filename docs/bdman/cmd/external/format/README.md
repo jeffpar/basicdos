@@ -6,7 +6,7 @@ permalink: /docs/bdman/cmd/external/format/
 
 {% include header.html %}
 
-> FORMAT *drive*: [/S] [/V[:*label*]] [/F:*size*] [/1] [/8] [/A:*size*] [/R:*entries*]  
+> FORMAT *drive*: [/S] [/V[:*label*]] [/F:*size*] [/1] [/8] [/A:*size*] [/R:*entries*] [/FAT16]  
 > FORMAT *file* [*size*] [/V[:*label*]] [/A:*size*] [/R:*entries*]
 
 Formats the diskette or hard disk volume in *drive*, or makes *file* a [disk image](#disk-images) that [VDISK.SYS](../../../cfg/#vdisk) and [MOUNT](../mount/) can use.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
@@ -18,6 +18,7 @@ Formats the diskette or hard disk volume in *drive*, or makes *file* a [disk ima
 - `/8` formats 8 sectors per track on a 360K diskette, for PC DOS 1.x, which also needs every unused root directory entry to start with E5h (the mark of a deleted entry), so FORMAT writes them that way (on a 160K or 320K disk image, too)
 - `/A:`*size* replaces the cluster size of a hard disk volume or disk image, in bytes: a power of two from 512 to 32768 (see [Choosing a Layout](#choosing-a-layout))
 - `/R:`*entries* replaces the number of entries in its root directory: a multiple of 16 (so that they fill whole sectors), up to 1024; a FAT32 volume's root directory has no fixed size, so `/R` doesn't go with one
+- `/FAT16` makes any hard disk volumes over 32Mb that FORMAT creates FAT16 volumes, instead of FAT32 (see [Large Volumes](#large-volumes)); smaller volumes are the same with or without it
 
 ### Diskettes
 
@@ -41,13 +42,13 @@ A write-protected diskette, an empty drive, or a track that can't be formatted (
 	Insert new diskette for drive B:
 	and strike any key when ready
 	Formatting...Format complete
-
+	FAT12: 354 clusters of 1024 bytes
 	      362,496 bytes total disk space
 	      362,496 bytes available on disk
 
 	Format another (Y/N)?
 
-Every format ends with a report of the volume's layout: its FAT type, number and size of clusters, and root directory entries, and in parentheses, the rules that chose them (see [Choosing a Layout](#choosing-a-layout)), followed by the space on the volume.
+Every format ends with a report of the volume's FAT type and its number and size of clusters (see [Choosing a Layout](#choosing-a-layout)), followed by the space on the volume.
 
 ### Hard Disks
 
@@ -55,7 +56,25 @@ For a hard disk drive, FORMAT first displays the disk's geometry and partition t
 
 If the disk has FAT volumes, FORMAT formats the drive named on the command line (or if that drive is the whole disk, asks which volume to format), after a warning that all data on the drive will be lost.  The volume's boot sector displays `Hard disk loading...` instead of a diskette's `Diskette loading...` (see [Starting BASIC-DOS](../../../intro/#starting-basic-dos)).  If the disk has no FAT volumes, there's nothing to format, which FORMAT reports.
 
-If the disk has no partition table (eg, a new hard disk, which BASIC-DOS gives a drive letter anyway, with "unknown media"), FORMAT offers to create one, with a single volume (starting at the second track and ending at a cylinder boundary) of the size you choose in Mb, up to 32Mb (65535 sectors) or the size of the disk; it then writes a master boot record (with the hard disk driver's boot code) and formats the new volume.  With the 80386 kernel (see [Large Volumes](#large-volumes)), the volume can be as large as the disk, and one over 32Mb is a FAT32 volume.
+If the disk has no partition table (eg, a new hard disk, which BASIC-DOS gives a drive letter anyway, with "unknown media"), FORMAT offers to create one, with a volume (starting at the second track and ending at a cylinder boundary) of the size you choose in Mb, up to 32Mb (65535 sectors) or the size of the disk; it then writes a master boot record (with the hard disk driver's boot code) and formats the new volume.  With the 80386 kernel (see [Large Volumes](#large-volumes)), the volume can be as large as the disk, and one over 32Mb is a FAT32 volume, or with `/FAT16`, a FAT16 volume (up to 2Gb).
+
+If that leaves 1Mb or more of the disk unused, FORMAT also offers to add partitions for the rest: up to three more, each as large as the kernel supports (so without the 80386 kernel, a disk of up to about 128Mb can be used completely).  They're only placeholders: BASIC-DOS gives them drive letters when it starts, so restart it (with [EXIT /R](../../system/#exit)), and then format each one.  Until then, they have "unknown media".  For example, on a PC AT with a 62Mb second hard disk:
+
+	FORMAT D:
+	Disk 2 has 939 cylinders, 8 heads, and 17 sectors per track ( 62 Mb)
+	and no partition table
+	Create a partition table (Y/N)? Y
+	Size of the volume in Mb (1-31, ENTER for largest)?
+	Add partitions for another 30 Mb (Y/N)? Y
+	Partition table created
+	Formatting...Format complete
+	FAT16: 16343 clusters of 2048 bytes
+	   33,470,464 bytes total disk space
+	   33,470,464 bytes available on disk
+
+	Restart the system (EXIT /R) to format additional drive(s)
+
+The new partitions' drive letters follow the first one's, so after the restart, any drives that had those letters (eg, a CD-ROM drive) have later ones.  FORMAT can't add partitions to a disk that already has a partition table.
 
 A volume's layout depends on its size.  Up to 32680 sectors, it follows the PC DOS 2.x rules; a larger volume gets a 16-bit FAT, as PC DOS 3.x did.
 
@@ -66,7 +85,7 @@ A volume's layout depends on its size.  Up to 32680 sectors, it follows the PC D
 | Up to 4Mb | 2K | 256 | 12-bit |
 | Up to 32680 sectors (about 16Mb) | 4K | 512 | 12-bit |
 | Up to 65535 sectors (32Mb) | 2K | 512 | 16-bit |
-| Over 32Mb, an existing FAT16 partition | 2K, doubled until there are at most 65524 clusters | 512 | 16-bit |
+| Over 32Mb, an existing FAT16 partition, or a new one with `/FAT16` | 2K, doubled until there are at most 65524 clusters | 512 | 16-bit |
 | Over 32Mb, a new partition, up to 260Mb | 512 | Not limited | 32-bit |
 | Over 260Mb, a new partition | 4K | Not limited | 32-bit |
 
@@ -80,17 +99,15 @@ An image of a diskette's size (160, 180, 320, 360, 720, 1200, or 1440) gets that
 
 	FORMAT C:\IMAGES\WORK.IMG 2048 /V:WORK
 	Formatting...Format complete
-
-	FAT12, 1018 clusters of 2048 bytes, 256 root entries
-	(PC DOS 2.x rules: FAT12 up to 32680 sectors)
+	FAT12: 1018 clusters of 2048 bytes
 	    2,084,864 bytes total disk space
 	    2,084,864 bytes available on disk
 
-`/S`, `/F`, `/1`, and `/8` don't go with a *file*.  To make a bootable image, MOUNT it and run [SYS](../sys/) on its drive.
+`/S`, `/F`, `/1`, `/8`, and `/FAT16` don't go with a *file*.  To make a bootable image, MOUNT it and run [SYS](../sys/) on its drive.
 
 ### Choosing a Layout
 
-A volume's FAT type follows from its number of clusters: fewer than 4085 clusters need a 12-bit FAT, 4085 to 65524 a 16-bit FAT, and more a 32-bit FAT.  FORMAT chooses the cluster size and root directory size from the tables above (PC DOS 2.x's rules up to 32680 sectors, and PC DOS 3.x's beyond), and the report names the rules it used.  A diskette's layout is fixed, since early versions of DOS recognize a diskette only by its media ID, so `/A` and `/R` are only for hard disk volumes and disk images of other sizes.
+A volume's FAT type follows from its number of clusters: fewer than 4085 clusters need a 12-bit FAT, 4085 to 65524 a 16-bit FAT, and more a 32-bit FAT.  FORMAT chooses the cluster size and root directory size from the tables above (PC DOS 2.x's rules up to 32680 sectors, and PC DOS 3.x's beyond).  A diskette's layout is fixed, since early versions of DOS recognize a diskette only by its media ID, so `/A` and `/R` are only for hard disk volumes and disk images of other sizes (and `/FAT16` only for hard disks).
 
 `/A` and `/R` change only the cluster size and the root directory size, and FORMAT still chooses the FAT type by the number of sectors, as PC DOS 3.x does when it reads a volume: a volume of up to 32680 sectors has a 12-bit FAT, so its clusters must be large enough that there are fewer than 4085 of them, and a larger volume has a 16-bit FAT, so its clusters must be small enough that there are at least 4085 (and no more than 65524).  Any other cluster size displays `Invalid cluster size`.  For example, a 4Mb image (8192 sectors) can have 1K clusters (`/A:1024`, 4075 of them) instead of 2K, but not 512-byte clusters, which would need a 16-bit FAT, and a 15Mb image can have only 4K or larger clusters.  Smaller clusters also make the FAT larger, and MS-DOS 3.30 can't boot from a volume whose FAT is over 64 sectors (32K).
 
@@ -98,9 +115,11 @@ A volume's FAT type follows from its number of clusters: fewer than 4085 cluster
 
 BASDOS.COM, the kernel that every BASIC-DOS startup diskette has, supports volumes of up to 65535 sectors (32Mb), like PC DOS 3.x.  On an 80386 or later, if the startup drive's root directory also has BASDOS32.COM (as the 1.44M release diskette and the demo hard disk do), BASIC-DOS loads it instead.  BASDOS32.COM also supports larger FAT16 volumes (eg, those created by a later DOS) and FAT32 volumes.  A volume that ends beyond cylinder 1023 (eg, about 8Gb with 255 heads and 63 sectors per track, or 504Mb with 16 heads) also needs a BIOS with the INT 13h extensions, as most have since the mid-1990s; otherwise, it's "unknown media".  Without it, a larger volume is "unknown media", and FORMAT displays `Drive` *drive* `requires BASDOS32.COM`.
 
-A new partition over 32Mb is a FAT32 volume, whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
+Without `/FAT16`, a new partition over 32Mb is a FAT32 volume, whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
 
-An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to need no more than 65524 of them, but its boot sector can't load BASIC-DOS, so it's for data only: `/S` displays `Cannot transfer the system to a FAT16 volume over 32Mb`, without formatting it.
+With `/FAT16`, new partitions over 32Mb are FAT16 volumes instead (type 06h), which COMPAQ DOS 3.31 and MS-DOS 4.0 or later can use, too, unlike FAT32 volumes.  `/FAT16` applies to every partition that FORMAT creates, but it can't change an existing FAT32 partition (`Drive` *drive* `is a FAT32 partition`).
+
+An existing FAT16 partition over 32Mb stays FAT16.  Any FAT16 volume over 32Mb has clusters large enough to need no more than 65524 of them, but its boot sector can't load BASIC-DOS, so it's for data only: `/S` displays `Cannot transfer the system to a FAT16 volume over 32Mb`, without formatting it.
 
 ### Messages
 
@@ -114,6 +133,7 @@ An existing FAT16 partition over 32Mb stays FAT16, with clusters large enough to
 - `Invalid size (use /F:360, /F:720, /F:1200, or /F:1440)`, or for a new hard disk volume or disk image, `Invalid size`
 - `Invalid cluster size`: `/A` gives the volume too many or too few clusters for its FAT type (see [Choosing a Layout](#choosing-a-layout))
 - `Drive` *drive* `requires BASDOS32.COM`, for a volume over 32Mb when BASDOS.COM is running
+- `Drive` *drive* `is a FAT32 partition`, for `/FAT16`
 - `Cannot transfer the system to a FAT16 volume over 32Mb`, for `/S`
 - `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
 - `No such volume`: the drive you chose isn't one of the disk's volumes

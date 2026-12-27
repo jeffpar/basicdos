@@ -117,7 +117,7 @@
         },
         {
           "id": "ledDrive",
-          "type": "rled"
+          "type": "led"
         },
         {
           "id": "listDisks",
@@ -159,7 +159,7 @@
       "type": "AT",
       "drives": [
         {
-          "name": "BASICDOS-20MB",
+          "name": "BASIC-DOS 20Mb Hard Disk",
           "type": 2,
           "path": "/disks/current/BASICDOS-20MB.json"
         },

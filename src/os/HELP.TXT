@@ -253,9 +253,9 @@ Returns *x* truncated to an integer (eg, FIX(-2.5) is -2).  See also INT.
 [b]FOR *variable*=*start* TO *limit* [STEP *step*]
 Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1) to the *variable* each time, until it passes the *limit*.
 
-[e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*]\
+[e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*] [~FAT16]\
 or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
-Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  Hard disk volumes over 32Mb use FAT32, which requires BASDOS32.COM.  On the release diskettes, FORMAT is on Disk 2.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  New hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16), and require BASDOS32.COM.  On the release diskettes, FORMAT is on Disk 2.
 Options:\
 	~S          Run SYS to make it bootable\
 	~V          Ask for a label\
@@ -264,7 +264,8 @@ Options:\
 	~1          Format one side\
 	~8          8 sectors per track\
 	~A:*size*     Cluster size in bytes (512-32768)\
-	~R:*entries*  Root directory entries (16-1024)
+	~R:*entries*  Root directory entries (16-1024)\
+	~FAT16      Use FAT16 over 32Mb (up to 2Gb)
 
 [f]FRE(*x*)
 Compacts string memory and returns the number of bytes available, or if *x* is negative, the number of bytes owned by this session.

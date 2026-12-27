@@ -124,7 +124,7 @@
         },
         {
           "id": "ledDrive",
-          "type": "rled"
+          "type": "led"
         },
         {
           "id": "listDisks",
