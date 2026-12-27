@@ -1052,9 +1052,7 @@ lpm4:	pop	ax
 	call	psp_findsum		; CX = matching segment, if any
 	pop	dx
 	pop	ax
-	test	cx,cx			; any match?
-	jnz	$+5			; yes
-lpm4a:	jmp	lpmc			; no, but maybe the core fits
+lpm4a:	jcxz	lpmc			; no match, but maybe the core fits
 	mov	ds:[PSP_START]._OFF,100h
 	mov	ds:[PSP_START]._SEG,cx
 	mov	ds:[PSP_CODESIZE],ax

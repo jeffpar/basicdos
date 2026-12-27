@@ -18,14 +18,19 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<dev_request,scb_release,resize_file>
+	EXTNEAR	<dev_request,scb_release,scb_retax,resize_file,sfb_opret>
 	EXTNEAR	<chk_devname,chk_dirent,chk_filename,sfb_open_fcb>
 	EXTNEAR	<get_bpb,get_cln,get_dirent,read_buffer,flush_buffers>
 	EXTNEAR	<flush_drive,flush_dirty>
 	EXTNEAR	<alloc_cln,free_clns,chk_volopen,walk_cln,advance_cln>
 	EXTNEAR	<vol_io,drv_flush,fsd_write,fsd_create>
-	EXTNEAR	<dir_lba,get_dircln,merge_clns>
-	EXTNEAR	<get_cdir,get_dirpath,new_buffer,write_buffer,zap_buffers>
+	EXTNEAR	<get_dircln,merge_clns,chk_cln>
+	EXTNEAR	<get_cdir,get_dirpath,write_buffer,zap_buffers>
+	IFDEF	DOS32
+	EXTNEAR	<dir_lba,new_buffer>
+	ELSE
+	EXTNEAR	<cln_lba,read_dir>
+	ENDIF
 	EXTNEAR	<sync_buffers>
 
 	EXTBYTE	<scb_locked>
@@ -343,11 +348,22 @@ DEFPROC	clns_request,DOS
 
 	X32	<sub bx,2>
 	jb	cq8			; invalid cluster #
+	IFDEF	DOS32
 	push	cx
 	mov	cl,[di].BPB_CLUSLOG2
 	X32	<shl bx,cl>
 	pop	cx
 	X32	<add bx,[di].BPB_LBADATA>	; BX = LBA
+	ELSE
+	push	ax
+	push	dx
+	xchg	ax,bx
+	call	cln_lba
+	xchg	bx,ax
+	mov	[bp].TMP_CX,dx		; TMP_CX:BX = LBA
+	pop	dx
+	pop	ax
+	ENDIF
 	call	file_request
 	mov	dx,cx			; DX = bytes transferred (if no error)
 cq8:	X32	<pop si>
@@ -381,7 +397,7 @@ ENDPROC	clns_request
 ;	AL = DDC_READ, or zero if any sector that starts within the request
 ;	is beyond the end of the file (so there's no need to read it); bit 7
 ;	is also set for a volume
-;	BX = LBA
+;	BX = LBA (in BASDOS, TMP_CX:BX = LBA)
 ;	CX = byte count
 ;	DX = offset within LBA
 ;	DS:DI -> BPB
@@ -396,7 +412,7 @@ ENDPROC	clns_request
 ;	On failure, carry set, AX = error code
 ;
 ; Modifies:
-;	AX, DX, SI, DI, ES
+;	AX, DX, SI, DI, ES (and TMP_CX)
 ;
 ; Called by:
 ;	clns_request, fsd_xfer (via dev_xfer), vol_io
@@ -413,6 +429,9 @@ DEFPROC	file_request,DOS
 	cbw
 	ZX32	ax
 	X32	<add bx,ax>		; BX = LBA of the first sector
+	IFNDEF	DOS32
+	adc	word ptr [bp].TMP_CX,0
+	ENDIF
 	and	dh,1			; DX = offset within it
 fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	test	dx,dx			; at the start of a sector?
@@ -428,11 +447,18 @@ fq3:	jcxz	fq9			; nothing left (and carry is clear)
 	xchg	cl,ch
 	shr	cx,1			; CX = # LBAs
 	ZX32	cx
+	IFNDEF	DOS32
+	mov	ch,byte ptr [bp].TMP_CX	; CL = # LBAs, CH = upper bits of LBA
+	ENDIF
 	X32	<mov dx,bx>		; DX = 1st LBA
 	mov	al,cs:[di].BPB_DRIVE
 	call	sync_buffers
 	pop	cx
+	IFDEF	DOS32
 	mov	dx,0			; DX = offset (preserving carry)
+	ELSE
+	mov	dx,[bp].TMP_CX		; DX:BX = LBA (preserving carry)
+	ENDIF
 	jc	fq3a
 	call	fq1
 fq3a:	pop	di
@@ -447,7 +473,11 @@ fq3a:	pop	di
 	cbw
 	ZX32	ax
 	X32	<add bx,ax>		; BX = LBA of the next sector
-	jmp	fq3
+	IFDEF	DOS32
+	jmp	fq3			; (DX is still 0)
+	ELSE
+	jmp	fq7a			; (which updates TMP_CX and zeroes DX)
+	ENDIF
 
 	DEFLBL	dev_xfer,near
 fq1:	mov	al,cs:[di].BPB_DRIVE
@@ -476,6 +506,7 @@ fq5:	pop	si
 	push	cx
 	push	ax
 	push	dx
+	IFDEF	DOS32
 	mov	ah,DDC_READ
 	test	dx,dx			; does the sector start in the request?
 	jnz	fq5a			; no
@@ -486,6 +517,20 @@ fq5a:	X32	<mov dx,bx>		; DX = LBA
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset FAT_BUFHDR + 1
 	call	new_buffer		; DS:SI -> sector data
+	ELSE
+	mov	ah,byte ptr [bp].TMP_CX	; AH = upper bits of LBA
+	test	dx,dx			; does the sector start in the request?
+	jnz	fq5a			; no
+	xchg	ax,si
+	test	al,7Fh			; does it need to be read?
+	xchg	ax,si
+	jnz	fq5a			; yes
+	or	ah,80h			; no (see read_buffer)
+fq5a:	mov	dx,bx			; DX = LBA
+	mov	al,cs:[di].BPB_DRIVE
+	mov	si,offset FAT_BUFHDR + 1
+	call	read_buffer		; DS:SI -> sector data
+	ENDIF
 	pop	dx
 	pop	cx			; CX = bytes to copy
 	jc	fq8			; (AX = error code)
@@ -533,14 +578,23 @@ fq6:	rep	movsb
 	mov	word ptr [bp].TMP_DX,size BUFHDR
 	mov	ch,512 SHR 8		; CX = 512
 	mov	ah,dh
+	IFDEF	DOS32
 	sub	dx,dx
+	ELSE
+	mov	dx,[bp].TMP_CX		; DX:BX = LBA
+	ENDIF
 	call	fq1			; write the sector
 	pop	[bp].TMP_DX
 	pop	[bp].TMP_ES
 	pop	di
 	jc	fq8			; (AX = error code)
 fq7:	pop	cx			; CX = bytes left
+	IFDEF	DOS32
 	X32	<inc bx>		; BX = LBA of the next sector
+	ELSE
+	add	bx,1
+fq7a:	adc	word ptr [bp].TMP_CX,0	; TMP_CX:BX = LBA of the next sector
+	ENDIF
 	sub	dx,dx			; DX = offset within it (carry clear)
 	jmp	fq3
 
@@ -572,9 +626,7 @@ ENDPROC	file_request
 DEFPROC	get_wcln,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
 	X32	<mov dx,[bx].SFB_CURCLN>
-	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,[di].BPB_CLUSTERS>; is CURCLN a valid data cluster?
+	call	chk_cln			; is CURCLN a valid data cluster?
 	jae	gw1			; no
 	clc
 	ret
@@ -641,7 +693,12 @@ ad0:
 	ENDIF
 	sub	dx,dx			; DX = relative directory sector #
 	sub	cx,cx			; CX = DIRENT #
-ad1:	call	dir_lba			; AX = LBA
+ad1:
+	IFNDEF	DOS32
+	call	read_dir		; DS:SI -> directory sector
+	jc	ad7			; (which returns any other error)
+	ELSE
+	call	dir_lba			; AX = LBA
 	jc	ad7
 	push	dx
 	X32	<xchg dx,ax>		; DX = LBA
@@ -651,7 +708,9 @@ ad1:	call	dir_lba			; AX = LBA
 	pop	dx
 	jnc	ad1a
 	ret
-ad1a:	mov	ax,cs:[di].BPB_SECBYTES
+ad1a:
+	ENDIF
+	mov	ax,cs:[di].BPB_SECBYTES
 	add	ax,si			; AX -> end of sector data
 ad2:	cmp	byte ptr [si],DIRENT_END
 	IFDEF	DOS32
@@ -694,9 +753,7 @@ ad7d:	push	dx
 ad7a:	X32	<mov si,dx>		; SI = current cluster
 	call	get_cln			; DX = next cluster
 	jc	ad7b
-	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; is the next cluster valid?
+	call	chk_cln			; is the next cluster valid?
 	jb	ad7a			; yes
 	X32	<mov dx,si>		; DX = last cluster
 	call	alloc_cln		; DX = new cluster (linked to the last)
@@ -778,6 +835,7 @@ DEFPROC	init_cln,DOS
 	push	es
 	X32	<xchg ax,dx>
 	X32I	<sub ax,2>,0
+	IFDEF	DOS32
 	mov	cl,cs:[di].BPB_CLUSLOG2
 	X32	<shl ax,cl>
 	X32	<add ax,cs:[di].BPB_LBADATA>; AX = cluster's 1st LBA
@@ -790,34 +848,55 @@ DEFPROC	init_cln,DOS
 	mov	si,offset DIR_BUFHDR
 	mov	ah,0
 	call	new_buffer		; DS:SI -> buffer for LBA
+	ELSE
+	call	cln_lba			; DX:AX = cluster's 1st LBA
+	xchg	dx,ax			; DX = LBA
+	mov	ch,al			; CH = its upper bits
+	mov	cl,cs:[di].BPB_CLUSSECS	; CL = # sectors
+	mov	al,cs:[di].BPB_DRIVE
+	call	zap_buffers		; discard any old copies of the sectors
+	mov	si,offset DIR_BUFHDR
+	mov	ah,ch
+	or	ah,80h			; (we don't need the sector read)
+	call	read_buffer		; DS:SI -> buffer for LBA
+	ENDIF
 	jc	ic9
 	ASSUME	DS:NOTHING
 	push	di
 	push	ds
 	pop	es
 	mov	di,si
-	IFDEF	DOS32
-	mov	cx,512
-	ELSE
-	mov	cx,ds:[BUF_SIZE]
-	ENDIF
-	shr	cx,1
+	mov	cx,512 SHR 1
 	sub	ax,ax			; (and carry is clear)
 	rep	stosw
 	pop	di
 	mov	cl,cs:[di].BPB_CLUSSECS	; CX = # sectors
 	sub	si,si			; DS:SI -> BUFHDR
 	X32	<push dx>		; save 1st LBA
+	IFDEF	DOS32
 	jmp	short ic2
 ic1:	X32	<inc dx>
 	X32	<mov [si].BUF_LBA,dx>
+	ELSE
+	push	word ptr [si].BUF_DRIVE	; (including its upper bits)
+	jmp	short ic2
+ic1:	add	[si].BUF_LBA,1
+	adc	[si].BUF_LBAHI,0
+	ENDIF
 	call	write_buffer		; write the zeroed sector
 	jc	ic8
 ic2:	mov	[si].BUF_DIRTY,1
 	loop	ic1
-ic8:	X32	<pop dx>
+ic8:
+	IFNDEF	DOS32
+	pop	cx
+	ENDIF
+	X32	<pop dx>
 	jc	ic9
 	X32	<mov [si].BUF_LBA,dx>	; buffer is the 1st sector again
+	IFNDEF	DOS32
+	mov	word ptr [si].BUF_DRIVE,cx
+	ENDIF
 	mov	si,size BUFHDR		; DS:SI -> data
 ic9:	pop	es
 	pop	di
@@ -857,9 +936,10 @@ DEFPROC	dsk_mkdir,DOS
 	jnc	md0a			; yes
 	cmp	ax,ERR_NOFILE
 	je	md1
-	stc
+md6:	stc
 md0:	jmp	md8
-md0a:	jmp	md6
+md0a:	mov	ax,ERR_ACCDENIED
+	jmp	md6
 ;
 ; Allocate a cluster for the new directory, initialize it (with "." and ".."
 ; entries), and write it and the FAT, before adding the new directory's DIRENT
@@ -940,18 +1020,13 @@ md3:	push	ax
 	mov	[si].DIR_CLN,dx
 	ENDIF
 	call	flush_dirty		; write the parent directory
-	jnc	md9
 	jmp	short md8
 md7:	X32	<pop dx>		; DX = new CLN
 	push	ax
 	call	free_clns		; release the new cluster
 	pop	ax
 	stc
-	jmp	short md8
-md6:	mov	ax,ERR_ACCDENIED
-	stc
-md8:	mov	[bp].REG_AX,ax
-md9:	UNLOCK_SCB_RET
+md8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_mkdir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1071,13 +1146,11 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 	call	free_clns		; free the directory's clusters
 	jc	rd8
 	call	flush_drive		; write the modified DIRENT and FAT
-	jnc	rd9
 	jmp	short rd8
 rd7:	X32	<pop cx>		; discard the saved values
 	pop	cx			; (without affecting carry)
 	X32	<pop cx>
-rd8:	mov	[bp].REG_AX,ax
-rd9:	UNLOCK_SCB_RET
+rd8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_rmdir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1275,14 +1348,11 @@ sc6:	pop	ax
 	ASSUME	DS:NOTHING, ES:NOTHING
 	mov	bl,MODE_ACC_RW OR MODE_CREATE
 	call	sfb_open_fcb		; open it (BL = mode)
-	jmp	short sc9
+	UNLOCK_SCB_RET
 sc7:	stc
 	DEFLBL	sfb_crfail,near		; (see fsd_create)
 sc8:	pop	dx			; discard the saved AX
-	pop	es
-	pop	ds
-	pop	si
-sc9:	UNLOCK_SCB_RET
+	jmp	sfb_opret		; (which pops the rest)
 ENDPROC	sfb_create
 
 DOS	ends

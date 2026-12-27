@@ -470,7 +470,7 @@ DEFPROC	pc_boot
 	jc	pb8
 	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
 	lea	bp,[si+BOOT_GETLBA]
-	call	boot_call		; AX = LBA (carry set if no cluster)
+	call	boot_call		; DX:AX = LBA (or carry, if no cluster)
 	jc	pb8
 	mov	di,offset mc_end
 	lea	bp,[si+BOOT_RDSECT]
@@ -532,7 +532,10 @@ fr1:	cmp	dx,[si].BPB_LBADATA	; past the end of the root directory?
 	jc	fr9			; yes
 	mov	ax,dx
 	lea	bp,[si+BOOT_RDSECT]
+	push	dx
+	cwd				; DX:AX = LBA (always below 32K)
 	call	boot_call		; read the root directory sector
+	pop	dx
 	jc	fr9
 	inc	dx			; DX = next LBA
 	mov	ax,512 / size DIRENT	; AX = # DIRENTs
@@ -830,14 +833,9 @@ DEFPROC	load_dos
 	mov	si,es:[cfg_info]
 	lea	bx,[si-(size DIR_NAME)]	; DS:BX -> DOS_FILE DIR info
 	sub	si,BOOT_CFGFILE		; DS:SI -> BPB
-	mov	al,[si].BPB_CLUSSECS
-	mov	ah,0
-	mul	[si].BPB_SECBYTES
-	dec	ax			; AX = bytes per cluster - 1
 	mov	di,[bx+4]
-	add	di,ax
-	not	ax
-	and	di,ax			; DI = DOS_FILE size, in whole clusters
+	add	di,511
+	and	di,not 511		; DI = DOS_FILE size, in whole sectors
 	add	di,es:[cfg_size]	; plus CFG_FILE data
 ;
 ; The block also has room for a free MCB (see i9b), and its length is a whole

@@ -11,10 +11,9 @@
 ; disks, by way of the ROM BIOS (INT 13h with drive numbers 80h and up).  At
 ; initialization, it reads the Master Boot Record (MBR) of every hard disk, and
 ; every FAT partition becomes a "volume" (ie, a unit of this driver), which
-; the kernel presents as drives C:, D:, etc (see sysinit).  Volumes with more
-; than 65535 sectors (and FAT32 volumes) require BASDOS32 (see DOS_CPU), and
-; those that end beyond cylinder 1023 also require a BIOS with the INT 13h
-; extensions (see edd_rw).
+; the kernel presents as drives C:, D:, etc (see sysinit).  FAT32 volumes
+; require BASDOS32 (see DOS_CPU), and so do volumes that end beyond cylinder
+; 1023, which also require a BIOS with the INT 13h extensions (see edd_rw).
 ;
 ; Compared to the FDD driver, this driver is simpler in some respects (eg, no
 ; media changes), and more complicated in others (eg, every LBA is relative
@@ -237,8 +236,8 @@ ENDPROC	ddhdd_buildbpb
 ; Copies the standard BPB fields (from a boot sector, or from IOCTL_SETPARMS)
 ; to the BPB provided, restores the geometry and location from the volume
 ; table, and then fills in the rest of the BPB, after making sure we can
-; support the volume (512-byte sectors, 16-bit sector numbers, and a
-; power-of-two number of sectors per cluster).
+; support the volume (512-byte sectors, and a power-of-two number of sectors
+; per cluster).
 ;
 ; If it has 32-bit sector numbers and the kernel is BASDOS32, we supply only
 ; BPB_LARGESECS, BPB_CLUSLOG2, and BPB_CLUSBYTES, and the kernel does the rest
@@ -276,17 +275,14 @@ DEFPROC	init_bpb
 	mov	es:[di].BPB_TIMESTAMP._OFF,dx
 	mov	es:[di].BPB_TIMESTAMP._SEG,cx
 ;
-; Make sure we can support the volume (512-byte sectors, 16-bit sector
-; numbers unless the kernel is BASDOS32, and a power-of-two number of sectors
-; per cluster).
+; Make sure we can support the volume (512-byte sectors, and a power-of-two
+; number of sectors per cluster).
 ;
 	cmp	es:[di].BPB_SECBYTES,512
 	jne	bb5
 	mov	dx,es:[di].BPB_DISKSECS
 	test	dx,dx			; more than 65535 sectors?
 	jnz	bb5b			; no
-	cmp	cs:[hdd_big],dl		; yes, does the kernel support it?
-	je	bb5			; no
 ;
 ; Without its extensions, the BIOS can't reach cylinder 1024 or beyond, so make
 ; sure that the volume ends before that.
@@ -311,7 +307,7 @@ bb5a:	sub	dx,dx			; DX = 0 (32-bit sector numbers)
 bb5b:	sub	cx,cx
 	mov	al,es:[di].BPB_CLUSSECS
 	test	al,al			; calculate LOG2 of CLUSSECS
-	jz	bb7
+	jz	bb5
 bb6:	shr	al,1
 	jc	bb6a
 	inc	cx
@@ -321,8 +317,11 @@ bb6a:	jnz	bb7			; CLUSSECS isn't a power-of-two
 	mov	ax,512
 	shl	ax,cl			; use CLUSLOG2 to calculate CLUSBYTES
 	mov	es:[di].BPB_CLUSBYTES,ax
-	test	dx,dx
-	jz	bb6b			; the kernel does the rest
+	test	dx,dx			; 32-bit sector numbers?
+	jnz	bb6c			; no
+	cmp	cs:[hdd_big],dl		; yes, is the kernel BASDOS32?
+	jne	bb6b			; yes, and it does the rest
+bb6c:
 ;
 ; Calculate the LBAs of the root directory and the first data sector.
 ;
@@ -345,11 +344,23 @@ bb6a:	jnz	bb7			; CLUSSECS isn't a power-of-two
 ; per cluster, or just another shift using CLUSLOG2).  The kernel selects
 ; FAT12 or FAT16 from this count; FAT32 volumes are unsupported.
 ;
-	mov	dx,es:[di].BPB_DISKSECS
-	sub	dx,ax			; DX = total data sectors
-	shr	dx,cl			; DX = data clusters
-	mov	es:[di].BPB_CLUSTERS,dx
-	cmp	dx,CLN_FAT16		; fewer than 65525 clusters means FAT12/FAT16
+	xchg	bx,ax			; BX = LBADATA
+	sub	dx,dx
+	mov	ax,es:[di].BPB_DISKSECS
+	test	ax,ax
+	jnz	bb6d
+	mov	ax,es:[di].BPB_LARGESECS.LW
+	mov	dx,es:[di].BPB_LARGESECS.HW
+bb6d:	sub	ax,bx
+	sbb	dx,0			; DX:AX = total data sectors
+	jcxz	bb6f
+bb6e:	shr	dx,1
+	rcr	ax,1
+	loop	bb6e			; DX:AX = data clusters
+bb6f:	mov	es:[di].BPB_CLUSTERS,ax
+	test	dx,dx
+	jnz	bb7			; there are far too many
+	cmp	ax,CLN_FAT16		; fewer than 65525 clusters means FAT12/FAT16
 	jae	bb7			; FAT32 is not supported
 	mov	ax,512
 	mov	es:[di].BPB_SECBYTES,ax	; the BPB is valid now
@@ -1234,17 +1245,17 @@ av0:	inc	dh			; DH = # heads
 av1:	mov	ch,es:[si+PART_TYPE]
 	cmp	ch,PART_FAT12
 	je	av2			; every kernel supports FAT12
-	cmp	ch,PART_FAT16		; and FAT16 with 16-bit sector numbers
+	cmp	ch,PART_FAT16		; and FAT16
+	je	av2
+	cmp	ch,PART_FAT16B
+	je	av2
+	cmp	ch,PART_FAT16L
 	je	av2
 	cmp	ds:[hdd_big],0		; is the kernel BASDOS32?
 	je	av8			; no
-	cmp	ch,PART_FAT16B
-	je	av2
 	cmp	ch,PART_FAT32
 	je	av2
 	cmp	ch,PART_FAT32L
-	je	av2
-	cmp	ch,PART_FAT16L
 	jne	av8			; skip other partition types
 av2:	push	ax
 	mov	ax,es:[si+PART_LBA]

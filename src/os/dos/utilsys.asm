@@ -262,8 +262,7 @@ DEFPROC	utl_sleep,DOS
 	mov	ax,(DDC_IOCTLIN SHL 8) OR IOCTL_WAIT
 	les	di,[clk_ptr]
 	mov	bx,dx			; BX = REG_DX, CX = REG_CX
-	call	dev_request		; call the driver
-	ret
+	jmp	dev_request		; call the driver
 ENDPROC	utl_sleep
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -300,8 +299,7 @@ DEFPROC	utl_sound,DOS
 	jne	us1			; no
 	mov	bx,-1			; yes, so the context is -1 (any)
 us1:	xchg	bx,dx			; BX = REG_DX, DX = context, CX = REG_CX
-	call	dev_request		; call the driver
-	ret
+	jmp	dev_request		; call the driver
 ENDPROC	utl_sound
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -738,9 +736,7 @@ DEFPROC	utl_gettime,DOS
 	jne	gt1			; no
 	jmp	get_ticks
 gt1:	call	msc_gettime
-	mov	[bp].REG_AX,ax
-	clc
-	ret
+	jmp	gdt2			; return AX (see utl_getdate)
 ENDPROC	utl_gettime
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -804,8 +800,7 @@ DEFPROC	utl_editln,DOS
 	and	[bp].REG_FL,NOT FL_CARRY
 	mov	al,[bp].REG_AL
 	mov	[bp].TMP_AH,al		; TMP_AH = editing options
-	call	read_line
-	ret
+	jmp	read_line
 ENDPROC	utl_editln
 
 DOS	ends

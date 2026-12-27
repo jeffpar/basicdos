@@ -31,9 +31,9 @@
 	' create one (IOCTL &HF4) with a volume of the requested size, and any
 	' space that's left can become more partitions, to format later.
 	'
-	' With BASDOS32.COM (K3), a new volume can exceed 32Mb, as a FAT32
-	' volume (F3), or with /FAT16 (FA), a FAT16 volume; an existing
-	' partition keeps its type.
+	' A new volume over 32Mb is a FAT32 volume (F3), or with /FAT16 (FA),
+	' or without BASDOS32.COM (K3), which FAT32 requires, a FAT16 volume;
+	' an existing partition keeps its type.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -343,22 +343,20 @@
 	IF A$ <> D$ THEN CLOSE #1 : D$ = A$ : OPEN D$ FOR OUTPUT AS #1
 	E$ = MID$(P$, 11 + (I - 1) * 16, 16)
 	Y = ASC(MID$(E$, 5)) : F3 = (Y = 11 OR Y = 12)
-	L = (CVL(MID$(E$, 13, 4)) > 65535)
-	IF (F3 OR L) AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
+	IF F3 AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
 	IF F3 AND FA THEN PRINT "Drive "; D$; " is a FAT32 partition" : END 1
 	GOSUB 310
 	X$ = "on drive " + D$ : GOSUB 90
 	GOTO 300
 200	' Create a partition table with one volume: the volume starts at the
 	' second track (the first holds the MBR) and ends at a cylinder
-	' boundary, and it can't have more than LM sectors: without
-	' BASDOS32.COM, 65535 (32Mb), like PC DOS, and with it, no limit for
-	' FAT32, and 65524 of the largest clusters (2Gb) for FAT16
+	' boundary, and it can't have more than LM sectors: there's no limit
+	' for FAT32, but it's 65524 of the largest clusters (2Gb) for FAT16
 	PRINT "Create a partition table (Y/N)? ";
 	GOSUB 60 : PRINT A$
 	IF A$ <> "Y" THEN END
-	CS = H * T : LM = 65535
-	IF K3 THEN LM = CY * CS : IF FA THEN LM = 65524 * 64
+	IF K3 = 0 THEN FA = 1
+	CS = H * T : LM = CY * CS : IF FA THEN LM = 65524 * 64
 	MC = (LM + T) \ CS : IF MC > CY THEN MC = CY
 	MM = (MC * CS - T) \ 2048
 	PRINT "Size of the volume in Mb (1-"; MID$(STR$(MM), 2); ", ENTER for largest)";
@@ -393,7 +391,6 @@
 	' entry in E$ (HS = its first sector, N = its size), before anything is
 	' written to the disk
 	HS = CVL(MID$(E$, 9, 4)) : N = CVL(MID$(E$, 13, 4)) : M = &HF8
-	IF S AND N > 65535 AND F3 = 0 THEN PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
 	GOTO 50
 320	' Add an entry to the partition table (E$) for a volume of C cylinders,
 	' starting with cylinder CF (or after the first track of cylinder 0), or

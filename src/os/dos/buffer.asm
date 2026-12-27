@@ -32,7 +32,8 @@ DOS	segment word public 'CODE'
 ; Inputs:
 ;	AL = drive # (-1 for all drives)
 ;	DX = 1st LBA
-;	CX = # of LBAs
+;	CX = # of LBAs (in BASDOS, CL = # of LBAs, or 0 for all of them, and
+;	CH = upper bits of the 1st LBA)
 ;
 ; sync_buffers prepares the buffers for a request that bypasses them: with
 ; AH = DDC_READ, any unwritten data in the range is written first, so that the
@@ -60,7 +61,9 @@ zb1:	mov	ds,si
 	jl	zb2
 	cmp	ds:[BUF_DRIVE],al
 	jne	zb3
-zb2:	X32	<mov si,ds:[BUF_LBA]>
+zb2:
+	IFDEF	DOS32
+	X32	<mov si,ds:[BUF_LBA]>
 	X32	<sub si,dx>
 	X32	<cmp si,cx>		; is the LBA within the range?
 	jae	zb3			; no
@@ -69,9 +72,30 @@ zb2:	X32	<mov si,ds:[BUF_LBA]>
 ; the disk driver will read LBA 0, but only when it needs to rebuild the BPB.
 ;
 	X32	<sub si,si>		; DS:SI -> BUFHDR
+	ELSE
+	test	cl,cl			; all LBAs?
+	jz	zb2a			; yes
+	mov	si,ds:[BUF_LBA]
+	sub	si,dx
+	push	ax
+	mov	al,ds:[BUF_LBAHI]
+	sbb	al,ch
+	pop	ax
+	jnz	zb3			; the LBA isn't within the range
+	push	cx
+	mov	ch,0
+	cmp	si,cx
+	pop	cx
+	jae	zb3			; nor is this one
+zb2a:	sub	si,si			; DS:SI -> BUFHDR
+	ENDIF
 	cmp	ah,DDC_READ		; keep the buffer?
 	je	zb4			; yes
+	IFDEF	DOS32
 	X32	<mov [si].BUF_LBA,si>	; use 0 to invalidate the LBA
+	ELSE
+	mov	[si].BUF_LBAHI,-1	; invalidate the buffer
+	ENDIF
 	mov	[si].BUF_DIRTY,0	; and discard any unwritten data
 zb3:	mov	si,ds:[BUF_NEXT]
 	cmp	si,[buf_head]		; looped back around?
@@ -101,10 +125,13 @@ ENDPROC	zap_buffers
 ; since zero means that a buffer is invalid (see zap_buffers).
 ;
 ; new_buffer is the same, except that the sector is not read (the caller is
-; going to fill the buffer and mark it dirty).
+; going to fill the buffer and mark it dirty).  BASDOS doesn't have it: bit 7
+; of read_buffer's AH does the same thing, and since it has another way to mark
+; a buffer invalid (see BUF_LBAHI), it can keep LBA 0.
 ;
 ; Inputs:
 ;	AL = drive #
+;	AH = upper bits of LBA (BASDOS only), plus 80h to skip the read
 ;	DX = LBA
 ;	SI = offset FAT_BUFHDR, offset DIR_BUFHDR, or (for file data)
 ;	offset FAT_BUFHDR + 1
@@ -128,17 +155,24 @@ ENDPROC	zap_buffers
 ;
 DEFPROC	read_buffer,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	IFDEF	DOS32
 	mov	ah,DDC_READ
 	DEFLBL	new_buffer,near		; (AH = 0 to skip the read)
+	ENDIF
 	X32	<push bx>
 	push	cx
 	push	bp
+	IFNDEF	DOS32
+	push	ax			; save the request
+	and	ah,7Fh			; AH = upper bits of LBA
+	ENDIF
 	xchg	cx,si
 	sub	cx,offset FAT_BUFHDR
 	mov	ch,0			; CL = type, CH = # of other type seen
 	mov	bp,cs:[buf_head]	; BP = head (most recently used)
 	mov	si,bp
 rb1:	mov	ds,si
+	IFDEF	DOS32
 	cmp	ds:[BUF_DRIVE],al
 	jne	rb2
 	X32	<test dx,dx>		; LBA 0?
@@ -147,6 +181,14 @@ rb1:	mov	ds,si
 	je	rb6			; we found the sector
 rb2:	X32	<cmp ds:[BUF_LBA],0>	; an invalid buffer
 	je	rb3			; can always be reused
+	ELSE
+	cmp	word ptr ds:[BUF_DRIVE],ax
+	jne	rb2			; (that included BUF_LBAHI)
+	cmp	ds:[BUF_LBA],dx
+	je	rb6			; we found the sector
+rb2:	cmp	ds:[BUF_LBAHI],0	; an invalid buffer
+	jl	rb3			; can always be reused
+	ENDIF
 	cmp	ds:[BUF_TYPE],cl	; and so can a buffer of the same type
 	je	rb3
 	inc	ch			; but the first buffer of the other
@@ -159,11 +201,19 @@ rb4:	mov	si,ds:[BUF_NEXT]
 	mov	ds,bx
 	sub	si,si			; DS:SI -> BUFHDR to reuse
 	call	write_buffer		; write the buffer first if it's dirty
+	IFDEF	DOS32
 	jc	rb9
 	mov	[si].BUF_DRIVE,al
+	ELSE
+	jc	rb8a
+	mov	word ptr [si].BUF_DRIVE,ax
+	ENDIF
 	X32	<mov [si].BUF_LBA,dx>
 	mov	ch,-1			; CH = -1 (read the sector)
 	jmp	short rb7
+	IFNDEF	DOS32
+rb8a:	pop	cx			; discard the request
+	ENDIF
 rb9:	pop	bp
 	pop	cx
 	X32	<pop bx>
@@ -177,7 +227,9 @@ rb7:	mov	ds,bx
 	mov	ds:[BUF_TYPE],cl
 	cmp	bx,bp			; already the head?
 	je	rb8			; yes
+	IFDEF	DOS32
 	push	ax
+	ENDIF
 	push	dx
 	mov	ax,ds:[BUF_PREV]	; unlink the buffer
 	mov	dx,ds:[BUF_NEXT]
@@ -198,31 +250,48 @@ rb7:	mov	ds,bx
 	mov	ds:[BUF_PREV],ax
 	mov	ds:[BUF_NEXT],bp
 	pop	dx
+	IFDEF	DOS32
 	pop	ax
+	ENDIF
 rb8:	mov	si,size BUFHDR		; DS:SI -> data buffer
+	IFDEF	DOS32
 	and	ch,ah			; read the sector?
 	jz	rb9			; no (and carry is clear)
 	push	cx
+	ELSE
+	pop	ax			; AH = request
+	test	ch,ch			; do we have the sector already?
+	jz	rb9			; yes (and carry is clear)
+	test	ah,ah			; does the caller want it read?
+	js	rb9			; no (and carry is clear)
+	ENDIF
 	X32	<push dx>
 	push	di
 	push	es
 	ASSERT	Z,<cmp al,cs:[di].BPB_DRIVE>
-	IFDEF	DOS32
 	mov	cx,512			; CX = byte count
-	ELSE
-	mov	cx,ds:[BUF_SIZE]	; CX = byte count
-	ENDIF
 	X32	<mov bx,dx>		; BX = LBA
+	IFDEF	DOS32
 	sub	dx,dx			; DX = offset (0)
+	ELSE
+	mov	dl,ah
+	mov	dh,0			; DX:BX = LBA
+	mov	ah,DDC_READ
+	ENDIF
 	les	di,cs:[di].BPB_DEVICE
 	call	dev_request		; AH = DDC_READ, AL = drive #
 	pop	es
 	pop	di
 	X32	<pop dx>
+	IFDEF	DOS32
 	pop	cx
 	jnc	rb9
 	X32I	<mov [si-size BUFHDR].BUF_LBA,0>,0 ; invalidate it on error
 	stc
+	ELSE
+	jnc	rb9
+	mov	[si-size BUFHDR].BUF_LBAHI,-1 ; invalidate it (carry is set)
+	ENDIF
 	jmp	rb9
 ENDPROC	read_buffer
 
@@ -271,15 +340,18 @@ DEFPROC	write_buffer,DOS
 	add	di,ax			; DI -> BPB
 	ASSERT	STRUCT,cs:[di],BPB
 	X32	<mov bx,[si].BUF_LBA>	; BX = LBA
-	X32	<test bx,bx>		; was the buffer discarded?
-	jz	wb8			; yes
 	mov	bp,1			; BP = # copies to write (default is 1)
 	IFDEF	DOS32
+	X32	<test bx,bx>		; was the buffer discarded?
+	jz	wb8			; yes
 	mov	ax,cs:[di].BPB_RESSECS
 	ZX32	ax
 	X32	<sub ax,bx>
 	X32	<neg ax>
 	ELSE
+	cmp	[si].BUF_LBAHI,0	; was the buffer discarded?
+	jl	wb8			; yes
+	jne	wb2			; the LBA is well past the FATs
 	mov	ax,bx
 	sub	ax,cs:[di].BPB_RESSECS
 	ENDIF
@@ -289,14 +361,17 @@ DEFPROC	write_buffer,DOS
 	cbw
 	xchg	bp,ax
 
-wb2:	mov	al,[si].BUF_DRIVE
-	mov	ah,DDC_WRITE
+wb2:
 	IFDEF	DOS32
-	mov	cx,512			; CX = byte count
-	ELSE
-	mov	cx,[si].BUF_SIZE	; CX = byte count
-	ENDIF
+	mov	al,[si].BUF_DRIVE
 	sub	dx,dx			; DX = offset (0)
+	ELSE
+	mov	ax,word ptr [si].BUF_DRIVE
+	mov	dl,ah
+	mov	dh,0			; DX:BX = LBA
+	ENDIF
+	mov	ah,DDC_WRITE
+	mov	cx,512			; CX = byte count
 	push	si
 	push	di
 	add	si,size BUFHDR		; DS:SI -> data buffer

@@ -18,11 +18,16 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<get_bpb,get_cdir,get_dirent,parse_name,scb_release>
+	EXTNEAR	<get_bpb,get_cdir,get_dirent,parse_name,scb_retax>
 	EXTNEAR	<chk_filename,chk_volopen,sfb_chkopen,flush_drive,flush_dirty>
 	EXTNEAR	<free_clns>
 	EXTNEAR	<chk_fsd>
-	EXTNEAR	<add_dirent,read_buffer>
+	EXTNEAR	<add_dirent>
+	IFDEF	DOS32
+	EXTNEAR	<read_buffer>
+	ELSE
+	EXTNEAR	<cln_lba,read_lba>
+	ENDIF
 	EXTBYTE	<bpb_total,scb_locked>
 	EXTWORD	<scb_active,cwd_cln,cwd_key>
 	EXTBYTE	<cwd_path>
@@ -84,11 +89,9 @@ DEFPROC	dsk_delete,DOS
 	cmp	byte ptr [bp].REG_AL,DOS_DSK_DELNF AND 0FFh
 	jne	dd7
 	cmp	[bp].REG_CX,SIG_BASICDOS ; will the caller do a disk reset?
-	je	dd9			; yes (and carry is clear)
+	je	dd8			; yes (and carry is clear)
 dd7:	call	flush_drive		; write the modified DIRENT and FAT
-	jnc	dd9
-dd8:	mov	[bp].REG_AX,ax
-dd9:	UNLOCK_SCB_RET
+dd8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_delete
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -131,7 +134,7 @@ DEFPROC	dsk_attr,DOS
 	mov	al,[si].DIR_ATTR
 	mov	ah,0
 	mov	[bp].REG_CX,ax		; REG_CX = attributes (carry is clear)
-	jmp	short da9
+	jmp	short da8
 da7:	mov	ax,ERR_INVALID
 	stc
 	jmp	short da8
@@ -144,9 +147,7 @@ da3:	call	chk_volopen		; is the volume open?
 	or	ah,cl			; plus the DIRENT's other attributes
 	mov	[si].DIR_ATTR,ah
 	call	flush_dirty		; write the modified DIRENT
-	jnc	da9
-da8:	mov	[bp].REG_AX,ax
-da9:	UNLOCK_SCB_RET
+da8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_attr
 
 ;
@@ -274,8 +275,7 @@ DEFPROC	dsk_rename,DOS
 	jc	dr0			; no
 dr6:	mov	ax,ERR_ACCDENIED
 dr7:	stc
-dr8:	mov	[bp].REG_AX,ax
-dr9:	UNLOCK_SCB_RET
+	UNLOCK_SCB_RET AX
 
 dr0:	cmp	ax,ERR_NOFILE		; but was the new filename valid?
 	jne	dr7			; no
@@ -363,9 +363,7 @@ dr4:	stc
 dr5:	mov	cx,(size SCB_FILENAME + CLN_SIZE) SHR 1
 dr5a:	pop	dx			; discard the saved filename
 	loop	dr5a			; (without affecting carry)
-	jnc	dr5b
-	mov	[bp].REG_AX,ax
-dr5b:	UNLOCK_SCB_RET
+	UNLOCK_SCB_RET AX
 ENDPROC	dsk_rename
 
 ;
@@ -596,11 +594,10 @@ ENDPROC	mv_cln
 ;
 DEFPROC	mv_par,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
-	X32I	<cmp ax,2>,0
-	jb	mp8
 	X32I	<sub ax,2>,0
-	X32	<cmp ax,cs:[di].BPB_CLUSTERS>
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; valid (even if it was 0 or 1)?
 	jae	mp8
+	IFDEF	DOS32
 	mov	cl,cs:[di].BPB_CLUSLOG2
 	X32	<shl ax,cl>
 	X32	<add ax,cs:[di].BPB_LBADATA>
@@ -608,6 +605,10 @@ DEFPROC	mv_par,DOS
 	mov	al,cs:[di].BPB_DRIVE
 	mov	si,offset DIR_BUFHDR
 	call	read_buffer
+	ELSE
+	call	cln_lba
+	call	read_lba
+	ENDIF
 	jc	mp9
 	add	si,size DIRENT
 	cmp	word ptr [si].DIR_NAME,'..'
@@ -940,15 +941,8 @@ gt2:	mov	bl,DIRATTR_SUBDIR
 	lea	ax,[bx].SCB_FILENAME
 	sub	cx,ax			; CX = length of name
 	X32	<mov ax,es:[bx].SCB_DIRCLN>; AX = parent (and carry is clear)
-	jmp	short gt9
-gt8:	cmp	ax,ERR_NOFILE
-	stc
-	jne	gt9
-	mov	ax,ERR_NOPATH
-gt9:	pop	ds
-	pop	si
-	pop	bx
-	ret
+	jmp	gr9
+gt8:	jmp	gr8			; (as in get_dir)
 ENDPROC	get_parent
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1019,9 +1013,7 @@ DEFPROC	dsk_chdir,DOS
 	mov	al,dl
 	call	get_cdir		; BX -> drive's current directory
 	X32	<mov es:[bx],cx>
-	jmp	short cd9
-cd8:	mov	[bp].REG_AX,ax
-cd9:	UNLOCK_SCB_RET
+cd8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_chdir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1193,8 +1185,7 @@ cw2:	mov	es,cs:[dos_data]
 cw7:	mov	ax,ERR_NOPATH
 	stc
 cw8:	X32I	<mov [cwd_cln],0>,0	; (this doesn't affect carry)
-	mov	[bp].REG_AX,ax
-cw9:	UNLOCK_SCB_RET
+cw9:	UNLOCK_SCB_RET AX
 
 cw6:	mov	es,[bp].REG_DS		; ES:BX -> path
 	mov	di,[bp].REG_SI		; ES:DI -> start of buffer

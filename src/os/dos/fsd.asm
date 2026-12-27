@@ -19,7 +19,7 @@
 DOS	segment word public 'CODE'
 
 	EXTNEAR	<dev_request,dev_xfer,chk_filename,chk_entry,sfb_chkopen>
-	EXTNEAR	<get_cdir,get_dirent,get_dirpath,scb_release>
+	EXTNEAR	<get_cdir,get_dirent,get_dirpath,scb_release,scb_retax>
 	EXTNEAR	<sfb_rdret,sfb_opret,sfb_clfat,sfb_clret,write_fat,write_ret>
 	EXTNEAR	<hdl_tmfat,hdl_tmerr,sfb_crfat,sfb_cropen,sfb_crfail>
 	EXTNEAR	<dsk_mkdir,dsk_rmdir,dsk_delete,dsk_attr,dsk_rename>
@@ -444,9 +444,7 @@ DEFPROC	fsd_mkdir,DOS
 	DEFLBL	fsd_chg,near
 	call	fsd_change		; the driver makes the change
 	DEFLBL	fsd_ret,near
-	jnc	fmk9
-	mov	[bp].REG_AX,ax
-fmk9:	UNLOCK_SCB_RET
+	UNLOCK_SCB_RET AX
 ENDPROC	fsd_mkdir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

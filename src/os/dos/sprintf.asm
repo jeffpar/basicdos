@@ -441,7 +441,7 @@ pf22:	jmp	pfm
 pf23:	cmp	al,'M'			; %M (month portion of DATE)?
 	jne	pf24			; no
 	mov	dx,0F05h		; shift DATE right 5, mask with 0Fh
-	jmp	pfa
+	jmp	short pfa
 
 pf24:	cmp	al,'D'			; %D (day portion of DATE)?
 	jne	pf25			; no
@@ -741,9 +741,7 @@ pfs2:	push	si
 	mov	ax,ds
 	test	ax,ax			; null pointer (eg, an empty string)?
 	jz	pfs2a			; yes (AX = 0 = length)
-	mov	al,0
-	call	strlen			; AX = length
-	jmp	short pfs2a
+	jmp	pfw1			; no, so get its length
 ;
 ; A typed string is a far pointer to a length-prefixed string (null if empty).
 ;

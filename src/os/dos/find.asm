@@ -17,7 +17,7 @@
 
 DOS	segment word public 'CODE'
 
-	EXTNEAR	<chk_filename,fmt_name,get_bpb,get_dirent,scb_release>
+	EXTNEAR	<chk_filename,fmt_name,get_bpb,get_dirent,scb_retax>
 	EXTBYTE	<scb_locked>
 	EXTWORD	<scb_active>
 
@@ -91,9 +91,7 @@ DEFPROC	dsk_ffirst,DOS
 	call	fmt_name		; FFB_NAME
 	sub	ax,ax
 	stosb
-	jnc	ff9
-ff8:	mov	[bp].REG_AX,ax
-ff9:	UNLOCK_SCB_RET
+ff8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_ffirst
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -143,8 +141,7 @@ DEFPROC	dsk_fnext,DOS
 	xchg	cx,ax			; CX = DIRENT #
 	mov	ax,dx			; AL = drive #, AH = search attributes
 	jmp	dsk_ffill
-fn8:	mov	[bp].REG_AX,ax
-	UNLOCK_SCB_RET
+fn8:	UNLOCK_SCB_RET AX
 ENDPROC	dsk_fnext
 
 

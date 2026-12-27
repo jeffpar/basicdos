@@ -255,7 +255,7 @@ Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1)
 
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*] [~FAT16]\
 or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
-Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  New hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16), and require BASDOS32.COM.  On the release diskettes, FORMAT is on Disk 2.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  On an 80386 with BASDOS32.COM, new hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16).  On the release diskettes, FORMAT is on Disk 2.
 Options:\
 	~S          Run SYS to make it bootable\
 	~V          Ask for a label\
@@ -703,7 +703,7 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 Exchanges the values of two variables (or array elements) of the same type.
 
 [e]SYS *drive*: [~B] [~D]
-Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT16 volume over 32Mb can't be made bootable, and a FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
+Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a CONFIG.BD (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
 Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot

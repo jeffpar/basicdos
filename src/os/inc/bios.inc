@@ -211,8 +211,12 @@ DPT		ends
 ;
 ; In BASDOS32 (see X32 in dos.inc), BUF_LBA is 32 bits; BUF_DIRCLN moves to
 ; make room (and has only the lower half of the directory's cluster, since it's
-; a hint), and every buffer is 512 bytes.  It's a separate definition, since
-; MASM 4.00 doesn't allow conditionals inside a STRUC (see WS_TEMP in dos.inc).
+; a hint).  In BASDOS, BUF_LBAHI has the upper 8 bits of the LBA (enough for
+; any FAT16 volume); it follows BUF_DRIVE, so that they can be compared
+; together, and it's negative if the buffer is invalid (in BASDOS32, BUF_LBA is
+; zero instead).  Every buffer is 512 bytes.  These are separate definitions,
+; since MASM 4.00 doesn't allow conditionals inside a STRUC (see WS_TEMP in
+; dos.inc).
 ;
 	IFDEF	DOS32
 BUFHDR		struc		; 16-byte buffer header
@@ -230,9 +234,9 @@ BUFHDR		ends
 BUFHDR		struc		; 16-byte buffer header
 BUF_PREV	dw	?	; 00h: prev buffer header paragraph
 BUF_NEXT	dw	?	; 02h: next buffer header paragraph
-BUF_SIZE	dw	?	; 04h: size of buffer (in bytes)
+BUF_SIG		dw	?	; 04h: (holds SIG_BUF in DEBUG builds)
 BUF_DRIVE	db	?	; 06h: drive number of buffer data
-BUF_SIG		db	?	; 07h: (holds SIG_BUF in DEBUG builds)
+BUF_LBAHI	db	?	; 07h: upper bits of BUF_LBA (or -1 if invalid)
 BUF_DIRTY	db	?	; 08h: non-zero if buffer data must be written
 BUF_TYPE	db	?	; 09h: 0 for FAT, 1 for file, 10h for DIR data
 BUF_LBA		dw	?	; 0Ah: LBA of buffer data

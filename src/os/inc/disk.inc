@@ -114,8 +114,8 @@ BOOT_BPB	equ	3		; BPB offset within boot sector
 ; and call the boot code's get_lba and read_sector (see pc_boot).
 ;
 BOOT_CFGFILE	equ	3Eh		; CFG_FILE offset in the BPB+file copy
-BOOT_GETLBA	equ	69h		; get_lba offset in the BPB+file copy
-BOOT_RDSECT	equ	79h		; read_sector offset (likewise)
+BOOT_GETLBA	equ	67h		; get_lba offset in the BPB+file copy
+BOOT_RDSECT	equ	7Ah		; read_sector offset (likewise)
 ;
 ; The boot code that begins BASDEV.COM (see boot.asm) isn't used on a FAT32
 ; volume, whose boot code is BOOT32.BIN (see boot32.asm): after its first 512
@@ -123,7 +123,7 @@ BOOT_RDSECT	equ	79h		; read_sector offset (likewise)
 ; the other FAT32-only definitions, these are only for modules assembled with
 ; DOS32 (BASDOS32 and BOOT32.BIN), which saves MASM 4.00 symbol space.
 ;
-BOOT2_LEN	equ	318		; length of the boot code in BASDEV.COM
+BOOT2_LEN	equ	319		; length of the boot code in BASDEV.COM
 	IFDEF	DOS32
 BOOT32_LBA	equ	3		; reserved, and unused by Windows
 BOOT32_SIG	equ	3233h		; "32"

@@ -18,7 +18,7 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<dev_request,name_fcb,get_path,get_cln>
+	EXTNEAR	<dev_request,name_fcb,get_path,get_cln,chk_cln>
 	EXTNEAR	<read_buffer,flush_buffers,zap_buffers,chk_buffers,scb_release>
 	EXTBYTE	<scb_locked>
 
@@ -63,11 +63,16 @@ DEFPROC	dsk_flush,DOS
 	jc	df9			; a write failed (if not, AL = -1)
 	DEFLBL	drv_flush,near		; otherwise, flush only drive # in AL
 	X32	<push cx>
+	IFDEF	DOS32
 	X32	<push dx>
 	X32	<sub dx,dx>		; DX = 1st LBA
 	X32I	<mov cx,-1>,-1		; CX = # LBAs (all)
 	call	zap_buffers
 	X32	<pop dx>
+	ELSE
+	mov	cl,0			; CL = 0 (all LBAs)
+	call	zap_buffers
+	ENDIF
 	X32	<pop cx>
 df9:
 	ret
@@ -582,8 +587,13 @@ gd1a:	cmp	ds:[BUF_TYPE],(offset DIR_BUFHDR - offset FAT_BUFHDR) AND 0FFh
 	jne	gd1b			; not a DIR buffer
 	cmp	ds:[BUF_DRIVE],al
 	jne	gd1b
+	IFDEF	DOS32
 	X32	<cmp ds:[BUF_LBA],0>	; is the buffer valid?
 	je	gd1b			; no
+	ELSE
+	cmp	ds:[BUF_LBAHI],0	; is the buffer valid?
+	jl	gd1b			; no
+	ENDIF
 	cmp	ds:[BUF_DIRCLN],si	; is the buffer from this directory?
 	jne	gd1b			; no
 	mov	bp,ds:[BUF_DIRREL]	; yes, so start with its sector
@@ -596,7 +606,13 @@ gd2:	mov	dx,bp
 ;
 ; End of initialization code, beginning of main loop.
 ;
-gd3:	call	dir_lba			; AX = LBA of relative sector DX
+gd3:
+	IFNDEF	DOS32
+	call	read_dir		; DS:SI -> relative sector DX
+	jnc	gd4
+	jmp	short gd6a		; (it returns any other error)
+	ELSE
+	call	dir_lba			; AX = LBA of relative sector DX
 	jnc	gd3a
 	jmp	gd6a
 gd3a:	push	dx
@@ -607,6 +623,7 @@ gd3a:	push	dx
 	pop	dx
 	jnc	gd4
 	jmp	gd9
+	ENDIF
 	ASSUME	DS:BIOS
 gd4:	call	get_dircln		; record the buffer's directory
 	mov	ds:[BUF_DIRCLN],ax
@@ -756,22 +773,24 @@ ENDPROC	get_dircln
 ;	DI -> BPB
 ;
 ; Outputs:
-;	On success, carry clear, AX = LBA
+;	On success, carry clear, AX = LBA (in BASDOS, DX:AX = LBA)
 ;	On failure, carry set, AX = error code (ERR_NOFILE if the directory
 ;	has no such sector)
 ;
 ; Modifies:
-;	AX
+;	AX (and in BASDOS, DX)
 ;
 ; Called by:
-;	add_dirent, get_dirent, lfn_ent
+;	read_dir, or in BASDOS32, add_dirent, get_dirent, lfn_ent
 ;
 DEFPROC	dir_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	X32	<push bx>
 	X32	<push cx>
+	IFDEF	DOS32
 	X32	<push dx>
 	ZX32	dx
+	ENDIF
 	call	get_dircln		; AX = directory
 	X32	<test ax,ax>		; root directory?
 	jnz	dl2			; no
@@ -782,6 +801,9 @@ DEFPROC	dir_lba,DOS
 	ENDIF
 	X32	<xchg ax,dx>		; AX = relative sector #
 	X32	<add ax,cs:[di].BPB_LBAROOT>
+	IFNDEF	DOS32
+	cwd				; DX:AX = LBA (always below 32K)
+	ENDIF
 	X32	<cmp ax,cs:[di].BPB_LBADATA>; still within the root?
 	jb	dl8			; yes
 	jmp	short dl7
@@ -791,16 +813,16 @@ dl2:	mov	bx,dx			; BX = relative sector #
 	shr	dx,cl
 	xchg	cx,dx			; CX = cluster index
 	X32	<xchg dx,ax>		; DX = 1st cluster
-dl3:	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; valid cluster?
+dl3:	call	chk_cln			; valid cluster (AX = DX - 2)?
 	jae	dl7			; no, so we've reached the end
 	jcxz	dl4
 	call	get_cln			; DX = next cluster
 	jc	dl9
 	dec	cx
 	jmp	dl3
-dl4:	mov	cl,cs:[di].BPB_CLUSLOG2
+dl4:
+	IFDEF	DOS32
+	mov	cl,cs:[di].BPB_CLUSLOG2
 	X32	<shl ax,cl>
 	X32	<add ax,cs:[di].BPB_LBADATA>; AX = cluster's 1st LBA
 	mov	dl,cs:[di].BPB_CLUSSECS
@@ -810,16 +832,99 @@ dl4:	mov	cl,cs:[di].BPB_CLUSLOG2
 	ZX32	bx
 	X32	<add ax,bx>		; AX = LBA
 	jmp	short dl8
+	ELSE
+	call	cln_lba			; DX:AX = cluster's 1st LBA
+	mov	cl,cs:[di].BPB_CLUSSECS
+	dec	cx			; CX = mask for sector within cluster
+	and	bx,cx
+	add	ax,bx
+	adc	dx,0			; DX:AX = LBA (and carry is clear)
+	jmp	short dl9
+	ENDIF
 
 dl7:	mov	ax,ERR_NOFILE
 	stc
 	jmp	short dl9
 dl8:	clc
-dl9:	X32	<pop dx>
+dl9:
+	IFDEF	DOS32
+	X32	<pop dx>
+	ENDIF
 	X32	<pop cx>
 	X32	<pop bx>
 	ret
 ENDPROC	dir_lba
+
+	IFNDEF	DOS32
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; read_dir
+;
+; Read a sector of the directory in SCB_DIRCLN.  Its read_lba entry reads the
+; directory sector at the LBA in DX:AX (and modifies DX).
+;
+; Inputs:
+;	DX = relative sector # within the directory
+;	DI -> BPB
+;
+; Outputs:
+;	On success, carry clear, DS:SI -> sector data
+;	On failure, carry set, AX = error code (see dir_lba)
+;
+; Modifies:
+;	AX, SI, DS
+;
+; Called by:
+;	add_dirent, get_dirent, mv_par (via read_lba)
+;
+DEFPROC	read_dir,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	dx
+	call	dir_lba			; DX:AX = LBA
+	jc	rd9
+	call	read_lba
+rd9:	pop	dx
+	ret
+ENDPROC	read_dir
+
+DEFPROC	read_lba,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	si,offset DIR_BUFHDR
+	xchg	dx,ax			; DX = LBA
+	mov	ah,al			; AH = its upper bits
+	mov	al,cs:[di].BPB_DRIVE
+	jmp	read_buffer
+ENDPROC	read_lba
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cln_lba
+;
+; Get a cluster's first LBA.
+;
+; Inputs:
+;	AX = CLN - 2
+;	DI -> BPB
+;
+; Outputs:
+;	DX:AX = LBA (and carry is clear)
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	clns_request, dir_lba, init_cln, mv_par
+;
+DEFPROC	cln_lba,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	dl,cs:[di].BPB_CLUSSECS
+	mov	dh,0
+	mul	dx
+	add	ax,cs:[di].BPB_LBADATA
+	adc	dx,0
+	ret
+ENDPROC	cln_lba
+	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

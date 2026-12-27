@@ -530,7 +530,9 @@ ENDPROC	reset_keys
 ; Additionally, for read/write requests:
 ;	BX = LBA (or other position data if not block device)
 ;	CX = byte count
-;	DX = offset within LBA (or other context data if not block device)
+;	DX = offset within LBA (or other context data if not block device),
+;	which on a volume with a FAT is always zero, so in BASDOS, it's the
+;	upper half of the LBA (BASDOS32 puts it there from EBX)
 ;	DS:SI -> read/write data buffer
 ;
 ; For IOCTL requests, AL is the IOCTL code, except for block devices, where
@@ -837,6 +839,10 @@ he0:	mov	si,di			; SI = DDH offset (for BP:SI)
 ;
 he1:	or	cl,CRERR_IGNOREOK OR CRERR_AREA
 	mov	bx,[bp].DDPRW_BPB._OFF	; BX -> BPB (in the DOS segment)
+	IFNDEF	DOS32
+	cmp	[bp].DDPRW_OFFSET,0	; is the LBA 64K or more?
+	jne	he2			; yes, so it's in the data area
+	ENDIF
 	X32	<mov dx,[bp].DDPRW_LBA>	; DX = LBA of the failing sector
 	X32	<cmp dx,[bx].BPB_LBADATA>	; data area?
 	jae	he2			; yes

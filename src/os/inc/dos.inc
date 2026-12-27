@@ -281,8 +281,15 @@ LOCK_SCB macro
 	inc	[scb_locked]
 	endm
 
-UNLOCK_SCB_RET macro
+;
+; UNLOCK_SCB_RET AX also returns AX (an error code) in REG_AX if carry is set.
+;
+UNLOCK_SCB_RET macro reg
+	IFB	<reg>
 	jmp	scb_release
+	ELSE
+	jmp	scb_retax
+	ENDIF
 	endm
 ;
 ; System File Block (SFB)

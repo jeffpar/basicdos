@@ -72,6 +72,35 @@ ENDPROC	scb_getnum
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; scb_retax
+;
+; Handler invoked via UNLOCK_SCB_RET AX to return the error code of a DOS
+; function that failed, and then unlock the SCB.
+;
+; Inputs:
+;	Carry set if the function failed, with AX = error code
+;
+; Outputs:
+;	If carry is set, REG_AX = error code (carry is unchanged)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	dsk_attr, dsk_chdir, dsk_delete, dsk_ffirst, dsk_fnext, dsk_getcwd,
+;	dsk_mkdir, dsk_rename, dsk_rmdir, fsd_mkdir
+;
+DEFPROC	scb_retax,DOS
+	ASSUME	DS:NOTHING, ES:NOTHING
+	jnc	scb_release
+	mov	[bp].REG_AX,ax
+ENDPROC	scb_retax
+;
+; Falls into scb_release.
+;
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; scb_release
 ;
 ; Handler invoked via UNLOCK_SCB_RET to unlock the SCB and check for a
@@ -91,11 +120,10 @@ ENDPROC	scb_getnum
 ;	scb_stoke can write through DS = DOS, too.
 ;
 ; Called by:
-;	dev_error, dsk_attr, dsk_chdir, dsk_delete, dsk_ffirst, dsk_fnext,
-;	dsk_getcwd, dsk_getinfo, dsk_mkdir, dsk_rename, dsk_rmdir, fcb_delete,
-;	fcb_fnext, fcb_open, fcb_size, fsd_mkdir, int_util, load_program,
-;	mcb_getsize, mem_query, mem_session, resize_file, sfb_close,
-;	sfb_create, sfb_open, sfb_read, utl_alias, utl_unlock, write_file
+;	dev_error, dsk_getinfo, fcb_delete, fcb_fnext, fcb_open, fcb_size,
+;	int_util, load_program, mcb_getsize, mem_query, mem_session,
+;	resize_file, scb_retax, sfb_close, sfb_create, sfb_open, sfb_read,
+;	utl_alias, utl_unlock, write_file
 ;
 DEFPROC	scb_release,DOS
 	ASSUME	DS:NOTHING, ES:NOTHING
@@ -160,14 +188,9 @@ ENDPROC	scb_stoke
 ;	utl_start
 ;
 DEFPROC	scb_start,DOS
- 	call	get_scb
- 	jc	ss9
-	test	[bx].SCB_STATUS,SCSTAT_LOAD
-	jz	ss8
+	call	get_lscb
+	jc	ss9
 	or	[bx].SCB_STATUS,SCSTAT_START
-	ret
-ss8:	mov	ax,ERR_BADSESSION
-	stc
 ss9:	ret
 ENDPROC	scb_start
 
@@ -342,18 +365,13 @@ ENDPROC	end_io
 ;
 DEFPROC	scb_end,DOS
 	ASSUMES	<DS,DOS>,<ES,DOS>
-	call	get_scb
-	jc	sc9
-	test	[bx].SCB_STATUS,SCSTAT_LOAD
-	jz	sc8			; no program loaded
+	call	get_lscb
+	jc	sc9			; (or no program loaded)
 	cmp	byte ptr [bp].REG_AL,1	; end the session?
 	jne	sc7			; no
 	or	[bx].SCB_STATUS,SCSTAT_KILL
 sc7:	call	scb_abort
 	clc
-	ret
-sc8:	mov	ax,ERR_BADSESSION
-	stc
 sc9:	ret
 ENDPROC	scb_end
 
@@ -817,6 +835,33 @@ ENDPROC	scb_intwait
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; get_lscb
+;
+; Returns the specified SCB if it has a program loaded.
+;
+; Inputs:
+;	CL = SCB #
+;
+; Outputs:
+;	On success, carry clear, BX -> SCB
+;	On failure, carry set, AX = error code
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	scb_end, scb_start
+;
+DEFPROC	get_lscb,DOS
+	call	get_scb
+	jc	gs9
+	test	[bx].SCB_STATUS,SCSTAT_LOAD
+	jz	gs8
+	ret
+ENDPROC	get_lscb
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_scb
 ;
 ; Returns the specified SCB.
@@ -832,7 +877,7 @@ ENDPROC	scb_intwait
 ;	AX, BX
 ;
 ; Called by:
-;	psp_term, scb_close, scb_end, scb_lock, scb_start, scb_waitend, ses_con
+;	get_lscb, psp_term, scb_close, scb_lock, scb_waitend, ses_con
 ;
 DEFPROC	get_scb,DOS
 	cmp	cl,-1

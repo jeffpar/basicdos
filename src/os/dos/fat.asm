@@ -49,8 +49,8 @@ DOS	segment word public 'CODE'
 ;
 DEFPROC	fat_pos,DOS
 	push	ax
-	mov	ax,dx
 	mov	bx,dx
+	xchg	ax,dx
 	sub	dx,dx
 	shl	ax,1
 	rcl	dx,1
@@ -79,6 +79,34 @@ fp1:	sub	ax,bx
 	pop	ax
 	ret
 ENDPROC	fat_pos
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; read_fat
+;
+; Read a FAT sector, whose LBA always fits in 16 bits (see read_buffer).
+;
+; Inputs:
+;	DX = LBA
+;	DI -> BPB
+;
+; Outputs:
+;	On success, carry clear, DS:SI -> sector data
+;	On failure, carry set, AX = error code
+;
+; Modifies:
+;	AX, SI, DS
+;
+; Called by:
+;	get_cln, set_cln
+;
+DEFPROC	read_fat,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	mov	al,cs:[di].BPB_DRIVE
+	mov	ah,0			; (BASDOS32 ignores AH)
+	mov	si,offset FAT_BUFHDR
+	jmp	read_buffer
+ENDPROC	read_fat
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -131,13 +159,11 @@ sc1:
 	shl	bp,cl
 	not	bp			; bits belonging to adjacent entries
 	mov	cx,bp			; CX = bits to preserve in each byte
-	mov	bp,ax			; BP = shifted value
-	mov	al,[di].BPB_DRIVE
-	mov	si,offset FAT_BUFHDR
-	call	read_buffer
+	xchg	bp,ax			; BP = shifted value
+	call	read_fat
 	ASSUME	DS:NOTHING
 	jc	sc9
-	mov	ax,bp
+	xchg	ax,bp
 ;
 ; Both FAT widths use the same byte updates.  Only FAT12 entries can cross
 ; a sector boundary, in which case read_buffer also writes the first sector.
@@ -150,12 +176,10 @@ sc1:
 	jb	sc2
 	push	ax
 	inc	dx
-	mov	al,cs:[di].BPB_DRIVE
-	mov	si,offset FAT_BUFHDR
-	call	read_buffer
+	call	read_fat
 	pop	bx			; BX = shifted value (from AX)
 	jc	sc9			; leave the buffer error in AX
-	mov	ax,bx
+	xchg	ax,bx
 	sub	bx,bx
 sc2:	and	[si+bx],ch
 	or	[si+bx],ah
@@ -208,9 +232,7 @@ DEFPROC	alloc_cln,DOS
 	X32	<mov bx,dx>		; BX = previous CLN
 	X32	<mov cx,[di].BPB_CLUSTERS>	; CX = # clusters to check
 	X32	<mov dx,[di+BPB_NEXTCLN]>	; DX = first CLN to check
-ac1:	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,[di].BPB_CLUSTERS>; is DX past the end (or unknown)?
+ac1:	call	chk_cln			; is DX past the end (or unknown)?
 	jb	ac1a			; no
 	X32I	<mov dx,2>,0		; yes, so wrap around to the first
 ac1a:	X32	<push dx>
@@ -230,9 +252,9 @@ ac7:	X32	<pop dx>
 ac2:	X32I	<mov ax,CLN_LAST>,0FFFh
 	call	set_cln			; mark new CLN as the end of a chain
 	jc	ac9
-	X32	<mov ax,dx>
-	X32	<inc ax>
-	X32	<mov [di+BPB_NEXTCLN],ax>; the next search starts after it
+	X32	<inc dx>
+	X32	<mov [di+BPB_NEXTCLN],dx>; the next search starts after it
+	X32	<dec dx>
 	X32	<test bx,bx>		; was a previous CLN specified?
 	jz	ac9			; no (and carry is clear)
 	X32	<mov ax,dx>		; AX = new CLN
@@ -274,9 +296,7 @@ DEFPROC	free_clns,DOS
 	X32	<push bx>
 	X32	<push cx>
 	X32	<mov cx,cs:[di].BPB_CLUSTERS>; CX = limit (for a bad chain)
-fc1:	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,cs:[di].BPB_CLUSTERS>; is CLN a valid data cluster?
+fc1:	call	chk_cln			; is CLN a valid data cluster?
 	jae	fc8			; no, so we're done
 	X32	<mov bx,dx>		; BX = current CLN
 	call	get_cln			; DX = next CLN
@@ -383,9 +403,7 @@ wc2:	X32	<push cx>		; save the target index
 wc3:	X32	<mov si,dx>		; SI = current CLN
 	call	get_cln			; DX = next CLN
 	jc	wc7
-	X32	<mov ax,dx>
-	X32I	<sub ax,2>,0
-	X32	<cmp ax,[di].BPB_CLUSTERS>; is the next CLN valid?
+	call	chk_cln			; is the next CLN valid?
 	jae	wc5			; no (the chain ended)
 	LOOP32	wc3
 	jmp	short wc6
@@ -403,6 +421,34 @@ wc8:	mov	ax,ERR_DISKFULL
 	ret
 	ENDIF
 ENDPROC	walk_cln
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_cln
+;
+; Checks for a valid data cluster (as opposed to, say, the end of a chain).
+;
+; Inputs:
+;	DX = CLN
+;	DI -> BPB
+;
+; Outputs:
+;	Carry set if it's valid ("below"), with AX = CLN - 2 (ie, its index)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	add_dirent, alloc_cln, dir_lba, free_clns, get_wcln, walk_cln
+;
+DEFPROC	chk_cln,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	X32	<mov ax,dx>
+	X32	<dec ax>
+	X32	<dec ax>
+	X32	<cmp ax,cs:[di].BPB_CLUSTERS>
+	ret
+ENDPROC	chk_cln
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -536,7 +582,7 @@ mc1:	cmp	cx,ax			; are enough bytes available?
 	push	ax
 mc6:	pop	ax
 	X32	<dec si>		; SI = last CLN that can be read
-	mov	cx,ax			; CX = bytes available
+	xchg	cx,ax			; CX = bytes available
 mc9:	X32	<pop dx>
 	ret
 ENDPROC	merge_clns
@@ -576,9 +622,7 @@ gc1:
 	push	bp
 	push	ds
 	call	fat_pos			; BX = byte offset, CL = shift, BP = entry mask
-	mov	al,cs:[di].BPB_DRIVE
-	mov	si,offset FAT_BUFHDR
-	call	read_buffer
+	call	read_fat
 	jc	gc9
 ;
 ; Read both bytes, including the FAT12 sector-boundary case, then extract
@@ -590,9 +634,7 @@ gc1:
 	jb	gc2
 	push	ax
 	inc	dx
-	mov	al,cs:[di].BPB_DRIVE
-	mov	si,offset FAT_BUFHDR
-	call	read_buffer
+	call	read_fat
 	pop	bx			; BH = first byte (saved in AH)
 	jc	gc9			; leave the buffer error in AX
 	mov	ah,bh

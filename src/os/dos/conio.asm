@@ -315,7 +315,7 @@ ENDPROC	tty_input
 ; con_add
 ;
 ; This either replaces or inserts a character at BX, depending on the
-; insert flag (0 or 1) in TMP_CX.  Replacing is allowed only if BL + 1 < MAX,
+; insert flag (0 or 1) in TMP_BX.  Replacing is allowed only if BL + 1 < MAX,
 ; inserting is allowed only if DH + 1 < MAX, and neither is allowed if the
 ; display length could exceed 255.
 ;
@@ -340,7 +340,7 @@ DEFPROC	con_add,near
 	mov	cl,dh
 	call	con_getlen		; CH = current display length
 	pop	ax
-	mov	ah,[bp].TMP_CL		; AH = 0 or 1
+	mov	ah,[bp].TMP_BL		; AH = 0 or 1
 	cmp	bl,dh			; cursor at the end?
 	jb	ca0			; no
 	mov	ah,1			; AH = 1
@@ -352,7 +352,7 @@ ca1:	cmp	al,CHR_TAB
 	mov	ah,8			; AH = 8 (worst case for a tab)
 ca2:	add	ch,ah			; could this overflow display length?
 	jc	ca9			; yes
-	mov	cx,[bp].TMP_CX		; CX = 0 (replace) or 1 (insert)
+	mov	cx,[bp].TMP_BX		; CX = 0 (replace) or 1 (insert)
 	mov	ah,bl
 	jcxz	ca3
 	mov	ah,dh
@@ -963,10 +963,10 @@ ENDPROC	con_rword
 ; Toggles insert mode.  Used to implement INS.
 ;
 ; Inputs:
-;	TMP_CL = 0 (replace) or 1 (insert)
+;	TMP_BL = 0 (replace) or 1 (insert)
 ;
 ; Outputs:
-;	TMP_CL toggled
+;	TMP_BL toggled
 ;
 ; Modifies:
 ;	AX, CX
@@ -975,8 +975,8 @@ ENDPROC	con_rword
 ;	read_line (via EDIT_KEYS)
 ;
 DEFPROC	con_ins
-	xor	byte ptr [bp].TMP_CL,1	; toggle insert mode
-	mov	cl,[bp].TMP_CL
+	xor	byte ptr [bp].TMP_BL,1	; toggle insert mode
+	mov	cl,[bp].TMP_BL
 	DEFLBL	con_setins,near		; (read_line sets insert mode CL here)
 	mov	al,IOCTL_SETINS
 ENDPROC	con_ins				; (falls into con_ioctl)
@@ -1357,7 +1357,7 @@ DEFPROC	read_line,DOS
 	je	rlx			; then immediately bail
 
 	sub	cx,cx			; set insert mode OFF
-	mov	[bp].TMP_CX,cx		; TMP_CX tracks insert mode
+	mov	[bp].TMP_BX,cx		; TMP_BX tracks insert mode
 	call	con_setins
 	mov	[bp].TMP_DX,ax		; save original insert mode
 
@@ -1383,7 +1383,7 @@ rl0:	cmp	bl,[bp].REG_CL		; is the cursor past it?
 
 rl1:	call	tty_read
 	jnc	rl2
-rlx:	jmp	rl9
+rlx:	jmp	short rl9
 ;
 ; A non-ASCII key (eg, a cursor key) is a null followed by its scan code (see
 ; pull_kbd in the VKD driver), which we map to the control character that

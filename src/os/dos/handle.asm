@@ -200,7 +200,7 @@ DEFPROC	hdl_read,DOS
 	push	bx
 	mov	bl,[si].SCB_SFHOUT	; BL = session console SFH
 	call	sfb_from_sfh		; BX -> session console SFB
-	mov	ax,bx
+	xchg	ax,bx
 	pop	bx
 	jc	hr1
 	cmp	ax,bx			; reading from the session console?
@@ -467,7 +467,7 @@ ENDPROC	hdl_ioctl
 ; Called by:
 ;	dev_auto (via sfb_dev, via sfb_fail, via sfb_nodev), fcb_open (via
 ;	sfb_open_fcb), fsd_open (via sfb_opret), hdl_open, sfb_create (via
-;	sfb_open_fcb)
+;	sfb_open_fcb, via sfb_opret)
 ;
 DEFPROC	sfb_open,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
@@ -997,13 +997,13 @@ sr0:	LOCK_SCB
 	call	get_bpb			; DI -> BPB if no error
 	jnc	sr0a
 sr0e:	stc
-	jmp	sr6
+	jmp	short sr6
 
 sr0a:	test	[bx].SFB_ATTR,DIRATTR_VOLUME
 	jz	sr0b			; not a volume
 	mov	ah,DDC_READ
 	call	vol_io
-	jmp	sr6
+	jmp	short sr6
 sr0b:	call	lim_count		; limit CX to the current file size
 ;
 ; The driver of a volume without a FAT reads the file itself (see fsd_read).
@@ -1019,7 +1019,7 @@ sr0b:	call	lim_count		; limit CX to the current file size
 ;
 sr1:	test	cx,cx			; anything to read (and carry clear)?
 	jnz	sr1b			; yes
-	jmp	sr5			; no (eg, an empty file)
+	jmp	short sr5		; no (eg, an empty file)
 sr1b:	X32	<mov dx,[bx].SFB_CURCLN>
 	X32	<test dx,dx>
 	jnz	sr1a
@@ -1144,9 +1144,14 @@ DEFPROC	vol_io,DOS
 	and	dx,511			; DX = offset
 	db	66h,0C1h,0E8h,9		; SHR EAX,9 (EAX = LBA)
 	ELSE
-	mov	ax,[bx].SFB_CURPOS.LW
-	mov	dx,[bx].SFB_CURPOS.HW
-	div	[di].BPB_SECBYTES	; AX = LBA, DX = offset
+	mov	ax,word ptr [bx].SFB_CURPOS+1
+	mov	dl,byte ptr [bx].SFB_CURPOS+3
+	mov	dh,0
+	shr	dx,1
+	rcr	ax,1
+	mov	[bp].TMP_CX,dx		; TMP_CX:AX = LBA (CURPOS / 512)
+	mov	dx,[bx].SFB_CURPOS.LW
+	and	dx,511			; DX = offset
 	ENDIF
 	X32	<push bx>
 	X32	<xchg bx,ax>		; BX = LBA
@@ -1199,7 +1204,17 @@ vs1:	mov	dx,[di].BPB_SECBYTES
 vs2:	X32	<mov [bx].SFB_SIZE.LW,ax>
 	ELSE
 	mov	ax,[di].BPB_DISKSECS
+	sub	dx,dx
+	test	ax,ax			; more than 65535 sectors?
+	jnz	vs1			; no
+	mov	ax,[di].BPB_LARGESECS.HW
 	mul	[di].BPB_SECBYTES
+	xchg	dx,ax			; DX = upper half of the size
+	mov	ax,[di].BPB_LARGESECS.LW
+vs1:	push	dx
+	mul	[di].BPB_SECBYTES
+	pop	[bx].SFB_SIZE.HW
+	add	dx,[bx].SFB_SIZE.HW
 	mov	[bx].SFB_SIZE.LW,ax
 	mov	[bx].SFB_SIZE.HW,dx
 	ENDIF

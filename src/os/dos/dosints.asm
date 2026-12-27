@@ -187,7 +187,7 @@ de8:	pop	bp
 	PRINTF	<"Overflow error at %04x:%04x",13,10>
 	ENDIF
 	mov	ah,EXTYPE_OVERR
-	jmp	dos_abort
+	jmp	short dos_abort
 ENDPROC	dos_oferr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -288,7 +288,7 @@ DEFPROC	dos_brkpt,DOSFAR
 	cmp	word ptr cs:[scb_locked],-1	; unlocked and no interrupt?
 	jne	bk8			; no
 	mov	ah,EXTYPE_FAULT
-	jmp	dos_abort
+	jmp	short dos_abort
 ;
 ; Lock the session, so that no other session runs, but leave interrupts on,
 ; so that a COM console can finish (as sysinit's fatal_error does).

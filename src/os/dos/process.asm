@@ -754,8 +754,7 @@ DEFPROC	psp_init,DOS
 	lea	si,[bx].SCB_EXIT
 	mov	cx,6
 	rep	movsw
-	call	get_psp			; AX = active PSP
-	ret
+	jmp	get_psp			; AX = active PSP
 ENDPROC	psp_init
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

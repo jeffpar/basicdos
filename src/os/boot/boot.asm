@@ -17,8 +17,9 @@
 	TWAIT	equ 2		; seconds to wait at the boot message (14 max)
 
 ;
-; DISKSECS is non-zero on supported boot volumes, so LARGESECS is unused.
-; Its low word is scratch space for the boot loader's data-cluster count.
+; Once part2 has calculated the number of data clusters, using LARGESECS if
+; DISKSECS is zero (ie, a FAT16 volume over 32Mb), the low word of LARGESECS
+; is where it saves that number.
 ;
 BOOT_CLUSTERS	equ	BPB_LARGESECS
 
@@ -71,13 +72,12 @@ CFG_FILE	db	"CONFIG  BD ",-1
 ;
 ; get_chs
 ;
-; Get CHS from LBA in AX, using BPB at DS:SI.  The LBA is relative to the
+; Get CHS from LBA in DX:AX, using BPB at DS:SI.  The LBA is relative to the
 ; volume, so we add the BPB's hidden sectors (non-zero only for hard disk
-; partitions).  Include both words of BPB_HIDDENSECS and any carry from
-; adding the volume-relative sector number.
+; partitions).
 ;
 ; Inputs:
-;	AX = LBA
+;	DX:AX = LBA
 ;	DS:SI -> BPB
 ;
 ; Outputs:
@@ -91,7 +91,6 @@ CFG_FILE	db	"CONFIG  BD ",-1
 ;	read_sector
 ;
 DEFPROC	get_chs
-	sub	dx,dx
 	add	ax,[si].BPB_HIDDENSECS.LW
 	adc	dx,[si].BPB_HIDDENSECS.HW ; DX:AX is LBA
 	div	[si].BPB_CYLSECS; AX = cylinder, DX = remaining sectors
@@ -119,7 +118,7 @@ ENDPROC	get_chs
 ;	DS:SI -> BPB
 ;
 ; Outputs:
-;	If successful, carry clear, AX = LBA, CX = sectors per cluster
+;	If successful, carry clear, DX:AX = LBA, CX = sectors per cluster
 ;	If unsuccessful, carry set
 ;
 ; Modifies:
@@ -136,6 +135,7 @@ DEFPROC	get_lba
 	mov	cl,[si].BPB_CLUSSECS
 	mul	cx
 	add	ax,[si].BPB_LBADATA
+	adc	dx,0			; (this clears carry)
 gl9:	ret
 ENDPROC	get_lba
 
@@ -143,10 +143,10 @@ ENDPROC	get_lba
 ;
 ; read_sector
 ;
-; Read 1 sector into ES:DI using LBA in AX and BPB at DS:SI.
+; Read 1 sector into ES:DI using LBA in DX:AX and BPB at DS:SI.
 ;
 ; Inputs:
-;	AX = LBA
+;	DX:AX = LBA
 ;	DS:SI -> BPB
 ;	ES:DI -> buffer
 ;
@@ -298,8 +298,9 @@ m10:	mov	si,offset crlf
 ; Find all the files in our file list, starting with DEV_FILE.
 ;
 find:	mov	si,offset mybpb		; SI -> BPB
-	mov	dx,[si].BPB_LBAROOT	; DX = root dir LBA
-m1:	mov	ax,dx			; AX = LBA
+	mov	bp,[si].BPB_LBAROOT	; BP = root dir LBA
+m1:	mov	ax,bp
+	cwd				; DX:AX = LBA (always below 32K)
 	mov	di,offset DIR_SECTOR + BIOS_DATA
 	call	read_sector		; read it
 	jc	boot_error		; jump if error
@@ -315,8 +316,8 @@ m4:	dec	cx			; reduce the # files left
 m5:	add	bx,size DIR_NAME	; partly, skip to next filename
 	jmp	m3			; and check again
 m7:	jcxz	read			; all files found, go read
-	inc	dx			; DX = next dir LBA
-	cmp	dx,[si].BPB_LBADATA	; exhausted root directory?
+	inc	bp			; BP = next dir LBA
+	cmp	bp,[si].BPB_LBADATA	; exhausted root directory?
 	jb	m1			; jump if not exhausted
 m6:	loop	file_error		; only one file may remain
 	cmp	[CFG_FILE],ch		; was the missing file CFG_FILE?
@@ -536,13 +537,17 @@ DEFPROC	part2,far
 
 	mov	bx,offset DEV_FILE2
 	sub	[bx+4],ax	; reduce DEV_FILE file size by AX
-	sbb	[bx+6],cx	; (CX is zero)
 
 	mov	si,offset PART2_COPY
-	mov	ax,[si].BPB_DISKSECS
-	sub	ax,[si].BPB_LBADATA
 	sub	dx,dx
-	mov	cl,[si].BPB_CLUSSECS	; CH is still zero
+	mov	ax,[si].BPB_DISKSECS
+	test	ax,ax		; more than 65535 sectors?
+	jnz	p1		; no
+	mov	ax,[si].BPB_LARGESECS.LW
+	mov	dx,[si].BPB_LARGESECS.HW
+p1:	sub	ax,[si].BPB_LBADATA
+	sbb	dx,cx		; (CX is still zero)
+	mov	cl,[si].BPB_CLUSSECS
 	div	cx
 	mov	word ptr [si].BOOT_CLUSTERS,ax
 	call	read_data	; read the rest of DEV_FILE (see BX) into DI
@@ -583,7 +588,9 @@ ENDPROC	part2
 ; Its read_file entry, which part2 passes to DEV_FILE's init code in BX,
 ; reads the whole file (DEV_FILE uses it to load CFG_FILE and DOS_FILE);
 ; read_data itself skips the file's first sector, which main already read.
-; A read error jumps to load_error (via read_error).
+; It stops at the file's last sector, not the end of the last cluster, which
+; could be 32K.  All our files are smaller than 64K, so we use only the low
+; word of the file size.  A read error jumps to load_error (via read_error).
 ;
 ; Inputs:
 ;	BX -> DIR info
@@ -603,61 +610,48 @@ ENDPROC	part2
 ;
 DEFPROC	read_data
 	mov	dx,1		; DX = sectors already read
-rd1:	mov	ax,[bx+4]
-	or	ax,[bx+6]
-	je	rd3		; file size is zero, carry clear
-rd2:	mov	ax,[bx+2]	; AX = CLN
-	sub	ax,2
+rd1:	mov	ax,[bx+2]	; AX = CLN
+	dec	ax
+	dec	ax
 	cmp	ax,word ptr [si].BOOT_CLUSTERS ; CLN outside this volume?
 	jae	read_error	; yes
-	add	ax,2
-	push	dx		; DX = sectors already read
-	call	get_lba2	; AX = LBA, CX = sectors/cluster
-	pop	dx
-	jc	read_error
-	add	ax,dx		; adjust LBA by sectors already read
-	sub	cx,dx		; sectors remaining?
-	jbe	rc8		; no
-
-	push	cx
-	push	di
-rc1:	push	ax		; save LBA
+	inc	ax
+	inc	ax
+	push	dx
+	call	get_lba2	; DX:AX = LBA, CX = sectors/cluster
+	pop	bp		; BP = sectors already read
+	add	ax,bp
+	adc	dx,0
+	sub	cx,bp		; any sectors left in this cluster?
+	jz	rd3		; no
+rd2:	push	ax
 	call	read_sector2
-	pop	dx		; DX = previous LBA
-	jc	rc2
-	add	di,[si].BPB_SECBYTES
-	inc	dx		; advance LBA
-	xchg	ax,dx		; and move to AX
-	loop	rc1		; keep looping until cluster is fully read
-rc2:	pop	di
-	pop	cx
+	pop	ax
 	jc	read_error
-;
-; The ROM claims that, on success, AL will (normally) contain the number of
-; sectors actually read, but I'm not seeing that, so I'll just move CL to AL.
-;
-rc8:	xchg	ax,cx
-	mul	[si].BPB_SECBYTES; DX:AX = number of sectors read
-	add	di,ax		; adjust next read address
-	sub	[bx+4],ax	; reduce file size
-	sbb	[bx+6],dx	; (DX is zero)
-	jnc	rd5		; jump if file size still positive
-	add	di,[bx+4]	; rewind next load address by
-rd3:	ret			; the amount of file size underflow
-
-read_error label near
-	jmp	load_error
-
-rd5:	mov	ax,[bx+2]	; AX = CLN
+	add	ax,1		; advance LBA
+	adc	dx,0
+	add	di,[si].BPB_SECBYTES
+	sub	word ptr [bx+4],512
+	jbe	rd8		; that was the last sector
+	loop	rd2		; keep looping until cluster is fully read
+rd3:	mov	ax,[bx+2]	; AX = CLN
 	push	es
-	mov	es,dx		; relies on DX still being zero
+	push	ds
+	pop	es		; ES = 0
 	call	read_fat	; DX = next CLN
 	pop	es
 	mov	[bx+2],dx	; update CLN
 
 read_file label near
+	cmp	word ptr [bx+4],0
+	je	rd9		; the file is empty
 	sub	dx,dx		; normal case: read all cluster sectors
 	jmp	rd1
+rd8:	add	di,[bx+4]	; rewind next load address by
+rd9:	ret			; the amount of file size underflow
+
+read_error label near
+	jmp	load_error
 ENDPROC	read_data
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -705,6 +699,7 @@ rf0:	add	ax,[si].BPB_RESSECS
 	cmp	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
 	je	rf1
 	mov	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA,ax
+	cwd			; DX:AX = LBA (always below 32K)
 	call	read_sector2
 	jc	read_error
 
@@ -715,7 +710,10 @@ rf1:
 	jb	rf2		; no
 	inc	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
 	mov	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
+	push	dx
+	cwd
 	call	read_sector2	; read next FAT LBA
+	pop	dx
 	jc	read_error
 	sub	bx,bx
 rf2:	mov	dh,[di+bx]

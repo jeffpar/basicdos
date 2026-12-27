@@ -37,8 +37,7 @@
 	'
 	' A FAT32 volume has a longer BPB, without those, and the boot code in
 	' BD\SYS\BOOT32.BIN, whose second sector goes in sector 3; if V$ is
-	' FAT32, any other gets BD\SYS\BOOT16.BIN.  A FAT16 volume over 32Mb
-	' can't be bootable.
+	' FAT32, any other gets BD\SYS\BOOT16.BIN.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -72,7 +71,6 @@
 	CLOSE #1
 	IF CVI(MID$(T$, 12, 2)) <> 512 OR ASC(MID$(T$, 22)) < &HF0 THEN GOTO 910
 	F = (CVI(MID$(T$, 23, 2)) = 0) : N = CVI(MID$(T$, 20, 2)) AND &HFFFF
-	IF N = 0 AND F = 0 THEN GOTO 930
 	' Read the boot code: the system drive's boot sector, unless one of the
 	' drives is a FAT32 volume and the other isn't, or D$ needs sector 3
 	A$ = V$ : GOSUB 800
@@ -119,8 +117,8 @@
 	' to the first difference (a different boot sector always needs SYS,
 	' and so does a missing CONFIG.BD (J$))
 100	G$ = PC$ + "BD" + PC$ + "BIN" : J$ = D$ + PC$ + "CONFIG.BD"
-	' X3 is 1 if D$ needs BASDOS32.COM, too
-	X3 = 0 : IF F OR (N > 1440 AND EXISTS(V$ + PC$ + "BASDOS32.COM")) THEN X3 = 1
+	' X3 is 1 if D$ needs BASDOS32.COM, too (N is 0 if D$ is over 32Mb)
+	X3 = 0 : IF F OR ((N = 0 OR N > 1440) AND EXISTS(V$ + PC$ + "BASDOS32.COM")) THEN X3 = 1
 	IF BO = 2 THEN GOTO 300
 	IF B1$ <> T$ OR B2$ <> T2$ OR B3$ <> T3$ THEN GOTO 200
 	IF F <> 0 AND (B4$ <> T4$ OR B5$ <> T5$ OR B6$ <> T6$) THEN GOTO 200
@@ -267,5 +265,4 @@
 	PRINT "Unable to transfer the system (error"; STR$(ERR); ")" : END ERR
 910	PRINT "Drive "; D$; " doesn't have a FAT volume" : END 1
 920	PRINT "Drive "; D$; " already contains BASIC-DOS" : END 1
-930	PRINT "Cannot transfer the system to a FAT16 volume over 32Mb" : END 1
 990	END 80 ' BERR_USAGE

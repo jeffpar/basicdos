@@ -405,7 +405,8 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	X32I	<mov [FAT_BUFHDR].BUF_LBA,0>,0
 	X32I	<mov [DIR_BUFHDR].BUF_LBA,0>,0
 	ELSE
-	mov	[FAT_BUFHDR].BUF_SIZE,512
+	mov	[FAT_BUFHDR].BUF_LBAHI,-1 ; (neither buffer is valid)
+	mov	[DIR_BUFHDR].BUF_LBAHI,-1
 	ENDIF
 	mov	dl,[si].BPB_DRIVE
 	mov	[FAT_BUFHDR].BUF_DRIVE,dl
@@ -413,9 +414,6 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	DBGINIT	STRUCT,[DIR_BUFHDR],BUF
 	mov	[DIR_BUFHDR].BUF_PREV,ax
 	mov	[DIR_BUFHDR].BUF_NEXT,ax
-	IFNDEF	DOS32
-	mov	[DIR_BUFHDR].BUF_SIZE,512
-	ENDIF
 
 	mov	bp,[HDD_SEG]		; BP = HDD driver segment
 	push	word ptr [HDD_UNITS]	; save # hard disk volumes on stack
@@ -622,10 +620,14 @@ sb2:	push	cx
 	stosw				; BUF_PREV = last buffer
 	mov	ax,bx
 	stosw				; BUF_NEXT = head
-	mov	ax,512
-	stosw				; BUF_SIZE
 	sub	ax,ax
-	mov	cx,(size BUFHDR - 6) SHR 1
+	stosw				; (zero the word before BUF_DRIVE)
+	IFNDEF	DOS32
+	mov	ah,-1			; BUF_LBAHI = -1 (it's not valid)
+	ENDIF
+	stosw				; BUF_DRIVE and BUF_LBAHI
+	mov	ah,0
+	mov	cx,(size BUFHDR - 8) SHR 1
 	rep	stosw			; zero the rest of the BUFHDR
 	pop	ax			; AX = offset of this buffer
 	push	dx
