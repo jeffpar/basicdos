@@ -767,7 +767,7 @@ ENDPROC	psp_init
 ; them only when they exit normally; if one is terminated some other way (eg,
 ; CTRL-ALT-DEL, or G in DEBUG without a program), any vector it left pointing
 ; into its memory is restored to the value that sysinit saved in ivt_save.
-; MSDOS.COM's INT 21h and 2Fh hooks (21h and 2Fh are in the list, too) are
+; MSDOS.COM's INT 12h, 21h, and 2Fh hooks (those are in the list, too) are
 ; always restored here.  A vector points into the memory if its segment's
 ; address does (in protected mode, segments are selectors, whose numbers say
 ; nothing about where they are; eg, the RVEC that a ring 3 parent's INT 21h

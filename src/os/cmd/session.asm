@@ -520,7 +520,9 @@ ENDPROC	chkMod
 ;
 ; DOS comes after the last driver, without a name (see item_query), and its
 ; memory includes its tables, so we list it without the buffers and the files
-; (all three are less than 64K, since they're in one segment).
+; (all three are less than 64K, since they're in one segment).  A V86 machine's
+; memory has none of these, so V86.COM says there aren't any (see uqryscb),
+; and we list only the rest.
 ;
 ; COMMAND's memory is every block that we own (our resident portion, our data,
 ; and the loaded program's text, code, and variables), without our transient
@@ -556,7 +558,7 @@ DEFPROC	memDetail
 	sub	cx,cx			; CX = driver #
 md1:	mov	di,bp
 	DOSUTIL	QRYSCB,5		; SI:DX = driver's size, and its name
-	jc	md2			; (every DOS has the last one)
+	jc	md2			; (there's no last one in V86)
 	add	[bp + size SYSINFO].LW,dx
 	adc	[bp + size SYSINFO].HW,si
 	cmp	byte ptr [di],0		; does it have a name?
@@ -573,25 +575,30 @@ md1:	mov	di,bp
 	pop	cx
 	inc	cx
 	jmp	md1
-md2:	push	dx
+md2:	push	dx			; (carry is clear if DX = DOS's size)
+	pushf
 	mov	di,bp
 	mov	cl,-1
 	DOSUTIL	QRYSCB			; get the system's SYSINFO
-	mov	cx,[bp].SI_BUFFERS
+	popf
+	pop	bx			; BX = size of DOS
+	jnc	md2b
+	jmp	md2a			; there isn't one (see above)
+md2b:	mov	cx,[bp].SI_BUFFERS
 	mov	ax,[bp].SI_SFBREFS+2	; AX = size of a buffer
 	mul	cx
 	xchg	si,ax			; SI = size of the buffers
 	mov	ax,[bp].SI_SFBREFS+4	; AX = size of an SFB
 	mul	[bp].SI_FILES		; (DX = 0)
 	xchg	di,ax			; DI = size of the files
-	pop	ax
+	xchg	ax,bx
 	sub	ax,si
 	sub	ax,di			; AX = size of DOS without them
 	PRINTF	<"%10,ld bytes for DOS",13,10>,ax,dx
 	PRINTF	<"%10,ld bytes for %d buffers",13,10>,si,dx,cx
 	mov	cx,[bp].SI_FILES
 	PRINTF	<"%10,ld bytes for %d files",13,10>,di,dx,cx
-	sub	ax,ax
+md2a:	sub	ax,ax
 	push	ax
 	push	ax			; room for FRE(0)'s result
 	push	ax

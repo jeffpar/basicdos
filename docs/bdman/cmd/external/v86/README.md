@@ -16,7 +16,7 @@ The program can do anything an 8086 program can, except I/O (other than the port
 
 - Floating-point works, through a copy of the FPU driver's functions in the machine's memory.
 - The later programs of a pipeline (eg, MORE in `DIR | MORE`) run as ordinary BASIC-DOS programs, in sessions of their own, so a real-mode program can only be the first program of a pipeline.  START and KILL work as they do at any other prompt.
-- MEM and FRE report the machine's memory, and so does the memory size in its BIOS data.
+- MEM and FRE report the machine's memory (and MEM /D leaves out the drivers and DOS, which aren't in it), and so does the memory size in its BIOS data.
 - CTRL-C ends the program (unless it has hooked INT 23h), as it does in BASIC-DOS: each program starts with the default CTRL-C handler, and its parent's is restored when it ends.
 - Programs can stay resident (TSRs): INT 27h and DOS function 31h keep their memory and open files in the machine (so they last as long as the machine does; eg, run [MSDOS](../msdos/) for a shell, and then the TSR), and while a program waits for a key (DOS functions 01h, 07h, 08h, 0Ah, or 0Ch, or COMMAND's prompt), a program that has hooked INT 28h (DOS idle) gets one about 20 times a second, which is when a TSR like MS Library's MSL can pop up (with Alt-Left Shift).
 - [DEBUG](../debug/) works as it does in real mode, except that DM reports `?` (and LN finds no block), since the machine's memory blocks are V86's, not the CPU driver's.

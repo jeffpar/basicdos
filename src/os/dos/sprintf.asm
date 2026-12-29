@@ -259,6 +259,10 @@ SPF_FPOS	equ	TMP_ES		; current formatter position
 ; VAR_DOUBLE (a far pointer), and %c takes a VAR_LONG or the first character
 ; of a VAR_STR.  Any other type prints the specifier as-is (see pferr).
 ;
+; NOTE: V86.COM's uprintf reads these formats, too (to find a V86 program's
+; parameters), so a new flag or type must also be added to its PF_FLAGS or
+; PF_TYPES.
+;
 ; Called by:
 ;	r3_sprintf, sprintf_hook (its default)
 ;

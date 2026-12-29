@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; MSDOS's batch file support (see msdos.asm), from bat_func on, followed by
+; MSDOS's INT 12h hook and batch file support (see msdos.asm), followed by
 ; its data and the COMHEAP that ends the image, which are separate from
 ; msdos.asm only because it has no symbol space for them.
 ;
@@ -16,6 +16,7 @@
 	DOSFFB equ 1
 	DISKIOCTL equ 1
 	include	macros.inc
+	include	bios.inc
 	include	devapi.inc
 	include	dosapi.inc
 	include	parser.inc
@@ -26,6 +27,71 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<qual_name>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; mem_init
+;
+; Hooks INT 12h (see int12), which the kernel (or V86.COM) unhooks when we
+; end, as it does our other hooks.
+;
+; Inputs:
+;	DS = CS
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	main
+;
+DEFPROC	mem_init
+	mov	dx,offset int12
+	mov	ax,(DOS_MSC_SETVEC SHL 8) OR INT_MEMORY
+	int	21h
+	ret
+ENDPROC	mem_init
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; int12
+;
+; Our INT 12h hook: the memory size is where the current program's memory
+; ends, because DOS has nothing above a program that got all the memory, so
+; some programs that take over the machine (eg, NetWare 386's SERVER) use
+; everything below the BIOS's memory size, but BASIC-DOS can have blocks there
+; (eg, COMMAND's), whose MCBs must survive until the program ends.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = memory size (in K)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	mem_init (installs it)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	int12,far
+	push	bx
+	push	cx
+	push	es
+	mov	ah,DOS_PSP_GET
+	int	21h			; BX = the current PSP
+	mov	es,bx
+	mov	ax,es:[PSP_PARAS]	; AX = the segment after its memory
+	mov	cl,6
+	shr	ax,cl			; (64 paras per K)
+	pop	es
+	pop	cx
+	pop	bx
+	iret
+ENDPROC	int12
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

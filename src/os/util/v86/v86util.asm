@@ -393,7 +393,11 @@ pfr1:	mov	[bx],ax
 	ret
 ENDPROC	pf_far
 
-	DEFSTR	PF_FLAGS,<"-#0123456789.b">
+;
+; Every flag and type in sprintf.asm must be here, too (except 'l', '*', 's',
+; and 'f', which uprintf checks for itself, and %n, which takes no value).
+;
+	DEFSTR	PF_FLAGS,<"-#,0123456789.b">
 	DEFSTR	PF_TYPES,<"cdux","WFMDXYGHNSA">
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -616,7 +620,9 @@ ENDPROC	uload
 ; uqryscb
 ;
 ; QRYSCB is BASIC-DOS's, except that the memory and CPU in the system's
-; SYSINFO (CL = -1) are the machine's (as CPU_GETINFO's are; see dd_cpu).
+; SYSINFO (CL = -1) are the machine's (as CPU_GETINFO's are; see dd_cpu), and
+; there are no drivers (AL = 5), or DOS after them, since the machine's memory
+; doesn't have them (see memDetail in COMMAND).
 ;
 ; Inputs:
 ;	The machine's registers (CL = -1 and ES:DI -> SYSINFO, for SYSINFO)
@@ -631,7 +637,13 @@ ENDPROC	uload
 ;	I2B_PROCS
 ;
 DEFPROC	uqryscb
-	mov	al,INT_DOSUTIL
+	cmp	byte ptr [VARS+VR_ECX],-1	; the system's SYSINFO?
+	je	us1				; yes (whatever AL is)
+	cmp	byte ptr [VARS+VR_EAX],5	; a driver?
+	jne	us1				; no
+	mov	ax,ERR_BADHANDLE
+	jmp	i21err
+us1:	mov	al,INT_DOSUTIL
 	call	call_dos		; AX = result flags
 	cmp	byte ptr [VARS+VR_ECX],-1	; the system's SYSINFO?
 	jne	us9			; no

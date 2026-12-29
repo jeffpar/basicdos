@@ -20,8 +20,11 @@
 ; look for its memory blocks and drivers), and if there's a CD-ROM drive, the
 ; MSCDEX functions that CD-ROM programs use to find it, check its version,
 ; and send it device requests (eg, for its audio, which BASIC-DOS doesn't
-; play).  In real mode, or in a V86 machine, we hook INT 21h and 2Fh to provide them (on a stack of
-; our own for DOS_PSP_EXEC3, since a caller's stack can be small), and
+; play), and an INT 12h memory size that ends where the program's memory does
+; (for programs that use everything below it; eg, NetWare 386's SERVER).  In
+; real mode, or in a V86 machine, we hook INT 12h, 21h, and 2Fh to provide
+; them (on a stack of our own for DOS_PSP_EXEC3, since a caller's stack can be
+; small), and
 ; BASIC-DOS (or V86.COM) unhooks us when we end, however we end (see
 ; psp_restvec, or V86.COM's vec_rest).  Protected mode can't run real-mode
 ; programs, so on an 80386, we run "START V86 MSDOS program arguments", which
@@ -36,8 +39,8 @@
 ; environment of our own, which every program gets; see exec_env), IF, GOTO,
 ; SHIFT, CALL, FOR, ECHO, PAUSE, and REM, along with DOS's names for some of
 ; COMMAND's commands (eg, CHDIR for CD), with %0-%9 and %name% replaced.
-; That code (from bat_func on), along with our data and the COMHEAP that
-; ends the image, is in batch.asm, which is linked after this module, and is
+; That code, along with our INT 12h hook, our data, and the COMHEAP that ends
+; the image, is in batch.asm, which is linked after this module, and is
 ; separate only because this module has no symbol space for it.
 ;
 	DOSPSP equ 1
@@ -66,7 +69,7 @@ EXFRAME		ends
 
 CODE    SEGMENT word public 'CODE'
 
-	EXTNEAR	<bat_func>
+	EXTNEAR	<bat_func,mem_init>
 	EXTBYTE	<CMD_PATH,V86_TAIL,VERB_FIND,VERB_LOAD,bat_brk,bat_sess>
 	EXTBYTE	<dos_epb,dos_tail,ovl_hdr,ovl_buf,ovl_top,env_buf>
 	EXTWORD	<lol_drvs,lol_mcb>
@@ -168,7 +171,7 @@ m3a:	mov	byte ptr [di],CHR_RETURN
 	ja	m1e			; yes
 	mov	byte ptr [dos_tail],al
 ;
-; In real or V86 mode, hook INT 21h and 2Fh (for MSCDEX's functions, if
+; In real or V86 mode, hook INT 12h, 21h, and 2Fh (for MSCDEX's functions, if
 ; there's a CD-ROM drive, whose drive # SYSINFO has after SI_HOTKEY, and for
 ; COMMAND's batch file functions, which only our own session's COMMANDs get),
 ; and start the master environment (see env_init).
@@ -198,6 +201,7 @@ m4:	sub	cx,cx
 	DOSUTIL	GETCSN			; CL = our session
 	mov	[bat_sess],cl
 	call	env_init
+	call	mem_init
 	mov	ax,(DOS_MSC_GETVEC SHL 8) OR INT_DOSMULTI
 	int	21h			; ES:BX = INT 2Fh vector
 	mov	[old2f]._OFF,bx

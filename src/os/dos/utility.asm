@@ -376,6 +376,7 @@ ENDPROC	utl_dprintf
 ;
 DEFPROC	utl_sprintf,DOS
 	sti
+	mov	al,0			; AL = no flags (inline format)
 	mov	ds,[bp].REG_DS
 	mov	es,[bp].REG_ES
 	ASSUME	DS:NOTHING, ES:NOTHING

@@ -14,9 +14,9 @@
 ; the machine's own IF), INTs to its vectors (reflected, with IF clear in the
 ; handler) and their IRETs, INT3, a divide error, the upper half of a 32-bit
 ; register across a DOS call, PUSHF with the direction flag set, and a hook of
-; INT 21h that passes calls on to the default handler, writes to a ROM, and
-; QRYMEM's first block.  It prints "V86TESTS passed", or "V86TESTS failed
-; (n)" for test n (and exits with 1).
+; INT 21h that passes calls on to the default handler, writes to a ROM,
+; QRYMEM's first block, and SPRINTF's parameters.  It prints "V86TESTS
+; passed", or "V86TESTS failed (n)" for test n (and exits with 1).
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -197,8 +197,9 @@ t4:
 f7:	jmp	fail
 ;
 ; 9: A write to a ROM does nothing (even one that crosses into the next page),
-; an XCHG with one reads it, and neither changes IF or TF; and QRYMEM finds
-; the machine's first block, when any type will do (DL = 0).
+; an XCHG with one reads it, and neither changes IF or TF; QRYMEM finds the
+; machine's first block, when any type will do (DL = 0); and SPRINTF gets all
+; of a long's parameters when its format has a comma (as MEM's and DIR's do).
 ;
 t9:	inc	[testnum]
 	mov	ax,0F000h
@@ -228,6 +229,20 @@ t9:	inc	[testnum]
 	mov	dl,cl
 	DOSUTIL	QRYMEM
 	jc	f7
+	push	ds
+	pop	es
+	mov	ax,16
+	push	ax			; 1,048,577 (high word first)
+	mov	ax,1
+	push	ax
+	mov	bx,offset t9f		; DS:BX -> the format, after the INT
+	mov	di,PSP_DTA		; ES:DI -> the buffer
+	mov	cx,32
+	DOSUTIL	SPRINTF			; (AL = 1, which it must ignore)
+t9f:	db	"%10,ld",0
+	add	sp,4
+	cmp	word ptr ds:[PSP_DTA+8],'77'	; did it get both words?
+	jne	f7				; no
 	mov	dx,offset PASSED
 	call	print
 	mov	ax,DOS_PSP_RETURN SHL 8
