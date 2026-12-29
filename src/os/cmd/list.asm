@@ -1,0 +1,306 @@
+;
+; BASIC-DOS LIST FILES and LIST MODULES Commands
+;
+; @author Jeff Parsons <Jeff@pcjs.org>
+; @copyright (c) 2020-2026 Jeff Parsons
+; @license MIT <https://basicdos.com/LICENSE.txt>
+;
+; This file is part of BASIC-DOS, a pcjs.org retro-programming project
+;
+; LIST FILES, which lists the open files, and LIST MODULES, which lists the
+; loaded libraries, each with the programs that are using them.
+;
+; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM).
+;
+	DOSFUNC equ 1
+	include	cmd.inc
+	include	disk.inc
+	include	query.inc
+	include	nemod.inc
+
+CODE    SEGMENT
+
+	EXTNEAR	<copyName,printCRLF>
+
+        ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; listFiles
+;
+; LIST FILES lists every open file and device in the system: its name, how
+; it's open (R, W, or RW), and the programs with handles for it (see
+; listUsers).  DOS doesn't keep a file's directory, so it's not listed, nor
+; which program an FCB belongs to, so that's listed as "FCB".  The last line
+; compares the total to FILES=.
+;
+; Inputs:
+;	DS = ES = SS
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	OPTION_TOKENS (through cmdList)
+;
+LF_FILE		equ	size PROGINFO	; offset of FILEINFO (or NEMOD) from BP
+LF_COL		equ	20		; width of a file's first columns
+LM_COL		equ	11		; and a library's (see listUsers)
+
+DEFPROC	listFiles
+	push	bp
+	sub	sp,LF_FILE + size FILEINFO
+	mov	bp,sp			; BP -> PROGINFO
+	PRINTF	<"Device/File     Mode  Session  Program",13,10>
+	sub	bx,bx			; BX = # of open files
+	mov	cx,-1
+lf1:	inc	cx			; CX = file #
+	lea	di,[bp+LF_FILE]		; ES:DI -> FILEINFO
+	DOSUTIL	QRYSCB,3
+	jnc	lf2
+	PRINTF	<"%d of %d files open",13,10>,bx,cx; no more files
+	lea	sp,[bp+LF_FILE + size FILEINFO]
+	pop	bp
+	clc
+	ret
+lf2:	cmp	[di].FI_REFS,0		; is it open?
+	je	lf1			; no
+	inc	bx
+	push	bx
+	push	cx
+	ASSERT	FI_NAME,EQ,0
+	mov	si,di			; SI -> FI_NAME
+	mov	di,bp			; DI -> where the name goes (for now)
+	mov	al,[si].FI_DRIVE
+	mov	cx,8
+	test	al,al			; a device?
+	jl	lf3			; yes
+	add	al,'A'
+	mov	ah,':'
+	stosw
+	test	[si].FI_ATTR,DIRATTR_VOLUME
+	jnz	lf4			; an entire volume (eg, "A:")
+	call	copyName
+	mov	al,'.'
+	stosb
+	mov	cl,3
+	call	copyName
+	cmp	byte ptr [di-1],'.'	; is there an extension?
+	jne	lf4			; yes
+	dec	di
+	jmp	short lf4
+lf3:	call	copyName
+	mov	al,':'
+	stosb
+lf4:	mov	al,0
+	stosb
+	mov	dx,' '
+	mov	si,'R'
+	mov	al,[bp+LF_FILE].FI_MODE
+	test	al,MODE_ACC_RW
+	jz	lf5
+	mov	dl,'W'			; read-write
+lf5:	test	al,MODE_ACC_WO
+	jz	lf6
+	mov	si,'W'			; write-only
+lf6:	PRINTF	<"%-16s%c%c  ">,bp,si,dx; (LF_COL columns)
+	pop	dx
+	push	dx			; DL = file #
+	mov	dh,-LF_COL
+	mov	si,offset chkFile
+	call	listUsers
+	cmp	[bp+LF_FILE].FI_FCB,0	; did an FCB open it?
+	je	lf7			; no
+	PRINTF	<"           FCB">	; (in the Program column)
+lf7:	call	printCRLF
+	pop	cx
+	pop	bx
+	jmp	lf1
+ENDPROC	listFiles
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; listMods
+;
+; LIST MODULES lists every library that's loaded, and the programs that use
+; it (see listUsers).  Real mode doesn't have any.
+;
+; Inputs:
+;	DS = ES = SS
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	OPTION_TOKENS (through cmdList)
+;
+DEFPROC	listMods
+	push	bp
+	sub	sp,LF_FILE + NM_SIZE
+	mov	bp,sp			; BP -> PROGINFO
+	sub	cx,cx			; CX = library #
+lm1:	lea	di,[bp+LF_FILE]		; ES:DI -> NEMOD
+	DOSUTIL	QRYSCB,4
+	jc	lm9			; no more libraries
+	test	cx,cx			; is this the first one?
+	jnz	lm2			; no
+	PRINTF	<"Module       Session  Program   Path",13,10>
+lm2:	push	cx
+	add	di,NM_NAME + 1
+	PRINTF	<"%-11.8s">,di		; (LM_COL columns)
+	mov	dh,-LM_COL
+	mov	si,offset chkMod
+	call	listUsers
+	call	printCRLF
+	pop	cx
+	inc	cx
+	jmp	lm1
+lm9:	PRINTF	<"%d modules loaded",13,10>,cx
+	lea	sp,[bp+LF_FILE + NM_SIZE]
+	pop	bp
+	clc
+	ret
+ENDPROC	listMods
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; listUsers
+;
+; Lists the programs, in every session, that use something, each with its
+; session's number (under the Session heading's end), preceded by "*" if it's
+; the current session.  The caller
+; has printed the first columns of the first program's line (which, for LIST
+; MODULES, we end with the library's path); every other program goes on a line
+; of its own, and the caller ends the last one.
+;
+; Inputs:
+;	BP -> PROGINFO buffer
+;	DH = -(# of columns that the caller printed)
+;	SI = function that checks a program, with BX = its ID, BP -> PROGINFO,
+;	and DL = our DL, and returns ZF set if the program uses the thing (it
+;	can modify AX, BX, CX, and DI)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	listFiles, listMods
+;
+DEFPROC	listUsers
+	sub	cx,cx			; CL = session #, CH = program #
+lu1:	push	dx
+	push	si
+	mov	di,bp
+	DOSUTIL	QRYSCB,2		; AX = session's PSP, BX = program's ID
+	pop	si
+	pop	dx
+	jc	lu9			; no more sessions
+	test	ax,ax			; does the session have any programs?
+	jz	lu4			; no
+	test	bx,bx			; and this one?
+	jz	lu4			; no
+	push	cx
+	call	si			; does the program use it?
+	pop	cx
+	jne	lu3			; no
+	mov	bx,' '			; BL = marker
+	mov	al,dh
+	cbw
+	test	ax,ax			; is it the first one?
+	js	lu2			; yes
+	PRINTF	<13,10,"%*c">,ax,bx
+lu2:	push	cx
+	DOSUTIL	GETCSN			; CL = current session #
+	mov	al,cl
+	pop	cx
+	cmp	al,cl			; is it the program's?
+	jne	lu2a			; no
+	mov	bl,'*'
+lu2a:	mov	al,cl
+	cbw
+	inc	ax			; AX = session # (from 1)
+	mov	di,7
+	cmp	al,10			; one digit?
+	adc	di,0			; DI = marker's width (8 if so)
+	PRINTF	<"%*c%d  %.8s">,di,bx,ax,bp
+	test	dh,dh			; was it the first one?
+	jns	lu3			; no
+	neg	dh			; DH = # of columns (so the next isn't)
+	cmp	dh,LM_COL		; for a library?
+	jne	lu3			; no
+	lea	di,[bp+LF_FILE].NM_PATH
+	PRINTF	<"  %s">,di
+lu3:	inc	ch			; on to the program that ran it
+	jmp	lu1
+lu4:	mov	ch,0
+	inc	cx			; on to the next session
+	jmp	lu1
+lu9:	ret
+ENDPROC	listUsers
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkFile
+;
+; Checks whether a program has a handle for a file.
+;
+; Inputs:
+;	BP -> PROGINFO
+;	DL = file #
+;
+; Outputs:
+;	ZF set if so
+;
+; Modifies:
+;	AL, CX, DI
+;
+; Called by:
+;	listUsers (for listFiles)
+;
+DEFPROC	chkFile
+	lea	di,[bp].PI_PFT
+	mov	cx,size PI_PFT
+	mov	al,dl
+	repne	scasb
+	ret
+ENDPROC	chkFile
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chkMod
+;
+; Checks whether a program uses a library (which has at least one user).
+;
+; Inputs:
+;	BP -> PROGINFO, followed by the library's NEMOD
+;	BX = the program's ID
+;
+; Outputs:
+;	ZF set if so
+;
+; Modifies:
+;	AX, BX, CX, DI
+;
+; Called by:
+;	listUsers (for listMods)
+;
+DEFPROC	chkMod
+	lea	di,[bp+LF_FILE].NM_USERS
+	mov	cx,[bp+LF_FILE].NM_NUSERS
+	xchg	ax,bx
+	repne	scasw
+	ret
+ENDPROC	chkMod
+
+CODE	ENDS
+
+	end
