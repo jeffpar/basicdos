@@ -26,7 +26,7 @@
 	H$ = A$
 20	I = I + 1 : A$ = ARG$(I)
 	WEND
-	IF H$ = "" THEN 990
+	IF H$ = "" THEN MS$ = "Missing host" : GOTO 990
 	ON ERROR GOTO 900
 	OPEN "TCP:" + H$ + ":PING" AS #1
 	D$ = "abcdefghijklmnopqrstuvwabcdefghi"
@@ -50,7 +50,13 @@
 	IF R = 0 THEN END 1
 	END
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF ERR = 53 THEN PRINT "Unable to find "; H$ : END ERR ' BERR_NOFILE
-	PRINT "Unable to connect to "; H$ : END ERR
-990	END 80 ' BERR_USAGE
+	CLOSE : X = ERR : MS$ = "Unable to connect to " + H$
+	IF X = 53 THEN MS$ = "Unable to find " + H$ ' BERR_NOFILE
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

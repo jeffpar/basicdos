@@ -112,14 +112,14 @@ function main()
         limits.push([LIMIT - maxSectors * SECTOR - config, "the release diskettes' CONFIG.BD has to fit in 64K"]);
     }
     limits.sort((a, b) => a[0] - b[0]);
-    let [room, reason] = limits[0];
+    let room = limits[0][0];
     if (room < 0) {
         for (let [n, why] of limits) {
             if (n < 0) console.error("error: BASDEV.COM (" + mode + ") is " + -n + " bytes too large: " + why);
         }
         return 1;
     }
-    console.log("BASDEV.COM (" + mode + "): the drivers can grow by " + Math.floor(room / PARA) * PARA + " bytes (" + reason + ")");
+    console.log("BASDEV.COM (" + mode + "): built-in driver growth may not exceed " + Math.floor(room / PARA) * PARA + " bytes");
     //
     // With every driver loaded, each one keeps what precedes its initialization code (and MOUSE and CDD, a buffer, too).
     //

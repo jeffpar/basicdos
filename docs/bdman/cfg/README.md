@@ -206,7 +206,7 @@ Loads the driver for a Realtek RTL8139 Ethernet adapter on an 80386 or later wit
 
 Loads TCP.SYS, the TCP/IP driver for `TCP:` connections (see [FETCH](../cmd/external/fetch/#the-network)), at startup.  BASIC-DOS also loads it the first time a program opens `TCP:` (with no arguments), so a DEVICE= line is needed only to give it arguments:
 
-- *settings* are a serial port's settings (eg, `COM1:9600,N,8,1`), for the port that the driver uses when there's no network adapter (COM2 at 115200 baud by default).  It claims the port only while a connection is open, dialing the network first if a modem answers.
+- *settings* are a serial port's settings (eg, `COM1:9600,N,8,1`), for the port that the driver uses when there's no network adapter (COM2 at 115200 baud by default), unless a program names another port (eg, [FETCH /C:COM1](../cmd/external/fetch/#modems)).  It claims the port only while a connection is open, dialing the network first if a modem answers.
 - `/I:` gives the PC's IP address, and optionally the network's prefix length in *bits*, from 1 to 32 (24 by default, which is a mask of 255.255.255.0; eg, `/I:192.168.1.50/24`).
 - `/G:` gives the gateway's (router's) address, and `/D:` the name server's.
 

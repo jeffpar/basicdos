@@ -18,5 +18,12 @@
 	PRINT "Volume in drive "; LEFT$(D$, 1); " is "; N$
 	END
 900	' DIR$ reports only an invalid drive
-	PRINT "Invalid drive" : END 77 ' BERR_BADDRIVE
-990	END 80 ' BERR_USAGE
+	X = 77 : MS$ = "Invalid drive" ' BERR_BADDRIVE
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
+	MS$ = "Invalid argument: " + D$ : IF LEFT$(D$, 1) = W$ THEN MS$ = "Invalid switch: " + D$
+	GOTO 980

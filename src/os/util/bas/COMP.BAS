@@ -17,7 +17,10 @@
 	DEFINT A-Z
 	A$ = UCASE$(ARG$(1)) : B$ = UCASE$(ARG$(2))
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
-	IF A$ = "" OR B$ = "" OR ARG$(3) <> "" OR LEFT$(A$, 1) = W$ OR LEFT$(B$, 1) = W$ THEN GOTO 990
+	IF LEFT$(A$, 1) = W$ THEN GOTO 990
+	IF LEFT$(B$, 1) = W$ THEN A$ = B$ : GOTO 990
+	IF B$ = "" THEN MS$ = "Missing filename" : GOTO 990
+	IF ARG$(3) <> "" THEN A$ = ARG$(3) : GOTO 990
 	PC$ = MID$(CURDIR$, 3, 1)
 	' P$ is file1's drive and directory, which each match's name follows
 	FOR I = LEN(A$) TO 1 STEP -1
@@ -31,11 +34,11 @@
 	IF C$ <> ":" AND C$ <> PC$ AND F$ <> "" THEN IF ASC(F$) AND &H10 THEN B$ = B$ + PC$
 	' Like DIR, include system files, but not hidden files
 	F$ = DIR$(A$, 4)
-	IF F$ = "" THEN PRINT "Unable to find "; A$ : END 53 ' BERR_NOFILE
+	IF F$ = "" THEN MS$ = "Unable to find " + A$ : GOSUB 980 : END 53 ' BERR_NOFILE
 20	F1$ = P$ + MID$(F$, 10) : F2$ = B$
 	C$ = RIGHT$(B$, 1) : IF C$ = ":" OR C$ = PC$ THEN F2$ = B$ + MID$(F$, 10)
 	PRINT F1$; " and "; F2$
-	IF NOT EXISTS(F2$) THEN PRINT "Unable to find "; F2$ : X = 53 : GOTO 70 ' BERR_NOFILE
+	IF NOT EXISTS(F2$) THEN MS$ = "Unable to find " + F2$ : GOSUB 980 : X = 53 : GOTO 70 ' BERR_NOFILE
 	OPEN F1$ AS #1 LEN = 128 : FIELD #1, 128 AS R1$
 	OPEN F2$ AS #2 LEN = 128 : FIELD #2, 128 AS R2$
 	L = LOF(1)
@@ -61,9 +64,18 @@
 	END X
 900	' Report a runtime error, whose number (ERR) is the exit code (X)
 	CLOSE : X = ERR
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
+	MS$ = "Unable to compare (error" + STR$(X) + ")"
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
 	' A file that's open for random access (read/write) can't be opened
 	' again, so a file can't be compared with itself, unless it's read-only
-	IF ERR = 55 THEN PRINT "Unable to open both files (the same file?)" : RESUME 70 ' BERR_FILEOPEN
-	PRINT "Unable to compare (error"; STR$(ERR); ")" : RESUME 70
-990	END 80 ' BERR_USAGE
+	IF X = 55 THEN MS$ = "Unable to open both files (the same file?)" ' BERR_FILEOPEN
+	GOSUB 980
+	IF X = 77 THEN END X
+	RESUME 70
+980	' Display MS$ on STDERR (since STDOUT may be redirected)
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	RETURN
+990	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOSUB 980
+	END 80 ' BERR_USAGE

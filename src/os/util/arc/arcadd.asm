@@ -28,6 +28,10 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<arcError,arcExit,arcFatal,askOver,badFormat,copyStr>
 	EXTNEAR	<crcFix,encode,findData,initCRC,nextEntry,openArc,rewind>
 	EXTWORD	<arcHdl,args,errVerb,swFlags>
+	IF	ENABLE_7Z
+	EXTNEAR	<next7Z>
+	EXTWORD	<arcNext>
+	ENDIF
 	EXTLONG	<crcPoly,entPos,entCSize,encCRC>
 	EXTBYTE	<entBuf,entName,outName,srcPath,tmpName,work,pathChar,isImg>
 	EXTBYTE	<ALL_FILES,VERB_CREATE,VERB_OPEN,VERB_READ,VERB_WRITE>
@@ -122,16 +126,22 @@ DEFPROC	addArc
 	call	openArc
 	jnc	aa1
 	test	ax,ax
-	jz	aa0
-aa8:	mov	si,[args+4]
-	jmp	arcFatal
-aa0:	jmp	badFormat
+	jnz	aa8
+	jmp	badFormat
 aa1:	cmp	[isImg],0		; an IMG file (which is read-only)?
 	jne	aa7			; yes
+	IF	ENABLE_7Z
+	cmp	[arcNext],offset next7Z	; or a 7Z file (the same)?
+	je	aa7			; yes
+	ENDIF
 	call	crcFix
 	mov	[isZip],al		; (nonzero for ZIP's CRC)
 	call	makeList
 	jmp	short aa3
+aa7:	mov	ax,ERR_ACCDENIED
+	mov	[errVerb],offset VERB_WRITE
+aa8:	mov	si,[args+4]
+	jmp	arcFatal
 aa2:	cmp	[isZip],0
 	je	aa2a
 	mov	[crcPoly].LW,8320h	; ZIP's polynomial (see openArc)
@@ -166,9 +176,6 @@ aa4:	cmp	[addCount],0		; are any of them still wanted?
 	call	walk
 	call	finish
 aa9:	jmp	arcExit
-aa7:	mov	ax,ERR_ACCDENIED
-	mov	[errVerb],offset VERB_WRITE
-	jmp	aa8
 ENDPROC	addArc
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -13,7 +13,8 @@
 	C$ = CHR$(13) + CHR$(10) : TY$ = "I"
 	H$ = ARG$(1)
 	' A switch (FTP has none), or a second operand, is an error
-	IF LEFT$(H$, 1) = W$ OR ARG$(2) <> "" THEN GOTO 990
+	A$ = H$ : IF LEFT$(A$, 1) = W$ THEN GOTO 990
+	A$ = ARG$(2) : IF A$ <> "" THEN GOTO 990
 	ON ERROR GOTO 900
 	IF H$ <> "" THEN GOSUB 200
 10	F = 1 : PRINT "ftp> "; : LINE INPUT A$
@@ -25,13 +26,13 @@
 	IF K$ = "OPEN" AND N = 2 THEN GOSUB 250 : H$ = P$ : GOSUB 200 : GOTO 10
 	IF K$ = "ASCII" THEN TY$ = "A" : GOTO 20
 	IF K$ = "BINARY" THEN TY$ = "I" : GOTO 20
-	IF CN = 0 AND INSTR(" USER CD PWD DIR LS GET ", " " + K$ + " ") THEN PRINT "Not connected" : GOTO 10
+	IF CN = 0 AND INSTR(" USER CD PWD DIR LS GET ", " " + K$ + " ") THEN MS$ = "Not connected" : GOSUB 980 : GOTO 10
 	IF K$ = "USER" AND N = 2 THEN U$ = P$ : GOSUB 210 : GOTO 10
 	IF K$ = "CD" AND N = 2 THEN X$ = "CWD " + P$ : GOSUB 100 : GOTO 10
 	IF K$ = "PWD" AND N = 1 THEN X$ = "PWD" : GOSUB 100 : GOTO 10
 	IF K$ = "GET" AND N > 1 AND N < 4 THEN 24
 	IF (K$ = "DIR" OR K$ = "LS") AND N < 3 THEN 25
-	PRINT "Invalid command" : GOTO 10
+	MS$ = "Invalid command" : GOSUB 980 : GOTO 10
 20	' The type is sent now, if there's a connection, or else after logging
 	' in
 	IF CN THEN X$ = "TYPE " + TY$ : GOSUB 100
@@ -122,17 +123,22 @@
 	' (keeping what was received) and reads the reply; any other failure
 	' closes the connection, and before the first prompt (F = 0), ends FTP,
 	' with the error number as its exit code
-	M$ = "Connection closed"
-	IF XF THEN IF F$ <> "" THEN M$ = "Unable to write " + F$
-	IF ERR = 24 THEN M$ = "Device timeout" ' BERR_TIMEOUT
-	IF ERR = 61 THEN M$ = "Disk full" ' BERR_DISKFULL
-	IF ERR = 68 THEN M$ = "Unable to connect to " + H$ ' BERR_NODEVICE
-	IF ERR = 70 THEN M$ = "Write protect error" ' BERR_ACCESS
-	IF ERR = 71 THEN M$ = "Drive not ready" ' BERR_NOTREADY
-	IF ERR = 77 THEN M$ = "Invalid drive" ' BERR_BADDRIVE
-	PRINT M$
+	X = ERR : MS$ = "Connection closed"
+	IF XF THEN IF F$ <> "" THEN MS$ = "Unable to write " + F$
+	IF X = 24 THEN MS$ = "Device timeout" ' BERR_TIMEOUT
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 68 THEN MS$ = "Unable to connect to " + H$ ' BERR_NODEVICE
+	IF X = 70 THEN MS$ = "Write protect error" ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOSUB 980
 	IF XF THEN CLOSE #2, #3 : RESUME 330
 	CLOSE : CN = 0
 	IF F THEN RESUME 10
-	END ERR
-990	END 80 ' BERR_USAGE
+	END X
+980	' Display MS$ on STDERR (since STDOUT may be redirected)
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	RETURN
+990	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOSUB 980
+	END 80 ' BERR_USAGE

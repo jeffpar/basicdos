@@ -35,20 +35,21 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever any
-# include file changes, so that every module is rebuilt then, too.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it (INCS is the ones that
+# most modules use).  mk.sh and mkdos.sh keep the lists up to date (see
+# tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC ..\INC\MACROS.INC \
-	..\INC\SM.INC INC\SM.H
-	VER > OBJ\INCS
+INCS=
 
-OBJ\SMLIB.OBJ: SMLIB.ASM OBJ\INCS
+OBJ\SMLIB.OBJ: SMLIB.ASM ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC \
+	..\INC\MACROS.INC ..\INC\SM.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 
-OBJ\SM.OBJ: SM.C OBJ\INCS
+OBJ\SM.OBJ: SM.C INC\SM.H
 	$(CC) $(CFLAGS) /FoOBJ\SM.OBJ SM.C
 
-OBJ\PMSTUB.EXE: PMSTUB.ASM OBJ\INCS
+OBJ\PMSTUB.EXE: PMSTUB.ASM ..\INC\DOSAPI.INC ..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@;
 

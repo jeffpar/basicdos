@@ -38,6 +38,7 @@
 	J = INSTR(M$, ":") : F$ = LEFT$(M$, J) : N$ = LEFT$(M$, 3)
 	M$ = MID$(M$, J + 1) : Q = 2 : IF M$ = "" THEN M$ = UCASE$(ARG$(2)) : Q = 3
 	IF F$ = "CON:" THEN GOTO 300
+	MS$ = "device: " + ARG$(1)
 	IF J <> 5 THEN GOTO 1990
 	IF N$ <> "COM" AND N$ <> "LPT" THEN GOTO 1990
 	IF M$ = "" THEN ON ERROR GOTO 900 : GOSUB 1200 : END
@@ -52,9 +53,11 @@
 	GOSUB 500 : P$ = I$ : IF P$ = "" THEN P$ = "N"
 	GOSUB 500 : D$ = I$ : IF D$ = "" THEN D$ = "8"
 	GOSUB 500 : S$ = I$ : IF S$ = "" THEN S$ = "1"
-	IF R$ <> "" OR LEN(B$) > 5 THEN GOTO 1990
+	MS$ = "settings" : IF R$ <> "" THEN GOTO 1990
+	MS$ = "baud rate" : IF LEN(B$) > 5 THEN GOTO 1990
 	N = VAL(B$) : IF B$ <> MID$(STR$(N), 2) OR N < 110 OR N > 19200 THEN GOTO 1990
-	IF LEN(P$) <> 1 OR INSTR("NOE", P$) = 0 THEN GOTO 1990
+	MS$ = "parity" : IF LEN(P$) <> 1 OR INSTR("NOE", P$) = 0 THEN GOTO 1990
+	MS$ = "data or stop bits"
 	IF D$ <> "7" AND D$ <> "8" OR S$ <> "1" AND S$ <> "2" THEN GOTO 1990
 	OPEN F$ + B$ + "," + P$ + "," + D$ + "," + S$ + ",0" AS #1
 	CLOSE #1
@@ -64,8 +67,10 @@
 	O$ = "COLS=LINES=" : GOSUB 700
 	GOSUB 500 : C$ = I$
 	GOSUB 500 : L$ = I$
-	IF R$ <> "" OR C$ + L$ = "" THEN GOTO 1990
+	MS$ = "settings" : IF R$ <> "" OR C$ + L$ = "" THEN GOTO 1990
+	MS$ = "columns"
 	IF C$ <> "" AND C$ <> "80" AND C$ <> "132" THEN GOTO 1990
+	MS$ = "lines"
 	IF L$ <> "" AND L$ <> "6" AND L$ <> "8" THEN GOTO 1990
 	OPEN F$ FOR OUTPUT AS #1
 	IF C$ = "132" THEN PRINT #1, CHR$(15);
@@ -83,9 +88,10 @@
 	GOSUB 500 : C$ = I$
 	GOSUB 500 : L$ = I$
 	GOSUB 500 : F$ = I$
-	IF R$ <> "" OR C$ + L$ + F$ = "" THEN GOTO 1990
+	MS$ = "settings" : IF R$ <> "" OR C$ + L$ + F$ = "" THEN GOTO 1990
+	MS$ = "columns"
 	IF C$ <> "" AND C$ <> "40" AND C$ <> "80" AND C$ <> "132" THEN GOTO 1990
-	W = VAL(C$) : R = VAL(L$)
+	W = VAL(C$) : R = VAL(L$) : MS$ = "rows"
 	IF L$ <> "" THEN IF L$ <> MID$(STR$(R), 2) OR R < 25 OR R > 50 AND R <> 60 THEN GOTO 1990
 	IF LEFT$(F$, 1) = CHR$(34) THEN F$ = MID$(F$, 2, LEN(F$) - 2)
 	X = F$ <> ""
@@ -152,11 +158,14 @@
 	' DOS_UTL_SOUND's AL = 1); otherwise, play frequency (37-32767 Hz) for
 	' duration clock ticks (1-65535, 18.2 per second), by default the
 	' longest (about an hour), unless MODE SOUND OFF stops it sooner
+	MS$ = "sound"
 	R$ = UCASE$(ARG$(2)) + "," : IF ARG$(3) <> "" THEN GOTO 1990
 	GOSUB 500 : F$ = I$ : GOSUB 500 : D$ = I$ : IF R$ <> "" THEN GOTO 1990
 	IF F$ = "OFF" AND D$ = "" THEN DOS &HA601 : END ' DOS_UTL_SOUND
+	MS$ = "frequency"
 	F = VAL(F$) : D = 65535 : IF D$ <> "" THEN D = VAL(D$)
 	IF F$ <> MID$(STR$(F), 2) OR F < 37 OR F > 32767 THEN GOTO 1990
+	MS$ = "duration"
 	IF D$ <> "" AND D$ <> MID$(STR$(D), 2) THEN GOTO 1990
 	IF D < 1 OR D > 65535 THEN GOTO 1990
 	DOS &HA600, 0, D, 1193182 \ F ' DOS_UTL_SOUND
@@ -180,12 +189,12 @@
 	J = INSTR(O$, "=") : K$ = LEFT$(O$, J) : O$ = MID$(O$, J + 1)
 	I = Q : A$ = M$
 710	IF A$ <> "" AND LEFT$(A$, J) <> K$ THEN A$ = UCASE$(ARG$(I)) : I = I + 1 : GOTO 710
-	IF A$ <> "" THEN N = N + 1 : IF LEN(A$) = J THEN GOTO 1990
+	IF A$ <> "" THEN N = N + 1 : IF LEN(A$) = J THEN MS$ = "argument: " + A$ : GOTO 1990
 	R$ = R$ + MID$(A$, J + 1) + ","
 	WEND
 	' Argument N follows the ones used, so if there is one, it's unknown or
 	' repeated
-720	IF ARG$(N) <> "" THEN GOTO 1990
+720	MS$ = "argument: " + ARG$(N) : IF ARG$(N) <> "" THEN GOTO 1990
 	ON ERROR GOTO 900
 	RETURN
 800	' Return port F$'s settings in P (IOCTL &HB3), after setting a printer's
@@ -199,9 +208,10 @@
 	' doesn't exist is error 75 from DOS (see 800), but 68 from OPEN
 	CLOSE
 	E = ERR : IF E = 75 THEN E = 68 ' BERR_NODEVICE
-	IF E = 5 THEN PRINT "Illegal function call" : END E ' BERR_ILLFUNC
-	IF E = 53 OR E = 68 THEN PRINT "Unable to find "; F$ : END E ' BERR_NOFILE
-	PRINT "Unable to set the mode (error"; STR$(E); ")" : END E
+	MS$ = "Unable to set the mode (error" + STR$(E) + ")"
+	IF E = 5 THEN MS$ = "Illegal function call" ' BERR_ILLFUNC
+	IF E = 53 OR E = 68 THEN MS$ = "Unable to find " + F$ ' BERR_NOFILE
+	GOTO 1980
 1000	' Print every device's settings, skipping any port that doesn't exist
 	GOSUB 1100
 	ON ERROR GOTO 1020
@@ -239,4 +249,10 @@
 	G$ = "N" : IF D AND 8 THEN G$ = "O" : IF D AND 16 THEN G$ = "E"
 	PRINT MID$(STR$(V), 2); ","; G$; ","; CHR$(53 + (D AND 3)); ","; CHR$(49 + (D AND 4) \ 4)
 	RETURN
-1990	END 80 ' BERR_USAGE
+1980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code E
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END E
+1990	E = 80 ' BERR_USAGE
+	MS$ = "Invalid " + MS$
+	GOTO 1980

@@ -66,8 +66,11 @@ DH_GOT_LEN	equ	$ - DH_GOT
 OPT_TBL		db	53,dg_type-DH_GOT, 1,dg_mask-DH_GOT, 3,dg_gw-DH_GOT
 		db	6,dg_dns-DH_GOT, 54,dg_srv-DH_GOT
 OPT_END		equ	$
+com_num		db	'2'		; its default port number (see set_com)
+COM_OPT		db	","		; an open's port option (with COM_DESC)
 COM_DESC	db	"COM2:9600,N,8,1",0,8 dup (0) ; the port's descriptor
 COM_DESC_MAX	equ	$ - COM_DESC - 1
+	public	COM_DESC,COM_OPT
 ;
 ; A modem answers MODEM_INIT (echo off, numeric results, and the basic result
 ; set, so CONNECT is "1" followed by a CR), and MODEM_DIAL dials the gateway
@@ -1219,6 +1222,50 @@ ENDPROC	sum16
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; set_com
+;
+; Sets the port number in COM_DESC, for link_up: the one in a descriptor's
+; ",COMn" (in any case), or else the default (com_num).  Only link_up uses it,
+; so it has no effect if the link is already up, or on an Ethernet adapter's.
+; get_addr checks the rest of the option, and link_up fails if there's no such
+; port.
+;
+; Inputs:
+;	DS:SI -> descriptor
+;
+; Outputs:
+;	DS = our data
+;
+; Modifies:
+;	AX, DX, SI, DS
+;
+; Called by:
+;	tcp_open
+;
+DEFPROC	set_com
+	ASSUME	DS:NOTHING
+	mov	ah,cs:[com_num]
+sc1:	lodsb
+	test	al,al			; the end?
+	jz	sc9			; yes
+	cmp	al,','			; an option?
+	jne	sc1			; not yet
+	mov	dx,[si]
+	and	dx,NOT 2020h		; (upper case)
+	cmp	dx,'OC'			; a port?
+	jne	sc1			; no
+	mov	al,[si+3]
+	test	al,al			; is its number missing?
+	jz	sc9			; yes (so get_addr finds an error)
+	xchg	ah,al			; AH = its number
+sc9:	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[COM_DESC+3],ah
+	ret
+ENDPROC	set_com
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; link_up
 ;
 ; Unless the link is already up, opens the COM port (COM_DESC) exclusively,
@@ -1941,6 +1988,8 @@ in6:	push	es
 in7:	push	es
 	pop	ds
 	ASSUME	DS:CODE
+	mov	al,[COM_DESC+3]
+	mov	[com_num],al		; (any descriptor's port number)
 	call	get_ticks
 	or	ah,0C0h			; (49152 and up)
 	mov	[next_port],ax

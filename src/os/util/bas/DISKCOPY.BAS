@@ -19,8 +19,8 @@
 	S$ = UCASE$(ARG$(1)) : T$ = UCASE$(ARG$(2))
 	IF S$ = "" THEN S$ = LEFT$(CURDIR$, 2)
 	IF T$ = "" THEN T$ = S$
-	IF LEN(S$) <> 2 OR RIGHT$(S$, 1) <> ":" THEN GOTO 990
-	IF LEN(T$) <> 2 OR RIGHT$(T$, 1) <> ":" THEN GOTO 990
+	A$ = S$ : IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" THEN GOTO 990
+	A$ = T$ : IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" THEN GOTO 990
 	ON ERROR GOTO 900
 10	PRINT "Insert SOURCE diskette in drive "; S$
 	IF S$ <> T$ THEN PRINT "Insert TARGET diskette in drive "; T$
@@ -73,7 +73,7 @@
 40	' One drive: read as many tracks (TP) as memory allows, then write them
 	CLOSE #1
 	TP = (FRE(0) - 8192) \ (RT * 140)
-	IF TP < 1 THEN PRINT "Not enough memory" : END 7 ' BERR_NOMEMORY
+	IF TP < 1 THEN X = 7 : MS$ = "Not enough memory" : GOTO 980 ' BERR_NOMEMORY
 	IF TP > NT THEN TP = NT
 	DIM B$(TP * RT)
 	FOR J0 = 0 TO NT - 1 STEP TP
@@ -99,23 +99,30 @@
 	NEXT
 	ERASE B$
 70	PRINT "Copy complete"
-	PRINT "Copy another diskette (Y/N)? ";
-	GOSUB 80 : PRINT K$
+72	INPUT "Copy another diskette (Y/N)"; K$ : K$ = UCASE$(K$)
 	IF K$ = "Y" THEN GOTO 10
+	IF K$ <> "N" THEN GOTO 72
 	END
 75	PRINT "Press any key when ready..."
-80	' Wait for a key (in K$), discarding any keys already typed
+80	' Wait for a key, discarding any keys already typed
 	WHILE INKEY$ <> "" : WEND
 	K$ = ""
-	WHILE K$ = "" : K$ = UCASE$(INKEY$) : WEND
+	WHILE K$ = "" : K$ = INKEY$ : WEND
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
-	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
-	IF ERR = 72 THEN PRINT "Unrecoverable read or format error" : END ERR ' BERR_MEDIA
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Copy failed (error"; STR$(ERR); ")" : END ERR
-910	CLOSE
-	PRINT "DISKCOPY works only with diskettes in a known format" : END 1
-990	END 80 ' BERR_USAGE
+	CLOSE : X = ERR : MS$ = "Copy failed (error" + STR$(X) + ")"
+	IF X = 70 THEN MS$ = "Write protect error" ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 72 THEN MS$ = "Unrecoverable read or format error" ' BERR_MEDIA
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOTO 980
+910	CLOSE : X = 1
+	MS$ = "DISKCOPY works only with diskettes in a known format"
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
+	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

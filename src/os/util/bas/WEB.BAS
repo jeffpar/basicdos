@@ -57,7 +57,7 @@
 4	ON ERROR GOTO 900
 	WD = C - 1
 	IF U$ <> "" THEN 10
-	IF R = 0 THEN GOTO 990
+	IF R = 0 THEN MS$ = "Missing address" : GOTO 990
 	GOTO 30
 10	' Load the page at U$ (A$ without any http:// or https://), from host
 	' HO$ at port PO$, whose path is PA$ (and whose full address is AD$)
@@ -308,11 +308,13 @@
 	A$ = LEFT$(A$, J) : RETURN
 800	' Make the Accept-Datetime header (D$) for /D:yyyy[-mm[-dd]] (A$), with
 	' its day of the week (from Sakamoto's method)
+	MS$ = "Invalid date: " + MID$(A$, 4)
 	Y$ = MID$(A$, 4) : K = LEN(Y$) : Y = VAL(LEFT$(Y$, 4)) : M = 1 : D = 1
 	IF K <> 4 AND K <> 7 AND K <> 10 THEN 990
 	IF K > 4 THEN M = VAL(MID$(Y$, 6, 2)) : IF MID$(Y$, 5, 1) <> "-" THEN 990
 	IF K > 7 THEN D = VAL(MID$(Y$, 9, 2)) : IF MID$(Y$, 8, 1) <> "-" THEN 990
 	IF Y < 1900 OR M < 1 OR M > 12 OR D < 1 OR D > 31 THEN 990
+	MS$ = ""
 	K = Y : IF M < 3 THEN K = K - 1
 	K = (K + K \ 4 - K \ 100 + K \ 400 + VAL(MID$("032503514624", M, 1)) + D) MOD 7
 	D$ = "Accept-Datetime: " + MID$("SunMonTueWedThuFriSat", K * 3 + 1, 3) + ", " + RIGHT$(STR$(100 + D), 2)
@@ -320,28 +322,34 @@
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code, unless a
 	' page has been displayed
-	CLOSE
+	CLOSE : X = ERR
 	MS$ = "Unable to fetch " + U$
-	IF ERR = 24 THEN MS$ = "Device timeout" ' BERR_TIMEOUT
-	IF ERR = 68 THEN MS$ = "Unable to connect to " + HO$ ' BERR_NODEVICE
+	IF X = 24 THEN MS$ = "Device timeout" ' BERR_TIMEOUT
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 68 THEN MS$ = "Unable to connect to " + HO$ ' BERR_NODEVICE
 	IF F THEN RESUME 30
-	PRINT MS$ : END ERR
+	GOTO 980
 910	RESUME 4
 920	' An invalid address
-	IF F = 0 THEN 990
+	IF F = 0 THEN MS$ = "Invalid address: " + U$ : GOTO 990
 	MS$ = "Unable to find " + U$ : GOTO 30
 930	' A failed request (eg, "404 Not Found")
 	CLOSE
 	X = 1 : MS$ = MID$(SL$, INSTR(SL$, " ") + 1)
 	IF ST = 404 THEN X = 53 : MS$ = "Unable to find " + U$ ' BERR_NOFILE
 	IF F THEN 30
-	PRINT MS$ : END X
+	GOTO 980
 940	' A page that isn't text (eg, an image)
 	CLOSE
-	MS$ = "Unable to display " + U$
+	X = 1 : MS$ = "Unable to display " + U$
 	IF F THEN 30
-	PRINT MS$ : END 1
-950	MS$ = "No response from " + HO$
+	GOTO 980
+950	X = 1 : MS$ = "No response from " + HO$
 	IF F THEN 30
-	PRINT MS$ : END 1
-990	END 80 ' BERR_USAGE
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

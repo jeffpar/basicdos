@@ -54,7 +54,7 @@
 10	IF I(L) < C(L) THEN GOTO 20
 	L = L - 1
 	IF L >= 0 THEN GOTO 10
-	IF M THEN PRINT "Too many subdirectories" : END 1
+	IF M THEN X = 1 : MS$ = "Too many subdirectories" : GOTO 980
 	END
 20	J = B(L) + I(L) : I(L) = I(L) + 1
 	Y$ = G3$ : IF I(L) = C(L) THEN Y$ = "    " : PRINT X$(L); G2$; N$(J)
@@ -87,5 +87,11 @@
 	PRINT Y$
 	RETURN
 900	' DIR$ reports only an invalid drive
-	PRINT "Invalid drive" : END 77 ' BERR_BADDRIVE
-990	END 80 ' BERR_USAGE
+	X = 77 : MS$ = "Invalid drive" ' BERR_BADDRIVE
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

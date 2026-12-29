@@ -29,8 +29,11 @@ CODE	segment word public 'CODE'
 	EXTNEAR	<unstore,unpack,unsqueeze,uncrunch5,uncrunch6,uncrunch7>
 	EXTNEAR	<uncrush,unsquash,unshrink,unreduce,explode,inflate>
 	EXTNEAR	<readBuf,takeRun>
+	IF	ENABLE_7Z
+	EXTNEAR	<un7z>
+	ENDIF
 	EXTBYTE	<crcTab,sumTab,inEnd,work,outTop>
-	EXTBYTE	<entMethod,isImg,VERB_READ,VERB_WRITE>
+	EXTBYTE	<entMethod,entFlags,isImg,VERB_READ,VERB_WRITE>
 	EXTWORD	<arcHdl,outHdl,errVerb>
 	EXTLONG	<entPos,entCSize,entSize,entCRC,crcPoly>
 
@@ -62,6 +65,71 @@ CODE	segment word public 'CODE'
 DEFPROC	decode
 	push	bp
 	mov	[decSP],sp
+	call	decInit
+	mov	ax,WIN_MAX
+	call	setWin
+	mov	si,offset inEnd		; (nothing has been read yet)
+	mov	ax,[outLeft].LW
+	or	ax,[outLeft].HW		; is the file empty?
+	jz	decDone			; yes
+	mov	bl,[entMethod]
+	mov	bh,0
+	add	bx,bx
+	call	[METHODS+bx]		; (it returns only if the data ends
+	jmp	short decBad		; before the file does)
+;
+; Everything has been written, so check the CRC (if there is one: an IMG file
+; doesn't have any).
+;
+decDone:call	crcFix			; AX = the final CRC's inversion
+	mov	dx,ax
+	xor	ax,[crc].LW
+	xor	dx,[crc].HW
+	test	[entFlags],ENTF_NOCRC	; is there a CRC to check?
+	jnz	dc9			; no (carry clear)
+	cmp	ax,[entCRC].LW
+	jne	decBad
+	cmp	dx,[entCRC].HW		; does it match?
+	jne	decBad			; no
+	cmp	[sumOn],0		; (carry clear)
+	je	dc9
+	mov	ax,[sum].LW		; it's an ARC file's, but DIR /V wants
+	mov	dx,[sum].HW		; the other one
+	not	ax
+	not	dx
+	jmp	short dc9
+	DEFLBL	decBad,near
+	sub	ax,ax			; AX = 0 (bad data)
+	DEFLBL	decErr,near
+	IF	ENABLE_7Z
+	push	ds
+	pop	es			; (7Z's code uses ES)
+	ENDIF
+	stc
+dc9:	mov	sp,[decSP]
+	pop	bp
+	ret
+ENDPROC	decode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; decInit
+;
+; Get ready to read the current entry's data, and calculate its CRC.
+;
+; Inputs:
+;	See decode
+;
+; Outputs:
+;	None (an error goes to decErr)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	decode, loadHdr
+;
+DEFPROC	decInit
 	mov	dx,[entPos].LW
 	mov	cx,[entPos].HW
 	mov	[inPos],dx
@@ -82,48 +150,8 @@ DEFPROC	decode
 	mov	ax,-1
 	stosw				; and sum's
 	stosw
-	mov	ax,WIN_MAX
-	call	setWin
-	mov	si,offset inEnd		; (nothing has been read yet)
-	mov	ax,[outLeft].LW
-	or	ax,[outLeft].HW		; is the file empty?
-	jz	decDone			; yes
-	mov	bl,[entMethod]
-	mov	bh,0
-	add	bx,bx
-	call	[METHODS+bx]		; (it returns only if the data ends
-	jmp	short decBad		; before the file does)
-;
-; Everything has been written, so check the CRC (unless it's from an IMG file,
-; which doesn't have one).
-;
-decDone:call	crcFix			; AX = the final CRC's inversion
-	mov	dx,ax
-	xor	ax,[crc].LW
-	xor	dx,[crc].HW
-	cmp	[isImg],0		; is there a CRC to check?
-	jne	dc9			; no (carry clear)
-	cmp	ax,[entCRC].LW
-	jne	decBad
-	cmp	dx,[entCRC].HW		; does it match?
-	jne	decBad			; no
-	cmp	[sumOn],0		; (carry clear)
-	je	dc9
-	mov	ax,[sum].LW		; it's an ARC file's, but DIR /V wants
-	mov	dx,[sum].HW		; the other one
-	not	ax
-	not	dx
-	jmp	short dc9
-	DEFLBL	decBad,near
-	sub	ax,ax			; AX = 0 (bad data)
-decErr:	stc
-dc9:	mov	sp,[decSP]
-	pop	bp
 	ret
-ENDPROC	decode
-
-rdErr:	mov	[errVerb],offset VERB_READ
-	jmp	decErr
+ENDPROC	decInit
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -143,7 +171,7 @@ rdErr:	mov	[errVerb],offset VERB_READ
 ;	AX
 ;
 ; Called by:
-;	decode
+;	addArc, decInit, decode, setSum
 ;
 DEFPROC	crcFix
 	mov	al,byte ptr [crcPoly+3]
@@ -168,7 +196,7 @@ ENDPROC	crcFix
 ;	AL, SI
 ;
 ; Called by:
-;	dropBits, getCode12, uncrush, unpack, unsqueeze
+;	dropBits, getCode12, nextChunk, rcShift, uncrush, unpack, unsqueeze
 ;
 DEFPROC	getByte
 	cmp	si,offset inEnd		; is the buffer empty?
@@ -179,6 +207,9 @@ gb1:	call	fill
 	lodsb
 	ret
 ENDPROC	getByte
+
+rdErr:	mov	[errVerb],offset VERB_READ
+	jmp	decErr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -203,7 +234,7 @@ ENDPROC	getByte
 ;	SI
 ;
 ; Called by:
-;	getByte, rawCopy
+;	getByte, rawCopy, rawFar
 ;
 DEFPROC	fill
 	push	ax
@@ -361,7 +392,7 @@ ENDPROC	copyMatch
 ;	AX, CX, SI, DI
 ;
 ; Called by:
-;	copyMatch, lzOut, rawCopy
+;	copyMatch, lzOut, rawCopy, un7z
 ;
 DEFPROC	putBytes
 	mov	ax,[outEnd]
@@ -507,7 +538,7 @@ ENDPROC	flush
 ;	AX, BX, DX
 ;
 ; Called by:
-;	flush
+;	flush, loadHdr
 ;
 DEFPROC	addCRC
 	push	cx
@@ -554,7 +585,7 @@ ENDPROC	addCRC
 ;	AX, DI
 ;
 ; Called by:
-;	decode, flush (via setOut), lzw, uncrunch5, unreduce
+;	decode, flush (via setOut), lzw, un7z, uncrunch5, unreduce
 ;
 DEFPROC	setWin
 	neg	ax
@@ -728,9 +759,12 @@ ENDPROC	setSum
 	dw	uncrunch5,uncrunch6,uncrunch7,uncrush,unsquash
 	dw	unstore,unshrink,unreduce,unreduce,unreduce,unreduce
 	dw	explode,0,inflate
+	IF	ENABLE_7Z
+	dw	un7z
+	ENDIF
 
 	even
-decSP		dw	0		; SP to restore when decoding ends
+	DEFWORD	decSP,0			; SP to restore when decoding ends
 inPos		dw	0		; low word of the input's file position
 outStart	dw	0		; -> start of the output buffer
 outPos		dw	0		; -> first byte that flush hasn't seen
@@ -739,13 +773,13 @@ outEnd		dw	0		; -> where flush is needed
 ;
 ; decode initializes everything from here on, in this order.
 ;
-inLeft		dd	0		; bytes of input not yet read
+	DEFLONG	inLeft,0		; bytes of input not yet read
 outLeft		dd	0		; bytes of output not yet written
 inDone		db	0		; nonzero after the end of the input
 		db	0
 rleFlag		db	0		; nonzero if putRLE expects a count
 rleLast		db	0		; the byte that it would repeat
-crc		dd	0		; CRC of what has been written
+	DEFLONG	crc,0			; CRC of what has been written
 sum		dd	0		; and ZIP's CRC of it, if sumOn is set
 
 ZIP_POLY	dd	0EDB88320h	; (see setSum)

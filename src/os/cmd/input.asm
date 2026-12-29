@@ -27,7 +27,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<rtError,newStr,releaseStr,hideCursor,printCRLF>
+	EXTNEAR	<rtError,newStr,releaseStr,hideCursor,printCRLF,chkStdout>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -514,6 +514,7 @@ wv8:	cmp	byte ptr [wvLast],0	; more values?
 	PRINTF	<",">
 	jmp	short wv10
 wv9:	call	printCRLF
+	call	chkStdout		; report any error
 wv10:	pop	ds
 	LEAVE
 	RETURN

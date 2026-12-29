@@ -25,23 +25,19 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: V86HOST.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
-	..\..\INC\CHKDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEVAPI.INC \
-	..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC ..\..\INC\MACROS.INC \
-	..\..\INC\PARSER.INC ..\..\INC\SND.INC ..\..\INC\V86.INC
-	VER > OBJ\INCS
 
 #
 # V86UTIL.OBJ must be linked last, since the heap (VARS) follows it.
 #
 OBJ\V86.COM: V86.ASM V86BIOS.ASM V86DOS.ASM V86HW.ASM V86PROC.ASM V86UTIL.ASM \
-	OBJ\INCS MAKEFILE
+	V86HOST.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
+	..\..\INC\CHKDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC ..\..\INC\MACROS.INC \
+	..\..\INC\PARSER.INC ..\..\INC\SND.INC ..\..\INC\V86.INC MAKEFILE
 	$(ASM) $(AFLAGS) V86.ASM,OBJ\V86.OBJ,$(LST);
 	$(ASM) $(AFLAGS) V86BIOS.ASM,OBJ\V86BIOS.OBJ,$(LST);
 	$(ASM) $(AFLAGS) V86DOS.ASM,OBJ\V86DOS.OBJ,$(LST);

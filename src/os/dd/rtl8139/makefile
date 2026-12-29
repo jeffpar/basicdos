@@ -25,16 +25,15 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# OBJ\INCS is a file that's re-created whenever any include file
-# changes, so that the module is rebuilt then, too.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
-	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\ETH.INC \
-	..\..\INC\MACROS.INC ..\..\INC\PCI.INC ..\..\INC\VERSION.INC \
-	RTL8139.INC
-	VER > OBJ\INCS
 
-OBJ\RTL8139.OBJ: RTL8139.ASM OBJ\INCS
+OBJ\RTL8139.OBJ: RTL8139.ASM RTL8139.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
+	..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\ETH.INC ..\..\INC\MACROS.INC ..\..\INC\PCI.INC \
+	..\..\INC\VERSION.INC
 	$(ASM) $(AFLAGS) RTL8139.ASM,$@,$(LST);
 
 OBJ\RTL8139.SYS: OBJ\RTL8139.OBJ MAKEFILE

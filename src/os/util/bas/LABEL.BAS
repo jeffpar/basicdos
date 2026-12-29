@@ -25,11 +25,10 @@
 	LINE INPUT "Volume label (11 characters, ENTER for none)? "; A$
 	A$ = UCASE$(A$)
 	IF A$ <> "" OR L$ = "" THEN GOTO 20
-	PRINT "Delete current volume label (Y/N)? ";
-	C$ = "" : WHILE C$ = "" : C$ = UCASE$(INKEY$) : WEND
-	PRINT C$
-	IF C$ <> "Y" THEN END
-20	IF LEN(A$) > 11 THEN PRINT "Too many characters in volume label" : END 1
+10	INPUT "Delete current volume label (Y/N)"; C$ : C$ = UCASE$(C$)
+	IF C$ = "N" THEN END
+	IF C$ <> "Y" THEN GOTO 10
+20	IF LEN(A$) > 11 THEN MS$ = "Too many characters in volume label" : GOTO 970
 	FOR I = 1 TO LEN(A$)
 	IF INSTR("*?/\|.,;:+=[]<>" + CHR$(34), MID$(A$, I, 1)) THEN GOTO 910
 	NEXT
@@ -69,7 +68,7 @@
 	CLOSE
 	END
 40	IF LE THEN FE = LE
-	IF FE = 0 THEN PRINT "Root directory full" : CLOSE : END 1
+	IF FE = 0 THEN MS$ = "Root directory full" : CLOSE : GOTO 970
 	' The new entry has the label, attribute 8, the current time and date,
 	' and no clusters or size
 	T$ = TIME$ : Y$ = DATE$
@@ -87,10 +86,18 @@
 	IF I THEN L$ = LEFT$(LEFT$(L$, I - 1) + SPACE$(8), 8) + MID$(L$, I + 1)
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
-	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to label drive "; D$; " (error"; STR$(ERR); ")" : END ERR
-910	PRINT "Invalid characters in volume label" : END 1
-990	END 80 ' BERR_USAGE
+	CLOSE : X = ERR
+	MS$ = "Unable to label drive " + D$ + " (error" + STR$(X) + ")"
+	IF X = 70 THEN MS$ = "Write protect error" ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOTO 980
+910	MS$ = "Invalid characters in volume label"
+970	X = 1
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	MS$ = "Invalid switch: " + A$
+	GOTO 980

@@ -29,21 +29,19 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it (INCS is the ones that
+# most modules use).  mk.sh and mkdos.sh keep the lists up to date (see
+# tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
-	..\..\INC\MACROS.INC ..\..\INC\OS2.INC
-	VER > OBJ\INCS
+INCS=..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC
 
 #
 # Each library has a module definitions file that names it (LIBRARY) and
 # lists the functions it exports, with their ordinals.
 #
-OBJ\DOSCALLS.DLL: DOSCALLS.ASM DOSCALLS.DEF OBJ\INCS
+OBJ\DOSCALLS.DLL: DOSCALLS.ASM $(INCS) ..\..\INC\DEVAPI.INC ..\..\INC\OS2.INC \
+	DOSCALLS.DEF
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ
@@ -51,7 +49,7 @@ OBJ\DOSCALLS.DLL: DOSCALLS.ASM DOSCALLS.DEF OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\KBDCALLS.DLL: KBDCALLS.ASM KBDCALLS.DEF OBJ\INCS
+OBJ\KBDCALLS.DLL: KBDCALLS.ASM $(INCS) KBDCALLS.DEF
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ
@@ -59,7 +57,7 @@ OBJ\KBDCALLS.DLL: KBDCALLS.ASM KBDCALLS.DEF OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\MSG.DLL: MSG.ASM MSG.DEF OBJ\INCS
+OBJ\MSG.DLL: MSG.ASM $(INCS) MSG.DEF
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ
@@ -67,7 +65,7 @@ OBJ\MSG.DLL: MSG.ASM MSG.DEF OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\NLS.DLL: NLS.ASM NLS.DEF OBJ\INCS
+OBJ\NLS.DLL: NLS.ASM ..\..\INC\MACROS.INC NLS.DEF
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ

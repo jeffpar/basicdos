@@ -66,7 +66,7 @@ CODE    SEGMENT
 ;	AX, DX
 ;
 ; Called by:
-;	genCommands, genFuncExpr, genUpper
+;	genCommands, genFuncExpr, genUpper, rtError
 ;
 DEFPROC	chkUpper
 	cmp	dx,offset DGROUP:CORE_TAIL
@@ -246,7 +246,7 @@ ENDPROC	dropTail
 ;	AX
 ;
 ; Called by:
-;	callDOS, rtError
+;	callDOS
 ;
 DEFPROC	needOvl
 	cmp	cs:[OVL_ON],0

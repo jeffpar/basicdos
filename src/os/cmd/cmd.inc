@@ -460,8 +460,9 @@ SIG_CMD		equ	'H'
 ;
 	ASSERT	<SIZE CMDHEAP>,EQ,0B90h
 ;
-; GOSUB pushes GOSUB_SIG and the return address, and RETURN verifies the
-; signature.  The signature is not a valid segment (see compactBlock).
+; GOSUB pushes GOSUB_SIG, STDIN and STDOUT, and the return address (see
+; doGosub), and RETURN verifies the signature.  The signature is not a valid
+; segment (see compactBlock).
 ; GOSUB must leave at least GOSUB_MIN bytes of STACK, and a function block's
 ; call to itself (see callSelf) half that.
 ;

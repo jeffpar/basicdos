@@ -25,15 +25,14 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# OBJ\INCS is a file that's re-created whenever any include file
-# changes, so that the module is rebuilt then, too.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\..\INC\BIOS.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
-	..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC ..\..\INC\LMRESP.INC \
-	..\..\INC\MACROS.INC ..\..\INC\VERSION.INC
-	VER > OBJ\INCS
 
-OBJ\SMB.OBJ: SMB.ASM OBJ\INCS
+OBJ\SMB.OBJ: SMB.ASM ..\..\INC\BIOS.INC ..\..\INC\DEV.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\LMRESP.INC ..\..\INC\MACROS.INC ..\..\INC\VERSION.INC
 	$(ASM) $(AFLAGS) SMB.ASM,$@,$(LST);
 
 OBJ\SMB.SYS: OBJ\SMB.OBJ MAKEFILE

@@ -36,7 +36,7 @@
 	ON ERROR GOTO 900
 	F$ = DIR$(S$, 6)
 	ON ERROR GOTO 0
-	IF F$ = "" THEN PRINT "Unable to find "; S$ : END 53 ' BERR_NOFILE
+	IF F$ = "" THEN X = 53 : MS$ = "Unable to find " + S$ : GOTO 980 ' BERR_NOFILE
 30	A = ASC(F$) : N$ = MID$(F$, 10)
 	B = (A AND NOT CM) OR SM
 	IF B <> A THEN DOS &H4301, 0, B, P$ + N$ : A = B
@@ -46,5 +46,11 @@
 	IF F$ <> "" THEN GOTO 30
 	END
 900	' DIR$ reports only an invalid drive
-	PRINT "Invalid drive" : END 77 ' BERR_BADDRIVE
-990	END 80 ' BERR_USAGE
+	X = 77 : MS$ = "Invalid drive" ' BERR_BADDRIVE
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

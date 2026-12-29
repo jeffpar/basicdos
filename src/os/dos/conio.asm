@@ -20,9 +20,9 @@
 
 DOS	segment word public 'CODE'
 
-	EXTWORD	<dos_data>
+	EXTWORD	<dos_data,scb_active>
 	EXTNEAR	<strlen,upper,sfb_get,sfb_read,sfb_write,dev_request>
-	EXTNEAR	<flush_stdin,stdin_status>
+	EXTNEAR	<flush_stdin,stdin_status,msc_readctrlc>
 	EXTWORD	<FUNCTBL>
 
 	ASSUME	CS:DOS, DS:DOS, ES:DOS, SS:NOTHING
@@ -1152,13 +1152,15 @@ ENDPROC	con_modify
 ; tty_status (REG_AH = 0Bh)
 ;
 ; Returns whether a character is waiting to be read from STDIN (see
-; stdin_status).
+; stdin_status); checks for CTRLC, so that a program that only polls for keys
+; (eg, MBROT) can be stopped.
 ;
 ; Inputs:
 ;	None
 ;
 ; Outputs:
-;	REG_AL = 0FFh if a character is waiting, 0 if not
+;	REG_AL = 0FFh if a character is waiting, 0 if not; if a CTRLC is
+;	pending, issues INT_DOSCTRLC
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DI, ES
@@ -1169,7 +1171,16 @@ ENDPROC	con_modify
 DEFPROC	tty_status,DOS
 	call	stdin_status		; AL = 0FFh if one is waiting
 	mov	[bp].REG_AL,al
+;
+; Check for a CTRLC last, since one that arrives during the request above can
+; be the character that's waiting.
+;
+	mov	bx,[scb_active]
+	ASSERT	STRUCT,[bx],SCB
+	cmp	[bx].SCB_CTRLC_ACT,0	; CTRLC pending?
+	jne	ts9			; yes
 	ret
+ts9:	jmp	msc_readctrlc		; signal CTRLC (does not return)
 ENDPROC	tty_status
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1587,7 +1598,8 @@ ENDPROC	write_string
 ; with INT_FASTCON instead.
 ;
 ; Our callers have no way to report an error (or a disk that's full, which is
-; just a short write), so we record it in the SFB, for sfb_close to return.
+; just a short write), so we record it in the SFB, for sfb_close (or for a
+; file, an IOCTL_OUTSTATUS request; see hdl_ioctl) to return.
 ;
 ; Inputs:
 ;	BX = handle (PFH)

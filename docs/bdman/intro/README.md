@@ -146,7 +146,7 @@ At the prompt or in a BAT file, a command that begins with a BASIC keyword but i
 
 A string variable typed alone (eg, `PATH$`) displays its value, as if it were the argument of [PRINT](../cmd/device/screen/#print), if it's an existing variable or a function with no parameters that returns a string (eg, `PATH$`, `PROMPT$`, `CURDIR$`, or `DATE$`).  Any other name ending with `$` is the name of a program to run, so a misspelled name (eg, `PTAH$`) reports `Unable to find PTAH$`, rather than displaying an empty string.  This also works in BAT and BAS files, but not on low memory systems, where the name is always a program name.  At the prompt, the output can be redirected or piped like a command's (eg, `PATH$ > PATH.TXT` or `PATH$ | MORE`), and elsewhere, redirected with `:>` (eg, `PATH$ :> PATH.TXT`); see [Redirection and Pipes](#redirection-and-pipes).
 
-To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's in a loop that doesn't do any input or output), press **Ctrl-Break** or **Ctrl-Alt-Del**.
+To stop a program, press **Ctrl-C**.  If the program doesn't respond (eg, it's in a loop that doesn't do any input or output), press **Ctrl-Break** or **Ctrl-Alt-Del**.  If the program changed the video mode, the mode that the console had is [restored](../lang/#graphics-and-sound).
 
 ### CD-ROM Drives
 
@@ -161,7 +161,7 @@ The output of a command can be sent to a file instead of the screen:
 - `DIR > FILES.TXT` creates (or truncates) FILES.TXT and writes the output to it
 - `DIR >> FILES.TXT` appends the output to FILES.TXT
 
-If the file can't hold all the output, the command reports `Insufficient disk space` (or for any other failure, `Unable to write file`) when it ends, and ERRORLEVEL is set to 1; the file keeps whatever was written.  When the output of a line redirected with `:>` (see below) can't be written, a BAS program ends, too.
+If the file can't hold all the output, the command reports `Insufficient disk space` (or for any other failure, `Unable to write file`) when it ends, and ERRORLEVEL is set to 1; the file keeps whatever was written.  A BAS program ends sooner: the first PRINT, PRINTF, or WRITE that doesn't fit is a "Disk full" error (61), which [ON ERROR](../cmd/basic/#on-error) can trap.  The same goes for a statement redirected with `:>` (see below); if a command redirected with `:>` can't write its output, the program simply ends.
 
 As with other file names, a redirection file name can be quoted or a string variable (eg, `DIR > F$`; see [Command Arguments](../lang/#command-arguments)).
 

@@ -36,14 +36,15 @@
 10	I = I + 1 : A$ = ARG$(I)
 	WEND
 	' So is a negative offset (but a negative length means the rest)
-	IF P$ = "" OR S < 0 THEN GOTO 990
+	IF P$ = "" THEN MS$ = "Missing filename" : GOTO 990
+	IF S < 0 THEN MS$ = "Invalid offset" : GOTO 990
 	' Lines have 16 bytes (NB), or 8 if the console (whose width IOCTL &HD1
 	' gets) has fewer than 76 columns; output that isn't to a console (eg,
 	' a file or pipe, which don't support IOCTL &HD1) gets 16
 	NB = 16 : ON ERROR GOTO 910
 	DOS &H44D1, 1 : IF (DOS(3) AND 255) < 76 THEN NB = 8
 20	ON ERROR GOTO 900
-	IF DIR$(P$, &H16) = "" THEN PRINT "Unable to find "; P$ : END 53 ' BERR_NOFILE
+	IF DIR$(P$, &H16) = "" THEN X = 53 : MS$ = "Unable to find " + P$ : GOTO 980 ' BERR_NOFILE
 	ON ERROR GOTO 0
 	OPEN P$ AS #1 LEN = 128 : FIELD #1, 128 AS R$
 	' E is the offset after the last byte to display (0 if there are none)
@@ -78,6 +79,12 @@
 	CLOSE
 	END
 900	' DIR$ reports only an invalid drive
-	PRINT "Invalid drive" : END 77 ' BERR_BADDRIVE
+	X = 77 : MS$ = "Invalid drive" : GOTO 980 ' BERR_BADDRIVE
 910	RESUME 20
-990	END 80 ' BERR_USAGE
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

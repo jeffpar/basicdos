@@ -29,19 +29,17 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
-	..\..\INC\MACROS.INC ..\..\INC\SM.INC
-	VER > OBJ\INCS
 
 #
 # The library's module definitions file names it (LIBRARY) and lists the
 # functions it exports, with their ordinals.
 #
-OBJ\GFX.DLL: GFX.ASM GFX.DEF OBJ\INCS
+OBJ\GFX.DLL: GFX.ASM ..\..\INC\BIOS.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC ..\..\INC\SM.INC GFX.DEF
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,$@/ALIGN:16,OBJ\$*.MAP/MAP,,$*.DEF;
 	DEL OBJ\$*.OBJ

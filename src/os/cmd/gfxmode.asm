@@ -10,8 +10,10 @@
 ; What the graphics statements (see gfx.asm) need to know about the video
 ; modes they draw in (see GFX_MODES), along with the part of SCREEN that
 ; selects an EGA or VGA's modes, which stay out of COMMAND's overlay, since a
-; 64K machine can't draw in them (see setScreen).
+; 64K machine can't draw in them (see setScreen), and the functions that put
+; the console's mode back if a program can't.
 ;
+	DOSFUNC equ 1
 	GFXDEFS equ 1
 	include	cmd.inc
 	include	sm.inc
@@ -365,6 +367,90 @@ icl1:	mov	cl,0			; the top bit of each byte is a bit
 	xchg	ax,cx
 icl9:	ret
 ENDPROC	imgColor
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; noteMode
+;
+; Records the console's video mode before an external program runs, for
+; endMode.  They use STDERR, since STDOUT could be redirected, and CMD_DEFER[2]
+; to hold the mode, since a deferred external command doesn't use it.
+;
+; Inputs:
+;	BP -> CMDHEAP
+;
+; Outputs:
+;	CMD_DEFER[2] = mode (LO) and rows (HI, or 0 for the usual 25)
+;
+; Modifies:
+;	AX, CX
+;
+; Called by:
+;	cmdFile (via callUpper)
+;
+DEFPROC	noteMode
+	push	bx
+	push	dx
+	call	conMode			; DL = mode
+	mov	cl,dl
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDIM
+	int	21h			; DH = rows
+	cmp	dh,25			; more than the usual number?
+	ja	nm1			; yes
+	mov	dh,0
+nm1:	mov	dl,cl
+	mov	[bp].CMD_DEFER[2],dx
+	pop	dx
+	pop	bx
+	ret
+ENDPROC	noteMode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; endMode
+;
+; Restores the console's video mode if an external program was stopped (by
+; CTRL-BREAK, CTRL-C, or an ABORT response to a critical error) before it could
+; do that itself.  A mode that a program leaves on purpose stays, as on PC DOS,
+; and so does the mode of one that a fault or a divide or overflow error ended,
+; since a new mode would clear the error's message.
+;
+; Inputs:
+;	BP -> CMDHEAP
+;	CMD_DEFER[2] = mode and rows (see noteMode)
+;	PSP_EXTYPE = how the program ended
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	cmdDone (via callUpper)
+;
+DEFPROC	endMode
+	mov	al,ss:[PSP_EXTYPE]
+	cmp	al,EXTYPE_ABORT		; CTRL-BREAK (or CTRL-ALT-DEL)?
+	je	em1			; yes
+	dec	ax
+	cmp	al,EXTYPE_ERROR		; EXTYPE_CTRLC or EXTYPE_ERROR?
+	jae	em9			; no
+em1:	call	conMode			; DL = mode
+	jc	em9			; (STDERR has no modes)
+	mov	cx,[bp].CMD_DEFER[2]
+	cmp	dl,cl			; did the mode change?
+	je	em9			; no
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETMODE
+	int	21h
+em9:	ret
+conMode:
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
+	mov	bx,STDERR
+	mov	cl,0			; CL = 0 for the video mode
+	int	21h
+	ret
+ENDPROC	endMode
 
 CODE	ENDS
 

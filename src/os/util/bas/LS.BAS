@@ -32,7 +32,7 @@
 10	I = I + 1 : A$ = ARG$(I)
 	WEND
 	' /Z and /T can't be used together
-	IF Z(6) AND Z(7) THEN GOTO 990
+	IF Z(6) AND Z(7) THEN MS$ = "Invalid switches: " + S$ + "Z and " + S$ + "T" : GOTO 990
 	O = Z(1) : A = Z(2) : L = Z(3) : R = Z(4) : V = Z(5)
 	K = -10 * Z(6) - 6 * Z(7)
 	' Columns fit the console's width (W); output that isn't to a console
@@ -62,7 +62,7 @@
 	WHILE F$ <> ""
 	GOSUB 200 : F$ = DIR$
 	WEND
-	IF N = N0 THEN PRINT "Unable to find "; A$
+	IF N = N0 THEN MS$ = "Unable to find " + A$ : GOSUB 980
 30	I = I + 1 : A$ = ARG$(I)
 	WEND
 	IF NA = 0 THEN ND = 1 : D$(1) = "."
@@ -154,9 +154,17 @@
 	K$(N) = K$ + MID$(E$(N), 10) : P(N) = N
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
+	X = ERR : MS$ = "Unable to list files (error" + STR$(X) + ")"
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
 	' A subscript is out of range only if E$ or D$ is full
-	IF ERR = 9 THEN PRINT "Too many matching files" : END ERR ' BERR_SUBSCRIPT
-	PRINT "Unable to list files (error"; STR$(ERR); ")" : END ERR
+	IF X = 9 THEN MS$ = "Too many matching files" ' BERR_SUBSCRIPT
+	GOSUB 980
+	END X
 910	O = -1 : RESUME 20
-990	END 80 ' BERR_USAGE
+980	' Display MS$ on STDERR (since STDOUT may be redirected)
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	RETURN
+990	IF MS$ = "" THEN MS$ = "Invalid switch: " + A$
+	GOSUB 980
+	END 80 ' BERR_USAGE

@@ -234,8 +234,10 @@ FDDX		ends
 ; sectors (see ddfdd_init), and it follows the last driver, so devinit tells
 ; the driver where it is (see set_ddbuf), using the driver's FDDBUF (whose
 ; offset ddfdd_init returns in DDP_CONTEXT).  FB_SECS is zero in real mode,
-; where the buffer is a sector that the driver provides.
+; where the buffer is a sector that the driver provides.  Only modules that
+; define DISKIOCTL get these definitions.
 ;
+	IFDEF	DISKIOCTL
 FDD_BUFSECS	equ	18
 
 FDDBUF		struc
@@ -244,6 +246,7 @@ FB_DRV		db	?	; 01h: drive # of the sector it holds
 FB_LBA		dw	?	; 02h: and its LBA, or -1
 FB_PTR		dd	?	; 04h: address of the buffer
 FDDBUF		ends
+	ENDIF	; DISKIOCTL
 
 ;
 ; The CLOCK driver's exports, which immediately follow its DDH, so that other

@@ -424,8 +424,8 @@ ba2:	mov	ah,DOS_TTY_IN
 ba3:	push	ax
 	PRINTF	<"%c",13,10>,ax
 	pop	ax
-	cmp	al,'Y'			; end it?
-	jne	ba9			; no (carry clear)
+	cmp	al,'N'			; end it?
+	je	ba9			; no (carry clear)
 	jmp	bat_end			; yes
 ba9:	ret
 ENDPROC	bat_ask
@@ -688,8 +688,8 @@ ENDPROC	chk_delim
 ;	SI
 ;
 ; Called by:
-;	bat_next, dispatch, do_echo, do_for, do_if, do_path, do_set,
-;	find_label
+;	bat_next, dispatch, do_break, do_echo, do_for, do_if, do_path,
+;	do_set, find_label, get_on
 ;
 DEFPROC	skip_sp
 sp1:	cmp	byte ptr [si],CHR_SPACE
@@ -720,7 +720,7 @@ ENDPROC	skip_sp
 ;	AX, SI
 ;
 ; Called by:
-;	dispatch, do_echo, do_for, do_if
+;	dispatch, do_for, do_if, get_on
 ;
 DEFPROC	match_word
 	push	cx
@@ -1108,8 +1108,8 @@ ENDPROC	find_label
 ; dispatch
 ;
 ; Runs a batch file's command: a batch command (see BAT_CMDS) runs here (eg,
-; SHIFT, CALL, GOTO, and PAUSE, and do_echo, do_for, do_if, do_path, and
-; do_set), and so do BREAK, CTTY, PROMPT, and VERIFY, which do nothing; DOS's
+; SHIFT, CALL, GOTO, and PAUSE, and do_break, do_echo, do_for, do_if, do_path,
+; and do_set), and so do CTTY, PROMPT, and VERIFY, which do nothing; DOS's
 ; names for some of COMMAND's commands (CHDIR, MKDIR, RMDIR, RENAME, and
 ; ERASE) become COMMAND's (CD, MD, RD, REN, and DEL); and COMMAND runs any
 ; other command, as typed.
@@ -1191,7 +1191,7 @@ dp8:	call	set_inp			; for COMMAND to run
 	mov	al,MSBAT_RUN
 	clc
 	ret
-dp9:	mov	al,0			; (BREAK, CTTY, PROMPT, REM, VERIFY)
+dp9:	mov	al,0			; (CTTY, PROMPT, REM, VERIFY)
 	clc
 	ret
 ENDPROC	dispatch
@@ -1204,9 +1204,10 @@ ENDPROC	dispatch
 ; it on and off, and with any other text, COMMAND displays the text with
 ; PRINT (eg, PRINT "text"), including any redirection (eg, ECHO text >> FILE
 ; becomes PRINT "text" :>> FILE) or pipe, and "ECHO." displays a blank line.
+; Its show_on entry displays whether something is on.
 ;
 ; Inputs:
-;	SI -> what follows ECHO
+;	SI -> what follows ECHO (show_on: CX -> name, DL = 0 if it's off)
 ;
 ; Outputs:
 ;	As for dispatch
@@ -1215,7 +1216,7 @@ ENDPROC	dispatch
 ;	Any (other than segment registers)
 ;
 ; Called by:
-;	BAT_CMDS
+;	BAT_CMDS, do_break (via show_on)
 ;
 DEFPROC	do_echo
 	mov	al,[si]
@@ -1231,22 +1232,16 @@ ec2:	mov	bx,si			; BX -> the text
 	call	skip_sp
 	cmp	byte ptr [si],0		; any text?
 	jne	ec3			; yes
+	mov	dl,[bat_echo]
+	mov	cx,offset STR_ECHO
+	DEFLBL	show_on,near
 	mov	ax,offset STR_ON
-	cmp	[bat_echo],0
-	jne	ec2a
+	test	dl,dl
+	jnz	ec2a
 	mov	ax,offset STR_OFF
-ec2a:	PRINTF	<"ECHO is %s",13,10>,ax
+ec2a:	PRINTF	<"%s is %s",13,10>,cx,ax
 	jmp	ec9
-ec3:	mov	dl,1
-	mov	di,offset KW_ON
-	call	match_word		; "ON"?
-	je	ec4			; yes
-	dec	dx
-	mov	di,offset KW_OFF
-	call	match_word		; "OFF"?
-	jne	ec5			; no
-ec4:	call	skip_sp
-	cmp	byte ptr [si],0		; and nothing else?
+ec3:	call	get_on			; "ON" or "OFF"?
 	jne	ec5			; no (so it's text)
 	mov	[bat_echo],dl
 	jmp	short ec9
@@ -1300,6 +1295,78 @@ ec9:	mov	al,0
 	clc
 	ret
 ENDPROC	do_echo
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_on
+;
+; Checks whether text is ON or OFF (in any case), and nothing else.
+;
+; Inputs:
+;	SI -> text
+;
+; Outputs:
+;	ZF set and DL = 1 (ON) or 0 (OFF) if so; otherwise, ZF clear
+;
+; Modifies:
+;	AX, DL, SI, DI
+;
+; Called by:
+;	do_break, do_echo
+;
+DEFPROC	get_on
+	mov	dl,1
+	mov	di,offset KW_ON
+	call	match_word		; "ON"?
+	je	go1			; yes
+	dec	dx
+	mov	di,offset KW_OFF
+	call	match_word		; "OFF"?
+	jne	go9			; no
+go1:	call	skip_sp
+	cmp	byte ptr [si],0		; and nothing else?
+go9:	ret
+ENDPROC	get_on
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; do_break
+;
+; Runs BREAK: alone, it displays whether BREAK is on, and BREAK ON and BREAK
+; OFF (or BREAK=ON and BREAK=OFF) turn it on and off, which is whether DOS
+; checks for CTRL-C in every function, or only in those that read or write
+; characters (see DOS_MSC_CTRLC).
+;
+; Inputs:
+;	SI -> what follows BREAK
+;
+; Outputs:
+;	As for dispatch
+;
+; Modifies:
+;	Any (other than segment registers)
+;
+; Called by:
+;	BAT_CMDS
+;
+DEFPROC	do_break
+	call	skip_sp
+	cmp	byte ptr [si],'='
+	jne	br1
+	inc	si
+	call	skip_sp
+br1:	cmp	byte ptr [si],0		; anything?
+	jne	br2			; yes
+	mov	ax,DOS_MSC_CTRLC SHL 8
+	int	21h			; DL = 1 if BREAK is on, 0 if not
+	mov	cx,offset STR_BREAK
+	jmp	show_on			; display it
+br2:	call	get_on			; "ON" or "OFF"?
+	jne	se8			; no
+	mov	ax,(DOS_MSC_CTRLC SHL 8) OR 1
+	int	21h			; set it to DL
+	jmp	short se9
+ENDPROC	do_break
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1780,7 +1847,7 @@ ENDPROC	for_next
 	db	6,"PROMPT"
 	dw	offset dp9
 	db	5,"BREAK"
-	dw	offset dp9
+	dw	offset do_break
 	db	6,"VERIFY"
 	dw	offset dp9
 	db	4,"CTTY"
@@ -1804,6 +1871,8 @@ KW_OFF		db	3,"OFF"
 	DEFSTR	STR_RD,<"RD",0>
 	DEFSTR	STR_REN,<"REN",0>
 	DEFSTR	STR_DEL,<"DEL",0>
+	DEFSTR	STR_ECHO,<"ECHO",0>
+	DEFSTR	STR_BREAK,<"BREAK",0>
 	DEFSTR	STR_ON,<"on",0>
 	DEFSTR	STR_OFF,<"off",0>
 	DEFSTR	STR_PRINTQ,<"PRINT ",'"',0>

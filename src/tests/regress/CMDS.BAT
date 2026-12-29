@@ -173,13 +173,16 @@ A:\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "drive path command failed" : FAILS = FAILS + 1
 SLEEP 0
 IF ERRORLEVEL THEN PRINT "bare command failed" : FAILS = FAILS + 1
-REM An invalid drive is reported the same way by commands and BAS utilities
+REM An invalid drive is reported the same way by commands and BAS utilities,
+REM but a BAS utility's message goes to STDERR, so E.TMP should be empty
 TYPE Z:X > E.TMP
 IF ERRORLEVEL = 0 THEN PRINT "invalid drive failed" : FAILS = FAILS + 1
 C$ = "TYPE Z:" : M$ = "Invalid drive" : GOSUB 900
 VOL Z: > E.TMP
 IF ERRORLEVEL <> 77 THEN PRINT "VOL invalid drive failed" : FAILS = FAILS + 1
-C$ = "VOL Z:" : M$ = "Invalid drive" : GOSUB 900
+OPEN "E.TMP" FOR INPUT AS #1
+IF NOT EOF(1) THEN PRINT "VOL STDERR failed" : FAILS = FAILS + 1
+CLOSE #1
 TIME /D > E.TMP
 C$ = "TIME /D" : M$ = "Elapsed time is" : GOSUB 900
 MEM /D > E.TMP
@@ -362,6 +365,10 @@ REM SYSTEM is the same as END
 OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "SYSTEM 5 : END 6" : CLOSE #1
 T1
 IF ERRORLEVEL <> 5 THEN PRINT "SYSTEM failed" : FAILS = FAILS + 1
+REM A runtime error sets ERRORLEVEL to 1 (and ends any BAT file, too, hence COMMAND)
+OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "ERROR 5" : CLOSE #1
+COMMAND /C T1 > E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "ERROR 5 failed" : FAILS = FAILS + 1
 REM LINE INPUT reads each line of redirected input (the 2nd one is blank)
 OPEN "T.TMP" FOR OUTPUT AS #1 : PRINT #1, "ab" : PRINT #1, "" : PRINT #1, "cd" : CLOSE #1
 OPEN "T1.BAS" FOR OUTPUT AS #1 : PRINT #1, "LINE INPUT A$ : LINE INPUT B$ : LINE INPUT C$"

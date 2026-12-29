@@ -242,7 +242,10 @@ DEFPROC	load_program,DOS
 ; a bound OS/2 program's DOS stub does), and the caller's may not even be a
 ; block of its own (eg, CL386 builds one in its data segment).  The copy goes
 ; at the top of memory, out of the program's way, and the new PSP owns it (see
-; lp1); DI = its segment, or zero if there's no environment.
+; lp1); DI = its segment, or zero if there's no environment.  The copy ends
+; with 3 more nulls, a count (0) and an empty string, where DOS 3.0 and up put
+; a count (1) and the program's full name, so that a program that expects its
+; name there finds none, rather than garbage (MSDOS.COM provides the name).
 ;
 	sub	di,di			; DI = 0 (no environment)
 	test	ax,ax			; environment specified?
@@ -264,7 +267,7 @@ lpe2:	scasb				; the empty string (its end)?
 	stc
 lpe3:	jmp	lp9
 lpe4:	mov	bx,di
-	add	bx,15
+	add	bx,3+15
 	mov	cl,4
 	shr	bx,cl			; BX = paras
 	mov	ax,(DOS_MEM_ALLOC SHL 8) OR MCBTYPE_EBLK OR MCBTYPE_HIGH
@@ -279,7 +282,10 @@ lpe4:	mov	bx,di
 	mov	es,ax
 	sub	di,di			; ES:DI -> copy
 	rep	movsb
-	xchg	di,ax			; DI = the copy's segment
+	xchg	cx,ax			; AX = 0, CX = the copy's segment
+	stosw				; no count
+	stosb				; and no name
+	mov	di,cx			; DI = the copy's segment
 	pop	si
 	pop	ds			; DS:SI -> name of program again
 lpe9:	mov	bx,0FFFFh		; alloc a PSP segment

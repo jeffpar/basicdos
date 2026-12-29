@@ -25,24 +25,18 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: VI.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC ..\..\INC\CHKDOS.INC \
-	..\..\INC\CPU.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
-	..\..\INC\DISK.INC ..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC \
-	..\..\INC\FPU.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC \
-	..\..\INC\UART.INC ..\..\INC\UTIL.INC
-	VER > OBJ\INCS
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files
 # are in the same folder.  So for now, each dependency must copy these rules.
 #
-OBJ\VI.COM: VI.ASM VIBUF.ASM VICMD.ASM VIMOVE.ASM OBJ\INCS
+OBJ\VI.COM: VI.ASM VIBUF.ASM VICMD.ASM VIMOVE.ASM VI.INC ..\..\INC\BIOS.INC \
+	..\..\INC\CHKDOS.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) VI.ASM,OBJ\VI.OBJ,$(LST);
 	$(ASM) $(AFLAGS) VIBUF.ASM,OBJ\VIBUF.OBJ,$(LST);
 	$(ASM) $(AFLAGS) VICMD.ASM,OBJ\VICMD.OBJ,$(LST);

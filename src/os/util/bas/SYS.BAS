@@ -55,10 +55,10 @@
 	D$ = A$
 10	I = I + 1 : A$ = UCASE$(ARG$(I))
 	WEND
-	IF D$ = "" THEN GOTO 990
+	IF D$ = "" THEN MS$ = "Missing drive" : GOTO 990
 	' DOS function &H3704 returns the system drive (DH) and path char (DL)
 	DOS &H3704 : A = DOS(3) : V$ = CHR$(A \ 256) + ":" : PC$ = CHR$(A AND 255)
-	IF D$ = V$ THEN PRINT "Cannot transfer the system to the system drive" : END 1
+	IF D$ = V$ THEN MS$ = "Cannot transfer the system to the system drive" : GOTO 970
 	ON ERROR GOTO 900
 	' Check D$'s BPB: 512-byte sectors and a FAT media ID.  If it has no
 	' 16-bit FAT size, it's a FAT32 volume (F), and if it has no 16-bit
@@ -87,7 +87,7 @@
 	K$ = CHR$(48 + (A AND 255)) + "." + RIGHT$(STR$(100 + A \ 256), 2)
 	A = DOS(2) \ 256 : IF A THEN K$ = K$ + CHR$(A)
 	P = INSTR(B2$, K$ + Y$) : IF P = 0 THEN P = INSTR(B2$, K$ + Z$)
-	IF P = 0 THEN PRINT "Drive "; V$; " doesn't have BASIC-DOS "; K$; " boot code" : END 1
+	IF P = 0 THEN MS$ = "Drive " + V$ + " doesn't have BASIC-DOS " + K$ + " boot code" : GOTO 970
 	MID$(B2$, P + LEN(K$), 2) = C$
 	' The 20-character boot message after the CR,LF (or 0,1) names D$'s
 	' media, so a hard disk volume (media ID F8h) gets the hard disk
@@ -111,7 +111,7 @@
 	' name), which isn't worth saving
 50	Q$ = D$ + PC$ + "PCBOOT.BIN"
 	IF X = 0 THEN GOTO 100
-	IF EXISTS(Q$) THEN PRINT "Drive "; D$; " already has dual-boot" : END 1
+	IF EXISTS(Q$) THEN MS$ = "Drive " + D$ + " already has dual-boot" : GOTO 970
 	IF INSTR(T$, "BASDEV  COM") OR INSTR(T2$, "BASIC-DOS") THEN GOTO 920
 	' If D$ already has this boot sector, compare the system files, too, up
 	' to the first difference (a different boot sector always needs SYS,
@@ -238,7 +238,7 @@
 600	GOSUB 510
 	IF EXISTS(F$) THEN DOS &H4301, 0, 0, F$
 	COPY S$ F$
-	IF ERRORLEVEL THEN PRINT "Unable to copy "; S$ : END 1
+	IF ERRORLEVEL THEN MS$ = "Unable to copy " + S$ : GOTO 970
 	IF A AND 7 THEN DOS &H4301, 0, A, F$
 	RETURN
 	' Create folder H$ on D$, if needed
@@ -248,7 +248,7 @@
 	' and B3$, whose records are 255, 255, and 2 bytes), and the sector that
 	' follows it in BOOT32.BIN (B4$, B5$, and B6$, divided like sector 3 is,
 	' into 249, 255, and 8 bytes; zeros replace any that BOOT32.BIN omits)
-800	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN PRINT "Unable to find "; A$ : END 1
+800	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN MS$ = "Unable to find " + A$ : GOTO 970
 	OPEN A$ AS #1 LEN = 255
 	FIELD #1, 255 AS R$
 	GET #1, 1 : B1$ = R$ : GET #1, 2 : B2$ = R$
@@ -258,11 +258,19 @@
 	CLOSE #1
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
-	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to transfer the system (error"; STR$(ERR); ")" : END ERR
-910	PRINT "Drive "; D$; " doesn't have a FAT volume" : END 1
-920	PRINT "Drive "; D$; " already contains BASIC-DOS" : END 1
-990	END 80 ' BERR_USAGE
+	CLOSE : X = ERR
+	MS$ = "Unable to transfer the system (error" + STR$(X) + ")"
+	IF X = 70 THEN MS$ = "Write protect error" ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOTO 980
+910	MS$ = "Drive " + D$ + " doesn't have a FAT volume" : GOTO 970
+920	MS$ = "Drive " + D$ + " already contains BASIC-DOS"
+970	X = 1
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

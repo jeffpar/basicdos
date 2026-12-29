@@ -205,7 +205,7 @@ Returns the number of the last error (see ON ERROR).
 Simulates error *n* (1-255).
 
 [f]ERRORLEVEL
-Constant equal to the exit code of the last program run (or the value given by END in a BAS program), or for an internal command, 0 if it succeeded or 1 if it failed.
+Constant equal to the exit code of the last program run (or the value given by END in a BAS program, or 1 if a runtime error ended it), or for an internal command, 0 if it succeeded or 1 if it failed.
 
 [f]EXISTS(*filespec*)
 Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not (eg, IF NOT EXISTS("OBJ") THEN MD OBJ).
@@ -219,9 +219,11 @@ Returns e (2.71828...) raised to the power of *x*.
 [f]FALSE
 Constant equal to 0.  See also TRUE.
 
-[e]FETCH [~H] [http://]*host*[:*port*][/*path*]
-Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else COM2 (dialing the network if a modem answers).  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").  On the release diskettes, FETCH is on Disk 2.
+[e]FETCH [~B] [~C[:*device*]] [~H] [http[s]://]*host*[:*port*][/*path*]
+Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else a modem.  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").  Lines of text all end with CR/LF, and binary data isn't printed on a console unless you agree.  On the release diskettes, FETCH is on Disk 2.
 Options:\
+	~B  Treat data as binary (use as-is)\
+	~C  Use a modem on *device* (default is COM2)\
 	~H  Include the status and headers
 
 [b+]FIELD #*n*,*width* AS *variable$*[,*width* AS *variable$*]...
@@ -334,7 +336,7 @@ DELETE  Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
 At the prompt, Up and Down keys recall previous commands.
 CTRL-S or CTRL-NUM-LOCK pauses a console's output; any other key continues.
-CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the same but cannot be intercepted.
+CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the same but cannot be intercepted.  The video mode is restored if a program is stopped that way.
 
 [c+]KILL *session*
 Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by CONFIG.BD.
@@ -494,7 +496,7 @@ ON ERROR GOTO *label* goes to the label when a runtime error occurs (see ERR and
 ON KEY(*n*) GOSUB *label* and ON TIMER(*seconds*) GOSUB *label* call the label when the key is pressed (see KEY) or the seconds pass (see TIMER), and GOSUB 0 removes the handler.
 
 [b]OPEN *file* [FOR INPUT|OUTPUT|APPEND|RANDOM] AS #*n* [LEN=*reclen*]
-Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:[*host*]:*port*[,NOWAIT]", a network connection, which another computer makes if there's no *host*; see FETCH).  "TCP::RAW[,NOWAIT]" reads and writes a network adapter's frames: each frame read is its length (2 bytes; see CVI), its bytes, and 1 more byte if the length is odd, and each string written is sent as a frame.  A failed write to a TCP device is a "Device fault".
+Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or adding to the end (APPEND), or without FOR, for random access to records of *reclen* bytes (default 128).  *file* can also be a device, whose name ends with a colon (eg, "CON:", "COM1:9600,N,8,1", "PIPE:*name*", a pipe shared by every program that opens *name*, or "TCP:[*host*]:*port*[,NOWAIT|,COM*n*]", a network connection, which another computer makes if there's no *host*; see FETCH).  "TCP::RAW[,NOWAIT]" reads and writes a network adapter's frames: each frame read is its length (2 bytes; see CVI), its bytes, and 1 more byte if the length is odd, and each string written is sent as a frame.  A failed write to a TCP device is a "Device fault".
 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.

@@ -22,8 +22,8 @@
  * (see tools/net/gateway.js) and on a web page are the site's own pages (see connectPage).  With web mapping (the
  * getWeb option), a request whose Host header names any other host gets that host's page as the Internet Archive's
  * Wayback Machine captured it (see getWayback): the capture nearest the request's Accept-Datetime header (RFC 7089),
- * or the gateway's era if there's no such header, so the PC can browse the web as it was.  Without web mapping, the
- * host name in an HTTP request is ignored.
+ * or the gateway's era if there's no such header, so the PC can browse the web as it was (except for archive.org's
+ * own files; see getDownload).  Without web mapping, the host name in an HTTP request is ignored.
  *
  * The serial port's bytes go to receive(), and the gateway's frames go to the send() function given to the
  * constructor.  The serial line itself never loses bytes in PCjs (its UART holds each byte until the driver
@@ -73,9 +73,13 @@ const PIPE_MSG_MAX = 127;               // longest message (as for BASIC-DOS's n
 const PIPE_BACKLOG = 64 * 1024;         // unsent bytes past which a connection misses a pipe's messages
 const TRIM = 64 * 1024;                 // acknowledged bytes that a connection's out array drops at a time
 
+const DOWNLOAD = /^https?:\/\/(www\.)?archive\.org\/download\/[^\/?#]+\/[^?#]*[^\/?#]$/i;    // see getDownload
+const DOWNLOAD_CHUNK = 1024 * 1024;     // bytes per Range request (the most that the proxy allows)
+const DOWNLOAD_MAX = 16 * 1024 * 1024;  // the largest file, since the gateway holds all of it in memory
+
 const STATUS = {
-    200: "OK", 400: "Bad Request", 404: "Not Found", 500: "Internal Server Error", 501: "Not Implemented",
-    502: "Bad Gateway"
+    200: "OK", 400: "Bad Request", 403: "Forbidden", 404: "Not Found", 429: "Too Many Requests",
+    500: "Internal Server Error", 501: "Not Implemented", 502: "Bad Gateway"
 };
 
 /**
@@ -687,6 +691,14 @@ export class NetGateway {
             }
             ackNeeded = true;
         }
+        /**
+         * If the PC closes an FTP data connection before it has everything (eg, its disk is full), end the
+         * transfer now, so that the FTP session replies, instead of resending until we run out of TRIES.
+         */
+        if (conn.gotFin && conn.refill && !conn.finAcked) {
+            this.abort(conn);
+            return;
+        }
         if (conn.gotFin && conn.finAcked) {
             if (ackNeeded) this.sendSeg(conn, this.seqNext(conn), ACK);
             this.drop(conn, "closed");
@@ -1111,6 +1123,41 @@ export async function getWayback(url, time, proxy = "")
 }
 
 /**
+ * getDownload(url, proxy)
+ *
+ * Gets one of the Internet Archive's own files (http://archive.org/download/item/file), which the Wayback Machine
+ * excludes from its captures, so on a web page, it's read from archive.org, through the proxy, which allows only
+ * Range requests of up to 1Mb.
+ *
+ * @param {string} url
+ * @param {string} proxy (eg, WAYBACK_PROXY)
+ * @returns {Promise.<Object|null>} ({status, type, body}, or null if the URL isn't a file that can be read)
+ */
+export async function getDownload(url, proxy)
+{
+    if (!DOWNLOAD.test(url)) return null;
+    let get = (start) => getRemote(url.replace(/^http:/i, "https:"), start, start + DOWNLOAD_CHUNK - 1, proxy);
+    let first = await get(0);
+    if (first.status != 206) return null;
+    if (first.size > DOWNLOAD_MAX) throw new Error("file too large");
+    let body = new Uint8Array(first.size), next = DOWNLOAD_CHUNK;
+    body.set(first.body);
+    let read = async function() {
+        while (next < body.length) {
+            let start = next;
+            next += DOWNLOAD_CHUNK;
+            let chunk = await get(start);
+            if (chunk.status != 206 || chunk.body.length != Math.min(DOWNLOAD_CHUNK, body.length - start)) {
+                throw new Error("download failed (status " + chunk.status + ")");
+            }
+            body.set(chunk.body, start);
+        }
+    };
+    await Promise.all([read(), read(), read()]);
+    return {status: 200, type: contentType(url), body};
+}
+
+/**
  * getPage(path, head)
  *
  * Gets one of the site's own pages for a gateway on a web page.
@@ -1413,7 +1460,7 @@ function webOptions(era)
 {
     let proxy = hashValue("webproxy") || WAYBACK_PROXY;
     return {
-        getWeb: (url, time) => getWayback(url, time, proxy),
+        getWeb: async (url, time) => await getDownload(url, proxy) || getWayback(url, time, proxy),
         era: hashValue("webera") || era || ERA,
         getFile: (url, start, end) => getRemote(url, start, end, proxy),
         shares: pageShares(),

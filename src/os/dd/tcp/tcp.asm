@@ -36,7 +36,9 @@
 ; packets as SLIP frames (RFC 1055); when the last one closes, it gives the
 ; port back (see link_idle), so other programs can use it in between.  If a
 ; Hayes-compatible modem answers on the port, the driver dials the gateway
-; (MODEM_DIAL) first, and hangs up when it gives the port back.  The other end
+; (MODEM_DIAL) first, and hangs up when it gives the port back.  A descriptor
+; ending with ",COMn" (eg, "TCP:basicdos.com:80,COM1") uses that port instead,
+; if the open is what brings the link up (see set_com).  The other end
 ; is a gateway (see tools/net/gateway.js) that answers as a small network: our
 ; address is 10.0.2.15, its server is 10.0.2.2, and its name server is
 ; 10.0.2.3 (see DEF_CFG), unless switches on a DEVICE= line say otherwise:
@@ -101,8 +103,8 @@ CODE	segment word public 'CODE'
 
 	EXTNEAR	<arp_in,arp_resolve,dns_lookup,ip_hdr,link_idle,link_up,pseudo>
 	EXTNEAR	<put_ring,send_ctl,send_eth,send_frame,send_syn,send_tcp,sum16>
-	EXTNEAR	<tcp_in,udp_in>
-	EXTBYTE	<my_mac,rx_buf,rx_hdr,tx_buf,tx_mac>
+	EXTNEAR	<set_com,tcp_in,udp_in>
+	EXTBYTE	<COM_DESC,COM_OPT,my_mac,rx_buf,rx_hdr,tx_buf,tx_mac>
 	extrn	tcp_init:far
 
 ;
@@ -351,6 +353,14 @@ to0:	mov	es,ax
 	call	poll_rx
 	cmp	es:[CT_MASK],RAW_RING - 1 ; a raw context?
 	je	to0c			; yes (it needs no link or address)
+	pop	si
+	pop	ds
+	ASSUME	DS:NOTHING
+	push	ds
+	push	si
+	lds	si,[si].DDP_PTR		; DS:SI -> descriptor
+	call	set_com			; choose the port
+	ASSUME	DS:CODE
 	call	link_up			; make sure the port is ours
 	jc	to0a			; (AX = error)
 to0c:	pop	bx
@@ -987,7 +997,8 @@ ENDPROC	ping_write
 ; Sets the context's remote address and port from a descriptor's "host:port"
 ; (after its first colon), where host is either an address (eg, 10.0.2.2) or
 ; a name to look up (see dns_lookup), and sets CT_MODE if ",NOWAIT" (in any
-; case) follows.  A port of "PING" (in any case) sets CT_RPORT to zero (see
+; case) follows, unless ",COMn" does (see set_com).  A port of "PING" (in
+; any case) sets CT_RPORT to zero (see
 ; ping_write) and CT_MODE.  A raw context's descriptor (see tcp_open) must
 ; be "RAW" instead, with or without ",NOWAIT".  If there's no host, CT_STATE
 ; is TS_LISTEN, and
@@ -1017,7 +1028,7 @@ ga1:	lodsb
 	je	ga2			; yes
 	test	al,al
 	jnz	ga1
-	jmp	ga8			; no colon, so no host
+ga1a:	jmp	ga8			; no colon, so no host
 ga2:	cmp	byte ptr [si],':'	; no host?
 	jne	ga3			; no
 	inc	si
@@ -1036,7 +1047,7 @@ ga2a:	lodsb
 	loopne	ga2a			; not yet
 ga2b:	pop	es
 	je	ga6
-	jmp	short ga8		; (it has no end, or it's too long)
+	jmp	ga1a			; (it has no end, or it's too long)
 ga3:	push	si			; save the host
 	mov	di,offset CT_RIP
 	call	get_ip
@@ -1068,6 +1079,11 @@ ga6a:	test	ax,ax			; port 0?
 	cmp	byte ptr [si],0		; the end of the descriptor?
 	je	ga7b			; yes (and carry is clear)
 	mov	di,offset NOWAIT_OPT
+	mov	al,[si+1]
+	and	al,NOT 20h
+	cmp	al,'C'			; a port (eg, ",COM1")?
+	jne	ga7			; no
+	mov	di,offset COM_OPT	; yes (the one that set_com chose)
 ga7:	lodsb				; the rest must match the option
 	cmp	al,'a'			; lower case?
 	jb	ga7a			; no
@@ -1081,10 +1097,13 @@ ga7a:	cmp	al,cs:[di]
 ga7b:	mov	ds,cs:[0].DDH_DATA
 	ret
 ;
-; The descriptor may end where NOWAIT_OPT begins (ie, after RAW_OPT).
+; The descriptor may end where NOWAIT_OPT begins (ie, after RAW_OPT), or
+; after the port's name in COM_DESC (ie, after COM_OPT).
 ;
 ga7c:	test	al,al			; the end of the descriptor?
 	jnz	ga8			; no
+	cmp	di,offset COM_DESC + 4	; a port? (carry clear if so)
+	je	ga7b			; yes
 	cmp	di,offset NOWAIT_OPT	; "RAW" alone? (carry clear if so)
 	je	ga7b			; yes
 ga8:	mov	ax,ERR_NOPATH		; (a malformed descriptor)

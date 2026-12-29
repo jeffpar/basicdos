@@ -209,6 +209,6 @@ Saves the currently loaded program as a text file, which LOAD can load again.  I
 
 Displays the contents of the specified file, or with wildcards (? and *), the name and contents of every matching file.  A CTRL-Z ends the contents of each file.  Like COPY, TYPE reads through a temporary block of up to 32K.
 
-The *file* can also be in an ARC or ZIP file (eg, `TYPE FOO.ZIP\README.TXT`); see [Archives](#archives).  Like COPY, TYPE can't find files in an archive on a machine with too little memory for all of COMMAND.COM (eg, 64K).
+The *file* can also be in an ARC, ZIP, or IMG file (eg, `TYPE FOO.ZIP\README.TXT`); see [Archives](#archives).  Like COPY, TYPE can't find files in an archive on a machine with too little memory for all of COMMAND.COM (eg, 64K).
 
 {% include footer.html prev="Sound Commands:../device/sound/" next="External Commands:../external/" %}

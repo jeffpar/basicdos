@@ -25,6 +25,10 @@ if ! grep -q "^VERSION_MAJOR	equ	$major	" $inc || ! grep -q "^VERSION_MINOR	equ	
 fi
 . tools/runtime.sh
 #
+# Make sure that every module's rule lists all the include files it uses, since MAKE relies on that.
+#
+$runtime tools/misc/mkdeps.js || exit 1
+#
 # watching
 #
 # Succeeds if "gulp watch" is running (its process ID is in tools/pc/disks/watch.pid; see gulpfile.js), in which case
@@ -86,9 +90,9 @@ waitWatch() {
 # changes, each output folder is moved to tools/pc/disks/objs/<old mode>, and the new mode's folder is moved back from
 # tools/pc/disks/objs/<new mode>, so MAKE sees that mode's last outputs (with their original timestamps) and rebuilds
 # only what's changed since.  If the new mode has no saved folder yet, the old mode's outputs are copied instead (and
-# left in place, so mk.sh can still boot them), and the folder's INCS file (which every module in the makefiles depends
-# on) is deleted, so MAKE rebuilds everything in it (without touching any sources, which would make the other mode's
-# saved outputs look out of date, too); if the last mode is unknown, its outputs aren't saved.
+# left in place, so mk.sh can still boot them), and given the oldest date that DOS has, so MAKE rebuilds all of them
+# (without touching any sources, which would make the other mode's saved outputs look out of date, too); if the last mode
+# is unknown, its outputs aren't saved.
 #
 # While the folders move, mkmode says SWITCHING, so a disk update (gulp demos) that's already running can tell that
 # the binaries it staged may be from either mode (see readMode() in gulpfile.js); if a switch fails, mkmode still says
@@ -111,7 +115,7 @@ setMode() {
             fi
             cp -Rp "$src/$dir" "$saved/$last/$dir" || exit 1
         fi
-        find "$src/$dir" -maxdepth 1 -iname INCS -delete
+        find "$src/$dir" -maxdepth 1 -type f -exec touch -t 198001010000 {} +
     done
     echo "$mode" > tools/pc/disks/mkmode
 }

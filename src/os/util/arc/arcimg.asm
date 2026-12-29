@@ -593,7 +593,7 @@ ni1:	lodsb
 	add	di,4			; (entCRC isn't used)
 	movsw				; entTime
 	movsw				; entDate
-	mov	ax,METH_ZIP
+	mov	ax,(ENTF_NOCRC SHL 8) OR METH_ZIP
 	stosw				; entMethod and entFlags
 	add	si,IR_NAME - IR_CLN
 	jmp	setName

@@ -15,6 +15,8 @@
 ; the first header might not have) is its central directory, near the end, and
 ; that's followed by a record that says where the directory is.
 ;
+; arcimg.asm and arc7z.asm do the same things for IMG and 7Z files.
+;
 	DOSFUNC equ 1
 	include	macros.inc
 	include	devapi.inc
@@ -23,7 +25,10 @@
 
 CODE	segment word public 'CODE'
 
-	EXTNEAR	<initCRC,openImg,imgData>
+	EXTNEAR	<imgData,initCRC,openImg>
+	IF	ENABLE_7Z
+	EXTNEAR	<find7Z,next7Z,open7Z>
+	ENDIF
 	EXTBYTE	<work,entBuf,entName,pathChar,isImg>
 	EXTWORD	<arcHdl>
 
@@ -62,14 +67,24 @@ SCAN_MAX	equ	17	; blocks
 DEFPROC	openArc
 	sub	ax,ax
 	cwd
-	mov	cx,2
+	mov	cx,SIG_LEN
 	call	readAt
 	jc	oa9
 	cmp	entBuf,ARC_MARK		; does it start with an ARC header?
 	jne	oa1			; no
 	mov	[arcNext],offset nextARC
 	jmp	oa8
-oa1:	call	openImg			; is it an IMG file?
+oa1:
+	IF	ENABLE_7Z
+	cmp	word ptr entBuf,SIG_7Z	; is it a 7Z file?
+	jne	oa1a
+	cmp	word ptr entBuf+2,SIG_7Z2
+	jne	oa1a
+	cmp	bx,cx			; (with a whole header)
+	jne	oa1a
+	jmp	open7Z			; yes
+	ENDIF
+oa1a:	call	openImg			; is it an IMG file?
 	jnc	oa11			; yes
 	test	ax,ax
 	stc
@@ -125,6 +140,7 @@ oa10:	add	ax,bx
 	mov	ax,[si].EH_COUNT
 	mov	[arcCount],ax
 	mov	[arcNext],offset nextZIP
+	DEFLBL	zipCRC,near		; (the same for IMG and 7Z files)
 oa11:	mov	[crcPoly].LW,8320h
 	mov	[crcPoly].HW,0EDB8h
 oa8:	call	initCRC
@@ -226,7 +242,7 @@ ENDPROC	nextEntry
 ;	Any
 ;
 ; Called by:
-;	nextEntry
+;	nextEntry (and next7Z, via noMore)
 ;
 DEFPROC	nextARC
 	mov	ax,[arcPos].LW
@@ -290,6 +306,7 @@ na2:	cbw				; AH = 0
 	add	si,AH_NAME
 	mov	cx,AH_CSIZE - AH_NAME
 	jmp	setName
+	DEFLBL	noMore,near
 na7:	sub	ax,ax			; (ZF is set)
 	stc
 	ret
@@ -376,6 +393,7 @@ nz1:	pop	word ptr [di]		; entCRC, entTime, and entDate
 	jmp	short nz3
 nz2:	mov	al,METH_NONE
 nz3:	mov	ah,dl
+	and	ah,ENTF_CRYPT OR ENTF_BIT1 OR ENTF_BIT2
 	stosw				; entMethod and entFlags
 	pop	si
 	add	si,size CENHDR
@@ -410,7 +428,7 @@ ENDPROC	nextZIP
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	nextARC, nextZIP (falls into it)
+;	next7Z, nextARC, nextIMG, nextZIP (falls into it)
 ;
 DEFPROC	setName
 	mov	di,offset entName
@@ -489,7 +507,7 @@ ENDPROC	setName
 ;
 ; For a file in a ZIP archive, change entPos to the position of its data, which
 ; is after its local header (whose "extra" data can be different).  For a file
-; in an IMG file, see imgData.
+; in an IMG file, see imgData, and in a 7Z file, find7Z.
 ;
 ; Inputs:
 ;	entPos = position of the local header (or for ARC, of the data)
@@ -509,6 +527,10 @@ DEFPROC	findData
 	jne	fd7
 	cmp	[arcNext],offset nextARC
 	je	fd9			; (carry is clear)
+	IF	ENABLE_7Z
+	cmp	[arcNext],offset next7Z
+	je	fd6
+	ENDIF
 	mov	ax,[entPos].LW
 	mov	dx,[entPos].HW
 	mov	cx,size LOCHDR
@@ -529,6 +551,9 @@ DEFPROC	findData
 	mov	[entPos].LW,ax
 	mov	[entPos].HW,dx
 	ret				; (carry is clear)
+	IF	ENABLE_7Z
+fd6:	jmp	find7Z
+	ENDIF
 fd7:	jmp	imgData
 fd8:	sub	ax,ax
 	stc
@@ -540,7 +565,7 @@ BAD_LEN		equ	$ - BAD_CHARS
 
 	even
 crcPoly		dd	0000A001h	; polynomial for the CRC (see initCRC)
-arcNext		dw	0		; nextARC, nextZIP, or nextIMG
+arcNext		dw	0		; nextARC, nextZIP, nextIMG, or next7Z
 arcStart	dd	0		; position of the first entry's header
 arcCount	dw	0		; number of entries (ZIP; must follow
 arcPos		dd	0		; arcStart), and the same two things

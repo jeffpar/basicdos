@@ -25,7 +25,7 @@
  * Its web server's pages are files in a directory (by default, the site that Jekyll builds in _site);
  * a path that names a directory gets its index.html.  Every other host's pages are the Wayback Machine's
  * captures (from the era that a request's Accept-Datetime header asks for, or else --era), or if there's no
- * capture (or it refuses the request), the live site's (see getWeb), unless --noweb is given.  Its FTP server's
+ * capture (or it excludes the page or refuses the request), the live site's (see getWeb), unless --noweb is given.  Its FTP server's
  * files are a web site's (see assets/js/net-ftp.js), unless --noftp is given.
  * Its SMB server (see assets/js/net-smb.js) shares the directories that --share names, for reading and writing,
  * and the disk images (whose changes last only while the gateway runs), with anyone (eg, NET USE E:
@@ -311,9 +311,10 @@ async function getLive(url)
 /**
  * getWeb(url, time)
  *
- * Gets the Wayback Machine's capture of a URL, or if it has none (a 404 without a capture's date) or is refusing our
- * requests (a 429, which it can give Node's fetch() even for a first request), the live site's page.  If that fails,
- * too, the result is the Wayback Machine's response.
+ * Gets the Wayback Machine's capture of a URL, or if it has none (a 404 without a capture's date), excludes the URL
+ * (a 403 without a date, eg, for archive.org's own files), or is refusing our requests (a 429, which it can give
+ * Node's fetch() even for a first request), the live site's page.  If that fails, too, the result is the Wayback
+ * Machine's response.
  *
  * @param {string} url
  * @param {string} time (a Wayback timestamp)
@@ -322,9 +323,9 @@ async function getLive(url)
 async function getWeb(url, time)
 {
     let page = await getWayback(url, time);
-    if (page.status != 404 && page.status != 429 || page.date) return page;
+    if (![403, 404, 429].includes(page.status) || page.date) return page;
     try {
-        if (log) log((page.status == 404? "no capture" : "captures refused") + ", trying the live site: " + url);
+        if (log) log(({403: "excluded", 404: "no capture"}[page.status] || "captures refused") + ", trying the live site: " + url);
         return await getLive(url);
     } catch (err) {
         if (log) log("live site error: " + (err.cause?.message || err.message));

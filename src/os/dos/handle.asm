@@ -389,7 +389,22 @@ DEFPROC	hdl_ioctl,DOS
 hi0:	mov	[bp].REG_DX,ax
 	ret
 
-hi1:	cmp	al,IOCTL_COMDEBUG	; requires an exclusive handle
+;
+; For a file, IOCTL_OUTSTATUS fails with the error that write_handle recorded,
+; if any, and clears it, as a printer's driver does for its last write error.
+;
+hi1:	cmp	al,IOCTL_OUTSTATUS	; check output status?
+	jne	hi1c			; no
+	cmp	[bx].SFB_DRIVE,0	; device?
+	jl	hi2			; yes
+	sub	ax,ax
+	xchg	al,[bx].SFB_WRERR	; AX = error code (zero if none)
+	cmp	al,1			; any error?
+	cmc				; carry is set if so
+	jc	hi8			; return error in REG_AX
+	ret
+
+hi1c:	cmp	al,IOCTL_COMDEBUG	; requires an exclusive handle
 	jne	hi2
 	mov	ah,[bx].SFB_MODE
 	and	ah,MODE_DENY_RD OR MODE_DENY_NONE ; AH = sharing mode

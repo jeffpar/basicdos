@@ -20,17 +20,12 @@ AFLAGS=/MX /R /D$(REL) /I..\INC
 LST=NUL
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it (INCS is the ones that
+# most modules use).  mk.sh and mkdos.sh keep the lists up to date (see
+# tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\INC\8086.INC ..\INC\BIOS.INC ..\INC\CPU.INC ..\INC\DEV.INC \
-	..\INC\DEVAPI.INC ..\INC\DISK.INC ..\INC\DOS.INC ..\INC\DOSAPI.INC \
-	..\INC\FPU.INC ..\INC\MACROS.INC ..\INC\PARSER.INC ..\INC\UART.INC \
-	..\INC\UTIL.INC
-	VER > OBJ\INCS
+INCS=..\INC\BIOS.INC ..\INC\DEVAPI.INC ..\INC\MACROS.INC
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files
@@ -43,7 +38,7 @@ OBJ\INCS: ..\INC\8086.INC ..\INC\BIOS.INC ..\INC\CPU.INC ..\INC\DEV.INC \
 	DEL $*.OBJ
 	DEL $*.EXE
 
-OBJ\BOOT.COM: BOOT.ASM OBJ\INCS ..\INC\VERSION.INC
+OBJ\BOOT.COM: BOOT.ASM $(INCS) ..\INC\DISK.INC ..\INC\VERSION.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -53,7 +48,7 @@ OBJ\BOOT.COM: BOOT.ASM OBJ\INCS ..\INC\VERSION.INC
 OBJ\BOOT1.COM: OBJ\BOOT.COM
 	COPY OBJ\BOOT.COM $@
 
-OBJ\WBOOT.COM: WBOOT.ASM OBJ\INCS
+OBJ\WBOOT.COM: WBOOT.ASM $(INCS) ..\INC\DOSAPI.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -73,7 +68,8 @@ OBJ\BOOT16.BIN: OBJ\BOOT.COM OBJ\WBOOT.COM
 # BOOT32.BIN is the boot sector for FAT32 volumes, followed by the rest of its
 # boot code (see BOOT32.ASM), without the space that WBOOT removes between them.
 #
-OBJ\BOOT32.BIN: BOOT32.ASM OBJ\INCS ..\INC\VERSION.INC OBJ\WBOOT.COM
+OBJ\BOOT32.BIN: BOOT32.ASM $(INCS) ..\INC\DISK.INC ..\INC\DOS.INC \
+	..\INC\VERSION.INC OBJ\WBOOT.COM
 	$(ASM) $(AFLAGS) /DDOS32 BOOT32.ASM,OBJ\BOOT32.OBJ,$(LST);
 	$(LINK) OBJ\BOOT32.OBJ,OBJ\BOOT32.EXE,OBJ\BOOT32.MAP/MAP;
 	$(EXE2BIN) OBJ\BOOT32.EXE OBJ\BOOT32A.COM

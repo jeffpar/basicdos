@@ -218,7 +218,13 @@ m4:	sub	cx,cx
 ; of the system drive (as COMMAND's own COMSPEC says), which we use rather
 ; than COMSPEC, since a V86 machine that START runs has no environment.
 ;
-m5:	mov	ax,DOS_MSC_GETPCH
+; BREAK is the session's, and only we have a command for it (see do_break), so
+; when COMMAND ends, it's set to what it was.
+;
+m5:	mov	ax,DOS_MSC_CTRLC SHL 8
+	int	21h
+	push	dx			; DL = what BREAK is
+	mov	ax,DOS_MSC_GETPCH
 	int	21h			; DL = path char, DH = system drive
 	mov	bx,offset CMD_PATH
 	mov	[bx],dh
@@ -240,6 +246,9 @@ m5b:	cmp	byte ptr [bx],0
 	mov	ax,DOS_PSP_EXEC
 	int	21h			; run it
 	jc	m7
+	pop	dx
+	mov	ax,(DOS_MSC_CTRLC SHL 8) OR 1
+	int	21h			; restore BREAK
 	mov	ah,DOS_PSP_RETCODE
 	int	21h			; AL = its exit code
 	jmp	short m9
@@ -342,6 +351,9 @@ ENDPROC	get_ver
 ; DOS_MSC_GETVARS returns DOS's list of lists (see dos_lol), except for our
 ; own programs and drivers (eg, DEBUG and VDISK), which want BASIC-DOS's
 ; variables, and say so with DX = SIG_BASICDOS;
+; DOS_DSK_GETDPB and DOS_DSK_GETDEF fail as DOS's do for an invalid drive,
+; since we have no DPBs (BASIC-DOS's error, AL = ERR_INVALID, looks like
+; success to a program that checks only for 0FFh);
 ; DOS_PSP_RETCODE notes a program that CTRL-C ended (see bat_next); and every
 ; other function goes to BASIC-DOS.
 ;
@@ -352,11 +364,13 @@ ENDPROC	get_ver
 ;	For DOS_PSP_EXEC, EXEC1, EXEC3, and EXEC6, carry set if error (AX =
 ;	error code); for DOS_MSC_GETVER, AL = major and AH = minor version (if
 ;	one was given); for DOS_PSP_RETCODE, AL = exit code and AH = exit type;
-;	for DOS_MSC_GETVARS, ES:BX -> dos_lol
+;	for DOS_MSC_GETVARS, ES:BX -> dos_lol; for DOS_DSK_GETDPB and
+;	DOS_DSK_GETDEF, AL = 0FFh
 ;
 ; Modifies:
-;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_MSC_GETVER, and
-;	DOS_PSP_RETCODE), and BX and ES (for DOS_MSC_GETVARS)
+;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_MSC_GETVER,
+;	DOS_PSP_RETCODE, DOS_DSK_GETDPB, and DOS_DSK_GETDEF), and BX and ES
+;	(for DOS_MSC_GETVARS)
 ;
 ; Called by:
 ;	main (installs it)
@@ -371,6 +385,10 @@ DEFPROC	int21,far
 	je	i6			; yes
 	cmp	ah,DOS_MSC_GETVARS	; get the list of lists?
 	je	i7			; yes
+	cmp	ah,DOS_DSK_GETDPB	; get a drive's DPB?
+	je	i2a			; yes
+	cmp	ah,DOS_DSK_GETDEF	; or the default drive's?
+	je	i2a			; yes
 	cmp	ah,DOS_MSC_GETVER	; get the version?
 	jne	i1			; no
 	cmp	cs:[dos_ver],0		; were we given one?
@@ -379,6 +397,27 @@ i1:	jmp	cs:[old21]		; no, so BASIC-DOS does it
 i2:	pushf
 	call	cs:[old21]		; BX and CX as BASIC-DOS returns them
 	mov	ax,cs:[dos_ver]		; AL = major, AH = minor
+	iret
+i2a:	mov	al,0FFh			; no such drive
+	iret
+i4:	cmp	al,DOS_PSP_EXEC1 AND 0FFh	; EXEC or EXEC1?
+	jbe	i5			; yes
+	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
+	jne	i1			; no (eg, EXEC2)
+i5:	sti
+	call	exec_env
+	ret	2			; return with exec_env's carry
+i6:	pushf
+	call	cs:[old21]		; AL = exit code, AH = exit type
+	cmp	ah,EXTYPE_CTRLC		; did CTRL-C end the program?
+	jne	i6a			; no
+	mov	cs:[bat_brk],1		; yes (so bat_next asks what to do)
+i6a:	iret
+i7:	cmp	dx,SIG_BASICDOS		; BASIC-DOS's variables?
+	je	i1			; yes
+	push	cs
+	pop	es
+	mov	bx,offset dos_lol
 	iret
 i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	jne	i1			; yes (so BASIC-DOS reports it)
@@ -409,25 +448,6 @@ i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	mov	cs:[ovl_sp],0
 	sti
 	ret	2			; return with load_ovl's carry
-i4:	cmp	al,DOS_PSP_EXEC1 AND 0FFh	; EXEC or EXEC1?
-	jbe	i5			; yes
-	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
-	jne	i1			; no (eg, EXEC2)
-i5:	sti
-	call	exec_env
-	ret	2			; return with exec_env's carry
-i6:	pushf
-	call	cs:[old21]		; AL = exit code, AH = exit type
-	cmp	ah,EXTYPE_CTRLC		; did CTRL-C end the program?
-	jne	i6a			; no
-	mov	cs:[bat_brk],1		; yes (so bat_next asks what to do)
-i6a:	iret
-i7:	cmp	dx,SIG_BASICDOS		; BASIC-DOS's variables?
-	je	i1			; yes
-	push	cs
-	pop	es
-	mov	bx,offset dos_lol
-	iret
 ENDPROC	int21
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

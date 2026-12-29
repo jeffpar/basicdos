@@ -19,6 +19,10 @@ BAT_LEN	equ	128		; a batch file line (DOS allows 127)
 BAT_NAMELEN	equ	96		; room for a batch file's full name
 BAT_PFXLEN	equ	64		; room for a FOR item's file spec
 ENV_MAX		equ	1024		; the master environment's size
+;
+; DOS_DSK_GETDPB (see dosapi.inc) for the default drive, which only we need.
+;
+DOS_DSK_GETDEF	equ	1Fh		; get default drive's DPB (DS:BX)
 
 BATCTX		struc			; a running batch file (see bat_start)
 BC_PSP		dw	?		; COMMAND's PSP (which runs it)

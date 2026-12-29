@@ -20,7 +20,7 @@ CODE    SEGMENT
 	EXTNEAR	<loadTail>
 	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,chkProgram>
 	EXTNEAR	<resetVars,cmdPipe,runLine,usageError,needTail>
-	EXTNEAR	<arcSpec,callUpper>
+	EXTNEAR	<arcSpec,callUpper,endMode>
 	EXTNEAR	<enterLine,editPrompt,genUpper,runFile,readCmd>
 	EXTNEAR	<restoreChains,compactStrs,cmdInit,printPrompt>
 	EXTNEAR	<saveMode,restoreMode,resSum,resParas>
@@ -387,6 +387,7 @@ ctc:	call	cleanUp
 	sub	dx,dx			; DX = 0 (turn the sound off)
 	DOSUTIL	SOUND,0
 	mov	byte ptr [bx].PLAY_STATE+6,dl
+	mov	[bx].ERR_SP,dx		; no program is running (see rtError)
 	mov	bp,bx
 	call	freeEnv			; free copyData's or dirSort's block
 	call	restoreMode		; restore the video mode, if necessary
@@ -1267,6 +1268,12 @@ DEFPROC	cmdExec
 	mov	ax,DOS_PSP_EXEC2
 	int	21h			; start program specified by ES:BX
 	DEFLBL	cmdDone,near
+;
+; If the program was stopped (eg, by CTRL-BREAK), restore the video mode; do
+; that before DOS_PSP_RETCODE, which doesn't return if a CTRLC stopped it.
+;
+	mov	ax,offset endMode
+	call	callUpper
 	mov	ah,DOS_PSP_RETCODE
 	int	21h
 	ASSERT	STRUCT,[bp],CMD

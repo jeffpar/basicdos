@@ -117,7 +117,9 @@ DEFPROC	genCode
 ; Since a BAS file can run another BAS file, we save the caller's ON ERROR
 ; state (see rtError), and then record the SP that the code will start with
 ; (which genMore also uses to end the program if it finds an error, and which
-; CHAIN uses to replace the program; see doChain).
+; CHAIN uses to replace the program; see doChain).  rtError also needs the
+; STDOUT that the code starts with, which is 5 bytes above that SP (as it is
+; after a GOSUB; see doGosub).
 ;
 	mov	si,ds:[PSP_HEAP]
 	push	[si].ERR_SP
@@ -129,6 +131,7 @@ DEFPROC	genCode
 	mov	[si].ERR_ADDR._SEG,ax
 	push	bp
 	push	ds
+	push	word ptr ds:[PSP_PFT][STDIN]
 	mov	ax,sp
 	sub	ax,4			; (the CALL below pushes 4 bytes)
 	mov	[si].ERR_SP,ax
@@ -136,7 +139,8 @@ DEFPROC	genCode
 	ASSUME	DS:NOTHING
 	call	[pCode]			; execute the code buffer
 	clc
-gc5:	pop	ds			; (genMore arrives here with carry set)
+gc5:	pop	ax			; (genMore arrives here with carry set)
+	pop	ds
 	ASSUME	DS:DATA
 	push	ds			; ES may hold a code alias of a code
 	pop	es			; block, which freeing the code frees

@@ -186,6 +186,8 @@ On a color adapter, [SCREEN](../cmd/device/screen/#screen) 1 or 2 (or 13-19 on a
 
 When a BAS program that used a graphics mode ends, BASIC-DOS restores the video mode it started with (even if the program returned to a text mode first), along with the colors the console had then (so a program's COLOR, like `COLOR 7,0,0`, can't leave the console's border black); otherwise, text-mode changes (eg, WIDTH 40) persist, as in Microsoft BASIC.
 
+If you stop any other program (with **Ctrl-C** or **Ctrl-Break**, or by answering a disk error with Abort), BASIC-DOS restores the video mode (and rows) that the console had before the program ran, which clears the screen, except on [low memory](#low-memory) systems, where `MODE CON:80,25` does it.  A program that ends normally in another mode leaves the console in that mode, as on PC DOS, and so does one that ends with an error like a CPU fault, so that you can read the error's message.
+
 On a machine with too little memory for all of COMMAND.COM (eg, 64K), the graphics, mouse, and sound statements are not available (see [Low Memory](#low-memory)).
 
 ### Low Memory

@@ -381,7 +381,8 @@ run1i:	mov	ax,word ptr [VARS+VR_VEC]
 run1c:	cmp	ax,STUB_IDLE		; the return from an idle interrupt?
 	jne	run1f			; no
 	jmp	idle_ret
-run1f:	jmp	fault			; no, not one of ours
+run1f:	mov	ax,word ptr [VARS+VR_VEC]	; no, not one of ours
+	jmp	fault			; (AX may be VR_EIP by now)
 run1a:	jmp	ctrlc_ret
 ;
 ; DDINT's entry points (see bios.inc) are HLTs, too (see init_mem): a far

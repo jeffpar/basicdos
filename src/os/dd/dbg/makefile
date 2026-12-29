@@ -25,42 +25,45 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it (INCS is the ones that
+# most modules use).  mk.sh and mkdos.sh keep the lists up to date (see
+# tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: ..\..\INC\8086.INC ..\..\INC\BIOS.INC ..\..\INC\CHKDOS.INC \
-	..\..\INC\CPU.INC ..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC \
-	..\..\INC\DISK.INC ..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC \
-	..\..\INC\FPU.INC ..\..\INC\MACROS.INC ..\..\INC\PARSER.INC \
-	..\..\INC\SYM.INC ..\..\INC\SYMAPI.INC ..\..\INC\UART.INC \
-	..\..\INC\UTIL.INC ..\..\INC\V86.INC
-	VER > OBJ\INCS
+INCS=..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC \
+	..\..\INC\UART.INC
 
-OBJ\DBGDEV.OBJ: DBGDEV.ASM OBJ\INCS
+OBJ\DBGDEV.OBJ: DBGDEV.ASM $(INCS) ..\..\INC\V86.INC
 	$(ASM) $(AFLAGS) DBGDEV.ASM,$@,$(LST);
 
-OBJ\DBGVEC.OBJ: DBGVEC.ASM OBJ\INCS
+OBJ\DBGVEC.OBJ: DBGVEC.ASM ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DOS.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) DBGVEC.ASM,$@,$(LST);
 
-OBJ\DBGDIS.OBJ: DBGDIS.ASM OBJ\INCS
+OBJ\DBGDIS.OBJ: DBGDIS.ASM ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) DBGDIS.ASM,$@,$(LST);
 
-OBJ\DBGCMD.OBJ: DBGCMD.ASM OBJ\INCS
+OBJ\DBGCMD.OBJ: DBGCMD.ASM $(INCS) ..\..\INC\DISK.INC ..\..\INC\DOS.INC
 	$(ASM) $(AFLAGS) DBGCMD.ASM,$@,$(LST);
 
-OBJ\DBGMAP.OBJ: DBGMAP.ASM OBJ\INCS
+OBJ\DBGMAP.OBJ: DBGMAP.ASM $(INCS) ..\..\INC\8086.INC ..\..\INC\V86.INC
 	$(ASM) $(AFLAGS) DBGMAP.ASM,$@,$(LST);
 
-OBJ\DBGSYM.OBJ: DBGSYM.ASM OBJ\INCS
+OBJ\DBGSYM.OBJ: DBGSYM.ASM ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC \
+	..\..\INC\SYM.INC ..\..\INC\SYMAPI.INC ..\..\INC\V86.INC
 	$(ASM) $(AFLAGS) DBGSYM.ASM,$@,$(LST);
 
-OBJ\DBGINIT.OBJ: DBGINIT.ASM DEBUG.INC OBJ\INCS ..\..\INC\VERSION.INC
+OBJ\DBGINIT.OBJ: DBGINIT.ASM $(INCS) DEBUG.INC ..\..\INC\CHKDOS.INC \
+	..\..\INC\SYM.INC ..\..\INC\SYMAPI.INC ..\..\INC\VERSION.INC
 	$(ASM) $(AFLAGS) DBGINIT.ASM,$@,$(LST);
 
-OBJ\DBGR3.OBJ: DBGR3.ASM DEBUG.INC ..\..\INC\LELOAD.INC OBJ\INCS
+OBJ\DBGR3.OBJ: DBGR3.ASM DEBUG.INC ..\..\INC\CPU.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\LELOAD.INC ..\..\INC\MACROS.INC ..\..\INC\SYM.INC \
+	..\..\INC\V86.INC
 	$(ASM) $(AFLAGS) DBGR3.ASM,$@,$(LST);
 
 #

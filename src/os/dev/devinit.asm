@@ -7,6 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
+	DISKIOCTL equ 1
 	include	macros.inc
 	include	8086.inc
 	include	bios.inc

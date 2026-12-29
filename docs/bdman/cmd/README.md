@@ -23,7 +23,7 @@ To see how to use any command, type [HELP](external/help/) followed by its name.
 
 ### Usage Errors
 
-A command given a switch it doesn't accept (eg, `DIR /Z` or `CD ../..`), or arguments that aren't valid, displays its usage: its HELP entry, starting with a `Usage:` line (eg, `Usage: DIR [filespec] [/A] [/S] [/W]`), as `HELP DIR` does, and ERRORLEVEL is set to 1.  The usage is displayed once the command's own redirections are undone, so `DIR /Z > LIST.TXT` displays it on the screen, but in a pipeline, it goes through the pipe, so `DIR /Z | MORE` displays it one screen at a time.  An external command does the same by ending with exit code 80 (eg, a BAS file's `END 80`), which COMMAND.COM turns into its usage and ERRORLEVEL 1.
+A command given a switch it doesn't accept (eg, `DIR /Z` or `CD ../..`), or arguments that aren't valid, displays its usage: its HELP entry, starting with a `Usage:` line (eg, `Usage: DIR [filespec] [/A] [/S] [/W]`), as `HELP DIR` does, and ERRORLEVEL is set to 1.  The usage is displayed once the command's own redirections are undone, so `DIR /Z > LIST.TXT` displays it on the screen, but in a pipeline, it goes through the pipe, so `DIR /Z | MORE` displays it one screen at a time.  An external command does the same by ending with exit code 80 (eg, a BAS file's `END 80`), which COMMAND.COM turns into its usage and ERRORLEVEL 1.  The BASIC utilities (eg, FETCH and FORMAT) first display what's wrong (eg, `Invalid switch: /X` or `Missing drive`), on STDERR, so it's on the screen even if the command is in a pipeline or a BAT file whose output is redirected.  Their other error messages (eg, `Unable to find X`) go to STDERR, too.
 
 A usage error on a low memory system, which can't run HELP, displays `Syntax error` instead, as does a syntax error in the line itself (eg, `DIR >`, or an internal command after a pipe, like `VER | DIR`).  A command after the first in a pipeline (eg, `DIR | SORT /Z`) runs in a session of its own, so it displays `Usage error` itself.
 
@@ -34,6 +34,7 @@ A command that succeeds sets [ERRORLEVEL](basic/func/#errorlevel) to 0, and an i
 | ERRORLEVEL | Runtime error | Message |
 |------------|---------------|---------|
 | 53 | File not found | `Unable to find X.TXT` |
+| 61 | Disk full (eg, redirected output) | `Disk full` |
 | 70 | Permission denied (eg, a write-protected diskette) | `Write protect error` |
 | 71 | Disk not ready | `Drive not ready` |
 | 72 | Disk media error | (varies; eg, `Unrecoverable read or format error`) |

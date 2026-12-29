@@ -15,7 +15,7 @@
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	' TOUCH has no switches, so check for any before changing any files
 	I = 1 : A$ = ARG$(1)
-	IF A$ = "" THEN GOTO 990
+	IF A$ = "" THEN MS$ = "Missing filename" : GOTO 990
 	WHILE A$ <> ""
 	IF LEFT$(A$, 1) = W$ THEN GOTO 990
 	I = I + 1 : A$ = ARG$(I)
@@ -33,7 +33,7 @@
 	' searched for, like one with wildcards, instead of being opened
 	IF INSTR(A$, "*") = 0 AND INSTR(A$, "?") = 0 AND RIGHT$(A$, 1) <> ":" THEN GOTO 30
 	C = 0 : F$ = DIR$(A$, 6)
-	IF F$ = "" THEN PRINT "Unable to find "; A$ : X = 53 : GOTO 10 ' BERR_NOFILE
+	IF F$ = "" THEN MS$ = "Unable to find " + A$ : GOSUB 980 : X = 53 : GOTO 10 ' BERR_NOFILE
 	' P$ is the directory part of the filespec, which each name is added to
 	FOR J = LEN(A$) TO 1 STEP -1
 	IF MID$(A$, J, 1) = PC$ OR MID$(A$, J, 1) = ":" THEN GOTO 20
@@ -50,9 +50,15 @@
 900	' Create a file that wasn't found; otherwise, report the runtime error,
 	' whose number (ERR) is the exit code (X), and go on to the next file
 	IF ERR = 53 AND C THEN C = 0 : RESUME 60 ' BERR_NOFILE
-	X = ERR
-	IF ERR = 71 THEN PRINT "Drive not ready" : RESUME 10 ' BERR_NOTREADY
-	IF ERR = 77 THEN PRINT "Invalid drive" : RESUME 10 ' BERR_BADDRIVE
-	IF ERR = 75 THEN PRINT "Unable to find "; N$ : RESUME 50 ' BERR_PATHFILE
-	PRINT "Unable to write "; N$ : RESUME 50
-990	END 80 ' BERR_USAGE
+	X = ERR : MS$ = "Unable to write " + N$
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 75 THEN MS$ = "Unable to find " + N$ ' BERR_PATHFILE
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOSUB 980
+	IF X = 71 OR X = 77 THEN RESUME 10 ELSE RESUME 50
+980	' Display MS$ on STDERR (since STDOUT may be redirected)
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	RETURN
+990	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOSUB 980
+	END 80 ' BERR_USAGE

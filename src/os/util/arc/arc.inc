@@ -11,6 +11,13 @@
 ;
 
 ;
+; Change this to 1 to include 7Z files (see arc7z.asm and un7z.asm, which are
+; empty without it).  They can only be read, they take about 4.2K more, and the
+; ones with large blocks need too much memory, so for now, they're disabled.
+;
+ENABLE_7Z	equ	0
+
+;
 ; The work area is shared by everything that needs a lot of memory: a decoder
 ; puts its tables at the start, and its output buffer at the end (outTop), so
 ; that a full output buffer always ends at the same place.  The decoders that
@@ -144,6 +151,13 @@ SIG_PK		equ	4B50h	; "PK"
 SIG_LOC		equ	0403h
 SIG_CEN		equ	0201h
 SIG_END		equ	0605h
+SIG_7Z		equ	7A37h	; "7z"
+SIG_7Z2		equ	0AFBCh	; (see SZHDR)
+	IF	ENABLE_7Z
+SIG_LEN		equ	32	; (longest header at the start of a file)
+	ELSE
+SIG_LEN		equ	2
+	ENDIF
 
 ;
 ; An IMG file's list of entries (see openImg) has a record for each one: the
@@ -170,6 +184,7 @@ METH_NONE	equ	0
 METH_ZIP	equ	10	; ZIP's method 0 (stored), and then the others
 METH_IMPLODE	equ	METH_ZIP + 6
 METH_MAX	equ	METH_ZIP + 8
+METH_7Z		equ	METH_MAX + 1	; anything in a 7Z file (see un7z)
 
 ;
 ; The ARC types and ZIP methods that ARCHIVE writes (see addFile)
@@ -179,11 +194,14 @@ ARC_CRUNCH	equ	8
 ZIP_SHRINK	equ	1
 
 ;
-; Values of entFlags (the bits of a ZIP header's flags that matter)
+; Values of entFlags (the bits of a ZIP header's flags that matter, and ours)
 ;
 ENTF_CRYPT	equ	01h	; encrypted
 ENTF_BIT1	equ	02h	; implode: 8K window (instead of 4K)
 ENTF_BIT2	equ	04h	; implode: the literals have a tree, too
+ENTF_DIR	equ	20h	; 7Z: a directory
+ENTF_SOLID	equ	40h	; 7Z: compressed along with other files
+ENTF_NOCRC	equ	80h	; there's no CRC to check
 
 ;
 ; Values of swFlags: each switch's bit is 1 SHL the number of letters that

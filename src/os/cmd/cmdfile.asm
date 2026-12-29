@@ -21,7 +21,7 @@ CODE    SEGMENT
 	EXTNEAR	<freeAllVars,cmdLoad,freeIdleVars,findVar,saveChains>
 	EXTNEAR	<restoreChains,compactStrs,runTransient,transParas>
 	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86,needTrans>
-	EXTNEAR	<callUpper,dropOvl>
+	EXTNEAR	<callUpper,dropOvl,noteMode>
 	EXTNEAR	<chkString,cmdDone,cmdNew,cmdRunFlags,cmdStart,getToken>
 	EXTNEAR	<batStart>
 	EXTSTR	<COM_EXT,EXE_EXT,BAS_EXT,BAT_EXT>
@@ -334,6 +334,8 @@ cf5y:	call	buildEnv		; update EPB_ENVSEG's environment
 	pop	di
 	mov	[di],cl			; set the cmd tail length
 	mov	[bx].EPB_FCB1._OFF,-1	; let the EXEC function build the FCBs
+	mov	ax,offset noteMode	; and note the video mode (see cmdDone)
+	call	callUpper
 ;
 ; If there are no pipes, and the transient portion can be discarded, and the
 ; program needs that memory (see needTrans, which isn't part of the core; if

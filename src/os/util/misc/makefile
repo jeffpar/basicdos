@@ -25,24 +25,19 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# Every module depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes, so that every module is rebuilt then, too (MAKE
-# has no pseudo-targets, and MS-DOS's COPY would keep the old file's time).
-# The exception is VERSION.INC: only the modules that include it depend on
-# it, so that a new version rebuilds only those.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it (INCS is the ones that
+# most modules use).  mk.sh and mkdos.sh keep the lists up to date (see
+# tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: UTILPROC.INC UTILVARS.INC ..\..\INC\8086.INC ..\..\INC\BIOS.INC \
-	..\..\INC\CHKDOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
-	..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC ..\..\INC\DOS.INC \
-	..\..\INC\DOSAPI.INC ..\..\INC\FPU.INC ..\..\INC\MACROS.INC \
-	..\..\INC\PARSER.INC ..\..\INC\UART.INC ..\..\INC\UTIL.INC
-	VER > OBJ\INCS
+INCS=UTILPROC.INC UTILVARS.INC ..\..\INC\CHKDOS.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC ..\..\INC\UTIL.INC
 
 #
 # Inference rules in the DOS MAKE utility apparently work only if the files
 # are in the same folder.  So for now, each dependency must copy these rules.
 #
-OBJ\FIND.COM: FIND.ASM OBJ\INCS
+OBJ\FIND.COM: FIND.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -52,7 +47,8 @@ OBJ\FIND.COM: FIND.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\HELP.COM: HELP.ASM OBJ\INCS
+OBJ\HELP.COM: HELP.ASM ..\..\INC\CHKDOS.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -62,7 +58,7 @@ OBJ\HELP.COM: HELP.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\MORE.COM: MORE.ASM OBJ\INCS
+OBJ\MORE.COM: MORE.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -72,7 +68,8 @@ OBJ\MORE.COM: MORE.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\MOUNT.COM: MOUNT.ASM OBJ\INCS
+OBJ\MOUNT.COM: MOUNT.ASM ..\..\INC\CHKDOS.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -82,7 +79,7 @@ OBJ\MOUNT.COM: MOUNT.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\SED.COM: SED.ASM OBJ\INCS
+OBJ\SED.COM: SED.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -92,7 +89,8 @@ OBJ\SED.COM: SED.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\SLEEP.COM: SLEEP.ASM OBJ\INCS
+OBJ\SLEEP.COM: SLEEP.ASM ..\..\INC\CHKDOS.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -102,7 +100,7 @@ OBJ\SLEEP.COM: SLEEP.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\SORT.COM: SORT.ASM OBJ\INCS
+OBJ\SORT.COM: SORT.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -112,7 +110,7 @@ OBJ\SORT.COM: SORT.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\TEE.COM: TEE.ASM OBJ\INCS
+OBJ\TEE.COM: TEE.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -122,7 +120,8 @@ OBJ\TEE.COM: TEE.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\TR.COM: TR.ASM OBJ\INCS
+OBJ\TR.COM: TR.ASM ..\..\INC\CHKDOS.INC ..\..\INC\DEVAPI.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -132,7 +131,7 @@ OBJ\TR.COM: TR.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\UNIQ.COM: UNIQ.ASM OBJ\INCS
+OBJ\UNIQ.COM: UNIQ.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@
@@ -142,7 +141,7 @@ OBJ\UNIQ.COM: UNIQ.ASM OBJ\INCS
 	$(MAPSYM) $*.MAP
 	CD ..
 
-OBJ\WC.COM: WC.ASM OBJ\INCS
+OBJ\WC.COM: WC.ASM $(INCS)
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 	$(LINK) OBJ\$*.OBJ,OBJ\$*.EXE,OBJ\$*.MAP/MAP;
 	$(EXE2BIN) OBJ\$*.EXE $@

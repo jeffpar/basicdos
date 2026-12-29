@@ -473,7 +473,7 @@ ENDPROC	msc_setctrlc
 ; Called by:
 ;	dos_func (via msc_readctrlc), psp_retcode (via msc_retctrlc),
 ;	psp_term (also via msc_retctrlc), sfb_read,
-;	sfb_write (via msc_readctrlc)
+;	sfb_write (via msc_readctrlc), tty_status (also via msc_readctrlc)
 ;
 DEFPROC	msc_sigctrlc,DOSFAR
 	ASSUME	DS:NOTHING, ES:NOTHING

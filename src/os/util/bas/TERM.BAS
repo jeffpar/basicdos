@@ -19,7 +19,8 @@
 	P$ = ARG$(1) : IF P$ = "" THEN P$ = "COM2"
 	' A switch (TERM has none), a second operand, or a device that isn't a
 	' COM port is an error
-	IF LEFT$(P$, 1) = W$ OR ARG$(2) <> "" OR UCASE$(LEFT$(P$, 3)) <> "COM" THEN GOTO 990
+	A$ = P$ : IF UCASE$(LEFT$(A$, 3)) <> "COM" THEN GOTO 990
+	A$ = ARG$(2) : IF A$ <> "" THEN GOTO 990
 	IF INSTR(P$, ":") = 0 THEN P$ = P$ + ":9600,N,8,1,RTS,1024"
 	ON ERROR GOTO 910
 	DOS &H44D1, 1 : CO = DOS(3) AND 255 : RO = DOS(3) \ 256
@@ -76,11 +77,17 @@
 900	' Report a runtime error, whose number (ERR) is the exit code, unless
 	' the port's buffer overflowed (BERR_DEVIO), which loses only some of
 	' its input; L keeps that from being reported again until EOF
-	IF ERR = 57 THEN IF L THEN RESUME 10 ELSE L = 1 : PRINT "Device I/O error" : RESUME 10
-	CLOSE
-	IF ERR = 24 THEN PRINT "Device timeout" : END ERR ' BERR_TIMEOUT
-	IF ERR = 68 THEN PRINT "Device unavailable" : END ERR ' BERR_NODEVICE
-	PRINT "Unable to use "; P$ : END ERR
+	IF ERR = 57 THEN IF L THEN RESUME 10 ELSE L = 1 : MS$ = "Device I/O error" : GOSUB 980 : RESUME 10
+	CLOSE : X = ERR : MS$ = "Unable to use " + P$
+	IF X = 24 THEN MS$ = "Device timeout" ' BERR_TIMEOUT
+	IF X = 68 THEN MS$ = "Device unavailable" ' BERR_NODEVICE
+	GOSUB 980
+	END X
 910	' Output that isn't to a console keeps the default size
 	RESUME 2
-990	END 80 ' BERR_USAGE
+980	' Display MS$ on STDERR (since STDOUT may be redirected)
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	RETURN
+990	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOSUB 980
+	END 80 ' BERR_USAGE

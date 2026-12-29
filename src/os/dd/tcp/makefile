@@ -25,18 +25,19 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# OBJ\INCS is a file that's re-created whenever any include file
-# changes, so that the modules are rebuilt then, too.
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: TCP.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC ..\..\INC\DEV.INC \
-	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\ETH.INC \
-	..\..\INC\MACROS.INC ..\..\INC\UART.INC
-	VER > OBJ\INCS
 
-OBJ\TCP.OBJ: TCP.ASM OBJ\INCS
+OBJ\TCP.OBJ: TCP.ASM TCP.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
+	..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\ETH.INC ..\..\INC\MACROS.INC ..\..\INC\UART.INC
 	$(ASM) $(AFLAGS) TCP.ASM,$@,$(LST);
 
-OBJ\TCPNET.OBJ: TCPNET.ASM OBJ\INCS
+OBJ\TCPNET.OBJ: TCPNET.ASM TCP.INC ..\..\INC\BIOS.INC ..\..\INC\CPU.INC \
+	..\..\INC\DEV.INC ..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\ETH.INC ..\..\INC\MACROS.INC ..\..\INC\UART.INC
 	$(ASM) $(AFLAGS) TCPNET.ASM,$@,$(LST);
 
 OBJ\TCP.SYS: OBJ\TCP.OBJ OBJ\TCPNET.OBJ MAKEFILE

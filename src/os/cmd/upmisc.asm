@@ -1081,10 +1081,7 @@ DEFPROC	getErr,FAR
 	mov	bx,ss:[PSP_HEAP]
 	mov	al,byte ptr ss:[bx].ERR_NUM
 	mov	ah,0
-	mov	[retErr].LW,ax
-	mov	[retErr].HW,0
-	LEAVE
-	RETURN
+	jmp	short gel9		; (getErl's frame is the same)
 ENDPROC	getErr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1110,7 +1107,7 @@ DEFPROC	getErl,FAR
 	ENTER
 	mov	bx,ss:[PSP_HEAP]
 	mov	ax,ss:[bx].ERR_LINE
-	mov	[retErl].LW,ax
+gel9:	mov	[retErl].LW,ax
 	mov	[retErl].HW,0
 	LEAVE
 	RETURN

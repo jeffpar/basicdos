@@ -25,19 +25,18 @@ LST=NUL
 MAPSYM=MAPSYM
 
 #
-# SERVER.COM depends on OBJ\INCS, a file that's re-created whenever
-# any include file changes (MAKE has no pseudo-targets, and MS-DOS's COPY
-# would keep the old file's time).
+# Each module's rule lists every include file that the module uses, so that a
+# change to one rebuilds only the modules that use it.  mk.sh and mkdos.sh keep
+# the lists up to date (see tools/misc/mkdeps.js in the repository).
 #
-OBJ\INCS: SERVER.INC ..\..\INC\CHKDOS.INC ..\..\INC\DEV.INC ..\..\INC\DISK.INC \
-	..\..\INC\DEVAPI.INC ..\..\INC\DOSAPI.INC ..\..\INC\LMRESP.INC \
-	..\..\INC\MACROS.INC
-	VER > OBJ\INCS
 
-OBJ\SERVER.OBJ: SERVER.ASM OBJ\INCS
+OBJ\SERVER.OBJ: SERVER.ASM SERVER.INC ..\..\INC\CHKDOS.INC ..\..\INC\DEV.INC \
+	..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC ..\..\INC\DOSAPI.INC \
+	..\..\INC\LMRESP.INC ..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
-OBJ\SRVCMD.OBJ: SRVCMD.ASM OBJ\INCS
+OBJ\SRVCMD.OBJ: SRVCMD.ASM SERVER.INC ..\..\INC\DEVAPI.INC ..\..\INC\DISK.INC \
+	..\..\INC\DOSAPI.INC ..\..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,$@,$(LST);
 
 OBJ\SERVER.COM: OBJ\SERVER.OBJ OBJ\SRVCMD.OBJ MAKEFILE

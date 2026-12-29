@@ -18,7 +18,8 @@
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	IF UCASE$(ARG$(1)) = "STAT" THEN 500
-	IF UCASE$(ARG$(1)) <> "USE" THEN 990
+	A$ = ARG$(1) : IF A$ = "" THEN MS$ = "Missing command" : GOTO 990
+	IF UCASE$(A$) <> "USE" THEN 990
 	I = 2 : A$ = ARG$(2)
 	WHILE A$ <> ""
 	IF UCASE$(A$) = W$ + "D" AND D = 0 THEN D = 1 : GOTO 10
@@ -29,10 +30,11 @@
 10	I = I + 1 : A$ = ARG$(I)
 	WEND
 	' A drive is a letter and a colon, with either a share or the switch
-	IF V$ = "" THEN IF D OR U$ <> "" THEN 990 ELSE 20
-	IF LEN(V$) <> 2 OR RIGHT$(V$, 1) <> ":" THEN 990
-	IF (S$ = "") = (D = 0) OR D AND U$ <> "" THEN 990
-	IF LEN(U$) > 20 OR LEN(P$) > 20 THEN 990
+	IF V$ = "" THEN IF D OR U$ <> "" THEN MS$ = "Missing drive" : GOTO 990 ELSE 20
+	A$ = V$ : IF LEN(A$) <> 2 OR RIGHT$(A$, 1) <> ":" THEN 990
+	IF S$ = "" AND D = 0 THEN MS$ = "Missing share" : GOTO 990
+	A$ = W$ + "D" : IF D AND (S$ <> "" OR U$ <> "") THEN 990
+	IF LEN(U$) > 20 OR LEN(P$) > 20 THEN MS$ = "User or password too long" : GOTO 990
 20	ON ERROR GOTO 900
 	OPEN "SMB:" FOR INPUT AS #1
 	LINE INPUT #1, L$
@@ -42,7 +44,7 @@
 	IF D THEN DOS &H3D00, 0, 0, "SMB:" + V$ : DOS &H3E00, DOS(0) : END
 	' A share's name has two backslashes, a host, a backslash, and a name
 	K = INSTR(3, S$, "\")
-	IF LEFT$(S$, 2) <> "\\" OR K < 4 OR K = LEN(S$) THEN 990
+	A$ = S$ : IF LEFT$(S$, 2) <> "\\" OR K < 4 OR K = LEN(S$) THEN 990
 	H$ = MID$(S$, 3, K - 3)
 	IF P$ = "*" THEN GOSUB 100
 	IF U$ <> "" OR P$ <> "" THEN X$ = " " + U$
@@ -61,7 +63,7 @@
 	IF K$ = CHR$(8) OR K$ = CHR$(127) THEN P$ = LEFT$(P$, LEN(P$) + (P$ <> "")) : GOTO 110
 	IF K$ >= " " AND LEN(P$) < 20 THEN P$ = P$ + K$
 	GOTO 110
-500	IF ARG$(2) <> "" THEN 990
+500	A$ = ARG$(2) : IF A$ <> "" THEN 990
 	DEF U(N) = CVL(MID$(S$, N, 2) + MKI$(0))
 	DEF DN$(N) = MID$(STR$(ASC(MID$(S$, N, 1))), 2)
 	DEF IP$(N) = DN$(N) + "." + DN$(N + 1) + "." + DN$(N + 2) + "." + DN$(N + 3)
@@ -96,15 +98,20 @@
 	PRINTF USING "TCP: %d resets, %d dropped (no connection, or out of order)"; U(79); U(81)
 	END
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF P = 3 AND ERR = 53 THEN PRINT "Unable to find TCP.SYS" : END ERR ' BERR_NOFILE
-	IF P = 3 THEN PRINT "Unable to load TCP.SYS" : END ERR
-	IF P = 0 THEN PRINT "SMB.SYS not installed" : END ERR
-	IF ERR = 53 THEN PRINT "Unable to find "; H$ : END ERR ' BERR_NOFILE
-	IF ERR = 71 THEN PRINT "Unable to connect to "; H$ : END ERR ' BERR_NOTREADY
-	IF ERR = 75 THEN PRINT "Unable to find "; S$ : END ERR ' BERR_PATHFILE
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	IF ERR = 70 AND DOS(0) = 32 THEN PRINT "Files are open on "; V$ : END ERR ' BERR_ACCESS
-	IF ERR = 70 THEN PRINT "Access denied to "; S$ : END ERR
-	PRINT "Unable to connect "; V$ : END ERR
-990	END 80 ' BERR_USAGE
+	X = ERR : Y = (DOS(0) = 32) : CLOSE
+	MS$ = "Unable to connect " + V$
+	IF X = 53 THEN MS$ = "Unable to find " + H$ ' BERR_NOFILE
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 70 THEN MS$ = "Access denied to " + S$ : IF Y THEN MS$ = "Files are open on " + V$ ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Unable to connect to " + H$ ' BERR_NOTREADY
+	IF X = 75 THEN MS$ = "Unable to find " + S$ ' BERR_PATHFILE
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	IF P = 0 THEN MS$ = "SMB.SYS not installed"
+	IF P = 3 THEN MS$ = "Unable to load TCP.SYS" : IF X = 53 THEN MS$ = "Unable to find TCP.SYS"
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

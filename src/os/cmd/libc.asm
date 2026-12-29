@@ -163,10 +163,10 @@ ENDPROC	redirOut
 ; STDOUT and closing the file.  If control left the line some other way (eg,
 ; GOTO), cleanUp eventually restores STDOUT and closes the file instead.
 ; PRINT #, WRITE #, and LPRINT use this, too (see fileOut and prnOut), but
-; their handle has bit 7 set, so the file stays open, and instead, we report
-; any printer error (see chkOut), since writes to STDOUT ignore errors.  For
-; a file, closing it returns the error (see write_handle in DOS), so then we
-; report it and end the program, as redirOut does.
+; their handle has bit 7 set, so the file stays open.  They have already
+; reported any error (see chkStdout), but if closing a file returns one (eg,
+; from a command's output; see write_handle in DOS), we report it and end the
+; program, as redirOut does.
 ;
 ; Inputs:
 ;	[pRedirW] -> redirection word (in the code block)
@@ -192,16 +192,14 @@ DEFPROC	redirEnd,FAR
 	push	ss
 	pop	ds
 	mov	ds:[PSP_PFT][STDOUT],al	; restore STDOUT
+	js	re9			; the file is staying open
 	mov	bl,ah
 	mov	bh,0			; BX = handle
-	js	re8			; the file is staying open
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
 	jnc	re9
 	call	closeError		; report the error
 	jmp	ro0
-re8:	and	bl,7Fh
-	call	chkOut
 re9:	pop	ds
 	LEAVE
 	RETURN
@@ -209,13 +207,41 @@ ENDPROC	redirEnd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; chkStdout
+;
+; Reports any error that the statement ending now (eg, PRINT) had writing to
+; STDOUT, by falling into chkOut, unless STDOUT is the console (ie, the same
+; as STDERR), which isn't worth another DOS call.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None (an error occurs instead, if there was one)
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	printArgs, writeValue
+;
+DEFPROC	chkStdout
+	mov	bx,STDOUT
+	mov	al,ss:[PSP_PFT][bx]
+	cmp	al,ss:[PSP_PFT][STDERR]	; is it the console?
+	je	co9			; yes
+ENDPROC	chkStdout
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; chkOut
 ;
-; Reports the last error that a printer (eg, PRN) had writing, if any: only
-; printer drivers (see lptdev.asm) report errors for IOCTL_OUTSTATUS, while
-; other devices (and files) report "unknown command" (22) or nothing.  The
-; handle itself is invalid only if it's PRN and there's no PRN device (eg, no
-; LPT1), so that's "Device unavailable".
+; Reports the last error, if any, writing to a file (see fileErr) or a printer
+; (eg, PRN): only DOS (for files; see hdl_ioctl) and a few drivers (eg, see
+; lptdev.asm) report errors for IOCTL_OUTSTATUS, while other devices report
+; "unknown command" (22) or nothing.  The handle itself is invalid only if
+; it's PRN and there's no PRN device (eg, no LPT1), so that's "Device
+; unavailable".
 ;
 ; Inputs:
 ;	BX = handle
@@ -227,12 +253,13 @@ ENDPROC	redirEnd
 ;	AX, DX
 ;
 ; Called by:
-;	cmdLlist, redirEnd
+;	chkStdout (falls into it), cmdLlist
 ;
 DEFPROC	chkOut
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_OUTSTATUS
-	int	21h			; did a printer report an error?
+	int	21h			; was there an error?
 	jnc	co9			; no
+	call	fileErr			; (doesn't return if it's a file)
 	mov	dl,BERR_TIMEOUT		; "Device timeout"
 	cmp	al,ERR_NOTREADY		; (from a time-out)
 	je	co8
@@ -249,6 +276,42 @@ co8:	xchg	ax,dx
 	jmp	rtError
 co9:	ret
 ENDPROC	chkOut
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; fileErr
+;
+; Reports a failed write as "Disk full" or "Device I/O error" if the handle is
+; a file; its fileErr1 entry point does the same without checking the handle.
+;
+; Inputs:
+;	AL = DOS error code
+;	BX = handle
+;
+; Outputs:
+;	None (an error occurs, unless the handle is a device or invalid)
+;
+; Modifies:
+;	AH, DX
+;
+; Called by:
+;	chkOut, closeSlot (via fileErr1), writeStr
+;
+DEFPROC	fileErr
+	push	ax
+	mov	dl,80h			; (in case the handle is invalid)
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDATA
+	int	21h
+	pop	ax
+	test	dl,dl			; device?
+	js	co9			; yes
+	DEFLBL	fileErr1,near
+	mov	dl,BERR_DISKFULL	; "Disk full"
+	cmp	al,ERR_DISKFULL
+	je	co8
+	mov	dl,BERR_DEVIO		; "Device I/O error"
+	jmp	co8
+ENDPROC	fileErr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -737,12 +800,17 @@ pa8:	test	al,al			; unless AL is zero
 	jz	pa9			; we want to end on a new line
 	call	printCRLF
 
+;
+; printfArgs (and printUsing) end here, too.
+;
+	DEFLBL	printEnd,near
 pa9:	pop	bp			; restore BP
 	pop	dx			; remove return address
 	pop	cx
 	add	sp,bx			; clean the stack
 	push	cx			; restore the return address
 	push	dx
+	call	chkStdout		; report any error
 	ret
 ENDPROC	printArgs
 
@@ -835,14 +903,15 @@ ENDPROC	printStr
 ;
 ; writeStr
 ;
-; Writes a length-prefixed string to STDOUT.
+; Writes a length-prefixed string to STDOUT.  If STDOUT is a file, a failure
+; (or a short write, which means the disk is full) is reported by fileErr; a
+; device's errors are ignored here (see chkOut).
 ;
 ; Inputs:
 ;	DS:SI -> length-prefixed string
 ;
 ; Outputs:
-;	AX = # bytes printed
-;	SI updated to end of string
+;	SI updated to end of string (unless there's an error; see rtError)
 ;
 ; Modifies:
 ;	AX, CX, DX, SI
@@ -860,7 +929,12 @@ DEFPROC	writeStr
 	mov	bx,STDOUT
 	mov	ah,DOS_HDL_WRITE
 	int	21h
-	pop	bx
+	jc	wst1
+	cmp	ax,cx			; was everything written?
+	je	wst9			; yes
+	mov	al,ERR_DISKFULL
+wst1:	call	fileErr			; (doesn't return if it's a file)
+wst9:	pop	bx
 	ret
 ENDPROC	writeStr
 

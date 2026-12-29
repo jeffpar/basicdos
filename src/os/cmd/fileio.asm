@@ -32,7 +32,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<rtError,releaseStr,openMode,strIllegal,getByteArg,newStr>
-	EXTNEAR	<fileCall,fileRead>
+	EXTNEAR	<fileCall,fileRead,fileErr1>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -220,8 +220,7 @@ ENDPROC	closeFile
 ; closeSlot
 ;
 ; Closes the specified file, if it's open, and zeroes its handle in the slot; a
-; failed close is a "Device I/O error", or "Disk full" if there was no room for
-; what PRINT # or WRITE # wrote (since writes to STDOUT don't report errors).
+; failed close is a "Device I/O error" (or "Disk full"; see fileErr).
 ;
 ; Inputs:
 ;	AX = file number
@@ -246,13 +245,63 @@ DEFPROC	closeSlot
 	mov	ah,DOS_HDL_CLOSE
 	int	21h
 	jnc	cs9
-	cmp	al,ERR_DISKFULL
-	mov	al,BERR_DISKFULL	; "Disk full"
-	je	cs8
-	mov	al,BERR_DEVIO		; "Device I/O error"
-cs8:	jmp	rtError
+	jmp	fileErr1
 cs9:	ret
 ENDPROC	closeSlot
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dropRedir
+;
+; Called before an ON ERROR handler runs, to restore STDOUT if the line with
+; the error redirected it, and close the file if it was opened by ":>" (see
+; redirOut) rather than OPEN (see fileOut).  Any redirection that was already
+; in effect (eg, "GOSUB 100 :> FILE", with an error in line 100) remains.  A
+; device's handles can all have the same SFH, so we must skip an OPEN one.  Any
+; error from closing the file is ignored, since we already have one to handle.
+;
+; Inputs:
+;	SS:BX -> CMDHEAP
+;	SS:SI = SP of the statement with the error; the STDOUT it started with
+;	is 5 bytes above that (see doGosub and genCode)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DX, SI, DI, DS
+;
+; Called by:
+;	rtError (via chkUpper)
+;
+DEFPROC	dropRedir
+	push	ss
+	pop	ds
+	mov	al,[si+5]
+	xchg	al,ds:[PSP_PFT][STDOUT]	; AL = the redirected STDOUT, if any
+	cmp	al,ds:[PSP_PFT][STDOUT]	; was it redirected?
+	je	drd9			; no
+	mov	dx,size PSP_PFT - 1	; DX = handle (starting with the last)
+drd1:	mov	si,dx
+	cmp	al,[si].PSP_PFT		; is the handle for that file?
+	jne	drd3			; no
+	mov	di,bx
+	mov	cx,FILE_MAX
+drd2:	cmp	dl,[di].FILE_DATA	; is it an OPEN file's handle?
+	je	drd3			; yes (eg, PRINT #)
+	add	di,FILE_SLOT
+	loop	drd2
+	push	bx
+	mov	bx,dx
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+	pop	bx
+	ret
+drd3:	dec	dx
+	cmp	dl,STDPRN		; (there may be none; eg, LPRINT)
+	ja	drd1
+drd9:	ret
+ENDPROC	dropRedir
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -260,8 +309,7 @@ ENDPROC	closeSlot
 ;
 ; Used by "PRINT #n" and "WRITE #n" to make file n STDOUT (like redirOut,
 ; which does the same for ":>"), until redirEnd restores STDOUT; we record the
-; file's handle for redirEnd with bit 7 set, so that it leaves the file open
-; and checks for a printer error instead (see chkOut).
+; file's handle for redirEnd with bit 7 set, so that it leaves the file open.
 ;
 ; Inputs:
 ;	32-bit file number (popped)
@@ -300,7 +348,7 @@ ENDPROC	fileOut
 ; prnOut
 ;
 ; Used by "LPRINT" to make PRN (the process's STDPRN) STDOUT, like fileOut,
-; until redirEnd restores STDOUT (and checks for a printer error).
+; until redirEnd restores STDOUT.
 ;
 ; Inputs:
 ;	[pPrnW] -> redirection word (in the code block)
@@ -381,12 +429,9 @@ fe2:	call	readByte		; AL = next byte
 	pop	ax
 fe3:	xor	al,CHR_CTRLZ		; is it a CTRLZ?
 	cmp	al,1			; carry set if so
-fe9:	sbb	dx,dx			; DX = -1 (true) or 0 (false)
-	mov	[retEof].LW,dx
-	mov	[retEof].HW,dx
-	pop	ds
-	LEAVE
-	RETURN
+fe9:	sbb	ax,ax
+	cwd				; DX:AX = -1 (true) or 0 (false)
+	jmp	short fl9		; (fileLoc's frame is the same)
 ENDPROC	fileEof
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -986,8 +1031,7 @@ DEFPROC	getDos,FAR
 	mov	[retDos].HW,0
 	LEAVE
 	RETURN
-gdo8:	mov	al,BERR_ILLFUNC		; "Illegal function call"
-	jmp	rtError
+gdo8:	jmp	strIllegal
 ENDPROC	getDos
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

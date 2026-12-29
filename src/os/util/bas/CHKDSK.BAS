@@ -230,9 +230,17 @@
 	IF TH THEN PRINTF USING "%9,d,%03d bytes%s"; TH, RM MOD 1000, T$ ELSE PRINTF USING "%13d bytes%s"; RM, T$
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
-	CLOSE
-	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Unable to check drive "; D$; " (error"; STR$(ERR); ")" : END ERR
-910	PRINT "Drive "; D$; " doesn't have a FAT volume" : END 1
-990	END 80 ' BERR_USAGE
+	CLOSE : X = ERR
+	MS$ = "Unable to check drive " + D$ + " (error" + STR$(X) + ")"
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOTO 980
+910	X = 1 : MS$ = "Drive " + D$ + " doesn't have a FAT volume"
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

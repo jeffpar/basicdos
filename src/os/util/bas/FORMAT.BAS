@@ -60,24 +60,24 @@
 	IZ = VAL(A$) : IF IZ < 1 OR STR$(IZ) <> " " + A$ THEN GOTO 990
 5	I = I + 1 : A$ = UCASE$(ARG$(I))
 	WEND
-	IF D$ = "" THEN GOTO 990
+	IF D$ = "" THEN MS$ = "Missing drive or file" : GOTO 990
 	IM = (LEN(D$) <> 2 OR RIGHT$(D$, 1) <> ":")
 	' /S, /F, /1, /8, and /FAT16 are only for drives
-	IF IM AND (S OR FS OR FA OR H = 1 OR T = 8) THEN GOTO 990
+	IF IM AND (S OR FS OR FA OR H = 1 OR T = 8) THEN MS$ = "Invalid switch for a file" : GOTO 990
 	' /A:size must be a power of two from 512 to 32768 (bytes), which
 	' becomes AK sectors per cluster, and /R:entries must fill whole sectors
 	' (a multiple of 16), up to 1024
 	IF AK < 0 THEN AK = 0 : GOTO 8
-	A = AK \ 512 : IF A * 512 <> AK OR A < 1 OR A > 64 OR (A AND (A - 1)) THEN GOTO 990
+	A = AK \ 512 : IF A * 512 <> AK OR A < 1 OR A > 64 OR (A AND (A - 1)) THEN MS$ = "Invalid cluster size" : GOTO 990
 	AK = A
-8	IF RE >= 0 AND (RE < 16 OR RE > 1024 OR (RE AND 15) <> 0) THEN GOTO 990
+8	IF RE >= 0 AND (RE < 16 OR RE > 1024 OR (RE AND 15) <> 0) THEN MS$ = "Invalid number of entries" : GOTO 990
 	IF FS AND FS <> 360 AND FS <> 720 AND FS <> 1200 AND FS <> 1440 THEN GOTO 920
-	IF FS > 360 AND (H = 1 OR T = 8) THEN PRINT W$; "1 and "; W$; "8 are only for 360K" : END 1
+	IF FS > 360 AND (H = 1 OR T = 8) THEN MS$ = W$ + "1 and " + W$ + "8 are only for 360K" : GOTO 970
 	' The system drive (V$, which COMMAND.COM was loaded from) and its path
 	' char (PC$) come from DOS function &H3704 (in DH and DL)
 	DOS &H3704 : A = DOS(3) : V$ = CHR$(A \ 256) + ":" : PC$ = CHR$(A AND 255)
-	IF D$ = LEFT$(CURDIR$, 2) THEN PRINT "Cannot format the current drive" : END 1
-	IF D$ = V$ THEN PRINT "Cannot format the system drive" : END 1
+	IF D$ = LEFT$(CURDIR$, 2) THEN MS$ = "Cannot format the current drive" : GOTO 970
+	IF D$ = V$ THEN MS$ = "Cannot format the system drive" : GOTO 970
 	Z = 0 : F3 = 0 : RS = 1
 	DEF SEG = 0 : K3 = (PEEK(&H51C) = 3) : DEF SEG
 	ON ERROR GOTO 900
@@ -87,7 +87,7 @@
 	IF LEN(P$) > 1 THEN GOTO 100
 	' A diskette's layout is fixed (PC DOS 2.x knew one only by its media
 	' ID), so /A, /R, and /FAT16 are only for hard disk volumes
-	IF AK > 0 OR RE > 0 OR FA THEN GOTO 990
+	IF AK > 0 OR RE > 0 OR FA THEN MS$ = "Invalid switch for a diskette" : GOTO 990
 	' A diskette drive's IOCTL &HF3 returns its type (DT), if the BIOS
 	' knows it: 1 (360K), 2 (1.2M), 3 (720K), or 4 (1.44M, which also
 	' formats 720K)
@@ -115,10 +115,8 @@
 	GOSUB 70
 	GOSUB 80
 	PRINT
-	PRINT "Format another (Y/N)? ";
-	GOSUB 60
-	PRINT A$
-	IF A$ <> "Y" THEN END X
+	PR$ = "Format another" : GOSUB 65
+	IF A$ = "N" THEN END X
 	CLOSE
 	OPEN D$ FOR OUTPUT AS #1
 	GOTO 10
@@ -156,7 +154,7 @@
 51	' /A and /R replace the cluster size and root entries (a FAT32 root
 	' directory has no fixed size), before the FAT is sized
 	IF AK THEN K = AK
-	IF RE > 0 AND F3 THEN GOTO 990
+	IF RE > 0 AND F3 THEN MS$ = "Invalid switch for FAT32: " + W$ + "R" : GOTO 990
 	IF RE > 0 THEN E = RE
 	F = ((((N + K - 1) \ K + 1) AND -2) * 3 \ 2 + 511) \ 512
 	IF Y = 4 THEN F = ((N \ K + 2) * 2 + 511) \ 512
@@ -211,6 +209,11 @@
 	WHILE INKEY$ <> "" : WEND
 	A$ = ""
 	WHILE A$ = "" : A$ = UCASE$(INKEY$) : WEND
+	RETURN
+65	' Ask PR$, until Y or N is entered (in A$)
+	PRINT PR$; " (Y/N)";
+	INPUT A$ : A$ = UCASE$(A$)
+	IF A$ <> "Y" AND A$ <> "N" THEN GOTO 65
 	RETURN
 70	' Write the boot sector, the FATs (each begins with the media ID and
 	' FFh bytes), and the empty root directory, then close the volume
@@ -287,12 +290,11 @@
 90	' Warn that the data X$ (on a drive or in a file) will be lost, and
 	' end unless Y is typed
 	PRINT "WARNING: all data "; X$; " will be lost!"
-	PRINT "Proceed with format (Y/N)? ";
-	GOSUB 60 : PRINT A$
-	IF A$ <> "Y" THEN END
+	PR$ = "Proceed with format" : GOSUB 65
+	IF A$ = "N" THEN END
 	RETURN
 95	' Read boot code from a drive or file (A$; see 800 in SYS.BAS)
-	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN PRINT : PRINT "Unable to find "; A$ : END 1
+	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN PRINT : MS$ = "Unable to find " + A$ : GOTO 970
 	OPEN A$ AS #2 LEN = 255
 	FIELD #2, 255 AS R$
 	GET #2, 1 : B1$ = R$ : GET #2, 2 : B2$ = R$
@@ -326,7 +328,7 @@
 	PRINT RIGHT$(SPACE$(4) + STR$((NS + 1024) \ 2048), 4); " Mb  "; L$
 110	NEXT
 	PRINT
-	IF NV = 0 THEN PRINT "The disk has no FAT volumes to format" : END 1
+	IF NV = 0 THEN MS$ = "The disk has no FAT volumes to format" : GOTO 970
 	' Format one of the disk's volumes: D$'s if it's one, otherwise ask
 	I = INSTR(MID$(P$, 7, 4), LEFT$(D$, 1))
 	IF I > 0 OR NV = 1 THEN GOTO 120
@@ -337,14 +339,14 @@
 	PRINT "? ";
 	GOSUB 60 : PRINT A$
 	I = INSTR(MID$(P$, 7, 4), A$)
-	IF I = 0 THEN PRINT "No such volume" : END 1
+	IF I = 0 THEN MS$ = "No such volume" : GOTO 970
 120	IF I = 0 THEN I = 1 : WHILE MID$(P$, 6 + I, 1) = CHR$(0) : I = I + 1 : WEND
 	A$ = MID$(P$, 6 + I, 1) + ":"
 	IF A$ <> D$ THEN CLOSE #1 : D$ = A$ : OPEN D$ FOR OUTPUT AS #1
 	E$ = MID$(P$, 11 + (I - 1) * 16, 16)
 	Y = ASC(MID$(E$, 5)) : F3 = (Y = 11 OR Y = 12)
-	IF F3 AND K3 = 0 THEN PRINT "Drive "; D$; " requires BASDOS32.COM" : END 1
-	IF F3 AND FA THEN PRINT "Drive "; D$; " is a FAT32 partition" : END 1
+	IF F3 AND K3 = 0 THEN MS$ = "Drive " + D$ + " requires BASDOS32.COM" : GOTO 970
+	IF F3 AND FA THEN MS$ = "Drive " + D$ + " is a FAT32 partition" : GOTO 970
 	GOSUB 310
 	X$ = "on drive " + D$ : GOSUB 90
 	GOTO 300
@@ -352,9 +354,8 @@
 	' second track (the first holds the MBR) and ends at a cylinder
 	' boundary, and it can't have more than LM sectors: there's no limit
 	' for FAT32, but it's 65524 of the largest clusters (2Gb) for FAT16
-	PRINT "Create a partition table (Y/N)? ";
-	GOSUB 60 : PRINT A$
-	IF A$ <> "Y" THEN END
+	PR$ = "Create a partition table" : GOSUB 65
+	IF A$ = "N" THEN END
 	IF K3 = 0 THEN FA = 1
 	CS = H * T : LM = CY * CS : IF FA THEN LM = 65524 * 64
 	MC = (LM + T) \ CS : IF MC > CY THEN MC = CY
@@ -373,9 +374,8 @@
 	C = CY - CF : GOSUB 320 : NX = NX + N
 	WEND
 	IF NX = 0 THEN GOTO 210
-	PRINT "Add partitions for another"; NX \ 2048; "Mb (Y/N)? ";
-	GOSUB 60 : PRINT A$
-	IF A$ <> "Y" THEN E$ = LEFT$(E$, 16)
+	PR$ = "Add partitions for another" + STR$(NX \ 2048) + " Mb" : GOSUB 65
+	IF A$ = "N" THEN E$ = LEFT$(E$, 16)
 210	GOSUB 310
 	IOCTL #1, &HF4, E$ + STRING$(64 - LEN(E$), 0)
 	PRINT "Partition table created"
@@ -447,7 +447,7 @@
 	' volume's (see 50), with 17 sectors per track and 4 heads, which only
 	' its BPB records
 	N = IZ * 2 : EX = EXISTS(D$)
-	IF N = 0 AND EX = 0 THEN GOTO 990
+	IF N = 0 AND EX = 0 THEN MS$ = "Missing size" : GOTO 990
 	IF N = 0 THEN OPEN D$ FOR INPUT AS #1 : N = LOF(1) \ 512 : CLOSE #1
 	IF N < 1 OR N > 65535 THEN GOTO 930
 	FS = N \ 2
@@ -457,7 +457,7 @@
 	IF FS = 360 OR FS = 720 OR FS = 1200 OR FS = 1440 THEN GOSUB 40 : GOTO 510
 	T = 17 : H = 4 : M = &HF8 : FS = 0
 	' /A and /R are only for a hard disk volume's layout
-510	IF FS > 0 AND (AK > 0 OR RE > 0) THEN GOTO 990
+510	IF FS > 0 AND (AK > 0 OR RE > 0) THEN MS$ = "Invalid switch for a diskette" : GOTO 990
 	GOSUB 50
 	X$ = "in " + D$ : IF EX THEN GOSUB 90
 	' The boot sector comes first, since the system drive's volume can't be
@@ -470,20 +470,28 @@
 	END X
 900	' Report a runtime error (eg, a write-protected diskette), whose number
 	' (ERR) is the exit code
-	CLOSE
+	CLOSE : X = ERR
 	PRINT
 	G$ = "drive " + D$ + " (files are open)" : IF IM THEN G$ = D$ + " (file is open)"
-	IF ERR = 55 THEN PRINT "Cannot format "; G$ : END ERR ' BERR_FILEOPEN
-	IF ERR = 61 THEN PRINT "Disk full" : END ERR ' BERR_DISKFULL
-	IF ERR = 70 AND IM THEN PRINT "Access denied to "; D$ : END ERR ' BERR_ACCESS
-	IF ERR = 70 THEN PRINT "Write protect error" : END ERR ' BERR_ACCESS
-	IF ERR = 75 THEN PRINT "Unable to find "; D$ : END ERR ' BERR_PATHFILE
-	IF ERR = 71 THEN PRINT "Drive not ready" : END ERR ' BERR_NOTREADY
-	IF ERR = 72 AND Z THEN PRINT "Track"; C; "bad - disk unusable" : END ERR ' BERR_MEDIA
-	IF ERR = 77 THEN PRINT "Invalid drive" : END ERR ' BERR_BADDRIVE
-	PRINT "Format failed (error"; STR$(ERR); ")" : END ERR
-910	PRINT "Drive "; D$; " can't format" + STR$(FS) + "K diskettes" : END 1
-920	PRINT "Invalid size (use "; W$; "F:360, "; W$; "F:720, "; W$; "F:1200, or "; W$; "F:1440)" : END 1
-930	PRINT "Invalid size" : END 1
-940	PRINT "Invalid cluster size" : END 1
-990	END 80 ' BERR_USAGE
+	MS$ = "Format failed (error" + STR$(X) + ")"
+	IF X = 55 THEN MS$ = "Cannot format " + G$ ' BERR_FILEOPEN
+	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
+	IF X = 70 THEN MS$ = "Write protect error" : IF IM THEN MS$ = "Access denied to " + D$ ' BERR_ACCESS
+	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
+	IF X = 72 AND Z THEN MS$ = "Track" + STR$(C) + " bad - disk unusable" ' BERR_MEDIA
+	IF X = 75 THEN MS$ = "Unable to find " + D$ ' BERR_PATHFILE
+	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE
+	GOTO 980
+910	MS$ = "Drive " + D$ + " can't format" + STR$(FS) + "K diskettes" : GOTO 970
+920	MS$ = "Invalid size (use " + W$ + "F:360, " + W$ + "F:720, " + W$ + "F:1200, or " + W$ + "F:1440)"
+	GOTO 970
+930	MS$ = "Invalid size" : GOTO 970
+940	MS$ = "Invalid cluster size"
+970	X = 1
+980	' Display MS$ on STDERR (since STDOUT may be redirected), and end with
+	' exit code X
+	MS$ = MS$ + CHR$(13) + CHR$(10) : DOS &H4000, 2, LEN(MS$), MS$
+	END X
+990	X = 80 ' BERR_USAGE
+	IF MS$ = "" THEN MS$ = "Invalid argument: " + A$ : IF LEFT$(A$, 1) = W$ THEN MS$ = "Invalid switch: " + A$
+	GOTO 980

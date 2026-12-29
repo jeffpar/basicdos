@@ -192,7 +192,7 @@ ENDPROC	genClose
 DEFPROC	genPrintFile
 	call	genFileOut		; DX:CX -> redirection word
 	jc	gpf9
-	push	dx
+gpf1:	push	dx			; (genLprint uses this, too)
 	push	cx
 	call	genPrintArgs		; generate the rest of PRINT
 	jmp	genWriteEnd
@@ -349,12 +349,8 @@ ENDPROC	genDosCall
 ;	genPrintfFile, genPrintFile, genWriteFile
 ;
 DEFPROC	genFileOut
-	mov	ax,(2 SHL 8) OR OP_JMPS	; JMP over the redirection word
-	stosw
-	mov	cx,di			; CX = offset of redirection word
-	sub	ax,ax
-	stosw
-	push	es
+	call	genOutWord		; DX:CX -> redirection word
+	push	dx
 	push	cx
 	call	genFileNum		; push the file number
 	pop	cx
@@ -365,10 +361,13 @@ DEFPROC	genFileOut
 	test	al,al
 	stc
 	jnz	gfo9
-gfo1:	push	dx
+gfo1:	mov	si,offset fileOut
+gfo2:	push	dx			; (genLprint enters here with prnOut)
 	push	cx
+	push	si
 	GENPUSH	dx,cx			; push pointer to redirection word
-	GENCALL	fileOut
+	pop	cx
+	GENCALL	cx
 	pop	cx
 	pop	dx
 	clc
@@ -380,8 +379,8 @@ ENDPROC	genFileOut
 ; genLprint
 ;
 ; Generate code for "LPRINT", which prints like PRINT, with PRN as STDOUT
-; (see prnOut) until the end of the statement, when redirEnd also reports any
-; printer error.
+; (see prnOut) until the end of the statement; printArgs reports any printer
+; error (see chkStdout).
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -397,19 +396,40 @@ ENDPROC	genFileOut
 ;	KEYWORD_TOKENS (LPRINT)
 ;
 DEFPROC	genLprint
+	call	genOutWord		; DX:CX -> redirection word
+	mov	si,offset prnOut
+	call	gfo2
+	jmp	gpf1			; generate the rest of PRINT
+ENDPROC	genLprint
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genOutWord
+;
+; Generate the word where fileOut or prnOut records the previous STDOUT, and
+; a JMP over it.
+;
+; Inputs:
+;	ES:DI -> code block
+;
+; Outputs:
+;	DX:CX -> redirection word
+;
+; Modifies:
+;	AX, CX, DX, DI
+;
+; Called by:
+;	genFileOut, genLprint
+;
+DEFPROC	genOutWord
 	mov	ax,(2 SHL 8) OR OP_JMPS	; JMP over the redirection word
 	stosw
-	mov	cx,di			; CX = offset of redirection word
+	mov	dx,es
+	mov	cx,di			; DX:CX -> redirection word
 	sub	ax,ax
 	stosw
-	mov	dx,es			; DX:CX -> redirection word
-	push	dx
-	push	cx
-	GENPUSH	dx,cx			; push pointer to redirection word
-	GENCALL	prnOut
-	call	genPrintArgs		; generate the rest of PRINT
-	jmp	genWriteEnd
-ENDPROC	genLprint
+	ret
+ENDPROC	genOutWord
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

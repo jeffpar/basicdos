@@ -14,7 +14,7 @@ A *version* (a number, optionally followed by a decimal point and one or two dig
 
 Programs that MSDOS (or a program run under it) runs also get their full names (eg, `D:\SETUP.EXE`) after the strings in their environments, as DOS 3.0 and up provide, since a C program uses that name as `argv[0]` on DOS 3.0 or up (eg, the SETUP program on the Microsoft Programmer's Library disc requires a drive in it, and otherwise says that it needs DOS 3.0, so run `MSDOS 3.0 SETUP`).
 
-Programs that look inside DOS (eg, McAfee's PROVIEW, which displays the system's memory blocks, drivers, and interrupts) use DOS's undocumented "list of lists" (DOS function 52h), which BASIC-DOS doesn't have, so without MSDOS, they fail or hang.  MSDOS gives them one with the system's memory blocks (or in a V86 machine, the machine's), the number of drives, and a single device driver, NUL; it has no drive tables, so what such a program says about drives (eg, their types) can be wrong.
+Programs that look inside DOS (eg, McAfee's PROVIEW, which displays the system's memory blocks, drivers, and interrupts) use DOS's undocumented "list of lists" (DOS function 52h), which BASIC-DOS doesn't have, so without MSDOS, they fail or hang.  MSDOS gives them one with the system's memory blocks (or in a V86 machine, the machine's), the number of drives, and a single device driver, NUL; it has no drive tables, so what such a program says about drives (eg, their types) can be wrong, and a program that asks DOS for a drive's table (DOS functions 1Fh and 32h) is told that the drive is invalid.
 
 ### Batch Files {#batch-files}
 
@@ -25,7 +25,8 @@ Under MSDOS, a BAT file is a DOS batch file: COMMAND gives each BAT file that it
 - `IF` [`NOT`] `ERRORLEVEL` *n* | `EXIST` *filespec* | *string1*`==`*string2* *command* runs *command* if ERRORLEVEL is *n* or more, a file matches *filespec*, or the strings are the same (in the same case), or with `NOT`, if not
 - `GOTO` *label* continues after the line `:`*label* (the first 8 characters count, in any case), `SHIFT` makes `%1` the next argument (and so on), and `CALL` *file* runs another batch file and then continues (without CALL, the other batch file replaces the one that runs it, as in DOS)
 - `FOR %%`*v* `IN (`*set*`) DO` *command* runs *command* once for each item of *set*, with `%`*v* replaced by the item, where an item with `*` or `?` is each file it matches
-- `PAUSE` displays `Press any key to continue . . .` and waits for a key, `REM` does nothing, and so do `BREAK`, `CTTY`, `PROMPT`, and `VERIFY`
+- `PAUSE` displays `Press any key to continue . . .` and waits for a key, `REM` does nothing, and so do `CTTY`, `PROMPT`, and `VERIFY`
+- `BREAK` displays whether BREAK is on, and `BREAK ON` and `BREAK OFF` turn it on and off (with the same DOS function, 33h, that programs use): normally, DOS checks for CTRL-C only when a program reads or writes characters (or checks for a key), but with BREAK on, it checks whenever a program uses DOS (eg, to read a file); when MSDOS ends, BREAK is what it was when MSDOS started
 - `CHDIR`, `MKDIR`, `RMDIR`, `RENAME`, and `ERASE` are COMMAND's `CD`, `MD`, `RD`, `REN`, and `DEL`
 
 The variables that SET sets are in a master environment that MSDOS keeps (starting with a copy of its own environment), which every program that runs under MSDOS gets, along with the COMSPEC and PATH that COMMAND gives every program.  If CTRL-C ends a command, MSDOS asks `Terminate batch job (Y/N)?`.  Lines that are BASIC statements still run (as they would at the prompt), but a line number in a batch file isn't a label (a line that starts with a number is added to the loaded program, as at the prompt), so run BASIC-DOS's own BAT files without MSDOS.

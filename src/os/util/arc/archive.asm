@@ -16,7 +16,8 @@
 ; Lists the files in an ARC or ZIP file, or decompresses and copies them (or
 ; prints them), as DIR, COPY, and TYPE do for the files in a directory; or
 ; compresses files into one, when it's COPY's output (see chkOut).  It also
-; reads the files in an IMG file (a disk image; see arcimg.asm).
+; reads the files in an IMG file (a disk image; see arcimg.asm), and if
+; ENABLE_7Z is set (see arc.inc), a 7Z file (see arc7z.asm).
 ;
 ; The first argument is always a command, and the next is an archive, except
 ; for COPY's output.  COMMAND's DIR, COPY, and TYPE run ARCHIVE, with the
@@ -27,8 +28,8 @@
 ; The modules are main's, for the commands themselves; arcdir.asm, to find the
 ; entries in an archive; arcsort.asm, which sorts them for DIR; arcio.asm,
 ; which reads and writes their data; unarc.asm and unzip.asm, which decompress
-; it; arcadd.asm and arcenc.asm, which add files to an archive; and arcimg.asm,
-; which reads an IMG file.
+; it; arcadd.asm and arcenc.asm, which add files to an archive; arcimg.asm,
+; which reads an IMG file; and arc7z.asm and un7z.asm, for 7Z files.
 ;
 	DOSFUNC equ 1
 	DOSPSP	equ 1
@@ -339,6 +340,7 @@ ENDPROC	findArc
 ;	SI -> name of the file
 ;	errVerb -> verb, for an error that isn't one of these: ERR_NOFILE and
 ;	ERR_NOPATH (eg, "Unable to find X"), ERR_BADDRIVE, and ERR_NOMEMORY
+;	needK = memory needed, for ERR_NOMEMORY (0 if we don't know)
 ;
 ; Outputs:
 ;	exitCode = 1
@@ -365,8 +367,20 @@ ae1:	cmp	al,ERR_BADDRIVE
 	ret
 ae2:	cmp	al,ERR_NOMEMORY
 	jne	ae2a
+	IF	ENABLE_7Z
+	PRINTF	<"Not enough memory">
+	mov	ax,[needK].LW
+	mov	dx,[needK].HW
+	push	ax
+	or	ax,dx
+	pop	ax
+	jz	ae2b
+	PRINTF	<" (%luK needed)">,ax,dx
+ae2b:	jmp	printCRLF
+	ELSE
 	PRINTF	<"Not enough memory",13,10>
 	ret
+	ENDIF
 ae2a:	mov	dx,[errVerb]
 	cmp	al,ERR_NOFILE
 	je	ae3
@@ -606,7 +620,8 @@ ENDPROC	newDir
 ; subdirectory could be listed again, but only if its files aren't together.
 ;
 ; Each file's compressed size follows its size, in parentheses that are
-; right-justified in a field of the same width.  With /V, each file is
+; right-justified in a field of the same width (which is blank if it doesn't
+; have one, because it's compressed along with others).  With /V, each file is
 ; verified, and its CRC is printed after the time, too.  /W and /F print only
 ; names, in columns, or with their entire path.  With /S or /F, there are grand
 ; totals at the end, too.
@@ -872,12 +887,20 @@ le7:	mov	ax,[entSize].LW
 	PRINTF	<"%*lu">,bx,ax,dx
 	cmp	[narrow],0		; any room for the compressed size?
 	jne	le7c			; no
+	IF	ENABLE_7Z
+	test	[entFlags],ENTF_SOLID	; does it have one?
+	jz	le7e			; yes
+	add	bx,3
+	mov	cl,' '
+	PRINTF	<"%*c">,bx,cx
+	jmp	short le7c
+	ENDIF
 ;
 ; The compressed size has room for as many digits as the size, after a space
 ; and inside parentheses, so count its digits to find how many spaces go
 ; before it.
 ;
-	mov	cx,bx
+le7e:	mov	cx,bx
 	inc	cx			; CX = spaces + digits
 	mov	ax,[entCSize].LW
 	mov	dx,[entCSize].HW
@@ -1460,7 +1483,7 @@ ENDPROC	extract
 ;
 ; Outputs:
 ;	Carry clear to continue with the next file (even if there was an error
-;	in this one), set to stop (the error was reported)
+;	in this one), set to stop (AX = error code, which wasn't reported)
 ;
 ; Modifies:
 ;	Any
@@ -1487,9 +1510,7 @@ vf1:	pop	si			; discard our return address
 	jz	vf2
 	cmp	al,ERR_BADFORMAT	; or if chkEntry rejected it
 	je	vf2
-	mov	si,[args+2]		; or the archive
-	call	arcError
-	stc
+	stc				; (main reports the rest)
 	ret
 vf2:	call	arcError
 	clc
@@ -1652,8 +1673,8 @@ SWITCHES_LEN	equ	$ - SWITCHES
 	DEFBYTE	VERB_READ,<"read",0>
 	DEFBYTE	VERB_WRITE,<"write",0>
 	DEFBYTE	VERB_CREATE,<"create",0>
-VERB_DECOMP	db	"decompress",0
-VERB_DECRYPT	db	"decrypt",0
+	DEFBYTE	VERB_DECOMP,<"decompress",0>
+	DEFBYTE	VERB_DECRYPT,<"decrypt",0>
 VERB_FIND	db	"find",0
 	DEFBYTE	VERB_OPEN,<"open",0>
 
@@ -1675,6 +1696,9 @@ nextExt		dw	LOAD_EXTS + 6	; -> next of LOAD_EXTS (if any)
 	DEFWORD	entLast,0		; -> last part of entName
 	DEFWORD	errVerb,<offset VERB_OPEN>
 MAX_ARGS	equ	3
+	IF	ENABLE_7Z
+	DEFLONG	needK,0			; K that a 7Z file needs (startFold)
+	ENDIF
 	DEFWORD	args,0,MAX_ARGS		; -> arguments (0 if none)
 inner		dw	0		; -> end of the archive's name
 entRel		dw	0		; -> entName, without innerDir

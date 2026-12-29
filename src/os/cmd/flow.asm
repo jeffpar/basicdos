@@ -15,7 +15,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<ctrlc,restoreMode,firstBlock,nextBlock,codeSeg,printCRLF>
-	EXTNEAR	<ovError,needOvl>
+	EXTNEAR	<ovError,chkUpper,dropRedir>
 	EXTWORD	<CODE_DS>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -298,7 +298,8 @@ ENDPROC	getFPUFunc
 ; doGosub
 ;
 ; Called by the code for GOSUB, which then jumps to the target line.  We push
-; GOSUB_SIG and the return address (in the caller's code block, since RETURN
+; GOSUB_SIG, STDIN and STDOUT (whose SFH is then 5 bytes above SP, for
+; rtError), and the return address (in the caller's code block, since RETURN
 ; may be in another code block) onto the caller's stack (underneath our own
 ; return address).
 ;
@@ -306,7 +307,8 @@ ENDPROC	getFPUFunc
 ;	AX = return offset (in the caller's code block)
 ;
 ; Outputs:
-;	GOSUB_SIG and the return address pushed onto the stack
+;	GOSUB_SIG, STDIN and STDOUT, and the return address pushed onto the
+;	stack
 ;
 ; Modifies:
 ;	BX, CX, DX
@@ -319,6 +321,7 @@ DEFPROC	doGosub,FAR
 	pop	dx			; DX = our return segment
 	mov	bx,GOSUB_SIG
 	push	bx
+	push	word ptr ss:[PSP_PFT][STDIN]
 	push	dx			; push the GOSUB return address
 	push	ax
 	mov	bx,ss:[PSP_HEAP]
@@ -340,7 +343,7 @@ ENDPROC	doGosub
 ; following the most recent GOSUB.
 ;
 ; Inputs:
-;	GOSUB_SIG and return address on stack (underneath our return address)
+;	GOSUB's frame (see doGosub) on stack (underneath our return address)
 ;
 ; Outputs:
 ;	None
@@ -356,6 +359,7 @@ DEFPROC	doReturn,FAR
 	pop	cx
 	pop	ax			; DX:AX = GOSUB return address
 	pop	dx
+	pop	cx			; (STDIN and STDOUT)
 	pop	bx			; BX = GOSUB_SIG (hopefully)
 	cmp	bx,GOSUB_SIG
 	jne	dr9
@@ -372,11 +376,12 @@ ENDPROC	doReturn
 ;
 ; Reports a runtime error, using MSBASIC's error numbers.  If an ON ERROR
 ; handler is set (and we're not already in it), we reset the stack to its
-; state at the start of the statement with the error (see findStmtSP), reset
-; BP and DS to their state at the start of the program (see genCode), and
-; jump to the handler; otherwise, we display the error message and abort the
-; program, by way of our CTRLC handler (which also frees any blocks saved by
-; callers; see restoreChains).
+; state at the start of the statement with the error (see findStmtSP), end any
+; redirection of STDOUT since then (see dropRedir), reset BP and DS to their
+; state at the start of the program (see genCode), and jump to the handler;
+; otherwise, we display the error message (on the program's own STDOUT, if one
+; is running), set ERRORLEVEL to 1, and abort the program, by way of our CTRLC
+; handler (which also frees any blocks saved by callers; see restoreChains).
 ;
 ; Inputs:
 ;	AL = error number (eg, 5 for "Illegal function call")
@@ -388,8 +393,8 @@ ENDPROC	doReturn
 ;	Any
 ;
 ; Called by:
-;	arrRange, chkOut, closeSlot, ctrlc, defSeg, doChain, doGosub, doReturn,
-;	evalDivLong, evalExpLong, evSet, fieldVar, fileCvd, fileItem,
+;	arrRange, chkOut, ctrlc, defSeg, doChain, doGosub, doReturn,
+;	evalDivLong, evalExpLong, evSet, fieldVar, fileCvd, fileErr, fileItem,
 ;	fileRecord, genMore, getDos, getFile, getSlot, gfxPaint, ioctlErr,
 ;	openFile, ovError, raiseError, readData, restoreData, strDir,
 ;	strIllegal, strInput
@@ -402,18 +407,25 @@ DEFPROC	rtError
 	pop	ax
 	mov	ah,1
 	xchg	ss:[bx].ERR_NUM,ax	; set the error # and active flag
+	mov	bp,ss:[bx].ERR_SP
+	test	bp,bp			; is a program running?
+	jz	re1			; no (eg, LIST >FILE at the prompt)
 	test	ah,ah			; were we already handling an error?
-	jnz	re1			; yes
+	jnz	re0			; yes
 	cmp	ss:[bx].ERR_ADDR._SEG,0	; is there a handler?
-	je	re1			; no
+	je	re0			; no
 	call	findStmtSP		; SI = SP of the statement
 	mov	sp,si
-	call	needOvl			; (a DOS command may have replaced it)
-	mov	bp,ss:[bx].ERR_SP
+	mov	dx,offset dropRedir
+	call	chkUpper		; (a DOS command may have replaced the
+	call	dx			; overlay, but there's room for it)
 	mov	ds,ss:[bx].VBLKDEF.BLK_NEXT
 	jmp	dword ptr ss:[bx].ERR_ADDR
 
-re1:	call	restoreMode		; (so that the message is visible)
+re0:	mov	al,[bp+5]		; AL = the program's STDOUT
+	mov	ss:[PSP_PFT][STDOUT],al
+re1:	mov	ss:[bx].EXIT_CODE,1	; set ERRORLEVEL
+	call	restoreMode		; (so that the message is visible)
 	mov	dl,byte ptr ss:[bx].ERR_NUM
 	mov	cx,ss:[bx].ERR_LINE
 	call	printErr
@@ -556,7 +568,7 @@ DEFPROC	findStmtSP
 	mov	si,ss:[bx].ERR_SP
 fss1:	cmp	word ptr ss:[si-2],GOSUB_SIG
 	jne	fss9			; no (more) GOSUBs
-	sub	si,6			; skip GOSUB_SIG and its return address
+	sub	si,8			; skip the rest, too (see doGosub)
 	jmp	fss1
 fss9:	ret
 ENDPROC	findStmtSP

@@ -29,6 +29,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<genExpr,getNextToken,peekNextSymbol,genPushImmByte>
 	EXTNEAR	<genPrintVal,genPrintfFile,releaseStr,genCvtType,rtError>
+	EXTNEAR	<printEnd>
 	EXTABS	<TOK_USING>
 ;
 ; cvtUsing's field flags
@@ -238,13 +239,7 @@ pfa8:	test	dx,dx			; newline?
 pfa9:	mov	bx,bp
 	sub	bx,sp
 	sub	bx,4			; BX = # bytes to clean off stack
-	pop	bp			; restore BP
-	pop	dx			; remove return address
-	pop	cx
-	add	sp,bx			; clean the stack
-	push	cx			; restore the return address
-	push	dx
-	ret
+	jmp	printEnd		; clean the stack (see printArgs)
 ENDPROC	printfArgs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

@@ -13,7 +13,8 @@
  * Only GET requests with a single Range of at most MAXLEN bytes are forwarded (plus CORS preflight requests), only
  * to HTTPS URLs on the hosts that HOSTS matches, and only from pages whose origins ORIGINS matches, so the proxy
  * can't be used to download whole files, to reach other sites, or by other sites.  Responses are cacheable, since
- * an ISO file's bytes don't change.
+ * an ISO file's bytes don't change, but an error isn't (eg, the Wayback Machine's 429, "Too Many Requests"), unless
+ * it's what the Wayback Machine captured (which has a Memento-Datetime header).
  *
  * The one exception is a Wayback Machine capture (a URL that WAYBACK matches, whose "id_" form is the page as it
  * was captured; see getWayback() in assets/js/net-gateway.js, which BASIC-DOS's network gateway uses to browse old
@@ -129,7 +130,8 @@ async function proxy(request)
         let value = response.headers.get(name);
         if (value && !(encoded && name == "Content-Length")) headers.set(name, value);
     }
-    headers.set("Cache-Control", "public, max-age=" + (page == LISTING? 86400 : 604800));
+    let cacheable = response.ok || headers.has("Memento-Datetime");
+    headers.set("Cache-Control", cacheable? "public, max-age=" + (page == LISTING? 86400 : 604800) : "no-store");
     let body = response.body;
     if (page) {
         if (page == WAYBACK) headers.set("X-Wayback-URL", target.href);

@@ -84,7 +84,7 @@
 930 IF A$ <> "  z" THEN PRINT "RSET failed" : FAILS = FAILS + 1
 940 DEL FT1.DAT
 950 DEL FT2.DAT
-955 GOSUB 2500 : GOSUB 2800
+955 GOSUB 2500 : GOSUB 2800 : GOSUB 3000 : GOSUB 3200
 960 IF FAILS THEN PRINT "FILEIO failed" ELSE PRINT "FILEIO passed"
 970 END
 1000 E = ERR : RESUME 430
@@ -168,6 +168,10 @@
 2678 DEL NUL
 2680 E = 0 : ON ERROR GOTO 2780 : OPEN "CON: 40" FOR OUTPUT AS #3
 2682 ON ERROR GOTO 0 : IF E <> 68 THEN PRINT "CON: 40 failed:"; E : FAILS = FAILS + 1
+2683 REM An error in PRINT # must restore STDOUT before the handler runs
+2684 DOS &H4400, 1 : N = DOS(3) : E = -1 : OPEN "FT3.DAT" FOR OUTPUT AS #3 : ON ERROR GOTO 2790 : PRINT #3, CHR$(256)
+2686 ON ERROR GOTO 0 : CLOSE #3 : DEL FT3.DAT
+2688 IF E <> N THEN PRINT "PRINT # error output failed:"; E : FAILS = FAILS + 1
 2690 RETURN
 2700 E = ERR : RESUME 2560
 2710 E = ERR : RESUME 2600
@@ -178,6 +182,7 @@
 2760 F = ERR : RESUME 2672
 2770 E = ERR : RESUME 2674
 2780 E = ERR : RESUME 2682
+2790 DOS &H4400, 1 : E = DOS(3) : RESUME 2686
 2800 REM A device (a named pipe) can't seek, so reading an item must leave the rest, whatever ends it
 2810 C$ = CHR$(13) : F$ = CHR$(10) : Q$ = CHR$(34)
 2820 OPEN "PIPE:FT" AS #1 : OPEN "PIPE:FT" AS #2
@@ -190,3 +195,32 @@
 2890 IF A$ <> "two" OR B$ <> "three" OR L$ <> "" OR C$ <> "end" OR NOT EOF(2) OR LOC(2) THEN PRINT "device LINE INPUT # failed" : FAILS = FAILS + 1
 2900 CLOSE
 2910 RETURN
+3000 REM A number that doesn't fit is an error at once (tested only if there's little space to fill, eg, on a diskette)
+3010 DOS &H3600 : N = DOS(0) * DOS(1) * DOS(2)
+3020 IF N > 100000 THEN RETURN
+3030 OPEN "FT3.DAT" FOR OUTPUT AS #3 : S$ = STRING$(250, 65)
+3040 FOR I = 1 TO N / 256 : PRINT #3, S$; : NEXT
+3050 E = 0 : ON ERROR GOTO 3130
+3060 FOR I = 1 TO 800 : PRINT #3, I : NEXT
+3070 IF E <> 61 OR I > 800 THEN PRINT "PRINT # disk full failed:"; E : FAILS = FAILS + 1
+3080 E = 0 : ON ERROR GOTO 3140 : PRINTF #3, USING "%d"; I
+3090 IF E <> 61 THEN PRINT "PRINTF # disk full failed:"; E : FAILS = FAILS + 1
+3100 E = 0 : ON ERROR GOTO 3150 : CLOSE #3
+3110 ON ERROR GOTO 0 : IF E THEN PRINT "CLOSE after disk full failed:"; E : FAILS = FAILS + 1
+3120 DEL FT3.DAT : RETURN
+3130 E = ERR : RESUME 3070
+3140 E = ERR : RESUME 3090
+3150 E = ERR : RESUME 3110
+3200 REM A trapped error must close the file of its line's own ":>", but not end the redirection of a GOSUB it's in
+3210 E = 0 : ON ERROR GOTO 3300
+3220 PRINT "x"; CHR$(256) :> FT3.DAT
+3230 DEL FT3.DAT : IF ERRORLEVEL THEN PRINT ":> error close failed" : FAILS = FAILS + 1
+3240 ON ERROR GOTO 3310 : GOSUB 3280 :> FT3.DAT
+3250 ON ERROR GOTO 0 : OPEN "FT3.DAT" FOR INPUT AS #3 : LINE INPUT #3, L$ : LINE INPUT #3, S$ : CLOSE #3
+3260 DEL FT3.DAT : DEL FT4.DAT : IF ERRORLEVEL OR E <> 2 OR L$ <> "in" OR S$ <> "out" THEN PRINT "GOSUB :> error failed:"; E; L$; S$ : FAILS = FAILS + 1
+3270 RETURN
+3280 PRINT "in"
+3285 PRINT CHR$(256) :> FT4.DAT
+3290 PRINT "out" : RETURN
+3300 E = E + 1 : RESUME 3230
+3310 E = E + 1 : RESUME 3290
