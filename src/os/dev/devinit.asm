@@ -18,7 +18,6 @@
 	include	cdc.inc
 
 DV_BUFLEN	equ	1024		; scratch buffer size (see DDPI_BUFPTR)
-DV_ROOM		equ	FDD_BUFSECS * 512 ; how far we move up (see chk_cpu)
 DV_SLACK	equ	32		; after DOS_FILE and CFG_FILE (see i9b)
 
 DEV	segment para public 'CODE'
@@ -110,7 +109,8 @@ DEFPROC	devinit,far
 ;
 ; The data is only the lines of the chosen configuration (see multi_cfg),
 ; which follow multi_cfg's copy of CFG_FILE, so we copy them to devinit_end,
-; over multi_cfg.
+; over multi_cfg.  That copy starts at mc_end, but we read the file at the
+; next sector boundary first (see sec_align), and then move it down.
 ;
 	push	di
 	push	cs
@@ -124,14 +124,20 @@ DEFPROC	devinit,far
 	mov	es:[cfg_info],bx
 	cmp	byte ptr [bx],0		; was CFG_FILE found?
 	jne	d1			; no, so leave it empty
-	push	di
 	mov	di,offset mc_end
-	call	rd_file
-	call	multi_cfg		; CS:SI -> lines to keep, CX = length
-	pop	di
+	call	sec_align
+	push	di
+	call	rd_file			; ES:DI -> end of the file's data
+	pop	si
 	push	ds
 	push	cs
 	pop	ds
+	mov	cx,di
+	sub	cx,si			; CX = its length
+	mov	di,offset mc_end
+	rep	movsb
+	call	multi_cfg		; DS:SI -> lines to keep, CX = length
+	mov	di,offset devinit_end
 	rep	movsb
 	pop	ds
 d1:	mov	byte ptr es:[di],0	; null-terminate the CFG_FILE data
@@ -293,6 +299,7 @@ i4:	pop	ax		; recover the driver's code selector
 	mov	[FDD_DEVICE]._SEG,ax
 	mov	al,[bp].DDPI_UNITS
 	mov	[FDD_UNITS],al
+	call	tmp_ddbuf
 	jmp	short i6
 i5:	cmp	word ptr [si].DDH_NAME,'DC'	; the CDD driver ("CD...")?
 	je	i5a			; yes
@@ -343,6 +350,13 @@ i9:	add	sp,DDP_MAXSIZE
 ; we loaded DOS_FILE into, and allocate DOS_FILE's new home, which is the
 ; first free block, right after the drivers.
 ;
+; In protected mode, FDD's buffer goes right after the drivers, now that they
+; can't grow, in place of our own code (nothing uses the buffer until DOS_FILE
+; does), so we free our own block first.  The buffer is a block that FDD owns,
+; and DOS_FILE's new home, which follows it, must start in the first 64K, too,
+; so if there isn't room for all of the buffer, it holds fewer sectors (which
+; only makes diskettes slower).
+;
 ; That home overlaps our block, and the 8086 CPU puts a free MCB at the end of
 ; it, so the block must reach devinit_end at least, or that MCB could land on
 ; code or data we still need.  We allocate that much first, to learn the
@@ -355,23 +369,41 @@ i9:	add	sp,DDP_MAXSIZE
 	call	cpu_blk
 	pop	di
 	cmp	cs:[dos_end],0		; did chk_cpu load DOS_FILE?
-	jne	i9a			; yes
-	push	di
+	je	i9r			; no
+	call	dv_free			; yes (protected mode)
+	mov	ax,16
+	push	ax			; (any length will do; see i9b)
+	mov	bx,cs:[fdd_buf]
+	test	bx,bx			; is there an FDD driver?
+	jz	i9a			; no
+	add	bx,cs:[fdd_addr]	; DS:BX -> its FDDBUF
+	mov	cx,di			; CX = end of the drivers
+	mov	ax,-16
+	sub	ax,cx
+	shr	ah,1			; AH = # sectors there's room for
+	cmp	ah,[bx].FB_SECS		; enough?
+	jae	i9p			; yes
+	mov	[bx].FB_SECS,ah		; no
+i9p:	call	set_ddbuf		; BX = FDD's data selector, DI = length
+	sub	dx,dx			; DX:CX = address
+	sub	si,si			; SI:DI = length
+	mov	ax,(CPU_ALLOC SHL 8) OR MEMF_AT OR MEMF_NONE
+	call	cpu_chk
+	jmp	short i9a
+i9r:	push	di
 	call	dv_down			; no (real mode), so load it now
 	call	load_dos
 	pop	di			; DI = end of the drivers again
-i9a:	mov	ax,cs:[dv_addr]
+	mov	ax,cs:[dv_addr]
 	add	ax,offset devinit_end
 	sub	ax,di
 	push	ax			; AX = length through devinit_end
-	mov	cx,cs:[dv_addr]
-	mov	ah,CPU_FREE
-	call	cpu_blk
-	mov	cx,cs:[dos_pkt].MV_SRC.LW
+	call	dv_free
+i9a:	mov	cx,cs:[dos_pkt].MV_SRC.LW
 	mov	dx,cs:[dos_pkt].MV_SRC.HW
 	mov	ah,CPU_FREE
 	call	cpu_chk
-	pop	di			; DI = length through devinit_end
+	pop	di			; DI = length (from above)
 	mov	ax,(CPU_ALLOC SHL 8) OR MEMF_LOW OR MEMF_NONE
 	call	cpu_blk			; DX:CX = address (in the first 64K)
 ;
@@ -592,7 +624,8 @@ DEFPROC	pick_dos
 	cmp	[si].BPB_FATSECS,0	; is it a FAT32 volume?
 	je	pd7			; yes
 	mov	bx,offset dos_file32
-	mov	di,es:[buf_off]		; ES:DI -> scratch buffer
+	mov	di,es:[buf_off]
+	call	sec_align		; ES:DI -> scratch buffer
 	call	find_root		; ES:DI -> DIRENT
 	jc	pd8			; there's no BASDOS32.COM
 	mov	bx,es:[cfg_info]
@@ -621,16 +654,12 @@ ENDPROC	pick_dos
 ; boot code's read_file (see load_dos); otherwise, i9 loads it, once the
 ; drivers that unloaded or shrank have made room.
 ;
-; If protected mode is available, the FDD driver will grow by up to a track
-; (see ddfdd_init), moving the drivers after it up, so we move up first, and
-; include the room in the drivers' block (which i9 shrinks to fit), less the
-; 8086 CPU, which is next and always unloads itself then (see its ddcpu_init),
-; since our new address still has to be in the first 64K.  If not,
-; the 80386 CPU unloaded itself and the drivers after it moved down, so we
-; move down to the end of the drivers (plus a paragraph for our MCB), rather
-; than leave a gap below us.  Either way, we also leave room for the CDD
-; driver to grow by a sector (see ddcdd_init), since in real mode, the drivers
-; before it may not have shrunk by that much.
+; Either way, the first driver has unloaded itself or shrunk, moving the
+; drivers after it down, so we move, too, to the end of the drivers, plus a
+; paragraph for our MCB and room for the CDD driver to grow by a sector (see
+; ddcdd_init), since the drivers before it may not have shrunk by that much;
+; the room is part of the drivers' block, which i9 fits to them.  Our new
+; address must be in the first 64K (tools/misc/chkdev.js checks that).
 ;
 ; Finally, if protected mode is available, we switch to it for good (see
 ; CPU_PMODE): our CS, DS, ES, and SS become selectors, and we give the link to
@@ -671,11 +700,7 @@ cu1:	push	si
 	call	pick_dos		; BASDOS.COM or BASDOS32.COM?
 	pop	ax
 	add	di,CD_SECBYTES
-	test	ah,CPUF_PMOK		; is protected mode available?
-	jz	cu1b			; no
-	add	di,DV_ROOM		; yes, so the drivers need more room
-	sub	di,[si]			; (less the 8086 CPU, which unloads)
-cu1b:	call	dv_move			; (and continue with the copy)
+	call	dv_move			; (and continue with the copy)
 	mov	[bp].DDP_PTR._SEG,cs	; (protected mode replaces it)
 	mov	cx,si
 	sub	di,si			; DI = length of the drivers left
@@ -729,7 +754,8 @@ ENDPROC	chk_cpu
 ; dv_move
 ;
 ; Moves our code and CFG_FILE data to DI + 16 (the 8086 CPU puts our MCB
-; at DI) and continues with the copy, which has our new address.
+; at DI) and continues with the copy, which has our new address.  The copy can
+; overlap this code, so CPU_MOVE returns to the copy, not here.
 ;
 ; Inputs:
 ;	DI = end of the drivers
@@ -753,16 +779,15 @@ DEFPROC	dv_move
 	mov	es:[dv_addr],cx		; (the copy has our new address)
 	mov	cx,es:[buf_off]		; CX = our code and CFG_FILE length
 	mov	es:[mv_pkt].MV_LEN.LW,cx
-	mov	bx,offset mv_pkt	; ES:BX -> MOVEPKT
-	mov	ah,CPU_MOVE
-	call	cpu_chk
 	mov	ax,es:[dv_addr]
 	mov	cl,4
 	shr	ax,cl
 	push	ax
 	mov	ax,offset dvm1
-	push	ax
-	db	OP_RETF			; continue with the copy
+	push	ax			; far "return" address -> the copy
+	mov	bx,offset mv_pkt	; ES:BX -> MOVEPKT
+	mov	ah,CPU_MOVE
+	jmp	far ptr DDINT_CPU
 dvm1:	push	cs
 	pop	es
 	mov	es:[dv_data],cs
@@ -793,9 +818,7 @@ ENDPROC	dv_move
 	ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	dv_down
 	push	di
-	mov	cx,cs:[dv_addr]
-	mov	ah,CPU_FREE
-	call	cpu_blk
+	call	dv_free
 	pop	di
 	push	cs
 	pop	es
@@ -806,6 +829,121 @@ DEFPROC	dv_down
 	add	di,DV_BUFLEN		; DI = length of our block
 	jmp	claim
 ENDPROC	dv_down
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dv_free
+;
+; Frees our own block (we can still run in it until something else uses it).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	devinit, dv_down
+;
+DEFPROC	dv_free
+	mov	cx,cs:[dv_addr]
+	mov	ah,CPU_FREE
+	jmp	cpu_blk
+ENDPROC	dv_free
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; tmp_ddbuf
+;
+; In protected mode, FDD's buffer will follow the last driver (see i9), but
+; the HDD driver needs a sector of it to read MBRs, so until then, FDD uses
+; the last sector of the room that chk_cpu left for the drivers to grow (only
+; CDD needs that room, and it doesn't use the buffer).
+;
+; Inputs:
+;	DS:SI -> FDD driver (DS = the first 64K)
+;	SS:BP -> DDPI, with the offset of the driver's FDDBUF in DDP_CONTEXT
+;
+; Outputs:
+;	In protected mode, fdd_addr and fdd_buf set (see set_ddbuf)
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	devinit
+;
+	ASSUME	CS:DEV, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	tmp_ddbuf
+	mov	bx,[bp].DDP_CONTEXT
+	cmp	[si+bx].FB_SECS,0	; protected mode?
+	je	tb9			; no
+	push	cx
+	push	dx
+	push	di
+	push	es
+	mov	es,cs:[dv_data]
+	ASSUME	ES:DEV
+	mov	es:[fdd_addr],si
+	mov	es:[fdd_buf],bx
+	mov	cx,es:[dv_addr]
+	sub	cx,16 + 512
+	call	set_ddbuf
+	pop	es
+	ASSUME	ES:NOTHING
+	pop	di
+	pop	dx
+	pop	cx
+tb9:	ret
+ENDPROC	tmp_ddbuf
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_ddbuf
+;
+; Tells the FDD driver where its buffer is, in protected mode: the driver
+; addresses the buffer with its own data selector, so we also change that
+; selector's length to include the buffer.
+;
+; Inputs:
+;	CX = address of the buffer
+;	DS = the first 64K
+;	fdd_addr and fdd_buf set
+;
+; Outputs:
+;	BX = FDD's data selector, DI = length of the buffer
+;
+; Modifies:
+;	AX, BX, DX, DI
+;
+; Called by:
+;	devinit, tmp_ddbuf
+;
+DEFPROC	set_ddbuf
+	push	si
+	mov	si,cs:[fdd_addr]
+	mov	bx,cs:[fdd_buf]
+	mov	di,cx
+	sub	di,si			; DI = buffer's offset in the driver
+	mov	[si+bx].FB_PTR._OFF,di
+	mov	ah,[si+bx].FB_SECS
+	mov	al,0
+	shl	ax,1			; AX = length of the buffer
+	push	cx
+	push	ax
+	add	di,ax			; DI = new length for the selector
+	mov	bx,[si].DDH_DATA
+	sub	si,si			; SI:DI = length
+	mov	ah,CPU_SETLIM
+	call	cpu_chk
+	pop	di
+	pop	cx
+	pop	si
+	ret
+ENDPROC	set_ddbuf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -998,8 +1136,9 @@ ENDPROC	fit_sels
 ;
 ; Called by:
 ;	chk_cpu, devinit (via cpu_blk, via cpu_chk),
-;	dv_down (also via cpu_blk), dv_move (via cpu_chk),
-;	fit_sels (via cpu_chk), get_sels (via cpu_chk), load_dos (via cpu_chk)
+;	dv_down, dv_free (via cpu_blk), fit_sels (via cpu_chk),
+;	get_sels (via cpu_chk), load_dos (via cpu_chk),
+;	set_ddbuf (via cpu_chk)
 ;
 DEFPROC	claim
 	mov	ax,(CPU_ALLOC SHL 8) OR MEMF_AT OR MEMF_NONE
@@ -1049,6 +1188,34 @@ DEFPROC	rd_file
 	db	OP_RETF			; "call" the boot code
 rf9:	ret
 ENDPROC	rd_file
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; sec_align
+;
+; Rounds a buffer's address up to a multiple of 512, so that no sector read
+; into it crosses a 64K boundary, which the ROM can't do.
+;
+; Inputs:
+;	CS:DI -> buffer (before chk_cpu moves us)
+;
+; Outputs:
+;	CS:DI -> buffer (up to 511 bytes higher)
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	devinit, pick_dos
+;
+DEFPROC	sec_align
+	mov	ax,cs:[dv_addr]
+	add	ax,di
+	neg	ax
+	and	ax,511			; AX = # bytes to the next boundary
+	add	di,ax
+	ret
+ENDPROC	sec_align
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1206,6 +1373,8 @@ ENDPROC	chk_skip
 	DEFWORD	dv_data,0		; our data segment (or selector)
 	DEFWORD	drv_addr,0		; drivers' block (see chk_cpu)
 	DEFWORD	dos_end,0		; offset of the end of DOS_FILE
+	DEFWORD	fdd_addr,0		; FDD driver's address
+	DEFWORD	fdd_buf,0		; offset of its FDDBUF (see set_ddbuf)
 
 pcb_file	db	"PCBOOT  BIN"		; see pc_boot
 dos_file32	db	"BASDOS32COM"		; see pick_dos

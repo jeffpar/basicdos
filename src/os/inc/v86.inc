@@ -31,8 +31,8 @@
 ;	start every 32K, and each covers the 64K there (or what remains), so
 ;	anything smaller than 32K at linear address L can be reached through
 ;	selector AX + (L SHR 15) * 8.  The machine also maps the ROMs
-;	(C0000h-FFFFFh, read-only) and wraps the 64K above 1Mb to the first
-;	64K, as an 8086 does.  If DX is a console's video memory selector (from
+;	(C0000h-FFFFFh, where writes do nothing) and wraps the 64K above 1Mb
+;	to the first 64K, as an 8086 does.  If DX is a console's video memory selector (from
 ;	IOCTL_GETMODE with CL = 1), the machine has that memory, too, at the
 ;	start of its frame (eg, a console's text page at B8000h, as page 0
 ;	would be, or a buffer that holds the console's virtual page, at

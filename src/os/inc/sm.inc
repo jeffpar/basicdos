@@ -17,12 +17,16 @@
 VGA_GCIDX	equ	3CEh	; graphics controller index (data at 3CFh)
 GC_SETRES	equ	00h	; set/reset (the color to write)
 GC_ENABLE	equ	01h	; enable set/reset (for each plane)
+GC_COMPARE	equ	02h	; color to compare (in read mode 1)
 GC_FUNC		equ	03h	; data rotate and function select
 GC_READMAP	equ	04h	; read map select (the plane to read)
 GC_MODE		equ	05h	; read and write modes
+GC_READ1	equ	08h	; (its bit for read mode 1)
 GC_MASK		equ	08h	; bit mask (the pixels to write)
 VGA_SEQIDX	equ	3C4h	; sequencer index (data at 3C5h)
 SEQ_MAP		equ	02h	; map mask (the planes to write)
+VGA_ATTR	equ	3C0h	; attribute controller index and data
+VGA_STATUS	equ	3DAh	; status (reading it makes VGA_ATTR an index)
 
 SM_MODE		equ	12h	; the video mode
 SM_EGAMODE	equ	10h	; the EGA's (640x350, with more than 64K)
@@ -120,6 +124,12 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 ; console that has its own (see gfx_far), which also has a function WGFX_ROW
 ; bytes in that returns the offset of row DX there.
 ;
+; A console in one of the EGA or VGA's graphics modes has an entry, too, for
+; colors 0-15 (or 0-255, in mode 13h) and that mode's pixels.  Its images have
+; a byte for each pixel in mode 13h; in the other modes, each row is a row of
+; bits for plane 0, and then for planes 1-3.  WGF_SCAN gets a row of bits,
+; each set if its pixel is WG_COLOR, for WG_LEN * 8 pixels of row WG_Y1.
+;
 ; While such a console isn't attached to a window, or the window is hidden
 ; (eg, by SHIFT-TAB), GFXDRAW draws its text and graphics in a buffer instead,
 ; for a window # of 0 (with WINDOW_TEXT): one bit per pixel for plane 0
@@ -138,7 +148,8 @@ GBUF_LEN	equ	16002	; both planes, and a word, since draw_bits can
 				; read a byte past the last row
 
 WGFX		struc
-WG_WIN		db	?	; window # (VKD$ sets this)
+WG_WIN		db	?	; window # (VKD$ sets this), or WGW_* bits for
+				; a console that has the screen
 WG_FUNC		db	?	; WGF_* function
 WG_X1		dw	?	; the line's ends, or the rectangle's corners
 WG_Y1		dw	?
@@ -161,7 +172,22 @@ WGF_GET		equ	3
 WGF_PUT		equ	4	; plus PUT's action (see PUT_OPS): XOR, PSET,
 WGF_LAST	equ	8	; PRESET, OR, or AND
 WGF_SAVE	equ	9	; copy the window to the buffer (VKD$ only)
+WGF_SCAN	equ	9	; or without a window (and only in the EGA and
+				; VGA's modes), get a row of bits
 WGF_LOAD	equ	10	; or the buffer to the window (VKD$ only)
+
+;
+; WG_WIN's bits for a console that has the screen: the mode's format, which is
+; 0 in modes 4 and 5, WGW_BIT in mode 6, WGW_BIT + WGW_PLANES in modes 0Eh,
+; 10h, and 12h (plus WGW_HALF in mode 0Dh), and WGW_BYTE in mode 13h.
+;
+WGW_BIT		equ	01h	; 1 bit per pixel (in each plane)
+WGW_PLANES	equ	02h	; 4 planes
+WGW_HALF	equ	04h	; with 40 bytes per row instead of 80
+WGW_BYTE	equ	08h	; 8 bits per pixel, with 320 bytes per row
+WGW_EGA		equ	0Eh	; (any of those three)
+WGW_PAT		equ	80h	; WG_COLOR is a byte of pixels to repeat
+				; (WGF_FILL in modes 4-6 only)
 
 ;
 ; GFXDRAW calls INT 10h with AH = VIDEO_WINDOW, and the rectangle of pixels

@@ -380,8 +380,11 @@ ENDPROC	ddcom_write
 ; waits for any repaint to end, CT_BUSY makes switch_to wait for the IOCTL to
 ; end, and then we make any switch that waited.
 ;
+; IOCTL_PARMS is about the port, not a console, so it needs no context.
+;
 ; Inputs:
 ;	CX = context, if any
+;	DX = card #
 ;	ES:DI -> DDPRW
 ;
 ; Outputs:
@@ -395,6 +398,8 @@ ENDPROC	ddcom_write
 ;
 	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
 DEFPROC	ddcom_ioctl
+	cmp	es:[di].DDP_CODE,IOCTL_PARMS
+	je	dio9			; (which doesn't need a context)
 	jcxz	dio8			; no context
 	mov	ds,cx
 	ASSUME	DS:NOTHING
@@ -423,6 +428,37 @@ dio0j:	pop	es
 	popf
 	ret
 dio8:	jmp	ddcom_none		; unsupported IOCTL
+dio9:	mov	bx,dx
+	add	bx,bx			; BX = card # * 2
+	mov	ax,BIOS
+	mov	ds,ax
+	ASSUME	DS:BIOS
+	mov	dx,[RS232_BASE][bx]
+	ASSUME	DS:NOTHING
+	add	dx,REG_LCR
+	pushf
+	cli				; (our handler needs the RBR and IER)
+	in	al,dx
+	xchg	cx,ax			; CL = LCR
+	mov	al,LCR_DLAB
+	out	dx,al			; select the divisor latch
+	sub	dx,REG_LCR
+	in	al,dx
+	mov	bl,al
+	inc	dx
+	in	al,dx
+	mov	bh,al			; BX = divisor
+	add	dx,REG_LCR - 1
+	mov	al,cl
+	out	dx,al			; restore the LCR
+	popf
+	and	ax,1Fh
+	mov	cl,5
+	shl	bx,cl
+	or	ax,bx
+	mov	es:[di].DDP_CONTEXT,ax
+	mov	es:[di].DDP_STATUS,DDSTAT_DONE
+	ret
 ENDPROC	ddcom_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1102,6 +1138,8 @@ dco1:	lodsb
 	je	dco0			; yes, so there are no parms
 	cmp	al,':'			; colon separator?
 	jne	dco1			; no, so keep looking
+	cmp	byte ptr [si],'?'	; "COMn:?" (see IOCTL_PARMS)?
+	je	dco0			; yes, so leave the port alone
 	call	get_parms
 	jc	dco7d			; invalid parameter (eg, terminal type)
 	sub	di,di			; DI = 0 (no console to copy)

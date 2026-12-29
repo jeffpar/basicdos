@@ -32,7 +32,9 @@ CODE	segment byte public 'CODE'
 	EXTLONG	<video_int>
 	extrn	ddvkd_int10:far
 	extrn	ddvkd_req:far
-	EXTNEAR	<add_packet,alloc_sys,chk_context,ddvkd_getchar>
+	extrn	gfx_far:far
+	EXTNEAR	<add_packet,alloc_sys,chk_blocked,chk_context>
+	EXTNEAR	<ddvkd_getchar,get_font>
 	EXTNEAR	<ddvkd_getclr,ddvkd_getmode,ddvkd_none,ddvkd_setclr>
 	EXTNEAR	<ddvkd_setkeys,ddvkd_setmode,free_buf,get_cursor,get_sesctx>
 	EXTNEAR	<scroll>
@@ -42,6 +44,7 @@ CODE	segment byte public 'CODE'
 win_draw	dd	0	; -> GFXDRAW (see draw_window)
 	public	win_gate,gfx_seg
 win_gate	dw	0	; call gate to gfx_gate (see ddvkd_init)
+gfx_ptr		dw	0	; (gfx_far's offset in gfx_seg)
 gfx_seg		dw	0	; gfx_far's segment (or selector), if any
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -590,18 +593,10 @@ gsm0a:	cmp	cl,0Dh
 	jb	gsm0b
 	cmp	cl,13h			; one of an EGA or VGA's modes?
 	ja	gsm0b			; no
-	test	[adapters],ADAPTER_EGA	; is it one?
-	jz	gsm8			; no
-	cmp	cl,SM_EGAMODE		; one of a VGA's modes?
-	jbe	gsm0b			; no
-	push	bx
-	mov	ax,VIDEO_GETDCC
-	pushf
-	call	[video_int]
-	pop	bx
-	cmp	al,1Ah			; is it a VGA?
-	jne	gsm8			; no
+	call	chk_ega			; does its adapter have it?
+	jc	gsm8			; no
 gsm0b:	jmp	ddvkd_setmode
+gsm8:	jmp	ddvkd_none
 gsm0:	push	cx
 	call	gfx_end
 	pop	cx
@@ -634,8 +629,65 @@ gsm2:	inc	cx
 	call	win_colors
 	mov	dx,ds:[CT_CURMIN]
 	jmp	update_cursor		; home the cursor (and clear carry)
-gsm8:	jmp	ddvkd_none
 ENDPROC	gfx_setmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_ega
+;
+; Checks whether the context's adapter has one of the graphics modes that only
+; an EGA or VGA has.  An EGA has none above 10h, which also needs an Enhanced
+; Color Display (which is what switch settings of 2, 3, 8, and 9 mean) and
+; more than 64K.
+;
+; Inputs:
+;	CL = mode (0Dh-13h)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if so, set if not
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfx_getmode, gfx_setmode
+;
+DEFPROC	chk_ega
+	test	[adapters],ADAPTER_EGA
+	jz	cke8
+	cmp	ds:[CT_PORT].LB,0B4h	; is its display monochrome?
+	je	cke8			; yes
+	cmp	cl,SM_EGAMODE		; one of the high resolution modes?
+	cmc
+	jnc	cke9			; no
+	push	bx
+	mov	ax,VIDEO_GETDCC
+	pushf
+	call	[video_int]
+	cmp	al,1Ah			; is it a VGA?
+	je	cke7			; yes (and carry is clear)
+	cmp	cl,SM_EGAMODE		; no, so is it a VGA's mode?
+	stc
+	jne	cke7			; yes
+	push	cx
+	mov	ah,VIDEO_ALTSEL
+	mov	bl,VALT_EGAINFO
+	pushf
+	call	[video_int]		; BL = memory, CL = switches
+	and	cl,0Eh
+	cmp	cl,8
+	je	cke1
+	cmp	cl,2
+	stc
+	jne	cke2			; no Enhanced Color Display
+cke1:	cmp	bl,1			; (carry set if it has only 64K)
+cke2:	pop	cx
+cke7:	pop	bx
+	ret
+cke8:	stc
+cke9:	ret
+ENDPROC	chk_ega
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -827,14 +879,23 @@ ENDPROC	gfx_setclr
 ; ES, or in a graphics mode in a window, a call gate to gfx_gate, which does
 ; what gfx_request does.  There's no gate (DX = 0) in real mode, or if the
 ; context isn't the session's own, which is the only one that gfx_gate can
-; find.  The only console has no entry, and doesn't know that (see
+; find.  A program needs the gate for an EGA or VGA's modes, too, but only in
+; protected mode, where it can't use the ports that gfx_far uses (or at least
+; not on an 80286).  The only console has no entry, and doesn't know that (see
 ; ddvkd_init), but nor is there room for a program that would ask.
 ;
+; For CL = 5, it checks whether the context's adapter has one of the EGA or
+; VGA's graphics modes (so there's no need to set one to find out), and for
+; CL = 6, it returns the name of the context's font (see get_font).
+;
 ; Inputs:
-;	As for ddvkd_getmode, or CL = 4
+;	As for ddvkd_getmode, or CL = 4, or CL = 5 and DX = mode (0Dh-13h),
+;	or CL = 6 and DX = position in the font's name
 ;
 ; Outputs:
-;	As for ddvkd_getmode, or DX = the entry's selector (0 if none)
+;	As for ddvkd_getmode, or DX = the entry's selector (0 if none), or DX
+;	= -1 if the adapter doesn't have that mode (unchanged if it does), or
+;	DX = a character of the font's name (0 if none)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
@@ -846,6 +907,7 @@ ENDPROC	gfx_setclr
 DEFPROC	gfx_getmode
 	cmp	cl,4			; the drawing entry?
 	je	ggm2			; yes
+	ja	ggm5			; no, a mode to check
 	cmp	cl,1			; video memory?
 	jne	ggm1			; no
 	cmp	ds:[CT_GBUF],0		; (which clears carry)
@@ -857,13 +919,25 @@ ggm2:	call	get_sesctx		; AX = this session's context
 	mov	cx,ds
 	mov	dx,[gfx_seg]
 	cmp	ds:[CT_GBUF],0		; in a graphics mode in a window?
+	jne	ggm3			; yes
+	cmp	ds:[CT_MODE],0Dh	; or one of the EGA or VGA's modes?
+	jb	ggm8			; no
+	cmp	[win_gate],0		; yes, but is there a gate?
 	je	ggm9			; no (and carry is clear)
-	sub	dx,dx
-	cmp	ax,cx			; yes, but is it this context?
+ggm3:	sub	dx,dx
+	cmp	ax,cx			; is it this context?
 	jne	ggm8			; no
 	mov	dx,[win_gate]
 ggm8:	clc
 ggm9:	ret
+ggm5:	cmp	cl,6			; the font's name?
+	jne	ggm6			; no
+	jmp	get_font
+ggm6:	mov	cl,dl
+	call	chk_ega
+	jnc	ggm9
+	mov	dx,-1
+	jmp	ggm8
 ENDPROC	gfx_getmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -874,7 +948,8 @@ ENDPROC	gfx_getmode
 ; (see WGFX and gfx_draw), for a program in a graphics mode for a window;
 ; otherwise, it's ddvkd_getchar's.  If the session manager has ended, and
 ; GFX.DLL with it, the program waits until another one attaches the context to
-; a window (see set_window).
+; a window (see set_window).  In one of the EGA or VGA's modes, gfx_far draws,
+; and the program waits while the context doesn't have the screen.
 ;
 ; Only DOS has verified the caller's WG_DATA, so WGFX is copied before we use
 ; it, and GFX.DLL relies on just WG_LEN for the data's size.
@@ -918,8 +993,8 @@ grq1:	push	bp
 grq3:	call	gfx_chk			; can it (still) draw that?
 	jc	grq7			; no
 	cli
-	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
-	jl	grq4			; yes
+	call	gfx_ready		; can we draw now?
+	jnc	grq4			; yes
 	call	add_packet		; no, so wait (as ddvkd_write does)
 	jnc	grq3			; check again
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
@@ -944,7 +1019,8 @@ ENDPROC	gfx_request
 ; gfx_chk
 ;
 ; For gfx_gate and gfx_request: limits a program's WGFX to the mode's colors
-; and pixels, and checks that it's something a program can ask for.
+; and pixels, and checks that it's something a program can ask for.  In the
+; EGA and VGA's modes, gfx_far can draw anything (see gfx_draw).
 ;
 ; Inputs:
 ;	SS:BP -> WGFX
@@ -952,7 +1028,7 @@ ENDPROC	gfx_request
 ;
 ; Outputs:
 ;	Carry clear if so, set if it's not a WGF_* function, or the context
-;	isn't in a graphics mode for a window
+;	isn't in a graphics mode for a window, or one of the EGA or VGA's
 ;
 ; Modifies:
 ;	AX
@@ -962,7 +1038,12 @@ ENDPROC	gfx_request
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_chk
-	and	[bp].WG_COLOR,3
+	mov	al,WGF_SCAN
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
+	jb	gck0			; no
+	cmp	al,[bp].WG_FUNC		; (carry set if it's no function)
+	ret
+gck0:	and	[bp].WG_COLOR,3
 	or	[bp].WG_COLOR,WGFX_COLOR
 	mov	ax,319
 	cmp	[bp].WG_VX2,ax
@@ -981,19 +1062,50 @@ ENDPROC	gfx_chk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; gfx_ready
+;
+; Checks whether something can draw for the context now: GFX.DLL, in its
+; window (or buffer), or gfx_far, while it has the screen.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if so, set if its programs have to wait
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	gfx_draw, gfx_request
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_ready
+	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
+	jl	grd9			; yes (and carry is clear)
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
+	jb	grd9			; no (and carry is set)
+	mov	ax,ds
+	jmp	chk_blocked		; is it hidden?
+grd9:	ret
+ENDPROC	gfx_ready
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; gfx_draw
 ;
 ; Has GFX.DLL draw (or get) some of the context's pixels, with the same locks
-; as draw_window: in its window, or in its buffer (see get_win).  gfx_gate
+; as draw_window: in its window, or in its buffer (see get_win); or in one of
+; the EGA or VGA's modes, has gfx_far draw them on the screen.  gfx_gate
 ; has locked the session already, since it has to before it locks the BIOS:
 ; a program that's ended while only the BIOS is locked would leave it locked.
 ;
 ; Inputs:
-;	SS:BP -> WGFX (WG_WIN is set here)
+;	SS:BP -> WGFX (WG_WIN is set here for a window)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
-;	Carry clear if successful, set if GFX.DLL isn't there anymore
+;	Carry clear if successful, set if the program has to wait
 ;
 ; Modifies:
 ;	Any but BP, DS, and WGFX
@@ -1012,9 +1124,20 @@ DEFPROC	gfx_draw
 	inc	[bios_lock]
 	pop	ds
 	ASSUME	DS:NOTHING
-	call	get_win			; is GFX.DLL there?
-	stc
-	jns	gdr9			; no
+	call	gfx_ready		; can we draw now?
+	jc	gdr9			; no
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
+	jb	gdr1			; no
+	push	ds
+	push	ss
+	pop	ds
+	mov	si,bp			; DS:SI -> WGFX
+	mov	ax,VGA_SEG
+	mov	es,ax
+	call	dword ptr [gfx_ptr]	; (gfx_far, which clears carry)
+	pop	ds
+	jmp	short gdr9
+gdr1:	call	get_win
 	mov	[bp].WG_WIN,al
 	mov	dx,ds:[CT_GBUF]
 	mov	ah,WINDOW_GFX
@@ -1033,7 +1156,8 @@ ENDPROC	gfx_draw
 ; gfx_gate
 ;
 ; What gfx_request does, without a request: a ring 3 program in a graphics
-; mode for a window calls this through the call gate that gfx_getmode returns
+; mode for a window (or one of the EGA or VGA's) calls this through the call
+; gate that gfx_getmode returns
 ; (see ddvkd_init), so we're at ring 0, on its session's ring 0 stack, with
 ; the gate's frame (IP, CS, SP, and SS).  Nothing in DOS knows that we're
 ; here, so the session can be switched, or its program ended, whenever it's
@@ -1047,7 +1171,7 @@ ENDPROC	gfx_draw
 ;
 ; A caller that the gate can't help makes the request instead: one at ring 0
 ; (the gate didn't switch stacks), or with an address that isn't valid, or
-; with no GFX.DLL to draw anything (when gfx_request waits for one).
+; when nothing can draw yet (see gfx_ready), so gfx_request waits.
 ;
 ; Inputs:
 ;	DS:SI -> WGFX
@@ -1118,7 +1242,7 @@ ggt2:	mov	ah,DOS_UTL_LOCK
 	mov	ds,ax
 	call	gfx_chk			; can it draw that?
 	jc	ggt6			; no
-	call	gfx_locked		; (carry set if GFX.DLL isn't there)
+	call	gfx_locked		; (carry set if it has to wait)
 	jmp	short ggt8
 ggt6:	mov	ah,DOS_UTL_UNLOCK
 	call	far ptr DDINT_UTIL

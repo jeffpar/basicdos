@@ -1169,6 +1169,7 @@ mi2:	sub	cx,cx
 ; depends on the kernel).
 ;
 mi2a:	push	bx
+	mov	dx,SIG_BASICDOS		; (not MSDOS's version of them)
 	mov	ah,DOS_MSC_GETVARS
 	int	21h			; ES:BX -> DOSVARS (at DV_MEM_SIZE)
 	ASSUME	ES:NOTHING

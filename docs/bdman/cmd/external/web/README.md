@@ -27,7 +27,7 @@ The network's gateway (see [FETCH](../fetch/#the-network)) serves its own host n
 
 	WEB /D:1996-12-01 www.microsoft.com
 
-displays Microsoft's home page as it was in October 1996.  Links go to pages from the same date (eg, relative links go to the same host), and pages from other hosts work the same way, as long as the Archive has a capture of them; one that it doesn't have is `Unable to find` *address*.  The date is sent to the gateway in an `Accept-Datetime` header, as the Memento protocol (RFC 7089) does.  Pages are the bytes the Archive captured, so a page's accented characters are displayed as the PC's characters only when they're written as HTML entities (eg, `&eacute;`).
+displays Microsoft's home page as it was in October 1996.  Links go to pages from the same date (eg, relative links go to the same host), and pages from other hosts work the same way, as long as the Archive has a capture of them; one that it doesn't have is `Unable to find` *address* (unless the network's gateway is tools/net/gateway.js, which then gets the page from the live site, so the page's first line has no date; it does that for every page while the Archive is refusing its requests).  The date is sent to the gateway in an `Accept-Datetime` header, as the Memento protocol (RFC 7089) does.  Pages are the bytes the Archive captured, so a page's accented characters are displayed as the PC's characters only when they're written as HTML entities (eg, `&eacute;`).
 
 ### Limits
 

@@ -496,10 +496,11 @@
 	IF UCASE$(LEFT$(A$, 3)) = W$ + "M:" AND LEN(A$) > 3 THEN MP = 1 : NH$ = MID$(A$, 4) : GOTO 1010
 	IF LEFT$(A$, 1) = W$ OR I = 2 THEN GOTO 9990
 	I = I + 1 : Z = INSTR(A$ + " ", " ") : IF I = 1 THEN SEED = VAL("&H" + LEFT$(A$, Z - 1)) ELSE L = VAL(A$)
+	IF I = 1 AND HEX$(SEED) <> UCASE$(LEFT$(A$, Z - 1)) THEN GOTO 9990
 	IF I = 1 AND Z < LEN(A$) THEN I = 2 : L = VAL(MID$(A$, Z))
 1010	J = J + 1 : A$ = ARG$(J)
 	WEND
-	IF L < 1 THEN L = 1
+	IF L < 1 THEN GOTO 9990
 	' The console's size (IOCTL &HD1) sets the view of the map (VW by VH,
 	' see FOLLOW), which needs 36 or more columns and 20 or more rows, and
 	' below 80 columns, the hint on the status row is shorter
@@ -816,4 +817,7 @@
 	DATA "<: Stairs Up    >: Stairs Down"
 	DATA ""
 	DATA "Press any key to continue"
-9990	END 80 ' BERR_USAGE
+9990	PRINT "Usage: BROGUE ["; W$; "M[:host]] [seed [level]]"
+	PRINT "  "; W$; "M     plays with other BROGUEs (on host's network)"
+	PRINT "  seed   the map to play, in hex (as BROGUE leaves in SEED$)"
+	PRINT "  level  the level to start at (1)" : END 1

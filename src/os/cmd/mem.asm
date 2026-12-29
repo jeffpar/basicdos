@@ -17,6 +17,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strFre,transParas,genUpper,memDetail,getCurDir,showPrompt>
+	EXTNEAR	<endLine>
 	EXTWORD	<CORE_END>
 	EXTSTR	<VER_FINAL,VER_DEBUG>
 
@@ -140,7 +141,9 @@ ENDPROC	cmdVer
 ; printPrompt
 ;
 ; Displays the prompt for the next command: the default prompt, or the one
-; that PROMPT$ describes (see showPrompt).
+; that PROMPT$ describes (see showPrompt).  If the last command left the cursor
+; in the middle of a line (eg, PRINT "X";, or TYPE of a file that doesn't end
+; with CR/LF), the prompt starts on the next line.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -155,6 +158,9 @@ ENDPROC	cmdVer
 ;	batNext, main
 ;
 DEFPROC	printPrompt
+	push	bx
+	call	endLine			; start a new line, if needed
+	pop	bx
 	push	ds
 	lea	di,[bx].LINEBUF
 	call	getCurDir		; SS:SI -> current drive and directory

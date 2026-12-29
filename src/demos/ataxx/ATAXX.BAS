@@ -331,4 +331,5 @@
 	K$ = "" : GOSUB 750 : QD = D : QX = DX : QY = DY : K$ = "" : IF QD THEN GOSUB 750
 	MM = 0 : M$ = T1$ : GOSUB 700 : K$ = "" : IF QD = 0 OR D = 0 THEN D = 0 : RETURN
 	D = VAL(MID$("536104728", 3 * SGN(QY + DY) + SGN(QX + DX) + 5, 1)) : RETURN
-990	END 80 ' BERR_USAGE
+990	PRINT "Usage: ATAXX [level]"
+	PRINT "  level  1-4: how many moves the computer looks ahead (2)" : END 1

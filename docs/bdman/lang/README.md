@@ -182,7 +182,7 @@ When a command fails, it displays an error message, and as in PC DOS, the progra
 
 ### Graphics and Sound
 
-On a color adapter, [SCREEN](../cmd/device/screen/#screen) 1 or 2 selects a graphics mode, where the [graphics commands](../cmd/device/graphics/) (CIRCLE, DRAW, GET, LINE, PAINT, PRESET, PSET, and PUT) can be used.  [PLAY](../cmd/device/sound/#play) plays music, and [SOUND](../cmd/device/sound/#sound) plays tones.
+On a color adapter, [SCREEN](../cmd/device/screen/#screen) 1 or 2 (or 13-19 on an EGA or VGA) selects a graphics mode, where the [graphics commands](../cmd/device/graphics/) (CIRCLE, DRAW, GET, LINE, PAINT, PRESET, PSET, and PUT) can be used.  [PLAY](../cmd/device/sound/#play) plays music, and [SOUND](../cmd/device/sound/#sound) plays tones.
 
 When a BAS program that used a graphics mode ends, BASIC-DOS restores the video mode it started with (even if the program returned to a text mode first), along with the colors the console had then (so a program's COLOR, like `COLOR 7,0,0`, can't leave the console's border black); otherwise, text-mode changes (eg, WIDTH 40) persist, as in Microsoft BASIC.
 

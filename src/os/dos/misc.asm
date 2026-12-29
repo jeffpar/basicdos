@@ -802,10 +802,11 @@ ENDPROC	msc_getswc
 ; (REG_BX-2), which is zero (see dosdata.asm).  Attempting to support most
 ; other variables would be pointless, because we don't have a Drive Parameter
 ; Table (just BPBs), the SFBs in our System File Table are completely
-; different, etc.
+; different, etc.  MSDOS.COM returns a list like PC DOS's instead, unless the
+; caller sets DX (see int21 in msdos.asm).
 ;
 ; Inputs:
-;	None
+;	REG_DX = SIG_BASICDOS (for MSDOS.COM; it isn't checked here)
 ;
 ; Outputs:
 ;	REG_ES:REG_BX-2 -> mcb_head

@@ -8,9 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's video code (scrolling, pages, and modes), which is linked
-; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdwin.asm,
-; vkdgfx.asm, and vkdfocus.asm (the rest of the code after con_opt, which
-; ends with the driver's initialization code).
+; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdfont.asm,
+; vkdwin.asm, vkdgfx.asm, and vkdfocus.asm (the rest of the code after con_opt,
+; which ends with the driver's initialization code).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -30,8 +30,9 @@ CODE	segment byte public 'CODE'
 	EXTBYTE	<adapters,bios_lock,max_cols,req_switch,shown_page>
 	EXTBYTE	<one_con,mode_hid,font_cell,font_rows,vio_ses>
 	EXTWORD	<bios_ctx,con_place,ct_focus,ct_head,mode_ctx>
-	EXTWORD	<save_seg,save_addr,vga_addr,vga_state,font_seg>
+	EXTWORD	<save_seg,save_addr,vga_addr,vga_state>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
+	EXTNEAR	<font_cursor,load_font,load_rows,rows_60>
 	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
 	EXTNEAR	<block_now,mark_scroll,set_vio,wait_now,wake_ctxs>
@@ -96,8 +97,10 @@ scr2:
 	jnz	scr2a			; no
 	or	bh,06h			; yes, so use 07h
 scr2a:	call	chk_graphics		; graphics mode?
-	jnc	scr3			; no
-	mov	bh,0			; yes, BH = fill pixels (background)
+	jc	scr2b			; yes
+	cmp	ah,3			; an EGA or VGA's?
+	jle	scr3			; no
+scr2b:	mov	bh,0			; yes, BH = fill pixels (background)
 ;
 ; The BIOS scrolls a context only if it has the entire screen (see mode_ctx
 ; and update_mode) or the context's page is displayed
@@ -374,6 +377,7 @@ ENDPROC	unlock_bios
 ;
 ; Outputs:
 ;	Carry set if the context's video mode is a (CGA) graphics mode (4-6)
+;	AH = its video mode - 4 (so signed, above 3 if it's an EGA or VGA's)
 ;
 ; Modifies:
 ;	AH
@@ -741,6 +745,8 @@ DEFPROC	set_rows
 	mov	ax,BIOS
 	mov	es,ax
 	ASSUME	ES:BIOS
+	mov	ch,[EGA_MISC_INFO-3]	; (the last row, eg, 29 in mode 12h)
+	inc	ch
 	and	[EGA_MISC_INFO],NOT 1
 	mov	bl,0
 	xchg	bl,ds:[CT_ROWS]
@@ -761,7 +767,10 @@ sr7a:	mov	ax,VIDEO_FONT8X8
 	mov	bl,0			; (font block 0)
 	pushf
 	call	[video_int]
-sr7b:	mov	ax,(VIDEO_ALTSEL SHL 8) OR 2
+sr7b:	cmp	ch,60			; 60 rows?
+	jne	sr7c			; no
+	call	rows_60			; yes, so 400 scan lines aren't enough
+sr7c:	mov	ax,(VIDEO_ALTSEL SHL 8) OR 2
 	mov	bl,VALT_SCANLINES
 	pushf
 	call	[video_int]
@@ -878,8 +887,8 @@ um6:	mov	ax,ds
 um6a:	push	bx
 	call	release_mode		; yes, so unblock them
 	pop	bx
-um7:	mov	ax,1003h
-	call	chk_graphics		; new mode graphics?
+um7:	call	chk_graphics		; new mode graphics?
+	mov	ax,1003h
 	jc	um8			; yes
 	sub	bl,4
 	cmp	bl,3			; old mode graphics?
@@ -1273,7 +1282,7 @@ ENDPROC	get_biosdata
 ; and this behavior seems to be true regardless of BIOS revision.  Bummer.
 ;
 ; A VGA's BIOS stores the values for its 16-line characters (13,14) instead,
-; which would put the cursor below the 8-line characters of 43 or 50 rows
+; which would put the cursor below the 8-line characters of 43 or more rows
 ; (see set_rows), so we use the CGA's values, which the BIOS converts with
 ; the rest (its cursor emulation), as an EGA's does.
 ;
@@ -1324,7 +1333,7 @@ ENDPROC	update_curtype
 ;
 ; Called by:
 ;	ddvkd_close, ddvkd_int09, ddvkd_int10, ddvkd_open, ddvkd_setkeys,
-;	release_mode, show_page (also via co9), update_mode
+;	ddvkd_setmode, release_mode, show_page (also via co9), update_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_opt
@@ -2909,321 +2918,6 @@ smd1:	mov	al,ds:[CT_MODE]
 	pop	ax
 smd9:	ret
 ENDPROC	set_mode
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; set_font (IOCTL_SETFONT)
-;
-; Gives an EGA or VGA's 25-row text modes a font of our own (eg, from MODE
-; FONT), which we keep in system memory and load after every mode set (see
-; load_font), until a request with no lines returns the adapter's own font.
-; A BASIC string holds at most 255 bytes, so a font can arrive in pieces:
-; each has the lines of characters DL and up, and the font is loaded once
-; it has its last character (FFh).  A font with fewer lines than the
-; adapter's characters (14 on an EGA, 16 on a VGA) gets blank lines above and
-; below each character, except that a line-drawing or block character
-; (B0h-DFh) repeats its top and bottom lines, so it still meets its
-; neighbors.
-;
-; Or if bit 7 of DH is set, the font is for as many rows as the adapter's scan
-; lines have room for (font_rows), so it's kept as it is, and only a mode set
-; that asks for those rows loads it (see ddvkd_setmode and load_rows); until
-; then, and in other consoles, 25-row modes use the adapter's own font.  Such
-; a font has at least 8 lines, for 50 rows at most.  There's only one font at
-; a time, whichever kind it is.  The only console has no fonts (see
-; ddvkd_init).
-;
-; Inputs:
-;	ES:DI -> DDPRW (DDPRW_ADDR -> the characters' lines)
-;	CX = length of the lines
-;	DL = first character
-;	DH = lines per character (0 for the adapter's own font), with bit 7
-;	set for a font with rows of its own
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry clear if successful
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	set_font
-	test	[adapters],ADAPTER_EGA	; is there an EGA or VGA?
-	jz	fn1			; no
-	cmp	ds:[CT_PORT].LB,0B4h	; is the context on it?
-	jne	fn2			; yes
-fn1:	jmp	ddvkd_none
-fn2:	mov	ax,VIDEO_GETDCC
-	pushf
-	call	[video_int]
-	mov	bx,(14 SHL 8) OR 1	; BH = an EGA's lines, BL = its font
-	cmp	al,1Ah			; a VGA?
-	jne	fn3			; no
-	mov	bx,(16 SHL 8) OR 4	; yes
-fn3:	mov	al,dh
-	and	al,7Fh			; AL = the font's lines
-	cmp	al,bh			; more than the adapter's?
-	ja	fn1			; yes
-	cmp	al,dh			; a font with rows of its own?
-	je	fn3b			; no
-	cmp	al,bh			; yes, so it must have fewer lines
-	je	fn1
-	cmp	al,8			; but no fewer than 8
-	jb	fn1
-fn3b:	push	di
-	push	es
-	push	bp
-	push	ds
-	lds	si,es:[di].DDPRW_ADDR	; DS:SI -> the characters' lines
-	mov	es,cs:[0].DDH_DATA
-	ASSUME	ES:CODE
-	test	dh,dh			; the adapter's own font?
-	jnz	fn4			; no
-	sub	cx,cx
-	mov	[font_cell],cl		; (no font; see set_rows)
-	mov	[font_rows],cl
-	xchg	cx,[font_seg]		; CX = our font, if any
-	jcxz	fn3a
-	call	free_buf
-fn3a:	mov	al,bl
-	mov	ah,VIDEO_FONT SHR 8	; AX = function for the adapter's font
-	mov	bl,0			; (font block 0)
-	jmp	short fn7
-fn4:	mov	bp,cx			; BP = length of the lines
-	mov	ax,[font_seg]
-	test	ax,ax			; do we have a font yet?
-	jnz	fn5			; yes
-	mov	ah,bh
-	xchg	di,ax			; DI = length of 256 characters
-	call	alloc_sys		; AX = its segment
-	jc	fn10
-	mov	[font_seg],ax
-fn5:	push	ax
-	mov	al,0
-	test	dh,dh			; does it have rows of its own?
-	jns	fn5a			; no
-	and	dh,7Fh
-	mov	al,25
-	mul	bh			; AX = the adapter's scan lines
-	div	dh			; AL = the font's rows
-	mov	bh,dh			; BH = its lines (so none are added)
-fn5a:	mov	[font_rows],al
-	mov	[font_cell],bh
-	pop	es			; ES = the font's segment
-	ASSUME	ES:NOTHING
-	mov	al,dl
-	mul	bh
-	xchg	di,ax			; ES:DI -> character DL's lines
-	sub	bh,dh			; BH = lines to add
-	mov	bl,bh
-	shr	bl,1			; BL = lines above
-	sub	bh,bl			; BH = lines below
-	mov	ch,0
-fn6:	mov	al,dh
-	cbw
-	sub	bp,ax			; lines for another character?
-	jb	fn8			; no
-	mov	al,dl
-	sub	al,0B0h
-	cmp	al,30h			; a line-drawing or block character?
-	sbb	ah,ah			; AH = FFh if so
-	mov	al,[si]
-	and	al,ah			; AL = its top line, or 0
-	mov	cl,bl
-	rep	stosb
-	mov	cl,dh
-	rep	movsb
-	mov	al,[si-1]
-	and	al,ah			; AL = its bottom line, or 0
-	mov	cl,bh
-	rep	stosb
-	inc	dl			; was that the last character?
-	jnz	fn6			; no
-	cmp	[font_rows],0		; yes; does it have rows of its own?
-	jne	fn8			; yes, so wait for a mode with them
-	call	font_regs		; no, so load the font
-;
-; The font is loaded now if the adapter is in a 25-row text mode (ie, no
-; context has another mode), or otherwise when one is set (see load_font).
-;
-fn7:	pop	ds			; DS = CONSOLE context again
-	cmp	[mode_ctx],0		; does a context have another mode?
-	jne	fn9			; yes
-	call	video_ctx
-	jmp	short fn9
-fn8:	pop	ds
-fn9:	pop	bp
-	pop	es
-	pop	di
-	clc
-	ret
-fn10:	pop	ds
-	pop	bp
-	pop	es
-	pop	di
-	jmp	ddvkd_none
-ENDPROC	set_font
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; load_font
-;
-; Loads our font (see set_font) after the BIOS has set a 25-row mode (see
-; set_rows), if it's a text mode, since every mode set loads the BIOS's font,
-; and if the font is for 25 rows.
-;
-; Inputs:
-;	DS = CONSOLE context (whose mode the BIOS just set)
-;	ES = BIOS
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, ES
-;
-; Called by:
-;	set_rows
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:BIOS, SS:NOTHING
-DEFPROC	load_font
-	cmp	[CRT_MODE],MODE_CO80	; a text mode (0-3)?
-	ja	lf9			; no
-	cmp	[font_rows],0		; does the font have rows of its own?
-	jne	lf9			; yes
-	push	cx
-	push	dx
-	push	bp
-	call	font_regs
-	pushf
-	call	[video_int]
-	pop	bp
-	pop	dx
-	pop	cx
-lf9:	ret
-ENDPROC	load_font
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; load_rows
-;
-; Loads our font (see set_font) after the BIOS has set a text mode for more
-; than 25 rows (see set_rows), if the font has those rows, which the BIOS then
-; gives us.  An 8-line font replaces the BIOS's 8x8 font for any rows (eg, for
-; a VGA's 43 rows, since they have 350 scan lines instead of 400).
-;
-; Inputs:
-;	CH = rows
-;	DS = CONSOLE context (whose mode the BIOS just set)
-;
-; Outputs:
-;	Carry clear if the font was loaded, set if it doesn't have the rows
-;
-; Modifies:
-;	AX, BX, ES
-;
-; Called by:
-;	set_rows
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	load_rows
-	cmp	ch,[font_rows]		; are these the font's rows?
-	je	lr1			; yes
-	cmp	[font_cell],8		; no, but does it have 8 lines?
-	stc
-	jne	lr9			; no
-lr1:	push	cx
-	push	dx
-	push	bp
-	call	font_regs
-	mov	al,VIDEO_FONTROWS AND 0FFh
-	pushf
-	call	[video_int]
-	mov	cx,ds:[CT_DEFTYPE]	; the mode set the cursor's type, too
-	call	fit_cursor		; (see update_mode)
-	mov	ah,VIDEO_SETCTYPE
-	pushf
-	call	[video_int]
-	pop	bp
-	pop	dx
-	pop	cx
-	clc
-lr9:	ret
-ENDPROC	load_rows
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; font_cursor
-;
-; If the context has the rows of our font (see set_font), converts a cursor
-; type for 8-line characters to the font's lines, since the BIOS's cursor
-; emulation is off (see set_rows): the bottom scan line moves down by the
-; difference, and so does the top one, unless it's in the top half.
-; fit_cursor does that whatever the context's rows are.
-;
-; Inputs:
-;	CX = cursor type (CH = top scan line, CL = bottom scan line)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	CX = cursor type
-;
-; Modifies:
-;	AX, CX
-;
-; Called by:
-;	load_rows (fit_cursor), set_curtype
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	font_cursor
-	mov	al,ds:[CT_CONDIM].HB
-	inc	ax			; AL = rows
-	cmp	al,[font_rows]		; the font's rows?
-	jne	fc9			; no
-	DEFLBL	fit_cursor,near
-	mov	al,[font_cell]
-	sub	al,8			; AL = lines more than 8
-	add	cl,al
-	cmp	ch,4			; top scan line in the top half?
-	jb	fc9			; yes
-	add	ch,al
-fc9:	ret
-ENDPROC	font_cursor
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; font_regs
-;
-; Sets the inputs of VIDEO_FONT for our font (see set_font).
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	AX = VIDEO_FONT, BH = lines per character, BL = 0 (font block 0)
-;	CX = 256 characters, DX = 0 (the first), ES:BP -> our font
-;
-; Modifies:
-;	AX, BX, CX, DX, BP, ES
-;
-; Called by:
-;	load_font, load_rows, set_font
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	font_regs
-	mov	es,[font_seg]
-	sub	bp,bp			; ES:BP -> our font
-	mov	cx,256			; CX = all its characters
-	sub	dx,dx			; DX = the first
-	mov	bh,[font_cell]		; BH = their lines
-	mov	bl,0			; (font block 0)
-	mov	ax,VIDEO_FONT
-	ret
-ENDPROC	font_regs
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

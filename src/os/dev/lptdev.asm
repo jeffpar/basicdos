@@ -34,6 +34,7 @@ LPT1	DDH	<LPT1_LEN,,DDATTR_OPEN+DDATTR_CHAR,LPT1_INIT,-1,202020203154504Ch>
 	DEFWORD	lpt_num,0		; printer # (0-2) for INT 17h
 	DEFWORD	lpt_err,0		; last write error (see ddlpt_cmd)
 	DEFWORD	lpt_col,0		; current column (see ddlpt_cmd)
+	DEFWORD	lpt_parms,<(6 SHL 8) OR 80>	; settings (see IOCTL_PARMS)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -75,7 +76,8 @@ ENDPROC	ddlpt_req
 ; chkOut in libc.asm): an IOCTL_OUTSTATUS request fails with that error (and
 ; clears it).  We also track the column (lpt_col) that the printer is at:
 ; a CR returns it to 0, a BS backs it up, and any other character below a
-; space leaves it alone; IOCTL_GETPOS returns it in DL (see LPOS).  All other
+; space leaves it alone; IOCTL_GETPOS returns it in DL (see LPOS).  And we
+; remember what MODE last set the printer to (see IOCTL_PARMS).  All other
 ; requests succeed without doing anything (so a READ returns no data).
 ;
 ; Inputs:
@@ -101,10 +103,12 @@ DEFPROC	ddlpt_cmd,far
 	ASSUME	DS:NOTHING
 	cmp	es:[bx].DDP_CODE,IOCTL_GETPOS
 	jne	dlc0a
-	mov	cx,ds:[lpt_col]
-	mov	es:[bx].DDP_CONTEXT,cx	; DL = column, DH = row (zero)
+	mov	cx,ds:[lpt_col]		; DL = column, DH = row (zero)
+dlc0b:	mov	es:[bx].DDP_CONTEXT,cx
 	jmp	short dlc9
-dlc0a:	cmp	es:[bx].DDP_CODE,IOCTL_OUTSTATUS
+dlc0a:	cmp	es:[bx].DDP_CODE,IOCTL_PARMS
+	je	dlc3
+	cmp	es:[bx].DDP_CODE,IOCTL_OUTSTATUS
 	jne	dlc9			; no other IOCTL does anything
 	sub	cx,cx
 	xchg	cl,byte ptr ds:[lpt_err]; CX = last write error (if any)
@@ -156,6 +160,15 @@ dlc8:	mov	es:[bx].DDPRW_LENGTH,cx	; CX = # bytes not printed
 	mov	ds:[lpt_col],di		; update the column
 dlc9:	mov	es:[bx].DDP_STATUS,ax
 	ret
+dlc3:	mov	cx,es:[bx].DDPRW_LENGTH	; CL and CH = new settings, if any
+	test	cl,cl
+	jz	dlc0c
+	mov	ds:[lpt_parms].LB,cl
+dlc0c:	test	ch,ch
+	jz	dlc0d
+	mov	ds:[lpt_parms].HB,ch
+dlc0d:	mov	cx,ds:[lpt_parms]
+	jmp	dlc0b
 ENDPROC	ddlpt_cmd
 
 	DEFLBL	LPT1_END
@@ -175,6 +188,7 @@ LPT2	DDH	<LPT2_LEN,,DDATTR_CHAR,LPT2_INIT,-1,202020203254504Ch>
 	DEFWORD	lpt_num2,0		; printer # (0-2) for INT 17h
 	DEFWORD	lpt_err2,0		; last write error (see ddlpt_cmd)
 	DEFWORD	lpt_col2,0		; current column (see ddlpt_cmd)
+	DEFWORD	lpt_parms2,<(6 SHL 8) OR 80>	; settings (see IOCTL_PARMS)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -220,6 +234,7 @@ LPT3	DDH	<LPT3_LEN,,DDATTR_CHAR,LPT3_INIT,-1,202020203354504Ch>
 	DEFWORD	lpt_num3,0		; printer # (0-2) for INT 17h
 	DEFWORD	lpt_err3,0		; last write error (see ddlpt_cmd)
 	DEFWORD	lpt_col3,0		; current column (see ddlpt_cmd)
+	DEFWORD	lpt_parms3,<(6 SHL 8) OR 80>	; settings (see IOCTL_PARMS)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

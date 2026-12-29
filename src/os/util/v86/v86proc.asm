@@ -354,7 +354,8 @@ mq3:	push	bx
 	cmp	es:[di].MCB_OWNER,bx	; ours?
 	pop	bx
 	jne	mq6			; no
-mq5:	jcxz	mq9			; this is the one (carry is clear)
+mq5:	clc				; (DL = 0 set it)
+	jcxz	mq9			; this is the one
 	dec	cx
 mq6:	cmp	es:[di].MCB_SIG,MCBSIG_LAST
 	je	mq8

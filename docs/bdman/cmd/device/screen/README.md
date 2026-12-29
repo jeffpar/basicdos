@@ -27,7 +27,7 @@ When a BAS program that used a graphics mode ends (or is aborted), the video mod
 
 > CLS
 
-Clears the console using the background color and moves the cursor to the top left corner.  After [VIEW PRINT](#view-print), only the scrolling rows are cleared, and the cursor moves to the first one.  In a graphics mode, as in Microsoft BASIC, the center of the screen (or of the viewport; see [VIEW](../graphics/#view)) becomes the last point referenced (see [Graphics Commands](../graphics/)).  Outside a BAS program (eg, at the prompt), CLS also restores a console's border, if [WIDTH](#width) or [MODE](../../external/mode/) removed it (eg, `MODE 40` in a 40-column console).
+Clears the console using the background color and moves the cursor to the top left corner.  After [VIEW PRINT](#view-print), only the scrolling rows are cleared, and the cursor moves to the first one.  In a graphics mode, as in Microsoft BASIC, the center of the screen (or of the viewport; see [VIEW](../graphics/#view)) becomes the last point referenced (see [Graphics Commands](../graphics/)).  Outside a BAS program (eg, at the prompt), CLS also restores a console's border, if [WIDTH](#width) or [MODE](../../external/mode/) removed it (eg, `MODE CON:40` in a 40-column console).
 
 ### COLOR
 
@@ -35,7 +35,7 @@ Clears the console using the background color and moves the cursor to the top le
 
 Sets the foreground (0-15), background (0-7), and border (0-255) colors of the console.  For blinking colors, use 16-31 for *foreground* and 128-255 for *border*; as in MSBASIC, a *background* of 8-15 is the same as 0-7 (it doesn't make the foreground blink).  Omitted values are unchanged (eg, `COLOR ,1`).
 
-In SCREEN 1, the values are the background color (0-15) and palette (0 or 1) instead.
+In SCREEN 1, the values are the background color (0-15) and palette (0 or 1) instead.  In SCREEN 13-19, *foreground* (0-15) is the color of text, and *background* (0-7) is the background color of the entire screen, not just of the text that follows.
 
 The colors are:
 
@@ -154,9 +154,24 @@ Sets the screen mode on a color adapter:
 - 1: 320x200 graphics (4 colors)
 - 2: 640x200 graphics (2 colors)
 
+Those are Microsoft BASIC's modes.  A *mode* above 2 is the BIOS's number for a graphics mode, in decimal:
+
+| Mode | BIOS mode | Pixels | Colors | Text | Adapter |
+|---|---|---|---|---|---|
+| 4 | 04h | 320x200 | 4 | 40x25 | CGA, EGA, or VGA (the same as SCREEN 1) |
+| 5 | 05h | 320x200 | 4 | 40x25 | CGA, EGA, or VGA (the same as SCREEN 1,1) |
+| 6 | 06h | 640x200 | 2 | 80x25 | CGA, EGA, or VGA (the same as SCREEN 2) |
+| 13 | 0Dh | 320x200 | 16 | 40x25 | EGA or VGA |
+| 14 | 0Eh | 640x200 | 16 | 80x25 | EGA or VGA |
+| 16 | 10h | 640x350 | 16 | 80x25 | EGA with an Enhanced Color Display and more than 64K, or VGA |
+| 18 | 12h | 640x480 | 16 | 80x30 | VGA |
+| 19 | 13h | 320x200 | 256 | 40x25 | VGA |
+
+Any other *mode*, or one that the display doesn't have, is an `Illegal function call`, so a program can find the best mode by trying them with [ON ERROR](../../basic/#on-error), and [MODE CON:](../../external/mode/#current-settings) prints the display's adapter.  These numbers aren't the ones that QuickBASIC and GW-BASIC use for some of the same modes (eg, their SCREEN 9 is SCREEN 16 here, and SCREEN 12 is SCREEN 18).
+
 A *burst* of 0 disables color in mode 0, and a *burst* of 1 disables color in mode 1.  Changing the mode clears the screen and removes the console's border, if any, so the console occupies the entire screen; in a graphics mode, its center becomes the last point referenced, as after [CLS](#cls).  Text output (eg, PRINT) works in all modes.
 
-While a console is in any mode other than its original mode (eg, a graphics mode, or 40 columns in an 80-column console), it uses the entire screen, so other consoles on the same display can't be seen, but they keep running: their screens are saved in memory, where their output continues, and when that console returns to its original mode (eg, when its BAS program ends, which restores the mode), their screens are displayed again, with everything they wrote meanwhile.  Switching the focus to one of them (eg, with Shift-Tab) displays them right away, and hides that console instead: its screen is saved, its graphics statements keep drawing there, and anything else it displays (eg, PRINT, or another mode change) waits until the focus returns to it, when its mode and screen are restored.  So a program in a graphics mode can always be left, or ended from another console (see [KILL](../../system/#kill)).  A mode change in one of the other consoles waits until that console returns to its original mode, and a POKE to video memory (after DEF SEG) always changes the screen itself.  If there isn't enough memory to save the screens, the other consoles are paused instead, and the focus can't leave that console: any output they produce waits until it returns to its original mode, and their earlier screen contents are not restored.
+While a console is in any mode other than its original mode (eg, a graphics mode, or 40 columns in an 80-column console), it uses the entire screen, so other consoles on the same display can't be seen, but they keep running: their screens are saved in memory, where their output continues, and when that console returns to its original mode (eg, when its BAS program ends, which restores the mode), their screens are displayed again, with everything they wrote meanwhile.  Switching the focus to one of them (eg, with Shift-Tab) displays them right away, and hides that console instead: its screen is saved, its graphics statements keep drawing there (or in SCREEN 13-19, wait until the focus returns), and anything else it displays (eg, PRINT, or another mode change) waits until the focus returns to it, when its mode and screen are restored.  So a program in a graphics mode can always be left, or ended from another console (see [KILL](../../system/#kill)).  A mode change in one of the other consoles waits until that console returns to its original mode, and a POKE to video memory (after DEF SEG) always changes the screen itself.  If there isn't enough memory to save the screens, the other consoles are paused instead, and the focus can't leave that console: any output they produce waits until it returns to its original mode, and their earlier screen contents are not restored.
 
 A change from one text mode to another (40 or 80 columns, with or without color) in a full-screen console is the exception, on any display but a Monochrome Display: only that console changes.  The other consoles keep running and keep their screen contents, and the display changes width whenever the focus moves to a console with a different width.  A console that shares the screen with others, a graphics mode, and more than 25 rows (see [WIDTH](#width)) still use the entire screen, as described above.
 
@@ -183,9 +198,9 @@ Rows outside the console are an "Illegal function call", as is VIEW PRINT on a G
 > WIDTH 40\|80\|132[,*rows*]  
 > WIDTH *device*,*width*
 
-Sets the number of columns in text mode (which clears the screen).  In a full-screen console, only that console changes (see [SCREEN](#screen)): other consoles are neither cleared nor paused, and the display changes width with the focus.  In a console that shares the screen with others, asking for the console's own width (eg, WIDTH 40 in a 40-column console) leaves the other consoles alone: the console is cleared and its border is removed, so the program has all the console's columns and rows, until [CLS](#cls) at the prompt restores the border (a program can restore it with WIDTH 80, which also clears the console).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.
+Sets the number of columns in text mode (which clears the screen).  In a full-screen console, only that console changes (see [SCREEN](#screen)): other consoles are neither cleared nor paused, and the display changes width with the focus.  In a console that shares the screen with others, asking for the console's own width (eg, WIDTH 40 in a 40-column console) leaves the other consoles alone: the console is cleared and its border is removed, so the program has all the console's columns and rows, until [CLS](#cls) at the prompt restores the border (a program can restore it with WIDTH 80, which also clears the console).  In SCREEN 1, WIDTH 80 selects SCREEN 2, and in SCREEN 2, WIDTH 40 selects SCREEN 1.  In SCREEN 13-19, WIDTH returns to text.
 
-*rows* sets the number of text rows as well: 25 on any display adapter, 43 on an EGA or VGA, or 50 on a VGA (eg, `WIDTH 80,43`).  If [MODE](../../external/mode/#fonts) has loaded a font for more rows, *rows* can be that font's, too (eg, `WIDTH 80,40` after `MODE CON: FONT=HOWARD LINES=40`); otherwise, more than 25 rows are displayed with the adapter's 8x8 font.  They're available in text mode only, and like any other mode change, they give the console the entire screen, without a border, until it returns to its original mode and 25 rows.  The rows are set (and the screen is cleared) even if the columns aren't changing, unless the console already has that many rows.  Without *rows*, WIDTH leaves the rows alone if the columns aren't changing; otherwise, as with SCREEN, the new mode has 25 rows.  Rows that the adapter doesn't support are an `Illegal function call`.  If a program that used a graphics mode ends with more than 25 rows, the mode it started with is restored with 25 rows.
+*rows* sets the number of text rows as well: 25 on any display adapter, 43 on an EGA or VGA, or 50 or 60 on a VGA (eg, `WIDTH 80,43`).  If [MODE](../../external/mode/#fonts) has loaded a font for more rows, *rows* can be that font's, too (eg, `WIDTH 80,40` after `MODE CON:FONT=HOWARD LINES=40`); otherwise, more than 25 rows are displayed with the adapter's 8x8 font.  They're available in text mode only, and like any other mode change, they give the console the entire screen, without a border, until it returns to its original mode and 25 rows.  The rows are set (and the screen is cleared) even if the columns aren't changing, unless the console already has that many rows.  Without *rows*, WIDTH leaves the rows alone if the columns aren't changing; otherwise, as with SCREEN, the new mode has 25 rows.  Rows that the adapter doesn't support are an `Illegal function call`.  If a program that used a graphics mode ends with more than 25 rows, the mode it started with is restored with 25 rows.
 
 WIDTH also works on a serial console whose terminal type is VT100 (see [CON](../../../cfg/#con)): a VT100 has no 40-column mode, so WIDTH 40 displays each row in double-width characters instead, starting when the row is first written to or the cursor is moved to it.  Other terminal types ignore WIDTH.
 

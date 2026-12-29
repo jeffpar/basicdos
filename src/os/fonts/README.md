@@ -1,6 +1,6 @@
 ## BASIC-DOS Fonts
 
-This directory contains the fonts that [MODE](../../../docs/bdman/cmd/external/mode/#fonts) loads on an EGA or VGA (eg, `MODE CON: FONT=HOWARD LINES=40`), which are copied as-is to **BD\\FNT** on a BASIC-DOS disk: the 20Mb hard disk has all of them, and the diskettes (Disk 2 of the release diskettes) have only IBM and OS2 (see [disks.json](../../../disks/disks.json)).
+This directory contains the fonts that [MODE](../../../docs/bdman/cmd/external/mode/#fonts) loads on an EGA or VGA (eg, `MODE CON:80,40,HOWARD`), which are copied as-is to **BD\\FNT** on a BASIC-DOS disk: the 20Mb hard disk has all of them, and the diskettes (Disk 2 of the release diskettes) have only IBM and OS2 (see [disks.json](../../../disks/disks.json)).
 
 A font file holds the lines of all 256 characters, in order, one byte per line (bit 7 is the leftmost pixel), so its length is 256 times the number of lines per character.  Each font is named *idhh*.FNT, where *id* (up to 6 characters) identifies the font, and *hh* is its height (every font is 8 pixels wide), so that `FONT=id` can choose the font whose height gives the closest number of rows.  Unless noted otherwise, the characters are code page 437's.
 

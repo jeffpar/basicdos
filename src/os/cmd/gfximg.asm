@@ -18,7 +18,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getPoint,inClip,freeVarStr>
-	EXTNEAR	<winGet,winPut>
+	EXTNEAR	<winGet,winPut,pixBits,bitShift,rowBytes>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -34,7 +34,8 @@ PUT_AND		equ	4
 ;
 ; Used by "GET (x1,y1)-(x2,y2),array", which stores the rectangle's pixels in
 ; an array, in MSBASIC's format: the width in bits, the height, and then the
-; pixels, packed MSB first into rows of bytes.  Every element of an integer
+; pixels, packed MSB first into rows of bytes (or in an EGA or VGA's modes, as
+; WGFX describes them).  Every element of an integer
 ; array holds 16 bits (sign-extended), so that the array contains the same
 ; values that it would in MSBASIC, while a double array holds the format's
 ; raw bytes, as MSBASIC's single-precision arrays do (see getArray).
@@ -92,11 +93,10 @@ DEFPROC	gfxGet,FAR
 	and	al,NOT 1
 	mov	[gtBytes],ax		; gtBytes = size of all of its values
 	pop	dx			; DX = top
+	call	bitShift
+	shr	si,cl			; SI = width in pixels
 	pop	cx			; CX = left
-	test	bh,bh			; 2 bits per pixel?
-	jnz	gt1			; no
-	shr	si,1			; SI = width in pixels
-gt1:	add	si,cx
+	add	si,cx
 	dec	si			; SI = right
 	mov	bx,di
 	add	bx,ax			; BX -> the end of the values
@@ -202,8 +202,7 @@ pu0a:	mov	[puSkip],ax
 	add	dx,ax
 	dec	dx			; DX = bottom
 	mov	ax,si
-	mov	cl,1
-	sub	cl,bh
+	call	bitShift
 	shr	ax,cl			; AX = width in pixels
 	pop	cx
 	push	cx			; CX = left
@@ -222,9 +221,10 @@ puOK:	mov	[puX].LW,cx
 	mov	[puY].LW,dx
 	mov	ax,si
 	call	rowBytes		; AX = image bytes per row
-	cmp	ax,81
+	cmp	ax,321
 	jae	puErr
 	mul	[puRows]
+	jc	puErr
 	inc	ax
 	shr	ax,1
 	add	ax,2			; AX = # elements required
@@ -240,11 +240,10 @@ puOK:	mov	[puX].LW,cx
 	push	ds
 	add	di,[puSkip]
 	push	di
+	call	bitShift
+	shr	si,cl			; SI = width in pixels
 	mov	cx,[puX].LW
-	test	bh,bh			; 2 bits per pixel?
-	jnz	pu1			; no
-	shr	si,1			; SI = width in pixels
-pu1:	add	si,cx
+	add	si,cx
 	dec	si			; SI = right
 	mov	dx,[puY].LW
 	mov	di,dx
@@ -373,15 +372,11 @@ ENDPROC	rawArray
 ;
 DEFPROC	getImage
 	push	dx
-	mov	cl,1
-	sub	cl,bh
-	shl	ax,cl			; AX = width in bits
+	call	pixBits			; AX = width in bits
 	push	ax
-	add	ax,7
-	shr	ax,1
-	shr	ax,1
-	shr	ax,1			; AX = bytes per row
+	call	rowBytes		; AX = bytes per row
 	mul	si			; AX = total bytes
+	jc	ga9			; (there are too many)
 	inc	ax
 	shr	ax,1
 	add	ax,2			; AX = total values required
@@ -463,41 +458,6 @@ gr2:	call	inClip
 	ret
 gr9:	jmp	strIllegal
 ENDPROC	getRect
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; rowBytes
-;
-; Returns the number of bytes that a row of bits occupies, and a mask for its
-; last byte.
-;
-; Inputs:
-;	AX = # of bits
-;
-; Outputs:
-;	AX = # of bytes
-;	CH = mask for the bits in the last byte
-;
-; Modifies:
-;	AX, CX
-;
-; Called by:
-;	gfxGet, gfxPut
-;
-DEFPROC	rowBytes
-	mov	cl,al
-	and	cl,7			; CL = # bits in the last byte
-	mov	ch,0FFh
-	jz	rb1			; (0 means all 8)
-	neg	cl
-	add	cl,8
-	shl	ch,cl
-rb1:	add	ax,7
-	shr	ax,1
-	shr	ax,1
-	shr	ax,1
-	ret
-ENDPROC	rowBytes
 
 CODE	ENDS
 

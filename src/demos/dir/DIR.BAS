@@ -12,12 +12,13 @@
 	'
 	DEFINT A-Z
 	' The attributes (A) include system files and directories, and with /A,
-	' hidden files
-	S$ = "" : A = &H14
-	FOR I = 1 TO 2
-	X$ = UCASE$(ARG$(I))
-	IF X$ = "/A" OR X$ = "-A" THEN A = &H16 ELSE IF X$ <> "" THEN S$ = X$
-	NEXT
+	' hidden files (W$ is the switch char)
+	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
+	S$ = "" : A = &H14 : I = 1 : X$ = UCASE$(ARG$(1))
+	WHILE X$ <> ""
+	IF X$ = W$ + "A" THEN A = &H16 ELSE IF LEFT$(X$, 1) = W$ OR S$ <> "" THEN GOTO 990 ELSE S$ = X$
+	I = I + 1 : X$ = UCASE$(ARG$(I))
+	WEND
 	C$ = MID$(CURDIR$, 3, 1) : D$ = LEFT$(CURDIR$, 2)
 	IF MID$(S$, 2, 1) = ":" THEN D$ = LEFT$(S$, 2)
 	' A filespec that ends with ":" or the path char, or that names a
@@ -64,3 +65,5 @@
 	N$ = MID$(F$, 10) : E$ = "" : I = INSTR(N$, ".")
 	IF I > 1 THEN E$ = MID$(N$, I + 1) : N$ = LEFT$(N$, I - 1)
 	RETURN
+990	PRINT "Usage: DIR.BAS [filespec] ["; W$; "A]"
+	PRINT "  "; W$; "A  includes hidden files" : END 1

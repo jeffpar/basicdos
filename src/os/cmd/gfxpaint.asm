@@ -59,6 +59,11 @@ PT_TABLE	equ	PT_BUF + 80	; size of all three (seeds follow them)
 ; is a window, which has no video memory to read, the block has a copy of a
 ; row, too (see pixRef).
 ;
+; In an EGA or VGA's modes, a "row" is always a copy, with one bit per pixel,
+; set if the pixel is the border color, or (while looking for pixels that need
+; paint) the paint color, so the tables are for those bits, and there are no
+; tiles.
+;
 ; Inputs:
 ;	Coordinates, paint color (or tile), border color (the colors are -1
 ;	for the defaults), and background (-1 if not a tile) on the stack
@@ -88,6 +93,8 @@ DEFPROC	gfxPaint,FAR
 	LOCVAR	ptDir,byte		; direction of the seeds (1 or -1)
 	LOCVAR	ptTiles,byte		; length of the tile (0 if none)
 	LOCVAR	ptXor,byte		; tile byte for scanRight (see ptPat)
+	LOCVAR	ptScan,byte		; color of the bits (see winScan)
+	LOCVAR	ptEga,byte		; non-zero in an EGA or VGA's mode
 	LOCVAR	ptPPB,word		; pixels per byte (4 or 8)
 	LOCVAR	ptMinX,word		; leftmost x (see setClip)
 	LOCVAR	ptMaxX,word		; rightmost x
@@ -113,13 +120,17 @@ DEFPROC	gfxPaint,FAR
 	mov	word ptr [ptXor],0	; (and ptTiles)
 	cmp	[ptBack].HW,0		; a tile?
 	jne	ptA			; no
-	call	ptTile			; ptTiles = its length (DX:AX = -1)
+	cmp	bh,1			; yes, but in an EGA or VGA's mode?
+	jbe	ptA0			; no
+	jmp	strIllegal
+ptA0:	call	ptTile			; ptTiles = its length (DX:AX = -1)
 ptA:	call	getColor		; BL = paint color
 	push	bx
 	mov	ax,[ptBorder].LW
 	mov	dx,[ptBorder].HW
 	call	getColor		; BL = border color (default is paint)
 	mov	[ptBdr],bl
+	mov	[ptScan],bl
 	pop	bx
 	cmp	[ptTiles],0		; a tile?
 	je	ptB			; no
@@ -139,6 +150,10 @@ pt0:	mov	[ptBpp],al
 	mov	[ptFirst],cl
 	mov	[ptFull],ch
 	mov	[ptPPB],si
+	cmp	bh,al			; an EGA or VGA's mode?
+	ja	pt0a			; yes (AL is 1)
+	mov	bh,0
+pt0a:	mov	[ptEga],bh		; (non-zero if so)
 	mov	si,ss:[PSP_HEAP]	; copy the clip rectangle
 	mov	ax,ss:[si].GFX_DATA.GFX_VX1
 	mov	[ptMinX],ax
@@ -169,7 +184,12 @@ pt1:	mov	cl,4
 	mov	[ptMax],bx		; ptMax = offset of the last seed
 	pop	cx
 	mov	ds,ax
-	call	ptTable			; build the table
+	push	word ptr [ptColor]	; (and ptBdr)
+	cmp	[ptEga],0
+	je	pt1a
+	mov	word ptr [ptColor],0101h
+pt1a:	call	ptTable			; build the tables
+	pop	word ptr [ptColor]
 	mov	[ptTop],PT_TABLE
 	mov	[ptRow],dx
 	mov	[ptDir],1
@@ -186,10 +206,12 @@ ptE9:	jmp	pt9
 pt2a:	sub	si,8
 	mov	[ptTop],si
 	mov	cx,[si]
-	mov	dl,[si+2]
-	mov	dh,0			; DX:CX = next seed
-	mov	al,[si+3]
-	mov	[ptDir],al
+	mov	ax,[si+2]
+	cwd
+	or	dl,1
+	mov	[ptDir],dl		; (-1 or 1; see ptPush)
+	and	ah,7Fh
+	xchg	dx,ax			; DX:CX = next seed
 	mov	ax,[si+4]
 	mov	[ptPL],ax
 	mov	ax,[si+6]
@@ -219,12 +241,16 @@ pt2a:	sub	si,8
 	jc	pt3			; the span always needs paint
 	mov	[ptXor],al
 	mov	cx,[ptXL]
+	mov	al,[ptColor]
+	call	ptBits			; (get its bits for that color)
 	call	pixRef
 	mov	si,[ptXR]
 	mov	dl,0
 	mov	bx,256			; BX = 256 (the paint color table)
 	call	scanRight		; CX = first pixel that needs paint
 	mov	[ptXor],0
+	mov	al,[ptBdr]
+	call	ptBits
 	cmp	cx,si			; is there one?
 	jbe	pt3			; yes
 	jmp	pt2			; no, so skip the span
@@ -283,6 +309,33 @@ pt9a:	LEAVE
 ptErr:	mov	al,BERR_NOMEMORY	; "Out of memory"
 	jmp	rtError
 ENDPROC	gfxPaint
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ptBits (gfxPaint internal function, using its frame)
+;
+; In an EGA or VGA's mode, has pixRef get a row's bits again, for another
+; color (see winScan).
+;
+; Inputs:
+;	AL = color
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	gfxPaint
+;
+DEFPROC	ptBits
+	cmp	[ptEga],0
+	je	pbs9
+	mov	[ptScan],al
+	mov	[ptCopy],-1
+pbs9:	ret
+ENDPROC	ptBits
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -497,7 +550,7 @@ ENDPROC	ptSeeds
 ; Inputs:
 ;	BP -> gfxPaint's frame
 ;	DS -> temporary block
-;	CX = x, DL = y
+;	CX = x, DX = y
 ;
 ; Outputs:
 ;	Seed added (ptTop updated), unless there's no room
@@ -514,10 +567,11 @@ DEFPROC	ptPush
 	ja	pp9			; no
 	push	ax
 	mov	[si],cx			; x
-	mov	al,[ptDir]
-	mov	ah,al
-	mov	al,dl
-	mov	[si+2],ax		; y and direction
+	mov	ah,[ptDir]
+	and	ah,80h
+	mov	al,0
+	or	ax,dx
+	mov	[si+2],ax		; y, and bit 15 if it's going up
 	mov	ax,[ptXL]
 	mov	[si+4],ax		; and the parent span
 	mov	ax,[ptXR]
@@ -557,6 +611,7 @@ DEFPROC	pixRef
 	push	ds
 	pop	es
 	mov	di,PT_BUF
+	mov	ah,[ptScan]
 	call	winScan			; ES:DI -> the row
 	mov	[ptAddr].LW,di
 	mov	[ptAddr].HW,es

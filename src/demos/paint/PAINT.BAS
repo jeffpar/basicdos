@@ -1,5 +1,6 @@
 10 REM PAINT.BAS: scribble with the mouse in SCREEN 2 (640x200)
 20 REM Hold the left button down to draw, and press ESC to exit
+25 IF ARG$(1)<>"" THEN PRINT "Usage: PAINT":END 1
 30 DEFINT A-Z:SCREEN 2:MOUSE ON:PX=-1:LX=-1
 40 LOCATE 1,29:PRINT "Welcome BASIC-DOS Paint";
 50 LINE (0,8)-(639,8):LINE (0,191)-(639,191)

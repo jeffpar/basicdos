@@ -23,7 +23,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<chkDir,chkProgram,chkStrVar,closeInput,cmdCopy,cmdDir,cmdFile>
-	EXTNEAR	<cmdLoad,cmdType,copySelf,copyWild,fileError,getToken>
+	EXTNEAR	<cmdLoad,cmdType,copySelf,copyWild,fileError,nextArg>
 	EXTNEAR	<openError,openOutput,openPipe,printCRLF,readInput,scanSpec>
 	EXTNEAR	<waitPipes,walkFiles>
 	EXTBYTE	<VERB_MD>
@@ -197,12 +197,8 @@ as0c:	pop	dx
 ;
 	lea	di,[bx].TOKENBUF
 	mov	dl,[bx].CMD_ARG
-as0a:	inc	dx
-	call	getToken
+	call	nextArg
 	jc	as8			; there's no output
-	mov	al,[si]
-	cmp	al,[bx].SWITCH_CHAR
-	je	as0a
 	call	chkStrVar		; DS:SI -> its value, CX = length
 	jc	as8			; it's empty
 	mov	ax,127			; (so that the copy and its null fit)

@@ -9,9 +9,9 @@
 ;
 ; Runtime functions for LINE, PRESET, PSET, and VIEW (see gengfx.asm; DRAW
 ; is in gfxdraw.asm, PAINT is in gfxpaint.asm, GET and PUT are in gfximg.asm,
-; and POINT, PMAP, and WINDOW are in gfxpt.asm), which draw in video modes 4
-; and 5 (320x200, 4 colors) and 6 (640x200, 2 colors); in any other mode, they
-; report an "Illegal function call" error.  The console does the drawing (see
+; and POINT, PMAP, and WINDOW are in gfxpt.asm), which draw in the graphics
+; modes that SCREEN selects (see GFX_MODES in gfxmode.asm); in any other mode,
+; they report an "Illegal function call" error.  The console draws them (see
 ; gfxwin.asm), so nothing here knows where a pixel is.
 ; The MOUSE statement and function are here, too (except for mouseReset,
 ; which is in libc.asm).
@@ -31,7 +31,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,mouseReset,mapPoint,setScale>
-	EXTNEAR	<releaseStr,getFrame>
+	EXTNEAR	<releaseStr,getFrame,getFormat,maskColor,setClip>
 	EXTNEAR	<winFill,winLine,winPixel,winRow>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -453,8 +453,7 @@ ENDPROC	drawLine
 ;
 ; getColor
 ;
-; Gets a color argument, masked to fit the mode.  Its maskColor entry masks
-; the color in BL.
+; Gets a color argument, masked to fit the mode.
 ;
 ; Inputs:
 ;	DX:AX = color, or -1 for the default
@@ -467,7 +466,7 @@ ENDPROC	drawLine
 ;	AX, BL
 ;
 ; Called by:
-;	gfxCircle, gfxDraw (via maskColor), gfxLine, gfxPaint, gfxPset, vwColor
+;	gfxCircle, gfxLine, gfxPaint, gfxPset, vwColor
 ;
 DEFPROC	getColor
 	push	ax
@@ -476,12 +475,7 @@ DEFPROC	getColor
 	pop	ax
 	jz	gc9			; yes, keep the default
 	mov	bl,al			; (only the low bits matter)
-	DEFLBL	maskColor,near
-	mov	al,3
-	test	bh,bh
-	jz	gc8
-	mov	al,1
-gc8:	and	bl,al
+	jmp	maskColor
 gc9:	ret
 ENDPROC	getColor
 
@@ -586,8 +580,9 @@ ENDPROC	clampCoord
 ;	None
 ;
 ; Outputs:
-;	BH = 0 for 2 bits per pixel (modes 4 and 5), 1 for 1 (mode 6)
-;	BL = default (foreground) color: 3 or 1
+;	BH = the mode's format: 0 for 2 bits per pixel (modes 4 and 5), 1 for
+;	1 (mode 6), or a larger value for an EGA or VGA's modes (see WGW_BIT)
+;	BL = default (foreground) color: 3, 1, or 15
 ;	ES -> video memory
 ;	(an "Illegal function call" error occurs in any other mode)
 ;
@@ -604,14 +599,9 @@ DEFPROC	gfxInit
 	DEFLBL	gfxMode,near		; (LINE and PSET use mouseArea instead)
 	call	getFrame		; DL = video mode, AX = video memory
 	jc	gi9
-	mov	bx,0003h
-	cmp	dl,6
-	je	gi1
-	sub	dl,4
-	cmp	dl,1
-	jbe	gi2
+	call	getFormat		; BH = format, BL = color
+	jnc	gi2
 gi9:	jmp	strIllegal
-gi1:	mov	bx,0101h
 gi2:	mov	es,ax
 	push	di
 	mov	di,ss:[PSP_HEAP]
@@ -638,40 +628,6 @@ gi4:	mov	ax,ss:[di].GFX_DATA.GFX_VX1
 	mov	ss:[di].GFX_DATA.GFX_LPX,ax
 	ret
 ENDPROC	gfxInit
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; setClip
-;
-; Clips drawing to the screen (GFX_VX1 through GFX_VY2).
-;
-; Inputs:
-;	BH = mode (see gfxInit)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX
-;
-; Called by:
-;	gfxInit, gfxView
-;
-DEFPROC	setClip
-	push	di
-	mov	di,ss:[PSP_HEAP]
-	sub	ax,ax
-	mov	ss:[di].GFX_DATA.GFX_VX1,ax
-	mov	ss:[di].GFX_DATA.GFX_VY1,ax
-	mov	ss:[di].GFX_DATA.GFX_VY2,199
-	mov	ax,319
-	test	bh,bh			; 320x200?
-	jz	sc1			; yes
-	mov	ax,639
-sc1:	mov	ss:[di].GFX_DATA.GFX_VX2,ax
-	pop	di
-	ret
-ENDPROC	setClip
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -946,7 +902,8 @@ ENDPROC	mouseGfx
 ; GET and PAINT) never see the pointer.  The pointer is hidden with INT 33h
 ; function 10h (conditional off), which leaves it on the screen if it's not
 ; in the area, and either way, it's not shown again until the next MOUSE
-; function (see getMouse).
+; function (see getMouse).  In an EGA or VGA's modes, it's always hidden, since
+; the driver would use the adapter's registers to move it, as drawing does.
 ;
 ; Inputs:
 ;	CX, DX = one corner (pixels)
@@ -963,6 +920,8 @@ ENDPROC	mouseGfx
 ;	gfxLine, gfxPset, mouseGfx (via ma3)
 ;
 DEFPROC	mouseArea
+	cmp	bh,1			; an EGA or VGA's mode?
+	ja	mouseGfx		; yes
 	push	cx
 	push	dx
 	push	si

@@ -690,7 +690,10 @@ wcp8:	push	ax
 	push	cx
 	push	dx
 	mov	bl,ah			; BL = attributes
-	call	get_bpage		; BH = display page
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jb	wcp8b			; no
+	and	bl,0Fh			; yes, so BL = only the color
+wcp8b:	call	get_bpage		; BH = display page
 	cmp	dx,ds:[CT_CURPOS]	; is the BIOS cursor there already?
 	je	wcp8a			; yes
 	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row

@@ -96,6 +96,48 @@ ENDPROC	ses_con
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; con_space
+;
+; If a CON, AUX, or PRN name has a colon and nothing right after it, checks
+; for settings after one or more spaces (eg, "CON: 40,10").  Settings must
+; follow the colon, so instead of ignoring them (and opening the session's
+; own device), chk_devname reports that there's no such device.  An FCB's
+; name starts one character later, so the colon is skipped, too.
+;
+; Inputs:
+;	CX -> SFB
+;	BX, and the stack, as chk_devname has them
+;
+; Outputs:
+;	Continues in chk_devname
+;
+; Modifies:
+;	As for chk_devname (plus AX)
+;
+; Called by:
+;	chk_devname
+;
+DEFPROC	con_space,DOS
+	ASSUME	DS:NOTHING, ES:NOTHING
+	pop	bx
+	pop	ds
+	pop	si
+	push	si			; DS:SI -> original name
+	push	ds
+	push	bx
+	add	si,4			; DS:SI -> what follows the colon
+cs1:	lodsb				; (or in an FCB, the colon)
+	cmp	al,':'
+	je	cs1
+	cmp	al,' '
+	je	cs1
+	jb	cs9			; the end, so there are no settings
+	mov	cx,-1			; CX = -1 (no such device)
+cs9:	jmp	chk_devret
+ENDPROC	con_space
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; bas_name
 ;
 ; mem_session jumps here for each of a session's programs.  With REG_AL = 1,

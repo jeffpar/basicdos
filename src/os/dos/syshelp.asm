@@ -33,6 +33,7 @@ DOS	segment word public 'CODE'
 	EXTLONG	<err_stack>
 	EXTABS	<FUNCTBL_SIZE,UTILTBL_SIZE>
 	EXTNEAR	<sysinit_start,dos_fault,fcb_code,func_none,chk_devlist>
+	EXTNEAR	<chk_devret>
 	EXTNEAR	<ms_parent,get_fatent,sfb_rdfat,utl_alias,utl_mapseg>
 	EXTNEAR	<ne_end,qry_ses>
 	EXTNEAR	<sfb_nodev,sfb_opret,sfb_clfat,write_fat,hdl_tmfat,sfb_crfat>
@@ -233,6 +234,7 @@ DEFPROC	set_fault
 	ja	sf0b			; yes
 	sub	ax,ax
 	mov	word ptr [chk_devlist-2],ax
+	mov	word ptr [chk_devret-2],ax
 	mov	word ptr [ms_parent-2],ax
 	mov	word ptr [qry_ses-2],ax
 	mov	word ptr [get_fatent-2],ax

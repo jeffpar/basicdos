@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The context and adapter definitions that the VKD driver's modules
-; (vkddev.asm, vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdwin.asm, and
-; vkdfocus.asm) share.
+; (vkddev.asm, vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdfont.asm, vkdwin.asm,
+; and vkdfocus.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are
@@ -102,6 +102,7 @@ ADAPTER_EGA	equ	04h	; and it's an EGA or VGA (see chk_snow)
 PAGE_LEN	equ	4000	; bytes of a page that contexts use (80*25*2)
 MAX_PAGES	equ	255	; pages per adapter, including virtual pages
 BIOS_PAGES	equ	8	; pages the BIOS knows (see get_bpage)
+FONT_NAME	equ	16	; bytes for our font's name (see set_font)
 
 ;
 ; CRT Controller Registers

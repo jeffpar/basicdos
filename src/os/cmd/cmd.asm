@@ -899,7 +899,7 @@ pd9:	mov	ax,0			; (MOV and XCHG leave carry alone)
 	mov	bx,bp
 	call	endPipes
 	stc
-pd9g:	jmp	short pd9c
+pd9g:	jmp	pd9c
 
 pd9e:	test	ax,ax			; is there a deferred command?
 	jz	pd9g			; no (and carry is clear)
@@ -954,7 +954,24 @@ pd9a:	call	cmdExec			; invoke deferred external command
 ; zeroed if another symbol followed the last command (eg, "DIR | SORT > TEST").
 ; The deferred command's carry is saved, so that a failure sets ERRORLEVEL.
 ;
-pd9b:	pop	bx			; BX = deferred command's pipe handle
+; A usage error displays the command's usage while the pipe is still open, so
+; that the next command gets it (eg, "MODE X | MORE"); cmdDone has restored
+; the original STDOUT, so replace it again.
+;
+pd9b:	lahf				; AH = deferred command's carry
+	cmp	[bp].EXIT_CODE,ERR_USAGE
+	jne	pd9i			; not a usage error
+	mov	bx,sp
+	mov	si,[bx]			; SI = pipe handle
+	mov	dl,ds:[PSP_PFT][si]
+	mov	ds:[PSP_PFT][STDOUT],dl
+	mov	cx,[bx+12]		; CX = length of first command
+	mov	si,[bx+14]		; SI -> first command
+	mov	bx,bp
+	call	cmdUsage		; (ERRORLEVEL becomes 1)
+	lahf				; (and carry is set)
+pd9i:	sahf
+	pop	bx			; BX = deferred command's pipe handle
 	pop	[bp].PIPE_SCB.LW
 	pop	[bp].PIPE_SCB.HW
 	pushf
@@ -978,7 +995,8 @@ pd9c:	pop	cx			; discard end of TOKLETs
 ; A failure sets ERRORLEVEL to 1, unless it set ERR_USAGE (a usage error in
 ; a command's arguments; see usageError).  ERR_USAGE, or a program that ended
 ; with that exit code (eg, a BAS file's END 80), displays the command's usage
-; instead, now that the redirections are gone.
+; instead, now that the redirections are gone (or if the command was deferred,
+; pd9b has already done that).
 ;
 	cmp	[bx].EXIT_CODE,1	; is the exit code 0?
 	adc	[bx].EXIT_CODE,0	; if so (carry set), it's 1 now
@@ -1376,7 +1394,7 @@ ENDPROC	cmdExit
 ;	AX, BX, DX
 ;
 ; Called by:
-;	cmdExec, printLine
+;	cmdExec, printLine, printPrompt
 ;
 DEFPROC	endLine
 	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETPOS

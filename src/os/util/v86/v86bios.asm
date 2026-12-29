@@ -468,11 +468,11 @@ ENDPROC	con_write
 ; int16
 ;
 ; Does the keyboard function that the machine's program asked for, and then
-; runs the machine again: 00h waits for a key (AL = character, or zero and
-; AH = scan code), 01h returns the next key without removing it (or the zero
-; flag set if there's none), and 02h returns the shift states (KB_FLAG, in
-; the machine's BIOS data, which a video console keeps current, and which a
-; TSR's hot key may need); 10h-12h are the same.
+; runs the machine again: 00h waits for a key (AL = character, or zero, and
+; AH = scan code; see key_get), 01h returns the next key without removing it
+; (or the zero flag set if there's none), and 02h returns the shift states
+; (KB_FLAG, in the machine's BIOS data, which a video console keeps current,
+; and which a TSR's hot key may need); 10h-12h are the same.
 ;
 ; Inputs:
 ;	The machine's registers (AH = function)
@@ -524,15 +524,22 @@ ENDPROC	int16
 ; it is for the BIOS, and every other key is as DOS returns it: a character,
 ; or a zero and then a scan code.
 ;
+; DOS returns no scan code with a character, but some programs need it (eg,
+; Turbo Vision's know RETURN only as 1C0Dh).  A video console keeps the BIOS's
+; keyboard buffer in the machine's BIOS data current (see set_keys), and the
+; entry before BUFFER_HEAD is always the last key read (the buffer is full
+; before it would be reused), so if that has the same character, we use its
+; scan code; otherwise (eg, on a terminal), AH = 0.
+;
 ; Inputs:
 ;	SI = 0 to return at once if there's no key, or nonzero to wait
 ;
 ; Outputs:
-;	Zero flag clear: AX = key (AL = character, or zero and AH = scan code)
+;	Zero flag clear: AX = key (AL = character, or zero; AH = scan code)
 ;	Zero flag set if there's no key
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, BX, CX, DX, DI, ES
 ;
 ; Called by:
 ;	int16
@@ -554,11 +561,31 @@ kg1:	mov	ah,DOS_TTY_IN
 	int	21h
 kg1a:	mov	ah,0
 	test	al,al			; a scan code next?
-	jnz	kg2			; no
+	jnz	kg1b			; no
 	mov	ah,DOS_TTY_IN
 	int	21h
 	mov	ah,al
 	mov	al,0
+	jmp	short kg2
+kg1b:	push	ax
+	mov	al,0
+	mov	di,BIOS_DATA
+	call	seg_ptr
+	pop	ax
+	mov	bx,es:[di+offset BUFFER_HEAD]
+	cmp	bx,offset KB_BUFFER	; is the entry before it the last one?
+	jne	kg1c			; no
+	add	bx,size KB_BUFFER
+kg1c:	mov	bx,es:[di+bx-2]
+	cmp	bl,al			; is it the key we just read?
+	jne	kg2			; no
+	mov	ah,bh
+	cmp	ah,0E0h			; one of the keypad's extra keys?
+	jne	kg2			; no
+	mov	ah,1Ch			; return what the BIOS does for them
+	cmp	al,'/'			; (RETURN's or slash's scan code)
+	jne	kg2
+	mov	ah,35h
 kg2:	mov	[key_ax],ax
 	inc	[key_have]		; (which clears the zero flag)
 kg8:	pushf

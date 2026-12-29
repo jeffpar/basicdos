@@ -22,8 +22,8 @@ DEV	group	CODE,DATA
 CODE	segment para public 'CODE'
 
 ;
-; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdwin.asm,
-; vkdgfx.asm, and vkdfocus.asm), which is linked after this module.
+; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdfont.asm,
+; vkdwin.asm, vkdgfx.asm, and vkdfocus.asm), which is linked after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
@@ -650,7 +650,9 @@ ENDPROC	ddvkd_getclr
 ; In graphics modes, the low nibble of CL is the background color and the
 ; high nibble is the palette (only bit 0 matters), and CH is ignored; text
 ; is always drawn in color 3, so we save these values in CT_COLOR.HB, which
-; is otherwise unused, since graphics mode contexts have no border.
+; is otherwise unused, since graphics mode contexts have no border.  In the EGA
+; and VGA's modes, CL is the same as in text modes, but its background color is
+; the entire screen's.
 ;
 ; Outputs:
 ;	None
@@ -672,10 +674,18 @@ DEFPROC	ddvkd_setclr
 	jc	sc5			; yes
 	mov	ax,cx
 	xchg	ds:[CT_COLOR],ax
+	mov	bl,cl
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jae	sc6			; yes
 	cmp	ah,ch			; border color changed?
 	je	sc9			; no
 	call	draw_border
 sc9:	ret
+sc6:	mov	cl,4
+	shr	bl,cl
+	and	bl,7
+	mov	bh,0			; BL = background color, BH = 0
+	jmp	short set_palette
 
 sc5:	mov	ds:[CT_COLOR].HB,cl
 	DEFLBL	set_gfxclr,near		; (see show_mode)
@@ -782,7 +792,9 @@ ENDPROC	ddvkd_setpos
 ; the number of contexts instead, and whether this one has focus (eg, so that
 ; COMMAND.COM can mention SHIFT-TAB, which switches between them, only on the
 ; console that the user sees).  If CL is 3, it returns a byte of the BIOS data
-; as the context sees it (see get_biosdata).
+; as the context sees it (see get_biosdata).  The only console returns -1 if CL
+; is 5, since a machine that has room for no more can't draw in an EGA or
+; VGA's modes (see gfx_getmode, which does the rest for any other console).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -810,11 +822,16 @@ DEFPROC	ddvkd_getmode
 	mov	dl,ds:[CT_MODE]
 dgm0a:	dec	cl			; video memory instead?
 	jz	dgm0			; yes
+	js	dgm9			; no, it's the mode they want
 	dec	cl			; the number of contexts?
 	jz	dgn0			; yes
 	dec	cl			; a byte of the BIOS data?
-	jnz	dgm9			; no
+	jnz	dgm5			; no
 	jmp	get_biosdata
+dgm5:	dec	cl			; (is there a drawing entry?)
+	jz	dgm9
+	mov	dx,-1			; (or an EGA or VGA's mode?)
+	ret
 dgn0:	sub	dx,dx
 	mov	ax,ds
 	cmp	ax,[ct_focus]		; does this context have focus?
@@ -850,6 +867,9 @@ dgm3:	mov	dh,0
 	ret
 dgm1:	pop	di
 	pop	si
+	mov	dx,0A000h		; DX = VGA_SEG (see sm.inc)
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jae	dgm9			; yes (and carry is clear)
 	xchg	dx,ax			; DX = segment
 	call	get_text		; AX = offset of the context's page
 	mov	cl,4
@@ -873,17 +893,18 @@ ENDPROC	ddvkd_getmode
 ; mode stays the same, and the context is simply cleared, without its border
 ; (or with it again, when the original mode is requested).
 ;
-; A text mode (0-3) can also have 43 rows on an EGA or VGA, or 50 rows on a
+; A text mode (0-3) can also have 43 rows on an EGA or VGA, or 50 or 60 on a
 ; VGA, using the adapter's 8x8 font, or as many rows as set_font's font gives
 ; (see font_rows), which update_mode loads as soon as the mode is set (see
-; CT_ROWS).  A VGA displays 350 scan lines for 43 rows and 400 for any others,
-; which it must be told before the mode is set; only its BIOS has that
-; function, so that's also how we know that it's a VGA.
+; CT_ROWS).  A VGA displays 350 scan lines for 43 rows and 400 for any others
+; (or 480 for 60 rows, which its BIOS can't do, so rows_60 turns the 400 into
+; 480 afterward), which it must be told before the mode is set; only its BIOS
+; has that function, so that's also how we know that it's a VGA.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CL = video mode
-;	CH = rows (0 or 25 for the mode's usual 25 rows, or 43 or 50)
+;	CH = rows (0 or 25 for the mode's usual 25 rows, or 43, 50, or 60)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -956,15 +977,19 @@ dsm2:	test	ch,ch			; rows omitted?
 	cmp	ch,[font_rows]		; our font's rows?
 	je	dsm3			; yes
 	cmp	ch,50			; or 50 rows?
+	je	dsm3			; yes
+	cmp	ch,60			; or 60 rows?
 	jne	dsm8			; no, and those are the only choices
+	call	chk_opt			; one console only?
+	jc	dsm8			; yes, so there's no rows_60
 dsm3:	mov	bl,VALT_SCANLINES
 	push	cx
 	call	video_ctx		; AL = 12h if it's a VGA
 	pop	cx
 	sub	al,VIDEO_ALTSEL		; AL = 0 if so
-	cmp	ch,50			; other rows work on either adapter,
-	jne	dsm4
-	test	al,al			; but 50 rows need the VGA
+	cmp	ch,50			; fewer rows work on either adapter,
+	jb	dsm4
+	test	al,al			; but 50 and 60 need the VGA
 	jnz	dsm8
 dsm4:	mov	ds:[CT_ROWS],ch		; (see update_mode)
 dsm5:	mov	ds:[CT_VMODE],0		; (a virtual mode ends here, too)

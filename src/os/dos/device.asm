@@ -20,7 +20,7 @@ DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
 	EXTNEAR	<sfb_from_sfh,sfb_read,sfb_write,strlen,upper>
-	EXTNEAR	<scb_release,r3_error,ses_con,get_psp,drop_buffers>
+	EXTNEAR	<scb_release,r3_error,ses_con,con_space,get_psp,drop_buffers>
 	EXTWORD	<scb_active>
 	EXTLONG	<err_stack>
 	EXTBYTE	<err_active,scb_locked,prog_user>
@@ -196,16 +196,19 @@ cd12:	push	bx
 ;
 ; If a descriptor follows the name (ie, its 4th character is a colon and
 ; its 5th isn't the end), and the session's device is in fact a device, then
-; the name is the driver's to open.
+; the name is the driver's to open.  con_space, which a machine with 64K or
+; less doesn't keep, either (see ses_con), checks for one after a space.
 ;
 	mov	ax,[si+3]		; AL = 4th character, AH = 5th
 	test	al,al
 	jz	cd13
-	test	ah,ah
-	jz	cd13
+	cmp	ah,1			; the end?
+	jb	cd12a			; yes
 	cmp	[bx].SFB_DRIVE,0	; a file (eg, redirected output)?
 	jge	cd13			; yes
 	sub	cx,cx			; CX = 0 (see sfb_open)
+	jmp	short cd13
+cd12a:	jmp	con_space
 	DEFLBL	chk_devret,near		; (see ses_con)
 cd13:	pop	bx
 	clc

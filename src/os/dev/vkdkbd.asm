@@ -194,7 +194,13 @@ i09i:	lea	bx,[di].DDP_PTR		; update prev addr ptr in CX:BX
 	les	di,es:[di].DDP_PTR
 	jmp	i09f
 
-i09w:	ASSERT	STRUCT,ds:[0],CT
+;
+; No context has the keyboard if every console is another device's (eg, with
+; only CON=COM1:9600,N,8,1), so then there's no more to do (carry is clear).
+;
+i09w:	mov	cx,ds
+	jcxz	i09x
+	ASSERT	STRUCT,ds:[0],CT
 	call	kbd_update		; (the keys may have changed)
 	test	ds:[CT_STATUS],CTSTAT_ABORT
 	jz	i09x

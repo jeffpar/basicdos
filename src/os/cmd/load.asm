@@ -377,7 +377,7 @@ ENDPROC	leanLine
 ;
 ; Called by:
 ;	chkSwitches, cmdDelete, cmdKill, cmdList, cmdRen, cmdRestart,
-;	cmdStartSes, dirOpts, getRange
+;	cmdStartSes, cmdType, dirOpts, getRange
 ;
 DEFPROC	usageError
 	push	bx

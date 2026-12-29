@@ -1,7 +1,8 @@
 #!/bin/bash
 #
 # Builds BASIC-DOS on BASIC-DOS (mkdos.sh builds it on MS-DOS 3.20 instead).
-# As in mkdos.sh, if pc.js exits normally (ie, via QUIT) and PCJS is set,
+# As in mkdos.sh, if pc.js exits normally (ie, via QUIT), the drivers' size is
+# checked (see checkDrivers in tools/release.sh), and then, if PCJS is set,
 # the disk images of the build's mode are then updated with the new binaries
 # (disks/current for FINAL, disks/debug for DEBUG; see gulpfile.js), by "gulp
 # watch" instead, if it's running, a couple of seconds later.
@@ -78,5 +79,5 @@ build() {
 }
 for mode in $modes; do
     build $mode || exit
-    updateDisks || exit 1
+    checkDrivers $mode && updateDisks || exit 1
 done

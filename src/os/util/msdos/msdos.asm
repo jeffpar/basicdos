@@ -16,10 +16,11 @@
 ; with another, and a DOS version (eg, 3.30) for DOS_MSC_GETVER to report,
 ; for programs that insist on one (as MS-DOS's SETVER did), and environments
 ; that end with the program's full name (as DOS 3.0 and up provide, for C
-; programs' argv[0]), and if there's a CD-ROM drive, the MSCDEX functions
-; that CD-ROM programs use to find it, check its version, and send it device
-; requests (eg, for its audio, which BASIC-DOS doesn't play).  In real mode,
-; or in a V86 machine, we hook INT 21h and 2Fh to provide them (on a stack of
+; programs' argv[0]), and DOS's undocumented "list of lists" (for programs that
+; look for its memory blocks and drivers), and if there's a CD-ROM drive, the
+; MSCDEX functions that CD-ROM programs use to find it, check its version,
+; and send it device requests (eg, for its audio, which BASIC-DOS doesn't
+; play).  In real mode, or in a V86 machine, we hook INT 21h and 2Fh to provide them (on a stack of
 ; our own for DOS_PSP_EXEC3, since a caller's stack can be small), and
 ; BASIC-DOS (or V86.COM) unhooks us when we end, however we end (see
 ; psp_restvec, or V86.COM's vec_rest).  Protected mode can't run real-mode
@@ -68,6 +69,8 @@ CODE    SEGMENT word public 'CODE'
 	EXTNEAR	<bat_func>
 	EXTBYTE	<CMD_PATH,V86_TAIL,VERB_FIND,VERB_LOAD,bat_brk,bat_sess>
 	EXTBYTE	<dos_epb,dos_tail,ovl_hdr,ovl_buf,ovl_top,env_buf>
+	EXTWORD	<lol_drvs,lol_mcb>
+	EXTBYTE	<dos_lol>
 	EXTWORD	<cd_drv,dos_ver,env_len,ovl_fix,ovl_seg,ovl_sp,ovl_ss>
 	EXTLONG	<old21,old2f,ovl_rem>
 	EXTABS	<V86_TAIL_LEN>
@@ -182,7 +185,17 @@ m3a:	mov	byte ptr [di],CHR_RETURN
 	jb	m4			; no (so cd_drv stays -1)
 	cbw
 	mov	[cd_drv],ax		; yes (0 = A:)
-m4:	DOSUTIL	GETCSN			; CL = our session
+m4:	sub	cx,cx
+	mov	dl,cl
+	DOSUTIL	QRYMEM			; BX = first memory block
+	dec	bx
+	mov	[lol_mcb],bx		; (its MCB)
+	mov	dl,-1
+	mov	ah,DOS_DSK_SETDRV
+	int	21h			; AL = # of drives (-1 isn't one)
+	mov	ah,al
+	mov	[lol_drvs],ax
+	DOSUTIL	GETCSN			; CL = our session
 	mov	[bat_sess],cl
 	call	env_init
 	mov	ax,(DOS_MSC_GETVEC SHL 8) OR INT_DOSMULTI
@@ -326,6 +339,9 @@ ENDPROC	get_ver
 ; DOS_PSP_EXEC, EXEC1, and EXEC6 give the program an environment that ends
 ; with its name (see exec_env); DOS_MSC_GETVER returns the version we were
 ; given, if any (see get_ver), with BASIC-DOS's other results;
+; DOS_MSC_GETVARS returns DOS's list of lists (see dos_lol), except for our
+; own programs and drivers (eg, DEBUG and VDISK), which want BASIC-DOS's
+; variables, and say so with DX = SIG_BASICDOS;
 ; DOS_PSP_RETCODE notes a program that CTRL-C ended (see bat_next); and every
 ; other function goes to BASIC-DOS.
 ;
@@ -335,11 +351,12 @@ ENDPROC	get_ver
 ; Outputs:
 ;	For DOS_PSP_EXEC, EXEC1, EXEC3, and EXEC6, carry set if error (AX =
 ;	error code); for DOS_MSC_GETVER, AL = major and AH = minor version (if
-;	one was given); for DOS_PSP_RETCODE, AL = exit code and AH = exit type
+;	one was given); for DOS_PSP_RETCODE, AL = exit code and AH = exit type;
+;	for DOS_MSC_GETVARS, ES:BX -> dos_lol
 ;
 ; Modifies:
 ;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_MSC_GETVER, and
-;	DOS_PSP_RETCODE)
+;	DOS_PSP_RETCODE), and BX and ES (for DOS_MSC_GETVARS)
 ;
 ; Called by:
 ;	main (installs it)
@@ -352,6 +369,8 @@ DEFPROC	int21,far
 	je	i4			; yes
 	cmp	ah,DOS_PSP_RETCODE	; get the exit code?
 	je	i6			; yes
+	cmp	ah,DOS_MSC_GETVARS	; get the list of lists?
+	je	i7			; yes
 	cmp	ah,DOS_MSC_GETVER	; get the version?
 	jne	i1			; no
 	cmp	cs:[dos_ver],0		; were we given one?
@@ -403,6 +422,12 @@ i6:	pushf
 	jne	i6a			; no
 	mov	cs:[bat_brk],1		; yes (so bat_next asks what to do)
 i6a:	iret
+i7:	cmp	dx,SIG_BASICDOS		; BASIC-DOS's variables?
+	je	i1			; yes
+	push	cs
+	pop	es
+	mov	bx,offset dos_lol
+	iret
 ENDPROC	int21
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

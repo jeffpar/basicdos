@@ -70,10 +70,12 @@ BPB_320K	dw	512
 
 	DEFBYTE	rw_drive,0		; BIOS drive # for readwrite_sectors
 	DEFBYTE	rw_pio,0		; 80h if hard disks don't use DMA
+	even				; (rw_pm through ddbuf_ptr are FDDBUF)
 	DEFBYTE	rw_pm,0			; # sectors in ddbuf if pm_rw is used
 	DEFBYTE	ddbuf_drv,-1
 	DEFWORD	ddbuf_lba,-1
 	DEFPTR	ddbuf_ptr,<offset pm_rw>; (see ddfdd_init)
+	ASSERT	<(ddbuf_ptr - rw_pm)>,EQ,FB_PTR
 
         ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -1366,7 +1368,8 @@ ENDPROC	pm_addr
 ;	ES:BX -> DDPI
 ;
 ; Outputs:
-;	DDPI's DDPI_UNITS and DDPI_END updated
+;	DDPI's DDPI_UNITS and DDPI_END updated, and DDP_CONTEXT = offset of
+;	our FDDBUF
 ;
 ; Modifies:
 ;	Any
@@ -1399,11 +1402,11 @@ DEFPROC	ddfdd_init,far
 ; below), unless we're in protected mode (AH is unchanged, ie, zero, if
 ; there's no CPU).
 ;
-; In protected mode, ddbuf begins here instead, and it holds a track of the
-; drive with the most sectors per track, since most buffers go through it (see
-; readwrite_sectors); a drive that isn't there has no sectors, so it always
-; holds at least one.  The drivers are loaded well below 64K, so the diskette
-; BIOS can reach all of it (see pm_rw).
+; In protected mode, ddbuf follows the last driver instead, and it holds a
+; track of the drive with the most sectors per track, since most buffers go
+; through it (see readwrite_sectors); a drive that isn't there has no sectors,
+; so it always holds at least one.  devinit provides it (see set_ddbuf), below
+; 64K, so the diskette BIOS can reach all of it (see pm_rw).
 ;
 ddin0:	push	ax
 ;
@@ -1423,13 +1426,14 @@ ddin0a:	mov	CMDTBL[DDC_MEDIACHK * 2],offset chg_mediachk
 	mov	word ptr ds:[chg_jmp+1],offset chg_retry - offset chg_jmp - 3
 ddin0b:	mov	ah,CPU_GETINFO
 	call	far ptr DDINT_CPU	; AH = CPUF_* flags
-	mov	si,1			; SI = # sectors in ddbuf
+	mov	cx,[ddbuf_ptr]._OFF
+	add	cx,512			; CX = end of ddbuf in real mode
 	test	ah,CPUF_PM		; protected mode?
 	jz	ddin4			; no
-	mov	[ddbuf_ptr]._OFF,offset ddfdd_init
 	push	bx
 	push	es
-	mov	dx,1			; DL = BIOS drive #
+	mov	si,1			; SI = # sectors in ddbuf
+	mov	dx,si			; DL = BIOS drive #
 ddin1:	push	dx
 	mov	ah,HDC_GETPARMS
 	int	INT_FDC			; CL bits 0-5 = sectors per track
@@ -1443,17 +1447,15 @@ ddin2:	dec	dx
 	jns	ddin1
 	pop	es
 	pop	bx
-	cmp	si,FDD_BUFSECS		; more than devinit makes room for?
+	cmp	si,FDD_BUFSECS		; more than we allow?
 	jbe	ddin3			; no
 	mov	si,FDD_BUFSECS
 ddin3:	mov	ax,si
-	mov	[rw_pm],al		; keep pm_rw (etc)
+	mov	[rw_pm],al
+	mov	cx,offset ddfdd_init	; keep pm_rw (etc)
 ddin4:	pop	ax
-	mov	cx,si
-	xchg	ch,cl
-	shl	cx,1			; CX = length of ddbuf
-	add	cx,[ddbuf_ptr]._OFF
 	mov	es:[bx].DDPI_END._OFF,cx
+	mov	es:[bx].DDP_CONTEXT,offset rw_pm
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddfdd_req
 	mov	[ddbuf_ptr]._SEG,ds	; (our data segment)
 ;

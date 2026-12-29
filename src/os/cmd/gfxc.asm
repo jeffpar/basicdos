@@ -20,7 +20,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getColor,getPoint,setLastPt,getRadius>
-	EXTNEAR	<drawLine,winPoints>
+	EXTNEAR	<drawLine,winPoints,getAspect>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -36,7 +36,8 @@ CI_POINTS	equ	32 * 4		; size of the most points at a time
 ; and end angles (in radians, drawn counter-clockwise) and the aspect are
 ; pointers to doubles (or null if omitted), and a negative angle also draws
 ; a line from the center to that end of the arc.  The default aspect is 5/6
-; in 320x200 mode and 5/12 in 640x200 mode; if the aspect is less than 1, r
+; in 320x200 mode and 5/12 in 640x200 mode (or whatever makes a circle round in
+; an EGA or VGA's modes; see getAspect); if the aspect is less than 1, r
 ; is the x radius, otherwise it's the y radius.
 ;
 ; We draw an octant of a circle (using a "midpoint" algorithm, with doubled
@@ -87,11 +88,8 @@ DEFPROC	gfxCircle,FAR
 	ENTER
 	mov	[ciSize],0
 	call	gfxInit
-	mov	ax,213			; default aspect: 5/6 * 256 (320x200)
-	test	bh,bh
-	jz	ci0
-	mov	ax,107			; or 5/12 * 256 (640x200)
-ci0:	mov	[ciAsp],ax
+	call	getAspect		; AX = default aspect * 256
+	mov	[ciAsp],ax
 	mov	ax,[ciColor].LW
 	mov	dx,[ciColor].HW
 	call	getColor		; BL = color

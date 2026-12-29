@@ -21,8 +21,9 @@
 ;
 ; We mirror what BASIC-DOS's NE loader does in protected mode (see load_ne),
 ; with paragraphs in place of selectors, for the same kind of NE program, whose
-; segments are FIXED, with no imports, and only internal relocations; we don't
-; check any of that, since only the program's linker can get it wrong:
+; segments are FIXED, with only internal relocations (or imports that it doesn't
+; use in real mode, since there are no libraries here); we don't check any of
+; that, since only the program's linker can get it wrong:
 ;
 ;	1. Pick each segment's final paragraph, at or above its data in the
 ;	   file (and past the segment before it), leaving that in NES_SIZE.

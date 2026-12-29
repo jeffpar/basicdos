@@ -158,13 +158,14 @@
         "The Serial Debugger diskette is the only demo diskette with BD/BAS, since its pages load the Tests diskette,",
         "which has no room for it, in drive B:, and some of their machines have no hard disk (or an empty one, which",
         "FORMAT sets up).  It leaves out the networking utilities, and ATTRIB.BAS, COMP.BAS, DISKCOPY.BAS,",
-        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TOUCH.BAS, TREE.BAS, and VOL.BAS, to leave room (its DEBUG copy is full, and a disk",
-        "that doesn't fit isn't updated, which also stops the rest of its set's disks from being updated)."
+        "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TOUCH.BAS, TREE.BAS, and VOL.BAS, and the font OS214.FNT, to leave room (its",
+        "DEBUG copy is full, and a disk that doesn't fit isn't updated)."
       ],
       "config": "./machines/demos/bd/hd/debug/CONFIG.BD",
       "title": "BASIC-DOS Serial Debugger Demo",
       "folders": [ "demo", {
-        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TOUCH.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ]
+        "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TOUCH.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ],
+        "BD/FNT": [ "[BD/FNT]", "-OS214.FNT" ]
       } ]
     },
     "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.BD", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
@@ -293,7 +294,8 @@
         "TOOLS files (eg, SYMDEB and MSBASIC) are on this data diskette, so that no other diskette has to make room",
         "for them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS,",
         "too, so that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
-        "B:\\BD\\DEMOS\\HELLO).  CDTESTS.BAS, which needs a CD-ROM drive, is only on the hard disk, to save room."
+        "B:\\BD\\DEMOS\\HELLO).  CDTESTS.BAS, which needs a CD-ROM drive, and GFXTESTS.BAS are only on the hard",
+        "disk, to save room."
       ],
       "title": "BASIC-DOS Tests",
       "data": true,
@@ -302,7 +304,7 @@
         "BD/DEMOS": [ "[BD/DEMOS]" ],
         "TESTS": [ "[TESTS]" ],
         "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
-        "TESTS/MISC": [ "[TESTS/MISC]", "-CDTESTS.BAS" ],
+        "TESTS/MISC": [ "[TESTS/MISC]", "-CDTESTS.BAS", "-GFXTESTS.BAS" ],
         "TOOLS": [ "[TOOLS]" ]
       }
     },
@@ -320,8 +322,9 @@
         "where BDCRT386.OBJ is added to the original library), followed by the BASIC-DOS C startup code",
         "and floating-point library sources (with a test), the source of STUB.EXE, BDC's source (BDC.EXE is in",
         "TOOLS/BIN), and the C demos (HELLO is the sample that explains each step).  All but the first of those have a",
-        "makefile that builds a program there: the demos' (and DEMOS/MK.BAT, which builds both) use Microsoft C and BDC,",
-        "and the demos and BDC also have MAKE32, for the 386 C compiler.  Each compiler's files are in a",
+        "makefile that builds a program there: the demos' (and DEMOS/MK.BAT, which builds them all) use Microsoft C and BDC,",
+        "and the demos and BDC also have MAKE32, for the 386 C compiler (MBROT, which draws with GFX.DLL, using",
+        "GFX.H in TOOLS/INC, has only the Microsoft C version).  Each compiler's files are in a",
         "subfolder of their own (BIN, BDC, or BIN32), which holds the .DEF files that LINK uses.  SUCKS gets",
         "everything in its folder but README.md (README.TXT is the version for the disk).  DEMOS/OS2 has",
         "16-bit OS/2 programs that also run on BASIC-DOS, each with a makefile (MK.BAT builds them all), and their",
@@ -346,7 +349,7 @@
         "TESTS/NETWORK": [ "[TESTS/NETWORK]" ],
         "TOOLS": [ "./src/tools/README.TXT" ],
         "TOOLS/BIN": [ "./src/tools/dos/bin/*", "./src/tools/os2/bin32/*", "./src/tools/bd/bin/*", "./src/tools/dos/README.TXT>DOS.TXT", "./src/tools/os2/README.TXT>OS2.TXT", "./src/tools/bd/README.TXT>BD.TXT", "[TOOLS]" ],
-        "TOOLS/INC": [ "./src/tools/dos/inc/*" ],
+        "TOOLS/INC": [ "./src/tools/dos/inc/*", "./src/os/dll/gfx/gfx.h" ],
         "TOOLS/INC/SYS": [ "./src/tools/dos/inc/SYS/*" ],
         "TOOLS/INC32": [ "./src/tools/os2/inc32/*" ],
         "TOOLS/INC32/SYS": [ "./src/tools/os2/inc32/SYS/*" ],
@@ -369,6 +372,8 @@
         "TOOLS/DEMOS/SUCKS/BIN": [ "./src/tools/bd/demos/sucks/bin/*" ],
         "TOOLS/DEMOS/SUCKS/BDC": [ "./src/tools/bd/demos/sucks/bdc/*" ],
         "TOOLS/DEMOS/SUCKS/BIN32": [ "./src/tools/bd/demos/sucks/bin32/*" ],
+        "TOOLS/DEMOS/MBROT": [ "./src/tools/bd/demos/mbrot/*" ],
+        "TOOLS/DEMOS/MBROT/BIN": [ "./src/tools/bd/demos/mbrot/bin/*" ],
         "TOOLS/DEMOS/OS2": [ "./src/tools/os2/demos/mk.bat", "./src/tools/os2/demos/os2.def" ],
         "TOOLS/DEMOS/OS2/ALLOC": [ "./src/tools/os2/demos/alloc/*" ],
         "TOOLS/DEMOS/OS2/DATETIME": [ "./src/tools/os2/demos/datetime/*" ],

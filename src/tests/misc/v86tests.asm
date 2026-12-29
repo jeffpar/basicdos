@@ -14,8 +14,9 @@
 ; the machine's own IF), INTs to its vectors (reflected, with IF clear in the
 ; handler) and their IRETs, INT3, a divide error, the upper half of a 32-bit
 ; register across a DOS call, PUSHF with the direction flag set, and a hook of
-; INT 21h that passes calls on to the default handler.  It prints "V86TESTS
-; passed", or "V86TESTS failed (n)" for test n (and exits with 1).
+; INT 21h that passes calls on to the default handler, writes to a ROM, and
+; QRYMEM's first block.  It prints "V86TESTS passed", or "V86TESTS failed
+; (n)" for test n (and exits with 1).
 ;
 	DOSPSP equ 1
 	DOSFUNC equ 1
@@ -192,12 +193,45 @@ t4:
 	int	21h			; (through the hook, too)
 	pop	ds
 	cmp	[count],7
+	je	t9
+f7:	jmp	fail
+;
+; 9: A write to a ROM does nothing (even one that crosses into the next page),
+; an XCHG with one reads it, and neither changes IF or TF; and QRYMEM finds
+; the machine's first block, when any type will do (DL = 0).
+;
+t9:	inc	[testnum]
+	mov	ax,0F000h
+	mov	es,ax
+	mov	bx,0FFFh		; ES:BX -> last byte of a page
+	mov	ax,es:[bx]
+	mov	dx,ax
+	not	dx
+	mov	es:[bx],dx
+	cmp	ax,es:[bx]		; unchanged?
+	jne	f7			; no
+	inc	bx
+	mov	ax,es:[bx]
+	mov	dx,ax
+	not	dx
+	xchg	dx,es:[bx]
+	cmp	dx,ax			; did it read the ROM?
+	jne	f7			; no
+	cmp	ax,es:[bx]		; unchanged?
+	jne	f7			; no
+	pushf
+	pop	ax
+	and	ah,(FL_INTS OR FL_TRAP) SHR 8
+	cmp	ah,FL_INTS SHR 8
 	jne	f7
+	sub	cx,cx
+	mov	dl,cl
+	DOSUTIL	QRYMEM
+	jc	f7
 	mov	dx,offset PASSED
 	call	print
 	mov	ax,DOS_PSP_RETURN SHL 8
 	int	21h
-f7:	jmp	fail
 ENDPROC	main
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

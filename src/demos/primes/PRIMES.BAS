@@ -1,6 +1,6 @@
 10 defint a-z
-11 let limit=val(arg$(1))
-12 if limit=0 then let limit=1000
+11 let limit=1000:if arg$(1)="" then goto 13
+12 let limit=val(arg$(1)):if limit<3 or arg$(1)<>mid$(str$(limit),2) or arg$(2)<>"" then goto 99
 13 let maxdivisor=2:let maxsquared=4:let advsquared=5
 14 let primes=0:let printed=0:let dividend=2
 15 let divisor=3
@@ -19,3 +19,5 @@
 53 let advsquared = advsquared+2
 55 goto 15
 90 print:print "TOTAL PRIMES < ";mid$(str$(limit),2);": ";primes
+91 end
+99 print "Usage: PRIMES [limit]":print "  limit  prints the primes below it (1000)":end 1

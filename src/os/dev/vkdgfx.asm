@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; What programs draw with when their console has video memory of its own, in
-; one of the CGA's graphics modes: the same things that GFX.DLL draws for a
+; one of the CGA's graphics modes (or an EGA's or VGA's, in real mode; see
+; gfx_getmode): the same things that GFX.DLL draws for a
 ; console in one of the session manager's windows (see WGFX), so that a
 ; program just calls whichever entry IOCTL_GETMODE returns for its console
 ; (see gfx_getmode), and needs to know nothing about the pixels.
@@ -44,7 +45,9 @@ GL_SHIFT	equ	byte ptr [bp-11]	; bit offset of the left edge
 GL_LAST		equ	byte ptr [bp-12]	; mask for a row's last byte
 GL_FIRST	equ	byte ptr [bp-13]	; and for its 1st screen byte
 GL_DEST		equ	byte ptr [bp-14]	; screen bytes per row
-GL_LEN		equ	14
+GL_PLANE	equ	byte ptr [bp-15]	; plane of the current row
+GL_Y		equ	word ptr [bp-18]	; y of the current row (PUT)
+GL_LEN		equ	18
 
 LN_DX		equ	word ptr [bp-2]		; abs(x2 - x1)
 LN_DY		equ	word ptr [bp-4]		; -abs(y2 - y1)
@@ -56,16 +59,19 @@ LN_ERR		equ	word ptr [bp-10]	; error
 ;
 ; gfx_far
 ;
-; Draws (or gets) pixels in a CGA graphics mode's video memory, as a WGFX
-; describes them, with two differences from what GFX.DLL does with one: the
-; caller sets WG_WIN, to 1 if the mode has 1 bit per pixel (640x200) or 0 if
-; it has 2 (320x200), plus 80h for a WGF_FILL whose WG_COLOR is a byte of
-; pixels to repeat instead (eg, PAINT's tiles); and nothing checks WG_LEN,
-; since the caller's the only one who could be hurt.
+; Draws (or gets) pixels in a graphics mode's video memory, as a WGFX
+; describes them, with one difference from what GFX.DLL does with one: the
+; caller sets WG_WIN to the mode's format (see WGW_BIT), plus WGW_PAT for a
+; WGF_FILL whose WG_COLOR is a byte of pixels to repeat instead (eg, PAINT's
+; tiles).
+;
+; In a mode with planes, every pixel of a line, rectangle, or point is written
+; with the set/reset register, which has the color, and the bit mask register,
+; and the registers that we use have the BIOS's values again afterward.
 ;
 ; A far call to offset WGFX_ROW is another function: it returns the offset
 ; of row DX in the video memory (in AX), for a program that reads rows of
-; pixels where they are (eg, PAINT).
+; pixels where they are (eg, PAINT), with BH = the mode's format.
 ;
 ; Inputs:
 ;	DS:SI -> WGFX
@@ -111,6 +117,11 @@ gfr0:	push	ax
 	mov	si,[bp].WG_X2
 	mov	di,[bp].WG_Y2
 	mov	al,[bp].WG_FUNC
+	mov	ah,0Fh			; use set/reset (in every plane)
+	cmp	al,WGF_GET
+	jb	gfr1
+	mov	ah,0			; except for images
+gfr1:	call	gfx_regs
 	cmp	al,WGF_POINTS
 	je	gfr4
 	ja	gfr6
@@ -144,8 +155,15 @@ gfr6:	cmp	al,WGF_GET
 	jne	gfr7
 	call	gfx_get
 	jmp	short gfr9
-gfr7:	call	gfx_put
-gfr9:	lea	sp,[bp+size WGFX]
+gfr7:	cmp	al,WGF_SCAN
+	jne	gfr8
+	call	gfx_scan
+	jmp	short gfr9
+gfr8:	call	gfx_put
+gfr9:	mov	bh,[bp].WG_WIN
+	mov	ah,0
+	call	gfx_regs
+	lea	sp,[bp+size WGFX]
 	pop	ds
 	pop	bp
 	pop	di
@@ -160,6 +178,116 @@ ENDPROC	gfx_far
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; gfx_regs
+;
+; In a mode with planes, sets the registers that select them: every plane is
+; written, with or without the color in the set/reset register.
+;
+; Inputs:
+;	AH = 0Fh to use set/reset, 0 if not
+;	BL = color, BH = WG_WIN (see gfx_far)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	gfx_far
+;
+DEFPROC	gfx_regs
+	test	bh,WGW_PLANES
+	jz	grg9
+	push	ax
+	push	dx
+	mov	dx,VGA_GCIDX
+	mov	al,GC_ENABLE
+	out	dx,ax
+	mov	ah,bl
+	mov	al,GC_SETRES
+	out	dx,ax
+	mov	dl,VGA_SEQIDX AND 0FFh
+	mov	ax,0F00h OR SEQ_MAP
+	out	dx,ax
+	pop	dx
+	pop	ax
+grg9:	ret
+ENDPROC	gfx_regs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_plane
+;
+; Selects a plane for an image's row, to read and write.
+;
+; Inputs:
+;	GL_PLANE = plane
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	gfx_next, gfx_size
+;
+DEFPROC	gfx_plane
+	push	ax
+	push	cx
+	push	dx
+	mov	cl,GL_PLANE
+	mov	ax,0100h OR SEQ_MAP
+	shl	ah,cl
+	mov	dx,VGA_SEQIDX
+	out	dx,ax
+	mov	dl,VGA_GCIDX AND 0FFh
+	mov	al,GC_READMAP
+	mov	ah,cl
+	out	dx,ax
+	pop	dx
+	pop	cx
+	pop	ax
+	ret
+ENDPROC	gfx_plane
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_next
+;
+; Moves to an image's next row, which in a mode with planes is the same row
+; in the next plane, until all 4 are done (and plane 0 is selected again).
+;
+; Inputs:
+;	DX = y
+;	SS:BP -> WGFX
+;
+; Outputs:
+;	DX = y of the next row
+;	ZF set if there are no more (see GL_ROWS)
+;
+; Modifies:
+;	DX
+;
+; Called by:
+;	gfx_get, gfx_put
+;
+DEFPROC	gfx_next
+	test	[bp].WG_WIN,WGW_PLANES
+	jz	gnx1
+	inc	GL_PLANE
+	and	GL_PLANE,3
+	call	gfx_plane
+	cmp	GL_PLANE,0
+	jne	gnx2
+gnx1:	inc	dx
+gnx2:	dec	GL_ROWS
+	ret
+ENDPROC	gfx_next
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; gfx_line
 ;
 ; Draws a line from DX:CX to DI:SI; horizontal lines (eg, the rows of a filled
@@ -168,7 +296,8 @@ ENDPROC	gfx_far
 ; If both points are in the clip rectangle (the screen, or the viewport that
 ; VIEW defines), we use the same algorithm as MSBASIC (see DOGRPH in
 ; msbasic/GENGRP.ASM), so that the same pixels are drawn, but we update the
-; video address and pixel mask as we go (see dlFast); otherwise, we use
+; video address and pixel mask as we go (see dlFast, or dlEga for an EGA or
+; VGA's modes); otherwise, we use
 ; Bresenham's algorithm with gfx_pixel, which clips each pixel.
 ;
 ; Inputs:
@@ -269,7 +398,10 @@ df1:	sub	di,dx
 	push	di			; push dy
 	push	si			; push x2 - x1
 	call	gfx_addr		; DI -> byte, CL = shift, CH = mask
-	mov	al,bl
+	test	bh,WGW_EGA		; one of the EGA or VGA's modes?
+	jz	df0			; no
+	jmp	dlEga
+df0:	mov	al,bl
 	and	al,ch
 	shl	al,cl			; AL = color bits
 	mov	ah,ch
@@ -347,6 +479,67 @@ df9:	pop	bp
 	pop	cx
 	pop	bx
 	ret
+;
+; In the EGA and VGA's modes, the same points are drawn with AH as the bit
+; mask, which rotates as x moves; in mode 13h, it's always 0FFh, so the carry
+; from rotating it moves DI for every pixel.  BH is non-zero if y is the major
+; axis (LN_DX), SI is the minor delta, and LN_SY is the bytes per row.
+;
+dlEga:	mov	ah,ch
+	shl	ah,cl			; AH = bit mask
+	mov	cx,80
+	test	bh,WGW_HALF OR WGW_BYTE
+	jz	de1
+	mov	cl,40
+	test	bh,WGW_HALF
+	jnz	de1
+	mov	cx,320
+de1:	mov	LN_SY,cx
+	pop	si			; SI = x2 - x1
+	pop	cx			; CX = dy
+	mov	LN_SX,si
+	test	si,si
+	jns	de2
+	neg	si			; SI = dx
+de2:	mov	bh,1
+	cmp	cx,si			; is dy >= dx?
+	jae	de3			; yes, so y is the major axis
+	xchg	cx,si			; no, so x is
+	dec	bh
+de3:	mov	LN_DX,cx
+	mov	dx,cx
+	shr	dx,1
+	sub	dx,cx
+	mov	LN_ERR,dx		; LN_ERR = sum - major
+	inc	cx			; CX = # of points
+	mov	dx,VGA_GCIDX
+de4:	mov	al,GC_MASK
+	out	dx,ax
+	mov	al,es:[di]		; (load the latches)
+	mov	es:[di],bl		; draw the pixel
+	add	LN_ERR,si		; time to move along the minor axis?
+	jl	de5			; no
+	push	dx
+	mov	dx,LN_DX
+	sub	LN_ERR,dx
+	pop	dx
+	add	di,LN_SY		; yes, so move in y and x
+	jmp	short de6
+de5:	test	bh,bh
+	jz	de6
+	add	di,LN_SY		; move only in y
+	jmp	short de8
+de6:	test	LN_SX,8000h
+	jnz	de7
+	ror	ah,1			; to the right
+	adc	di,0
+	jmp	short de8
+de7:	rol	ah,1			; to the left
+	sbb	di,0
+de8:	loop	de4
+	mov	ax,0FF00h OR GC_MASK
+	out	dx,ax
+	jmp	df9
 ENDPROC	gfx_line
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -410,7 +603,13 @@ DEFPROC	gfx_pixel
 	push	di
 	call	gfx_addr		; DI, CL = shift, CH = mask
 	jc	gpx9
-	mov	al,bl
+	test	bh,WGW_EGA
+	jz	gpx1
+	mov	ah,ch
+	shl	ah,cl
+	call	gfx_mask
+	jmp	short gpx9
+gpx1:	mov	al,bl
 	and	al,ch
 	shl	al,cl
 	shl	ch,cl
@@ -439,7 +638,7 @@ ENDPROC	gfx_pixel
 ;	Carry clear if so, with:
 ;	DI = offset of the pixel's byte
 ;	CL = bit shift of the pixel within the byte
-;	CH = pixel mask (before shifting): 3 or 1
+;	CH = pixel mask (before shifting): 3 or 1 (or 0FFh, in mode 13h)
 ;
 ; Modifies:
 ;	AX, CX, DI
@@ -452,11 +651,17 @@ DEFPROC	gfx_addr
 	jc	gad9
 	call	gfx_rowaddr
 	mov	di,ax
-	mov	ax,cx
+	test	bh,WGW_BYTE		; a byte per pixel?
+	jz	gad1			; no
+	add	di,cx
+	mov	cx,0FF00h
+	clc
+	ret
+gad1:	mov	ax,cx
 	shr	ax,1
 	shr	ax,1
 	not	cl
-	test	bh,1			; 2 bits per pixel?
+	test	bh,WGW_BIT		; 2 bits per pixel?
 	jnz	gad2			; no
 	add	di,ax			; DI = offset of the byte
 	and	cl,3
@@ -475,10 +680,12 @@ ENDPROC	gfx_addr
 ; gfx_rowaddr
 ;
 ; CGA video memory has the even rows at B800:0000 and the odd rows at
-; B800:2000, each row being 80 bytes.
+; B800:2000, each row being 80 bytes.  In the EGA and VGA's modes, the rows
+; are in order, with 80, 40, or 320 bytes each.
 ;
 ; Inputs:
-;	DX = y (0-199)
+;	DX = y
+;	BH = WG_WIN (see gfx_far)
 ;
 ; Outputs:
 ;	AX = offset of the row
@@ -487,24 +694,37 @@ ENDPROC	gfx_addr
 ;	AX
 ;
 ; Called by:
-;	gfx_addr, gfx_get, gfx_put, gfx_row
+;	gfx_addr, gfx_far, gfx_get, gfx_put, gfx_row, gfx_scan
 ;
 DEFPROC	gfx_rowaddr
 	push	dx
 	mov	ax,dx
-	shr	ax,1
-	mov	dx,ax
+	test	bh,WGW_EGA
+	jnz	gra1
+	shr	ax,1			; (half of the CGA's are in each bank)
+gra1:	mov	dx,ax
 	shl	ax,1
 	shl	ax,1
-	add	ax,dx			; AX = (y / 2) * 5
+	add	ax,dx			; AX = y * 5
 	shl	ax,1
 	shl	ax,1
 	shl	ax,1
-	shl	ax,1			; AX = (y / 2) * 80
+	shl	ax,1			; AX = y * 80
 	pop	dx
+	test	bh,WGW_EGA
+	jnz	gra2
 	test	dl,1			; odd row?
 	jz	gra9			; no
 	add	ah,20h			; yes
+	ret
+gra2:	test	bh,WGW_HALF OR WGW_BYTE
+	jz	gra9
+	shr	ax,1			; AX = y * 40
+	test	bh,WGW_HALF
+	jnz	gra9
+	shl	ax,1
+	shl	ax,1
+	shl	ax,1			; AX = y * 320
 gra9:	ret
 ENDPROC	gfx_rowaddr
 
@@ -559,7 +779,16 @@ grw3:	cmp	si,ax
 grw4:	call	gfx_rowaddr
 	mov	di,ax			; DI = offset of the row
 	mov	al,bl			; AL = color (or pixels)
-	test	bh,1			; 2 bits per pixel?
+	test	bh,WGW_BYTE		; a byte per pixel?
+	jz	grw4a			; no
+	add	di,cx
+	sub	si,cx
+	mov	cx,si
+	inc	cx
+	cld
+	rep	stosb
+	jmp	short grw8
+grw4a:	test	bh,WGW_BIT		; 2 bits per pixel?
 	jnz	grw5			; no
 	shl	cx,1
 	shl	si,1
@@ -616,23 +845,37 @@ ENDPROC	gfx_row
 ;
 ; gfx_mask
 ;
-; Replaces the masked bits of a byte of video memory.
+; Replaces the masked bits of a byte of video memory (in an EGA or VGA's
+; modes, with the color in the set/reset register, or the byte with BL).
 ;
 ; Inputs:
-;	AH = mask, BL = new bits
+;	AH = mask, BL = new bits (or color, in mode 13h)
+;	BH = WG_WIN (see gfx_far)
 ;	ES:DI -> byte
 ;
 ; Outputs:
 ;	None
 ;
 ; Modifies:
-;	AL
+;	AX
 ;
 ; Called by:
-;	gfx_row
+;	gfx_pixel, gfx_row
 ;
 DEFPROC	gfx_mask
-	mov	al,es:[di]
+	test	bh,WGW_EGA
+	jz	gma1
+	push	dx
+	mov	dx,VGA_GCIDX
+	mov	al,GC_MASK
+	out	dx,ax
+	mov	al,es:[di]		; (load the latches)
+	mov	es:[di],bl
+	mov	ax,0FF00h OR GC_MASK
+	out	dx,ax
+	pop	dx
+	ret
+gma1:	mov	al,es:[di]
 	xor	al,bl
 	and	al,ah
 	xor	es:[di],al
@@ -644,7 +887,8 @@ ENDPROC	gfx_mask
 ; gfx_size
 ;
 ; For gfx_get and gfx_put: finds an image's rows, the bit and byte where
-; each row starts, and how many bytes each row has.
+; each row starts, and how many bytes each row has, and checks that WG_LEN has
+; room for all of them.
 ;
 ; Inputs:
 ;	CX, DX = top left, SI, DI = bottom right
@@ -652,8 +896,9 @@ ENDPROC	gfx_mask
 ;
 ; Outputs:
 ;	GL_ROWS, GL_SHIFT, GL_BYTES, and GL_LAST (the mask for the bits of a
-;	row's last image byte)
+;	row's last image byte), GL_SKIP, and GL_PLANE (which is selected)
 ;	AX = offset of the 1st byte within a row, SI = width in bits
+;	Carry set if the data's too small (or there's no image)
 ;
 ; Modifies:
 ;	AX, CX, SI, DI
@@ -668,10 +913,21 @@ DEFPROC	gfx_size
 	sub	si,cx
 	inc	si			; SI = width in pixels
 	xchg	ax,cx			; AX = left
-	test	bh,1			; 2 bits per pixel?
-	jnz	gsz1			; no
+	mov	GL_PLANE,0
+	test	bh,WGW_PLANES
+	jz	gsz0
+	shl	GL_ROWS,1		; (4 rows of bits for each row)
+	shl	GL_ROWS,1
+	call	gfx_plane
+gsz0:	test	bh,WGW_BIT		; 1 bit per pixel?
+	jnz	gsz1			; yes
 	shl	si,1			; SI = width in bits
 	shl	ax,1			; and AX = the left edge's bit
+	test	bh,WGW_BYTE		; or a byte?
+	jz	gsz1			; no
+	mov	cl,2
+	shl	si,cl
+	shl	ax,cl
 gsz1:	mov	cl,al
 	and	cl,7
 	mov	GL_SHIFT,cl
@@ -682,6 +938,21 @@ gsz1:	mov	cl,al
 	call	gfx_bytes		; AX = bytes per row, CH = last mask
 	mov	GL_BYTES,ax
 	mov	GL_LAST,ch
+	push	dx
+	mul	GL_ROWS			; DX:AX = bytes of pixels
+	jc	gsz8
+	inc	ax
+	shr	ax,1			; AX = # of 16-bit values
+	mov	cl,[bp].WG_SKIP
+	and	cx,6
+	mov	GL_SKIP,cx
+	mul	cx			; DX:AX = size of them all
+	jc	gsz8
+	sub	ax,1			; (carry set if there are none)
+	jc	gsz8
+	cmp	ax,[bp].WG_LEN
+	cmc				; (carry set if AX >= WG_LEN)
+gsz8:	pop	dx
 	pop	ax
 	ret
 ENDPROC	gfx_size
@@ -748,6 +1019,7 @@ ENDPROC	gfx_bytes
 ;
 DEFPROC	gfx_get
 	call	gfx_size
+	jc	gge9			; (there's no room for it)
 	mov	GL_ROW,ax
 	lds	di,[bp].WG_DATA		; DS:DI -> where the bytes go
 	cmp	GL_SHIFT,0		; does it start with a whole byte?
@@ -766,13 +1038,13 @@ gge0:	call	gfx_rowaddr		; AX = offset of row DX
 	rep	movsb
 	mov	al,GL_LAST
 	and	es:[di-1],al
-	inc	dx
-	dec	GL_ROWS
+	call	gfx_next
 	jnz	gge0
 	push	ds
 	pop	es
 	ret
-gge1:	call	gfx_rowaddr		; AX = offset of row DX
+gge1:	mov	bh,[bp].WG_WIN
+	call	gfx_rowaddr		; AX = offset of row DX
 	add	ax,GL_ROW
 	xchg	si,ax			; ES:SI -> 1st screen byte
 	mov	bx,GL_BYTES
@@ -788,11 +1060,65 @@ gge3:	mov	[di],ah
 	inc	di
 	test	bx,bx
 	jnz	gge2
-	inc	dx
-	dec	GL_ROWS
+	call	gfx_next
 	jnz	gge1
-	ret
+gge9:	ret
 ENDPROC	gfx_get
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_scan
+;
+; Gets a row of bits, each set if its pixel is a certain color, in the EGA and
+; VGA's modes (see WGF_SCAN); the adapter compares the planes itself.
+;
+; Inputs:
+;	DX = y, BL = color, BH = WG_WIN (see gfx_far)
+;	SS:BP -> WGFX
+;	ES -> video memory
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS
+;
+; Called by:
+;	gfx_far
+;
+DEFPROC	gfx_scan
+	call	gfx_rowaddr
+	xchg	si,ax
+	push	es
+	les	di,[bp].WG_DATA		; ES:DI -> where the bits go
+	pop	ds			; DS:SI -> the row
+	mov	cx,[bp].WG_LEN
+	test	bh,WGW_PLANES
+	jz	gsn1
+	mov	dx,VGA_GCIDX
+	mov	al,GC_COMPARE
+	mov	ah,bl
+	out	dx,ax
+	mov	ax,(GC_READ1 SHL 8) OR GC_MODE
+	out	dx,ax
+	rep	movsb
+	mov	ah,0
+	out	dx,ax
+	jmp	short gsn9
+gsn1:	mov	bh,8
+gsn2:	lodsb
+	sub	al,bl
+	cmp	al,1			; carry set if it's the color
+	adc	ah,ah
+	dec	bh
+	jnz	gsn2
+	mov	al,ah
+	stosb
+	loop	gsn1
+gsn9:	push	ds
+	pop	es
+	ret
+ENDPROC	gfx_scan
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -835,10 +1161,9 @@ DEFPROC	gfx_put
 	xchg	di,ax
 	mov	GL_OP,ax
 	call	gfx_size		; AX = byte offset, SI = width in bits
-	xchg	di,ax
-	call	gfx_rowaddr		; AX = offset of the top row
-	add	ax,di
+	jc	gge9			; (the data's too small)
 	mov	GL_ROW,ax
+	mov	GL_Y,dx
 	mov	al,GL_SHIFT
 	mov	ah,0
 	add	ax,si			; AX = bits spanned on the screen
@@ -849,12 +1174,17 @@ DEFPROC	gfx_put
 	mov	al,0FFh
 	shr	al,cl
 	mov	GL_FIRST,al
-	mov	al,[bp].WG_SKIP
-	mov	ah,0
-	mov	GL_SKIP,ax
 	lds	si,[bp].WG_DATA		; DS:SI -> 1st value
 	mov	bh,0			; BH = 0 (load the low byte next)
-gpu1:	mov	di,GL_ROW		; ES:DI -> 1st screen byte of the row
+gpu1:	push	bx
+	mov	dx,GL_Y
+	mov	bh,[bp].WG_WIN
+	call	gfx_rowaddr
+	test	bh,WGW_BYTE		; a byte per pixel?
+	pop	bx
+	xchg	di,ax
+	jnz	gpu7			; yes
+	add	di,GL_ROW		; ES:DI -> 1st screen byte of the row
 	mov	ch,GL_DEST
 	mov	dx,GL_BYTES
 	mov	dh,dl
@@ -879,15 +1209,27 @@ gpu5:	call	GL_OP
 	mov	dl,0FFh
 	dec	ch
 	jnz	gpu2
-	mov	ax,GL_ROW		; advance to the next row
-	add	ax,2000h
-	cmp	ax,4000h		; was it an odd row?
-	jb	gpu6			; no
-	sub	ax,4000h-80		; yes
-gpu6:	mov	GL_ROW,ax
-	dec	GL_ROWS
+gpu6:	mov	dx,GL_Y			; advance to the next row
+	call	gfx_next
+	mov	GL_Y,dx
 	jnz	gpu1
 	ret
+;
+; A row of mode 13h can have more bytes than our 8-bit counts, but every one
+; is a whole byte of the screen.
+;
+gpu7:	add	di,GL_ROW
+	mov	cx,GL_BYTES
+gpu8:	mov	al,[si]
+	xor	bh,0FFh
+	jnz	gpu9
+	mov	al,[si+1]
+	add	si,GL_SKIP
+gpu9:	mov	dl,0FFh
+	call	GL_OP
+	inc	di
+	loop	gpu8
+	jmp	gpu6
 ENDPROC	gfx_put
 
 ;

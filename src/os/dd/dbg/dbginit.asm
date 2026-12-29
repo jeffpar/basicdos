@@ -1691,6 +1691,7 @@ ENDPROC	set_jmp
 DEFPROC	set_dos
 	push	dx
 	push	es
+	mov	dx,SIG_BASICDOS		; (not MSDOS's version of them)
 	mov	ah,DOS_MSC_GETVARS
 	int	21h			; ES:BX -> DOS's variables
 	mov	[dos_seg],es

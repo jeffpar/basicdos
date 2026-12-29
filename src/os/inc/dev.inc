@@ -139,6 +139,16 @@ COMDBG_XON	equ	02h	; XON/XOFF flow control enabled
 COMDBG_RTS	equ	04h	; RTS/CTS flow control enabled
 COMDBG_PORT	equ	03F8h	; the port's base
 ;
+; IOCTL_PARMS returns a port's settings, whether or not anything is using it
+; (see MODE.BAS); opening "COMn:?" changes none of them.  COM returns what the
+; UART has: the low 5 bits of its LCR, and its divisor (115200 / baud rate) in
+; the bits above those.  A printer has no way to report its settings, so LPT
+; returns the last ones that MODE set: characters per line (80 or 132) in DL,
+; and lines per inch (6 or 8) in DH.  MODE sets them with CL and CH (0 leaves
+; one alone).
+;
+IOCTL_PARMS	equ	0B3h	; COM and LPT: get (or for LPT, set) settings
+;
 ; DDINT_UTIL functions, for a driver that doesn't otherwise need DOSFUNC
 ; (the same as DOS_UTL_WAIT, DOS_UTL_LOCK, and DOS_UTL_UNLOCK)
 ;
@@ -221,9 +231,19 @@ FDDX		ends
 
 ;
 ; In protected mode, the FDD driver's buffer holds a track, up to this many
-; sectors (see ddfdd_init), and devinit makes sure there's room for it.
+; sectors (see ddfdd_init), and it follows the last driver, so devinit tells
+; the driver where it is (see set_ddbuf), using the driver's FDDBUF (whose
+; offset ddfdd_init returns in DDP_CONTEXT).  FB_SECS is zero in real mode,
+; where the buffer is a sector that the driver provides.
 ;
 FDD_BUFSECS	equ	18
+
+FDDBUF		struc
+FB_SECS		db	?	; 00h: # sectors in the buffer, or zero
+FB_DRV		db	?	; 01h: drive # of the sector it holds
+FB_LBA		dw	?	; 02h: and its LBA, or -1
+FB_PTR		dd	?	; 04h: address of the buffer
+FDDBUF		ends
 
 ;
 ; The CLOCK driver's exports, which immediately follow its DDH, so that other

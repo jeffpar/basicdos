@@ -18,7 +18,7 @@ CODE    SEGMENT
 	EXTNEAR	<getFileCase,getToken,chkDir,freeEnv,openError,openInput>
 	EXTNEAR	<openMode,closeInput,closeOutput,readInput,writeOutput>
 	EXTNEAR	<writeError,noFile,scanSpec,walkFiles,genUpper>
-	EXTNEAR	<askCopy,copySubs>
+	EXTNEAR	<askCopy,copySubs,usageError>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -83,17 +83,12 @@ cp0:	lea	si,[bx].LINEBUF + 128	; DS:SI -> input filespec
 	cmp	[bx].HDL_OUTPUT,0	; do we already have an output (TYPE)?
 	jge	cp3			; yes
 	push	si
-;
-; The output filespec is the next argument that isn't a switch (eg, the /B in
-; "COPY A /B" isn't the output).
-;
-cp1:	inc	dx			; DL = index of output filespec
-	call	getToken
-	jc	cp1a			; no more arguments
-	mov	al,[si]
-	cmp	al,[bx].SWITCH_CHAR
-	je	cp1
-cp1a:	call	getFileCase		; DS:SI -> output filespec in LINEBUF
+	call	nextArg			; DL = index of output filespec
+	push	dx
+	call	nextArg			; is there another argument?
+	pop	dx
+	jnc	cp5			; yes (eg, COPY A COM1: 9600)
+	call	getFileCase		; DS:SI -> output filespec in LINEBUF
 	lea	di,[bx].LINEBUF		; DI -> output filename buffer
 	jc	cp2			; no output, so use input filename
 	call	scanSpec		; any wildcards in the output?
@@ -133,7 +128,42 @@ cp6:	PRINTF	<"Invalid output",13,10>
 cp8:	stc
 cp9:	ret
 cp7:	jmp	copyCat
+cp5:	pop	si
+	jmp	usageError
 ENDPROC	cmdType
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; nextArg
+;
+; Find COPY's next argument that isn't a switch (eg, the /B in "COPY A /B"
+; isn't the output).
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	DL = index of the current argument
+;	DI -> TOKENBUF
+;
+; Outputs:
+;	DL = index of the next one, and if carry clear, DS:SI -> its token,
+;	CX = length; if carry set, there are no more
+;
+; Modifies:
+;	AL, CX, DX, SI
+;
+; Called by:
+;	arcSpec, cmdType
+;
+DEFPROC	nextArg
+	inc	dx
+	call	getToken
+	jc	na9
+	mov	al,[si]
+	cmp	al,[bx].SWITCH_CHAR
+	je	nextArg
+	clc
+na9:	ret
+ENDPROC	nextArg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

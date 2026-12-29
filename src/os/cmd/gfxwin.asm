@@ -12,9 +12,10 @@
 ; in sm.inc), with one call for as much as possible, since only it knows
 ; where the pixels are.  It may have video memory, in the CGA's format, or
 ; none at all, in video modes 4 and 5 in a window of the session manager's
-; screen (getFrame returns 0), but either way it has a far entry that draws
-; (see winData).  getFrame is here, too, along with peekBios, which also asks
-; the driver about the console.
+; screen (getFrame returns 0), or an EGA's or VGA's, which programs can't
+; always use (see gfx_getmode in the VKD driver), but it always has a far entry
+; that draws (see winData).  getFrame is here, too, along with peekBios, which
+; also asks the driver about the console.
 ;
 	GFXDEFS equ 1
 	include	cmd.inc
@@ -25,7 +26,7 @@ WINROW_LEN	equ	80		; bytes in a row of the screen
 
 CODE    SEGMENT
 
-	EXTNEAR	<ioctlCon,inClip>
+	EXTNEAR	<ioctlCon,inClip,getFormat,imgColor>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -246,13 +247,12 @@ DEFPROC	winGet
 	mov	bh,ah
 	mov	bl,ah
 	push	bx			; WG_COLOR and WG_SKIP
+	call	getFormat
 	mov	ah,al
-	and	ax,7F80h		; AH = WG_FUNC, AL = WG_WIN
+	and	ax,7F80h
+	or	al,bh			; AH = WG_FUNC, AL = WG_WIN
 	mov	bx,ss:[PSP_HEAP]
-	cmp	byte ptr ss:[bx].GFX_DATA.GFX_MODE,6 + 1
-	jne	wd0
-	inc	ax			; (the mode has 1 bit per pixel)
-wd0:	mov	es,ss:[bx].GFX_DATA.GFX_FRAME.LW
+	mov	es,ss:[bx].GFX_DATA.GFX_FRAME.LW
 	cmp	ah,WGF_GET		; an image?
 	jb	wd1			; no
 	mov	bx,639
@@ -376,7 +376,7 @@ ENDPROC	winRow
 ;	Carry clear if AL = color, set if the pixel is off the screen
 ;
 ; Modifies:
-;	AL
+;	AX
 ;
 ; Called by:
 ;	gfxPoint
@@ -386,27 +386,26 @@ DEFPROC	winPoint
 	jc	wp9
 	push	si
 	push	di
+	push	cx
+	push	dx
+	push	ax			; (where its bits go)
 	push	ax
-	push	ax			; (where its 2 bits go)
 	mov	si,sp
-	mov	ax,2
+	mov	ax,4
 	push	ax
 	push	ss
 	push	si
 	mov	si,cx
 	mov	di,dx
 	call	winGet
-	pop	di			; DI = the image (its LO byte's top
-	pop	ax			; bits are the pixel)
-	push	cx
-	mov	cx,di
-	mov	al,cl
-	mov	cl,6
-	add	cl,bh
-	shr	al,cl			; AL = color (and carry is clear)
+	pop	ax
+	pop	dx			; DX:AX = the image
+	call	imgColor		; AL = color
+	pop	dx
 	pop	cx
 	pop	di
 	pop	si
+	clc
 wp9:	ret
 ENDPROC	winPoint
 
@@ -416,10 +415,13 @@ ENDPROC	winPoint
 ;
 ; Returns the address of a row of the screen's pixels, for pixRef: in the
 ; console's video memory, if it has any (its far entry has a function that
-; returns a row's offset there; see WGFX_ROW), or else a copy of the row.
+; returns a row's offset there; see WGFX_ROW), or else a copy of the row.  In
+; an EGA or VGA's modes, it's a row of bits, one for each pixel, which are set
+; for the pixels that are a certain color (see WGF_SCAN).
 ;
 ; Inputs:
 ;	DX = y
+;	AH = color (only for an EGA or VGA's modes)
 ;	ES:DI -> where a copy of the row's bytes can go (ES = DS)
 ;
 ; Outputs:
@@ -434,30 +436,37 @@ ENDPROC	winPoint
 DEFPROC	winScan
 	push	si
 	mov	si,ss:[PSP_HEAP]
+	mov	al,WGF_SCAN
+	cmp	byte ptr ss:[si].GFX_DATA.GFX_MODE,0Dh + 1
+	jae	ws1			; an EGA or VGA's mode
 	mov	ax,ss:[si].GFX_DATA.GFX_FRAME.LW
 	test	ax,ax			; does the console have video memory?
 	jz	ws0			; no
 	mov	es,ax
+	push	bx
 	push	ss:[si].GFX_DATA.GFX_FRAME.HW
 	mov	ax,WGFX_ROW
 	push	ax
 	mov	si,sp
+	mov	bh,0
 	call	dword ptr ss:[si]	; AX = the row's offset
 	pop	di
 	pop	di
+	pop	bx
 	xchg	di,ax
 	pop	si
 	ret
-ws0:	push	cx
+ws0:	mov	ax,(2 SHL 8) OR WGF_GET
+	mov	si,319			; (only modes 4 and 5 have no memory)
+ws1:	push	cx
 	push	di
-	mov	ax,WINROW_LEN
-	push	ax
+	mov	cx,WINROW_LEN
+	push	cx
 	push	ds
 	push	di
-	mov	si,319			; (only modes 4 and 5 have no memory)
 	sub	cx,cx
 	mov	di,dx
-	call	winGet
+	call	winData
 	pop	di
 	pop	cx
 	pop	si

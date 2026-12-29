@@ -50,6 +50,15 @@ getModes() {
         *) return 1 ;;
     esac
 }
+#
+# checkDrivers mode
+#
+# Checks that the built-in drivers of the given build still fit where they have to while BASIC-DOS boots, and displays
+# how much more they can grow (see tools/misc/chkdev.js).
+#
+checkDrivers() {
+    $runtime tools/misc/chkdev.js $1
+}
 built=
 #
 # waitWatch

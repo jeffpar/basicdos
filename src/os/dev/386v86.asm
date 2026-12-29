@@ -39,6 +39,11 @@
 ; ports, too (see SYS_IOMAP), along with any ports that a driver has lent it
 ; (see v86_ports).
 ;
+; The ROMs' pages are read-only, and a write to one does nothing, as on a real
+; PC (eg, programs write there to look for RAM): v86_pf gives the machine a
+; scratch copy of the page (V86_SCRATCH) for just that instruction, and its
+; single-step trap takes the copy away again (see v86_trap).
+;
 ; While the machine runs, its context's V86REGS is the TSS's ring 0 stack
 ; (through SEL_V86STK, the first of SV_V86SEL's selectors), so every
 ; interrupt from the machine stores its registers there, and the machine's
@@ -113,10 +118,12 @@ VC_TOP		dd	?	; flat: the end of its memory (linear address)
 VC_OWNER	dw	?	; its owner ID (see enc_owner)
 VC_NEXT		dd	?	; the next page of its chunk (see pg_get)
 VC_NFREE	db	?	; and how many pages the chunk has left
+VC_ROM		db	?	; bits 15-8 of VR_EFL before a ROM write (or 0)
 V86CTX		ends
 
 V86_CTX		equ	0800h	; context's offset (PDEs for 80000000h and up)
 V86_PT		equ	PG_SIZE	; page table's offset (in the next page)
+V86_SCRATCH	equ	2 * PG_SIZE	; offset of its page for ROM writes
 V86_MAXLEN	equ	0Ah	; most memory a machine can have (640K), in 64K
 V86_NSTUBS	equ	12h	; exception stubs (00h-11h), before the IRQs'
 PG_NCHUNK	equ	16	; pages in a chunk of a machine's memory (64K)
@@ -355,7 +362,7 @@ ENDPROC	v86_run
 ;
 ; Called by:
 ;	v86_gp (via v86_cont), v86_irq, v86_kern (via vr_ret), v86_pf,
-;	v86_refl (via v86_cont), v86_run, v86_susp
+;	v86_refl (via v86_cont), v86_run, v86_susp, v86_trap (via v86_cont)
 ;
 DEFPROC	v86_resume
 	cli
@@ -680,7 +687,7 @@ vc2:	mov	dx,offset DEV:v86_irq
 	db	0Fh,22h,0D8h		; MOV CR3,EAX
 	pop	ax
 	jmp	dx
-vc3:	jmp	v86_refl
+vc3:	jmp	v86_trap
 vc8:	mov	al,V86X_FAULT
 	jmp	v86_out
 ENDPROC	v86_noerr
@@ -846,6 +853,47 @@ ENDPROC	v86_gp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; v86_trap
+;
+; An exception that real mode delivers through its vector goes to the
+; machine's (see v86_refl), unless it's the trap after a write to a ROM (see
+; v86_pf): then the ROMs' pages, and the machine's TF and IF, are as they were
+; again, and the machine goes on, unless it (or its debugger) was
+; single-stepping, too, in which case the trap is also its own.
+;
+; Inputs:
+;	AL = vector, SI = IP to return to
+;	DS = SEL_SYS, ES = context
+;
+; Outputs:
+;	None (it runs the machine again, or exits; see v86_out)
+;
+; Modifies:
+;	Any (the machine's registers are in its context)
+;
+; Called by:
+;	v86_noerr
+;
+DEFPROC	v86_trap
+	mov	bl,0
+	xchg	bl,es:[V86_CTX].VC_ROM
+	test	bl,bl			; after a write to a ROM?
+	jz	v86_refl		; no
+	and	byte ptr es:[V86_CTX].VR_EFL+1,NOT (FL_TRAP SHR 8)
+	and	bl,(FL_TRAP OR FL_INTS) SHR 8
+	or	byte ptr es:[V86_CTX].VR_EFL+1,bl
+	push	ax
+	call	v86_roms
+	db	0Fh,20h,0D8h		; MOV EAX,CR3
+	db	0Fh,22h,0D8h		; MOV CR3,EAX (for the new PTEs)
+	pop	ax
+	test	bl,FL_TRAP SHR 8	; was it single-stepping?
+	jnz	v86_refl		; yes
+	jmp	v86_cont
+ENDPROC	v86_trap
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; v86_refl
 ;
 ; Sends an interrupt to the machine's vector, as real mode would (pushing its
@@ -863,7 +911,7 @@ ENDPROC	v86_gp
 ;	Any (the machine's registers are in its context)
 ;
 ; Called by:
-;	v86_gp, v86_noerr
+;	v86_gp, v86_trap (also falls into it)
 ;
 DEFPROC	v86_refl
 ;
@@ -1105,8 +1153,14 @@ ENDPROC	v86_irq
 ; present when the machine resumed, so unless it's present now, the machine
 ; waits until it is, as a program that loads it does (see SELID_WAIT), and
 ; then runs again; if the wait ends early (eg, for a CTRLC), it exits as
-; after a timer tick, so that DOS can act on it.  Any other page fault exits
-; (V86X_FAULT), as one does after its selector is freed.
+; after a timer tick, so that DOS can act on it.
+;
+; One in a page that's present is a write to a ROM, which does nothing: the
+; page is a copy of the ROM's while the machine runs just that instruction,
+; with TF set, and IF clear so that no interrupt comes first (see v86_trap).
+; A write that crosses into the next page faults again there, with VC_ROM
+; already set.  Any other page fault exits (V86X_FAULT), as one does after its
+; selector is freed.
 ;
 ; Inputs:
 ;	DS = SEL_SYS, ES = context
@@ -1152,7 +1206,7 @@ pf2:	mov	ax,si
 	call	pg_get
 	jnc	pf1
 	cmp	al,ERR_NOMEMORY
-	jne	pf8			; (it's not the machine's memory)
+	jne	pf3			; (it's not the machine's memory)
 	mov	ax,si
 	shl	ax,12
 	shr	si,4			; SI:AX = the page's address
@@ -1164,6 +1218,37 @@ pf7:	mov	al,V86X_TICK
 	jmp	short pf9
 pf8:	mov	al,V86X_FAULT
 pf9:	jmp	v86_exit
+pf3:	shl	si,2			; SI = offset of the page's PTE
+	mov	ax,es:[V86_PT+si]
+	test	al,PG_PRESENT		; a write to a ROM's page?
+	jz	pf8			; no
+	and	ax,NOT (PG_SIZE - 1)
+	mov	dx,es:[V86_PT+si+2]	; DX:AX = the ROM's page
+	mov	bx,SEL_TMP2
+	call	pm_ptr			; (AX = 0)
+	mov	ds,bx			; (v86_resume sets DS again)
+	xchg	si,ax			; DS:SI -> ROM, AX = PTE's offset
+	mov	di,V86_SCRATCH		; ES:DI -> its copy
+	mov	cx,PG_SIZE / 4
+	cld
+	db	66h			; (MOVSD)
+	rep	movsw
+	xchg	di,ax			; DI = PTE's offset
+	mov	bp,sp
+	mov	ax,[bp]
+	mov	dx,[bp+2]		; DX:AX = the machine's block
+	add	ax,V86_SCRATCH + PG_USER
+	adc	dx,0
+	mov	es:[V86_PT+di],ax
+	mov	es:[V86_PT+di+2],dx
+	mov	al,byte ptr es:[V86_CTX].VR_EFL+1
+	cmp	es:[V86_CTX].VC_ROM,0	; the write's second page?
+	jne	pf1			; yes
+	mov	es:[V86_CTX].VC_ROM,al	; (nonzero, since its IF bit is set)
+	xor	al,(FL_TRAP OR FL_INTS) SHR 8
+	or	al,FL_TRAP SHR 8	; (TF may have been set already)
+	mov	byte ptr es:[V86_CTX].VR_EFL+1,al
+	jmp	pf1
 ENDPROC	v86_pf
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1819,7 +1904,7 @@ vcr1:	call	v86_vsel		; DX = video ID, CX = its pages
 	push	di			; [BP+6]:[BP+4] = length
 	mov	al,MEMF_NONE OR MEMF_HIGH
 	sub	si,si
-	mov	di,2 * PG_SIZE
+	mov	di,V86_SCRATCH + PG_SIZE
 	call	alloc_page		; DX:CX = its context, BX -> PMB
 	jc	vcr8
 	push	dx
@@ -1911,7 +1996,7 @@ ENDPROC	v86_create
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	v86_create, v86_vid (via vi_ptes)
+;	v86_create, v86_trap (via v86_roms), v86_vid (via vi_ptes)
 ;
 DEFPROC	v86_init
 	mov	cx,[bp]
@@ -1926,11 +2011,7 @@ DEFPROC	v86_init
 	mov	dx,[bp+2]
 	sub	di,di
 	call	v86_pdes
-	mov	di,V86_PT + 0C0h * 4
-	mov	ax,PG_ROM
-	mov	dx,000Ch		; DX:AX = PTE for C0000h
-	mov	cx,40h
-	call	vi_ptes
+	call	v86_roms
 	mov	ax,[bp-6]
 	mov	word ptr es:[V86_CTX].VC_MEM+2,ax
 	mov	ax,[bp+4]
@@ -1971,8 +2052,14 @@ DEFPROC	v86_init
 	sub	ax,ax
 	jmp	v86_alias
 ;
-; vi_ptes stores CX PTEs at ES:DI, starting with DX:AX, for consecutive pages.
+; v86_roms stores the ROMs' PTEs, and vi_ptes stores CX PTEs at ES:DI,
+; starting with DX:AX, for consecutive pages.
 ;
+	DEFLBL	v86_roms,near
+	mov	di,V86_PT + 0C0h * 4
+	mov	ax,PG_ROM
+	mov	dx,000Ch		; DX:AX = PTE for C0000h
+	mov	cx,40h
 vi_ptes:
 	stosw
 	xchg	ax,dx

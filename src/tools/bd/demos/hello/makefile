@@ -8,8 +8,8 @@
 # MAKE32 builds it a third time, in BIN32, with the Microsoft 386 C Compiler.
 #
 # Run "MAKE MAKEFILE" in this folder, with TOOLS\BIN in PATH$, or MK in the
-# DEMOS folder, which builds SUCKS, too, and on an 80286 or later, runs both
-# folders' MAKE32.
+# DEMOS folder, which builds SUCKS and MBROT, too, and on an 80286 or later,
+# runs HELLO's and SUCKS' MAKE32.
 #
 # The steps for BIN are:
 #

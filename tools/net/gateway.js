@@ -24,8 +24,9 @@
  *
  * Its web server's pages are files in a directory (by default, the site that Jekyll builds in _site);
  * a path that names a directory gets its index.html.  Every other host's pages are the Wayback Machine's
- * captures (from the era that a request's Accept-Datetime header asks for, or else --era), unless --noweb
- * is given.  Its FTP server's files are a web site's (see assets/js/net-ftp.js), unless --noftp is given.
+ * captures (from the era that a request's Accept-Datetime header asks for, or else --era), or if there's no
+ * capture (or it refuses the request), the live site's (see getWeb), unless --noweb is given.  Its FTP server's
+ * files are a web site's (see assets/js/net-ftp.js), unless --noftp is given.
  * Its SMB server (see assets/js/net-smb.js) shares the directories that --share names, for reading and writing,
  * and the disk images (whose changes last only while the gateway runs), with anyone (eg, NET USE E:
  * \\BASICDOS.COM\WORK).  Its pipe server (port 5150; see PipeHub) passes messages between the connections that
@@ -58,6 +59,7 @@
  *                      besides this computer's own (eg, http://localhost:4040); they can use every share
  */
 
+import dns from "dns/promises";
 import fs from "fs";
 import net from "net";
 import path from "path";
@@ -266,6 +268,70 @@ if (typeof args.share == "string") {
     }
 }
 
+const MAXLIVE = 16 * 1024 * 1024;       // the largest live file, since the gateway holds all of it in memory
+const LOCAL = new net.BlockList();      // addresses that only this computer or its own network can reach
+for (let [address, bits] of [["0.0.0.0", 8], ["10.0.0.0", 8], ["100.64.0.0", 10], ["127.0.0.0", 8],
+    ["169.254.0.0", 16], ["172.16.0.0", 12], ["192.168.0.0", 16]]) LOCAL.addSubnet(address, bits, "ipv4");
+for (let [address, bits] of [["::", 127], ["fc00::", 7], ["fe80::", 10]]) LOCAL.addSubnet(address, bits, "ipv6");
+
+/**
+ * getLive(url)
+ *
+ * Gets a URL from the live site.  Since the request comes from this computer, a host (even one that a redirect
+ * names) with an address in LOCAL is refused, so that the PC can't read this computer's or its network's servers.
+ *
+ * @param {string} url (eg, "http://annex.retroarchive.org/")
+ * @returns {Promise.<Object>} ({status, type, body, url}, where url is the final address, if it was redirected)
+ */
+async function getLive(url)
+{
+    let target = new URL(url), start = target.href, response;
+    for (let hops = 0; ; hops++) {
+        for (let {address, family} of await dns.lookup(target.hostname, {all: true})) {
+            if (LOCAL.check(address, "ipv" + family)) throw new Error(target.hostname + " is a local address");
+        }
+        response = await fetch(target, {redirect: "manual"});
+        let location = response.headers.get("Location");
+        if (response.status < 300 || response.status > 399 || !location) break;
+        if (hops >= 4) throw new Error("too many redirects");
+        target = new URL(location, target);
+    }
+    if (+response.headers.get("Content-Length") > MAXLIVE) {
+        await response.body?.cancel();
+        throw new Error("file too large");
+    }
+    return {
+        status: response.status,
+        type: (response.headers.get("Content-Type") || contentType(target.pathname)).split(";")[0],
+        body: new Uint8Array(await response.arrayBuffer()),
+        url: target.href != start? target.href : ""
+    };
+}
+
+/**
+ * getWeb(url, time)
+ *
+ * Gets the Wayback Machine's capture of a URL, or if it has none (a 404 without a capture's date) or is refusing our
+ * requests (a 429, which it can give Node's fetch() even for a first request), the live site's page.  If that fails,
+ * too, the result is the Wayback Machine's response.
+ *
+ * @param {string} url
+ * @param {string} time (a Wayback timestamp)
+ * @returns {Promise.<Object>} ({status, type, body, date, url})
+ */
+async function getWeb(url, time)
+{
+    let page = await getWayback(url, time);
+    if (page.status != 404 && page.status != 429 || page.date) return page;
+    try {
+        if (log) log((page.status == 404? "no capture" : "captures refused") + ", trying the live site: " + url);
+        return await getLive(url);
+    } catch (err) {
+        if (log) log("live site error: " + (err.cause?.message || err.message));
+        return page;
+    }
+}
+
 const log = typeof args.log == "string"? (s) => fs.appendFileSync(args.log, new Date().toISOString() + " " + s + "\n") : null;
 const pipes = new PipeHub();
 
@@ -279,7 +345,7 @@ const newGateway = (options) => new NetGateway({
     ...options,
     getPage,
     hosts: typeof args.hosts == "string"? args.hosts.split(",") : undefined,
-    getWeb: args.noweb? null : (url, time) => getWayback(url, time),
+    getWeb: args.noweb? null : getWeb,
     era: typeof args.era == "string"? args.era : undefined,
     getFile: args.noftp? null : (url, start, end) => getRemote(url, start, end),
     ftpSite: typeof args.ftpsite == "string"? args.ftpsite : undefined,

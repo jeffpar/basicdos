@@ -30,8 +30,9 @@
 # pc.js with bun, if it's installed, or else node (see tools/runtime.sh).
 #
 # After building, if pc.js exits normally (ie, via QUIT, which a successful
-# build runs automatically), update the disk images of the build's mode with
-# the new binaries (which requires PCJS; see gulpfile.js): a FINAL build
+# build runs automatically), check that the drivers aren't too large to boot
+# (see checkDrivers in tools/release.sh), and then update the disk images of
+# the build's mode with the new binaries (which requires PCJS; see gulpfile.js): a FINAL build
 # updates disks/current (the disks that the web site uses), and a DEBUG build
 # updates disks/debug (every disk but the release diskettes,
 # BASICDOS-360K-DISK1, BASICDOS-360K-DISK2, and BASICDOS-1440K, and the 64K
@@ -148,5 +149,5 @@ for mode in $modes; do
         touch $src/CLEAN
     fi
     $runtime tools/pc/pc.js --disk=disks/historical/dos/MSDOS320-C400.json --dir=$src --exclude=MSDOS --normalize --speed=16 --target=30M --fat=16:2048:512 || exit
-    updateDisks || exit 1
+    checkDrivers $mode && updateDisks || exit 1
 done

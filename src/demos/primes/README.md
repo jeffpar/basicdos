@@ -1,6 +1,6 @@
 # PRIMES
 
-[PRIMES.BAS](PRIMES.BAS) prints every prime below a limit, five to a row, ending with the total number pf primes found:
+[PRIMES.BAS](PRIMES.BAS) prints every prime below a limit, five to a row, ending with the total number of primes found:
 
     PRIMES [limit]
 

@@ -8,11 +8,17 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; GFX.DLL is an NE library (see GFX.DEF) of drawing functions for the VGA's
-; mode 12h (640x480, 16 colors, four planes) and the EGA's mode 10h (640x350;
-; see GFXINIT), which the session manager (SM.EXE) uses, and the start of a
-; library of graphical components.  Every program shares its code, and each
+; mode 12h (640x480, 16 colors, four planes) and the EGA's mode 10h (640x350)
+; and 0Eh (640x200), which the session manager (SM.EXE) uses, and the start of
+; a library of graphical components.  Every program shares its code, and each
 ; session has its own copy of its data (see ne_inst), so a session's console
 ; and font are set once (GFXINIT), for all of the session's programs.
+;
+; A program that needs only a screen to draw on (eg, MBROT.EXE) doesn't have to
+; know about consoles, adapters, or fonts: GFXQUERY finds a mode that has what
+; the program needs, GFXMODE sets it, and GFXFILL and GFXPLOT draw in it.  The
+; VKD driver does the drawing in the modes that don't have four planes and 640
+; columns (see set_con), where GFXTEXT and GFXPOINT do nothing.
 ;
 ; The functions are far procedures that use the Pascal calling convention,
 ; as OS/2's do (see DOSCALLS.ASM): the caller pushes the parameters in the
@@ -40,8 +46,10 @@
 ; the console's text changes, and for its graphics, too (see WGFX), which
 ; GFXDRAW draws in memory instead while the console has no window.
 ;
+	BIOSAPI equ 1
 	DOSFUNC equ 1
 	include	macros.inc
+	include	bios.inc
 	include	dosapi.inc
 	include	devapi.inc
 	include	sm.inc
@@ -51,9 +59,40 @@
 _DATA	segment word public 'DATA'
 vsel	dw	0		; video memory selector (see GFXINIT)
 win	dw	0		; the session's window (see WINDATA)
+format	db	-1		; the console's mode's (see MODES)
+	even
+entry	dw	0		; VKD's drawing entry, if that's not -1
+scrn	WINDOW	<1,0,0,0,SM_ROWBYTES * 8,480> ; window 0 (see get_win)
 FONT_AB	db	30h,78h,0CCh,0CCh,0FCh,0CCh,0CCh,00h	; "A" in the 8x8 font
 	db	0FCh,66h,66h,7Ch,66h,66h,0FCh,00h	; and "B"
 FNT_PATH db	"?:\BD\FNT\IBM08.FNT",0	; (the system drive's)
+	even
+;
+; The modes that GFXQUERY finds, text first, and the largest of each first.
+; Each one has the BIOS's mode number (with the number of rows in the HI byte
+; if it's not the mode's usual 25), its columns, rows, and colors, its format,
+; and the mode that VKD has to have for it (see IOCTL_GETMODE), or 0 if every
+; color adapter has it.  Its format is what goes in WG_WIN if VKD draws in it,
+; or -1 if we do (or if it's text).
+;
+TEXTS	dw	(60 SHL 8) OR 3,80,60, 16,-1,SM_MODE
+	dw	(50 SHL 8) OR 3,80,50, 16,-1,SM_MODE
+	dw	(43 SHL 8) OR 3,80,43, 16,-1,0Dh
+	dw	 03h, 80, 25, 16,-1,0
+	dw	 MODE_MONO,80,25,2,-1,MODE_MONO
+	dw	(60 SHL 8) OR 1,40,60, 16,-1,SM_MODE
+	dw	(50 SHL 8) OR 1,40,50, 16,-1,SM_MODE
+	dw	(43 SHL 8) OR 1,40,43, 16,-1,0Dh
+	dw	 01h, 40, 25, 16,-1,0
+MODES	dw	 SM_MODE,640,480, 16,-1,SM_MODE
+	dw	 SM_EGAMODE,640,350, 16,-1,SM_EGAMODE
+	dw	 0Eh,640,200, 16,-1,0Eh
+	dw	 06h,640,200,  2,WGW_BIT,0
+	dw	 13h,320,200,256,WGW_BYTE,13h
+	dw	 0Dh,320,200, 16,WGW_BIT OR WGW_PLANES OR WGW_HALF,0Dh
+	dw	 04h,320,200,  4,0,0
+MODES_END label	word
+MODE_LEN equ	12
 _DATA	ends
 
 DGROUP	group	_DATA
@@ -61,9 +100,11 @@ DGROUP	group	_DATA
 ;
 ; Unlike DGROUP, every session shares this segment.  GFXDRAW's variables are
 ; here, too, since the VKD driver never calls it for two consoles at once.
+; Window 0 is the entire screen, whose height depends on the session's mode,
+; so each session has its own (scrn), and only its number is used here.
 ;
 WINDATA	segment word public 'FAR_DATA'
-wins	WINDOW	<1,0,0,0,SM_ROWBYTES * 8,480>
+wins	WINDOW	<1>
 	WINDOW	MAX_WINDOWS - 1 dup (<0>)
 font_ok	db	0		; nonzero if font has the 8x8 font
 	even
@@ -111,14 +152,14 @@ CODE	segment word public 'CODE'
 ;
 ; GFXINIT (int GfxInit(void), ordinal 1)
 ;
-; Gets the video memory selector of STDOUT's console (which must be in
-; SM_MODE now, or attached to a window; see SETKEYS_WINDOW), its window, if
-; any, and, the first time that any session calls it, an 8x8 font: IBM08.FNT
-; in the system drive's BD\FNT folder (FNT_PATH), where BASIC-DOS keeps its
-; fonts, or else the VGA's own, which is in its ROM: ring 3 can't ask the BIOS
-; where (INT 10h function 1130h), so we look for the glyphs of "A" and "B"
-; (FONT_AB) in a read-only selector for the ROM (see DOS_UTL_MAPSEG), and the
-; font is 41h glyphs before them.
+; Gets the video memory selector of STDOUT's console (which must be in SM_MODE
+; or SM_EGAMODE now, or attached to a window; see SETKEYS_WINDOW), its window,
+; if any (see set_con), and, the first time that any session calls it, an 8x8
+; font: IBM08.FNT in the system drive's BD\FNT folder (FNT_PATH), where
+; BASIC-DOS keeps its fonts, or else the VGA's own, which is in its ROM: ring
+; 3 can't ask the BIOS where (INT 10h function 1130h), so we look for the
+; glyphs of "A" and "B" (FONT_AB) in a read-only selector for the ROM (see
+; DOS_UTL_MAPSEG), and the font is 41h glyphs before them.
 ;
 ; Inputs:
 ;	None
@@ -139,32 +180,12 @@ DEFPROC	GFXINIT,FAR
 	push	es
 	mov	ax,DGROUP
 	mov	ds,ax
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
-	mov	bx,STDOUT
-	mov	cl,1			; (its video memory selector)
-	int	21h			; DX = selector
+	call	set_con
 	jnc	gi00
 	jmp	gi8
-gi00:	mov	[vsel],dx
-	mov	ax,WINDATA
+gi00:	mov	ax,WINDATA
 	mov	es,ax
 	ASSUME	ES:WINDATA
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
-	mov	cl,0
-	int	21h			; DL = its mode
-	cmp	dl,SM_EGAMODE		; an EGA's (640x350)?
-	jne	gi0c			; no
-	mov	es:[wins].WIN_H,350	; yes, so that's the screen's height
-gi0c:	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
-	mov	cx,(GETWINDOW SHL 8) OR SETKEYS_WINDOW
-	int	21h			; DL = window #
-	jc	gi0a			; (none)
-	mov	dh,0
-	test	dl,dl			; do we draw in it?
-	jg	gi0b			; yes
-gi0a:	sub	dx,dx			; no
-gi0b:	imul	ax,dx,size WINDOW
-	mov	[win],ax
 	cmp	es:[font_ok],0		; do we have a font already?
 	jne	gi7			; yes
 	mov	ax,DOS_MSC_GETSWC OR 4
@@ -233,6 +254,318 @@ ENDPROC	GFXINIT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; GFXQUERY (int GfxQuery(int type, int width, int height, int colors),
+; ordinal 8)
+;
+; Finds a mode that STDOUT's console has, without setting it, from what the
+; program needs, so that it doesn't have to know about modes or adapters.  The
+; width and height are in characters for a text mode, or pixels for a graphics
+; mode, and any of them (or the colors) can be 0 if it doesn't matter; then
+; it's the first one in MODES (or TEXTS), which has the most pixels.
+;
+; A console in one of the session manager's windows has only mode 4, and text
+; with 25 rows (see gfx_setmode in the VKD driver): any other mode takes the
+; entire screen.
+;
+; Inputs:
+;	[BP+12] = type (0 for text, 1 for graphics), [BP+10] = width, [BP+8] =
+;	height, [BP+6] = colors
+;
+; Outputs:
+;	AX = mode, for GFXMODE, or -1 if there's none (eg, the adapter doesn't
+;	have it, or the console is a terminal)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	programs (GFX import)
+;
+DEFPROC	GFXQUERY,FAR
+	push	bp
+	mov	bp,sp
+	push	si
+	push	di
+	push	ds
+	mov	ax,DGROUP
+	mov	ds,ax
+	mov	cl,0
+	call	get_mode		; DL = the console's mode
+	jc	gq8			; (it has none)
+	mov	di,dx
+	call	get_window
+	jns	gq0
+	or	di,8000h		; DI = mode (and < 0 if so)
+gq0:	mov	si,offset DGROUP:TEXTS
+	mov	cx,offset DGROUP:MODES	; CX = end of the modes to look at
+	cmp	word ptr [bp+12],0	; text?
+	je	gq1			; yes
+	mov	si,cx
+	mov	cx,offset DGROUP:MODES_END
+gq1:	mov	ax,[bp+10]
+	test	ax,ax			; does the width matter?
+	jz	gq2			; no
+	cmp	ax,[si+2]
+	jne	gq7
+gq2:	mov	ax,[bp+8]
+	test	ax,ax			; does the height matter?
+	jz	gq3			; no
+	cmp	ax,[si+4]
+	jne	gq7
+gq3:	mov	ax,[bp+6]
+	test	ax,ax			; do the colors matter?
+	jz	gq4			; no
+	cmp	ax,[si+6]
+	jne	gq7
+gq4:	mov	dx,[si+10]		; DX = the mode that VKD has to have
+	mov	ax,di
+	cmp	al,MODE_MONO		; is the console monochrome?
+	jne	gq5			; no
+	cmp	dl,al			; yes, and it has only that mode
+	je	gq6
+	jmp	short gq7
+gq5:	cmp	dl,MODE_MONO
+	je	gq7
+	test	di,di			; is it in a window?
+	jns	gq5a			; no
+	test	dx,dx			; yes, so does the mode fit?
+	jnz	gq7			; no
+	cmp	byte ptr [si],6
+	je	gq7			; no
+gq5a:	test	dx,dx			; does every adapter have it?
+	jz	gq6			; yes
+	push	cx
+	mov	cl,5
+	call	get_mode		; DX = -1 if this one doesn't
+	pop	cx
+	jc	gq7
+	cmp	dx,[si+10]
+	je	gq6
+gq7:	add	si,MODE_LEN
+	cmp	si,cx
+	jb	gq1
+gq8:	mov	ax,-1
+	jmp	short gq9
+gq6:	mov	ax,[si]
+gq9:	pop	ds
+	pop	di
+	pop	si
+	pop	bp
+	ret	8
+ENDPROC	GFXQUERY
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_mode
+;
+; Makes an IOCTL_GETMODE request of STDOUT's console.
+;
+; Inputs:
+;	CL = what to get, DX = its input, if any
+;
+; Outputs:
+;	Carry clear if successful, DX = result (eg, DL = mode if CL = 0)
+;
+; Modifies:
+;	BX, DX
+;
+; Called by:
+;	GFXQUERY, set_con
+;
+DEFPROC	get_mode
+	push	ax
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
+	mov	bx,STDOUT
+	int	21h
+	pop	ax
+	ret
+ENDPROC	get_mode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; GFXMODE (int GfxMode(int mode), ordinal 9)
+;
+; Sets the video mode of STDOUT's console, which can be any that we draw in
+; (see MODES; 5 is mode 4 without color) or a text mode (eg, the one that the
+; console had), or leaves the mode alone if it's -1; then GFXFILL, GFXPLOT,
+; etc draw in that mode, with or without a call to GFXINIT, which only GFXTEXT
+; needs.
+;
+; Inputs:
+;	[BP+6] = mode (LO) and rows (HI, for a text mode; 0 for 25), or -1
+;
+; Outputs:
+;	AX = the console's mode, in the same form, or -1 if it can't be set
+;	(or there's none)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	programs (GFX import)
+;
+DEFPROC	GFXMODE,FAR
+	push	bp
+	mov	bp,sp
+	push	ds
+	mov	ax,DGROUP
+	mov	ds,ax
+	mov	cx,[bp+6]
+	test	cx,cx			; is there a mode to set?
+	js	gm2			; no
+	cmp	cl,MODE_MONO		; one of the CGA's or MDA's?
+	jbe	gm1			; yes
+	xchg	ax,cx
+	call	find_mode		; or another one that we draw in?
+	jc	gm8			; no
+	xchg	cx,ax
+gm1:	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETMODE
+	mov	bx,STDOUT
+	int	21h			; (CH = 0 for the mode's usual rows)
+	jc	gm8
+gm2:	call	set_con			; AX = mode
+	jnc	gm9
+gm8:	mov	ax,-1
+gm9:	pop	ds
+	pop	bp
+	ret	2
+ENDPROC	GFXMODE
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_window
+;
+; Gets the window that STDOUT's console is attached to (see SETKEYS_WINDOW).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	DL = window #, and flags for JG if the session draws in it, or JS if
+;	VKD draws the console's text there (WINDOW_TEXT)
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	GFXQUERY, set_con
+;
+DEFPROC	get_window
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
+	mov	bx,STDOUT
+	mov	cx,(GETWINDOW SHL 8) OR SETKEYS_WINDOW
+	int	21h
+	jnc	gv9
+	mov	dl,0			; (it's not a VKD console)
+gv9:	test	dl,dl
+	ret
+ENDPROC	get_window
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_con
+;
+; Gets what the drawing functions need to know about STDOUT's console: its
+; video memory selector, its window, if any, the screen's size, and in a mode
+; that VKD draws in, the entry that does that (see gfx_getmode in the VKD
+; driver), which works whether the console has the entire screen or is in one
+; of the session manager's windows (where it has no video memory).
+;
+; Inputs:
+;	DS = DGROUP
+;
+; Outputs:
+;	Carry clear if successful, AX = mode; set if the console has no modes
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	GFXINIT, GFXMODE
+;
+DEFPROC	set_con
+	mov	cl,1
+	call	get_mode		; DX = its video memory
+	jc	sc9
+	mov	[vsel],dx
+	mov	cl,0
+	call	get_mode
+	mov	al,dl
+	mov	ah,0			; AX = its mode
+	push	ax
+	cmp	al,5			; mode 5 is mode 4 without color
+	jne	sc1
+	dec	ax
+sc1:	call	find_mode		; BX -> the mode
+	pop	ax
+	push	ax
+	jnc	sc1a
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETDIM
+	mov	bx,STDOUT
+	int	21h			; it's a text mode, so DH = its rows
+	pop	ax
+	cmp	dh,25			; the usual number (or a session's)?
+	jbe	sc3			; yes
+	mov	ah,dh
+	jmp	short sc3
+sc1a:
+	mov	ax,[bx+2]
+	mov	[scrn].WIN_W,ax
+	mov	ax,[bx+4]
+	mov	[scrn].WIN_H,ax
+	mov	al,[bx+8]
+	mov	[format],al
+	test	al,al			; does VKD draw in it?
+	js	sc2			; no
+	mov	cl,4
+	call	get_mode		; DX = the console's drawing entry
+	mov	[entry],dx		; (0 if it needs requests instead)
+sc2:	pop	ax
+sc3:
+	push	ax
+	call	get_window		; DL = window #
+	mov	dh,0
+	jg	sc4			; (we draw in it)
+	sub	dx,dx			; none, or VKD does
+sc4:	imul	ax,dx,size WINDOW
+	mov	[win],ax
+	pop	ax
+	clc
+sc9:	ret
+ENDPROC	set_con
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; find_mode
+;
+; Finds one of the modes that we draw in.
+;
+; Inputs:
+;	AX = mode
+;	DS = DGROUP
+;
+; Outputs:
+;	Carry clear if DS:BX -> the mode (see MODES), set if it isn't there
+;
+; Modifies:
+;	BX
+;
+; Called by:
+;	GFXMODE, set_con
+;
+DEFPROC	find_mode
+	mov	bx,offset DGROUP:MODES
+fm1:	cmp	ax,[bx]			; (carry is clear if they're equal)
+	je	fm9
+	add	bx,MODE_LEN
+	cmp	bx,offset DGROUP:MODES_END
+	jb	fm1
+	stc
+fm9:	ret
+ENDPROC	find_mode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; make_tables
 ;
 ; Creates the tables that split a CGA image's byte (4 pixels) into 4 bits for
@@ -296,6 +629,9 @@ DEFPROC	GFXOPEN,FAR
 	push	bp
 	mov	bp,sp
 	push	ds
+	mov	ax,DGROUP
+	mov	ds,ax
+	mov	bx,[scrn].WIN_H		; BX = the screen's height
 	mov	ax,WINDATA
 	mov	ds,ax
 	ASSUME	DS:WINDATA
@@ -310,8 +646,7 @@ DEFPROC	GFXOPEN,FAR
 	jc	gw8			; no
 	mov	ax,[bp+10]
 	mov	cx,[bp+6]
-	mov	dx,[wins].WIN_H		; (the screen's height; see GFXINIT)
-	sub	dx,8
+	lea	dx,[bx-8]
 	call	chk_span		; and its rows?
 	jc	gw8			; no
 	mov	bx,offset wins
@@ -2256,6 +2591,9 @@ IOPL_TEXT segment word public 'CODE'
 ; GFXFILL (void GfxFill(int x, int y, int w, int h, int color), ordinal 2)
 ;
 ; Fills a rectangle with a color, or whatever part of it is in the window.
+; In a mode that VKD draws in, that's a WGF_FILL for the console's drawing
+; entry (see WGFX), or for a request, if the console has no entry, or the entry
+; sets carry (eg, we have to wait until the console has the screen).
 ;
 ; Inputs:
 ;	[BP+14] = x, [BP+12] = y, [BP+10] = w, [BP+8] = h, [BP+6] = color
@@ -2267,7 +2605,7 @@ IOPL_TEXT segment word public 'CODE'
 ;	AX, BX, CX, DX
 ;
 ; Called by:
-;	GFXTEXT, programs (GFX import)
+;	GFXPLOT, GFXTEXT, programs (GFX import)
 ;
 DEFPROC	GFXFILL,FAR
 	push	bp
@@ -2297,24 +2635,143 @@ DEFPROC	GFXFILL,FAR
 	xchg	bx,ax			; BX = x on the screen
 	add	cx,bx
 	dec	cx			; CX = the last pixel's x
+	cmp	[format],0		; does VKD draw in this mode?
+	jge	gf5			; yes
 	call	get_row			; DI = the first row's offset
 	mov	si,cx			; SI = the last pixel's x
 	mov	ah,[bp+6]
 	pop	cx			; CX = height
 	call	far ptr fill_rect
-gf9:	pop	es
+gf9:	lea	sp,[bp-8]
+	pop	es
 	pop	ds
 	pop	di
 	pop	si
 	pop	bp
 	ret	10
+;
+; Push a WGFX, from its last field to its first.
+;
+gf5:	pop	dx
+	add	dx,di
+	dec	dx			; DX = the last row
+	mov	ax,[bp+6]		; AX = color (which VKD masks)
+	push	0			; WG_LEN (there's no data)
+	push	ax			; WG_DATA
+	push	ax
+	push	ax			; WG_COLOR and WG_SKIP
+	push	199			; WG_VY2
+	push	639			; WG_VX2 (see scrn: it's clipped)
+	push	0			; WG_VY1
+	push	0			; WG_VX1
+	push	dx			; WG_Y2
+	push	cx			; WG_X2
+	push	di			; WG_Y1
+	push	bx			; WG_X1
+	mov	al,[format]
+	mov	ah,WGF_FILL
+	push	ax			; WG_WIN and WG_FUNC
+	mov	es,[vsel]
+	mov	si,sp
+	mov	cx,[entry]
+	push	cx
+	push	0
+	mov	di,sp
+	push	ss
+	pop	ds			; DS:SI -> WGFX
+	ASSUME	DS:NOTHING
+	jcxz	gf6			; (there's no entry)
+	call	dword ptr ss:[di]
+	jnc	gf7
+gf6:	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETCHAR
+	mov	bx,STDOUT
+	mov	cx,DRAW_GFX SHL 8
+	int	21h
+gf7:
+	jmp	gf9
+	ASSUME	DS:DGROUP
 ENDPROC	GFXFILL
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; GFXPLOT (void GfxPlot(int x, int y, int color), ordinal 10)
+;
+; Draws a pixel, if it's in the window.
+;
+; Inputs:
+;	[BP+10] = x, [BP+8] = y, [BP+6] = color
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	programs (GFX import)
+;
+DEFPROC	GFXPLOT,FAR
+	push	bp
+	mov	bp,sp
+	push	word ptr [bp+10]	; x
+	push	word ptr [bp+8]		; y
+	push	1			; w
+	push	1			; h
+	push	word ptr [bp+6]		; color
+	call	GFXFILL
+	pop	bp
+	ret	6
+ENDPROC	GFXPLOT
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; GFXCOLOR (void GfxColor(int color, int value), ordinal 11)
+;
+; Sets what one of the 16 colors looks like, in the modes with four planes, to
+; one of an EGA's 64 values (bits 0-2 are blue, green, and red, and 3-5 are
+; their lower intensities), until the mode is set again.  It affects the
+; entire screen, whatever the session's window.
+;
+; Inputs:
+;	[BP+8] = color, [BP+6] = value
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	programs (GFX import)
+;
+DEFPROC	GFXCOLOR,FAR
+	push	bp
+	mov	bp,sp
+	push	ds
+	mov	ax,DGROUP
+	mov	ds,ax
+	test	[format],WGW_PLANES	; does the mode have four planes?
+	jz	gc9			; no
+	mov	dx,VGA_STATUS
+	in	al,dx			; (the next output is an index)
+	mov	dl,VGA_ATTR AND 0FFh
+	mov	al,[bp+8]
+	and	al,0Fh
+	out	dx,al
+	mov	al,[bp+6]
+	out	dx,al
+	mov	al,20h			; (display the screen again)
+	out	dx,al
+gc9:	pop	ds
+	pop	bp
+	ret	4
+ENDPROC	GFXCOLOR
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; get_win
 ;
-; Finds the session's window.
+; Finds the session's window, or its screen if it has none.
 ;
 ; Inputs:
 ;	DS = DGROUP
@@ -2329,9 +2786,13 @@ ENDPROC	GFXFILL
 ;	GFXFILL, GFXPOINT, GFXTEXT
 ;
 DEFPROC	get_win
-	mov	ax,WINDATA
-	mov	es,ax
 	mov	si,[win]
+	mov	ax,WINDATA
+	test	si,si			; is there a window?
+	jnz	gn9			; yes
+	mov	si,offset DGROUP:scrn
+	mov	ax,ds
+gn9:	mov	es,ax
 	ret
 ENDPROC	get_win
 
@@ -2403,7 +2864,8 @@ ENDPROC	get_row
 ; what's there, if bg is -1): the background is filled first, so that each
 ; glyph's rows need only the foreground's writes (two bytes per row, unless
 ; x is a multiple of 8, when the second byte's mask is empty).  Only glyphs
-; that are entirely in the window are drawn.
+; that are entirely in the window are drawn, and none are in VKD's modes
+; (where a program can write text to its console instead).
 ;
 ; Inputs:
 ;	[BP+16] = x, [BP+14] = y, [BP+10] = s, [BP+8] = fg, [BP+6] = bg
@@ -2428,6 +2890,8 @@ DEFPROC	GFXTEXT,FAR
 	push	es
 	mov	ax,DGROUP
 	mov	ds,ax
+	cmp	[format],0		; does VKD draw in this mode?
+	jge	gt0			; yes
 	mov	ax,[bp+6]
 	test	ax,ax			; any background?
 	js	gt1			; no
@@ -2445,6 +2909,8 @@ DEFPROC	GFXTEXT,FAR
 	push	ax			; h
 	push	word ptr [bp+6]		; color
 	call	GFXFILL
+	jmp	short gt1
+gt0:	jmp	gt9
 gt1:	call	get_win			; ES:SI -> the window
 	mov	di,[bp+14]		; DI = y
 	mov	ax,es:[si].WIN_H
@@ -2548,7 +3014,7 @@ ENDPROC	set_reg
 ;	[BP+8] = x, [BP+6] = y
 ;
 ; Outputs:
-;	AX = color, or -1 if it's not in the window
+;	AX = color, or -1 if it's not in the window (or VKD draws in the mode)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX
@@ -2569,6 +3035,8 @@ DEFPROC	GFXPOINT,FAR
 	mov	bx,-1			; BX = color (if it's not there)
 	mov	cx,[bp+8]		; CX = x
 	mov	di,[bp+6]		; DI = y
+	cmp	[format],0		; does VKD draw in this mode?
+	jge	gp9			; yes
 	cmp	cx,es:[si].WIN_W
 	jae	gp9
 	cmp	di,es:[si].WIN_H

@@ -86,4 +86,6 @@
 920	' The gateway didn't answer
 	CLOSE
 	PRINT "Device timeout" : END 24 ' BERR_TIMEOUT
-990	END 80 ' BERR_USAGE
+990	PRINT "Usage: CLAUDE ["; W$; "N] [question]"
+	PRINT "  "; W$; "N        starts a new conversation"
+	PRINT "  question  is asked (or type them at the prompt)" : END 1

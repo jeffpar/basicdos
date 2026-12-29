@@ -26,6 +26,7 @@ CODE	SEGMENT
 	EXTNEAR	<getArgs,ioctlCon,callUpper,mouseCall,strIllegal,allocStr>
 	EXTNEAR	<getFrame,peekBios,rtError,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
+	EXTNEAR	<egaScreen>
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -35,8 +36,9 @@ CODE	SEGMENT
 ;
 ; Used by "SCREEN [mode][,burst]" (any additional arguments are ignored).
 ;
-; Mode is 0 for text, 1 for 320x200 graphics, or 2 for 640x200 graphics, and
-; burst enables color in mode 0 if it's non-zero, and disables it in mode 1.
+; Mode is 0 for text, 1 for 320x200 graphics, 2 for 640x200 graphics, or the
+; BIOS's number for one of its graphics modes (see egaScreen), and burst
+; enables color in mode 0 if it's non-zero, and disables it in mode 1.
 ; SCREEN 0 keeps the current width (40 columns after SCREEN 1, 80 after
 ; SCREEN 2, or a terminal's 132; see setWidth), and omitted values keep their
 ; current settings.  Nothing happens
@@ -62,17 +64,13 @@ CODE	SEGMENT
 ;
 DEFPROC	setScreen,FAR
 	call	getArgs			; AX = mode, DX = burst
-	push	dx
-	push	ax
 	call	getMode			; BL = index, BH = video mode
-	pop	ax
-	pop	dx
 	jc	ss9			; not supported
 	mov	ch,0			; CH = 0 (no rows requested)
 	test	ax,ax			; mode omitted?
 	js	ss2			; yes
 	cmp	al,2
-	ja	ss8
+	ja	ss7
 	and	bl,3			; keep the color and width bits
 	shl	al,1
 	shl	al,1
@@ -98,6 +96,7 @@ ss3:	and	al,2			; AL = 2 if color is disabled
 ss4:	mov	cl,bh			; CL = current video mode
 	mov	bh,0
 	mov	al,cs:MODE_TBL[bx]	; AL = new video mode
+	DEFLBL	setVideo,near		; (see egaScreen)
 ss4b:	cmp	al,cl			; any change?
 	mov	cl,al			; CL = new video mode
 	jne	ss4a			; yes
@@ -114,6 +113,10 @@ ss4b:	cmp	al,cl			; any change?
 	cmp	dh,ch
 	jne	ss4a
 ss9:	ret
+ss7:	xchg	cx,ax			; CL = mode
+	mov	ax,offset egaScreen
+	call	callUpper
+	jnc	ss9
 ss8:	jmp	strIllegal
 ss4a:	mov	bx,ss:[PSP_HEAP]
 ;
@@ -170,15 +173,18 @@ MODE_INFO	db	2,0,3,1,4,6,9,1
 ; Outputs:
 ;	If carry clear (ie, STDOUT supports video modes):
 ;	BH = current video mode (or 3 if it's 7, the MDA's 80-column mode)
-;	BL = index of BH in MODE_TBL (see setScreen)
+;	BL = index of BH in MODE_TBL (see setScreen), or of mode 3 if BH is
+;	an EGA or VGA's graphics mode
 ;
 ; Modifies:
-;	AX, BX, CL, DX
+;	BX, CL
 ;
 ; Called by:
 ;	setScreen, setWidth
 ;
 DEFPROC	getMode
+	push	ax
+	push	dx
 	mov	al,IOCTL_GETMODE
 	mov	cl,0			; CL = 0 for the video mode
 	call	ioctlCon		; DL = video mode
@@ -186,11 +192,16 @@ DEFPROC	getMode
 	cmp	dl,7			; MDA mode?
 	jne	gm1			; no
 	mov	dl,3			; yes, treat it like mode 3
-gm1:	mov	bl,dl
-	and	bx,7
-	mov	bl,cs:MODE_INFO[bx]
+gm1:	mov	bx,7			; (which has mode 3's index)
+	cmp	dl,bl
+	jae	gm2
+	mov	bl,dl
+gm2:	mov	bl,cs:MODE_INFO[bx]
 	mov	bh,dl
-gm9:	ret
+	clc
+gm9:	pop	dx
+	pop	ax
+	ret
 ENDPROC	getMode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -202,9 +213,9 @@ ENDPROC	getMode
 ; requests MODE_WIDE, which only a VT100 terminal has.
 ;
 ; As in later versions of MSBASIC, a second value is the number of rows (25,
-; or with the right adapter, 43 or 50; see IOCTL_SETMODE), which the console
-; checks.  They're set even if the columns aren't changing, and they last
-; until the next mode change (any change without rows selects 25 again).
+; or with the right adapter, 43, 50, or 60; see IOCTL_SETMODE), which the
+; console checks.  They're set even if the columns aren't changing, and they
+; last until the next mode change (any change without rows selects 25 again).
 ;
 ; Inputs:
 ;	N numeric expressions pushed on stack (only the first 2 are processed)
@@ -223,12 +234,8 @@ DEFPROC	setWidth,FAR
 	inc	dx
 	jz	sw0			; DX = 0 if the rows were omitted
 	dec	dx
-sw0:	push	dx
-	push	ax
-	call	getMode			; BL = index, BH = video mode
-	pop	ax
-	pop	cx
-	mov	ch,cl			; CH = rows (0 if none requested)
+sw0:	call	getMode			; BL = index, BH = video mode
+	mov	ch,dl			; CH = rows (0 if none requested)
 	jc	ss9a			; not supported
 	and	bl,NOT 1		; presume 40 columns
 	cmp	ax,40
@@ -239,9 +246,8 @@ sw0:	push	dx
 	cmp	ax,132			; a terminal's columns?
 	mov	cl,bh			; CL = current video mode
 	mov	al,MODE_WIDE
-	je	sw3
-	jmp	strIllegal
-sw3:	jmp	ss4b
+	jne	srw8
+	jmp	ss4b
 sw1:	test	bl,0Ch			; graphics mode?
 	jz	sw2			; no
 	and	bl,3			; yes, keep the color and width bits

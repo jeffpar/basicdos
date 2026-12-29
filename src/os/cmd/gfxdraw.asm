@@ -18,6 +18,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,playChar,playNum,playSkip,releaseStr,execStr>
 	EXTNEAR	<gfxInit,gfxMode,maskColor,drawLine,gfxPaint,clampPt>
+	EXTNEAR	<getAspect>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -67,7 +68,7 @@ DEFPROC	gfxDraw,FAR
 	LOCVAR	drFgnd,byte		; BL from gfxInit
 	LOCVAR	drNegX,byte		; non-zero if M's x is relative
 	LOCVAR	drDepth,byte		; # of X commands in progress
-	LOCVAR	drAsp,byte		; aspect ratio * 256 (see drRotate)
+	LOCVAR	drAsp,word		; aspect ratio * 256 (see drRotate)
 	LOCVAR	drInv,word		; 1 / aspect ratio * 256
 	LOCVAR	drX,word
 	LOCVAR	drY,word
@@ -76,13 +77,8 @@ DEFPROC	gfxDraw,FAR
 	mov	[drMode],bh
 	mov	[drFgnd],bl
 	mov	[drDepth],0
-	mov	ax,213			; 5/6 * 256 in 320x200 mode
-	mov	dx,307			; 6/5 * 256
-	test	bh,bh
-	jz	dr0a
-	mov	ax,107			; 5/12 * 256 in 640x200 mode
-	mov	dx,615			; 12/5 * 256
-dr0a:	mov	[drAsp],al
+	call	getAspect		; (eg, 5/6 * 256 and 6/5 * 256)
+	mov	[drAsp],ax
 	mov	[drInv],dx
 	push	ds
 	lds	si,[pDrawStr]
@@ -473,8 +469,8 @@ DEFPROC	drRotate
 	jz	dro3			; no (180)
 	push	ax
 	mov	ax,si
-	mov	bl,[drAsp]
-	call	goScale
+	mov	bx,[drAsp]
+	call	scaleInv
 	neg	ax
 	xchg	ax,di			; DI = -x * aspect, AX = y
 	mov	bx,[drInv]
@@ -509,8 +505,8 @@ dro5:	mov	ax,cx			; AX = angle
 	mov	ax,si
 	call	mulFix			; AX = x * sin
 	push	bx
-	mov	bl,[drAsp]
-	call	goScale
+	mov	bx,[drAsp]
+	call	scaleInv
 	pop	bx
 	push	ax
 	mov	bx,cx
@@ -549,7 +545,7 @@ ENDPROC	drRotate
 ;	AX
 ;
 ; Called by:
-;	drRotate, scaleInv
+;	scaleInv
 ;
 DEFPROC	goScale
 	push	dx

@@ -1813,6 +1813,20 @@ KW_OFF		db	3,"OFF"
 	DEFSTR	STR_PATH,<"PATH">
 	DEFSTR	STR_NOPATH,<"No Path",0>
 
+;
+; DOS's "list of lists" (as of DOS 3.1), which DOS_MSC_GETVARS returns (see
+; int21): the first MCB, the number of drives, and the first device driver,
+; NUL, which is all that we have to put in it (it's the only driver in the
+; chain, since BASIC-DOS's own aren't like DOS's); the rest is pointers to
+; tables that we don't have (FFFFh:FFFFh, which is how DOS's lists end).
+;
+	DEFWORD	lol_mcb,0		; -02h: the first MCB
+	DEFLBL	dos_lol,byte
+	db	20h dup (0FFh)
+	DEFWORD	lol_drvs,0		; 20h: block devices and LASTDRIVE
+	dw	-1,-1,8004h,0,0		; 22h: NUL's DDH (the last)
+	db	"NUL     ",0		; 34h: (no JOINed drives)
+
 	DEFLONG	old21,0			; the INT 21h vector we hooked
 	DEFLONG	old2f,0			; and the INT 2Fh vector
 	DEFWORD	cd_drv,-1		; the CD-ROM drive (0 = A:), or -1
