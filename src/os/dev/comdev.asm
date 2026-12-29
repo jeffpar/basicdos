@@ -365,7 +365,7 @@ ENDPROC	ddcom_write
 ; ddcom_ioctl
 ;
 ; When a serial context is serving as a console (eg, "CON=COM1:9600,N,8,1"
-; in CONFIG.BD), the DOS line editor (see read_line in conio.asm) relies on
+; in BDCONF), the DOS line editor (see read_line in conio.asm) relies on
 ; the same IOCTLs that the VKD driver provides, in order to redisplay and
 ; reposition the cursor as characters are inserted, deleted, etc.  We support
 ; them by tracking the terminal's current column (CT_COL) as data is written,

@@ -1,4 +1,4 @@
-The BASIC-DOS Single Screen Demo diskette's **CONFIG.BD** doesn't define any consoles, so BASIC-DOS creates a single 80-column, 25-row console, running COMMAND.COM, which runs **HELLO.BAT** to display a colorful greeting.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, and **PRIMES.BAS** to run the BASIC version of PRIMES.
+The BASIC-DOS Single Screen Demo diskette's **BDCONF** doesn't define any consoles, so BASIC-DOS creates a single 80-column, 25-row console, running COMMAND.COM, which runs **HELLO.BAT** to display a colorful greeting.  Type **HELP** for a list of commands, **DIR** to list the files on the diskette, and **PRIMES.BAS** to run the BASIC version of PRIMES.
 
 The machines also have a serial mouse on COM1, which the MOUSE driver finds at boot.  Type **PAINT** to draw with it: click the screen to capture the mouse, hold the left button down to draw, and press **Esc** twice to exit.
 
@@ -12,9 +12,9 @@ For comparison, **MSBASIC** (built from Microsoft's GW-BASIC sources) is on the 
 
 **DONKEY.BAS**, the game that Bill Gates and Neil Konzen wrote for the IBM PC in 1981, was the first BASIC sample from the PC DOS 1.00 diskette that BASIC-DOS was able to load and run to completion.  BASIC-DOS doesn't interpret BASIC at all: it compiles each program into native 8086 code before running it, and its graphics statements write directly to video memory, so it runs them with better overall performance than BASICA, GW-BASIC, and other more conventional BASIC interpreters (see [Performance](/machines/demos/preview/part6/)).  BASIC programs are also just another kind of command, run directly from the DOS prompt, alongside COM, EXE, and BAT files.
 
-### **CONFIG.BD** from the BASIC-DOS Single Screen Demo Diskette
+### **BDCONF** from the BASIC-DOS Single Screen Demo Diskette
 
 ```
-{% include_relative CONFIG.BD %}
+{% include_relative BDCONF %}
 ```
 {% include listings.html %}

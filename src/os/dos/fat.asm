@@ -103,7 +103,7 @@ ENDPROC	fat_pos
 DEFPROC	read_fat,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	mov	al,cs:[di].BPB_DRIVE
-	mov	ah,0			; (BASDOS32 ignores AH)
+	mov	ah,0			; (BDSYS32 ignores AH)
 	mov	si,offset FAT_BUFHDR
 	jmp	read_buffer
 ENDPROC	read_fat

@@ -9,7 +9,7 @@
 ;
 ; MAPSYM builds a program's symbol file (SYM) from the map file that LINK
 ; writes, and DEBUG loads it to name the program's addresses (see dbgsym.asm).
-; A file is a list of maps (one, unless files were joined, as in BASDEV.SYM),
+; A file is a list of maps (one, unless files were joined, as in BDIO.SYM),
 ; ending with a 4-byte record whose MD_NEXT is zero; each map has a ring of
 ; segments, and each segment a table of the offsets of its symbols, in address
 ; order.  Offsets in paragraphs ("paras") are from the start of the file, and

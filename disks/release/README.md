@@ -26,7 +26,7 @@ The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 808
 
 Disk 1 contains:
 
-- The system files (BASDEV.COM, BASDOS.COM, and COMMAND.COM) and **CONFIG.BD** in the root directory
+- The system files (BDIO.COM, BDSYS.COM, and COMMAND.COM) and **BDCONF** in the root directory
 - **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, ARCHIVE, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
 - **BD\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
@@ -34,7 +34,7 @@ Disk 2 contains:
 
 - **BD\\BAS**, with external BASIC-DOS BASIC utilities (ATTRIB, CHKDSK, COMP, DISKCOPY, FETCH, FORMAT, FTP, HEXDUMP, LABEL, LS, MODE, NET, PING, SYS, TERM, TREE, VOL, and WEB), which you can run by typing their full path (eg, `B:\BD\BAS\TREE`)
 - **BD\\FNT**, with fonts that MODE loads (eg, `MODE CON: FONT="B:\BD\FNT\OS2"`)
-- **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in CONFIG.BD)
+- **BD\\DLL**, with libraries that provide functions for protected-mode programs (see **LIBPATH** in BDCONF)
 - **BD\\DEMOS**, with assorted BASIC demo programs (eg, ATAXX.BAS, BROGUE.BAS, DALEKS.BAS, PRIMES.BAS, and TETRIS.BAS)
 - **BD\\SAMPLES**, with copies of the BASIC samples from the original IBM PC DOS 1.00 diskette (eg, DONKEY.BAS)
 
@@ -44,7 +44,7 @@ The release diskettes are available as raw images, which you can either copy to 
 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
-- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus BASDOS32.COM (the kernel that an 80386 or later loads instead, which supports [larger hard disk volumes](/docs/bdman/cmd/external/format/#large-volumes), including FAT32)
+- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus BDSYS32.COM (the kernel that an 80386 or later loads instead, which supports [larger hard disk volumes](/docs/bdman/cmd/external/format/#large-volumes), including FAT32)
 - [BASICDOS-1440K-DEBUG](/disks/current/BASICDOS-1440K-DEBUG.img), the same 1.44M diskette with the DEBUG versions of the system files and programs (which check more and report more), each with its symbol file (eg, **BD\\BIN\\FIND.SYM**), for [DEBUG](/docs/bdman/cmd/external/debug/#symbols)
 
 ### Directory of BASIC-DOS Disk 1
@@ -57,12 +57,12 @@ The release diskettes are available as raw images, which you can either copy to 
 ```
 {{ site.data.pcx86.diskettes.listings["BASICDOS-360K-DISK2"].listing }}```
 
-### **CONFIG.BD** from BASIC-DOS Disk 1
+### **BDCONF** from BASIC-DOS Disk 1
 
-Its [startup menus](/docs/bdman/cfg/#startup-menus) offer, on an 80286 or later, real mode (the default) or protected mode first, and then three choices in turn, each listing only what the machine supports (the items whose blocks' conditions it meets, eg, `[SER1:VIDEO+COM1+128K]` only with a video adapter, COM1, and at least 128K of memory): a console layout (a video console, the split-screen or multiple console demo, or "Serial console options", a submenu that adds a serial console, for a VT100 or a program that emulates one, on COM1, COM2, or COM3), then networking, and then a debugger.  Installing the networking drivers loads the driver for whichever network adapter the machine has (an [RTL8139](/docs/bdman/cfg/#rtl8139), an [Intel PRO/100](/docs/bdman/cfg/#e100), or an [NE2000](/docs/bdman/cfg/#ne2000) at port 300h) and a [network drive](/docs/bdman/cfg/#smb), and the debugger is [DEBUG.COM](/docs/bdman/cmd/external/debug/)'s driver, on COM1, COM2, or COM3.  On a machine without a video adapter, the menus are on a VT100 connected to COM1, which is also the console.  The menus wait until you choose an item, or press **Enter** for the default.  The 1.44M diskette has the demos and libraries, too, so its own CONFIG.BD runs demos in those layouts.
+Its [startup menus](/docs/bdman/cfg/#startup-menus) offer, on an 80286 or later, real mode (the default) or protected mode first, and then three choices in turn, each listing only what the machine supports (the items whose blocks' conditions it meets, eg, `[SER1:VIDEO+COM1+128K]` only with a video adapter, COM1, and at least 128K of memory): a console layout (a video console, the split-screen or multiple console demo, or "Serial console options", a submenu that adds a serial console, for a VT100 or a program that emulates one, on COM1, COM2, or COM3), then networking, and then a debugger.  Installing the networking drivers loads the driver for whichever network adapter the machine has (an [RTL8139](/docs/bdman/cfg/#rtl8139), an [Intel PRO/100](/docs/bdman/cfg/#e100), or an [NE2000](/docs/bdman/cfg/#ne2000) at port 300h) and a [network drive](/docs/bdman/cfg/#smb), and the debugger is [DEBUG.COM](/docs/bdman/cmd/external/debug/)'s driver, on COM1, COM2, or COM3.  On a machine without a video adapter, the menus are on a VT100 connected to COM1, which is also the console.  The menus wait until you choose an item, or press **Enter** for the default.  The 1.44M diskette has the demos and libraries, too, so its own BDCONF runs demos in those layouts.
 
 ```
-{% include_relative CONFIG.BD %}
+{% include_relative BDCONF %}
 ```
 
 See the [BASIC-DOS Manual](/docs/bdman/) for more information, and the [Demos](/machines/demos/) for BASIC-DOS running in other configurations.

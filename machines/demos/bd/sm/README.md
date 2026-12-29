@@ -16,7 +16,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 4Mb of memory (640K of it conventional memory), a VGA Color Display, a 1.44Mb and a 1.2Mb diskette drive, a 20Mb hard disk, an empty 68Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Session Manager Demo diskette (a 1.44M diskette), with release Disk 2 in drive B:.  On an 80386, BASIC-DOS loads BASDOS32.COM, the kernel that also supports [long filenames](/docs/bdman/cmd/disk/), from the diskette.
+The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 4Mb of memory (640K of it conventional memory), a VGA Color Display, a 1.44Mb and a 1.2Mb diskette drive, a 20Mb hard disk, an empty 68Mb hard disk, and a serial mouse on COM1.  It boots the BASIC-DOS Session Manager Demo diskette (a 1.44M diskette), with release Disk 2 in drive B:.  On an 80386, BASIC-DOS loads BDSYS32.COM, the kernel that also supports [long filenames](/docs/bdman/cmd/disk/), from the diskette.
 
 {% include machine.html id="deskpro386" %}
 

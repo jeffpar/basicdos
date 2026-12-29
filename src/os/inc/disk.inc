@@ -9,9 +9,9 @@
 ;
 
 ;
-; X32 makes one 16-bit instruction its 32-bit form in BASDOS32 (see DOS32 in
+; X32 makes one 16-bit instruction its 32-bit form in BDSYS32 (see DOS32 in
 ; dos.inc): DX becomes EDX, a word operand in memory becomes a dword, and so
-; on, with the operand-size prefix; BASDOS gets the instruction as is.  (The
+; on, with the operand-size prefix; BDSYS gets the instruction as is.  (The
 ; assembler's own .386 instructions need 32-bit object files, which LINK can't
 ; read.)  The instruction can't have a 16-bit immediate value; X32I adds the
 ; upper half of one (the assembler uses 16 bits for any value with AX or a
@@ -32,7 +32,7 @@ X32I	macro	op,hi
 	dw	hi
 	endm
 ;
-; ZX32 zero-extends a 16-bit register (MOVZX) in BASDOS32.
+; ZX32 zero-extends a 16-bit register (MOVZX) in BDSYS32.
 ;
 ZX32	macro	reg
 	_zx = 0C0h
@@ -44,8 +44,8 @@ ZX32	macro	reg
 	 ENDM
 	endm
 ;
-; LOOP32 and JCXZ32 use ECX in BASDOS32 (with the address-size prefix), and
-; JNEAR is a conditional jump (eg, "JNEAR z,label") that BASDOS32 can't reach
+; LOOP32 and JCXZ32 use ECX in BDSYS32 (with the address-size prefix), and
+; JNEAR is a conditional jump (eg, "JNEAR z,label") that BDSYS32 can't reach
 ; with a short one.
 ;
 JNEAR	macro	cc,label
@@ -70,7 +70,7 @@ JCXZ32	macro	label
 	endm
 	ELSE
 ;
-; BASDOS gets these shorter definitions: each instruction as is, and nothing
+; BDSYS gets these shorter definitions: each instruction as is, and nothing
 ; from ZX32.
 ;
 X32	macro	op
@@ -117,20 +117,20 @@ BOOT_CFGFILE	equ	3Eh		; CFG_FILE offset in the BPB+file copy
 BOOT_GETLBA	equ	67h		; get_lba offset in the BPB+file copy
 BOOT_RDSECT	equ	7Ah		; read_sector offset (likewise)
 ;
-; The boot code that begins BASDEV.COM (see boot.asm) isn't used on a FAT32
+; The boot code that begins BDIO.COM (see boot.asm) isn't used on a FAT32
 ; volume, whose boot code is BOOT32.BIN (see boot32.asm): after its first 512
 ; bytes, the rest (beginning with BOOT32_SIG) is in sector BOOT32_LBA.  Like
 ; the other FAT32-only definitions, these are only for modules assembled with
-; DOS32 (BASDOS32 and BOOT32.BIN), which saves MASM 4.00 symbol space.
+; DOS32 (BDSYS32 and BOOT32.BIN), which saves MASM 4.00 symbol space.
 ;
-BOOT2_LEN	equ	319		; length of the boot code in BASDEV.COM
+BOOT2_LEN	equ	319		; length of the boot code in BDIO.COM
 	IFDEF	DOS32
 BOOT32_LBA	equ	3		; reserved, and unused by Windows
 BOOT32_SIG	equ	3233h		; "32"
 	ENDIF
 
 ;
-; The venerable BIOS Parameter Block (BPB).  BASDOS32 renames the 16-bit fields
+; The venerable BIOS Parameter Block (BPB).  BDSYS32 renames the 16-bit fields
 ; that BPBEX has 32-bit copies of, in separate definitions of BPB and BPBEX,
 ; since MASM 4.00 doesn't allow conditionals inside a STRUC.
 ;
@@ -194,7 +194,7 @@ BPB		ends
 ; hence the extended BPB (BPBEX) structure.  We do this instead of defining yet
 ; another structure -- like, say, a Drive Parameter Block (DPB).
 ;
-; BASDOS32 (see X32 in dos.inc) keeps 32-bit copies of a volume's numbers at
+; BDSYS32 (see X32 in dos.inc) keeps 32-bit copies of a volume's numbers at
 ; the end, since drivers know only the 16-bit ones (see set_bpb32).
 ;
 	IFDEF	DOS32
@@ -233,7 +233,7 @@ BPB_NEXTCLN	dw	?		; 3Ah: where alloc_cln starts (0 if unknown)
 BPBEX		ends
 	ENDIF
 SIG_BPB		equ	'B'
-BPBEX_SIZE32	equ	5Ch		; size BPBEX in BASDOS32 (see dump_sec)
+BPBEX_SIZE32	equ	5Ch		; size BPBEX in BDSYS32 (see dump_sec)
 
 ;
 ; Let's compare and contrast the BPB with the DPB, as it existed beginning

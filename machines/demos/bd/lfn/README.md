@@ -18,7 +18,7 @@ The machine below is a COMPAQ DeskPro 386 with a 16Mhz 80386, 1Mb of memory (640
 
 {% include machine.html id="deskpro386" %}
 
-On an 80386, BASIC-DOS loads BASDOS32.COM, which supports long filenames on FAT volumes (see [Disk Commands](/docs/bdman/cmd/disk/)).  The diskette's **CONFIG.BD** starts in its **My Documents** folder and lists it; type `TYPE "Read Me First.txt"` for commands to try.
+On an 80386, BASIC-DOS loads BDSYS32.COM, which supports long filenames on FAT volumes (see [Disk Commands](/docs/bdman/cmd/disk/)).  The diskette's **BDCONF** starts in its **My Documents** folder and lists it; type `TYPE "Read Me First.txt"` for commands to try.
 
 ### Related Demo Options
 
@@ -27,9 +27,9 @@ On an 80386, BASIC-DOS loads BASDOS32.COM, which supports long filenames on FAT 
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk](../hd/386/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager](../sm/)
 
-### **CONFIG.BD** from the BASIC-DOS Long Filenames Demo Diskette
+### **BDCONF** from the BASIC-DOS Long Filenames Demo Diskette
 
 ```
-{% include_relative CONFIG.BD %}
+{% include_relative BDCONF %}
 ```
 {% include listings.html %}

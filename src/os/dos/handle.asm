@@ -1186,7 +1186,7 @@ ENDPROC	vol_io
 ; vol_size
 ;
 ; Sets the size of a volume's SFB from its BPB; the size is zero if the
-; media is unknown (BPB_SECBYTES is zero).  BASDOS32 uses the BPB's original
+; media is unknown (BPB_SECBYTES is zero).  BDSYS32 uses the BPB's original
 ; fields, since IOCTL_SETPARMS doesn't set the 32-bit ones (see set_bpb32),
 ; and only the first 4GB of a larger volume can be read (or written).
 ;

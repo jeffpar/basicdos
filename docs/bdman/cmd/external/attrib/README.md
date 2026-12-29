@@ -22,10 +22,10 @@ Unlike PC DOS, DIR lists system files that aren't hidden.
 Attributes given with `+` are set, and those given with `-` are cleared; if the same attribute is given with both, it's set.  One `+` or `-` can be followed by several attributes (eg, `ATTRIB +RS *.COM`), and they can be in upper or lower case.
 
 	ATTRIB
-	     SHR     BASDEV.COM
-	     SHR     BASDOS.COM
+	  A          BDCONF
+	     SHR     BDIO.COM
+	     SHR     BDSYS.COM
 	     S R     COMMAND.COM
-	  A          CONFIG.BD
 	ATTRIB -R COMMAND.COM
 
 If no file matches, ATTRIB displays `Unable to find` and the *filespec*, or if its drive doesn't exist, `Invalid drive`.  A `+` or `-` by itself, or followed by anything other than these attributes, is a [usage error](../../#usage-errors), as is a switch or a second *filespec*.

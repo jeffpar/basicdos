@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage (in CONFIG.BD):
+; Usage (in BDCONF):
 ;
 ;	DEVICE=BD\BIN\DEBUG.COM COM2:9600,N,8,1 [/cmd...]
 ;
@@ -21,7 +21,7 @@
 ; DEBUG's own start (PSP:0100h, where a RET makes G exit).  A switch performs
 ; one command and exits (eg, DEBUG /DB 40:0 or DEBUG /DM).  Any value may also
 ; be a 16-bit register name (eg, DB DS:DX).  In protected mode, where programs
-; run at ring 3 (unless CONFIG.BD has RING=0), the program and DEBUG both do,
+; run at ring 3 (unless BDCONF has RING=0), the program and DEBUG both do,
 ; and DEBUG can't call CPU, so it reaches memory only through selectors that
 ; ring 3 can use (and reads other memory below 1Mb; see r3_base in dbgr3.asm)
 ; and it has no linear addresses (see ln_line), & or # addresses, system

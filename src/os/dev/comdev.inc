@@ -42,7 +42,7 @@ LINE_MAX	equ	128	; maximum columns saved in CT_LINE
 INPUT_STEP	equ	16
 ;
 ; The key that gives the focus to a port's next console (see push_input),
-; unless CONFIG.BD has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
+; unless BDCONF has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
 ; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
 ;
 SWITCH_KEY	equ	1Ch

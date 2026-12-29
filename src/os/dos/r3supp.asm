@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; In protected mode, unless a "RING=0" line in CONFIG.BD keeps them at ring 0
+; In protected mode, unless a "RING=0" line in BDCONF keeps them at ring 0
 ; (see set_fault), every session's first program (eg, COMMAND.COM) and the
 ; programs that EXEC starts run at ring 3 (see r3_load, r3_start, and
 ; prog_user), with DPL 3 selectors (see mem_alloc).  This module, like

@@ -777,7 +777,7 @@ ENDPROC	kb_addr
 ;
 ; find_cfg
 ;
-; Looks for a CONFIG.BD line that begins with the given text, using only
+; Looks for a BDCONF line that begins with the given text, using only
 ; 8086 instructions (ddcpu_init calls this before checking the CPU type).
 ;
 ; Inputs:
@@ -795,7 +795,7 @@ ENDPROC	kb_addr
 ;
 DEFPROC	find_cfg
 	push	es
-	lds	si,es:[bx].DDP_PTR	; DS:SI -> CONFIG.BD text
+	lds	si,es:[bx].DDP_PTR	; DS:SI -> BDCONF text
 	push	cs
 	pop	es
 fc1:	push	si
@@ -810,7 +810,7 @@ fc1:	push	si
 fc2:	lodsb
 	cmp	al,CHR_LINEFEED		; end of the line?
 	je	fc1			; yes
-	test	al,al			; end of CONFIG.BD?
+	test	al,al			; end of BDCONF?
 	jnz	fc2			; no
 	inc	ax			; clear the zero flag
 fc9:	pop	es

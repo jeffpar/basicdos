@@ -83,7 +83,7 @@ Device drivers can also call DOS_UTL_WAIT, DOS_UTL_ENDWAIT, DOS_UTL_HOTKEY, DOS_
 
 **DOS_UTL_HPRINTF (04h)** is the same, but prints to the system file handle (SFH) in BL.
 
-**DOS_UTL_DPRINTF (05h)** is the same, but prints to the DEBUG device (the port of the [DEBUG.COM](../dev/) driver), if it's installed, and only in a DEBUG build of BASDOS.COM (otherwise, the format string is skipped).  The DPRINTF macro generates these calls, in DEBUG builds only.
+**DOS_UTL_DPRINTF (05h)** is the same, but prints to the DEBUG device (the port of the [DEBUG.COM](../dev/) driver), if it's installed, and only in a DEBUG build of BDSYS.COM (otherwise, the format string is skipped).  The DPRINTF macro generates these calls, in DEBUG builds only.
 
 **DOS_UTL_SPRINTF (06h)**: like DOS_UTL_PRINTF, its format string follows the INT 2Bh instruction (DOS returns after it), but DS:BX must point to it, too; ES:DI -> output buffer, CX = buffer length, and parameters pushed as above.  Returns AX = # of characters generated.
 

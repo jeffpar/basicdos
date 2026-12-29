@@ -47,14 +47,14 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
         8088)   args="ibm5160 $fpe"; cpu="CPU type 0 (hardware 0)" ;;
         real)   rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                echo CPU=8088 >> $tmp/CONFIG.BD
+                echo CPU=8088 >> $tmp/BDCONF
                 cp src/os/dll/os2/OBJ/KBDCALLS.DLL $tmp/STUB.EXE || exit 1
                 stub="This program cannot be run in DOS mode."; run="VER;STUB;$cmds"
                 args="ibm5170 $tmp --ram=2M"; cpu="CPU type 0 (hardware 2)" ;;
         multi)  rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                grep -v "^SKIP=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
-                echo 'SHELL=BD\BIN\COMMAND.COM' >> $tmp/CONFIG.BD
+                grep -v "^SKIP=" $fpe/BDCONF > $tmp/BDCONF
+                echo 'SHELL=BD\BIN\COMMAND.COM' >> $tmp/BDCONF
                 $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;MEM;\TESTS\REGRESS\R3TESTS;$ok;SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "R3TESTS passed" "$log" || ! grep -q "EXITOK" "$log"; then
                     failed="$failed $name"
@@ -62,9 +62,9 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
                 continue ;;
         pool)   rm -rf $tmp
                 cp -R $fpe $tmp || exit 1
-                grep -v "^SESSIONS=" $fpe/CONFIG.BD > $tmp/CONFIG.BD
-                printf 'CPU=80286\nSESSIONS=9\n' >> $tmp/CONFIG.BD
-                $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE CONFIG.BD | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
+                grep -v "^SESSIONS=" $fpe/BDCONF > $tmp/BDCONF
+                printf 'CPU=80286\nSESSIONS=9\n' >> $tmp/BDCONF
+                $runtime tools/pc/pc.js ibm5170 $tmp --ram=2M "VER;\TESTS\MISC\MEMTESTS;MEM;TYPE BDCONF | FIND \"CPU\";SLEEP 1;QUIT" --sys=bd:2 --floppy --serial --normalize --nosync | tee "$log"
                 if ! grep -q "MEMTESTS passed" "$log" || ! grep -q "MEMTESTS pool full" "$log" || grep -q "CPU fault" "$log" ||
                    grep -q "MEMTESTS failed" "$log" || ! grep -q "^CPU=80286" "$log"; then
                     failed="$failed $name"
@@ -73,7 +73,7 @@ for name in ${@:-8088 real pm r3 386 r386 multi pool tools}; do
         tools)  rm -rf $tmp
                 src=src
                 mkdir -p $tmp/MT/MISC/OBJ $tmp/MT/OBJ $tmp/OS/INC $tmp/TOOLS || exit 1
-                printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\BD\\BIN;C:\\BD\\BAS;C:\\TOOLS"\nSHELL=BD\\BIN\\COMMAND.COM\n' > $tmp/CONFIG.BD
+                printf 'SKIP=VKD\nCON=COM1:9600,N,8,1\nPATH$="C:\\BD\\BIN;C:\\BD\\BAS;C:\\TOOLS"\nSHELL=BD\\BIN\\COMMAND.COM\n' > $tmp/BDCONF
                 tools/tests/prep.sh $tmp || exit 1
                 cp $src/tools/dos/bin/*.EXE $tmp/TOOLS/ && cp $src/tools/os2/bin32/* $tmp/TOOLS/ && cp $src/tools/bd/bin/*.EXE $tmp/TOOLS/ || exit 1
                 cp $src/os/inc/*.inc $tmp/OS/INC/ && cp $src/tests/misc/primes.asm $src/tests/misc/PRIMES.DEF $tmp/MT/MISC/ &&
@@ -127,7 +127,7 @@ EOF
                     *)    args="ibm5170 $tmp --ram=2M"; cpu="CPU type 2 (hardware 2)" ;;
                 esac
                 if [ $name = pm ] || [ $name = 386 ]; then
-                    echo RING=0 >> $tmp/CONFIG.BD
+                    echo RING=0 >> $tmp/BDCONF
                     above="BUFTESTS block above 1Mb"
                 else
                     cpu="CPUTESTS skipped"; meta="HARDERR hook tests skipped"; seek=$meta; r3t="R3TESTS passed"

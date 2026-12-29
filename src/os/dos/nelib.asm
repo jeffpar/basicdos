@@ -39,7 +39,7 @@ DOS	segment word public 'CODE'
 ; Replaces a module reference with the record of the library that it names
 ; (see NEMOD), which the program joins as a user, if it's loaded already (see
 ; ne_join), or otherwise, loads.  A library is a file with the module's name
-; and a DLL extension, in the directory that a "LIBPATH=" line in CONFIG.BD
+; and a DLL extension, in the directory that a "LIBPATH=" line in BDCONF
 ; names (lib_path, which sysinit sets), or by default, BD\DLL on the system
 ; drive (see def_drive; eg, DOSCALLS is C:\BD\DLL\DOSCALLS.DLL), that's
 ; marked NEF_PROTMODE and NEF_LIBRARY.  Any

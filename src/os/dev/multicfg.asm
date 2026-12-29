@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS MultiConfig (CONFIG.BD blocks and startup menus)
+; BASIC-DOS MultiConfig (BDCONF blocks and startup menus)
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons

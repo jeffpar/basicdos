@@ -422,7 +422,7 @@ ENDPROC	chkOlder
 ; after the last one, the typed name is restored (UP or DOWN ends the search,
 ; too).  To search inside a completed directory, PATHCHAR is typed again,
 ; and the name replaces it.  If there's no word (eg, the cursor follows a
-; space), a TAB is inserted.  With BASDOS32, names are matched and completed
+; space), a TAB is inserted.  With BDSYS32, names are matched and completed
 ; with their long names (see tabFind), and a name that contains a space (or
 ; one of "+,;=") gets a quote before the word, unless the cursor is already
 ; inside quotes, in which case the word begins after the quote; a quoted
@@ -550,7 +550,7 @@ tc4a:	mov	[bx].TOKENBUF.TAB_WLEN,cx
 ;
 ; Copy the word to TAB_SPEC, noting where its name begins (DX) and whether
 ; the name has a period (AH).  The name gets "**" (and ".*" if it has no
-; period): BASDOS treats that as "*" (and ".*"), while BASDOS32 treats it as
+; period): BDSYS treats that as "*" (and ".*"), while BDSYS32 treats it as
 ; a long-name pattern, since "*" doesn't end the name.
 ;
 	lea	di,[bx].TOKENBUF.TAB_SPEC
@@ -723,7 +723,7 @@ ENDPROC	tabQuote
 ; Finds the first or next file or directory that matches TAB_SPEC, skipping
 ; "." and "..", with TAB_DTA as the DTA (and then restores the DTA), and
 ; copies its name to TAB_FULL: its full name (DOS_DSK_GETCWD with DL = 7Fh,
-; which only BASDOS32 supports), or else its short name.
+; which only BDSYS32 supports), or else its short name.
 ;
 ; Inputs:
 ;	AH = DOS_DSK_FFIRST or DOS_DSK_FNEXT
@@ -750,7 +750,7 @@ DEFPROC	tabFind
 tf1:	int	21h
 	jnc	tf1a
 ;
-; BASDOS32 allows a long-name pattern only on a FAT volume, so on any other
+; BDSYS32 allows a long-name pattern only on a FAT volume, so on any other
 ; (eg, a CD-ROM), remove one "*" from "**" and search again.
 ;
 	cmp	al,ERR_ACCDENIED

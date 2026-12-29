@@ -605,7 +605,7 @@ ENDPROC	get_sesctx			; fall into chk_context
 ;
 ; Verify that a context (eg, the active session's context returned by
 ; DOSUTIL LOCK) is one of our contexts, since a session's console may be
-; another device (eg, CON=COM1:9600,N,8,1 in CONFIG.BD).
+; another device (eg, CON=COM1:9600,N,8,1 in BDCONF).
 ;
 ; Inputs:
 ;	AX = context segment (zero if none)

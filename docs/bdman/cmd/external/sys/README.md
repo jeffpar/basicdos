@@ -10,19 +10,19 @@ permalink: /docs/bdman/cmd/external/sys/
 
 Makes *drive* bootable, and ready to use, without reformatting it.  From the system drive (the drive that COMMAND.COM was loaded from), SYS:
 
-1. creates a CONFIG.BD in the root directory of *drive*, unless it already has one, that sets PATH$ to the BIN, BAS, DEMOS, and SAMPLES directories in *drive*'s BD directory, and starts one session
-2. copies BASDEV.COM and BASDOS.COM to the root directory of *drive* (as read-only hidden system files), and BASDOS32.COM, the kernel for an 80386 or later (see [Large Volumes](../format/#large-volumes)), if the system drive has it and *drive* is larger than a 720K diskette (or is a FAT32 volume, which requires it)
+1. creates a BDCONF in the root directory of *drive*, unless it already has one, that sets PATH$ to the BIN, BAS, DEMOS, and SAMPLES directories in *drive*'s BD directory, and starts one session
+2. copies BDIO.COM and BDSYS.COM to the root directory of *drive* (as read-only hidden system files), and BDSYS32.COM, the kernel for an 80386 or later (see [Large Volumes](../format/#large-volumes)), if the system drive has it and *drive* is larger than a 720K diskette (or is a FAT32 volume, which requires it)
 3. creates BD and its BIN, BAS, DLL, FNT, SYS, DEMOS, and SAMPLES directories (even those that the system drive doesn't have), and copies their files, displaying the name of each directory: BIN first (normally starting with COMMAND.COM), and then BAS, SYS, DLL, FNT, DEMOS, and SAMPLES, so that if *drive* runs out of room, it has the most important files, followed by anything else in BD (eg, BD\DEMOS\WOLF3D); symbol files (*.SYM, which the hard disk and the DEBUG release diskette have for [DEBUG](../debug/#symbols)) aren't copied
 4. gives *drive*'s boot sector the system drive's boot code, keeping *drive*'s disk parameters
 
-SYS replaces any copies of the files that are already there.  After `SYS C:`, for example, C:\CONFIG.BD is:
+SYS replaces any copies of the files that are already there.  After `SYS C:`, for example, C:\BDCONF is:
 
 	PATH$="C:\BD\BIN;C:\BD\BAS;C:\BD\DEMOS;C:\BD\SAMPLES"
 	SHELL=BD\BIN\COMMAND.COM
 
-A diskette's CONFIG.BD always uses drive A:, since that's the drive it will boot from.
+A diskette's BDCONF always uses drive A:, since that's the drive it will boot from.
 
-`/B` updates only the boot sector: SYS copies no files, and doesn't create a CONFIG.BD.
+`/B` updates only the boot sector: SYS copies no files, and doesn't create a BDCONF.
 
 SYS copies only what the system drive has.  [Release](/disks/release/) Disk 1 has no BASIC utilities (including SYS), demos, samples, fonts, or libraries, so to set up a hard disk with Disk 1 in drive A: and Disk 2 in drive B:, run `B:\BD\BAS\SYS C:`, and then copy Disk 2's BD directories, too (`COPY B:\BD C:\BD /S`); the 1.44M release diskette has everything, so SYS copies it all.  A system drive's BD directory can also be too big for *drive* (eg, a hard disk's, for a 360K diskette), and then SYS reports the first file that doesn't fit (`Insufficient disk space` and `Unable to copy` *file*) and ends.
 
@@ -30,11 +30,15 @@ Since the boot code follows the system files' cluster chains, they don't have to
 
 If *drive*'s root directory has a COMMAND.COM, *drive* probably boots another DOS, so before changing anything, SYS displays `This command will modify start-up files on drive` *drive* and asks `Are you sure (Y/N)? `, until you answer Y or N.  To be able to boot the other DOS afterward, use `/D`.
 
-SYS writes the boot sector last, so if it can't copy a file (eg, because *drive* is full), the boot sector is unchanged (and `SYS` *drive* `/B` can still make *drive* bootable, if it has the three system files).  If *drive* already has the same boot sector, identical copies of the three system files, and a CONFIG.BD (or for `/B`, just the same boot sector), SYS changes nothing and displays `Drive` *drive* `already contains BASIC-DOS`.
+SYS writes the boot sector last, so if it can't copy a file (eg, because *drive* is full), the boot sector is unchanged (and `SYS` *drive* `/B` can still make *drive* bootable, if it has the three system files).  If *drive* already has the same boot sector, identical copies of the three system files, and a BDCONF (or for `/B`, just the same boot sector), SYS changes nothing and displays `Drive` *drive* `already contains BASIC-DOS`.
+
+### Updating an Older Version
+
+Before BASIC-DOS 2.35, BDIO.COM, BDSYS.COM, and BDSYS32.COM were named BASDEV.COM, BASDOS.COM, and BASDOS32.COM, and BDCONF was named CONFIG.BD.  SYS doesn't look for the old names, so to keep the settings of a *drive* with an older version, copy its CONFIG.BD to BDCONF before running SYS (eg, `COPY C:\CONFIG.BD C:\BDCONF`); otherwise, SYS creates a new BDCONF.  BASIC-DOS no longer uses the old files, so afterward, you can delete them (the old system files are read-only and hidden, so first use, eg, `ATTRIB -RHS C:\BASDEV.COM`).
 
 ### Dual Booting
 
-`/D` lets a hard disk volume that another DOS (eg, PC DOS) boots from boot BASIC-DOS too: after copying the files, and before changing *drive*'s boot sector, SYS saves a copy of it in *drive*'s root directory as PCBOOT.BIN (a read-only hidden system file).  Then, pressing **Esc** at the volume's boot message (`Hard disk loading...`) boots that copy instead of BASIC-DOS.  BASIC-DOS's own files don't conflict with the other DOS's: its configuration file is CONFIG.BD, and its COMMAND.COM is in BD\BIN, so SYS leaves the root directory's CONFIG.SYS and COMMAND.COM alone.  If PCBOOT.BIN is missing, or its first sector doesn't end with a boot signature (55h AAh), **Esc** is ignored and BASIC-DOS boots as usual.  **Esc** at a diskette's boot message still boots from the hard disk instead, so a diskette's PCBOOT.BIN is never used.
+`/D` lets a hard disk volume that another DOS (eg, PC DOS) boots from boot BASIC-DOS too: after copying the files, and before changing *drive*'s boot sector, SYS saves a copy of it in *drive*'s root directory as PCBOOT.BIN (a read-only hidden system file).  Then, pressing **Esc** at the volume's boot message (`Hard disk loading...`) boots that copy instead of BASIC-DOS.  BASIC-DOS's own files don't conflict with the other DOS's: its configuration file is BDCONF, and its COMMAND.COM is in BD\BIN, so SYS leaves the root directory's CONFIG.SYS and COMMAND.COM alone.  If PCBOOT.BIN is missing, or its first sector doesn't end with a boot signature (55h AAh), **Esc** is ignored and BASIC-DOS boots as usual.  **Esc** at a diskette's boot message still boots from the hard disk instead, so a diskette's PCBOOT.BIN is never used.
 
 SYS without `/D` leaves any PCBOOT.BIN alone, so it can update the BASIC-DOS files of a volume that dual boots.  `/D` is an error if *drive* already has a PCBOOT.BIN, which SYS never replaces, or BASIC-DOS boot code, since there's no other boot sector to save.
 

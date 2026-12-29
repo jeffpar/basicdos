@@ -40,7 +40,7 @@ DOS	segment word public 'CODE'
 ; never the name of a file.  The exceptions are an FCB name (which can't
 ; contain a colon) and the name from a program that isn't a BASIC-DOS program
 ; (ie, without COMDATA, and so without a PSP_HEAP) or from no program at all
-; (eg, sysinit, for CONFIG.BD devices): as in DOS, those names can omit the
+; (eg, sysinit, for BDCONF devices): as in DOS, those names can omit the
 ; colon (eg, "NUL"), except for the BASIC-DOS devices (see DDATTR_COLON).
 ;
 ; CON, AUX, and PRN aren't drivers, but names for the active session's
@@ -534,8 +534,8 @@ ENDPROC	reset_keys
 ;	BX = LBA (or other position data if not block device)
 ;	CX = byte count
 ;	DX = offset within LBA (or other context data if not block device),
-;	which on a volume with a FAT is always zero, so in BASDOS, it's the
-;	upper half of the LBA (BASDOS32 puts it there from EBX)
+;	which on a volume with a FAT is always zero, so in BDSYS, it's the
+;	upper half of the LBA (BDSYS32 puts it there from EBX)
 ;	DS:SI -> read/write data buffer
 ;
 ; For IOCTL requests, AL is the IOCTL code, except for block devices, where

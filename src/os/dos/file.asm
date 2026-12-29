@@ -397,7 +397,7 @@ ENDPROC	clns_request
 ;	AL = DDC_READ, or zero if any sector that starts within the request
 ;	is beyond the end of the file (so there's no need to read it); bit 7
 ;	is also set for a volume
-;	BX = LBA (in BASDOS, TMP_CX:BX = LBA)
+;	BX = LBA (in BDSYS, TMP_CX:BX = LBA)
 ;	CX = byte count
 ;	DX = offset within LBA
 ;	DS:DI -> BPB

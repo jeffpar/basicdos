@@ -51,14 +51,14 @@ const DONKEY = /Press space bar to continue/;
  *      keys        false if the keyboard's console isn't at a prompt (or there's no keyboard console)
  *      overlay     true to also type a command that uses a function in COMMAND.OVL (on a machine with 64K)
  *      cycle       true to press SHIFT-TAB while waiting (for consoles that share one video page)
- *      graphics    true if the demo switches to a graphics mode (eg, from its CONFIG.BD SHELL line)
+ *      graphics    true if the demo switches to a graphics mode (eg, from its BDCONF SHELL line)
  *      mouse       true if the machine must have a serial mouse; any machine with one (as most do) must have it
  *                  found: either it's powered on (DTR and RTS raised), or BASIC-DOS's MOUSE driver has found it
  *                  and left it powered off until a program calls INT 33h (OUT2 and the receive interrupt enabled
  *                  on its port)
  *      pm          true if the demo runs in protected mode (and with paging, on the 386), or false if it
  *                  runs in real mode (default: true on an AT or 386, which run protected mode unless a
- *                  demo's CONFIG.BD has CPU=8088, and unchecked elsewhere)
+ *                  demo's BDCONF has CPU=8088, and unchecked elsewhere)
  *      claude      true if the page has a modem on COM2 (see _includes/modem.html); the page is opened with
  *                  #claudeecho, so that the gateway answers CLAUDE with the question itself (no API key), and
  *                  CLAUDE and then FETCH are typed on the keyboard's console, or if there isn't one, on the
@@ -125,7 +125,7 @@ const FETCH = 'fetch basicdos.com/zebra\r', FETCHED = /Unable to find \/zebra/;
 const SHARE = (drive) => `net use ${drive}: \\\\basicdos.com\\games\r`, CONNECTED = /\\games[^]*[A-C]:\\[^ ]*[>\])]/;
 const LIST = (drive) => `dir ${drive}:castle\r`, LISTED = /CASTLE(\s+|\.)RAN/;
 const WORK = /\\WORK[^]*[A-C]:\\[^ ]*[>\])]/;
-const SAVE = 'copy a:config.bd e:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
+const SAVE = 'copy a:bdconf e:quokka.txt\r', SAVED = /quokka\.txt[^]*[A-C]:\\[^ ]*[>\])]/;
 const SHOW = 'type e:quokka.txt\r', SHOWN = /INCLUDE=PATH[^]*\[PATH\]/;  // (the file's end, which can't scroll off)
 const BROGUE = 'b:\rbd\\demos\\brogue /m:basicdos.com\r', STARTED = /Welcome tae this wee dungeon!/, PLAYER2 = /[.Ou ] 2 [.Ou ]/;
 //
@@ -251,7 +251,7 @@ function getDemos()
     demos.push({ path: 'bd/serial/debug/', key: 'serial/debug', hw: '' });
     //
     // (the Session Manager demo, which is in the Demos page's list of featured demos, and its VT100 Debugger,
-    // which boots a diskette whose CONFIG.BD loads DEBUG.COM and runs SM.EXE from the hard disk; and the Long
+    // which boots a diskette whose BDCONF loads DEBUG.COM and runs SM.EXE from the hard disk; and the Long
     // Filenames demo, from the same list, whose prompt is in a directory with a space in its name, so nothing
     // is typed there, and its VT100 Debugger)
     //
@@ -400,7 +400,7 @@ async function runDemo(demo)
         let halted = spec.halt, menus = 0, chosen = false;
         const tick = async (i, s) => {
             //
-            // The hard disk's CONFIG.BD has startup menus, which wait for a choice, so at each one, we press Enter
+            // The hard disk's BDCONF has startup menus, which wait for a choice, so at each one, we press Enter
             // for its default (together, the configuration that these checks expect: protected mode where the
             // machine has it, one video console that runs HELLO, no networking drivers, and no debugger); the screen keeps
             // every menu's prompt until the system starts, so a new one is one more than we've answered.  A demo

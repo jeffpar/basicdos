@@ -51,7 +51,7 @@ If there's no printer (eg, on a machine without a parallel port), LPRINT, LLIST,
 - [IBM PC XT with Networking](../net/xt/)
 - [IBM PC XT with Serial Console](../serial/)
 
-### **CONFIG.BD** from the BASIC-DOS Single Screen Demo Diskette
+### **BDCONF** from the BASIC-DOS Single Screen Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-S80"] }}

@@ -22,7 +22,7 @@ Each *path* is a directory or a drive (eg, `C:`), and up to 8 can be shared.  Th
 
 To keep using the computer in the meantime, run the server in a session of its own: `START /B SERVER C:\WORK` (see [START](../../system/#start)), which [KILL](../../system/#kill) ends.
 
-The network is whichever one [TCP.SYS](../../../cfg/#tcp) uses, so a computer with a network adapter needs the adapter's driver in CONFIG.BD.  A server should have an address that doesn't change, so give TCP.SYS one with its /I: switch, unless the network's DHCP server always gives it the same one.
+The network is whichever one [TCP.SYS](../../../cfg/#tcp) uses, so a computer with a network adapter needs the adapter's driver in BDCONF.  A server should have an address that doesn't change, so give TCP.SYS one with its /I: switch, unless the network's DHCP server always gives it the same one.
 
 ### Names {#names}
 

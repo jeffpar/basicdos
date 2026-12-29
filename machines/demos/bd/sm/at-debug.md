@@ -37,9 +37,9 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager and VT100 Debugger](../../debug/)
 - [IBM PC AT with 20Mb Hard Disk and VT100 Debugger](../../../hd/at/debug/)
 
-### **CONFIG.BD** from the BASIC-DOS Session Manager Debugger Demo Diskette
+### **BDCONF** from the BASIC-DOS Session Manager Debugger Demo Diskette
 
 ```
-{% include_relative debug/CONFIG.BD %}
+{% include_relative debug/BDCONF %}
 ```
 {% include listings.html %}

@@ -67,7 +67,7 @@ function checkOutput(task, outputFile)
 /*
  * The disks are defined in disks/disks.json (see its comments for their properties and file specs), and their files
  * come from manifest.txt, which lists the files of each section (eg, ROOT, the BD folders, and
- * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own CONFIG.BD and
+ * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own BDCONF and
  * AUTOEXEC.BAT, if any) before its folders, and a disk with a title is listed under that title in the diskette list of
  * every machine's FDC (see writeDiskettes()).
  *
@@ -95,7 +95,7 @@ function checkOutput(task, outputFile)
  * demos" (which mk.sh and mkdos.sh run after a build)
  * updates the set of the current build mode (the mode of the last mkdos.sh or mk.sh build, which tools/pc/disks/mkmode
  * records), and "gulp build" updates both.  A diskette whose mode isn't the current one gets that mode's saved binaries
- * (see SAVED), so any change to a diskette's files (eg, its CONFIG.BD) updates it in both sets ("gulp watch" updates
+ * (see SAVED), so any change to a diskette's files (eg, its BDCONF) updates it in both sets ("gulp watch" updates
  * the disks of both sets that a changed file is on); the hard disk, whose system files pc.js adds from src itself (and
  * whose SRC has the current mode's OBJ folders), is updated only by a build of its mode.
  */
@@ -141,14 +141,14 @@ const SETS = { FINAL: "./disks/current", DEBUG: "./disks/debug" };
 const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
- * On every bootable disk, BASDEV.COM and BASDOS.COM are read-only hidden system files in the root, and COMMAND.COM is
+ * On every bootable disk, BDIO.COM and BDSYS.COM are read-only hidden system files in the root, and COMMAND.COM is
  * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) in BD\BIN (which leaves the root for
  * another DOS's COMMAND.COM; see SYS /D).  COMMAND.COM and COMMAND.OVL come first in BD\BIN, and BD\BIN comes first in
  * BD, so its files (which a floppy boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js
  * sets them with --attr and --order, and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.
  * On every disk, the rest of BD's folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
-const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
+const SYSATTRS = "BDIO.COM:RHS,BDSYS.COM:RHS,BD/BIN/COMMAND.COM:R";
 /*
  * On a disk marked "syms", the symbol files are hidden (DEBUG.COM opens them by name, and DIR /A lists them), and
  * they're the last entries of every directory that has any, so that they aren't in the way of the files that are
@@ -157,13 +157,13 @@ const SYSATTRS = "BASDEV.COM:RHS,BASDOS.COM:RHS,BD/BIN/COMMAND.COM:R";
 const SYMLAST = "\"*.SYM\"";
 const SYMATTRS = "\"*.SYM:AH\"";
 /*
- * A disk marked "dos32" (eg, BASICDOS-1440K) also has BASDOS32.COM, the kernel for an 80386 or later, in its root,
- * after BASDOS.COM (on a hard disk, after CONFIG.BD), as a read-only hidden system file, too.  pc.js adds it to a
+ * A disk marked "dos32" (eg, BASICDOS-1440K) also has BDSYS32.COM, the kernel for an 80386 or later, in its root,
+ * after BDSYS.COM (on a hard disk, after BDCONF), as a read-only hidden system file, too.  pc.js adds it to a
  * hard disk itself only if the hard disk is a FAT32 volume (see "files32" in tools/pc/pc.json5), so a FAT16 hard
  * disk gets it from its staging directory, like any other file (see DOS32ATTRS).
  */
-const DOS32 = SRC + "/os/dos32/obj/BASDOS32.COM";
-const DOS32ATTRS = "BASDOS32.COM:RHS";
+const DOS32 = SRC + "/os/dos32/obj/BDSYS32.COM";
+const DOS32ATTRS = "BDSYS32.COM:RHS";
 const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM,BD/BIN/COMMAND.OVL";
 const manifest = {};
 let section;
@@ -276,7 +276,7 @@ const disks = loadDisks(DISKS);
 /**
  * diskConfig(disk)
  *
- * Returns the text of a disk's CONFIG.BD: its "config" file, changed by its "configEdit" function, if any.
+ * Returns the text of a disk's BDCONF: its "config" file, changed by its "configEdit" function, if any.
  *
  * @param {Object} disk
  * @returns {string}
@@ -376,16 +376,16 @@ function stageDisk(diskName, mode)
         }
     };
     for (let file of disk.data? [] : manifest.ROOT) {
-        if (file != "CONFIG.BD") {
+        if (file != "BDCONF") {
             //
             // pc.js adds a hard disk's system files, but not their symbol files.
             //
             if (!disk.hd) copyFiles([file], dirStage); else copySym(binPath(mode, file), dirStage, true);
             continue;
         }
-        copyFiles([disk.config], dirStage, "CONFIG.BD", true);
+        copyFiles([disk.config], dirStage, "BDCONF", true);
         if (disk.configEdit) {
-            let config = path.join(dirStage, "CONFIG.BD");
+            let config = path.join(dirStage, "BDCONF");
             fs.writeFileSync(config, diskConfig(disk));
             fs.utimesSync(config, DIST_DATE, DIST_DATE);
         }
@@ -502,7 +502,7 @@ function buildDisk(diskName, mode, diskImage)
         let cmd;
         if (disks[diskName].hd) {
             //
-            // pc.js adds the system files (and CONFIG.BD) itself, so it dates them (see DIST_TIME).
+            // pc.js adds the system files (and BDCONF) itself, so it dates them (see DIST_TIME).
             //
             // The drive type is AT:2 (615:4:17), because a custom geometry (even that one) would make the MBR install a
             // drive table that hides the PC XT's own, including its entry for the demos' second hard disk.
@@ -598,7 +598,7 @@ function writeListing(diskName, diskImage)
  *      (or its name, if it has none), which a page on a developer server uses when its URL has "?debug=true" (see
  *      _includes/scripts.html), as does tools/tests/demos.js
  *
- *      "@configs": maps each disk's name to its CONFIG.BD, for the pages whose machines boot a disk whose CONFIG.BD
+ *      "@configs": maps each disk's name to its BDCONF, for the pages whose machines boot a disk whose BDCONF
  *      is in another folder (eg, {{ site.data.pcx86.diskettes.basic-dos["@configs"].BASICDOS-20MB }}), since
  *      include_relative can't reach another folder
  *
@@ -640,7 +640,7 @@ function diskSources(diskName, mode)
     let disk = disks[diskName];
     let sources = [disk.config, disk.autoexec];
     if (!disk.data && !disk.hd) {
-        sources.push(...manifest.ROOT.filter(file => file != "CONFIG.BD"), SRC + "/os/boot/obj/BOOT1.COM");
+        sources.push(...manifest.ROOT.filter(file => file != "BDCONF"), SRC + "/os/boot/obj/BOOT1.COM");
     }
     if (disk.dos32 && !disk.data) sources.push(DOS32);
     for (let folder in disk.folders) {
@@ -727,7 +727,7 @@ if (process.env["BD_CHANGED"]) {
 
 /*
  * "gulp build" (or simply "gulp") rebuilds every disk on demand, and "gulp watch" rebuilds the disks that a file is
- * on whenever the file changes (eg, a BAS file in BD/DEMOS, a CONFIG.BD, or the binaries of a new build), 2 seconds
+ * on whenever the file changes (eg, a BAS file in BD/DEMOS, a BDCONF, or the binaries of a new build), 2 seconds
  * after the last change.  Each update is a separate "gulp demos", so that it uses the current manifest, build mode,
  * and version, and if files change during an update, another one follows it.  An update waits while the build mode is
  * SWITCHING, and if the mode changes during an update (whose disks then may not have been updated), every disk of both

@@ -376,7 +376,7 @@ sw5:	pop	cx			; (the file is damaged, so skip it)
 	pop	ax
 	jmp	short sw8
 ;
-; Another file may follow this one's last record (see BASDEV.SYM).
+; Another file may follow this one's last record (see BDIO.SYM).
 ;
 sw7:	add	di,MD_ENDLEN
 	cmp	di,[bx].SYI_LEN
@@ -1279,7 +1279,7 @@ ENDPROC	sym_ext
 ; file's entry is filled in last (sym_new stays ours).
 ;
 ; LM lists the files in sym_tab's order, so its first entry is kept for the
-; file of BASDEV's drivers, which the kernel reports last, and which are
+; file of BDIO's drivers, which the kernel reports last, and which are
 ; first in memory: sym_int comes in at sld0 with BX -> the first entry to
 ; consider.
 ;
@@ -1516,7 +1516,7 @@ sin2:	push	ax
 	push	cx
 	push	dx
 	push	di
-	mov	bx,offset sym_tab	; BX -> the entry for BASDEV's file,
+	mov	bx,offset sym_tab	; BX -> the entry for BDIO's file,
 	cmp	al,SYMT_DEV
 	je	sin2a
 	add	bx,size SYMIMG		; or the first for any other
@@ -1611,7 +1611,7 @@ sin5:	push	ds
 sin5a:	call	sym_place
 	jmp	sin4c
 ;
-; SYMT_DEV: one of BASDEV's drivers is at AX, and DX is the segment of what
+; SYMT_DEV: one of BDIO's drivers is at AX, and DX is the segment of what
 ; follows it.  Its header says which of the file's maps is its (see sdv_seg).
 ;
 sin6a:	mov	[sym_pseg],ax
@@ -1647,7 +1647,7 @@ sin6b:	xchg	bx,ax
 	call	sym_walk
 ;
 ; DOS follows the last driver in its list (see symapi.inc), so a map of the
-; file that has no driver by then is of one that BASDEV didn't keep (eg,
+; file that has no driver by then is of one that BDIO didn't keep (eg,
 ; X86DEV on an 80386), and sdx_seg removes it.
 ;
 sin6c:	pop	cx

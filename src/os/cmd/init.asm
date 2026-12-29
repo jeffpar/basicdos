@@ -241,7 +241,7 @@ ci7:
 ; explicitly provided; there is no support for a global AUTOEXEC.BAT, since
 ; 1) it's likely each session will want its own startup command(s), and 2)
 ; it's easy enough to specify the name of any desired BAT file on any or all
-; of the SHELL= lines in CONFIG.BD.
+; of the SHELL= lines in BDCONF.
 ;
 ; If a tail exists, we copy it (with its length byte and CHR_RETURN) into
 ; INPUTBUF, and then jump into the command-processing code below.  It isn't
@@ -298,7 +298,7 @@ ENDPROC	cmdInit
 ; initEnv
 ;
 ; Sets PATH$ from our own environment's PATH, if any (eg, when MAKE runs
-; "COMMAND /C", or from CONFIG.BD; see shell_env), and checks the command
+; "COMMAND /C", or from BDCONF; see shell_env), and checks the command
 ; tail for /C, which runs the rest of the tail as a command and then exits,
 ; or /W, which waits for a key before it exits (see batNext).
 ;

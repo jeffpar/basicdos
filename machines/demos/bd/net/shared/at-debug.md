@@ -46,7 +46,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - **IBM PC AT with Shared Network Drive and VT100 Debugger**
 - [COMPAQ DeskPro 386 with Shared Network Drive](../../386/)
 
-### **CONFIG.BD** from the BASIC-DOS Networking Debugger Demo Diskette
+### **BDCONF** from the BASIC-DOS Networking Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-NETDEBUG"] }}

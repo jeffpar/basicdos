@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage (in CONFIG.BD):
+; Usage (in BDCONF):
 ;
 ;	DEVICE=BD\SYS\VDISK.SYS [bbb] [sss] [ddd] [/E[:m]] [/V]
 ;	DEVICE=BD\SYS\VDISK.SYS d:\path\file [/R] [/V]

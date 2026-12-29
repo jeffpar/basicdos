@@ -322,7 +322,7 @@ Returns the cursor's row, starting at 1 (see [POS](#pos) and [LOCATE](../../devi
 
 > CURDIR$
 
-Returns the current drive and directory as a string, in the same form that [CD](../../disk/#cd) displays (eg, `C:\BASIC`, or `C:\` in the root directory).  `LEFT$(CURDIR$,1)` is the current drive letter.  With BASDOS32.COM, the path uses [long directory names](../../disk/), which can contain spaces, so quote it in a command.
+Returns the current drive and directory as a string, in the same form that [CD](../../disk/#cd) displays (eg, `C:\BASIC`, or `C:\` in the root directory).  `LEFT$(CURDIR$,1)` is the current drive letter.  With BDSYS32.COM, the path uses [long directory names](../../disk/), which can contain spaces, so quote it in a command.
 
 #### DATE$ {#date}
 
@@ -384,7 +384,7 @@ Returns the next mouse button event (*n* = 0), the position of that event (1 and
 > PATH$
 > PATH$=*string*
 
-Returns (or sets) the directories, separated by semicolons, that are searched for a program (or a file to [LOAD](../../disk/#load)) that isn't in the current directory (eg, `PATH$ = "C:\BD\BIN;C:\BD\BAS"`); see [Running Programs](../../../intro/#running-programs).  Unlike other variables, PATH$ keeps its value when variables are cleared (eg, by [NEW](../../system/#new) or [CLEAR](../#clear)), and each session has its own.  It's usually set by a [PATH$](../../../cfg/#variables) line in CONFIG.BD, which sets it in every session started by a [SHELL](../../../cfg/#shell) line after it, and it's limited to 120 characters.  To display it, type `PATH$` alone (see [Running Programs](../../../intro/#running-programs)).
+Returns (or sets) the directories, separated by semicolons, that are searched for a program (or a file to [LOAD](../../disk/#load)) that isn't in the current directory (eg, `PATH$ = "C:\BD\BIN;C:\BD\BAS"`); see [Running Programs](../../../intro/#running-programs).  Unlike other variables, PATH$ keeps its value when variables are cleared (eg, by [NEW](../../system/#new) or [CLEAR](../#clear)), and each session has its own.  It's usually set by a [PATH$](../../../cfg/#variables) line in BDCONF, which sets it in every session started by a [SHELL](../../../cfg/#shell) line after it, and it's limited to 120 characters.  To display it, type `PATH$` alone (see [Running Programs](../../../intro/#running-programs)).
 
 #### LPOS {#lpos}
 
@@ -426,7 +426,7 @@ Returns (or sets) the format of the command prompt, which is a [PRINTF](../../de
 
 Widths and precisions work as they do in PRINTF (eg, `PROMPT$ = "%.3W %H:%02N %d%s%g"` displays a prompt like `Tue 14:05 A:\>` in real mode), and `%%` displays a percent sign.  A specifier that would need a value of its own (eg, `%u` or `%f`) is displayed as-is.  PROMPT$ is empty unless it's set, which displays the default prompt, the same as `PROMPT$ = "%l%d%s%g"` (eg, `<A:\>`); `PROMPT$ = ""` restores it.
 
-Like [PATH$](#path), PROMPT$ keeps its value when variables are cleared, each session has its own (a new [COMMAND.COM](../../external/command/) starts with an empty one), and it can be set on a [SHELL](../../../cfg/#shell) line in CONFIG.BD.  It's limited to 62 characters.  PROMPT$ isn't available on low memory systems, which always display the default prompt.
+Like [PATH$](#path), PROMPT$ keeps its value when variables are cleared, each session has its own (a new [COMMAND.COM](../../external/command/) starts with an empty one), and it can be set on a [SHELL](../../../cfg/#shell) line in BDCONF.  It's limited to 62 characters.  PROMPT$ isn't available on low memory systems, which always display the default prompt.
 
 #### SCREEN {#screen}
 

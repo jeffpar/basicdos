@@ -29,8 +29,8 @@ Files with the same size or time are sorted by name, and `/T` and `/Z` can't be 
 	FIND.COM        MORE.COM        SORT.COM        UNIQ.COM        WC.COM
 	HELP.COM        SED.COM         TEE.COM         V86.COM
 	LS \
-	AUTOEXEC.BAT    CONFIG.BD      BD\            TESTS\          TOOLS\
-	COMMAND.COM
+	AUTOEXEC.BAT    BDCONF          COMMAND.COM     TESTS\          TOOLS\
+	BD\
 	LS /LT \BD\BIN\T*.*
 	-rwx     578 Nov 21 16:57 \BD\BIN\TEE.COM
 	-rwx     570 Nov 21 16:57 \BD\BIN\TR.COM

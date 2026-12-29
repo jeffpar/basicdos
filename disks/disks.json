@@ -19,19 +19,19 @@
     "",
     "Each disk can set:",
     "",
-    "  config       its CONFIG.BD (followed in the root by AUTOEXEC.BAT, from autoexec, if a SHELL line runs it)",
-    "  configEdit   replacements made in its CONFIG.BD ({ pattern, flags, replacement }, as in String.replace)",
+    "  config       its BDCONF (followed in the root by AUTOEXEC.BAT, from autoexec, if a SHELL line runs it)",
+    "  configEdit   replacements made in its BDCONF ({ pattern, flags, replacement }, as in String.replace)",
     "  title        its name in the diskette list of every machine's FDC ({VERSION} is the BASIC-DOS version)",
     "  label        its volume label (otherwise BD- plus the end of its name, eg, BD-D40)",
     "  data         a data disk: no boot sector code and no root files",
-    "  dos32        also has BASDOS32.COM (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
+    "  dos32        also has BDSYS32.COM (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
     "  lfn          records long filenames (eg, of the files in a folder that's a directory) in LFN entries",
     "  hd           a hard disk, which pc.js builds",
     "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
     "  final        built only with FINAL binaries (so it's only in disks/current)",
     "  debug        built only with DEBUG binaries, and (as a download) only in disks/current",
     "  syms         also has each binary's symbol file (the SYM file that the build makes beside it, which DEBUG.COM",
-    "               loads), in the binary's folder (eg, BASDOS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
+    "               loads), in the binary's folder (eg, BDSYS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
     "               on the disk is hidden, and they're the last entries of each directory that has any",
     "  dates        the date and time (eg, 1983-01-20T12:00) of each folder it names, and of that folder's files",
     "  kb           its size, if not 360"
@@ -67,7 +67,7 @@
     "demo": {
       "comment": [
         "The demo diskettes have only BD (BIN, SYS, and FNT), with no BD/BAS, BD/DEMOS, or BD/DLL: the demo pages",
-        "load release Disk 2, which has them all, in drive B:, so their CONFIG.BD files run demos from there (eg,",
+        "load release Disk 2, which has them all, in drive B:, so their BDCONF files run demos from there (eg,",
         "B:\\BD\\DEMOS\\HELLO), add B:\\BD\\BAS, B:\\BD\\DEMOS, and B:\\BD\\SAMPLES to PATH$, and set LIBPATH=B:\\BD\\DLL (or",
         "use the hard disk's copies).  They leave out SERVER.COM, and the TCP.SYS, SMB.SYS, NE2000.SYS, E100.SYS, and",
         "RTL8139.SYS drivers, which need the modem on COM2 or the network adapter that only the Networking and hard",
@@ -86,10 +86,10 @@
     "BASICDOS-360K-DISK1": {
       "comment": [
         "Release Disk 1 is bootable, with every BD file but the BASIC utilities, the fonts, and the libraries (all",
-        "on Disk 2); its CONFIG.BD uses only its own files (no folders of drive B:, and no demos, which are all on",
+        "on Disk 2); its BDCONF uses only its own files (no folders of drive B:, and no demos, which are all on",
         "Disk 2).  Its title includes the version, which also lists it first."
       ],
-      "config": "./disks/release/CONFIG.BD",
+      "config": "./disks/release/BDCONF",
       "label": "BASIC-DOS",
       "title": "BASIC-DOS {VERSION} (Disk 1)",
       "folders": [ "bd", { "BD/BAS": null, "BD/FNT": null, "BD/DLL": null } ],
@@ -113,13 +113,13 @@
     },
     "BASICDOS-1440K": {
       "comment": [
-        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus BASDOS32.COM, and in BD/SYS,",
+        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus BDSYS32.COM, and in BD/SYS,",
         "the boot code that FORMAT and SYS write to FAT32 volumes (BOOT32.BIN) and, when the system drive is FAT32, to",
-        "other volumes (BOOT16.BIN).  It has its own CONFIG.BD, whose configurations are Disk 1's plus the demos.  It's",
+        "other volumes (BOOT16.BIN).  It has its own BDCONF, whose configurations are Disk 1's plus the demos.  It's",
         "a download, and the MS-DOS 3.30 demo boots it, but it has no title, since an FDC's list doesn't omit diskettes",
         "its drives can't read."
       ],
-      "config": "./disks/release/1440K/CONFIG.BD",
+      "config": "./disks/release/1440K/BDCONF",
       "label": "BASIC-DOS",
       "kb": 1440,
       "dos32": true,
@@ -129,10 +129,10 @@
     },
     "BASICDOS-1440K-DEBUG": {
       "comment": [
-        "The DEBUG version of the 1.44M release diskette: the same files and CONFIG.BD, as DEBUG binaries, each with",
+        "The DEBUG version of the 1.44M release diskette: the same files and BDCONF, as DEBUG binaries, each with",
         "its symbol file, which the release diskettes don't have.  It's a download too, so it's in disks/current."
       ],
-      "config": "./disks/release/1440K/CONFIG.BD",
+      "config": "./disks/release/1440K/BDCONF",
       "label": "BD-DEBUG",
       "kb": 1440,
       "dos32": true,
@@ -141,18 +141,18 @@
       "debug": true,
       "syms": true
     },
-    "BASICDOS-360K-S80": { "config": "./machines/demos/bd/s80/CONFIG.BD", "title": "BASIC-DOS Single Screen Demo" },
-    "BASICDOS-360K-D40": { "config": "./machines/demos/bd/d40/CONFIG.BD", "title": "BASIC-DOS 40-Column Demo" },
-    "BASICDOS-360K-D80": { "config": "./machines/demos/bd/d80/CONFIG.BD", "title": "BASIC-DOS 80-Column Demo" },
-    "BASICDOS-360K-P80": { "config": "./machines/demos/bd/p80/CONFIG.BD", "title": "BASIC-DOS Multi-Page Demo" },
-    "BASICDOS-360K-D40DEBUG": { "config": "./machines/demos/bd/d40/debug/CONFIG.BD", "title": "BASIC-DOS 40-Column Debugger Demo" },
-    "BASICDOS-360K-D80DEBUG": { "config": "./machines/demos/bd/d80/debug/CONFIG.BD", "title": "BASIC-DOS 80-Column Debugger Demo" },
-    "BASICDOS-360K-P80DEBUG": { "config": "./machines/demos/bd/p80/debug/CONFIG.BD", "title": "BASIC-DOS Multi-Page Debugger Demo" },
-    "BASICDOS-360K-DUAL": { "config": "./machines/demos/bd/dual/CONFIG.BD", "title": "BASIC-DOS Dual-Monitor Demo" },
-    "BASICDOS-360K-DUALDEBUG": { "config": "./machines/demos/bd/dual/debug/CONFIG.BD", "title": "BASIC-DOS Dual-Monitor Debugger Demo", "label": "BD-DUALDBG" },
-    "BASICDOS-360K-MULTI": { "config": "./machines/demos/bd/dual/multi/CONFIG.BD", "title": "BASIC-DOS Multi-Console Demo" },
-    "BASICDOS-360K-SERIAL": { "config": "./machines/demos/bd/serial/CONFIG.BD", "title": "BASIC-DOS HD Serial Port Demo" },
-    "BASICDOS-360K-VT100": { "config": "./machines/demos/bd/hd/vt100/CONFIG.BD", "title": "BASIC-DOS HD VT100 Demo" },
+    "BASICDOS-360K-S80": { "config": "./machines/demos/bd/s80/BDCONF", "title": "BASIC-DOS Single Screen Demo" },
+    "BASICDOS-360K-D40": { "config": "./machines/demos/bd/d40/BDCONF", "title": "BASIC-DOS 40-Column Demo" },
+    "BASICDOS-360K-D80": { "config": "./machines/demos/bd/d80/BDCONF", "title": "BASIC-DOS 80-Column Demo" },
+    "BASICDOS-360K-P80": { "config": "./machines/demos/bd/p80/BDCONF", "title": "BASIC-DOS Multi-Page Demo" },
+    "BASICDOS-360K-D40DEBUG": { "config": "./machines/demos/bd/d40/debug/BDCONF", "title": "BASIC-DOS 40-Column Debugger Demo" },
+    "BASICDOS-360K-D80DEBUG": { "config": "./machines/demos/bd/d80/debug/BDCONF", "title": "BASIC-DOS 80-Column Debugger Demo" },
+    "BASICDOS-360K-P80DEBUG": { "config": "./machines/demos/bd/p80/debug/BDCONF", "title": "BASIC-DOS Multi-Page Debugger Demo" },
+    "BASICDOS-360K-DUAL": { "config": "./machines/demos/bd/dual/BDCONF", "title": "BASIC-DOS Dual-Monitor Demo" },
+    "BASICDOS-360K-DUALDEBUG": { "config": "./machines/demos/bd/dual/debug/BDCONF", "title": "BASIC-DOS Dual-Monitor Debugger Demo", "label": "BD-DUALDBG" },
+    "BASICDOS-360K-MULTI": { "config": "./machines/demos/bd/dual/multi/BDCONF", "title": "BASIC-DOS Multi-Console Demo" },
+    "BASICDOS-360K-SERIAL": { "config": "./machines/demos/bd/serial/BDCONF", "title": "BASIC-DOS HD Serial Port Demo" },
+    "BASICDOS-360K-VT100": { "config": "./machines/demos/bd/hd/vt100/BDCONF", "title": "BASIC-DOS HD VT100 Demo" },
     "BASICDOS-360K-DEBUG": {
       "comment": [
         "The Serial Debugger diskette is the only demo diskette with BD/BAS, since its pages load the Tests diskette,",
@@ -161,25 +161,25 @@
         "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TOUCH.BAS, TREE.BAS, and VOL.BAS, and the font OS214.FNT, to leave room (its",
         "DEBUG copy is full, and a disk that doesn't fit isn't updated)."
       ],
-      "config": "./machines/demos/bd/hd/debug/CONFIG.BD",
+      "config": "./machines/demos/bd/hd/debug/BDCONF",
       "title": "BASIC-DOS Serial Debugger Demo",
       "folders": [ "demo", {
         "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TOUCH.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ],
         "BD/FNT": [ "[BD/FNT]", "-OS214.FNT" ]
       } ]
     },
-    "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/CONFIG.BD", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
-    "BASICDOS-360K-VTDEBUG": { "config": "./machines/demos/bd/hd/vt100/debug/CONFIG.BD", "title": "BASIC-DOS HD VT100 Debugger Demo" },
-    "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/CONFIG.BD", "title": "BASIC-DOS Monochrome Demo", "final": true },
-    "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/CONFIG.BD", "title": "BASIC-DOS HD Real Mode Demo" },
-    "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/CONFIG.BD", "title": "BASIC-DOS Wolf3D Demo" },
+    "BASICDOS-360K-SERDEBUG": { "config": "./machines/demos/bd/serial/debug/BDCONF", "title": "BASIC-DOS HD Serial Port Debugger Demo" },
+    "BASICDOS-360K-VTDEBUG": { "config": "./machines/demos/bd/hd/vt100/debug/BDCONF", "title": "BASIC-DOS HD VT100 Debugger Demo" },
+    "BASICDOS-360K-M64": { "config": "./machines/demos/bd/m64/BDCONF", "title": "BASIC-DOS Monochrome Demo", "final": true },
+    "BASICDOS-360K-REAL": { "config": "./machines/demos/bd/m64/hd/BDCONF", "title": "BASIC-DOS HD Real Mode Demo" },
+    "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/BDCONF", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-1440K-LFN": {
       "comment": [
-        "The Long Filenames Demo diskette is a 1.44M demo diskette with BASDOS32.COM, which supports long filenames,",
-        "and a My Documents folder of files with long names, whose CONFIG.BD starts in My Documents and lists it.  BD/SYS",
+        "The Long Filenames Demo diskette is a 1.44M demo diskette with BDSYS32.COM, which supports long filenames,",
+        "and a My Documents folder of files with long names, whose BDCONF starts in My Documents and lists it.  BD/SYS",
         "has the FAT32 boot code, too, for formatting the machine's second hard disk."
       ],
-      "config": "./machines/demos/bd/lfn/CONFIG.BD",
+      "config": "./machines/demos/bd/lfn/BDCONF",
       "title": "BASIC-DOS Long Filenames Demo",
       "label": "BD-LFN",
       "kb": 1440,
@@ -193,9 +193,9 @@
     "BASICDOS-1440K-LFNDEBUG": {
       "comment": [
         "The Long Filenames Debugger diskette is the Long Filenames Demo diskette with DEBUG.COM on COM2, and since a",
-        "1.44M diskette has room, each binary's symbol file beside it (syms), including BASDOS32.SYM."
+        "1.44M diskette has room, each binary's symbol file beside it (syms), including BDSYS32.SYM."
       ],
-      "config": "./machines/demos/bd/lfn/debug/CONFIG.BD",
+      "config": "./machines/demos/bd/lfn/debug/BDCONF",
       "title": "BASIC-DOS Long Filenames Debugger Demo",
       "label": "BD-LFNDEBUG",
       "kb": 1440,
@@ -210,12 +210,12 @@
     "BASICDOS-1440K-SM": {
       "comment": [
         "The Session Manager diskette is a 1.44M demo diskette (SM needs a PC AT or better, and a 360K diskette has no",
-        "room for BASDOS32.COM, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
+        "room for BDSYS32.COM, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
-        "CONFIG.BD has no LIBPATH line), and no drivers (its CONFIG.BD loads none) or ARCHIVE.COM; BD/SYS has only the",
+        "BDCONF has no LIBPATH line), and no drivers (its BDCONF loads none) or ARCHIVE.COM; BD/SYS has only the",
         "FAT32 boot code, for formatting the machine's second hard disk."
       ],
-      "config": "./machines/demos/bd/sm/CONFIG.BD",
+      "config": "./machines/demos/bd/sm/BDCONF",
       "title": "BASIC-DOS Session Manager Demo",
       "label": "BD-SM",
       "kb": 1440,
@@ -229,9 +229,9 @@
     "BASICDOS-1440K-SMDEBUG": {
       "comment": [
         "The Session Manager Debugger diskette is the Session Manager diskette with DEBUG.COM on COM2, and each",
-        "binary's symbol file beside it (syms), including BASDOS32.SYM."
+        "binary's symbol file beside it (syms), including BDSYS32.SYM."
       ],
-      "config": "./machines/demos/bd/sm/debug/CONFIG.BD",
+      "config": "./machines/demos/bd/sm/debug/BDCONF",
       "title": "BASIC-DOS Session Manager Debugger Demo",
       "label": "BD-SMDEBUG",
       "kb": 1440,
@@ -247,11 +247,11 @@
       "comment": [
         "The COMPAQ Demo diskette is a demo diskette for the COMPAQ Portable, with the demonstration program from the",
         "COMPAQ MS-DOS 1.10 diskette (five BASIC programs and the two screens they load, with their original date) in",
-        "BD/DEMOS/COMPAQ, which its CONFIG.BD runs.  To make room for them, it leaves out what a 256K 8088 machine",
-        "with a monochrome display can't use (COMMAND.OVL, V86.COM, the fonts, and VDISK.SYS, which its CONFIG.BD",
+        "BD/DEMOS/COMPAQ, which its BDCONF runs.  To make room for them, it leaves out what a 256K 8088 machine",
+        "with a monochrome display can't use (COMMAND.OVL, V86.COM, the fonts, and VDISK.SYS, which its BDCONF",
         "doesn't load), along with ARCHIVE.COM, MSDOS.COM, and VI.COM."
       ],
-      "config": "./machines/demos/bd/portable/CONFIG.BD",
+      "config": "./machines/demos/bd/portable/BDCONF",
       "title": "BASIC-DOS COMPAQ Demo",
       "folders": [ "demo", {
         "BD/BIN": [ "[BD/BIN]", "-COMMAND.OVL", "-ARCHIVE.COM", "-MSDOS.COM", "-SERVER.COM", "-V86.COM", "-VI.COM" ],
@@ -264,30 +264,30 @@
     "BASICDOS-360K-HOME": {
       "comment": [
         "The Home Page Demo diskette is a demo diskette with the demo that the home page (README.md) currently features",
-        "(eg, MERRY.BAS) in BD/DEMOS, which its CONFIG.BD runs; it changes with each new home page demo, and it needs",
+        "(eg, MERRY.BAS) in BD/DEMOS, which its BDCONF runs; it changes with each new home page demo, and it needs",
         "no other diskette (the home page's machine has nothing in drive B:)."
       ],
-      "config": "./machines/demos/bd/home/CONFIG.BD",
+      "config": "./machines/demos/bd/home/BDCONF",
       "title": "BASIC-DOS Home Page Demo",
       "folders": [ "demo", { "BD/DEMOS": [ "./machines/demos/bd/home/*.BAS" ] } ]
     },
     "BASICDOS-360K-NET": {
       "comment": "The Networking diskette has every BD file but V86.COM, and the BASIC utilities, the fonts, and the libraries (on release Disk 2, which its demo pages load in drive B:), including SERVER.COM and the networking drivers that the other demo diskettes leave out.",
-      "config": "./machines/demos/bd/net/CONFIG.BD",
+      "config": "./machines/demos/bd/net/BDCONF",
       "title": "BASIC-DOS Networking Demo",
       "folders": [ "bd", { "BD/BIN": [ "[BD/BIN]", "-V86.COM" ], "BD/BAS": null, "BD/FNT": null, "BD/DLL": null } ]
     },
     "BASICDOS-360K-NETDEBUG": {
       "comment": "The Networking Debugger diskette is the Networking diskette with DEBUG.COM on COM3 (the modem is on COM2, and the mouse, if any, on COM1).",
-      "config": "./machines/demos/bd/net/debug/CONFIG.BD",
+      "config": "./machines/demos/bd/net/debug/BDCONF",
       "title": "BASIC-DOS Networking Debugger Demo",
       "folders": [ "bd", { "BD/BIN": [ "[BD/BIN]", "-V86.COM" ], "BD/BAS": null, "BD/FNT": null, "BD/DLL": null } ]
     },
-    "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/CONFIG.BD", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },
-    "BASICDOS-360K-CDDUALDEBUG": { "config": "./machines/demos/bd/cdrom/dual/debug/CONFIG.BD", "title": "BASIC-DOS CD-ROM Dual-Monitor Debugger Demo", "label": "BD-CDUALDBG" },
-    "BASICDOS-360K-TERM": { "config": "./machines/demos/bd/term/CONFIG.BD", "title": "BASIC-DOS Terminal Demo", "final": true },
-    "BASICDOS-360K-TERMHD": { "config": "./machines/demos/bd/term/hd/CONFIG.BD", "title": "BASIC-DOS HD Terminal Demo" },
-    "BASICDOS-360K-TERM2": { "config": "./machines/demos/bd/term/dual/CONFIG.BD", "title": "BASIC-DOS HD Multi-Terminal Demo" },
+    "BASICDOS-360K-CDDUAL": { "config": "./machines/demos/bd/cdrom/dual/BDCONF", "title": "BASIC-DOS CD-ROM Dual-Monitor Demo" },
+    "BASICDOS-360K-CDDUALDEBUG": { "config": "./machines/demos/bd/cdrom/dual/debug/BDCONF", "title": "BASIC-DOS CD-ROM Dual-Monitor Debugger Demo", "label": "BD-CDUALDBG" },
+    "BASICDOS-360K-TERM": { "config": "./machines/demos/bd/term/BDCONF", "title": "BASIC-DOS Terminal Demo", "final": true },
+    "BASICDOS-360K-TERMHD": { "config": "./machines/demos/bd/term/hd/BDCONF", "title": "BASIC-DOS HD Terminal Demo" },
+    "BASICDOS-360K-TERM2": { "config": "./machines/demos/bd/term/dual/BDCONF", "title": "BASIC-DOS HD Multi-Terminal Demo" },
     "BASICDOS-360K-TESTS": {
       "comment": [
         "The test programs (with the regression tests in TESTS/REGRESS and other test programs in TESTS/MISC) and the",
@@ -310,7 +310,7 @@
     },
     "BASICDOS-20MB": {
       "comment": [
-        "The hard disk has everything, including BASDOS32.COM (so an 80386 loads that kernel, and SYS copies it to",
+        "The hard disk has everything, including BDSYS32.COM (so an 80386 loads that kernel, and SYS copies it to",
         "other disks), the FAT32 boot code (so FORMAT can use all of the demos' second hard disk), every font (the diskettes have only [BD/FNT]'s, which leaves room),",
         "SM.EXE and GFX.DLL (see BASICDOS-1440K-SM), each binary's symbol file beside it (syms), WOLF3D (with WOLF3D.BAT in",
         "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",
@@ -333,7 +333,7 @@
       "hd": true,
       "dos32": true,
       "syms": true,
-      "config": "./machines/demos/bd/hd/CONFIG.BD",
+      "config": "./machines/demos/bd/hd/BDCONF",
       "folders": [ "bd", {
         "BD/BIN": [ "[BD/BIN]", "src/os/sm/obj/SM.EXE" ],
         "BD/SYS": [ "[BD/SYS]", "src/os/boot/obj/BOOT16.BIN", "src/os/boot/obj/BOOT32.BIN" ],

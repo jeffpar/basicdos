@@ -326,8 +326,7 @@
  * and gets slightly rounded corners in every browser; a rounded corner drops
  * a browser's own button style, so buttons get a flat style of their own.
  */
-.pcjs-chassis button, .pcjs-chassis select, .pcjs-chassis input,
-.pcjs-file-name {
+.pcjs-chassis button, .pcjs-chassis select, .pcjs-chassis input {
   font-family: Monaco, "Lucida Console", monospace;
   font-size: small;
 }
@@ -391,15 +390,6 @@
   border: none;
   margin: 0;
   padding: 0;
-}
-.pcjs-file-name {
-  display: inline-block;
-  max-width: 16em;
-  margin: 0 4px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  vertical-align: middle;
 }
 .pcjs-flag {
   font-family: Monaco, "Lucida Console", monospace;

@@ -160,7 +160,7 @@
         {
           "id": "mountDisk",
           "type": "file",
-          "label": "Mount"
+          "label": "Choose Image"
         }
       ]
     },

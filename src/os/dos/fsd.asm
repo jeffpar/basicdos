@@ -38,7 +38,7 @@ DOS	segment word public 'CODE'
 ; sfb_open, sfb_close, write_file, sfb_create, and hdl_time.
 ;
 ; A machine with 64K or less doesn't keep this module, which follows multi.asm
-; (see basdos.lrf), so set_fault makes each jump to it fall through instead,
+; (see bdsys.lrf), so set_fault makes each jump to it fall through instead,
 ; and puts the DOS functions' own versions back in FUNCTBL, so that every
 ; volume there is treated as having a FAT.
 ;

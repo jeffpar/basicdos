@@ -136,7 +136,7 @@ program can't run in DOS mode; and with DOSSEG (eg, in a C program), it
 reserves the first 16 bytes of the code segment.  The file is unmodified.
 
 The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything except
-BASDOS32, whose modules need MASM5's larger symbol space, still assembles with
+BDSYS32, whose modules need MASM5's larger symbol space, still assembles with
 MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except for AND, OR,
 and XOR with small immediates, which only MASM5 encodes in the shorter
 (sign-extended byte) form.  The 80386 instructions in 16-bit code are still
@@ -227,4 +227,4 @@ gateway first), with a startup file (eg, SLIP.NET) like this:
 and then "NET SLIP.NET" and, at its "net>" prompt, "ftp ftp.bitsavers.org".
 Its FTP client uses active (PORT) data connections, which the server
 supports.  That has been tried on an 80386 in real mode (CPU=8088 in
-CONFIG.BD).
+BDCONF).

@@ -94,7 +94,7 @@ cf3:	call	compactStrs
 ;
 ; The filename contains a period, so let's verify the extension and the
 ; action; for example, only .COM or .EXE files should be EXEC'ed (it would
-; not be a good idea to execute, say, CONFIG.BD).
+; not be a good idea to execute, say, BDCONF).
 ;
 cf4:	mov	dx,offset COM_EXT
 	call	chkString

@@ -29,7 +29,7 @@ Press **Enter** at each startup menu to run COMPAQ's demonstration program: five
 - [IBM PC with Monochrome Display](../m64/pc/)
 - [IBM PC with Color Graphics](../s80/pc/)
 
-### **CONFIG.BD** from the BASIC-DOS COMPAQ Demo diskette
+### **BDCONF** from the BASIC-DOS COMPAQ Demo diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-COMPAQ"] }}

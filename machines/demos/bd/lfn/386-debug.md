@@ -27,7 +27,7 @@ The machine below is the same COMPAQ DeskPro 386 as the [Long Filenames](../) de
 
 {% include vt100-demo.html id="deskpro386" %}
 
-Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).  The diskette has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system (including BASDOS32.COM, the kernel that an 80386 loads), every driver, and every program, so the debugger can display and accept their symbols (eg, `LM` lists the loaded modules, and `U COMMAND!cmdDir` disassembles one of COMMAND's routines).
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).  The diskette has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system (including BDSYS32.COM, the kernel that an 80386 loads), every driver, and every program, so the debugger can display and accept their symbols (eg, `LM` lists the loaded modules, and `U COMMAND!cmdDir` disassembles one of COMMAND's routines).
 
 ### Related Demo Options
 
@@ -36,9 +36,9 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger](../../hd/386/debug/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager and VT100 Debugger](../../sm/debug/)
 
-### **CONFIG.BD** from the BASIC-DOS Long Filenames Debugger Demo Diskette
+### **BDCONF** from the BASIC-DOS Long Filenames Debugger Demo Diskette
 
 ```
-{% include_relative debug/CONFIG.BD %}
+{% include_relative debug/BDCONF %}
 ```
 {% include listings.html %}

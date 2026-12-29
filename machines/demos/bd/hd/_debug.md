@@ -1,4 +1,4 @@
-The hard disk's CONFIG.BD (below) has a startup menu for the debugger, after the console layout's and before networking's; its default is `No debugger`, so type the number of `Install debugger on COM2` and press **Enter**.  That choice's `DEVICE=` line loads `DEBUG.COM` (in the **BD\\BIN** directory) before any other driver, independently of BASDEV.  It opens and exclusively claims COM2; subsequent attempts to open that port fail.
+The hard disk's BDCONF (below) has a startup menu for the debugger, after the console layout's and before networking's; its default is `No debugger`, so type the number of `Install debugger on COM2` and press **Enter**.  That choice's `DEVICE=` line loads `DEBUG.COM` (in the **BD\\BIN** directory) before any other driver, independently of BDIO.  It opens and exclusively claims COM2; subsequent attempts to open that port fail.
 
 Since the debugger is installed first, the system reports every driver, program, and library that's loaded after it, and the debugger loads each one's [symbol file](/docs/bdman/cmd/external/debug/#symbols) from the same directory (the hard disk has one for every binary, hidden and last in each directory).  `LM` lists the loaded modules and their segments, `LN` displays the nearest symbol at or below an address, and any address can be a symbol (eg, `U COMMAND!cmdDir`).
 
@@ -31,9 +31,9 @@ A successful build (`./mkdos.sh` or `./mk.sh`, with or without `debug`) updates 
 
 {{ include.options }}
 
-### **CONFIG.BD** from the BASICDOS-20MB Hard Disk
+### **BDCONF** from the BASICDOS-20MB Hard Disk
 
 ```
-{% include_relative CONFIG.BD %}
+{% include_relative BDCONF %}
 ```
 {% include listings.html %}

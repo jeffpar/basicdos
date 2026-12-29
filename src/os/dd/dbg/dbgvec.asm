@@ -946,7 +946,7 @@ ENDPROC	chk_sess
 ;
 ; get_sizes
 ;
-; Returns the sizes of an SCB and an SFB, which are larger in BASDOS32, the
+; Returns the sizes of an SCB and an SFB, which are larger in BDSYS32, the
 ; kernel for 80386 systems (it sets DOS_CPU, which we read through segment
 ; 40h, a valid selector in protected mode, too).
 ;
@@ -972,7 +972,7 @@ DEFPROC	get_sizes
 	call	peek_b			; AL = DOS_CPU
 	pop	di
 	mov	dx,size SFB
-	test	al,al			; is the kernel BASDOS32?
+	test	al,al			; is the kernel BDSYS32?
 	mov	ax,size SCB
 	jz	gsz9			; no
 	mov	al,SCB_SIZE32

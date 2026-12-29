@@ -64,9 +64,9 @@ mybpb:		BPB	<,512,1,1,2,64,320,MEDIA_160K,1,8,1,0,0,0,8,3,7>
 ; CFG_FILE must remain last, because it's the only optional file, and the
 ; root directory scan ends as soon as any file search reaches the end marker.
 ;
-DEV_FILE	db	"BASDEV  COM"
-DOS_FILE	db	"BASDOS  COM"
-CFG_FILE	db	"CONFIG  BD ",-1
+DEV_FILE	db	"BDIO    COM"
+DOS_FILE	db	"BDSYS   COM"
+CFG_FILE	db	"BDCONF     ",-1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -872,7 +872,7 @@ ENDPROC	get_dir
 ;	On failure, carry set, AX = error code
 ;
 ; Modifies:
-;	AX, CX, SCB_DIRCLN (and in BASDOS32, lfn_dnum: the DIRENT # of the
+;	AX, CX, SCB_DIRCLN (and in BDSYS32, lfn_dnum: the DIRENT # of the
 ;	subdirectory in its parent)
 ;
 ; Called by:
@@ -1056,10 +1056,10 @@ ENDPROC	get_dirpath
 ; Inputs:
 ;	REG_DL = drive # (0 for default, 1 for A:, and so on), or 0FFh for
 ;	the directory searched by the DTA's last FFIRST or FNEXT (a BASIC-DOS
-;	extension, so that DIR can display a canonical path); in BASDOS32,
+;	extension, so that DIR can display a canonical path); in BDSYS32,
 ;	7Fh gets the full name of the file that the FFB found (see lfn_full),
 ;	0FFh gets a path with LFNs, if it fits (see lfn_path), and a drive #
-;	plus 80h does too (BASDOS ignores 80h); that path is saved, with 80h
+;	plus 80h does too (BDSYS ignores 80h); that path is saved, with 80h
 ;	in the high byte of cwd_key
 ;	REG_DS:REG_SI -> 64-byte buffer
 ;
@@ -1096,7 +1096,7 @@ cw0e:
 	mov	dh,dl
 	and	dh,80h			; DH = 80h for a path with LFNs
 	ENDIF
-	and	dl,7Fh			; (80h requests LFNs in BASDOS32)
+	and	dl,7Fh			; (80h requests LFNs in BDSYS32)
 	dec	dl			; drive # specified?
 	jge	cw1			; yes
 	mov	dl,cs:[bx].SCB_CURDRV

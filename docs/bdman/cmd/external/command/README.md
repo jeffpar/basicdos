@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/command/
 
 **COMMAND.COM** is the BASIC-DOS Command Shell.  Unlike other operating systems, which have a *Command Interpreter* for running operating system commands and a *BASIC Interpreter* for running BASIC language programs, BASIC-DOS provides a unified command shell.
 
-Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the boot disk, by default), as specified by a [SHELL=](../../../cfg/#shell) line in CONFIG.BD.  Copies share the same code, so each additional console needs only a small amount of additional memory.
+Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the boot disk, by default), as specified by a [SHELL=](../../../cfg/#shell) line in BDCONF.  Copies share the same code, so each additional console needs only a small amount of additional memory.
 
 ### Startup Commands
 
@@ -18,7 +18,7 @@ Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the
 
 Any commands following COMMAND are run when it starts (eg, `SHELL=BD\BIN\COMMAND.COM AUTOEXEC.BAT`).  There is no automatic AUTOEXEC.BAT; each session's startup commands must be given explicitly.
 
-Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that CONFIG.BD sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
+Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that BDCONF sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
 
 On a machine with no real-time clock (eg, an IBM PC or PC XT), the first [SHELL=](../../../cfg/#shell) program prompts for the date and time before running its startup commands, as PC DOS does at boot (press Enter to keep each value).  In PCjs, a PC or PC XT gets the host's date and time when it boots, so there are no prompts, unless a letter was pressed at the boot message (see [Starting BASIC-DOS](../../../intro/)).  `/Q`, which must come before any commands, skips the prompts (eg, `SHELL=BD\BIN\COMMAND.COM /Q PATH$="A:\"`).
 

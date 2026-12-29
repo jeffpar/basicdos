@@ -57,7 +57,7 @@ ENDPROC	restartMsg
 ;
 ; If the program is COMMAND or V86 (its name includes COMMAND.COM or V86.COM),
 ; append our PATH$ to its name, ahead of any arguments, the way a SHELL line
-; in CONFIG.BD gives a COMMAND one (eg, BD\BIN\COMMAND.COM PATH$="A:\":X),
+; in BDCONF gives a COMMAND one (eg, BD\BIN\COMMAND.COM PATH$="A:\":X),
 ; since a new session has no environment.
 ;
 ; Inputs:
@@ -153,7 +153,7 @@ ENDPROC	addPath
 ; port, if the terminal has a console (see ddcom_open), or else with its
 ; settings, if any, as the port's first console.  It takes the focus,
 ; unless /B (background) is given.  Our switches come before the program (any
-; after it are its own; see cmdDOS).  Like a session from CONFIG.BD, it
+; after it are its own; see cmdDOS).  Like a session from BDCONF, it
 ; has its own LDT (see DOS_UTL_LOAD), but its program can end (eg, COMMAND's
 ; EXIT), which closes the session and its console, and the focus goes back to
 ; the console that had it.  On success with /B, we display the new session's

@@ -81,7 +81,7 @@ ENDPROC	cnt_devices
 ;
 ; cmp_cfg
 ;
-; Checks whether a CONFIG.BD line starts with a setting.
+; Checks whether a BDCONF line starts with a setting.
 ;
 ; Inputs:
 ;	CS:SI -> length-prefixed setting (eg, CFG_DEVICE), ES:DI -> line
@@ -113,8 +113,8 @@ ENDPROC	cmp_cfg
 ;
 ; load_devices
 ;
-; Load the driver in every "DEVICE=" setting, in CONFIG.BD order.  Unlike
-; the BASDEV drivers, these are single-header device files (with no
+; Load the driver in every "DEVICE=" setting, in BDCONF order.  Unlike
+; the BDIO drivers, these are single-header device files (with no
 ; relocations), starting with a DDH whose REQUEST handler also handles
 ; DDC_INIT; DDH_NEXT_OFF must be FFFFh, or a JMP SHORT in a dual-mode .COM
 ; file.  DDPI_BUFPTR points to the ASCIIZ arguments after the filename, and
@@ -126,7 +126,7 @@ ENDPROC	cmp_cfg
 ; any failure is reported.
 ;
 ; A V (or "?") at the boot message sets every driver's DDPI_VERBOSE, so that
-; it acts as if it had a /V argument (a "?" also steps through CONFIG.BD's
+; it acts as if it had a /V argument (a "?" also steps through BDCONF's
 ; lines before they're used; see multi_cfg).  A "SWITCHES=/V" line does the
 ; same, but only for the DEVICE= lines after it, so we process both settings
 ; in one pass through the lines; any other SWITCHES= value is ignored.
@@ -172,7 +172,7 @@ ld0:	or	al,20h			; AL = boot key, in lower-case
 
 ;
 ; Every DEVICE= driver is loaded, and a debugger may be one of them, so tell
-; it where the kernel is (see symapi.inc), and then where each of BASDEV's
+; it where the kernel is (see symapi.inc), and then where each of BDIO's
 ; drivers is: the driver list is in memory order, a driver can have several
 ; headers, and DOS follows the last one.
 ;
@@ -827,15 +827,15 @@ init_pkt	MOVEPKT	<0,0,0>
 CFG_DEVICE	db	7,"DEVICE="
 CFG_SWITCHES	db	9,"SWITCHES="
 ;
-; The symbol files of the kernel and of BASDEV's drivers (see load_devices),
+; The symbol files of the kernel and of BDIO's drivers (see load_devices),
 ; which are in the root of the system drive, as they are.
 ;
 	IFDEF	DOS32
-DOS_SYM		db	"BASDOS32.SYM",0
+DOS_SYM		db	"BDSYS32.SYM",0
 	ELSE
-DOS_SYM		db	"BASDOS.SYM",0
+DOS_SYM		db	"BDSYS.SYM",0
 	ENDIF
-DEV_SYM		db	"BASDEV.SYM",0
+DEV_SYM		db	"BDIO.SYM",0
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
 

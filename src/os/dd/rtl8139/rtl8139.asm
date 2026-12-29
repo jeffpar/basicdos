@@ -9,7 +9,7 @@
 ;
 ; RTL8139.SYS is a character driver named ETH for a Realtek RTL8139 PCI
 ; Ethernet adapter (including D-Link's DFE-530TX+ and DFE-538TX, which have
-; D-Link's own IDs; see RT_IDS), which a DEVICE= line in CONFIG.BD loads,
+; D-Link's own IDs; see RT_IDS), which a DEVICE= line in BDCONF loads,
 ; optionally with /V to report the adapter's port and address (or why the
 ; driver isn't installed), and /P to receive every frame, not only those
 ; sent to the adapter's address or to every host (for a raw context; see

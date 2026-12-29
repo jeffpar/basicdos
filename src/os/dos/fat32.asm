@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This module is only in BASDOS32.COM, the kernel for 80386 systems, whose
+; This module is only in BDSYS32.COM, the kernel for 80386 systems, whose
 ; cluster and sector numbers are 32-bit values (see X32 in dos.inc); below,
 ; "DX" in an X32 instruction is EDX, and so on.  The other modules call these
 ; functions for whatever FAT32 volumes do differently.

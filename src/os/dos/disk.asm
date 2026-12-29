@@ -513,7 +513,7 @@ ENDPROC	get_bpb
 ;	alone matches only normal files (eg, not volume labels), and as in DOS,
 ;	BL = DIRATTR_SEARCH OR DIRATTR_VOLUME matches only volume labels.
 ;	Otherwise, an entry matches if it has any of the attributes in BL.
-;	In BASDOS32, LFN entries never match, and SCB_FILENAME can hold an
+;	In BDSYS32, LFN entries never match, and SCB_FILENAME can hold an
 ;	LFN or an LFN pattern (see lfn_scan).
 ;	DI -> BPB
 ;	SCB_DIRCLN contains the directory (1st cluster, or 0 for the root)
@@ -773,15 +773,15 @@ ENDPROC	get_dircln
 ;	DI -> BPB
 ;
 ; Outputs:
-;	On success, carry clear, AX = LBA (in BASDOS, DX:AX = LBA)
+;	On success, carry clear, AX = LBA (in BDSYS, DX:AX = LBA)
 ;	On failure, carry set, AX = error code (ERR_NOFILE if the directory
 ;	has no such sector)
 ;
 ; Modifies:
-;	AX (and in BASDOS, DX)
+;	AX (and in BDSYS, DX)
 ;
 ; Called by:
-;	read_dir, or in BASDOS32, add_dirent, get_dirent, lfn_ent
+;	read_dir, or in BDSYS32, add_dirent, get_dirent, lfn_ent
 ;
 DEFPROC	dir_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

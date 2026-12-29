@@ -30,15 +30,15 @@ fi
 tools/tests/prep.sh "$cfg" || exit 1
 #
 # Build the diskette from a copy of the config folder, and save it with "QUIT /S"; since pc.js adds our
-# commands to CONFIG.BD's SHELL line (or, if they don't fit, to AUTOEXEC.BAT), they first restore the
-# original CONFIG.BD (from CONFIG.HD) and any AUTOEXEC.BAT (from AUTOEXEC.HD).
+# commands to BDCONF's SHELL line (or, if they don't fit, to AUTOEXEC.BAT), they first restore the
+# original BDCONF (from BDCONF.HD) and any AUTOEXEC.BAT (from AUTOEXEC.HD).
 #
 fdir=tools/pc/disks/bdhd
 rm -rf $fdir tools/pc/disks/BDHD.IMG
 mkdir -p $fdir || exit 1
 cp -R "$cfg"/. $fdir/ || exit 1
-cp $fdir/CONFIG.BD $fdir/CONFIG.HD || exit 1
-restore="COPY CONFIG.HD CONFIG.BD /Y;DEL CONFIG.HD"
+cp $fdir/BDCONF $fdir/BDCONF.HD || exit 1
+restore="COPY BDCONF.HD BDCONF /Y;DEL BDCONF.HD"
 if [ -f $fdir/AUTOEXEC.BAT ]; then
     cp $fdir/AUTOEXEC.BAT $fdir/AUTOEXEC.HD || exit 1
     restore="$restore;COPY AUTOEXEC.HD AUTOEXEC.BAT /Y;DEL AUTOEXEC.HD"

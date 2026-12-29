@@ -1,4 +1,4 @@
-Every file and folder in My Documents has a long name, which BASDOS32.COM
+Every file and folder in My Documents has a long name, which BDSYS32.COM
 (the BASIC-DOS kernel for an 80386 or later) supports on FAT volumes.  DIR
 lists each file's long name after its time; its short name (eg, README~1.TXT)
 works too.  Quote a name that contains a space.  Try these commands:

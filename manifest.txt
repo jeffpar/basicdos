@@ -4,8 +4,8 @@
 # Each [section] lists the files (relative to the repository root, with optional
 # wildcards) that belong in the corresponding folder of a BASIC-DOS disk:
 #
-#   ROOT     the root directory, in order; "CONFIG.BD" stands for each disk's own
-#            CONFIG.BD (followed by AUTOEXEC.BAT, if its SHELL lines run one)
+#   ROOT     the root directory, in order; "BDCONF" stands for each disk's own
+#            BDCONF (followed by AUTOEXEC.BAT, if its SHELL lines run one)
 #   BD/BIN   COMMAND.COM and COMMAND.OVL (which it uses on a 64K machine),
 #            which the disks list first, too (the rest are sorted), the
 #            external BASIC-DOS commands that are assembly language programs
@@ -21,7 +21,7 @@
 #   BD/BAS   the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   BD/DLL   the NE libraries (DLL files), which the kernel's NE loader looks
-#            for there, unless a LIBPATH= line in CONFIG.BD names another
+#            for there, unless a LIBPATH= line in BDCONF names another
 #            directory (distribution) (GFX.DLL, which only SM.EXE and
 #            the hard disk's MBROT.EXE use, is only where SM.EXE is, since
 #            both are works in progress; see
@@ -75,9 +75,9 @@
 # folders, and TOOLS into TOOLS.
 #
 [ROOT]
-CONFIG.BD
-src/os/dev/obj/BASDEV.COM
-src/os/dos/obj/BASDOS.COM
+BDCONF
+src/os/dev/obj/BDIO.COM
+src/os/dos/obj/BDSYS.COM
 
 [BD/BIN]
 src/os/cmd/obj/COMMAND.COM

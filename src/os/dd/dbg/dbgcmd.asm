@@ -1083,14 +1083,14 @@ DEFPROC	read_sec
 	je	rsc0			; no
 	jmp	com_ds			; yes, so DOS reads the sector
 ;
-; Find the drive's BPB in DOS's table, whose entries are larger in BASDOS32
+; Find the drive's BPB in DOS's table, whose entries are larger in BDSYS32
 ; (see get_sizes).
 ;
 rsc0:	push	ax
 	mov	ax,BIOS
 	mov	es,ax
 	mov	al,size BPBEX
-	cmp	byte ptr es:[DOS_CPU],0	; is the kernel BASDOS32?
+	cmp	byte ptr es:[DOS_CPU],0	; is the kernel BDSYS32?
 	je	rsc1			; no
 	mov	al,BPBEX_SIZE32
 rsc1:	mul	bl			; AX = the BPB's offset in the table

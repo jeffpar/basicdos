@@ -112,7 +112,7 @@ ENDPROC	dirOpts
 ; dirFull
 ;
 ; For /F, list the matches of a search (the first of which is in the DTA)
-; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS", or with BASDOS32, the
+; by their full names (eg, "A:\BD\DEMOS\DALEKS.BAS", or with BDSYS32, the
 ; file's LFN, if it has one, after the directory's path; see dirName), one per
 ; line, with no header, and without "." and "..".  For /N, /T, or /Z, the
 ; matches are sorted first (see dirSort).  The grand totals are printed at the
@@ -787,7 +787,7 @@ ENDPROC	fileCase
 ; dirLong
 ;
 ; After dirList prints an entry's date and time, print its full name (its
-; LFN, or if it has none, its short name), if the kernel has LFNs (BASDOS32;
+; LFN, or if it has none, its short name), if the kernel has LFNs (BDSYS32;
 ; DOS_DSK_GETCWD with DL = 7Fh), in DIR_TMP, or if it doesn't fit there, in a
 ; block of its own.  dirName prints the prefix that dirFull built and the full
 ; name (always in a block, since dirFull's prefix fills DIR_TMP), or if the

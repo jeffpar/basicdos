@@ -28,7 +28,7 @@ DOS	segment word public 'CODE'
 ; Opening a device name that no driver has (eg, "TCP:basicdos.com:80") loads
 ; the device's driver from the system drive's BD\SYS directory (eg, TCP.SYS),
 ; if there is one, and it stays loaded.  A machine with 64K or less doesn't
-; keep this module, which follows fsd.asm (see basdos.lrf), and set_fault
+; keep this module, which follows fsd.asm (see bdsys.lrf), and set_fault
 ; makes sfb_open's jump to it fall through instead.  sysinit's load_devices
 ; (in drvinit.asm, which loads the DEVICE= drivers) can't share this code,
 ; because sysinit puts its tables where this module was on such a machine.

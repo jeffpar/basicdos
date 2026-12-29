@@ -41,7 +41,7 @@ To set up the 47Mb hard disk (drive C:), type `FORMAT C: /S`: since the disk has
 - **IBM PC AT with Empty Hard Disk**
 - [IBM PC AT with 20Mb Hard Disk](../)
 
-### **CONFIG.BD** from the BASIC-DOS Serial Debugger Demo Diskette
+### **BDCONF** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

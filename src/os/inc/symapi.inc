@@ -13,7 +13,7 @@
 ;
 ;	SYMN_FILE when it opens the file of a program, a library, or a
 ;	driver (DS:DX -> the path it uses), whose symbol file has the same
-;	name; sysinit also names the kernel's file, and BASDEV's, once every
+;	name; sysinit also names the kernel's file, and BDIO's, once every
 ;	DEVICE= driver is loaded, since a debugger is one of those.
 ;
 ;	SYMN_SEG when it knows where part of that file is, with DS = what
@@ -23,7 +23,7 @@
 ;	SYMT_SEG for each segment of an NE program or library, with DX =
 ;	its number and CX = its selector.
 ;
-;	SYMT_DEV for each driver in BASDEV, whose file has every driver's
+;	SYMT_DEV for each driver in BDIO, whose file has every driver's
 ;	symbols, so the driver's name says which are its: CX = its segment
 ;	(or selector), and DX = the segment of what follows it (which is
 ;	all that limits it in real mode).  DOS follows the last one, so DX
