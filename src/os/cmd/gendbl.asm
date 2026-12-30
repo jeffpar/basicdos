@@ -14,8 +14,10 @@
 ; This module is not part of COMMAND's core (see CMD.LRF and HEAP.ASM), and
 ; when only the core is loaded, there are no doubles either (cmdInit leaves
 ; PSP_FPUTBL zero), so the generators that need these report "Not enough
-; memory" instead (eg, for SQR or CDBL).
+; memory" instead (eg, for SQR or CDBL).  That's why cmdInit's initFPU is
+; here, too.
 ;
+	DOSFUNC equ 1
 	include	cmd.inc
 	include	gen.inc
 	include	8086.inc
@@ -28,6 +30,51 @@ CODE    SEGMENT
 	EXTABS	<TOK_ABS>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; initFPU
+;
+; Gets the address of the FPU driver's function table (FPUTBL), which the
+; code generator uses for all floating-point operations; each copy of COMMAND
+; keeps its own pointer, in its PSP (PSP_FPUTBL), since shared code can't be
+; written.  If there's no FPU driver, PSP_FPUTBL remains zero, which also
+; disables doubles (see getNextToken and genExpr), and so does loading only the
+; core, which leaves out this module.
+;
+; Inputs:
+;	DS = SS = our PSP
+;
+; Outputs:
+;	PSP_FPUTBL set, if there's an FPU driver
+;
+; Modifies:
+;	AX, DX, SI
+;
+; Called by:
+;	cmdInit (via callUpper)
+;
+DEFPROC	initFPU
+	push	bx
+	push	cs
+	pop	ds
+	mov	dx,offset FPU_NAME	; DS:DX -> FPU_NAME (DS = CS)
+	mov	ax,DOS_HDL_OPENRO
+	int	21h
+	push	ss
+	pop	ds
+	jc	if9
+	xchg	bx,ax			; BX = handle
+	mov	si,PSP_FPUTBL		; DS:SI -> PSP_FPUTBL
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETFPU
+	int	21h			; DH = FPU type
+	mov	ah,DOS_HDL_CLOSE
+	int	21h
+if9:	pop	bx
+	ret
+ENDPROC	initFPU
+
+	DEFSTR	FPU_NAME,<"FPU:",0>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -97,7 +97,7 @@ DEFPROC	devinit,far
 	mov	[HDD_UNITS],al		; and no HDD volumes yet
 	mov	[CDD_UNITS],al		; and no CD-ROM drives yet
 	mov	[HOT_KEY],al		; and no HOTKEY setting (see sysinit)
-	mov	[DOS_CPU],al		; and not BDSYS32 yet (see pick_dos)
+	mov	[DOS_CPU],al		; and not BDOS32 yet (see pick_dos)
 	pop	ds
 	ASSUME	DS:NOTHING
 	call	pc_boot			; boot PCBOOT.BIN instead, if asked
@@ -596,10 +596,10 @@ ENDPROC	find_root
 ; pick_dos
 ;
 ; On an 80386 (or better), if the boot volume's root directory has a
-; BDSYS32.COM, we load it instead of BDSYS.COM, by replacing DOS_FILE's DIR
+; BDOS32.SYS, we load it instead of BDOS.SYS, by replacing DOS_FILE's DIR
 ; info, and set DOS_CPU, so that the HDD driver knows that the kernel supports
-; large volumes.  A FAT32 volume's boot code always finds BDSYS32.COM (it
-; doesn't look for BDSYS.COM), so its DIR info is already there.
+; large volumes.  A FAT32 volume's boot code always finds BDOS32.SYS (it
+; doesn't look for BDOS.SYS), so its DIR info is already there.
 ;
 ; Inputs:
 ;	DS = 0, ES = DEV
@@ -628,7 +628,7 @@ DEFPROC	pick_dos
 	mov	di,es:[buf_off]
 	call	sec_align		; ES:DI -> scratch buffer
 	call	find_root		; ES:DI -> DIRENT
-	jc	pd8			; there's no BDSYS32.COM
+	jc	pd8			; there's no BDOS32.SYS
 	mov	bx,es:[cfg_info]
 	sub	bx,size DIR_NAME	; DS:BX -> DOS_FILE DIR info
 	mov	ax,es:[di].DIR_CLN
@@ -698,7 +698,7 @@ cu1:	push	si
 	ASSUME	ES:DEV
 	mov	es:[drv_addr],si
 	push	ax
-	call	pick_dos		; BDSYS.COM or BDSYS32.COM?
+	call	pick_dos		; BDOS.SYS or BDOS32.SYS?
 	pop	ax
 	add	di,CD_SECBYTES
 	call	dv_move			; (and continue with the copy)
@@ -1378,7 +1378,7 @@ ENDPROC	chk_skip
 	DEFWORD	fdd_buf,0		; offset of its FDDBUF (see set_ddbuf)
 
 pcb_file	db	"PCBOOT  BIN"		; see pc_boot
-dos_file32	db	"BDSYS32 COM"		; see pick_dos
+dos_file32	db	"BDOS32  SYS"		; see pick_dos
 
 mv_pkt	MOVEPKT	<0,0,0>			; for moving drivers
 dos_pkt	MOVEPKT	<0,0,0>			; for moving DOS_FILE (see i9)

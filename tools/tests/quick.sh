@@ -8,6 +8,8 @@
 # and then quits; it then boots a test floppy
 # on a machine with an 8087 (like ./boot.sh fpu), and runs FPUTESTS, VARS, STRFUN, and CMDS (again, for the HELP tests
 # that the first floppy skips, since it has no HELP.TXT; see prep.sh).
+# With FINAL binaries, it also boots that floppy on a machine with 64K, using the BDCONF of the 64K VT100 demo (DEBUG
+# binaries don't fit in 64K), since the drivers, the kernel, and COMMAND.COM's core have little room to grow there.
 # Finally, it boots a hard disk with both floppy drives empty (like ./boot.sh hd),
 # and runs HARDERR from C:\TESTS\REGRESS to check hard disk data and metadata recovery, and ARCS (DIR, COPY, and TYPE of archives).
 # IOERR checks BASIC file errors and VI save failures on both disk types.
@@ -41,8 +43,8 @@ m='\TESTS\REGRESS\'
 #
 # run runs pc.js with the given arguments, appending its output to $log (and copying it to the console).  A DEBUG
 # build halts after reporting an assertion failure, and one reported before a session has a console may appear only
-# on a video display, so if this run reports one, or produces no output for 90 seconds, run stops pc.js and notes
-# why in $log, which fails the checks below.
+# on a video display, so if this run reports one, halts (eg, because COMMAND.COM didn't fit in memory), or produces no
+# output for 90 seconds, run stops pc.js and notes why in $log, which fails the checks below.
 #
 run() {
     local start off size idle=0 why pid
@@ -61,6 +63,8 @@ run() {
         fi
         if tail -c +$((start + 1)) "$log" | grep -q "Assertion failure"; then
             why="an assertion failure"
+        elif tail -c +$((start + 1)) "$log" | grep -q "System halted"; then
+            why="the system halted"
         elif [ $idle -ge 90 ]; then
             why="90 seconds without output"
         else
@@ -77,6 +81,11 @@ run() {
 }
 run ibm5160 src/configs/console/serial/fpe "VER;MEM;${m}FPUTESTS;$ok;${m}DOSTESTS;$ok;${m}BUFTESTS;${m}CPUTESTS;$ok;${m}R3TESTS;$ok;${m}DLLTESTS;$ok;${m}STRFUN;${m}STRPOOL;${m}ARRAYS;${m}FLOW;${m}EXPRERR;${m}CMDS;${m}VARS;${m}FILEIO;${m}RUNFILE;${m}PRTUSING;${m}MOVES;${m}ATTRS;${m}FCBTESTS;$ok;${m}HARDERR;$abort;${m}IOERR.COM;$ok;${m}PRINTF;$ok;SLEEP 1;QUIT" --system=bd --version=2 --floppy --serial --normalize --nosync
 run ibm5160 src/configs/console/serial/fpu "VER;MEM;${m}FPUTESTS;$ok;${m}VARS;${m}STRFUN;${m}CMDS;SLEEP 1;QUIT" --fpu --system=bd --version=2 --floppy --serial --normalize --nosync
+m64=
+if [ "$(cat tools/pc/disks/mkmode 2>/dev/null)" = FINAL ]; then
+    m64=1
+    run ibm5160 src/configs/console/serial/fpu "VER;MEM;QUIT" --config=machines/demos/bd/term/BDCONF --ram=64K --system=bd --version=2 --floppy --serial --normalize --nosync
+fi
 run ibm5160 src/configs/console/serial/hd "VER;CD TESTS\REGRESS;HARDERR;$abort;IOERR.COM;$ok;ARCS;SLEEP 1;QUIT" --system=bd --version=2 --target=10M --serial --normalize --nosync
 if grep -q "Assertion failure" "$log" || grep -q "quick.sh: stopped" "$log" ||
    grep -q "Floating-point .*installed" "$log" || grep -q "failed" "$log" || grep -q "EXITBAD" "$log" || [ "$(grep -c "EXITOK" "$log")" -lt 10 ] ||
@@ -92,6 +101,7 @@ if grep -q "Assertion failure" "$log" || grep -q "quick.sh: stopped" "$log" ||
    [ "$(grep -c "HARDERR seek passed" "$log")" -lt 2 ] ||
    [ "$(grep -c "IOERR passed" "$log")" -lt 2 ] ||
    [ "$(grep -c "ABORTOK" "$log")" -lt 2 ] || grep -q "ABORTBAD" "$log" ||
+   { [ -n "$m64" ] && ! grep -q "65,536 bytes total" "$log"; } ||
    ! grep -q "hello world!" "$log"; then
     echo "TESTS FAILED"; rm -f "$log"; exit 1
 fi

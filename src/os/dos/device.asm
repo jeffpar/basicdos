@@ -534,8 +534,8 @@ ENDPROC	reset_keys
 ;	BX = LBA (or other position data if not block device)
 ;	CX = byte count
 ;	DX = offset within LBA (or other context data if not block device),
-;	which on a volume with a FAT is always zero, so in BDSYS, it's the
-;	upper half of the LBA (BDSYS32 puts it there from EBX)
+;	which on a volume with a FAT is always zero, so in BDOS, it's the
+;	upper half of the LBA (BDOS32 puts it there from EBX)
 ;	DS:SI -> read/write data buffer
 ;
 ; For IOCTL requests, AL is the IOCTL code, except for block devices, where

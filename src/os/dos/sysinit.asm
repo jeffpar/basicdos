@@ -27,7 +27,7 @@ DOS	segment word public 'CODE'
 	EXTWORD	<dos_data,mem_size,cfg_counts>
 	EXTLONG	<bpb_table,scb_table,sfb_table,cdir_table,clk_ptr,fpu_table>
 	EXTLONG	<dev_head>
-	EXTNEAR	<find_cfg,def_sessions,init_table,set_bpbtime,load_devices>
+	EXTNEAR	<find_cfg,init_table,set_bpbtime,load_devices>
 	EXTNEAR	<cnt_devices>
 	EXTBYTE	<bpb_max>
 	EXTNEAR	<next_line>
@@ -435,7 +435,7 @@ si5c:	mov	[FDD_UNITS],al		; (updated to include reserved drives)
 	mov	es:[bx].SCB_CURDRV,al
 	jmp	short si6b
 ;
-; BDSYS32 lets the FDD driver build the boot diskette's BPB, too, since it
+; BDOS32 lets the FDD driver build the boot diskette's BPB, too, since it
 ; needs more than the boot sector provides (see set_bpb32).
 ;
 	IFDEF	DOS32
@@ -875,12 +875,17 @@ si14:	mov	dx,offset SYS_MSG
 ;
 ; Before we start loading SHELL definitions, we're going to hook INT 21h
 ; with a handler that looks for duplicate opens and returns a cached copy
-; of the data for any load after the first.
+; of the data for any load after the first (unless there's only 64K; see
+; cache_int21).
 ;
 	mov	ax,(DOS_MSC_GETVEC SHL 8) OR 21h
 	int	21h
 	mov	[pCacheInt21]._OFF,bx
 	mov	[pCacheInt21]._SEG,es
+	mov	es,[dos_seg]
+	ASSUME	ES:DOS
+	cmp	es:[mem_size],64	; 64K or less?
+	jbe	si14a			; yes
 	mov	dx,offset cache_int21
 	push	cs
 	pop	ds			; DS:DX -> cache_int21
@@ -888,6 +893,7 @@ si14:	mov	dx,offset SYS_MSG
 	int	21h
 	push	ss
 	pop	ds			; DS = our data again
+si14a:
 ;
 ; Everything that sysinit still needs while it loads the SHELLs follows
 ; sysinit_tail (see systail.asm), so that it can give back the rest first.
@@ -1007,6 +1013,72 @@ nc3:	call	next_line
 	pop	cx
 	ret
 ENDPROC	next_con
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; def_sessions
+;
+; Without a "SESSIONS=" line, there's a session for each console (one for
+; each "SHELL=" line in CFG_FILE, or just one without any; see next_con), plus
+; 4 for the filters of pipelines, unless the PIPE driver isn't loaded (eg,
+; SKIP=PIPE), or only 1 with 64K of memory or less (enough for a pipeline
+; like "DIR | MORE"), plus 4 more with more than 256K of memory (eg, for START
+; and MEMTESTS), since each one costs only about 80 bytes of the kernel's block
+; (plus a ring 0 stack at ring 3).
+;
+; Inputs:
+;	DS = our data (see sysinit_high)
+;
+; Outputs:
+;	AX = default number of sessions
+;
+; Modifies:
+;	AX, DI
+;
+; Called by:
+;	sysinit
+;
+DEFPROC	def_sessions
+	ASSUME	DS:NOTHING, ES:NOTHING
+	push	bx
+	push	dx
+	push	es
+	sub	bx,bx
+ds1:	call	next_con		; another SHELL line?
+	inc	bx			; (carry unchanged)
+	jnc	ds1			; yes
+	dec	bx			; BX = number of SHELL lines
+	jnz	ds3
+	inc	bx			; but there's always one console
+ds3:	mov	ax,BIOS
+	mov	es,ax
+	ASSUME	ES:BIOS
+	les	di,[DD_LIST]
+	ASSUME	ES:NOTHING
+ds4:	cmp	di,-1			; end of device list?
+	je	ds8			; yes, so PIPE isn't loaded
+	cmp	word ptr es:[di].DDH_NAME,4950h
+	jne	ds5			; it doesn't start with "PI"
+	cmp	word ptr es:[di].DDH_NAME+2,4550h
+	je	ds7			; and it continues with "PE"
+ds5:	les	di,es:[di]		; on to the next device
+	jmp	ds4
+ds7:	inc	bx			; 1 for a pipeline's filter
+	cmp	ds:[mem_size],64	; 64K or less?
+	jbe	ds8a			; yes, so that's all
+	add	bx,3			; no, so 3 more
+ds8:	cmp	ds:[mem_size],256	; more than 256K of memory?
+	jbe	ds8a			; no
+	add	bx,4			; yes, so 4 more sessions
+ds8a:	xchg	ax,bx			; AX = number of sessions
+	cmp	ax,MAX_SESSIONS		; more than the limit?
+	jbe	ds9			; no
+	mov	ax,MAX_SESSIONS
+ds9:	pop	es
+	pop	dx
+	pop	bx
+	ret
+ENDPROC	def_sessions
 
 ;
 ; Initialization variables

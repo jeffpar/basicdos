@@ -24,11 +24,11 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same COMPAQ DeskPro 386 as the [Session Manager](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Session Manager Debugger Demo diskette, which starts SM.EXE with **DONKEY.BAS** in its first room, as the demo does (press the space bar to play, and **SHIFT-TAB** to return to SM), and loads DEBUG.COM as a driver on COM2.
+The machine below is the same COMPAQ DeskPro 386 as the [Session Manager](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Session Manager Debugger Demo diskette, which starts SM.EXE with **DONKEY.BAS**, as the demo does (press the space bar to play, and **SHIFT-TAB** to select the next session), and loads DEBUG.COM as a driver on COM2.
 
 {% include vt100-demo.html id="deskpro386" %}
 
-Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).  The diskette has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system (including BDSYS32.COM, the kernel that an 80386 loads), every driver, and every program and library on it, so the debugger can display and accept the symbols of the kernel, SM.EXE, GFX.DLL, and COMMAND.COM (eg, `LM` lists the loaded modules, and `U SM!_main` disassembles SM's main routine).
+Wait for the debugger's startup message on the VT100, then click its screen and press **Ctrl-C** to stop the machine; type `?` for help, or `G` to resume (see the [VT100 Debugger](/machines/demos/bd/hd/xt/debug/) demo for more of its commands).  The diskette has a [symbol file](/docs/bdman/cmd/external/debug/#symbols) for the system (including BDOS32.SYS, the BASIC Disk Operating System that an 80386 loads), every driver, and every program and library on it, so the debugger can display and accept the symbols of the kernel, SM.EXE, GFX.DLL, and COMMAND.COM (eg, `LM` lists the loaded modules, and `U SM!_main` disassembles SM's main routine).
 
 ### Related Demo Options
 

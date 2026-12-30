@@ -408,7 +408,7 @@ ENDPROC	arcSpec
 ; output directory, which is created if it doesn't exist.
 ;
 ; A directory's first cluster is FFB_DIRCLN, and the first word of
-; FFB_RESERVED, which only BDSYS32 (whose cluster numbers are 32 bits) sets,
+; FFB_RESERVED, which only BDOS32 (whose cluster numbers are 32 bits) sets,
 ; so we zero that word in each FFB first.
 ;
 ; Inputs:

@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; This module is only in BDSYS32.COM, the kernel for 80386 systems (see
+; This module is only in BDOS32.SYS, the kernel for 80386 systems (see
 ; fat32.asm).  A path component that isn't an 8.3 name (eg, "My Notes.txt")
 ; is a long filename (LFN), which a FAT volume stores the way Windows 95 does:
 ; in LFN entries just before the DIRENT of the file, which gets a unique short

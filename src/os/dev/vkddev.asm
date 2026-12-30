@@ -23,7 +23,8 @@ CODE	segment para public 'CODE'
 
 ;
 ; The rest of the driver (see vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdfont.asm,
-; vkdwin.asm, vkdgfx.asm, and vkdfocus.asm), which is linked after this module.
+; vkdwin.asm, vkdgfx.asm, vkdopen.asm, and vkdfocus.asm), which is linked
+; after this module.
 ;
 	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
@@ -198,8 +199,8 @@ dio1a:	mov	ax,ds
 ; A mode that stays within the context (a virtual mode, or a page of its own
 ; that changes in place, or a graphics mode in its window; see chk_vmode and
 ; chk_offpage) needs neither the screen nor focus, so it never waits, even
-; while another context has the screen (eg, a program in a room of the Session
-; Manager, SM.EXE).
+; while another context has the screen (eg, a program in a window of the
+; Session Manager, SM.EXE).
 ;
 	mov	cx,es:[di].DDPRW_LENGTH	; CL = mode, CH = rows
 	call	chk_vmode		; does the screen's mode change?

@@ -106,9 +106,12 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 
 ;
 ; A console attached to a window for its text can also use the CGA's 320x200
-; modes there (4 and 5): its pixels are colors WGFX_COLOR through
-; WGFX_COLOR+3, so that planes 0 and 1 have the CGA's 2 bits per pixel, and
-; its palette is those colors' (see gfx_colors in the VKD driver).  Its text
+; modes there (4 and 5).  WGFX_COLOR through WGFX_COLOR+3 stand for its four
+; colors, but on the screen, those are 8-11 in an odd window, or 12-15 in an
+; even one (ie, WGFX_COLOR XOR WGFX_ODD or WGFX_EVEN), so that two windows can
+; have different palettes (see win_colors in the VKD driver), and text in
+; colors 0-7 is never affected; planes 0 and 1 have the CGA's 2 bits per
+; pixel, and planes 2 and 3 never change.  The console's text
 ; is still in its text page, but once GFXDRAW draws a cell, it clears the
 ; cell's WDGFX_NEW, so that nothing draws the cell over later graphics.
 ;
@@ -141,6 +144,8 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 DRAW_GFX	equ	0FFh
 WINDOW_GFX	equ	01h
 WGFX_COLOR	equ	04h
+WGFX_ODD	equ	0Ch	; (WGFX_COLOR XOR WGFX_ODD is 08h,
+WGFX_EVEN	equ	08h	; and WGFX_COLOR XOR WGFX_EVEN is 0Ch)
 WGFX_ROW	equ	2
 GBUF_ROW	equ	40	; bytes per row of the buffer (320/8)
 GBUF_PLANE	equ	8000	; bytes per plane (GBUF_ROW*200)

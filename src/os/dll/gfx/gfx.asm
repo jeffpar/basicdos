@@ -132,6 +132,7 @@ gx2	dw	0
 gy2	dw	0
 gextra	dw	0		; WG_SKIP - 2
 gop	dw	0		; WGF_PUT's function (see PUT_OPS)
+gxor	db	0		; WGFX_ODD or WGFX_EVEN (see gfx_color)
 gsrc	db	0		; image bytes per row
 gdst	db	0		; screen bytes per row
 gfirst	db	0		; masks for the first and last screen bytes
@@ -846,7 +847,11 @@ gd1a:	mov	[dproc],cx
 	mov	ah,0			; (which doesn't affect carry)
 	pushf
 	and	al,NOT WINDOW_TEXT
-	imul	si,ax,size WINDOW
+	mov	[gxor],WGFX_EVEN
+	test	al,1			; an odd window?
+	jz	gd1e			; no
+	mov	[gxor],WGFX_ODD
+gd1e:	imul	si,ax,size WINDOW
 	add	si,offset wins		; SI -> the window
 	test	ax,ax			; is there one?
 	jnz	gd1b			; yes
@@ -857,7 +862,10 @@ gd1a:	mov	[dproc],cx
 gd1b:	mov	[dwin],si
 	popf
 	jnb	gd1g
-	mov	ax,[si].WIN_H
+	test	[bp].WD_CURHI,WDGFX	; text in a graphics mode?
+	jnz	gd1f			; yes
+	mov	[gxor],ah		; no, so its colors are just colors
+gd1f:	mov	ax,[si].WIN_H
 	shr	ax,3
 	mov	cx,[si].WIN_W
 	shr	cx,3
@@ -1263,6 +1271,7 @@ dr5a:	push	cx
 	push	ax
 	shr	ah,4
 	and	ah,07h			; AH = background
+	call	gfx_color
 	mov	al,GC_SETRES
 	out	dx,ax
 	mov	ax,(0FFh SHL 8) OR GC_MASK
@@ -1278,6 +1287,7 @@ dr6:	mov	cx,bx
 	pop	di
 	pop	ax
 	and	ah,0Fh			; AH = foreground
+	call	gfx_color
 	mov	al,GC_SETRES
 	out	dx,ax
 dr7:	lodsw				; AL = character
@@ -1305,14 +1315,42 @@ dr9:	inc	di
 	dec	bx
 	jnz	dr7
 	pop	cx
-dr9a:	test	cx,cx			; any more cells?
-	jnz	dr3			; yes
-	pop	cx
+dr9a:	jcxz	dr9b			; no more cells
+	jmp	dr3
+dr9b:	pop	cx
 	pop	bx
 	pop	ax
 	ret
 ENDPROC	draw_row
 	ASSERT	GC_MASK,EQ,8
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_color
+;
+; Changes one of a graphics mode's colors to the window's color for it (see
+; WGFX_COLOR).  Black doesn't change (eg, outside the mode's pixels), and nor
+; does any color if gxor is 0, for a text mode.
+;
+; Inputs:
+;	AH = color
+;	DS = WINDATA
+;
+; Outputs:
+;	AH = the window's color
+;
+; Modifies:
+;	AH
+;
+; Called by:
+;	draw_pix, draw_row
+;
+DEFPROC	gfx_color
+	test	ah,WGFX_COLOR
+	jz	gx9
+	xor	ah,[gxor]
+gx9:	ret
+ENDPROC	gfx_color
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1798,6 +1836,7 @@ DEFPROC	draw_pix
 	mov	es,[gseg]
 	mov	si,[dwin]		; SI -> the window
 	mov	ah,[bp].WG_COLOR
+	call	gfx_color
 	mov	al,[bp].WG_FUNC
 	cmp	al,WGF_FILL
 	je	dx1

@@ -1,6 +1,6 @@
 	' MBROT.BAS: graphs the Mandelbrot set, in the best mode available: SCREEN
 	' 18 (640x480) on a VGA, 16 (640x350) or 14 (640x200) on an EGA, all with
-	' 16 colors, or 1 (320x200, 4 colors) on a CGA, or in a room
+	' 16 colors, or 1 (320x200, 4 colors) on a CGA, or in a window
 	'
 	'   MBROT [/X:x] [/Y:y] [/W:width] [/P:percent] [/R:ratio] [/M:limit]
 	'         [/J:n]
@@ -50,7 +50,7 @@
 	I = I + 1 : A$ = ARG$(I)
 	WEND
 	IF P < .01 OR P > 100 OR R > 1 THEN GOTO 990
-	' A room of the Session Manager has fewer than 80 columns (C, from IOCTL
+	' A window of the Session Manager has fewer than 80 columns (C, from IOCTL
 	' &HD1), and any mode but SCREEN 1 would wait for the entire screen there
 	DOS &H44D1, 1 : C = DOS(3) AND 255
 	ON ERROR GOTO 900

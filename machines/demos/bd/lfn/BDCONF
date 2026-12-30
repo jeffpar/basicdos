@@ -1,4 +1,4 @@
-REM Demonstration of long filenames, which BDSYS32.COM supports on an 80386
+REM Demonstration of long filenames, which BDOS32.SYS supports on an 80386
 LIBPATH=B:\BD\DLL
 SESSIONS=3
 PATH$="A:\BD\BIN;B:\BD\BAS;B:\BD\DEMOS;B:\BD\SAMPLES"

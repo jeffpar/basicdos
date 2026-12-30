@@ -24,14 +24,14 @@
     "  title        its name in the diskette list of every machine's FDC ({VERSION} is the BASIC-DOS version)",
     "  label        its volume label (otherwise BD- plus the end of its name, eg, BD-D40)",
     "  data         a data disk: no boot sector code and no root files",
-    "  dos32        also has BDSYS32.COM (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
+    "  dos32        also has BDOS32.SYS (the kernel for an 80386 or later) in its root (see DOS32 in gulpfile.js)",
     "  lfn          records long filenames (eg, of the files in a folder that's a directory) in LFN entries",
     "  hd           a hard disk, which pc.js builds",
     "  img          also writes a raw image (eg, disks/current/BASICDOS-360K-DISK1.img)",
     "  final        built only with FINAL binaries (so it's only in disks/current)",
     "  debug        built only with DEBUG binaries, and (as a download) only in disks/current",
     "  syms         also has each binary's symbol file (the SYM file that the build makes beside it, which DEBUG.COM",
-    "               loads), in the binary's folder (eg, BDSYS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
+    "               loads), in the binary's folder (eg, BDOS.SYM in the root, and BD/BIN/FIND.SYM); every SYM file",
     "               on the disk is hidden, and they're the last entries of each directory that has any",
     "  dates        the date and time (eg, 1983-01-20T12:00) of each folder it names, and of that folder's files",
     "  kb           its size, if not 360"
@@ -113,7 +113,7 @@
     },
     "BASICDOS-1440K": {
       "comment": [
-        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus BDSYS32.COM, and in BD/SYS,",
+        "The files of both release diskettes in a 1.44M format, for 3.5-inch drives, plus BDOS32.SYS, and in BD/SYS,",
         "the boot code that FORMAT and SYS write to FAT32 volumes (BOOT32.BIN) and, when the system drive is FAT32, to",
         "other volumes (BOOT16.BIN).  It has its own BDCONF, whose configurations are Disk 1's plus the demos.  It's",
         "a download, and the MS-DOS 3.30 demo boots it, but it has no title, since an FDC's list doesn't omit diskettes",
@@ -175,7 +175,7 @@
     "BASICDOS-360K-WOLF3D": { "config": "./machines/demos/bd/mpc/BDCONF", "title": "BASIC-DOS Wolf3D Demo" },
     "BASICDOS-1440K-LFN": {
       "comment": [
-        "The Long Filenames Demo diskette is a 1.44M demo diskette with BDSYS32.COM, which supports long filenames,",
+        "The Long Filenames Demo diskette is a 1.44M demo diskette with BDOS32.SYS, which supports long filenames,",
         "and a My Documents folder of files with long names, whose BDCONF starts in My Documents and lists it.  BD/SYS",
         "has the FAT32 boot code, too, for formatting the machine's second hard disk."
       ],
@@ -193,7 +193,7 @@
     "BASICDOS-1440K-LFNDEBUG": {
       "comment": [
         "The Long Filenames Debugger diskette is the Long Filenames Demo diskette with DEBUG.COM on COM2, and since a",
-        "1.44M diskette has room, each binary's symbol file beside it (syms), including BDSYS32.SYM."
+        "1.44M diskette has room, each binary's symbol file beside it (syms), including BDOS32.SYM."
       ],
       "config": "./machines/demos/bd/lfn/debug/BDCONF",
       "title": "BASIC-DOS Long Filenames Debugger Demo",
@@ -210,7 +210,7 @@
     "BASICDOS-1440K-SM": {
       "comment": [
         "The Session Manager diskette is a 1.44M demo diskette (SM needs a PC AT or better, and a 360K diskette has no",
-        "room for BDSYS32.COM, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
+        "room for BDOS32.SYS, which the DeskPro 386 loads) with SM.EXE (which only the hard disk also has), in BD/BIN,",
         "and the libraries in BD/DLL, including GFX.DLL, which SM.EXE imports (release Disk 2 doesn't have it, so its",
         "BDCONF has no LIBPATH line), and no drivers (its BDCONF loads none) or ARCHIVE.COM; BD/SYS has only the",
         "FAT32 boot code, for formatting the machine's second hard disk."
@@ -229,7 +229,7 @@
     "BASICDOS-1440K-SMDEBUG": {
       "comment": [
         "The Session Manager Debugger diskette is the Session Manager diskette with DEBUG.COM on COM2, and each",
-        "binary's symbol file beside it (syms), including BDSYS32.SYM."
+        "binary's symbol file beside it (syms), including BDOS32.SYM."
       ],
       "config": "./machines/demos/bd/sm/debug/BDCONF",
       "title": "BASIC-DOS Session Manager Debugger Demo",
@@ -310,7 +310,7 @@
     },
     "BASICDOS-20MB": {
       "comment": [
-        "The hard disk has everything, including BDSYS32.COM (so an 80386 loads that kernel, and SYS copies it to",
+        "The hard disk has everything, including BDOS32.SYS (so an 80386 loads that kernel, and SYS copies it to",
         "other disks), the FAT32 boot code (so FORMAT can use all of the demos' second hard disk), every font (the diskettes have only [BD/FNT]'s, which leaves room),",
         "SM.EXE and GFX.DLL (see BASICDOS-1440K-SM), each binary's symbol file beside it (syms), WOLF3D (with WOLF3D.BAT in",
         "BD/DEMOS, which runs the game in BD/DEMOS/WOLF3D), SRC (the BASIC-DOS source, with an MK.BAT that builds it",

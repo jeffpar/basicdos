@@ -23,8 +23,8 @@ Attributes given with `+` are set, and those given with `-` are cleared; if the 
 
 	ATTRIB
 	  A          BDCONF
-	     SHR     BDIO.COM
-	     SHR     BDSYS.COM
+	     SHR     BDIO.SYS
+	     SHR     BDOS.SYS
 	     S R     COMMAND.COM
 	ATTRIB -R COMMAND.COM
 

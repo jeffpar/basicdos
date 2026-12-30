@@ -1,6 +1,6 @@
 # MBROT
 
-[MBROT.BAS](MBROT.BAS) graphs the Mandelbrot set in the best [SCREEN](../../../docs/bdman/cmd/device/screen/#screen) mode that the display has: SCREEN 18 (640x480) on a VGA, 16 (640x350) on an EGA (or 14, 640x200, if it has only 64K or an ordinary color display), all with 16 colors, or 1 (320x200, with 4 colors) on a CGA.  A monochrome display has none of them.  It also uses SCREEN 1 on a console of fewer than 80 columns, such as a room of the Session Manager, where any other mode would wait for the entire screen.  When the graph is finished, press any key to return to the prompt; Ctrl-C ends it sooner.
+[MBROT.BAS](MBROT.BAS) graphs the Mandelbrot set in the best [SCREEN](../../../docs/bdman/cmd/device/screen/#screen) mode that the display has: SCREEN 18 (640x480) on a VGA, 16 (640x350) on an EGA (or 14, 640x200, if it has only 64K or an ordinary color display), all with 16 colors, or 1 (320x200, with 4 colors) on a CGA.  A monochrome display has none of them.  It also uses SCREEN 1 on a console of fewer than 80 columns, such as a window of the Session Manager, where any other mode would wait for the entire screen.  When the graph is finished, press any key to return to the prompt; Ctrl-C ends it sooner.
 
 It's a BASIC version of [MBROT.C](../../tools/bd/demos/mbrot/mbrot.c), a C program from 1986, which is in **TOOLS\\DEMOS\\MBROT** on the hard disk (`MK` in **TOOLS\\DEMOS** builds it).  The C program can also save a graph in a file.
 

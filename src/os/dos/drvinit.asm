@@ -29,6 +29,8 @@ DOS	segment word public 'CODE'
 	EXTWORD	<fpu_seg,cfg_data>
 	EXTLONG	<init_addr>
 	EXTLONG	<dev_head,bpb_table>
+	EXTWORD	<cbCacheData,cbCacheActive>
+	EXTLONG	<pCacheInt21,pCacheData,pCacheFile,pCacheActive>
 
 	ASSUME	CS:DOS, DS:NOTHING, ES:NOTHING, SS:NOTHING
 
@@ -831,13 +833,149 @@ CFG_SWITCHES	db	9,"SWITCHES="
 ; which are in the root of the system drive, as they are.
 ;
 	IFDEF	DOS32
-DOS_SYM		db	"BDSYS32.SYM",0
+DOS_SYM		db	"BDOS32.SYM",0
 	ELSE
-DOS_SYM		db	"BDSYS.SYM",0
+DOS_SYM		db	"BDOS.SYM",0
 	ENDIF
 DEV_SYM		db	"BDIO.SYM",0
 VERB_FIND	db	"find",0
 VERB_LOAD	db	"load",0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; cache_int21
+;
+; The sole purpose of this function is to intercept OPEN and READ requests
+; that occur during our DOSUTIL LOAD operations, which we also know will be
+; completely sequential (and therefore our caching logic can be very simple).
+;
+; This allows us to preload multiple copies of COMMAND.COM into memory without
+; having to reread the file from disk every time.  Since we run on the caller's
+; stack, we get our data segment (or selector) from init_data.
+;
+; A 64K machine has only one SHELL, and needs all the memory it can get to
+; load it, so there, sysinit doesn't install this, and sysinit_tail gives it
+; back with the rest of sysinit's code; that's why this must be the last thing
+; in this module, which is linked right before systail.asm.
+;
+; Inputs:
+;	AH = DOS function #
+;
+; Outputs:
+;	Varies (function-specific)
+;
+; Modifies:
+;	AX, DX (or what the function passed on modifies)
+;
+; Called by:
+;	sysinit (installs it)
+;
+	EVEN				; (it's also the top of our stack)
+DEFPROC	cache_int21,FAR
+	cmp	ah,DOS_HDL_OPEN
+	jne	ci2
+
+	push	ax
+	push	cx
+	push	si
+	push	di
+	push	es
+	mov	si,dx
+	DOSUTIL	STRLEN			; AX = length of string at DS:SI
+	xchg	cx,ax			; CX = length
+	les	di,[pCacheFile]		; ES:DI -> previous filename, if any
+	sub	ax,ax			; AX = 0 (no active cache data)
+	test	di,di			; is there a previous filename?
+	jz	ci1			; no
+	repe	cmpsb			; does previous filename match current?
+	jne	ci1			; no
+	mov	ax,[pCacheData]._OFF	; yes, init active cache data
+ci1:	mov	es,cs:[init_data]
+	ASSUME	ES:DOS
+	mov	[pCacheActive]._OFF,ax
+	mov	ax,[pCacheData]._SEG
+	mov	[pCacheActive]._SEG,ax
+	mov	ax,[cbCacheData]
+	mov	[cbCacheActive],ax
+	mov	[pCacheFile]._OFF,dx	; in any case, remember this filename
+	mov	[pCacheFile]._SEG,ds
+	pop	es
+	ASSUME	ES:NOTHING
+	pop	di
+	pop	si
+	pop	cx
+	pop	ax
+	jmp	ci9
+
+ci2:	cmp	ah,DOS_HDL_SEEK
+	jne	ci4
+	cmp	[pCacheActive]._OFF,0	; is the cached file open?
+	je	ci9			; no
+;
+; Only SEEK_BEG and SEEK_END are supported (with offsets in DX), since those
+; are the only methods load_program uses.
+;
+	push	bx
+	push	es
+	mov	es,cs:[init_data]
+	ASSUME	ES:DOS
+	mov	bx,dx			; BX = offset
+	sub	al,SEEK_END
+	cmp	al,1			; carry set if SEEK_END
+	sbb	ax,ax
+	and	ax,[cbCacheData]
+	add	bx,ax			; BX = new position
+	mov	ax,[pCacheData]._OFF
+	add	ax,bx
+	mov	[pCacheActive]._OFF,ax
+	mov	ax,[cbCacheData]
+	sub	ax,bx
+	mov	[cbCacheActive],ax
+	xchg	ax,bx			; DX:AX = new position
+	sub	dx,dx
+	pop	es
+	ASSUME	ES:NOTHING
+	pop	bx
+	jmp	short ci10		; (carry is clear)
+
+ci4:	cmp	ah,DOS_HDL_READ
+	jne	ci9
+
+	push	cx
+	push	si
+	push	di
+	push	ds
+	push	es
+	push	ds
+	pop	es
+	mov	di,dx			; ES:DI -> destination
+	lds	si,[pCacheActive]	; DS:SI -> source data
+	test	si,si			; does any source data exist?
+	stc
+	jz	ci8			; no
+	mov	ax,cx			; AX = # bytes to copy
+	cmp	ax,[cbCacheActive]	; do we have as much data as requested?
+	jbe	ci3			; yes
+	mov	ax,[cbCacheActive]	; no
+ci3:	mov	cx,ax
+	rep	movsb
+	mov	es,cs:[init_data]
+	ASSUME	ES:DOS
+	sub	[cbCacheActive],ax
+	add	[pCacheActive]._OFF,ax
+	ASSERT	NC
+	ASSUME	ES:NOTHING
+ci8:	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	cx
+	jnc	ci10
+
+ci9:	pushf
+	call	[pCacheInt21]
+ci10:	ret	2
+ENDPROC	cache_int21
 
 DOS	ends
 

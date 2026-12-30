@@ -141,14 +141,14 @@ const SETS = { FINAL: "./disks/current", DEBUG: "./disks/debug" };
 const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
- * On every bootable disk, BDIO.COM and BDSYS.COM are read-only hidden system files in the root, and COMMAND.COM is
+ * On every bootable disk, BDIO.SYS and BDOS.SYS are read-only hidden system files in the root, and COMMAND.COM is
  * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) in BD\BIN (which leaves the root for
  * another DOS's COMMAND.COM; see SYS /D).  COMMAND.COM and COMMAND.OVL come first in BD\BIN, and BD\BIN comes first in
  * BD, so its files (which a floppy boot reads) are written before BD\BAS's, closer to the root directory; diskimage.js
  * sets them with --attr and --order, and pc.js (for hard disks) uses the "attrs" and "folders" in tools/pc/pc.json5.
  * On every disk, the rest of BD's folders follow in the order that SYS creates them (see SYS.BAS), instead of by name.
  */
-const SYSATTRS = "BDIO.COM:RHS,BDSYS.COM:RHS,BD/BIN/COMMAND.COM:R";
+const SYSATTRS = "BDIO.SYS:RHS,BDOS.SYS:RHS,BD/BIN/COMMAND.COM:R";
 /*
  * On a disk marked "syms", the symbol files are hidden (DEBUG.COM opens them by name, and DIR /A lists them), and
  * they're the last entries of every directory that has any, so that they aren't in the way of the files that are
@@ -157,13 +157,13 @@ const SYSATTRS = "BDIO.COM:RHS,BDSYS.COM:RHS,BD/BIN/COMMAND.COM:R";
 const SYMLAST = "\"*.SYM\"";
 const SYMATTRS = "\"*.SYM:AH\"";
 /*
- * A disk marked "dos32" (eg, BASICDOS-1440K) also has BDSYS32.COM, the kernel for an 80386 or later, in its root,
- * after BDSYS.COM (on a hard disk, after BDCONF), as a read-only hidden system file, too.  pc.js adds it to a
+ * A disk marked "dos32" (eg, BASICDOS-1440K) also has BDOS32.SYS, the kernel for an 80386 or later, in its root,
+ * after BDOS.SYS (on a hard disk, after BDCONF), as a read-only hidden system file, too.  pc.js adds it to a
  * hard disk itself only if the hard disk is a FAT32 volume (see "files32" in tools/pc/pc.json5), so a FAT16 hard
  * disk gets it from its staging directory, like any other file (see DOS32ATTRS).
  */
-const DOS32 = SRC + "/os/dos32/obj/BDSYS32.COM";
-const DOS32ATTRS = "BDSYS32.COM:RHS";
+const DOS32 = SRC + "/os/dos32/obj/BDOS32.SYS";
+const DOS32ATTRS = "BDOS32.SYS:RHS";
 const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM,BD/BIN/COMMAND.OVL";
 const manifest = {};
 let section;

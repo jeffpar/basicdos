@@ -36,7 +36,7 @@ CODE    SEGMENT
 	EXTNEAR	<getVarLen,writeStr,findProgram,tryProgram,peekNextToken>
 	EXTNEAR	<findVar,genPrintArgs,getToken,openError>
 	EXTNEAR	<genEnd,genLet,genNext,genReturn,genWend>
-	EXTNEAR	<firstLine,nextLine,readInput>
+	EXTNEAR	<firstLine,nextLine,readInput,cmdUsage>
 	EXTSTR	<COM_EXT>
 
         ASSUME  CS:CODE, DS:DATA, ES:DATA, SS:DATA
@@ -605,6 +605,45 @@ ENDPROC	isStrVar
 SU_NAMELEN	equ	12		; longest name we give HELP
 SU_BUFLEN	equ	6 + SU_NAMELEN	; room for "HELP ", the name, and a pad
 					; byte (to keep the stack word-aligned)
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; pipeUsage
+;
+; Displays the usage of a pipeline's deferred command, if it had a usage error,
+; while the pipe is still open, so that the next command gets it (eg, "MODE X
+; | MORE"); cmdDone has restored the original STDOUT, so replace it again.
+;
+; Inputs:
+;	BP -> CMDHEAP
+;	DS = SS
+;	Stack (from the top): our return address, the command's flags, and what
+;	parseDOS pushed (see pd9e)
+;
+; Outputs:
+;	If there was a usage error, the command's carry flag is set (and
+;	EXIT_CODE is 1)
+;
+; Modifies:
+;	Any but BP
+;
+; Called by:
+;	parseDOS (via callUpper)
+;
+DEFPROC	pipeUsage
+	cmp	[bp].EXIT_CODE,ERR_USAGE
+	jne	pu9			; not a usage error
+	mov	bx,sp
+	or	byte ptr [bx+2],1	; set the command's carry flag
+	mov	si,[bx+4]		; SI = pipe handle
+	mov	dl,ds:[PSP_PFT][si]
+	mov	ds:[PSP_PFT][STDOUT],dl
+	mov	cx,[bx+16]		; CX = length of first command
+	mov	si,[bx+18]		; SI -> first command
+	mov	bx,bp
+	jmp	cmdUsage		; (ERRORLEVEL becomes 1)
+pu9:	ret
+ENDPROC	pipeUsage
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

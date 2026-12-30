@@ -20,7 +20,7 @@ CODE    SEGMENT
 	EXTNEAR	<loadTail>
 	EXTNEAR	<freeAllText,genCode,keepCode,freeAllVars,chkProgram>
 	EXTNEAR	<resetVars,cmdPipe,runLine,usageError,needTail>
-	EXTNEAR	<arcSpec,callUpper,endMode>
+	EXTNEAR	<arcSpec,callUpper,endMode,pipeUsage>
 	EXTNEAR	<enterLine,editPrompt,genUpper,runFile,readCmd>
 	EXTNEAR	<restoreChains,compactStrs,cmdInit,printPrompt>
 	EXTNEAR	<saveMode,restoreMode,resSum,resParas>
@@ -956,22 +956,12 @@ pd9a:	call	cmdExec			; invoke deferred external command
 ; The deferred command's carry is saved, so that a failure sets ERRORLEVEL.
 ;
 ; A usage error displays the command's usage while the pipe is still open, so
-; that the next command gets it (eg, "MODE X | MORE"); cmdDone has restored
-; the original STDOUT, so replace it again.
+; that the next command gets it (see pipeUsage, which isn't part of the core).
 ;
-pd9b:	lahf				; AH = deferred command's carry
-	cmp	[bp].EXIT_CODE,ERR_USAGE
-	jne	pd9i			; not a usage error
-	mov	bx,sp
-	mov	si,[bx]			; SI = pipe handle
-	mov	dl,ds:[PSP_PFT][si]
-	mov	ds:[PSP_PFT][STDOUT],dl
-	mov	cx,[bx+12]		; CX = length of first command
-	mov	si,[bx+14]		; SI -> first command
-	mov	bx,bp
-	call	cmdUsage		; (ERRORLEVEL becomes 1)
-	lahf				; (and carry is set)
-pd9i:	sahf
+pd9b:	pushf				; save the deferred command's carry
+	mov	ax,offset pipeUsage
+	call	callUpper
+	popf				; (set if there was a usage error)
 	pop	bx			; BX = deferred command's pipe handle
 	pop	[bp].PIPE_SCB.LW
 	pop	[bp].PIPE_SCB.HW
@@ -997,7 +987,7 @@ pd9c:	pop	cx			; discard end of TOKLETs
 ; a command's arguments; see usageError).  ERR_USAGE, or a program that ended
 ; with that exit code (eg, a BAS file's END 80), displays the command's usage
 ; instead, now that the redirections are gone (or if the command was deferred,
-; pd9b has already done that).
+; pipeUsage has already done that).
 ;
 	cmp	[bx].EXIT_CODE,1	; is the exit code 0?
 	adc	[bx].EXIT_CODE,0	; if so (carry set), it's 1 now

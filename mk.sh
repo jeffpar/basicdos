@@ -55,7 +55,7 @@ src=src
 build() {
     local mode=$1 f make mk tests= msb= chk
     setMode $mode
-    for f in os/boot/OBJ/BOOT.COM os/dev/OBJ/BDIO.COM os/dos/OBJ/BDSYS.COM os/cmd/OBJ/COMMAND.COM; do
+    for f in os/boot/OBJ/BOOT.COM os/dev/OBJ/BDIO.SYS os/dos/OBJ/BDOS.SYS os/cmd/OBJ/COMMAND.COM; do
         if [ ! -f "$src/$f" ]; then echo "error: $src/$f not found (run mkdos.sh first)" >&2; return 1; fi
     done
     make="MAKE REL=$mode MAKEFILE"

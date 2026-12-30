@@ -8,11 +8,10 @@
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
  * The session manager's screen is the VGA's mode 12h (640x480, 16 colors),
- * laid out like a blueprint of a house: a grid of rooms on the left, one
- * for each session (the manager's own is the Entrance Hall, at the bottom
- * center), a window at the top right that shows the selected room's
- * console, and a panel below it with the room's details.  The assembly
- * definitions are in ..\..\INC\SM.INC.
+ * in four quadrants: the programs that can be started, at the top left (below
+ * the BASIC-DOS version), the ones that are running, at the top right, and
+ * two sessions' consoles, at the bottom.  The assembly definitions are in
+ * ..\..\INC\SM.INC.
  */
 
 #define SM_MODE         0x12    /* the video mode */
@@ -21,63 +20,86 @@
 
 /*
  * Without a VGA, it's an EGA's mode 10h (640x350, 16 colors if the EGA has
- * more than 64K), whose cells are only EGA_CELL pixels high.
+ * more than 64K), which has fewer rows for the lists.
  */
 #define SM_EGAMODE      0x10
 #define EGA_H           350
-#define EGA_CELL        34
 
 /*
- * The grid: GRID_COLS x GRID_ROWS cells of CELL x CELL pixels, each room
- * drawn ROOM_GAP pixels inside its cell, so that walls don't touch.
+ * The bottom quadrants: each one shows a console of 40x25 cells of 8x8
+ * pixels (as wide as the quadrant), below a title.  VIEW_H is the height
+ * of the console, and VIEW_Y and TITLE_Y are where it and its title start,
+ * measured from the bottom of the screen, whose last row of text (HELP_Y)
+ * describes the keys.
  */
-#define GRID_COLS       5
-#define GRID_ROWS       9
-#define GRID_X          16
-#define GRID_Y          32
-#define CELL            48
-#define ROOM_GAP        3
-#define HALL_COL        2       /* the Entrance Hall (the manager's room) */
-#define HALL_ROW        (GRID_ROWS - 1)
+#define VIEWS           2
+#define VIEW_W          (SCR_W / VIEWS)
+#define VIEW_H          200
+#define VIEW_Y          (scrh - 214)
+#define TITLE_Y         (VIEW_Y - 14)
+#define TITLE_H         12
+#define HELP_Y          (scrh - 11)
 
 /*
- * The window: WIN_COLS x WIN_ROWS console cells of 8x8 pixels (x must be a
- * multiple of 8), and the details panel below it.
+ * The top quadrants: each one has a list, in columns of (scrh - LIST_ROOM) /
+ * ROW_H rows, centered below its heading (HEAD_Y).
  */
-#define WIN_X           272
-#define WIN_Y           32
-#define WIN_COLS        45
-#define WIN_ROWS        25
-#define INFO_Y          (WIN_Y + WIN_ROWS * 8 + 24)
+#define LISTS           2
+#define L_PROGS         0
+#define L_RUNNING       1
+#define LIST_W          (SCR_W / LISTS)
+#define VER_Y           4
+#define HEAD_Y          20
+#define LIST_Y          36
+#define ROW_H           10
+#define LIST_ROOM       (LIST_Y + 214 + 14 + 6)
+
+#define PROG_COLS       3       /* columns of programs, */
+#define PROG_CHARS      10      /* and the characters in each one */
+#define RUN_CHARS       21      /* (the running programs have one column) */
 
 /*
- * Drafting a room offers DRAFTS programs from PATH, which are BAS files or
- * COMMAND (up to MAX_PROGS of them, from up to MAX_DIRS directories), each
- * on a card in the window, and starts the one chosen in a new session, on a
- * console of DRAFT_CON.
+ * The programs are COMMAND and the BAS files in PATH (up to MAX_PROGS of
+ * them, from up to MAX_DIRS directories), and each one starts in a new
+ * session, on a console of NEW_CON.
  */
-#define DRAFTS          3
 #define MAX_PROGS       96
 #define MAX_DIRS        12
-#define CARD_W          112
-#define CARD_H          96
-#define CARD_Y          (WIN_Y + 40)
-#define DRAFT_CON       "CON:40,25,0,2,0"
+#define MAX_SESSIONS    64
+#define NEW_CON         "CON:40,25,0,2,0"
 #define COMMAND         "COMMAND.COM"
 #define FFB_NAME        30      /* the name's offset in an FFB (43 bytes) */
 
 /*
- * Colors (the VGA's default palette)
+ * Colors (the VGA's default palette).  Colors 8-15 aren't ours: they change
+ * while a console in a window is in a graphics mode (see WGFX_COLOR).
  */
 #define C_BLACK         0
 #define C_BLUE          1
 #define C_CYAN          3
 #define C_GRAY          7
-#define C_LTGREEN       10
-#define C_LTBLUE        9
-#define C_LTCYAN        11
-#define C_YELLOW        14
-#define C_WHITE         15
+
+/*
+ * Characters (in the 8x8 font)
+ */
+#define CH_ACTIVE       0x10    /* marks the session that has the keyboard */
+#define CH_RIGHT        0x1A    /* there are more columns to the right, */
+#define CH_LEFT         0x1B    /* or the left */
+
+/*
+ * Keys: the scan codes that follow a zero (see sm_key), and a trapped key's
+ * SHIFT and CTRL states (see sm_trapkeys)
+ */
+#define KEY_TAB         9
+#define KEY_ENTER       13
+#define KEY_ESC         27
+#define SCAN_TAB        0x0F
+#define SCAN_UP         0x48
+#define SCAN_LEFT       0x4B
+#define SCAN_RIGHT      0x4D
+#define SCAN_DOWN       0x50
+#define TRAP_SHIFT      0x0300
+#define TRAP_CTRL       0x0400
 
 /*
  * SYSINFO (see DOS_UTL_QRYSCB in dosapi.inc)
@@ -100,6 +122,7 @@ struct sysinfo {
  * Functions in SMLIB.ASM
  */
 int  sm_sysinfo(struct sysinfo *);
+int  sm_version(int *);
 int  sm_qryscb(int, char *, long *);
 int  sm_getcsn(void);
 int  sm_isshell(void);
@@ -114,6 +137,7 @@ int  sm_open(char *);
 void sm_close(int);
 int  sm_haskeys(int);
 int  sm_setkeys(int);
+int  sm_trapkeys(int, int *);
 int  sm_find(char *, char *, int);
 int  sm_start(char *, char *);
 
@@ -126,3 +150,4 @@ void far pascal GfxFill(int, int, int, int, int);
 void far pascal GfxText(int, int, char far *, int, int);
 int  far pascal GfxAttach(int, int);
 int  far pascal GfxOpen(int, int, int, int);
+void far pascal GfxClose(int);

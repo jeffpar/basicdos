@@ -32,7 +32,7 @@ DOS	segment word public 'CODE'
 ; Inputs:
 ;	AL = drive # (-1 for all drives)
 ;	DX = 1st LBA
-;	CX = # of LBAs (in BDSYS, CL = # of LBAs, or 0 for all of them, and
+;	CX = # of LBAs (in BDOS, CL = # of LBAs, or 0 for all of them, and
 ;	CH = upper bits of the 1st LBA)
 ;
 ; sync_buffers prepares the buffers for a request that bypasses them: with
@@ -125,13 +125,13 @@ ENDPROC	zap_buffers
 ; since zero means that a buffer is invalid (see zap_buffers).
 ;
 ; new_buffer is the same, except that the sector is not read (the caller is
-; going to fill the buffer and mark it dirty).  BDSYS doesn't have it: bit 7
+; going to fill the buffer and mark it dirty).  BDOS doesn't have it: bit 7
 ; of read_buffer's AH does the same thing, and since it has another way to mark
 ; a buffer invalid (see BUF_LBAHI), it can keep LBA 0.
 ;
 ; Inputs:
 ;	AL = drive #
-;	AH = upper bits of LBA (BDSYS only), plus 80h to skip the read
+;	AH = upper bits of LBA (BDOS only), plus 80h to skip the read
 ;	DX = LBA
 ;	SI = offset FAT_BUFHDR, offset DIR_BUFHDR, or (for file data)
 ;	offset FAT_BUFHDR + 1

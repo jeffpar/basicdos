@@ -444,7 +444,7 @@ dio9:	mov	bx,dx
 	out	dx,al			; select the divisor latch
 	sub	dx,REG_LCR
 	in	al,dx
-	mov	bl,al
+	xchg	bx,ax
 	inc	dx
 	in	al,dx
 	mov	bh,al			; BX = divisor
@@ -456,9 +456,8 @@ dio9:	mov	bx,dx
 	mov	cl,5
 	shl	bx,cl
 	or	ax,bx
-	mov	es:[di].DDP_CONTEXT,ax
-	mov	es:[di].DDP_STATUS,DDSTAT_DONE
-	ret
+	xchg	cx,ax			; CX = settings
+	jmp	dco6a
 ENDPROC	ddcom_ioctl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1410,7 +1409,7 @@ dco5d:
 dco5b:	mov	cx,ds
 dco6:	pop	es
 	pop	di
-	mov	es:[di].DDP_CONTEXT,cx
+dco6a:	mov	es:[di].DDP_CONTEXT,cx	; (ddcom_ioctl uses this, too)
 	mov	es:[di].DDP_STATUS,DDSTAT_DONE
 	ret
 ;

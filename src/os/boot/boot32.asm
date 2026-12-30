@@ -9,10 +9,10 @@
 ;
 ; BOOT32.BIN has the boot sector of a FAT32 volume, followed by the rest of
 ; the boot code, which SYS and FORMAT write to another of the volume's reserved
-; sectors (BOOT32_LBA).  It looks for BDSYS32.COM instead of BDSYS.COM, and
-; like BDSYS32.COM, it requires an 80386.
+; sectors (BOOT32_LBA).  It looks for BDOS32.SYS instead of BDOS.SYS, and
+; like BDOS32.SYS, it requires an 80386.
 ;
-; Like boot.asm, it loads BDIO.COM and jumps to its init code (see devinit),
+; Like boot.asm, it loads BDIO.SYS and jumps to its init code (see devinit),
 ; which it gives the same inputs.
 ;
 	BIOSAPI equ 1
@@ -268,8 +268,8 @@ PCB_FILE	db	"PCBOOT  BIN"
 ; FAT32.  The boot code has other uses for its OEM signature.
 ;
 bpb2		BPB	<>
-DEV_FILE	db	"BDIO    COM"
-DOS_FILE	db	"BDSYS32 COM"
+DEV_FILE	db	"BDIO    SYS"
+DOS_FILE	db	"BDOS32  SYS"
 CFG_FILE	db	"BDCONF     "
 
 fat_lba		dw	0,0		; LBA of the sector in FAT_SECTOR

@@ -58,7 +58,8 @@ gfx_seg		dw	0	; gfx_far's segment (or selector), if any
 ; ddvkd_setkeys instead.
 ;
 ; CL = 0 for the context that has the screen can mean that its program ended
-; (see PSP_RAWKEYS), and GFX.DLL with it, so we stop using it (see set_window).
+; (see PSP_RAWKEYS), and GFX.DLL with it, so we stop using it (see set_window),
+; and stop trapping any keys for it (see ddvkd_traps).
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
@@ -96,6 +97,7 @@ dfc2a:	mov	ax,ds:[CT_NEXT]
 	test	ax,ax
 	jnz	dfc2
 	mov	ds,[mode_ctx]
+	mov	ds:[CT_NTRAPS],cl
 dfc3:	jmp	ddvkd_setkeys
 dfc1:	mov	ax,ds
 	jmp	set_kbd
@@ -345,7 +347,7 @@ ENDPROC	get_draw
 ;	AX
 ;
 ; Called by:
-;	gfx_colors, set_slot, set_window
+;	set_slot, set_window, win_colors
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_window
@@ -516,8 +518,8 @@ ENDPROC	draw_window
 ;	AL (chk_gmode only)
 ;
 ; Called by:
-;	chk_offpage, gfx_colors (chk_shown), gfx_page (chk_shown), gfx_setmode,
-;	hide_windows (chk_shown)
+;	chk_offpage, gfx_page (chk_shown), gfx_setmode, hide_windows
+;	(chk_shown), win_colors (chk_shown)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_gmode
@@ -558,8 +560,8 @@ ENDPROC	chk_gmode
 ; also says that the context is in such a mode), where GFX.DLL draws until
 ; they're on the screen again.  Any other mode ends it (see gfx_end).
 ;
-; Unlike a real mode, text is in color 3 on color 0, which are the VGA's 7 and
-; 4 (see WGFX_COLOR); CT_COLOR.HB has the background and palette, as it does
+; Unlike a real mode, text is in color 3 on color 0, which are 7 and 4 here
+; (see WGFX_COLOR); CT_COLOR.HB has the background and palette, as it does
 ; in a real one (see ddvkd_setclr), plus bit 7 if the palette is intense, as
 ; it is until something sets either one.
 ;
@@ -726,12 +728,13 @@ ENDPROC	gfx_end
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; gfx_colors
+; win_colors, set_colors
 ;
-; Sets the screen's colors 4-7: if the context is in a graphics mode in its
-; window (see gfx_setmode), they're that mode's four colors; otherwise,
-; they're the usual ones.  At most one window can show such a context, and the
-; win_colors entry does nothing for a context without a window.
+; Sets the screen's colors for the context's window, if it's shown in one:
+; 8-11 for an odd window, or 12-15 for an even one (see WGFX_COLOR).  If the
+; context is in a graphics mode there (see gfx_setmode), they're that mode's
+; four colors; otherwise, they're the usual ones, as they are again (for
+; set_colors, with AX = 0) before the context leaves the window.
 ;
 ; Color 0 is the background, and the others are 2, 4, and 6 (green, red, and
 ; brown) or 3, 5, and 7 (cyan, magenta, and white), plus 8 if intense.  The
@@ -739,6 +742,7 @@ ENDPROC	gfx_end
 ; ones, and 14h for brown.
 ;
 ; Inputs:
+;	AX = 0 for the usual colors (set_colors only)
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -748,29 +752,35 @@ ENDPROC	gfx_end
 ;	AX
 ;
 ; Called by:
-;	gfx_end, gfx_setclr, and gfx_setmode (all win_colors), load_page
+;	gfx_end, gfx_setclr, gfx_setmode, load_page, save_page (set_colors)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	win_colors
-	call	chk_shown
-	jc	gfc10
-	DEFLBL	gfx_colors,near
+	mov	ax,ds:[CT_GBUF]
+	DEFLBL	set_colors,near
+	call	chk_shown		; attached to a window that's shown?
+	jc	gfc10			; no
 	push	bx
 	push	cx
-	cmp	[mode_hid],0		; is the screen hidden?
-	jne	gfc9			; yes (see set_window)
+	push	dx
+	xchg	dx,ax			; DX = 0 for the usual colors
 	call	chk_window		; does it have GFX.DLL's mode?
 	jne	gfc9			; no
 	mov	ah,DOS_UTL_LOCK
 	call	far ptr DDINT_UTIL
-	mov	bl,WGFX_COLOR		; BL = color
+	mov	bl,ds:[CT_WIN].LB
+	and	bl,1			; an odd window?
+	add	bl,bl
+	add	bl,bl
+	xor	bl,WGFX_COLOR XOR WGFX_EVEN ; BL = the window's first color
+	ASSERT	<WGFX_ODD - WGFX_EVEN>,EQ,<4>
+	mov	ch,0			; CH = the mode's color
 gfc1:	mov	al,bl
-	call	chk_shown		; attached to a window?
-	jc	gfc4			; no
-	cmp	ds:[CT_GBUF],0		; in a graphics mode?
-	je	gfc4			; no
+	test	dx,dx			; the usual colors?
+	jz	gfc4			; yes
 	mov	cl,ds:[CT_COLOR].HB
-	sub	al,WGFX_COLOR		; the background?
+	mov	al,ch
+	test	al,al			; the background?
 	jnz	gfc2			; no
 	mov	al,cl
 	and	al,0Fh
@@ -795,11 +805,13 @@ gfc6:	mov	bh,al			; BH = the register's new value
 	pushf
 	call	[video_int]
 	inc	bx
-	cmp	bl,WGFX_COLOR + 4
+	inc	ch
+	cmp	ch,4
 	jb	gfc1
 	mov	ah,DOS_UTL_UNLOCK
 	call	far ptr DDINT_UTIL
-gfc9:	pop	cx
+gfc9:	pop	dx
+	pop	cx
 	pop	bx
 gfc10:	ret
 ENDPROC	win_colors
@@ -1268,8 +1280,9 @@ ENDPROC	gfx_gate
 ;
 ; If the context is in a graphics mode in its window (see gfx_setmode), copies
 ; all of its pixels to or from its buffer, or fills them, or the entire window.
-; The save_page entry copies them to its buffer, and load_page does the rest,
-; for a new window, after it sets the screen's colors.
+; The save_page entry copies them to its buffer, and then the window's colors
+; are the usual ones again; load_page does the rest, for a new window, after it
+; sets the window's colors.
 ;
 ; Inputs:
 ;	AL = WGF_* function, AH = color (WGF_FILL only: 0 for all of the
@@ -1287,7 +1300,7 @@ ENDPROC	gfx_gate
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	load_page
-	call	gfx_colors
+	call	win_colors
 	mov	ax,WGF_FILL		; (black)
 	call	gfx_page
 	mov	ax,(WGFX_COLOR SHL 8) OR WGF_FILL
@@ -1296,6 +1309,9 @@ DEFPROC	load_page
 	jmp	short gfx_page
 	DEFLBL	save_page,near
 	mov	al,WGF_SAVE
+	call	gfx_page
+	sub	ax,ax
+	jmp	set_colors
 	DEFLBL	gfx_page,near
 	call	chk_shown
 	jc	gpg9

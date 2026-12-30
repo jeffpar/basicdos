@@ -21,7 +21,7 @@ Protected mode is built and tested for the IBM PC AT (80286, with IBM's revision
 
 ### The CPU Drivers {#cpu}
 
-BDIO.COM starts with two CPU drivers, of which exactly one stays loaded: the 80386 driver (which also supports the 80286), followed by the 8086 driver.  The 80386 driver, which is initialized first, determines the processor type:
+BDIO.SYS starts with two CPU drivers, of which exactly one stays loaded: the 80386 driver (which also supports the 80286), followed by the 8086 driver.  The 80386 driver, which is initialized first, determines the processor type:
 
 1. An 8086 or 80186 decrements SP before PUSH SP stores it, whereas an 80286 or later stores the original value.
 2. An 80186 masks shift counts to 5 bits, so shifting 1 left 33 times leaves 2 (instead of 0 on an 8086).
@@ -87,7 +87,7 @@ Physical memory on a 2Mb PC AT:
 | 000000h | 1K | USED | Real-mode interrupt vector table |
 | 000400h | 256 | USED | ROM BIOS data area (segment 40h) |
 | 000500h | 1136 | USED | BASIC-DOS low memory (also segment 40h, from offset 100h): CPU_TYPE (512h), CPU_HWTYPE (513h), CPU_ARENA (514h), the diskette parameter table (522h), the DDINT entry points (530h, called through segment 50h, starting with DDINT_CPU at 0050:0030h), and two disk buffers |
-| 000970h | | USED | Drivers: CPU (first), NUL, VKD, ..., then BDSYS.COM and its tables |
+| 000970h | | USED | Drivers: CPU (first), NUL, VKD, ..., then BDOS.SYS and its tables |
 | | | FREE | The rest of conventional memory, except for: |
 | 08E000h | 8K | SYS | On an 80386, the page directory and a page table for every 4Mb (see [Paging](#paging)), in the same block as: |
 | 090000h | 64K | SYS | CPU system area (see below) |
@@ -197,7 +197,7 @@ CPU_PMODE switches to protected mode the same way, but for good: it never return
 
 On an 80286 or later, when the 80386 CPU stays loaded, BASIC-DOS switches to protected mode during devinit, right after CPU initializes, and never switches back:
 
-1. **CPU initializes in real mode**, as the first driver, and devinit loads BDSYS.COM (the kernel) while it can still use the boot code.  It also moves itself, to the end of the drivers that are left, plus room for CDD to grow.
+1. **CPU initializes in real mode**, as the first driver, and devinit loads BDOS.SYS (the BASIC Disk Operating System) while it can still use the boot code.  It also moves itself, to the end of the drivers that are left, plus room for CDD to grow.
 2. **devinit calls CPU_PMODE**, which turns its segment registers into selectors for the same memory, points DDINT_CPU, DDINT_GETVEC, and DDINT_SETVEC at CPU's protected-mode code, moves the master PIC's interrupts to 78h-7Fh, and loads the protected-mode IDT and the TSS.
 3. **Each driver gets a code selector and a data selector** (CPU_MAP and CPU_ALIAS) before its initialization: devinit stores the data selector in DDH_DATA, calls the driver through its code selector, and links it into the chain with its code selector.  When the driver's initialization returns, devinit fits both selectors to what the driver keeps (CPU_SETLIM).  Drivers install their interrupt handlers in the IDT with DDINT_SETVEC.
 4. **devinit gives FDD its track buffer**, which is larger in protected mode (up to 9K), in a block right after the drivers, where the diskette BIOS can reach it (see [INT 13h](#interrupts)), and extends FDD's data selector to include it.  Until then, FDD has a one-sector buffer, which is all that HDD needs to read each hard disk's MBR.  Then devinit moves the kernel after the buffer, with a code selector and a data selector for it, and starts the kernel's initialization (sysinit).

@@ -32,7 +32,7 @@
 	' space that's left can become more partitions, to format later.
 	'
 	' A new volume over 32Mb is a FAT32 volume (F3), or with /FAT16 (FA),
-	' or without BDSYS32.COM (K3), which FAT32 requires, a FAT16 volume;
+	' or without BDOS32.SYS (K3), which FAT32 requires, a FAT16 volume;
 	' an existing partition keeps its type.
 	'
 	DEFINT A-Z
@@ -345,7 +345,7 @@
 	IF A$ <> D$ THEN CLOSE #1 : D$ = A$ : OPEN D$ FOR OUTPUT AS #1
 	E$ = MID$(P$, 11 + (I - 1) * 16, 16)
 	Y = ASC(MID$(E$, 5)) : F3 = (Y = 11 OR Y = 12)
-	IF F3 AND K3 = 0 THEN MS$ = "Drive " + D$ + " requires BDSYS32.COM" : GOTO 970
+	IF F3 AND K3 = 0 THEN MS$ = "Drive " + D$ + " requires BDOS32.SYS" : GOTO 970
 	IF F3 AND FA THEN MS$ = "Drive " + D$ + " is a FAT32 partition" : GOTO 970
 	GOSUB 310
 	X$ = "on drive " + D$ : GOSUB 90

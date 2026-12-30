@@ -1,10 +1,10 @@
 #!/usr/bin/env node
 /**
- * Checks that BDIO.COM still fits where it has to while BASIC-DOS boots (mk.sh and mkdos.sh run this after every
+ * Checks that BDIO.SYS still fits where it has to while BASIC-DOS boots (mk.sh and mkdos.sh run this after every
  * build; see checkDrivers in tools/release.sh).  These are limits on addresses, not on memory: nothing checks them
- * at boot, and a BDIO.COM that exceeds one doesn't boot (at best, it displays "Load error").
+ * at boot, and a BDIO.SYS that exceeds one doesn't boot (at best, it displays "Load error").
  *
- *   1. The boot code loads all of BDIO.COM (the drivers and devinit) at 970h, in segment 0, so it must end below 64K.
+ *   1. The boot code loads all of BDIO.SYS (the drivers and devinit) at 970h, in segment 0, so it must end below 64K.
  *   2. On an 80386, whose CPU driver keeps the most code, devinit moves to the end of the drivers, plus room for CDD
  *      to grow (see chk_cpu in src/os/dev/devinit.asm), and its new address must also be below 64K.
  *   3. On a machine with only 64K, the release diskettes' BDCONF, which devinit reads just after itself, must fit in
@@ -73,7 +73,7 @@ function symbol(module, name)
  */
 function main()
 {
-    let bdio = fs.readFileSync(path.join(obj, "BDIO.COM"));
+    let bdio = fs.readFileSync(path.join(obj, "BDIO.SYS"));
     let boot = fs.statSync(path.join(src, "os/boot/OBJ/BOOT2.COM")).size;
     //
     // Each driver's header begins with its size, and devinit's fake header, which begins with -1, ends the list.
@@ -81,7 +81,7 @@ function main()
     let sizes = [], pos = boot;
     while (bdio.readUInt16LE(pos) != 0xFFFF) {
         let size = bdio.readUInt16LE(pos);
-        if (!size || size % PARA || pos + size > bdio.length - 2) throw new Error("invalid driver header in BDIO.COM");
+        if (!size || size % PARA || pos + size > bdio.length - 2) throw new Error("invalid driver header in BDIO.SYS");
         sizes.push(size);
         pos += size;
     }
@@ -100,7 +100,7 @@ function main()
     // The boot code reads whole sectors, and the first one also has the boot code itself (BOOT2.COM), which it leaves out.
     //
     let maxSize = Math.floor((LIMIT - BIOS_END + boot) / SECTOR) * SECTOR;
-    limits.push([maxSize - bdio.length, "BDIO.COM has to load below 64K"]);
+    limits.push([maxSize - bdio.length, "BDIO.SYS has to load below 64K"]);
     limits.push([LIMIT - PARA - devinit, "devinit has to stay below 64K on an 80386"]);
     if (mode == "FINAL") {
         let maxSectors = 0;
@@ -115,11 +115,11 @@ function main()
     let room = limits[0][0];
     if (room < 0) {
         for (let [n, why] of limits) {
-            if (n < 0) console.error("error: BDIO.COM (" + mode + ") is " + -n + " bytes too large: " + why);
+            if (n < 0) console.error("error: BDIO.SYS (" + mode + ") is " + -n + " bytes too large: " + why);
         }
         return 1;
     }
-    console.log("BDIO.COM (" + mode + "): built-in driver growth may not exceed " + Math.floor(room / PARA) * PARA + " bytes");
+    console.log("BDIO.SYS (" + mode + "): built-in driver growth may not exceed " + Math.floor(room / PARA) * PARA + " bytes");
     //
     // With every driver loaded, each one keeps what precedes its initialization code (and MOUSE and CDD, a buffer, too).
     //
@@ -142,6 +142,6 @@ function main()
 try {
     process.exitCode = main();
 } catch (err) {
-    console.error("error: unable to check BDIO.COM: " + err.message);
+    console.error("error: unable to check BDIO.SYS: " + err.message);
     process.exitCode = 1;
 }

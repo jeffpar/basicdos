@@ -1,5 +1,5 @@
 #
-# BDSYS32 Makefile
+# BDOS32 Makefile
 #
 # @author Jeff Parsons <Jeff@pcjs.org>
 # @copyright (c) 2020-2026 Jeff Parsons
@@ -7,10 +7,10 @@
 #
 # This file is part of BASIC-DOS, a pcjs.org retro-programming project
 #
-# BDSYS32.COM is the kernel for 80386 systems: the same modules as BDSYS.COM
+# BDOS32.SYS is the kernel for 80386 systems: the same modules as BDOS.SYS
 # (see ..\DOS), assembled with DOS32 defined, plus FAT32.ASM and LFN.ASM.
 #
-# MASM5 is MASM 5.10B, which BDSYS32 requires: its modules need more symbol
+# MASM5 is MASM 5.10B, which BDOS32 requires: its modules need more symbol
 # space than MASM 4.00 has (see "mkdos.sh masm4").
 #
 ASM=MASM5
@@ -194,7 +194,7 @@ OBJ\SYSTAIL.OBJ: ..\DOS\SYSTAIL.ASM $(INCS) ..\INC\8086.INC ..\INC\CPU.INC \
 	..\INC\DEVAPI.INC
 	$(ASM) $(AFLAGS) ..\DOS\$*.ASM,$@,$(LST);
 
-OBJ\BDSYS32.COM: OBJ\DOSDATA.OBJ OBJ\DOSINTS.OBJ OBJ\CONIO.OBJ \
+OBJ\BDOS32.SYS: OBJ\DOSDATA.OBJ OBJ\DOSINTS.OBJ OBJ\CONIO.OBJ \
 	OBJ\DEVICE.OBJ OBJ\DISK.OBJ OBJ\FIND.OBJ OBJ\BUFFER.OBJ \
 	OBJ\PATH.OBJ OBJ\FAT.OBJ OBJ\FAT32.OBJ OBJ\LFN.OBJ \
 	OBJ\FCBIO.OBJ \
@@ -207,7 +207,7 @@ OBJ\BDSYS32.COM: OBJ\DOSDATA.OBJ OBJ\DOSINTS.OBJ OBJ\CONIO.OBJ \
 	OBJ\UTILPM.OBJ \
 	OBJ\R3SUPP.OBJ OBJ\R3PROG.OBJ OBJ\LELOAD.OBJ OBJ\LEHOST.OBJ \
 	OBJ\SYSINIT.OBJ OBJ\SYSHELP.OBJ OBJ\DRVINIT.OBJ OBJ\SYSTAIL.OBJ \
-	BDSYS32.LRF
+	BDOS32.LRF
 	$(LINK) @$*.LRF
 	$(EXE2BIN) OBJ\$*.EXE $@
 	DEL OBJ\$*.EXE

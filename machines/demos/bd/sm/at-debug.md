@@ -23,7 +23,7 @@ machines:
         path: /disks/current/BASICDOS-360K-DISK2.json
 ---
 
-The machine below is the same IBM PC AT as the [Session Manager](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Session Manager Debugger Demo diskette, which starts SM.EXE with **DONKEY.BAS** in its first room, as the demo does (press the space bar to play, and **SHIFT-TAB** to return to SM), and loads DEBUG.COM as a driver on COM2.
+The machine below is the same IBM PC AT as the [Session Manager](../) demo, plus a DEC VT100 on COM2 for BASIC-DOS's own debugger.  It boots the BASIC-DOS Session Manager Debugger Demo diskette, which starts SM.EXE with **DONKEY.BAS**, as the demo does (press the space bar to play, and **SHIFT-TAB** to select the next session), and loads DEBUG.COM as a driver on COM2.
 
 {% include vt100-demo.html id="ibm5170" %}
 

@@ -136,7 +136,7 @@ program can't run in DOS mode; and with DOSSEG (eg, in a C program), it
 reserves the first 16 bytes of the code segment.  The file is unmodified.
 
 The BASIC-DOS makefiles assemble with MASM5 (ASM=MASM5).  Everything except
-BDSYS32, whose modules need MASM5's larger symbol space, still assembles with
+BDOS32, whose modules need MASM5's larger symbol space, still assembles with
 MASM 4.00 (run MAKE with ASM=MASM), to the same binaries except for AND, OR,
 and XOR with small immediates, which only MASM5 encodes in the shorter
 (sign-extended byte) form.  The 80386 instructions in 16-bit code are still

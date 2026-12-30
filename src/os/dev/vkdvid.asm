@@ -9,8 +9,8 @@
 ;
 ; The driver's video code (scrolling, pages, and modes), which is linked
 ; after vkddev.asm, vkdscr.asm, and vkdkbd.asm, and before vkdfont.asm,
-; vkdwin.asm, vkdgfx.asm, and vkdfocus.asm (the rest of the code after con_opt,
-; which ends with the driver's initialization code).
+; vkdwin.asm, vkdgfx.asm, vkdopen.asm, and vkdfocus.asm (the rest of the code
+; after con_opt, which ends with the driver's initialization code).
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -587,7 +587,7 @@ ENDPROC	slot_addr
 ;	AX
 ;
 ; Called by:
-;	ddvkd_int10, ddvkd_open, set_window
+;	ddvkd_int10, ddvkd_open, gfx_getmode, open_nofocus, set_window
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_sesctx

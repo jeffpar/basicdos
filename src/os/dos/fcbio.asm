@@ -44,7 +44,7 @@ RENBUF		equ	size FCB_DRIVE + size FCB_NAME
 
 ;
 ; A machine with 64K or less doesn't keep this module (see set_fault), so it
-; follows everything else that real mode needs (see bdsys.lrf), nothing that
+; follows everything else that real mode needs (see bdos.lrf), nothing that
 ; such a machine keeps can call it (name_fcb is called only for an FCB; what
 ; it shared with the rest of DOS is now in device.asm and file.asm), and
 ; its functions are "unsupported" there.

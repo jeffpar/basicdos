@@ -15,14 +15,14 @@ REG_CHECK	equ	2	; add a DEBUG marker before REG_FRAME
 ENDIF
 
 ;
-; BDSYS32.COM, the kernel for 80386 systems, is built from the same source as
-; BDSYS.COM, with DOS32 defined, so that cluster and sector numbers are 32-bit
+; BDOS32.SYS, the kernel for 80386 systems, is built from the same source as
+; BDOS.SYS, with DOS32 defined, so that cluster and sector numbers are 32-bit
 ; values (eg, for FAT32 volumes; see fat32.asm).  In a structure, DOS32 moves
 ; those fields to the end, leaving the others where drivers expect them.
 ;
-; X32 and its relatives (see disk.inc) make an instruction 32-bit in BDSYS32,
+; X32 and its relatives (see disk.inc) make an instruction 32-bit in BDOS32,
 ; and SAVE32 and LOAD32 save and restore the caller's 32-bit registers in the
-; REG_FRAME, for the upper halves that BDSYS32 changes (each MOV with the
+; REG_FRAME, for the upper halves that BDOS32 changes (each MOV with the
 ; operand-size prefix, since the modules that use them don't include disk.inc).
 ;
 	IFDEF	DOS32
@@ -64,7 +64,7 @@ CLN_SIZE	equ	2
 
 ;
 ; MASM 4.00 doesn't allow conditionals inside a STRUC, so a structure whose
-; layout differs in BDSYS32 (eg, WS_TEMP, SCB, and SFB) is defined twice; keep
+; layout differs in BDOS32 (eg, WS_TEMP, SCB, and SFB) is defined twice; keep
 ; the two definitions in step.
 ;
 	IFDEF	DOS32
@@ -223,7 +223,7 @@ SCB_LDT		db	?	; 44h: its LDT # (see init_scb)
 SCB		ends		; 46h bytes
 	ENDIF
 
-SCB_SIZE32	equ	56h	; size SCB in BDSYS32 (see get_sizes)
+SCB_SIZE32	equ	56h	; size SCB in BDOS32 (see get_sizes)
 SCB_LOCKOFF	equ	2	; scb_locked's offset from scb_active (dosdata)
 
 SIG_SCB		equ	'S'
@@ -354,7 +354,7 @@ SFB_HINTIDX	dw	?	; 34h: cluster index of SFB_HINTCLN
 SFB		ends
 	ENDIF
 
-SFB_SIZE32	equ	44h	; size SFB in BDSYS32 (see get_sizes)
+SFB_SIZE32	equ	44h	; size SFB in BDOS32 (see get_sizes)
 ;
 ; A device's SFB has no cluster hint, so SFB_HINTIDX (which sfb_open zeroes)
 ; holds the SCB of the session writing to it, if any (see sfb_lock).

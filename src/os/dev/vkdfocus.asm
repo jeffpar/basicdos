@@ -9,9 +9,10 @@
 ;
 ; The rest of the driver's code after con_opt (see vkdvid.asm), which is
 ; separate only because vkdvid.asm has no symbol space for it: the key traps,
-; focus switching, scroll buffers, video buffers and slots, and pages (but not
-; windows; see vkdwin.asm), and then the driver's initialization code
-; (ddvkd_init), which is where the resident code ends.
+; focus switching, scroll buffers, and video buffers and slots (but not what
+; opening and closing a console does, or windows; see vkdopen.asm and
+; vkdwin.asm), and then the driver's initialization code (ddvkd_init), which
+; is where the resident code ends.
 ;
 	BIOSAPI equ 1
 	BIOSKEY equ 1
@@ -29,7 +30,7 @@ DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTBYTE	<adapters,bios_lock,max_cols,max_rows,req_switch,shown_page>
+	EXTBYTE	<adapters,bios_lock,req_switch,shown_page>
 	EXTBYTE	<mode_hid,vio_ses>
 	EXTBYTE	<one_con>
 	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,kbd_focus,mode_ctx>
@@ -39,13 +40,13 @@ CODE	segment byte public 'CODE'
 	extrn	ddvkd_int10:far
 	extrn	ddvkd_int29:far
 	extrn	ddvkd_req:far
-	EXTNEAR	<draw_border,draw_cursor,free_buf,get_curpos,hide_cursor>
+	EXTNEAR	<draw_border,find_page,free_buf,get_curpos,hide_cursor>
 	EXTNEAR	<free_seg,ddvkd_none,kbd_update>
 	EXTNEAR	<chk_blocked,chk_mem,chk_owner,chk_snow,chk_vpage,con_opt>
 	extrn	ddvkd_int0a:far
 	EXTNEAR	<copy_addr,get_frame,get_place,get_start,get_text>
-	EXTNEAR	<mode_switch,restore_screen,show_ctx,show_cursor,show_page>
-	EXTNEAR	<slot_addr,unlock_bios,update_biosdata>
+	EXTNEAR	<mode_switch,restore_screen,show_cursor,show_page>
+	EXTNEAR	<slot_addr,unlock_bios>
 	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage,key_sels>
 	EXTNEAR	<ddvkd_getchar,ddvkd_setkeys>
 	EXTNEAR	<ddvkd_getclr,ddvkd_setclr,ddvkd_getmode,ddvkd_setmode>
@@ -54,7 +55,7 @@ CODE	segment byte public 'CODE'
 	extrn	gfx_far:far
 	EXTNEAR	<gfx_farend>
 	extrn	ddvkd_vid:far
-	EXTNEAR	<chk_window,end_window,gfx_end>
+	EXTNEAR	<chk_window,end_window>
 	EXTLONG	<kbd_int,video_int,wait_ptr>
 
 kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
@@ -1162,330 +1163,6 @@ DEFPROC	free_vbuf
 fvb9:	pop	ds
 	ret
 ENDPROC	free_vbuf
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; find_page
-;
-; Finds a context on a page of an adapter.
-;
-; Inputs:
-;	AL = CTSTAT_ADAPTER bit, AH = page
-;
-; Outputs:
-;	Carry clear if a context in our chain is on that page (ES = context);
-;	carry set if none
-;
-; Modifies:
-;	ES
-;
-; Called by:
-;	free_vbuf, get_vbuf, next_page, show_other
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	find_page
-	push	bx
-	mov	bx,[ct_head]
-fp1:	test	bx,bx			; any more contexts?
-	stc
-	jz	fp9			; no
-	mov	es,bx
-	mov	bl,es:[CT_STATUS]
-	and	bl,CTSTAT_ADAPTER
-	mov	bh,es:[CTO_PAGE]
-	cmp	bx,ax			; is this context on the page?
-	je	fp9			; yes (and carry is clear)
-	mov	bx,es:[CT_NEXT]
-	jmp	fp1
-fp9:	pop	bx
-	ret
-ENDPROC	find_page
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; next_page
-;
-; For ddvkd_open: a context that starts a page goes on the first page with no
-; contexts, so that the pages of closed contexts (eg, from START) are used
-; again, before any virtual page that would need a buffer.  So does a context
-; whose adapter's next position is on a page that no context uses any more
-; (eg, after a half-width START console closes, the next one starts at the
-; left again, rather than beside where it was).  While another context has
-; the adapter's screen to itself (mode_ctx, shown; eg, the session manager in
-; a graphics mode), a new context goes on a virtual page, whose buffer it can
-; use right away, rather than on a page of the adapter's memory, where its
-; output would wait.
-;
-; Inputs:
-;	BH = CTSTAT bits, SI = con_place index
-;	DS = CODE
-;
-; Outputs:
-;	Carry set if there's no page left
-;
-; Modifies:
-;	AX, ES
-;
-; Called by:
-;	ddvkd_open
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	next_page
-	mov	al,bh
-	and	al,CTSTAT_ADAPTER	; AL = adapter bit
-	mov	ah,0			; AH = first page it can use
-	cmp	[mode_ctx],0		; does a context have a screen?
-	je	np0b			; no
-	cmp	[mode_hid],ah		; and is it shown?
-	jne	np0b			; no
-	mov	es,[mode_ctx]
-	mov	ah,es:[CT_STATUS]
-	and	ah,CTSTAT_ADAPTER
-	cmp	ah,al			; on this adapter?
-	mov	ah,0
-	jne	np0b			; no
-	mov	ah,byte ptr con_place[si+3]	; yes, so a virtual page
-np0b:	cmp	byte ptr con_place[si+2],ah	; next position before it?
-	jb	np0			; yes
-	cmp	word ptr con_place[si],0	; at the top left of a page?
-	je	np0				; yes
-	push	ax
-	mov	ah,byte ptr con_place[si+2]	; AH = its page
-	call	find_page		; is a context still on it?
-	pop	ax
-	jnc	np9			; yes (and carry is clear)
-np0:	mov	word ptr con_place[si],0	; start at a top left
-	dec	ah
-np1:	inc	ah
-	cmp	ah,MAX_PAGES		; any page left?
-	cmc
-	jc	np9			; no
-	call	find_page		; is it in use?
-	jnc	np1			; yes
-	mov	byte ptr con_place[si+2],ah
-	clc
-np9:	ret
-ENDPROC	next_page
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; next_place
-;
-; For ddvkd_open: advances the adapter's next position: downward, then
-; rightward, and then to the top left of the next page.  It also clears the
-; fields that only more than one console needs.
-;
-; Inputs:
-;	AX = the context (which isn't attached to a window; see set_window)
-;	CL,CH = its columns and rows, DL,DH = its position
-;	SI = con_place index
-;	DS = CODE
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	ES
-;
-; Called by:
-;	ddvkd_open
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	next_place
-	mov	es,ax
-	mov	es:[CT_WIN],0
-	mov	es:[CT_GBUF],0
-	push	ax
-	mov	ax,dx
-	add	ah,ch			; AH = row below the context
-	cmp	ah,[max_rows]		; at the bottom of the page?
-	jb	nx1			; no
-	mov	ah,0			; yes, so back to the top
-	add	al,cl			; AL = column right of the context
-	cmp	al,[max_cols]		; at the right edge of the page?
-	jb	nx1			; no
-	mov	al,0			; yes, so the next page
-	inc	byte ptr con_place[si+2]
-nx1:	mov	con_place[si],ax
-	pop	ax
-	ret
-ENDPROC	next_place
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; open_nofocus
-;
-; For ddvkd_open, when the new context doesn't have the focus: its cursor is
-; hidden, the BIOS data is restored from the context with focus, and the
-; focus goes to the new context if it's taking it (see switch_to).
-;
-; Inputs:
-;	DS = CONSOLE context
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI
-;
-; Called by:
-;	ddvkd_open
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	open_nofocus
-	call	hide_cursor		; hide its cursor
-	push	ds			; and restore BIOS with data from focus
-	mov	ds,[ct_focus]
-	call	update_biosdata
-	call	draw_cursor		; (whose cursor we may have hidden)
-	pop	ds
-	mov	cx,ds:[CT_PARENT]	; CX = context with focus, if taking it
-	mov	bx,ds			; BX = this context
-	jmp	switch_to
-ENDPROC	open_nofocus
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; close_focus
-;
-; For ddvkd_close: any context that took the focus from the closing context
-; takes it back from that context's parent instead (eg, if START made B from
-; A and C from B, and B closes first, then C's focus goes back to A), and if
-; the closing context has focus, it goes back to the parent, if any (or else
-; the next context; see switch_to).  It also gives up its window, if any.
-;
-; Inputs:
-;	CX = ES = CONSOLE context (closing)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, DX
-;
-; Called by:
-;	ddvkd_close
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	close_focus
-	push	ds
-	mov	ds,cx
-	call	gfx_end
-	call	end_window
-	mov	ax,es:[CT_PARENT]	; AX = this context's parent, if any
-	mov	dx,[ct_head]
-cf1:	mov	ds,dx
-	cmp	ds:[CT_PARENT],cx	; did it take the focus from this one?
-	jne	cf2			; no
-	mov	ds:[CT_PARENT],ax	; yes
-cf2:	mov	dx,ds:[CT_NEXT]
-	test	dx,dx
-	jnz	cf1
-	pop	ds
-	cmp	[ct_focus],cx		; does this context have focus?
-	jne	cf8			; no
-	xchg	bx,ax			; BX = parent, if any
-	jmp	switch_to
-cf8:	cmp	[kbd_focus],cx		; does it have the keyboard?
-	jne	cf9			; no
-	mov	ax,[ct_focus]		; yes, so give it back
-	jmp	set_kbd
-cf9:	ret
-ENDPROC	close_focus
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; close_sound
-;
-; For ddvkd_close: has the CLOCK driver turn off the closing context's sound,
-; if it owns the current one (see CLKX_SOUND), so that a session that ends
-; (eg, with KILL) doesn't leave its sound playing.
-;
-; Inputs:
-;	CX = CONSOLE context (closing)
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX
-;
-; Called by:
-;	ddvkd_close
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	close_sound
-	push	es
-	mov	ax,BIOS
-	mov	es,ax
-	ASSUME	ES:BIOS
-	les	bx,[CLOCK_DEVICE]	; ES:BX -> CLOCK driver header
-	ASSUME	ES:NOTHING
-	mov	ax,es
-	test	ax,ax			; is there a CLOCK driver?
-	jz	cso9			; no
-	push	es
-	push	es:[bx + size DDH].CLKX_SOUND
-	mov	bx,sp
-	call	dword ptr ss:[bx]
-	pop	ax
-	pop	ax
-cso9:	pop	es
-	ret
-ENDPROC	close_sound
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; show_other
-;
-; When a context closes, and its adapter is displaying its page, with no other
-; context on it (eg, a START console on one monitor, whose focus goes back to
-; a console on the other), the adapter displays the page of its first other
-; context instead, if any, rather than an empty page.
-;
-; Inputs:
-;	ES = CONSOLE context (no longer in our chain)
-;	DS = CODE
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	ddvkd_close
-;
-	ASSUME	CS:CODE, DS:CODE, ES:NOTHING, SS:NOTHING
-DEFPROC	show_other
-	push	ds
-	push	es
-	mov	al,es:[CT_STATUS]
-	and	al,CTSTAT_ADAPTER	; AL = its adapter bit
-	mov	ah,es:[CTO_PAGE]	; AH = its page
-	push	es
-	call	find_page		; is another context on the page?
-	pop	ds			; DS = the closing context
-	ASSUME	DS:NOTHING
-	jnc	so9			; yes
-	call	get_place		; BX = con_place index
-	mov	ah,ds:[CT_PAGE]
-	cmp	ah,shown_page[bx]	; is its page being displayed?
-	jne	so9			; no
-	mov	cx,[ct_head]
-so1:	jcxz	so9			; no other context
-	mov	ds,cx
-	mov	ah,ds:[CT_STATUS]
-	and	ah,CTSTAT_ADAPTER
-	cmp	ah,al			; on the same adapter?
-	je	so2			; yes
-	mov	cx,ds:[CT_NEXT]
-	jmp	so1
-so2:	call	show_ctx		; display its page
-so9:	pop	es
-	pop	ds
-	ret
-ENDPROC	show_other
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

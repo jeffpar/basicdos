@@ -193,7 +193,7 @@ SI_HOTKEY	db	?	; 0Ah: HOTKEY= character (0 if none)
 		db	?	; 0Bh: 1st CD-ROM drive (1 = A:), or 0 if none
 SI_SFBREFS	dw	?	; 0Ch: total references to open files
 		dw	?	; 0Eh: size of a buffer (with its header)
-		dw	?	; 10h: size of an SFB (larger in BDSYS32)
+		dw	?	; 10h: size of an SFB (larger in BDOS32)
 SYSINFO		ends
 	ENDIF	; DOSFUNC
 

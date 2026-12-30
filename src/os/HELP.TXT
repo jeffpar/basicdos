@@ -246,7 +246,7 @@ Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1)
 
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*] [~FAT16]\
 or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
-Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  On an 80386 with BDSYS32.COM, new hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16).  On the release diskettes, FORMAT is on Disk 2.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  On an 80386 with BDOS32.SYS, new hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16).  On the release diskettes, FORMAT is on Disk 2.
 Options:\
 	~S          Run SYS to make it bootable\
 	~V          Ask for a label\

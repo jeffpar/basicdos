@@ -9,7 +9,7 @@
 ;
 ; The context and adapter definitions that the VKD driver's modules
 ; (vkddev.asm, vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdfont.asm, vkdwin.asm,
-; and vkdfocus.asm) share.
+; vkdgfx.asm, vkdopen.asm, and vkdfocus.asm) share.
 ;
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are

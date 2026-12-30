@@ -12,7 +12,7 @@
 ; initialization, it reads the Master Boot Record (MBR) of every hard disk, and
 ; every FAT partition becomes a "volume" (ie, a unit of this driver), which
 ; the kernel presents as drives C:, D:, etc (see sysinit).  FAT32 volumes
-; require BDSYS32 (see DOS_CPU), and so do volumes that end beyond cylinder
+; require BDOS32 (see DOS_CPU), and so do volumes that end beyond cylinder
 ; 1023, which also require a BIOS with the INT 13h extensions (see edd_rw).
 ;
 ; Compared to the FDD driver, this driver is simpler in some respects (eg, no
@@ -82,7 +82,7 @@ PART_FAT16L	equ	0Eh		; FAT16B (for LBA requests)
 
 	DEFBYTE	hdd_base,2		; drive # of the first volume
 	DEFBYTE	hdd_vols,0		; # volumes
-	DEFBYTE	hdd_big,0		; non-zero if BDSYS32 (see DOS_CPU)
+	DEFBYTE	hdd_big,0		; non-zero if BDOS32 (see DOS_CPU)
 	DEFLBL	vol_table,byte
 	db	(size VOL) * MAX_VOLS dup (0)
 
@@ -166,7 +166,7 @@ ENDPROC	ddhdd_mediachk
 ; using the drive geometry and volume location that we found during
 ; initialization.
 ;
-; BDSYS supports only FAT12/FAT16 volumes with 16-bit sector numbers, so for
+; BDOS supports only FAT12/FAT16 volumes with 16-bit sector numbers, so for
 ; that kernel, any other volume is reported as unknown media.
 ;
 ; Inputs:
@@ -239,7 +239,7 @@ ENDPROC	ddhdd_buildbpb
 ; support the volume (512-byte sectors, and a power-of-two number of sectors
 ; per cluster).
 ;
-; If it has 32-bit sector numbers and the kernel is BDSYS32, we supply only
+; If it has 32-bit sector numbers and the kernel is BDOS32, we supply only
 ; BPB_LARGESECS, BPB_CLUSLOG2, and BPB_CLUSBYTES, and the kernel does the rest
 ; (see set_bpb32 in fat32.asm).
 ;
@@ -319,7 +319,7 @@ bb6a:	jnz	bb7			; CLUSSECS isn't a power-of-two
 	mov	es:[di].BPB_CLUSBYTES,ax
 	test	dx,dx			; 32-bit sector numbers?
 	jnz	bb6c			; no
-	cmp	cs:[hdd_big],dl		; yes, is the kernel BDSYS32?
+	cmp	cs:[hdd_big],dl		; yes, is the kernel BDOS32?
 	jne	bb6b			; yes, and it does the rest
 bb6c:
 ;
@@ -996,7 +996,7 @@ DEFPROC	edd_rw
 	push	cx
 	push	dx
 	push	si
-	db	0Fh,01h,0E0h		; SMSW AX (BDSYS32 has an 80386)
+	db	0Fh,01h,0E0h		; SMSW AX (BDOS32 has an 80386)
 	test	al,1			; protected mode?
 	jz	ew1			; no
 	push	bx
@@ -1174,8 +1174,8 @@ ENDPROC	ddhdd_init
 ; add_vols
 ;
 ; Adds a volume for each FAT primary partition of a hard disk (or one for the
-; whole disk, if it has none).  A partition that only BDSYS32 supports is
-; skipped if the kernel is BDSYS.
+; whole disk, if it has none).  A partition that only BDOS32 supports is
+; skipped if the kernel is BDOS.
 ;
 ; Inputs:
 ;	DL = BIOS drive #
@@ -1251,7 +1251,7 @@ av1:	mov	ch,es:[si+PART_TYPE]
 	je	av2
 	cmp	ch,PART_FAT16L
 	je	av2
-	cmp	ds:[hdd_big],0		; is the kernel BDSYS32?
+	cmp	ds:[hdd_big],0		; is the kernel BDOS32?
 	je	av8			; no
 	cmp	ch,PART_FAT32
 	je	av2
@@ -1287,7 +1287,7 @@ ENDPROC	add_vols
 ; chk_edd
 ;
 ; Sets a VOL's VOL_EDD if its partition ends beyond cylinder 1023 and the BIOS
-; has the INT 13h extensions for its disk (and the kernel is BDSYS32, since
+; has the INT 13h extensions for its disk (and the kernel is BDOS32, since
 ; edd_rw needs an 80286 or later).
 ;
 ; Inputs:
@@ -1307,7 +1307,7 @@ ENDPROC	add_vols
 ;	add_vols
 ;
 DEFPROC	chk_edd
-	cmp	ds:[hdd_big],0		; is the kernel BDSYS32?
+	cmp	ds:[hdd_big],0		; is the kernel BDOS32?
 	je	ce9			; no
 	push	bx
 	push	cx

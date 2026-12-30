@@ -50,7 +50,7 @@ CODE    SEGMENT
 ; each file, by reading it, and prints its CRC (see dirSum).  /F, /N, /R, /S,
 ; /T, /V, and /Z aren't part of the core, so dirOpts checks them through
 ; genUpper, which reports "Not enough memory" if it isn't loaded.  With
-; BDSYS32, each line ends with the file's full name (its LFN, if any; see
+; BDOS32, each line ends with the file's full name (its LFN, if any; see
 ; dirLong).  If the filespec is in an archive, we don't get here (see arcSpec).
 ;
 ; Inputs:
@@ -151,7 +151,7 @@ di7:	call	dirSpec			; restore the original filespec
 ; empty root directory (every other directory has "." and ".."), which is
 ; listed like any other directory, with no files.  Since there's no match,
 ; we fill in the FFB's drive and directory for dirHeader ourselves (including
-; the first word of FFB_RESERVED, which BDSYS32 uses as the directory's high
+; the first word of FFB_RESERVED, which BDOS32 uses as the directory's high
 ; cluster word).
 ;
 	cmp	word ptr [di],'*' OR ('.' SHL 8)

@@ -54,30 +54,54 @@ _sm_sysinfo endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_qryscb(int n, char *name, long *mem)
+; int sm_version(int *cx)
 ;
-; Returns the PSP of session n's program (0 if none), with its 8-character
-; name in name and its memory (in bytes) in mem, or -1 if there's no session
-; n (see DOS_UTL_QRYSCB).
+; Returns the BASIC-DOS version (major # in the LO byte, minor # in the HI
+; byte), and in cx, its revision letter, if any (HI), and whether it's a DEBUG
+; build (bit 0) (see DOS_MSC_GETVER).
+;
+	public	_sm_version
+_sm_version proc near
+	mov	ah,DOS_MSC_GETVER
+	int	21h
+	mov	bx,sp
+	mov	bx,[bx+2]
+	mov	[bx],cx
+	ret
+_sm_version endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; int sm_qryscb(int n, char *names, long *mem)
+;
+; Returns the PSP of session n's program, with its 8-character name, and
+; that of the BAS or BAT file it's running (zeros if none), in names, and its
+; memory (in bytes) in mem; or 0 if there's no such session or program, or if
+; it uses another session's console (see DOS_UTL_QRYSCB).
 ;
 	public	_sm_qryscb
 _sm_qryscb proc near
 	push	bp
 	mov	bp,sp
 	mov	cl,[bp+4]
-	mov	bx,[bp+6]		; BX -> name
+	mov	bx,[bp+6]		; BX -> names
 	call	qry
-	jc	qs9
+	jc	qs8
+	dec	bx
+	cmp	bl,[bp+4]		; is the console its own?
+	jne	qs8			; no
 	mov	bx,[bp+8]
 	mov	[bx],dx
 	mov	[bx+2],cx
+	jmp	short qs9
+qs8:	sub	ax,ax
 qs9:	pop	bp
 	ret
 _sm_qryscb endp
 
 ;
-; QRY calls DOS_UTL_QRYSCB with CL and DS:BX -> buffer (8 bytes for a
-; session's name), returning AX (or -1 with carry set) and CX:DX.
+; QRY calls DOS_UTL_QRYSCB with CL and DS:BX -> buffer (16 bytes for a
+; session's names), returning AX, BX, and CX:DX (or carry set).
 ;
 qry	proc	near
 	push	si
@@ -86,15 +110,13 @@ qry	proc	near
 	push	ds
 	pop	es
 	mov	di,bx			; ES:DI -> buffer
-	mov	ax,DOS_UTL_QRYSCB SHL 8	; (AL = 0 for an 8-byte buffer)
+	mov	ax,(DOS_UTL_QRYSCB SHL 8) OR 1 ; (for a 16-byte buffer)
 	int	INT_DOSUTIL
 	mov	cx,si			; CX:DX = memory
 	pop	es
 	pop	di
 	pop	si
-	jnc	qr9
-	mov	ax,-1
-qr9:	ret
+	ret
 qry	endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -333,6 +355,32 @@ _sm_setkeys proc near
 	sbb	ax,ax
 	ret
 _sm_setkeys endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; int sm_trapkeys(int n, int *keys)
+;
+; If n is nonzero, has STDOUT's console trap n keys, each one a scan code
+; (LO) and SHIFT states (HI), or zero for none (see IOCTL_TRAPKEYS); returns
+; the number of a trapped key that was pressed (1 for the first), or 0.
+;
+	public	_sm_trapkeys
+_sm_trapkeys proc near
+	push	bp
+	mov	bp,sp
+	push	si
+	mov	cx,[bp+4]
+	mov	si,[bp+6]		; DS:SI -> keys
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_TRAPKEYS
+	mov	bx,STDOUT
+	int	21h
+	xchg	ax,dx
+	jnc	tr9
+	sub	ax,ax
+tr9:	pop	si
+	pop	bp
+	ret
+_sm_trapkeys endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

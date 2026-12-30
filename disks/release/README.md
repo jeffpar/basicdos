@@ -26,8 +26,8 @@ The PCjs machine below is an IBM PC (Model 5150) with a 4.77Mhz 8088 with an 808
 
 Disk 1 contains:
 
-- The system files (BDIO.COM, BDSYS.COM, and COMMAND.COM) and **BDCONF** in the root directory
-- **BD\\BIN**, with external BASIC-DOS binary utilities (eg, HELP, VI, ARCHIVE, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
+- The system files, BDIO.SYS (BASIC Device I/O) and BDOS.SYS (BASIC Disk Operating System), and **BDCONF** in the root directory
+- **BD\\BIN**, with COMMAND.COM and external BASIC-DOS binary utilities (eg, HELP, VI, ARCHIVE, DEBUG.COM, and assorted [filters](/docs/bdman/cmd/external/#filters))
 - **BD\\SYS**, with installable device drivers (eg, VDISK.SYS, TCP.SYS, and SMB.SYS)
 
 Disk 2 contains:
@@ -44,7 +44,7 @@ The release diskettes are available as raw images, which you can either copy to 
 
 - [BASICDOS-360K-DISK1](/disks/current/BASICDOS-360K-DISK1.img), Disk 1, for a 5.25-inch 360K diskette
 - [BASICDOS-360K-DISK2](/disks/current/BASICDOS-360K-DISK2.img), Disk 2, for a 5.25-inch 360K diskette
-- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus BDSYS32.COM (the kernel that an 80386 or later loads instead, which supports [larger hard disk volumes](/docs/bdman/cmd/external/format/#large-volumes), including FAT32)
+- [BASICDOS-1440K](/disks/current/BASICDOS-1440K.img), for a 3.5-inch 1.44M diskette, with everything on Disks 1 and 2, plus BDOS32.SYS (the BASIC Disk Operating System that an 80386 or later loads instead, which supports [larger hard disk volumes](/docs/bdman/cmd/external/format/#large-volumes), including FAT32)
 - [BASICDOS-1440K-DEBUG](/disks/current/BASICDOS-1440K-DEBUG.img), the same 1.44M diskette with the DEBUG versions of the system files and programs (which check more and report more), each with its symbol file (eg, **BD\\BIN\\FIND.SYM**), for [DEBUG](/docs/bdman/cmd/external/debug/#symbols)
 
 ### Directory of BASIC-DOS Disk 1

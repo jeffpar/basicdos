@@ -1572,7 +1572,7 @@ ENDPROC	dt_new
 ; being searched (k_dir), another entry's parent (and so, part of its path),
 ; an open file's directory (see file_num), or a session's current directory.
 ; The last is any word in the kernel's table of them, which holds every
-; drive's (as words, or in BDSYS32, dwords), so another drive's directory
+; drive's (as words, or in BDOS32, dwords), so another drive's directory
 ; can only keep an entry that could have been recycled.
 ;
 ; Inputs:

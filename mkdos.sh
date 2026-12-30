@@ -66,7 +66,7 @@
 # does a clean build there, with each component's MKDOS.BAT running
 # "MAKE /I ASM=MASM", so that the ASM macro overrides the makefile's
 # (ASM=MASM5) and one failure doesn't stop the rest (src, its build outputs,
-# and the disk images aren't touched).  BDSYS32 (os/dos32) is skipped, since
+# and the disk images aren't touched).  BDOS32 (os/dos32) is skipped, since
 # it needs MASM 5.10B's larger symbol space.  It then lists every module that
 # failed to assemble (or whose next step failed, such as WBOOT's boot sector
 # check) or has less than MINFREE bytes of symbol space free, saves

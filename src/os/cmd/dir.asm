@@ -62,7 +62,7 @@ ENDPROC	strCurDir
 ;
 ; Gets the current drive and directory (eg, "C:\BD\SAMPLES"), as CD displays
 ; them, as a length-prefixed string followed by a null (eg, for CURDIR$ and
-; the prompt), with its directories' long names if BDSYS32 can fit them.  If
+; the prompt), with its directories' long names if BDOS32 can fit them.  If
 ; the directory is unavailable, only the drive is returned.
 ;
 ; Inputs:

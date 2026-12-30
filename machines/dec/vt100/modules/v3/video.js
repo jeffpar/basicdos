@@ -483,7 +483,7 @@ export default class VT100Video extends Monitor {
          */
         this.initCache((this.nColsBuffer + 1) * this.nRowsBuffer);
 
-        this.canvasBuffer = document.createElement("canvas");
+        this.canvasBuffer = /** @type {HTMLCanvasElement} */ (document.createElement("canvas"));
         this.canvasBuffer.width = cxBuffer;
         this.canvasBuffer.height = cyBuffer;
         this.contextBuffer = this.canvasBuffer.getContext("2d");
@@ -639,7 +639,7 @@ export default class VT100Video extends Monitor {
         }
 
         let font = {cxCell: cxCell, cyCell: cyCell};
-        font.canvas = document.createElement("canvas");
+        font.canvas = /** @type {HTMLCanvasElement} */ (document.createElement("canvas"));
         font.canvas.width = cxCell * 16;
         font.canvas.height = cyCell * (nChars / 16);
         font.context = font.canvas.getContext("2d");

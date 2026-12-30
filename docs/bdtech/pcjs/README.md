@@ -32,7 +32,7 @@ The PCjs side of each is in the pcjs repository (machines/pcx86/modules/v2 for t
 
 ### Date and Time {#clock}
 
-A PC or PC XT has no real-time clock, so DOS normally asks for the date and time at startup.  In PCjs, those machines (models before the 5170) watch for an INT 13h function 02h read into 0:7C00h, and when it returns with carry clear and the sector is a BASIC-DOS boot sector (its system file names, `BDIO    COMBDSYS   COM`, or before BASIC-DOS 2.35, `BASDEV  COMBASDOS  COM`, follow the BPB at offset 2Bh), PCjs stores the host's date and time in vectors 58h-5Bh:
+A PC or PC XT has no real-time clock, so DOS normally asks for the date and time at startup.  In PCjs, those machines (models before the 5170) watch for an INT 13h function 02h read into 0:7C00h, and when it returns with carry clear and the sector is a BASIC-DOS boot sector (its system file names, `BDIO    SYSBDOS    SYS`, or `BDIO    COMBDSYS   COM` in BASIC-DOS 2.35 and 2.35A, or `BASDEV  COMBASDOS  COM` before that, follow the BPB at offset 2Bh), PCjs stores the host's date and time in vectors 58h-5Bh:
 
 | Address | Contents |
 |---------|----------|
@@ -129,7 +129,7 @@ In protected mode, the Debugger treats an INT 20h as a Windows VxD service call 
 PCjs builds, reads, and writes disk images (diskinfo.js, used by both the emulator and pc.js), and it knows these BASIC-DOS formats:
 
 - **Boot sectors**: a BASIC-DOS boot sector starts with a near JMP to a CLD and has the OEM name "PCJS.ORG" (BPB_OEM in disk.inc); older ones start with the CLD itself.  When PCjs writes one (eg, building a hard disk image), it fills in all four HIDDENSECS bytes (BASIC-DOS uses DOS 2.x's boot drive byte as part of them), and BASIC-DOS's extended BPB fields after the standard ones: DRIVE (24h), CYLSECS (25h), LBAROOT (27h), and LBADATA (29h), ending at 2Bh, where the system file names begin.
-- **FAT32 volumes**: PCjs reads and builds them (eg, `pc.js --sys=bd:2` builds a hard disk over 32Mb as a FAT32 volume, with 32 reserved sectors, FSINFO in sector 1, and copies of the boot sector and FSINFO in sectors 6 and 7), and when it writes a FAT32 volume's boot sector, it keeps the BPB through 59h; pc.js writes the rest of BOOT32.BIN to sector 3, and adds BDSYS32.COM to the volume (and to any other hard disk over 32Mb, such as a FAT16 volume built with `--fat=16`).
+- **FAT32 volumes**: PCjs reads and builds them (eg, `pc.js --sys=bd:2` builds a hard disk over 32Mb as a FAT32 volume, with 32 reserved sectors, FSINFO in sector 1, and copies of the boot sector and FSINFO in sectors 6 and 7), and when it writes a FAT32 volume's boot sector, it keeps the BPB through 59h; pc.js writes the rest of BOOT32.BIN to sector 3, and adds BDOS32.SYS to the volume (and to any other hard disk over 32Mb, such as a FAT16 volume built with `--fat=16`).
 - **The pc.js MBR** (pcjs.mbr) has "PCJS" at offset 199h and two drive parameter tables, which it installs at boot (INT 41h and INT 46h), so a machine can boot a hard disk whose geometry isn't one of its controller's drive types (eg, a disk built with `--drivetype=615:4:17` on a PC XT).  HDD gets the geometry from INT 13h AH = 08h, so it needs nothing else.  The MBR that HDD's set_part writes is modeled on it, without the tables.
 - **PCJS controller types**: an HDC whose type starts with PCJS (eg, `PCJS-XT`) adopts a disk image's geometry instead of warning that it doesn't match the drive type.
 - **CD-ROM drives** identify themselves as "PCJS CD-ROM" (ATA IDENTIFY) and "PCJS.ORG" (SCSI INQUIRY).  CDC doesn't check either; it waits up to a minute for a command, since a disc's data may still be arriving over the network (see [CDD](../dev/#cdd)).
@@ -219,7 +219,7 @@ PCjs's RTL8139 (machines/pcx86/modules/v2/rtl8139.js, the "rtl8139" component cl
 
 ### pc.js {#pcjs-tool}
 
-pc.js runs PCjs machines in Node, and builds their disks.  With `--sys=bd`, the "bd" entry in pc.json5 builds a BASIC-DOS 2.x disk from src: the boot sector (BOOT1.COM), BDCONF (src/configs/console/serial/fpe's, which puts the console on COM1), and BDIO.COM and BDSYS.COM (HIDDEN, SYSTEM, and READONLY) and COMMAND.COM (READONLY, so DIR still lists it), which the entry's "folders" put first in BD\\BIN.  For BASIC-DOS, pc.js also:
+pc.js runs PCjs machines in Node, and builds their disks.  With `--sys=bd`, the "bd" entry in pc.json5 builds a BASIC-DOS 2.x disk from src: the boot sector (BOOT1.COM), BDCONF (src/configs/console/serial/fpe's, which puts the console on COM1), and BDIO.SYS and BDOS.SYS (HIDDEN, SYSTEM, and READONLY) and COMMAND.COM (READONLY, so DIR still lists it), which the entry's "folders" put first in BD\\BIN.  For BASIC-DOS, pc.js also:
 
 - marks its helper programs (eg, LOAD.COM and QUIT.COM) HIDDEN and SYSTEM (BASIC-DOS runs hidden files), so DIR doesn't list them, and puts them in BD\\BIN (after COMMAND.COM; the entry's "helpers"), which every PATH$ includes;
 - adds its startup commands (from `--commands`, `--test`, and the current drive and directory) to the first SHELL line, separated by ` : `, as long as the command tail fits in a PSP (126 characters) and no IF precedes the last command; otherwise it puts them in AUTOEXEC.BAT (starting with @ECHO OFF) and adds that to the SHELL line, since BASIC-DOS doesn't run AUTOEXEC.BAT itself;

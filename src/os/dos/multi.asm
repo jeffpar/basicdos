@@ -30,7 +30,7 @@ DOS	segment word public 'CODE'
 ;
 ; A machine with 64K or less has only one console, and a second session only
 ; for a pipeline's filter (see def_sessions), so it doesn't keep this module,
-; which follows fcb_code (see bdsys.lrf), and set_fault makes each jump to it
+; which follows fcb_code (see bdos.lrf), and set_fault makes each jump to it
 ; fall through instead: in chk_devname, so that a name like "@2" is an
 ; ordinary name, in mem_session, so that a BASIC program's name stays zero,
 ; and in utl_qryscb, so that every query is about a session (only LIST DRIVES,

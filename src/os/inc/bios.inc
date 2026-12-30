@@ -209,11 +209,11 @@ DPT		ends
 ; buffers (FAT_BUFHDR and DIR_BUFHDR below, plus any extra BUFFERS) form a
 ; circular chain, from most recently used (buf_head) to least recently used.
 ;
-; In BDSYS32 (see X32 in dos.inc), BUF_LBA is 32 bits; BUF_DIRCLN moves to
+; In BDOS32 (see X32 in dos.inc), BUF_LBA is 32 bits; BUF_DIRCLN moves to
 ; make room (and has only the lower half of the directory's cluster, since it's
-; a hint).  In BDSYS, BUF_LBAHI has the upper 8 bits of the LBA (enough for
+; a hint).  In BDOS, BUF_LBAHI has the upper 8 bits of the LBA (enough for
 ; any FAT16 volume); it follows BUF_DRIVE, so that they can be compared
-; together, and it's negative if the buffer is invalid (in BDSYS32, BUF_LBA is
+; together, and it's negative if the buffer is invalid (in BDOS32, BUF_LBA is
 ; zero instead).  Every buffer is 512 bytes.  These are separate definitions,
 ; since MASM 4.00 doesn't allow conditionals inside a STRUC (see WS_TEMP in
 ; dos.inc).
@@ -447,7 +447,7 @@ CPU_ARENA	dd	?		; 514h: CPU arena (see cpu.inc)
 HOT_KEY		db	?		; 518h: HOTKEY= character (0 if none)
 CDD_UNITS	db	?		; 519h: # CD-ROM drives
 CDD_SEG		dw	?		; 51Ah: CDD driver header segment
-DOS_CPU		db	?		; 51Ch: CPUTYPE_80386 for BDSYS32
+DOS_CPU		db	?		; 51Ch: CPUTYPE_80386 for BDOS32
 		db	5 dup (?)	; 51Dh: reserved
 DPT_ACTIVE	DPT	<>		; 522h: active DPT
 BOOT_KEY	dw	?		; 52Dh: set by boot sector

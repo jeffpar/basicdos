@@ -336,15 +336,15 @@ Reads a byte (or with IW, a word, or on an 80386, with ID, a 32-bit dword) from 
 Displays a stack trace: the current address (CS:IP), as [LN](#ln) displays it, and then, the same way, each return address that it finds on the stack, from the most recent call to the earliest, until it has displayed *count* addresses (20 by default, which is 14 in hex).  For example, with the driver stopped by CTRL-C while SLEEP.COM is waiting, K shows where the system is, and how it got there from the program (through DOS, the CLOCK driver, and DOS again):
 
 	[1]K
-	#0148:3EF0 00D5E0 <DOS>    BDSYS!scb_yield+0018
-	#0148:0410 009B00 <DOS>    BDSYS!dos_check+003F
-	#0148:3F84 00D674 <DOS>    BDSYS!scb_wait+001B
-	#0148:04FB 009BEB <DOS>    BDSYS!int_util+0014
+	#0148:3EF0 00D5E0 <DOS>    BDOS!scb_yield+0018
+	#0148:0410 009B00 <DOS>    BDOS!dos_check+003F
+	#0148:3F84 00D674 <DOS>    BDOS!scb_wait+001B
+	#0148:04FB 009BEB <DOS>    BDOS!int_util+0014
 	#00F8:00EE 00620E CLOCK    CLKDEV!ddclk_ctlin+0085
 	#00F8:0068 006188 CLOCK    CLKDEV!ddclk_req+001A
-	#0148:0C66 00A356 <DOS>    BDSYS!dev_request+006D
-	#0148:4ABC 00E1AC <DOS>    BDSYS!utl_sleep+000D
-	#0148:0410 009B00 <DOS>    BDSYS!dos_check+003F
+	#0148:0C66 00A356 <DOS>    BDOS!dev_request+006D
+	#0148:4ABC 00E1AC <DOS>    BDOS!utl_sleep+000D
+	#0148:0410 009B00 <DOS>    BDOS!dos_check+003F
 	#005F:0156 100E16 SLEEP
 
 K reads the stack a word at a time, from SS:SP up, and takes a word for a return address only if the instruction that ends at that address is one that would have pushed it:
@@ -584,7 +584,7 @@ When DEBUG loads a program (`DEBUG` *program*, or [L](#l)), it also loads the pr
 
 - Every program, whatever loads it, and every library (DLL) that a program uses; a program's file is freed when it ends, and a library's when the last program that uses it ends.
 - Each driver on a DEVICE= line after DEBUG's own, and any driver that's loaded later (eg, TCP.SYS, the first time `TCP:` is used).
-- BASIC-DOS itself, once every DEVICE= driver is loaded: BDSYS.SYM (or BDSYS32.SYM, with the 80386 kernel) and BDIO.SYM, which are in the root of the boot drive, beside the system files.  BDIO.SYM has a map for each built-in driver (eg, `VKDDEV` and `FDDDEV`), whose segment is `DEV`, as a DEVICE= driver's is (eg, `VDISK!DEV`); DEBUG removes the maps of the ones that aren't in memory (eg, `HDDDEV` on a machine with no hard disk, or `X86DEV` on an 80386), so LM doesn't list them.  Together, the two files take about 26K of memory.
+- BASIC-DOS itself, once every DEVICE= driver is loaded: BDOS.SYM (or BDOS32.SYM, with the 80386 kernel) and BDIO.SYM, which are in the root of the boot drive, beside the system files.  BDIO.SYM has a map for each built-in driver (eg, `VKDDEV` and `FDDDEV`), whose segment is `DEV`, as a DEVICE= driver's is (eg, `VDISK!DEV`); DEBUG removes the maps of the ones that aren't in memory (eg, `HDDDEV` on a machine with no hard disk, or `X86DEV` on an 80386), so LM doesn't list them.  Together, the two files take about 26K of memory.
 
 So at any stop, the symbols of everything in memory that has a file are there (up to 16 files); with the driver installed, every load looks for one more file.  Then:
 

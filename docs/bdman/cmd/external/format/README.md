@@ -113,13 +113,13 @@ A volume's FAT type follows from its number of clusters: fewer than 4085 cluster
 
 ### Large Volumes
 
-BDSYS.COM, the kernel that every BASIC-DOS startup diskette has, supports FAT16 volumes of up to 2Gb on any PC, like COMPAQ DOS 3.31 and MS-DOS 4.0 (PC DOS 3.x's limit was 32Mb, or 65535 sectors).  On an 80386 or later, if the startup drive's root directory also has BDSYS32.COM (as the 1.44M release diskette and the demo hard disk do), BASIC-DOS loads it instead.  BDSYS32.COM also supports FAT32 volumes, and volumes that end beyond cylinder 1023 (eg, about 8Gb with 255 heads and 63 sectors per track, or 504Mb with 16 heads), if the BIOS has the INT 13h extensions, as most have since the mid-1990s.  Otherwise, those volumes are "unknown media", and for a FAT32 volume, FORMAT displays `Drive` *drive* `requires BDSYS32.COM`.
+BDOS.SYS, the BASIC Disk Operating System that every BASIC-DOS startup diskette has, supports FAT16 volumes of up to 2Gb on any PC, like COMPAQ DOS 3.31 and MS-DOS 4.0 (PC DOS 3.x's limit was 32Mb, or 65535 sectors).  On an 80386 or later, if the startup drive's root directory also has BDOS32.SYS (as the 1.44M release diskette and the demo hard disk do), BASIC-DOS loads it instead.  BDOS32.SYS also supports FAT32 volumes, and volumes that end beyond cylinder 1023 (eg, about 8Gb with 255 heads and 63 sectors per track, or 504Mb with 16 heads), if the BIOS has the INT 13h extensions, as most have since the mid-1990s.  Otherwise, those volumes are "unknown media", and for a FAT32 volume, FORMAT displays `Drive` *drive* `requires BDOS32.SYS`.
 
-With BDSYS32.COM, a new partition over 32Mb is a FAT32 volume (without `/FAT16`), whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
+With BDOS32.SYS, a new partition over 32Mb is a FAT32 volume (without `/FAT16`), whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
 
-With BDSYS.COM, or with `/FAT16`, new partitions over 32Mb are FAT16 volumes instead (type 06h), which COMPAQ DOS 3.31 and MS-DOS 4.0 or later can use, too, unlike FAT32 volumes.  `/FAT16` applies to every partition that FORMAT creates, but it can't change an existing FAT32 partition (`Drive` *drive* `is a FAT32 partition`).
+With BDOS.SYS, or with `/FAT16`, new partitions over 32Mb are FAT16 volumes instead (type 06h), which COMPAQ DOS 3.31 and MS-DOS 4.0 or later can use, too, unlike FAT32 volumes.  `/FAT16` applies to every partition that FORMAT creates, but it can't change an existing FAT32 partition (`Drive` *drive* `is a FAT32 partition`).
 
-An existing FAT16 partition over 32Mb stays FAT16.  Any FAT16 volume over 32Mb has clusters large enough to need no more than 65524 of them, and `/S` makes it bootable on any PC.  `/S` also copies BDSYS32.COM to it, if the system drive has it, for an 80386 or later.
+An existing FAT16 partition over 32Mb stays FAT16.  Any FAT16 volume over 32Mb has clusters large enough to need no more than 65524 of them, and `/S` makes it bootable on any PC.  `/S` also copies BDOS32.SYS to it, if the system drive has it, for an 80386 or later.
 
 ### Messages
 
@@ -132,7 +132,7 @@ An existing FAT16 partition over 32Mb stays FAT16.  Any FAT16 volume over 32Mb h
 - `Drive` *drive* `can't format` *size*`K diskettes`: the drive's size doesn't allow it
 - `Invalid size (use /F:360, /F:720, /F:1200, or /F:1440)`, or for a new hard disk volume or disk image, `Invalid size`
 - `Invalid cluster size`: `/A` gives the volume too many or too few clusters for its FAT type (see [Choosing a Layout](#choosing-a-layout))
-- `Drive` *drive* `requires BDSYS32.COM`, for a FAT32 volume when BDSYS.COM is running
+- `Drive` *drive* `requires BDOS32.SYS`, for a FAT32 volume when BDOS.SYS is running
 - `Drive` *drive* `is a FAT32 partition`, for `/FAT16`
 - `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
 - `No such volume`: the drive you chose isn't one of the disk's volumes

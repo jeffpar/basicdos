@@ -28,7 +28,8 @@ DOS	segment word public 'CODE'
 	EXTBYTE	<def_drive,scb_locked,prog_user>
 	EXTWORD	<scb_active,ivt_save,r3_stseg,mem_size>
 	EXTLONG	<scb_table,clk_ptr>
-	EXTNEAR	<dos_leave,int_enter,int_leave,next_con>
+	EXTNEAR	<dos_leave,int_enter,int_leave>
+	EXTERNS	<cache_int21>,far
 
 	ASSUME	CS:DOS, DS:DOS, ES:NOTHING, SS:NOTHING
 
@@ -40,9 +41,10 @@ DOS	segment word public 'CODE'
 ; available SCB.  The first time through, CFG_SHELL is used as a fallback,
 ; so even if there are no SHELL definitions, at least one will be loaded.
 ;
-; None of sysinit's code before this point will run again, so first we move
-; our stack up to sysinit_tail and give back the memory below it (see
-; init_free), so that the SHELLs can use that memory too.
+; None of sysinit's code before this point will run again, except cache_int21
+; (if it was installed), which is right before it (see drvinit.asm), so first
+; we move our stack up to one or the other and give back the memory below that
+; (see init_free), so that the SHELLs can use that memory too.
 ;
 ; Inputs:
 ;	DS = our data (see sysinit_high)
@@ -56,15 +58,19 @@ DOS	segment word public 'CODE'
 ; Called by:
 ;	sysinit
 ;
+	EVEN				; (it's also the top of our stack)
 DEFPROC	sysinit_tail,far
-	mov	sp,offset sysinit_tail
-	mov	ax,offset sysinit_tail - 200h
+	mov	es,[dos_seg]
+	ASSUME	ES:DOS
+	mov	ax,offset cache_int21
+	cmp	es:[mem_size],64	; 64K or less?
+	ja	si14b			; no
+	mov	ax,offset sysinit_tail	; yes, so cache_int21 isn't installed
+si14b:	mov	sp,ax
+	sub	ax,200h
 	call	init_free
 
 	sub	sp,size SPB		; alloc SPB from the stack
-
-	mov	es,[dos_seg]
-	ASSUME	ES:DOS
 ;
 ; Lock the SCB until we're done: once a SHELL has been started, a yield in
 ; any DOS call we make (eg, a deferred yield on a full unlock) would switch to
@@ -584,202 +590,6 @@ DEFPROC	env_free
 	pop	es
 ef9:	ret
 ENDPROC	env_free
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; def_sessions
-;
-; Without a "SESSIONS=" line, there's a session for each console (one for
-; each "SHELL=" line in CFG_FILE, or just one without any; see next_con), plus
-; 4 for the filters of pipelines, unless the PIPE driver isn't loaded (eg,
-; SKIP=PIPE), or only 1 with 64K of memory or less (enough for a pipeline
-; like "DIR | MORE"), plus 4 more with more than 256K of memory (eg, for START
-; and MEMTESTS), since each one costs only about 80 bytes of the kernel's block
-; (plus a ring 0 stack at ring 3).
-;
-; Inputs:
-;	DS = our data (see sysinit_high)
-;
-; Outputs:
-;	AX = default number of sessions
-;
-; Modifies:
-;	AX, DI
-;
-; Called by:
-;	sysinit
-;
-DEFPROC	def_sessions
-	ASSUME	DS:NOTHING, ES:NOTHING
-	push	bx
-	push	dx
-	push	es
-	sub	bx,bx
-ds1:	call	next_con		; another SHELL line?
-	inc	bx			; (carry unchanged)
-	jnc	ds1			; yes
-	dec	bx			; BX = number of SHELL lines
-	jnz	ds3
-	inc	bx			; but there's always one console
-ds3:	mov	ax,BIOS
-	mov	es,ax
-	ASSUME	ES:BIOS
-	les	di,[DD_LIST]
-	ASSUME	ES:NOTHING
-ds4:	cmp	di,-1			; end of device list?
-	je	ds8			; yes, so PIPE isn't loaded
-	cmp	word ptr es:[di].DDH_NAME,4950h
-	jne	ds5			; it doesn't start with "PI"
-	cmp	word ptr es:[di].DDH_NAME+2,4550h
-	je	ds7			; and it continues with "PE"
-ds5:	les	di,es:[di]		; on to the next device
-	jmp	ds4
-ds7:	inc	bx			; 1 for a pipeline's filter
-	cmp	ds:[mem_size],64	; 64K or less?
-	jbe	ds8a			; yes, so that's all
-	add	bx,3			; no, so 3 more
-ds8:	cmp	ds:[mem_size],256	; more than 256K of memory?
-	jbe	ds8a			; no
-	add	bx,4			; yes, so 4 more sessions
-ds8a:	xchg	ax,bx			; AX = number of sessions
-	cmp	ax,MAX_SESSIONS		; more than the limit?
-	jbe	ds9			; no
-	mov	ax,MAX_SESSIONS
-ds9:	pop	es
-	pop	dx
-	pop	bx
-	ret
-ENDPROC	def_sessions
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; cache_int21
-;
-; The sole purpose of this function is to intercept OPEN and READ requests
-; that occur during our DOSUTIL LOAD operations, which we also know will be
-; completely sequential (and therefore our caching logic can be very simple).
-;
-; This allows us to preload multiple copies of COMMAND.COM into memory without
-; having to reread the file from disk every time.  Since we run on the caller's
-; stack, we get our data segment (or selector) from init_data.
-;
-; Inputs:
-;	AH = DOS function #
-;
-; Outputs:
-;	Varies (function-specific)
-;
-; Modifies:
-;	AX, DX (or what the function passed on modifies)
-;
-; Called by:
-;	sysinit (installs it)
-;
-DEFPROC	cache_int21,FAR
-	cmp	ah,DOS_HDL_OPEN
-	jne	ci2
-
-	push	ax
-	push	cx
-	push	si
-	push	di
-	push	es
-	mov	si,dx
-	DOSUTIL	STRLEN			; AX = length of string at DS:SI
-	xchg	cx,ax			; CX = length
-	les	di,[pCacheFile]		; ES:DI -> previous filename, if any
-	sub	ax,ax			; AX = 0 (no active cache data)
-	test	di,di			; is there a previous filename?
-	jz	ci1			; no
-	repe	cmpsb			; does previous filename match current?
-	jne	ci1			; no
-	mov	ax,[pCacheData]._OFF	; yes, init active cache data
-ci1:	mov	es,cs:[init_data]
-	ASSUME	ES:DOS
-	mov	[pCacheActive]._OFF,ax
-	mov	ax,[pCacheData]._SEG
-	mov	[pCacheActive]._SEG,ax
-	mov	ax,[cbCacheData]
-	mov	[cbCacheActive],ax
-	mov	[pCacheFile]._OFF,dx	; in any case, remember this filename
-	mov	[pCacheFile]._SEG,ds
-	pop	es
-	ASSUME	ES:NOTHING
-	pop	di
-	pop	si
-	pop	cx
-	pop	ax
-	jmp	ci9
-
-ci2:	cmp	ah,DOS_HDL_SEEK
-	jne	ci4
-	cmp	[pCacheActive]._OFF,0	; is the cached file open?
-	je	ci9			; no
-;
-; Only SEEK_BEG and SEEK_END are supported (with offsets in DX), since those
-; are the only methods load_program uses.
-;
-	push	bx
-	push	es
-	mov	es,cs:[init_data]
-	ASSUME	ES:DOS
-	mov	bx,dx			; BX = offset
-	sub	al,SEEK_END
-	cmp	al,1			; carry set if SEEK_END
-	sbb	ax,ax
-	and	ax,[cbCacheData]
-	add	bx,ax			; BX = new position
-	mov	ax,[pCacheData]._OFF
-	add	ax,bx
-	mov	[pCacheActive]._OFF,ax
-	mov	ax,[cbCacheData]
-	sub	ax,bx
-	mov	[cbCacheActive],ax
-	xchg	ax,bx			; DX:AX = new position
-	sub	dx,dx
-	pop	es
-	ASSUME	ES:NOTHING
-	pop	bx
-	jmp	short ci10		; (carry is clear)
-
-ci4:	cmp	ah,DOS_HDL_READ
-	jne	ci9
-
-	push	cx
-	push	si
-	push	di
-	push	ds
-	push	es
-	push	ds
-	pop	es
-	mov	di,dx			; ES:DI -> destination
-	lds	si,[pCacheActive]	; DS:SI -> source data
-	test	si,si			; does any source data exist?
-	stc
-	jz	ci8			; no
-	mov	ax,cx			; AX = # bytes to copy
-	cmp	ax,[cbCacheActive]	; do we have as much data as requested?
-	jbe	ci3			; yes
-	mov	ax,[cbCacheActive]	; no
-ci3:	mov	cx,ax
-	rep	movsb
-	mov	es,cs:[init_data]
-	ASSUME	ES:DOS
-	sub	[cbCacheActive],ax
-	add	[pCacheActive]._OFF,ax
-	ASSERT	NC
-	ASSUME	ES:NOTHING
-ci8:	pop	es
-	pop	ds
-	pop	di
-	pop	si
-	pop	cx
-	jnc	ci10
-
-ci9:	pushf
-	call	[pCacheInt21]
-ci10:	ret	2
-ENDPROC	cache_int21
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

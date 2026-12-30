@@ -76,8 +76,8 @@
 #
 [ROOT]
 BDCONF
-src/os/dev/obj/BDIO.COM
-src/os/dos/obj/BDSYS.COM
+src/os/dev/obj/BDIO.SYS
+src/os/dos/obj/BDOS.SYS
 
 [BD/BIN]
 src/os/cmd/obj/COMMAND.COM

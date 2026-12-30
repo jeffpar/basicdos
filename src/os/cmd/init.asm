@@ -17,7 +17,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<ctrlc,bootTime,addHist>
+	EXTNEAR	<ctrlc,bootTime,addHist,callUpper,initFPU>
 	EXTBYTE	<CMD_PATH,MSG_DRIVE,RES_HEAP,RES_END,OVL_PATH>
 	EXTBYTE	<CORE_TAIL,OVL_BEG,OVL_END>
 	EXTWORD	<CMD_REFS,CODE_DS,TAIL_END>
@@ -166,30 +166,12 @@ ci4:	mov	bx,ds:[PSP_HEAP]
 	mov	dl,1
 	int	21h
 ;
-; Get the address of the FPU driver's function table (FPUTBL), which the
-; code generator uses for all floating-point operations; each copy keeps its
-; own pointer, in its PSP (PSP_FPUTBL), since shared code can't be written.
-; If there's no FPU driver, PSP_FPUTBL remains zero, which also disables
-; doubles (see getNextToken and genExpr), and so does loading only the core,
-; which leaves out the generators that doubles need (see gendbl.asm).
+; Get the FPU driver's function table (see initFPU, which isn't part of the
+; core); if only the core was loaded, PSP_FPUTBL remains zero.
 ;
-	push	bx
-	cmp	word ptr ss:[PSP_CODESIZE],offset DGROUP:CORE_INIT
-	jbe	ci5			; only the core was loaded
-	mov	dx,offset FPU_NAME	; DS:DX -> FPU_NAME (DS = CS)
-	mov	ax,DOS_HDL_OPENRO
-	int	21h
-	jc	ci5
-	xchg	bx,ax			; BX = handle
-	push	ss
 	pop	ds
-	mov	si,PSP_FPUTBL		; DS:SI -> PSP_FPUTBL
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETFPU
-	int	21h			; DH = FPU type
-	mov	ah,DOS_HDL_CLOSE
-	int	21h
-ci5:	pop	bx
-	pop	ds
+	mov	ax,offset initFPU
+	call	callUpper
 
 	test	[bx].CMD_FLAGS,CMD_SINGLE
 	jz	ci5a
@@ -405,7 +387,6 @@ ie8b:	cmp	byte ptr [si+1],CHR_SPACE
 ie9:	ret
 ENDPROC	initEnv
 
-	DEFSTR	FPU_NAME,<"FPU:",0>
 ;
 ; MKOVL.COM looks for this in the image, to build COMMAND.OVL (see mkovl.asm).
 ;

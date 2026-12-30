@@ -3,12 +3,12 @@
 	'   SYS drive: [/B] [/D]
 	'
 	' Creates a BDCONF on drive D$ that sets PATH$ to D$'s BD folders,
-	' unless D$ already has a BDCONF.  Then copies BDIO.COM,
-	' BDSYS.COM, BDSYS32.COM, and the BD folder from the system drive
+	' unless D$ already has a BDCONF.  Then copies BDIO.SYS,
+	' BDOS.SYS, BDOS32.SYS, and the BD folder from the system drive
 	' (V$, which COMMAND.COM was loaded from), replacing any copies on D$,
 	' and gives D$'s boot sector V$'s boot code, keeping D$'s BPB.
 	' BD\BIN\COMMAND.COM is normally the first file in the BD folder, so
-	' it's copied next after those.  BDSYS32.COM (for an 80386) is copied
+	' it's copied next after those.  BDOS32.SYS (for an 80386) is copied
 	' only if V$ has it, to a FAT32 volume or one over 720K.  Symbol files
 	' (*.SYM, which a hard disk has for DEBUG) aren't copied.
 	' /B updates only the boot sector.
@@ -112,13 +112,13 @@
 50	Q$ = D$ + PC$ + "PCBOOT.BIN"
 	IF X = 0 THEN GOTO 100
 	IF EXISTS(Q$) THEN MS$ = "Drive " + D$ + " already has dual-boot" : GOTO 970
-	IF INSTR(T$, "BDIO    COM") OR INSTR(T2$, "BASIC-DOS") THEN GOTO 920
+	IF INSTR(T$, "BDIO    ") OR INSTR(T2$, "BASIC-DOS") THEN GOTO 920
 	' If D$ already has this boot sector, compare the system files, too, up
 	' to the first difference (a different boot sector always needs SYS,
 	' and so does a missing BDCONF (J$))
 100	G$ = PC$ + "BD" + PC$ + "BIN" : J$ = D$ + PC$ + "BDCONF"
-	' X3 is 1 if D$ needs BDSYS32.COM, too (N is 0 if D$ is over 32Mb)
-	X3 = 0 : IF F OR ((N = 0 OR N > 1440) AND EXISTS(V$ + PC$ + "BDSYS32.COM")) THEN X3 = 1
+	' X3 is 1 if D$ needs BDOS32.SYS, too (N is 0 if D$ is over 32Mb)
+	X3 = 0 : IF F OR ((N = 0 OR N > 1440) AND EXISTS(V$ + PC$ + "BDOS32.SYS")) THEN X3 = 1
 	IF BO = 2 THEN GOTO 300
 	IF B1$ <> T$ OR B2$ <> T2$ OR B3$ <> T3$ THEN GOTO 200
 	IF F <> 0 AND (B4$ <> T4$ OR B5$ <> T5$ OR B6$ <> T6$) THEN GOTO 200
@@ -158,7 +158,7 @@
 	PRINT #1, P$; "SAMPLES"; CHR$(34)
 	PRINT #1, "SHELL=BD\BIN\COMMAND.COM"
 	CLOSE #1
-310	' Copy BDIO.COM, BDSYS.COM, and BDSYS32.COM (and skip COMMAND.COM,
+310	' Copy BDIO.SYS, BDOS.SYS, and BDOS32.SYS (and skip COMMAND.COM,
 	' which is copied with the rest of BD\BIN)
 	FOR I = 1 TO 4 : GOSUB 500 : IF I < 3 + X3 THEN GOSUB 600
 	NEXT
@@ -228,7 +228,7 @@
 	' Get the paths of file N$ in folder H$ on D$ (F$) and V$ (S$)
 510	F$ = D$ + H$ + PC$ + N$ : S$ = V$ + H$ + PC$ + N$
 	RETURN
-	DATA "BDIO.COM", 7, "BDSYS.COM", 7, "BDSYS32.COM", 7
+	DATA "BDIO.SYS", 7, "BDOS.SYS", 7, "BDOS32.SYS", 7
 	DATA "COMMAND.COM", 1
 	DATA "BIN", 1, "BAS", 2, "DLL", 4, "FNT", 5, "SYS", 3
 	DATA "DEMOS", 6, "SAMPLES", 7
