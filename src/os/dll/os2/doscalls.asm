@@ -11,7 +11,7 @@
 ; NE programs OS/2's DOSCALLS functions, at OS/2's ordinals, as far as
 ; BASIC-DOS can provide them: each function turns an OS/2 call into DOS
 ; calls.  The NE loader finds it in the system drive's BD\DLL directory (or
-; the one that a "LIBPATH=" line in BDCONF names) when a program imports
+; the one that a "LIBPATH=" line in BDSYS names) when a program imports
 ; from the DOSCALLS module (see ne_lib).
 ;
 ; OS/2 functions are far procedures that use the Pascal calling convention:

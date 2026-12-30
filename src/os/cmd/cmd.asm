@@ -237,6 +237,23 @@ DEFPROC	cleanUp
 	push	ss
 	pop	es
 	push	ax
+;
+; If we successfully loaded another program but then ran into some error
+; before we could start the program, we MUST clean it up, and the best way
+; to do that is to let normal termination processing free all the resources.
+;
+; So we execute it with a "suicide" option, setting its CS:IP to our own
+; termination code at cx8 (not the program's at PSP:0, since a PSP's selector
+; can't be a CS in protected mode); its AX is zero, and so is its exit code.
+; cmdExec does nothing if there's no such program; otherwise, it restores the
+; original STD handles, so we must do this before restoring AX's.
+;
+	push	dx
+	mov	bp,ds:[PSP_HEAP]
+	mov	[bp].EXECDATA.EPB_INIT_IP.LW,offset cx8
+	mov	[bp].EXECDATA.EPB_INIT_IP.HW,cs
+	call	cmdExec			; this should be a very fast "EXEC"
+	pop	dx
 	sub	cx,cx			; CX = error (none yet)
 	mov	bx,5
 cu1:	shr	dx,1			; leave this handle open?
@@ -268,24 +285,7 @@ cu2a:
 	jz	cu3
 	mov	byte ptr [si],'<'
 cu3:	call	syncFiles		; update OPEN files, too
-;
-; If we successfully loaded another program but then ran into some error
-; before we could start the program, we MUST clean it up, and the best way
-; to do that is to let normal termination processing free all the resources.
-;
-; So we execute it with a "suicide" option, setting its CS:IP to its own
-; termination code at PSP:0.
-;
-	mov	cx,[bx].CMD_PROCESS	; does a loaded program exist?
-	jcxz	cu9			; no
-	push	bx
-	mov	bp,bx
-	lea	bx,[bx].EXECDATA
-	mov	[bx].EPB_INIT_IP.LW,0	; set the program's CS:IP to PSP:0
-	mov	[bx].EPB_INIT_IP.HW,cx
-	call	cmdExec			; this should be a very fast "EXEC"
-	pop	bx
-cu9:	popf
+	popf
 	ret
 ENDPROC	cleanUp
 
@@ -1352,7 +1352,7 @@ ENDPROC	getToken
 ;	Any
 ;
 ; Called by:
-;	main (via cmdExitCode), KEYWORD_TOKENS (EXIT)
+;	cleanUp (via cx8), main (via cmdExitCode), KEYWORD_TOKENS (EXIT)
 ;
 DEFPROC	cmdExit
 	TESTSW	<'R'>			; /R?

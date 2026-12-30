@@ -548,7 +548,11 @@ ENDPROC	utl_qrymem
 ;		its PSP_FCB1 while PSP_BASIC is set
 ;		REG_BX, with REG_AL = 1, = the number (from 1) of the session
 ;		whose console it uses (its own, unless it's a session, like a
-;		pipeline's, that uses the one its parent does); or with
+;		pipeline's, that uses the one its parent does), and
+;		REG_CH = nonzero if the session is waiting (1 if it can't
+;		change its console's mode until another session's program
+;		gives up the screen, or 0FFh, eg, for a key, or for time to
+;		pass), or zero if it can run; or with
 ;		REG_AL = 2, the program's ID (see NM_USERS), or zero if the
 ;		session has no such program
 ;	On failure, carry set (ie, invalid session, file, or library #)

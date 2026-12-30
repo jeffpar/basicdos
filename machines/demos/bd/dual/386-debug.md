@@ -36,7 +36,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [COMPAQ DeskPro 386 with Dual Monitors](../)
 - **COMPAQ DeskPro 386 with Dual Monitors and VT100 Debugger**
 
-### **BDCONF** from the BASIC-DOS Dual-Monitor Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Dual-Monitor Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DUALDEBUG"] }}

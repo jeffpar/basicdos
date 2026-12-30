@@ -105,7 +105,7 @@ DDERR_NOTREADY	equ	80h	; Drive not ready (aka timeout)
 ; Device driver packet for the INIT command
 ;
 ; For built-in drivers, DDPI_BUFPTR is a scratch buffer, and DDP_PTR points to
-; the BDCONF text (null-terminated, and empty if there's no BDCONF);
+; the BDSYS text (null-terminated, and empty if there's no BDSYS);
 ; for DEVICE= drivers (single-header .SYS files with a DDH at offset 0),
 ; DDPI_BUFPTR points to the ASCIIZ arguments, and DDPI_END must be returned
 ; in the driver's own segment; a block driver gets the drive # of its first
@@ -148,6 +148,16 @@ COMDBG_PORT	equ	03F8h	; the port's base
 ; one alone).
 ;
 IOCTL_PARMS	equ	0B3h	; COM and LPT: get (or for LPT, set) settings
+;
+; IOCTL_SETKEYS with CL = SETKEYS_SWITCH switches to a console, giving it the
+; screen and the keyboard, as the switch hotkey (SHIFT-TAB) would, and makes
+; CTRL-ESC switch back to the console of the session that asked, until that
+; session's program ends (the session manager, which asks for its own console
+; when it starts, and then for the console of a session to show).  For a COM
+; port's consoles, the keys are CTRL-\ and CTRL-] (see HOME_KEY).  It fails if
+; the two consoles aren't on the same screen (or terminal).
+;
+SETKEYS_SWITCH	equ	10h
 ;
 ; DDINT_UTIL functions, for a driver that doesn't otherwise need DOSFUNC
 ; (the same as DOS_UTL_WAIT, DOS_UTL_LOCK, and DOS_UTL_UNLOCK)

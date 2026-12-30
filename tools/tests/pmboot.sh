@@ -2,7 +2,7 @@
 #
 # Usage: tools/tests/pmboot.sh [ibm5170 or compaq386] [pc.js arguments...]
 #
-# Boots BASIC-DOS on a 2Mb machine (an IBM PC AT by default) from a floppy whose BDCONF has no "CPU=8088" line,
+# Boots BASIC-DOS on a 2Mb machine (an IBM PC AT by default) from a floppy whose BDSYS has no "CPU=8088" line,
 # so that devinit switches to protected mode after CPU initializes (see CPU_PMODE in src/os/dev/386dev.asm,
 # and docs/bdtech/mmu), initializes the rest of the drivers in protected mode, and jumps to sysinit in protected mode,
 # with BASIC-DOS's console on COM1 (ie, this terminal).  An exception that CPU can't handle prints "CPU fault" and
@@ -21,7 +21,7 @@ cfg=tools/pc/disks/pmboot
 obj=src/os/dev/OBJ
 rm -rf $cfg
 mkdir -p $cfg || exit 1
-printf 'CON=COM1:9600,N,8,1\r\nPATH$="A:\\BD\\BIN"\r\nSHELL=BD\\BIN\\COMMAND.COM\r\n' > $cfg/BDCONF
+printf 'CON=COM1:9600,N,8,1\r\nPATH$="A:\\BD\\BIN"\r\nSHELL=BD\\BIN\\COMMAND.COM\r\n' > $cfg/BDSYS
 cpu=286
 [ $machine = compaq386 ] && cpu=386
 devinit=$(node tools/misc/chkdev.js --devinit=$cpu) || exit 1

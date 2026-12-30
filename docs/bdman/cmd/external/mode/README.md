@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/mode/
 
 > MODE [*device*:[*options*]]
 
-Sets a device's *options*, or without any, prints its settings.  The *device* is `CON:` (the display), a serial port (`COM1:` to `COM4:`), or a parallel port (`LPT1:` to `LPT3:`), and its *options* follow the colon, as they do wherever a device's name has settings (eg, `MODE COM1:9600,N,8,1`, `OPEN "COM1:9600,N,8,1"`, or `CON=COM1:9600,N,8,1` in BDCONF).  MODE also accepts a space there, as DOS does, but most other commands don't, since a space separates their arguments.  MODE also plays or stops a [sound](#sound-options), which has no device.  Any other argument is a [usage error](../../#usage-errors).
+Sets a device's *options*, or without any, prints its settings.  The *device* is `CON:` (the display), a serial port (`COM1:` to `COM4:`), or a parallel port (`LPT1:` to `LPT3:`), and its *options* follow the colon, as they do wherever a device's name has settings (eg, `MODE COM1:9600,N,8,1`, `OPEN "COM1:9600,N,8,1"`, or `CON=COM1:9600,N,8,1` in BDSYS).  MODE also accepts a space there, as DOS does, but most other commands don't, since a space separates their arguments.  MODE also plays or stops a [sound](#sound-options), which has no device.  Any other argument is a [usage error](../../#usage-errors).
 
 ### Current Settings
 

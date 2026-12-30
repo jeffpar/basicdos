@@ -9,7 +9,7 @@ permalink: /docs/bdman/cmd/external/net/
 > NET USE [*drive*: \\\\*host*\\*share* [*password* \| \*] [/U:*user*] \| *drive*: /D]  
 > NET STAT
 
-Connects the network drive to a shared directory (a *share*) on a server, or disconnects it.  The network drive is the drive that [SMB.SYS](../../../cfg/#smb) adds when BDCONF loads it (the drive after the others, eg, D: on a machine with drives A: through C:), and it isn't ready until NET USE connects it.  For example:
+Connects the network drive to a shared directory (a *share*) on a server, or disconnects it.  The network drive is the drive that [SMB.SYS](../../../cfg/#smb) adds when BDSYS loads it (the drive after the others, eg, D: on a machine with drives A: through C:), and it isn't ready until NET USE connects it.  For example:
 
 	NET USE D: \\BASICDOS.COM\WORK
 	NET USE

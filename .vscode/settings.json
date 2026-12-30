@@ -1656,6 +1656,7 @@
     "RXSTART",
     "RXSTOP",
     "SAHF",
+    "SAKURA",
     "SALC",
     "SATTR",
     "SBLK",

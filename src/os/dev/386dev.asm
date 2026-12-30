@@ -10,7 +10,7 @@
 ; This is the first built-in driver, and the first of two CPU drivers (see
 ; cpu.inc); it stores the processor type in CPU_HWTYPE and CPU_TYPE, and on
 ; an 80286 or later, unless real mode is requested (by an R at the boot
-; message, or a "CPU=8088" line in BDCONF without a P at the boot message),
+; message, or a "CPU=8088" line in BDSYS without a P at the boot message),
 ; with at least 256K of conventional memory (after any "MEMSIZE=" line), it
 ; enables A20, builds its PMB table, GDT, IDT, LDT, and TSS in the system
 ; area (the last whole 64K of conventional memory), checks that it can switch

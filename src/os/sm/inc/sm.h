@@ -7,99 +7,110 @@
  *
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
- * The session manager's screen is the VGA's mode 12h (640x480, 16 colors),
- * in four quadrants: the programs that can be started, at the top left (below
- * the BASIC-DOS version), the ones that are running, at the top right, and
- * two sessions' consoles, at the bottom.  The assembly definitions are in
- * ..\..\INC\SM.INC.
+ * The screen is like OS/2 1.0's Program Selector: a title, a line of help, and
+ * two boxes, with the programs that can be started on the left, and the ones
+ * that are loaded on the right.  The boxes end above the last row, which has
+ * the system's memory (or a message) and the selected program's details.
  */
 
-#define SM_MODE         0x12    /* the video mode */
-#define SCR_W           640
-#define SCR_H           480
+#define SCR_COLS        80      /* the size of the console that we need */
+#define MIN_ROWS        20
 
-/*
- * Without a VGA, it's an EGA's mode 10h (640x350, 16 colors if the EGA has
- * more than 64K), which has fewer rows for the lists.
- */
-#define SM_EGAMODE      0x10
-#define EGA_H           350
+#define TITLE_ROW       2
+#define HELP_ROW        4
+#define BOX_ROW         6       /* the top of both boxes */
+#define LIST_ROW        9       /* the first item of both lists */
+#define LIST_ROOM       (LIST_ROW + 2)  /* rows that aren't for items */
 
-/*
- * The bottom quadrants: each one shows a console of 40x25 cells of 8x8
- * pixels (as wide as the quadrant), below a title.  VIEW_H is the height
- * of the console, and VIEW_Y and TITLE_Y are where it and its title start,
- * measured from the bottom of the screen, whose last row of text (HELP_Y)
- * describes the keys.
- */
-#define VIEWS           2
-#define VIEW_W          (SCR_W / VIEWS)
-#define VIEW_H          200
-#define VIEW_Y          (scrh - 214)
-#define TITLE_Y         (VIEW_Y - 14)
-#define TITLE_H         12
-#define HELP_Y          (scrh - 11)
-
-/*
- * The top quadrants: each one has a list, in columns of (scrh - LIST_ROOM) /
- * ROW_H rows, centered below its heading (HEAD_Y).
- */
 #define LISTS           2
 #define L_PROGS         0
-#define L_RUNNING       1
-#define LIST_W          (SCR_W / LISTS)
-#define VER_Y           4
-#define HEAD_Y          20
-#define LIST_Y          36
-#define ROW_H           10
-#define LIST_ROOM       (LIST_Y + 214 + 14 + 6)
-
-#define PROG_COLS       3       /* columns of programs, */
-#define PROG_CHARS      10      /* and the characters in each one */
-#define RUN_CHARS       21      /* (the running programs have one column) */
+#define L_LOADED        1
 
 /*
  * The programs are COMMAND and the BAS files in PATH (up to MAX_PROGS of
  * them, from up to MAX_DIRS directories), and each one starts in a new
- * session, on a console of NEW_CON.
+ * session, on a console of NEW_CON, which takes the screen, and gives it back
+ * when it closes (as START's does).
  */
 #define MAX_PROGS       96
 #define MAX_DIRS        12
 #define MAX_SESSIONS    64
-#define NEW_CON         "CON:40,25,0,2,0"
-#define COMMAND         "COMMAND.COM"
-#define FFB_NAME        30      /* the name's offset in an FFB (43 bytes) */
+#define NEW_CON         "CON:80,25,0,2,1"
+#define COMMAND         "COMMAND"
+#define COMMAND_COM     "%c:\\BD\\BIN\\COMMAND.COM"
+#define TITLE_LEN       8       /* the length of the longest name */
+#define STATE_COL       26      /* where a loaded program's state is */
+#define SIZE_COL        23      /* where a program's size ends */
+#define SHOW_LEN        38      /* the room below each list (see show) */
+#define FIND_TICKS      9       /* the longest delay (0.5 sec) in a search */
+#define FFB_DATE        24      /* offsets in an FFB (43 bytes) */
+#define FFB_SIZE        26
+#define FFB_NAME        30
 
 /*
- * Colors (the VGA's default palette).  Colors 8-15 aren't ours: they change
- * while a console in a window is in a graphics mode (see WGFX_COLOR).
+ * Colors (attributes), which are OS/2 1.0's, except that a monochrome adapter
+ * or a terminal needs C_REV for the item with the cursor.
  */
-#define C_BLACK         0
-#define C_BLUE          1
-#define C_CYAN          3
-#define C_GRAY          7
+#define C_TEXT          0x07
+#define C_BAS           0x02    /* BAS programs (an MDA shows it as C_TEXT) */
+#define C_FRAME         0x03    /* boxes, headings, and help */
+#define C_BAR           0x70    /* the top row */
+#define C_CURSOR        0x5E
+#define C_REV           0x70
+#define C_HELP          0x13
+#define MODE_MONO       7
 
 /*
- * Characters (in the 8x8 font)
+ * Characters
  */
-#define CH_ACTIVE       0x10    /* marks the session that has the keyboard */
-#define CH_RIGHT        0x1A    /* there are more columns to the right, */
-#define CH_LEFT         0x1B    /* or the left */
+#define CH_BULLET       0xFE
+#define CH_UP           0x18
+#define CH_DOWN         0x19
+#define CH_BAR          0xB3
 
 /*
- * Keys: the scan codes that follow a zero (see sm_key), and a trapped key's
- * SHIFT and CTRL states (see sm_trapkeys)
+ * Keys: the scan codes that follow a zero (see sm_key)
  */
 #define KEY_TAB         9
 #define KEY_ENTER       13
+#define KEY_CTRLD       4
+#define KEY_CTRLE       5
+#define KEY_CTRLS       19
+#define KEY_CTRLX       24
 #define KEY_ESC         27
-#define SCAN_TAB        0x0F
+#define KEY_HOME_VKD    "Ctrl-Esc"      /* the names of the drivers' keys */
+#define KEY_HOME_COM    "Ctrl-]"        /* for returning to our screen */
+#define SCAN_F1         0x3B
+#define SCAN_HOME       0x47
 #define SCAN_UP         0x48
+#define SCAN_PGUP       0x49
 #define SCAN_LEFT       0x4B
 #define SCAN_RIGHT      0x4D
+#define SCAN_END        0x4F
 #define SCAN_DOWN       0x50
-#define TRAP_SHIFT      0x0300
-#define TRAP_CTRL       0x0400
+#define SCAN_PGDN       0x51
+
+/*
+ * The console's IOCTLs (see devapi.inc and dev.inc, and sm_ioctl)
+ */
+#define IOCTL_GETDIM    0xD1    /* returns columns (LO) and rows (HI) */
+#define IOCTL_SCROLL    0xD6    /* clears the screen, if both are 0 */
+#define IOCTL_GETCOLOR  0xD7    /* returns the attributes */
+#define IOCTL_SETCOLOR  0xD8    /* attributes; bits to set */
+#define IOCTL_SETPOS    0xD9    /* column (LO), row (HI); cursor */
+#define CUR_HIDE        0
+#define CUR_SHOW        1
+#define IOCTL_GETMODE   0xDA    /* what to return */
+#define GETMODE_MODE    0
+#define GETMODE_BIOS    3       /* (which only a video console returns) */
+#define GETMODE_HAS     5       /* the mode, if the adapter has it */
+#define MODE_EGA        0x0D    /* modes that an EGA or VGA has */
+#define MODE_VGA        0x12
+#define IOCTL_SETKEYS   0xDD    /* SETKEYS_* */
+#define SETKEYS_RAW     0x01
+#define SETKEYS_SWITCH  0x10
+#define STDOUT          1
+#define ERR_USAGE       80      /* (see dosapi.inc) */
 
 /*
  * SYSINFO (see DOS_UTL_QRYSCB in dosapi.inc)
@@ -119,35 +130,36 @@ struct sysinfo {
 };
 
 /*
+ * What sm_qryscb returns: the names are padded with spaces (see refresh)
+ */
+struct sesinfo {
+    char name[8];               /* its program's name */
+    char bas[8];                /* the BAS or BAT file's, if any */
+    unsigned kb;                /* its memory, in K */
+    char waiting;               /* nonzero if it's waiting (eg, for a key) */
+#define WAITID_MODE       1       /* (for another to give up the screen) */
+    char pad;
+};
+#define FILEINFO_LEN    22      /* (see query.inc) */
+
+/*
  * Functions in SMLIB.ASM
  */
 int  sm_sysinfo(struct sysinfo *);
 int  sm_version(int *);
-int  sm_qryscb(int, char *, long *);
+int  sm_qryscb(int, struct sesinfo *);
+unsigned sm_memfree(void);
+int  sm_fileinfo(int, char *);
 int  sm_getcsn(void);
 int  sm_isshell(void);
 int  sm_sysdrive(void);
-int  sm_getmode(int);
-int  sm_setmode(int);
-int  sm_mouse(int, int *, int *, int *);
+int  sm_switchar(void);
+int  sm_ioctl(int, int, int, int);
+void sm_print(char *);
 int  sm_key(void);
 void sm_sleep(int);
-int  sm_tick(void);
+unsigned sm_ticks(void);
 int  sm_open(char *);
 void sm_close(int);
-int  sm_haskeys(int);
-int  sm_setkeys(int);
-int  sm_trapkeys(int, int *);
 int  sm_find(char *, char *, int);
 int  sm_start(char *, char *);
-
-/*
- * Functions in GFX.DLL (see SM.DEF's IMPORTS), which every program shares,
- * with a copy of its data for each session (its console)
- */
-int  far pascal GfxInit(void);
-void far pascal GfxFill(int, int, int, int, int);
-void far pascal GfxText(int, int, char far *, int, int);
-int  far pascal GfxAttach(int, int);
-int  far pascal GfxOpen(int, int, int, int);
-void far pascal GfxClose(int);

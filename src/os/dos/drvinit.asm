@@ -83,7 +83,7 @@ ENDPROC	cnt_devices
 ;
 ; cmp_cfg
 ;
-; Checks whether a BDCONF line starts with a setting.
+; Checks whether a BDSYS line starts with a setting.
 ;
 ; Inputs:
 ;	CS:SI -> length-prefixed setting (eg, CFG_DEVICE), ES:DI -> line
@@ -115,7 +115,7 @@ ENDPROC	cmp_cfg
 ;
 ; load_devices
 ;
-; Load the driver in every "DEVICE=" setting, in BDCONF order.  Unlike
+; Load the driver in every "DEVICE=" setting, in BDSYS order.  Unlike
 ; the BDIO drivers, these are single-header device files (with no
 ; relocations), starting with a DDH whose REQUEST handler also handles
 ; DDC_INIT; DDH_NEXT_OFF must be FFFFh, or a JMP SHORT in a dual-mode .COM
@@ -128,7 +128,7 @@ ENDPROC	cmp_cfg
 ; any failure is reported.
 ;
 ; A V (or "?") at the boot message sets every driver's DDPI_VERBOSE, so that
-; it acts as if it had a /V argument (a "?" also steps through BDCONF's
+; it acts as if it had a /V argument (a "?" also steps through BDSYS's
 ; lines before they're used; see multi_cfg).  A "SWITCHES=/V" line does the
 ; same, but only for the DEVICE= lines after it, so we process both settings
 ; in one pass through the lines; any other SWITCHES= value is ignored.

@@ -26,21 +26,30 @@ CODE	segment para public 'CODE'
 ; vkdwin.asm, vkdgfx.asm, vkdopen.asm, and vkdfocus.asm), which is linked
 ; after this module.
 ;
-	EXTNEAR	<chk_blocked,chk_context,chk_graphics,chk_vpage,get_frame>
+	EXTNEAR	<chk_blocked,chk_context,chk_vpage,get_frame>
 	EXTNEAR	<get_sesctx,scroll,set_curtype,set_geometry,set_slot,get_text>
 	EXTNEAR	<slot_addr,save_screen,unlock_bios,get_biosdata>
 	EXTNEAR	<chk_opt,chk_output,chk_mode,set_pmode,save_ctx>
 	EXTNEAR	<update_biosdata,update_context,update_curtype,update_mode>
-	EXTNEAR	<video_ctx,wait_focus,write_char,write_context>
+	EXTNEAR	<lock_ses,unlock_ses,unlock_both,wait_mode>
+	EXTNEAR	<video_ctx,wait_focus,write_char,write_context,write_run>
 	EXTNEAR	<write_curpos,get_vbuf,free_vbuf,next_page,next_place>
 	EXTNEAR	<open_nofocus,close_focus,close_sound,show_other,set_font>
 	EXTNEAR	<ddvkd_traps,ddvkd_focus,chk_offpage,get_bpage>
-	EXTNEAR	<gfx_getclr,gfx_getmode,gfx_request,gfx_setclr,gfx_setmode>
+	EXTNEAR	<gfx_getmode,gfx_request,gfx_setmode>
+	IF	ENABLE_WINDOWS
+	EXTNEAR	<gfx_getclr,gfx_setclr>
+	ELSE
+	EXTNEAR	<ddvkd_getclr,ddvkd_setclr>
+gfx_getclr	equ	ddvkd_getclr
+gfx_setclr	equ	ddvkd_setclr
+	ENDIF
+	EXTNEAR	<hid_int10>
 ;
 ; The driver's screen functions (see vkdscr.asm), linked after this module.
 ;
 	EXTNEAR	<draw_border,draw_cursor,get_curpos,move_cursor,update_cursor>
-	EXTNEAR	<get_cursor>
+	EXTNEAR	<get_cursor,ddvkd_scroll>
 ;
 ; The driver's keyboard functions (see vkdkbd.asm), linked after those.
 ;
@@ -82,10 +91,13 @@ VKD	DDH	<offset DEV:ddvkd_end+16,,DDATTR_COLON+DDATTR_STDIN+DDATTR_STDOUT+DDATTR
 	DEFBYTE	max_rows,25	; TODO: use this for something...
 	DEFBYTE	max_cols,80	; TODO: set to correct value in ddvkd_init
 	DEFBYTE	bios_lock,0	; non-zero if BIOS lock in effect
+	DEFBYTE	gfx_hold,0	; or if a program is reading a row; switch_req
+				; checks both as a word (see gfx_rrow)
 	DEFBYTE	req_switch,0	; non-zero if a context switch is requested
 	DEFBYTE	one_con,0	; non-zero if only one console (see con_opt)
 	DEFBYTE	adapters,0	; video adapters present (see ADAPTER_*)
 	DEFBYTE	mode_hid,0	; FFh if mode_ctx is hidden (see hide_mode)
+	DEFBYTE	scr_on,28h	; 0 if the display is off (see video_off)
 	DEFBYTE	vio_ses,0FFh	; session with the video ports (see set_vio)
 	DEFWORD	bios_ctx,0	; context for our own INT 10h call (see scroll)
 	DEFWORD	font_seg,0	; font for EGA/VGA text modes (see set_font)
@@ -180,7 +192,8 @@ dio1:	mov	dx,es:[di].DDP_CONTEXT
 ;
 ; IOCTLs that draw on the screen (eg, a CLS or COLOR from another session)
 ; must wait while the context's output does (see chk_output), and a mode
-; change waits while another context has the screen (see chk_mode).
+; change waits while another context has the screen (see chk_mode), which is
+; also when the session manager gets the screen back (see wait_mode).
 ;
 	cmp	bl,IOCTL_SCROLL - (IOCTL_CON - 8)
 	je	dio1a
@@ -211,9 +224,9 @@ dio1a:	mov	ax,ds
 	mov	ax,ds			; AX = context again
 	call	chk_mode		; does another context have the screen?
 	jnc	dio1d			; no
-dio1b:	push	bx
-	call	add_packet		; yes, so wait (as ddvkd_write does)
-	pop	bx
+	call	wait_mode		; yes, so wait until it doesn't
+	jmp	short dio1e
+dio1b:	call	add_packet		; wait (as ddvkd_write does)
 	jnc	dio1a			; check again
 dio1c:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
 	ret
@@ -225,7 +238,7 @@ dio1d:	cli
 	call	wait_focus
 	sti
 	je	dio3			; no wait was needed
-	jnc	dio1a			; the wait ended, so check again
+dio1e:	jnc	dio1a			; the wait ended, so check again
 	jmp	dio1c			; the wait was interrupted
 dio2:	mov	bl,8			; no, use entry for C0h (ddvkd_none)
 dio3:	mov	bh,0
@@ -377,7 +390,7 @@ dgr5:	add	dx,ds:[CT_CONPOS]	; DL = screen col, DH = screen row
 	call	get_bpage		; BH = display page
 	mov	ah,VIDEO_SETCPOS
 	call	video_ctx
-	mov	ah,08h			; AL = character, AH = attributes
+	mov	ah,VIDEO_READCA		; AL = character, AH = attributes
 	call	video_ctx		; (read char and attributes)
 	push	ax
 	call	draw_cursor		; restore the cursor
@@ -545,163 +558,6 @@ dsi9:	call	unlock_bios
 	clc				; (ddvkd_ioctl requires carry clear)
 	ret
 ENDPROC	ddvkd_setins
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddvkd_scroll
-;
-; Scrolls or clears the context's scrolling rows, which are all the rows of
-; its interior, unless CX = 0 and DX is non-zero, which sets them instead:
-; a LINEFEED on the last scrolling row then scrolls only those rows.  The
-; cursor can still be moved to any row (eg, to update a status row); changing
-; the video mode makes every row a scrolling row again (see set_geometry).
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	CX = +/- lines to scroll, 0 to clear
-;	DX = 0, or if CX = 0, the scrolling rows to set: DL = first row
-;	(zero-based) and DH = last row + 1
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry set if the rows are outside the context; in all other cases,
-;	the cursor is moved to the first scrolling row
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddvkd_scroll
-	test	cx,cx			; clearing the scrolling rows?
-	jnz	dcs1			; no
-	test	dx,dx			; setting them?
-	jnz	dcs3			; yes
-	call	draw_border		; good idea to redraw border, too
-	mov	cl,100
-dcs1:	call	scroll
-	cmp	cl,100
-	jne	dcs9
-dcs2:	mov	dx,ds:[CT_SCRMIN]
-	call	update_cursor
-dcs9:	ret
-dcs3:	cmp	dl,dh			; is there at least one row?
-	jae	dcs7			; no
-	cmp	dh,ds:[CT_CURDIM].HB	; do they end below the interior?
-	ja	dcs7			; yes
-	mov	al,ds:[CT_CURMIN].HB
-	add	dl,al			; DL = first row in the context
-	add	dh,al
-	dec	dh			; DH = last row in the context
-	mov	ds:[CT_SCRMIN].HB,dl
-	mov	ds:[CT_SCRMAX].HB,dh
-	jmp	dcs2
-dcs7:	jmp	ddvkd_none
-ENDPROC	ddvkd_scroll
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddvkd_getclr
-;
-; Returns the context's attributes (IOCTL_GETCOLOR).
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	DS = CONSOLE context
-;
-; Outputs:
-;	DL = fill attributes
-;	DH = border attributes
-;
-; In graphics modes, DL contains the background color (low nibble) and
-; palette (high nibble) instead; see ddvkd_setclr.
-;
-; Modifies:
-;	AH, DX
-;
-; Called by:
-;	ddvkd_setclr, gfx_getclr, IOCTBL (one console)
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddvkd_getclr
-	mov	dx,ds:[CT_COLOR]
-	call	chk_graphics		; graphics mode?
-	jnc	dgc9			; no
-	mov	dl,dh			; yes, return background and palette
-dgc9:	ret
-ENDPROC	ddvkd_getclr
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddvkd_setclr
-;
-; Sets the context's attributes (IOCTL_SETCOLOR), or in a graphics mode, its
-; background and palette.
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	CL = fill attributes
-;	CH = border attributes
-;	DL, DH = the bits of CL, CH to set (the other bits keep their current
-;	values, so a caller needn't get them first; see IOCTL_GETCOLOR)
-;	DS = CONSOLE context
-;
-; In graphics modes, the low nibble of CL is the background color and the
-; high nibble is the palette (only bit 0 matters), and CH is ignored; text
-; is always drawn in color 3, so we save these values in CT_COLOR.HB, which
-; is otherwise unused, since graphics mode contexts have no border.  In the EGA
-; and VGA's modes, CL is the same as in text modes, but its background color is
-; the entire screen's.
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	AX, BX, CX, DX, SI, DI, ES
-;
-; Called by:
-;	gfx_setclr, IOCTBL (one console), show_mode (via set_gfxclr)
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddvkd_setclr
-	mov	bx,dx			; BX = bits to set
-	call	ddvkd_getclr		; DX = current attributes
-	xor	cx,dx
-	and	cx,bx
-	xor	cx,dx			; CX = attributes with those bits set
-	call	chk_graphics		; graphics mode?
-	jc	sc5			; yes
-	mov	ax,cx
-	xchg	ds:[CT_COLOR],ax
-	mov	bl,cl
-	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
-	jae	sc6			; yes
-	cmp	ah,ch			; border color changed?
-	je	sc9			; no
-	call	draw_border
-sc9:	ret
-sc6:	mov	cl,4
-	shr	bl,cl
-	and	bl,7
-	mov	bh,0			; BL = background color, BH = 0
-	jmp	short set_palette
-
-sc5:	mov	ds:[CT_COLOR].HB,cl
-	DEFLBL	set_gfxclr,near		; (see show_mode)
-	mov	bl,cl
-	and	bl,0Fh			; BL = background color
-	mov	bh,0			; BH = 0 (set background)
-	call	set_palette
-	mov	bx,0100h		; BH = 1 (set palette), BL = 0
-	test	cl,10h			; palette 1?
-	jz	set_palette		; no
-	inc	bx			; yes
-	DEFLBL	set_palette,near
-	mov	ah,VIDEO_SETPAL
-	jmp	video_ctx		; (with the context's BIOS data)
-ENDPROC	ddvkd_setclr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1203,10 +1059,10 @@ dcw3a:	pop	es			; ES:DI -> packet again
 	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
 	jmp	short dcw9
 
-dcw4:	lodsb
-	call	write_context
-	loop	dcw3
-	pop	es
+dcw4:	call	write_run		; write one or more characters
+	inc	cx
+	loop	dcw3			; any left?
+	pop	es			; no
 ;
 ; DOS reports the number of bytes written as the original length minus
 ; DDPRW_LENGTH (the number of bytes remaining), so we must zero it.
@@ -1320,16 +1176,14 @@ dco0b:	lodsb
 	cmp	byte ptr [si],0		; anything after the colon?
 	jne	dco1			; yes
 dco0:	pop	ds
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL	; get the current context in AX
+	call	lock_ses		; get the current context in AX
 	call	chk_context		; is it one of ours?
 	jz	dco0a			; no (eg, the session console is COM1)
 	mov	ds,ax
 	ASSERT	STRUCT,ds:[0],CT
 	inc	ds:[CT_REFS]
 dco0a:	push	ax
-	mov	ah,DOS_UTL_UNLOCK
-	call	far ptr DDINT_UTIL	; unlock the current session
+	call	unlock_ses		; unlock the current session
 	pop	ax
 	cmp	ax,1			; set carry if no context (AX is zero)
 	jmp	dco7
@@ -1455,7 +1309,11 @@ dco1u:	cmp	cl,16			; still at least the minimum columns?
 	jb	dco1x			; no
 
 	push	di
+	IF	ENABLE_WINDOWS
 	mov	di,size CONTEXT
+	ELSE
+	mov	di,offset CT_DIRTY	; (see vkddev.inc)
+	ENDIF
 	call	chk_opt			; one console only?
 	jnc	dco1ua			; no
 	mov	di,offset CT_TRAPS	; yes, so it has no key traps
@@ -2051,8 +1909,7 @@ i10v:	inc	[bios_lock]
 ; not exist yet, and if the session's CONSOLE is another device (eg, COM1),
 ; then the context isn't ours either.
 ;
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL	; ensure EQUIP_FLAG remains stable
+	call	lock_ses		; ensure EQUIP_FLAG remains stable
 	cmp	[bios_ctx],0		; is a specific context requested?
 	je	i10y			; no
 	mov	ax,[bios_ctx]		; yes (see scroll)
@@ -2078,6 +1935,14 @@ i10z:	call	update_biosdata		; returns current EQUIP_FLAG
 
 i10a:	push	ax			; save EQUIP_FLAG
 	mov	bp,sp
+;
+; If the context has the screen but is hidden, its screen is in a buffer, so
+; hid_int10 does what the BIOS would do to it (see ddvkd_init, which skips
+; the call if there's only one console).
+;
+	DEFLBL	int10_hid,near
+	call	hid_int10		; is it hidden?
+	jnc	i10e			; yes, and it's been done
 ;
 ; Each context has a page of its own, and selecting another would display
 ; some other context's page, so we ignore VIDEO_SETPAGE, unless the context
@@ -2117,9 +1982,7 @@ i10x:	pop	ax			; clean up the stack
 ; Unlock the BIOS before the session, because unlocking the session can end
 ; the program (eg, after a CTRL-BREAK during the BIOS call; see int_leave).
 ;
-	call	unlock_bios
-	mov	ah,DOS_UTL_UNLOCK
-	call	far ptr DDINT_UTIL	; unlock the current session
+	call	unlock_both
 
 	pop	ax
 	pop	bp

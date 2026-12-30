@@ -48877,10 +48877,7 @@ class ChipSet extends Component {
         let bus = this.bus;
         let sig = "";
         for (let i = 0; i < 22; i++) sig += String.fromCharCode(bus.getByte(0x7C2B + i));
-        //
-        // BASIC-DOS's system files have been renamed twice, so we recognize the names in 2.35 and before 2.35, too.
-        //
-        if (["BDIO    SYSBDOS    SYS", "BDIO    COMBDSYS   COM", "BASDEV  COMBASDOS  COM"].indexOf(sig) < 0) return;
+        if (sig != "BDIO    SYSBDOS    SYS") return;
         let date = new Date();
         let ticks = Math.floor((((date.getHours() * 60 + date.getMinutes()) * 60 + date.getSeconds()) * 1000 + date.getMilliseconds()) * 0x1800B0 / 86400000);
         let addr = 0x58 * 4;

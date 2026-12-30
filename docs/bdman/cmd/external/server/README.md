@@ -18,11 +18,13 @@ Each *path* is a directory or a drive (eg, `C:`), and up to 8 can be shared.  Th
 - `/N` uses port 139 instead of 445, for clients that need NetBIOS sessions (any SMB client from before Windows 2000, or SMB.SYS with its own [/N switch](../../../cfg/#smb)), and answers when one of them looks for the server by name: *name* is the server's NetBIOS name (up to 15 characters, in upper or lower case), or BASICDOS if there's no *name* (see [Names](#names)).
 - `/R` shares the directories for reading only; a client that tries to change anything is refused.
 
+On the [release diskettes](/disks/release/), SERVER.COM is in Disk 2's BD\\BIN directory, so with Disk 2 in drive B:, run `B:\BD\BIN\SERVER`.
+
 **Anyone on the network can use a share that has no password** (see [Passwords](#passwords)), and without /R, can change or delete its files, so use SERVER only on a network that you trust.  A client can't reach anything outside of the directories that are shared.
 
 To keep using the computer in the meantime, run the server in a session of its own: `START /B SERVER C:\WORK` (see [START](../../system/#start)), which [KILL](../../system/#kill) ends.
 
-The network is whichever one [TCP.SYS](../../../cfg/#tcp) uses, so a computer with a network adapter needs the adapter's driver in BDCONF.  A server should have an address that doesn't change, so give TCP.SYS one with its /I: switch, unless the network's DHCP server always gives it the same one.
+The network is whichever one [TCP.SYS](../../../cfg/#tcp) uses, so a computer with a network adapter needs the adapter's driver in BDSYS.  A server should have an address that doesn't change, so give TCP.SYS one with its /I: switch, unless the network's DHCP server always gives it the same one.
 
 ### Names {#names}
 

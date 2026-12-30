@@ -4,8 +4,12 @@
 # Each [section] lists the files (relative to the repository root, with optional
 # wildcards) that belong in the corresponding folder of a BASIC-DOS disk:
 #
-#   ROOT     the root directory, in order; "BDCONF" stands for each disk's own
-#            BDCONF (followed by AUTOEXEC.BAT, if its SHELL lines run one)
+#   ROOT     the root directory, in order; "BDSYS" stands for each disk's own
+#            BDSYS (followed by AUTOEXEC.BAT, if its SHELL lines run one)
+#   ROOT+    the root files of a disk marked "dos32" in disks/disks.json, after
+#            the ROOT files: BDOS32.SYS, and BDBOOT32.SYS, the boot code that
+#            FORMAT and SYS write to FAT32 volumes, and to any other volume
+#            when the system drive is a FAT32 volume (distribution)
 #   BD/BIN   COMMAND.COM and COMMAND.OVL (which it uses on a 64K machine),
 #            which the disks list first, too (the rest are sorted), the
 #            external BASIC-DOS commands that are assembly language programs
@@ -21,14 +25,13 @@
 #   BD/BAS   the external BASIC-DOS commands that are BASIC programs (eg,
 #            FORMAT.BAS and LS.BAS) (distribution)
 #   BD/DLL   the NE libraries (DLL files), which the kernel's NE loader looks
-#            for there, unless a LIBPATH= line in BDCONF names another
-#            directory (distribution) (GFX.DLL, which only SM.EXE and
-#            the hard disk's MBROT.EXE use, is only where SM.EXE is, since
-#            both are works in progress; see
-#            disks/disks.json)
+#            for there, unless a LIBPATH= line in BDSYS names another
+#            directory (distribution) (GFX.DLL, which only the hard disk's
+#            MBROT.EXE uses, is only there; see disks/disks.json)
 #   BD/DEMOS  demo programs (distribution) (the demos in src/demos/other,
 #            eg, CLOCK.BAS and TETRIS.BAS, are there too; see disks/disks.json),
-#            on release Disk 2 and the hard disk; each demo is in a folder of
+#            on release Disk 2 and the hard disk (which also has JIVE.EXE, from
+#            src/demos/other/PUBLIC.zip); each demo is in a folder of
 #            its own (eg, src/demos/brogue, or src/demos/batch for the BAT
 #            demos), with its README (see src/demos/README.md)
 #   BD/SAMPLES  text copies of the PC DOS 1.00 BASIC samples (ie,
@@ -55,14 +58,22 @@
 # sources of the TESTS/REGRESS, TESTS/MISC, TESTS/NETWORK, and TOOLS files are in
 # tests/regress, tests/misc, tests/network, and tests/tools, with the programs built in their OBJ folders.
 #
+# A section whose name ends with "+" (eg, BD/BIN+) lists more distribution files
+# for the same folder, which only some disks have (each disk that has them names
+# the section in disks/disks.json): SM.EXE (BD/BIN+), and the hard disk's fonts
+# (BD/FNT+, which includes BD/FNT's) and GFX.DLL (BD/DLL+).  Every distribution
+# file must be in a section, since gulpfile.js gives only those files the
+# distribution date.
+#
 # A section named FOLDER/SUBFOLDER (eg, BD/DEMOS/WOLF3D) is a subfolder of FOLDER,
 # and a file inside a disk image can be listed as the image's path (which PCJS's
 # diskimage.js resolves) followed by the file's path within the image.
 #
 # disks/disks.json defines the disks that gulpfile.js builds from these sections:
-# the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT
-# and BD/BIN and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with
-# BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, and BD/SAMPLES, and BASICDOS-1440K, with all of them), every demo diskette
+# the release diskettes (BASICDOS-360K-DISK1, Disk 1, with ROOT, ROOT+,
+# BD/BIN, and BD/SYS, BASICDOS-360K-DISK2, Disk 2, with
+# BD/BAS, BD/FNT, BD/DLL, BD/DEMOS, BD/SAMPLES, and the BD/BIN files that don't fit on Disk 1
+# (SERVER.COM, SM.EXE, and VI.COM), and BASICDOS-1440K, with all of them), every demo diskette
 # with ROOT and BD (BIN, SYS, and FNT), the BASICDOS-360K-TESTS diskette with BD/DLL, BD/DEMOS,
 # TESTS (and its REGRESS and MISC subfolders, except CDTESTS.BAS), and TOOLS, and the BASICDOS-20MB
 # hard disk with all of them (plus TESTS/NETWORK, BD/DEMOS/WOLF3D, and WOLF3D.BAT
@@ -75,9 +86,13 @@
 # folders, and TOOLS into TOOLS.
 #
 [ROOT]
-BDCONF
+BDSYS
 src/os/dev/obj/BDIO.SYS
 src/os/dos/obj/BDOS.SYS
+
+[ROOT+]
+src/os/dos32/obj/BDOS32.SYS
+src/os/boot/obj/BDBOOT32.SYS
 
 [BD/BIN]
 src/os/cmd/obj/COMMAND.COM
@@ -90,6 +105,9 @@ src/os/util/server/obj/SERVER.COM
 src/os/util/arc/obj/ARCHIVE.COM
 src/os/dd/dbg/obj/DEBUG.COM
 src/os/HELP.TXT
+
+[BD/BIN+]
+src/os/sm/obj/SM.EXE
 
 [BD/BAS]
 src/os/util/bas/ATTRIB.BAS
@@ -124,11 +142,17 @@ src/os/dd/rtl8139/obj/RTL8139.SYS
 src/os/fonts/IBM08.FNT
 src/os/fonts/OS214.FNT
 
+[BD/FNT+]
+src/os/fonts/*.FNT
+
 [BD/DLL]
 src/os/dll/os2/obj/DOSCALLS.DLL
 src/os/dll/os2/obj/KBDCALLS.DLL
 src/os/dll/os2/obj/MSG.DLL
 src/os/dll/os2/obj/NLS.DLL
+
+[BD/DLL+]
+src/os/dll/gfx/obj/GFX.DLL
 
 [BD/DEMOS]
 src/demos/*/*.BA?

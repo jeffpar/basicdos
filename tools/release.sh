@@ -63,6 +63,15 @@ getModes() {
 checkDrivers() {
     $runtime tools/misc/chkdev.js $1
 }
+#
+# checkMemory mode
+#
+# Checks that the demo diskettes for 64K machines still boot with the binaries of the given build, and displays how much
+# memory they have to spare (see tools/misc/chk64k.js).  A DEBUG build has nothing to check, since it's too large for 64K.
+#
+checkMemory() {
+    [ "$1" != FINAL ] || $runtime tools/misc/chk64k.js
+}
 built=
 #
 # waitWatch

@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Usage (in BDCONF):
+; Usage (in BDSYS):
 ;
 ;	DEVICE=BD\SYS\SMB.SYS [/N] [/V]
 ;

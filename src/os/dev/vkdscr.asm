@@ -8,7 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's screen functions (drawing borders, characters, and the cursor,
-; and writing to a context), which are linked after vkddev.asm.
+; writing to a context, and the IOCTLs that scroll it or set its colors), which
+; are linked after vkddev.asm.
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -22,15 +23,175 @@ DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTWORD	<ct_focus,kbd_focus>
+	EXTWORD	<ct_focus,kbd_focus,mode_ctx>
 	EXTNEAR	<chk_blocked,chk_output,chk_snow,get_bpage,scroll,video_ctx>
+	EXTNEAR	<chk_graphics,ddvkd_none>
+	IF	ENABLE_WINDOWS
 	EXTNEAR	<mark_cell>
+	ENDIF
 
 	DEFLBL	DBL_BORDER,word
 	dw	0C9BBh,0BABAh,0C8BCh,0CDCDh
 
 	DEFLBL	SGL_BORDER,word
 	dw	0DABFh,0B3B3h,0C0D9h,0C4C4h
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddvkd_scroll
+;
+; Scrolls or clears the context's scrolling rows, which are all the rows of
+; its interior, unless CX = 0 and DX is non-zero, which sets them instead:
+; a LINEFEED on the last scrolling row then scrolls only those rows.  The
+; cursor can still be moved to any row (eg, to update a status row); changing
+; the video mode makes every row a scrolling row again (see set_geometry).
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CX = +/- lines to scroll, 0 to clear
+;	DX = 0, or if CX = 0, the scrolling rows to set: DL = first row
+;	(zero-based) and DH = last row + 1
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry set if the rows are outside the context; in all other cases,
+;	the cursor is moved to the first scrolling row
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	IOCTBL
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddvkd_scroll
+	test	cx,cx			; clearing the scrolling rows?
+	jnz	dcs1			; no
+	test	dx,dx			; setting them?
+	jnz	dcs3			; yes
+	call	draw_border		; good idea to redraw border, too
+	mov	cl,100
+dcs1:	call	scroll
+	cmp	cl,100
+	jne	dcs9
+dcs2:	mov	dx,ds:[CT_SCRMIN]
+	call	update_cursor
+dcs9:	ret
+dcs3:	cmp	dl,dh			; is there at least one row?
+	jae	dcs7			; no
+	cmp	dh,ds:[CT_CURDIM].HB	; do they end below the interior?
+	ja	dcs7			; yes
+	mov	al,ds:[CT_CURMIN].HB
+	add	dl,al			; DL = first row in the context
+	add	dh,al
+	dec	dh			; DH = last row in the context
+	mov	ds:[CT_SCRMIN].HB,dl
+	mov	ds:[CT_SCRMAX].HB,dh
+	jmp	dcs2
+dcs7:	jmp	ddvkd_none
+ENDPROC	ddvkd_scroll
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddvkd_getclr
+;
+; Returns the context's attributes (IOCTL_GETCOLOR).
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	DS = CONSOLE context
+;
+; Outputs:
+;	DL = fill attributes
+;	DH = border attributes
+;
+; In graphics modes, DL contains the background color (low nibble) and
+; palette (high nibble) instead; see ddvkd_setclr.
+;
+; Modifies:
+;	AH, DX
+;
+; Called by:
+;	ddvkd_setclr, gfx_getclr, IOCTBL (one console)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddvkd_getclr
+	mov	dx,ds:[CT_COLOR]
+	call	chk_graphics		; graphics mode?
+	jnc	dgc9			; no
+	mov	dl,dh			; yes, return background and palette
+dgc9:	ret
+ENDPROC	ddvkd_getclr
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddvkd_setclr
+;
+; Sets the context's attributes (IOCTL_SETCOLOR), or in a graphics mode, its
+; background and palette.
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = fill attributes
+;	CH = border attributes
+;	DL, DH = the bits of CL, CH to set (the other bits keep their current
+;	values, so a caller needn't get them first; see IOCTL_GETCOLOR)
+;	DS = CONSOLE context
+;
+; In graphics modes, the low nibble of CL is the background color and the
+; high nibble is the palette (only bit 0 matters), and CH is ignored; text
+; is always drawn in color 3, so we save these values in CT_COLOR.HB, which
+; is otherwise unused, since graphics mode contexts have no border.  In the EGA
+; and VGA's modes, CL is the same as in text modes, but its background color is
+; the entire screen's.
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	gfx_setclr, IOCTBL (one console), show_mode (via set_gfxclr)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddvkd_setclr
+	mov	bx,dx			; BX = bits to set
+	call	ddvkd_getclr		; DX = current attributes
+	xor	cx,dx
+	and	cx,bx
+	xor	cx,dx			; CX = attributes with those bits set
+	call	chk_graphics		; graphics mode?
+	jc	sc5			; yes
+	mov	ax,cx
+	xchg	ds:[CT_COLOR],ax
+	mov	bl,cl
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jae	sc6			; yes
+	cmp	ah,ch			; border color changed?
+	je	sc9			; no
+	call	draw_border
+sc9:	ret
+sc6:	mov	cl,4
+	shr	bl,cl
+	and	bl,7
+	mov	bh,0			; BL = background color, BH = 0
+	jmp	short set_palette
+
+sc5:	mov	ds:[CT_COLOR].HB,cl
+	DEFLBL	set_gfxclr,near		; (see show_mode)
+	mov	bl,cl
+	and	bl,0Fh			; BL = background color
+	mov	bh,0			; BH = 0 (set background)
+	call	set_palette
+	mov	bx,0100h		; BH = 1 (set palette), BL = 0
+	test	cl,10h			; palette 1?
+	jz	set_palette		; no
+	inc	bx			; yes
+	DEFLBL	set_palette,near
+	mov	ah,VIDEO_SETPAL
+	jmp	video_ctx		; (with the context's BIOS data)
+ENDPROC	ddvkd_setclr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -529,7 +690,7 @@ ENDPROC	write_char
 ;	None
 ;
 ; Called by:
-;	ddvkd_int29, ddvkd_write
+;	ddvkd_int29, write_run
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_context
@@ -619,6 +780,121 @@ ENDPROC	write_context
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; write_run
+;
+; Writes one or more characters to a context.  As long as they're ordinary
+; characters that don't reach the last column, they go straight to the
+; context's video memory, and the cursor (and the rectangle that changed; see
+; mark_cell) is updated only once, after the last one, which takes a fraction
+; of the time that write_context does.  If the first character isn't one of
+; those, write_context writes it.
+;
+; Inputs:
+;	DS:SI -> characters
+;	CX = # of characters (at least 1)
+;	ES = CONSOLE context
+;
+; Outputs:
+;	CX and SI updated
+;
+; Modifies:
+;	AX, BX, CX, DX, SI
+;
+; Called by:
+;	ddvkd_write
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	write_run
+	push	di
+	push	bp
+	push	ds
+	push	es
+	pop	ds			; DS is now the context
+	mov	dx,ds:[CT_CURPOS]
+	mov	di,dx			; DI = the first position
+	call	get_curpos		; BX = its screen offset
+	sub	dx,dx
+	call	chk_snow		; is the page in CGA memory?
+	jnc	wr1			; no (DX = 0)
+	mov	dx,ds:[CT_PORT]
+	ASSERT	Z,<cmp dh,03h>
+	add	dl,6			; DX = status port
+wr1:	pop	ds			; DS:SI -> characters again
+	push	di
+	mov	ax,di
+	cmp	ah,es:[CT_CURMAX].HB	; is a scroll pending (see draw_char)?
+	ja	wr8			; yes
+
+wr2:	cmp	byte ptr [si],CHR_SPACE	; a CONTROL character?
+	jb	wr8			; yes
+	mov	al,es:[CT_CURPOS].LB
+	cmp	al,es:[CT_CURMAX].LB	; the last column?
+	jae	wr8			; yes
+;
+; Interrupts stay off from these checks until the character is written, since
+; a focus switch at interrupt time can pause or block the context (see
+; ddvkd_write), change its mode, or move it to another page (see write_curpos).
+;
+	cli
+	test	es:[CT_STATUS],CTSTAT_PAUSED OR CTSTAT_INT10
+	jnz	wr8
+	cmp	[mode_ctx],0		; can any context block it?
+	je	wr3			; no
+	mov	ax,es
+	call	chk_blocked		; does one?
+	jc	wr8			; yes
+wr3:	mov	ah,es:[CT_COLOR].LB	; AH = attributes
+	lodsb				; AL = character
+	xchg	bp,ax
+	push	es
+	les	di,es:[CT_SCREEN]	; ES:DI -> screen
+	test	dx,dx
+	jz	wr6
+wr4:	in	al,dx
+	test	al,01h
+	jnz	wr4			; loop until we're OUTSIDE horz retrace
+wr5:	in	al,dx
+	test	al,01h
+	jz	wr5			; loop until we're INSIDE horz retrace
+wr6:	xchg	ax,bp
+	mov	es:[di+bx],ax
+	pop	es
+	inc	es:[CT_CURPOS].LB
+	sti
+	inc	bx
+	inc	bx
+	loop	wr2
+
+wr8:	sti
+	pop	dx			; DX = the first position
+	push	ds
+	push	es
+	pop	ds			; DS is the context again
+	cmp	dx,ds:[CT_CURPOS]	; did we write any?
+	je	wr9			; no
+	IF	ENABLE_WINDOWS
+	call	mark_run		; mark the first and last cells, which
+	ENDIF				; marks those between them, too
+	mov	dx,ds:[CT_CURPOS]
+	IF	ENABLE_WINDOWS
+	dec	dx
+	call	mark_run
+	inc	dx
+	ENDIF
+	call	update_cursor
+	pop	ds
+	jmp	short wr10
+wr9:	pop	ds
+	lodsb
+	call	write_context
+	dec	cx
+wr10:	pop	bp
+	pop	di
+	ret
+ENDPROC	write_run
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; write_curpos
 ;
 ; Writes a character and its attributes at a cursor position, in the
@@ -638,7 +914,8 @@ ENDPROC	write_context
 ;	AL, DI
 ;
 ; Called by:
-;	ddvkd_setpos, draw_char, draw_horzpair, draw_vertpair
+;	ddvkd_setpos, draw_char, draw_horzpair, draw_vertpair, write_run (via
+;	mark_run)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	write_curpos
@@ -672,11 +949,18 @@ wcp3:	cli
 	mov	es:[di+bx],ax		; "write" the character and attributes
 	pop	es
 	pop	dx
+	IF	ENABLE_WINDOWS
 	DEFLBL	write_mark,near
 	call	mark_cell		; the cell changed (see ddvkd_init)
+	ENDIF
 	sti
 	pop	bx
 	ret
+	IF	ENABLE_WINDOWS
+	DEFLBL	mark_run,near
+	push	bx			; (for write_run)
+	jmp	write_mark
+	ENDIF
 ;
 ; The context is using INT 10h passthrough (it's in a mode other than its
 ; original mode that isn't a text mode; see update_mode), so position the BIOS

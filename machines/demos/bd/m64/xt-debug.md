@@ -33,7 +33,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC XT with Monochrome Display](../)
 - **IBM PC XT with Monochrome Display and VT100 Debugger**
 
-### **BDCONF** from the BASIC-DOS Serial Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

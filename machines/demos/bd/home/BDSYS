@@ -1,0 +1,4 @@
+REM BASIC-DOS Home Page Demo configuration file: it runs what the BASIC-DOS
+REM home page currently features (the Session Manager, SM.EXE)
+PATH$="A:\BD\BIN;A:\BD\DEMOS"
+SHELL=A:\BD\BIN\SM.EXE

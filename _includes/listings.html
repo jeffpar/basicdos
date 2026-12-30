@@ -1,8 +1,8 @@
 {%- comment -%}
 Directory listings of the disks that a demo page's machines use, each under a heading (eg, "Directory of the BASIC-DOS
-Networking Demo Diskette"), to follow the page's BDCONF.  The diskettes are the ones that the page (or else the
+Networking Demo Diskette"), to follow the page's BDSYS.  The diskettes are the ones that the page (or else the
 machine's configuration file) auto-mounts in drives A: and B:, and the hard disk is included only if the machine boots
-from it, or if the BDCONF of the diskette in drive A: uses drive C:.  A disk that several machines use is listed once.
+from it, or if the BDSYS of the diskette in drive A: uses drive C:.  A disk that several machines use is listed once.
 
 "gulp demos" writes the listings (see writeListing() in gulpfile.js) to machines/pcx86/diskettes/listings, for the disks
 in disks/current only, so any other disk (eg, a CD-ROM or an empty hard disk) has none.

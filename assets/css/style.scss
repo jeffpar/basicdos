@@ -39,7 +39,7 @@
   }
 }
 
-/* a long directory listing or BDCONF (ie, the block below a heading like "Directory of..." or "BDCONF from...") scrolls */
+/* a long directory listing or BDSYS (ie, the block below a heading like "Directory of..." or "BDSYS from...") scrolls */
 [id^="directory-of-"] + div pre,
 [id^="configbd-"] + div pre,
 [id^="configsys-"] + div pre {

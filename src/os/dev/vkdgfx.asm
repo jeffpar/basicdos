@@ -23,12 +23,29 @@
 ; after con_opt (see vkdvid.asm), since a machine with only 64K has no room
 ; for the programs that draw.
 ;
+; After gfx_farend is the rest of what a hidden console's graphics need (see
+; hide_mode), which is ordinary driver code.
+;
+	BIOSAPI equ 1
+	DOSFUNC equ 1
 	include	macros.inc
+	include	bios.inc
+	include	dev.inc
+	include	devapi.inc
+	include	dosapi.inc
+	include	vkddev.inc
 	include	sm.inc
 
 DEV	group	CODE
 
 CODE	segment para public 'CODE'
+
+	EXTBYTE	<bios_lock,gfx_hold,mode_hid>
+	EXTBYTE	<adapters>
+	EXTWORD	<ct_head,gfx_ptr,mode_ctx,save_seg>
+	EXTNEAR	<get_frame,slot_addr>
+	EXTNEAR	<chk_graphics,get_sesctx,get_text,scroll_buf>
+	EXTNEAR	<lock_ses,unlock_both>
 
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 ;
@@ -71,7 +88,10 @@ LN_ERR		equ	word ptr [bp-10]	; error
 ;
 ; A far call to offset WGFX_ROW is another function: it returns the offset
 ; of row DX in the video memory (in AX), for a program that reads rows of
-; pixels where they are (eg, PAINT), with BH = the mode's format.
+; pixels where they are (eg, PAINT), with BH = the mode's format.  And one to
+; offset WGFX_MEM returns the segment of the video memory in ES, which here is
+; whatever the caller already has.  In real mode, ddvkd_init replaces all three
+; with far jumps (see gfx_real, gfx_rrow, and gfx_rmem).
 ;
 ; Inputs:
 ;	DS:SI -> WGFX
@@ -87,10 +107,13 @@ LN_ERR		equ	word ptr [bp-10]	; error
 ;	Programs (see gfx_getmode)
 ;
 DEFPROC	gfx_far,far
-	jmp	short gfr0
-	ASSERT	<offset $ - offset gfx_far>,EQ,<WGFX_ROW>
+	jmp	near ptr gfr0
+	org	gfx_far + WGFX_ROW
 	call	gfx_rowaddr		; AX = offset of row DX
 	ret
+	org	gfx_far + WGFX_MEM
+	ret
+	org	gfx_far + WGFX_MEM + 5
 gfr0:	push	ax
 	push	bx
 	push	cx
@@ -1287,6 +1310,583 @@ DEFPROC	gop_xor
 ENDPROC	gop_xor
 
 	DEFLBL	gfx_farend,near
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_real
+;
+; gfx_far, in real mode, where a console's memory is a segment, not a
+; selector that VKD can change (see set_slot): it draws in the buffer instead
+; if the console is hidden (see hide_mode), with the BIOS and the session
+; locked, so that neither can change until it's done.  Only the console that
+; has the screen has a graphics mode, so if any console is hidden, it's ours.
+;
+; Inputs:
+;	DS:SI -> WGFX
+;	ES -> video memory
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	Programs (via gfx_far; see ddvkd_init)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_real,far
+	push	ax
+	push	bp
+	push	es
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	inc	[bios_lock]
+	call	lock_ses
+	mov	[gfx_hold],0		; (see gfx_rrow)
+	cmp	[mode_hid],0		; is our console hidden?
+	je	gre1			; no
+	mov	es,[save_seg]		; yes, so this is its memory
+gre1:	pop	ds
+	ASSUME	DS:NOTHING
+	call	dword ptr cs:[gfx_ptr]
+	call	unlock_both
+	pop	es
+	pop	bp
+	pop	ax
+	clc
+	ret
+ENDPROC	gfx_real
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_rrow
+;
+; gfx_far's WGFX_ROW function, in real mode.  The program reads the row until
+; it draws again, so until then, any request to switch consoles waits (see
+; gfx_hold), and since the program may never draw again (eg, CTRL-BREAK), so
+; does its console's next INT 10h (see hid_int10).
+;
+; Inputs:
+;	DX = row, BH = the mode's format (see gfx_far)
+;	ES -> video memory
+;
+; Outputs:
+;	ES:AX -> row
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	Programs (via gfx_far; see ddvkd_init)
+;
+DEFPROC	gfx_rrow,far
+	call	gfx_rowaddr		; AX = offset of row DX
+	push	ds
+	mov	ds,cs:[0].DDH_DATA
+	ASSUME	DS:CODE
+	mov	[gfx_hold],1
+	cmp	[mode_hid],0		; is our console hidden?
+	je	grr9			; no
+	mov	es,[save_seg]		; yes, so this is its memory
+grr9:	pop	ds
+	ASSUME	DS:NOTHING
+	ret
+ENDPROC	gfx_rrow
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_rmem
+;
+; gfx_far's WGFX_MEM function, in real mode.
+;
+; Inputs:
+;	AX = CONSOLE context, or 0 to get the session's (which is much slower,
+;	so a program does that just once)
+;	ES = segment to return if the context's memory never moves (ie, if
+;	it's in one of the EGA or VGA's graphics modes)
+;
+; Outputs:
+;	If AX was 0, AX = the session's context, or 0 if it isn't one of ours;
+;	otherwise, ES = segment of the context's video memory (at its page, in
+;	a text mode), with interrupts off, so that it can't move
+;
+; Modifies:
+;	AX, ES
+;
+; Called by:
+;	Programs (via gfx_far; see ddvkd_init)
+;
+DEFPROC	gfx_rmem,far
+	test	ax,ax			; was a context given?
+	jnz	grm1			; yes
+	call	get_sesctx
+	ret
+grm1:	push	cx
+	push	ds
+	mov	ds,ax
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jae	grm9			; yes
+	cli
+	call	get_text		; AX = offset of the context's page
+	mov	cl,4
+	shr	ax,cl
+	add	ax,ds:[CT_SCREEN]._SEG
+	mov	es,ax
+grm9:	pop	ds
+	pop	cx
+	ret
+ENDPROC	gfx_rmem
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; move_odd
+;
+; On an EGA or VGA, all of the bytes that a program sees in mode 6 are in
+; plane 0, but in a text mode, the odd ones are in plane 1 (at the even
+; offsets before them), so when a context in mode 6 is hidden or shown (see
+; hide_mode and show_mode), the bytes that xchg_copy just put there in the old
+; mode have to move for the new one.  Both moves are done in mode 6, which can
+; use any plane at any offset.  A CGA has no planes, and modes 4 and 5 use
+; them as the text modes do.
+;
+; Inputs:
+;	BL = 0 to move the odd bytes from plane 0 to 1, 1 to move them back
+;	DS = CONSOLE context (mode_ctx)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	BX, CX, SI, DI, ES
+;
+; Called by:
+;	hide_mode, show_mode
+;
+DEFPROC	move_odd
+	test	[adapters],ADAPTER_EGA
+	jz	mvo9
+	cmp	ds:[CT_MODE],6
+	jne	mvo9
+	push	ax
+	push	dx
+	push	ds
+	call	slot_addr		; SI:DI = length of adapter's memory
+	mov	cx,di
+	shr	cx,1			; CX = # odd bytes
+	call	get_frame
+	mov	ds,ax
+	mov	es,ax
+	mov	dx,VGA_SEQIDX
+	mov	ax,0200h OR SEQ_MAP
+	sub	ah,bl			; write plane 1 (or 0)
+	out	dx,ax
+	mov	dl,VGA_GCIDX AND 0FFh
+	mov	al,GC_READMAP
+	mov	ah,bl			; read plane 0 (or 1)
+	out	dx,ax
+	mov	bh,0
+	mov	di,bx			; DI = 0 (or 1)
+	mov	si,bx
+	xor	si,1			; SI = 1 (or 0)
+	cld
+mvo1:	lodsb
+	stosb
+	inc	si
+	inc	di
+	loop	mvo1
+	mov	ax,0000h OR GC_READMAP	; back to what mode 6 uses
+	out	dx,ax
+	mov	dl,VGA_SEQIDX AND 0FFh
+	mov	ax,0100h OR SEQ_MAP
+	out	dx,ax
+	pop	ds
+	pop	dx
+	pop	ax
+mvo9:	ret
+ENDPROC	move_odd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_hmode
+;
+; Checks whether the context is hidden (see hide_mode) and can change to
+; a mode in place (see set_pmode): any of the CGA's modes, except that a text
+; mode returns the context to its page, so it must have one of its own.  (A
+; page can have two contexts if swap_page put another one there meanwhile.)
+;
+; Inputs:
+;	AL = mode requested
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if so; otherwise, carry set
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	chk_offpage, chk_pmode
+;
+DEFPROC	chk_hmode
+	push	bx
+	push	cx
+	push	es
+	mov	cx,ds
+	cmp	cx,[mode_ctx]		; does it have the screen?
+	jne	chm8			; no
+	cmp	[mode_hid],0		; and is it hidden?
+	je	chm8			; no
+	cmp	ds:[CT_MODE],0Dh	; in an EGA or VGA's graphics mode?
+	jae	chm8			; yes
+	cmp	al,MODE_CO80		; a text mode?
+	ja	chm7			; no
+	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
+	jne	chm8			; the context shares its page
+	mov	bx,[ct_head]
+chm1:	mov	es,bx
+	cmp	bx,cx			; another context?
+	je	chm2			; no
+	mov	bx,es:[CT_PORT]
+	cmp	bx,ds:[CT_PORT]		; on the same adapter?
+	jne	chm2			; no
+	mov	bl,es:[CTO_PAGE]
+	cmp	bl,ds:[CTO_PAGE]	; and the same page?
+	je	chm8			; yes
+chm2:	mov	bx,es:[CT_NEXT]
+	test	bx,bx
+	jnz	chm1
+	jmp	short chm9		; (carry is clear)
+chm7:	cmp	al,7			; carry set if it's 4-6
+	cmc
+	jmp	short chm9
+chm8:	stc
+chm9:	pop	es
+	pop	cx
+	pop	bx
+	ret
+ENDPROC	chk_hmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hid_int10
+;
+; Does what an INT 10h function would do to the screen of a context that's
+; hidden (see hide_mode), whose screen is a buffer.  Only the functions that
+; the driver uses for a context's output matter, since a program's own INT 10h
+; waits until the context is displayed (see wait_focus); the BIOS can still do
+; any other (eg, beep).  The background and palette just wait (see show_mode).
+;
+; A row being read (see gfx_rrow) isn't anymore if its console uses INT 10h.
+;
+; Inputs:
+;	[BP+2] = CONSOLE context (0 if none)
+;	[BP+4] = function and its AL (as for BX, CX, and DX)
+;
+; Outputs:
+;	Carry clear if the function is done (AX = what the BIOS would return);
+;	otherwise, carry set
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddvkd_int10
+;
+DEFPROC	hid_int10
+	mov	ax,[bp+2]
+	test	ax,ax			; is there a context?
+	jz	hin8			; no
+	cmp	ax,[mode_ctx]		; and does it have the screen?
+	jne	hin8			; no
+	push	es
+	mov	es,cs:[0].DDH_DATA
+	ASSUME	ES:CODE
+	mov	[gfx_hold],0
+	pop	es
+	ASSUME	ES:NOTHING
+	cmp	[mode_hid],0		; is it hidden?
+	je	hin8			; no
+	push	ds
+	mov	ds,ax
+	cmp	ds:[CT_MODE],0Dh	; in an EGA or VGA's graphics mode?
+	jae	hin7			; yes
+	call	chk_graphics		; or one of the CGA's?
+	mov	ax,[bp+4]		; AX = function
+	jc	hin1			; yes
+	cmp	ah,VIDEO_SCROLL		; no; scrolling?
+	jb	hin7			; no
+	cmp	ah,VIDEO_SCROLLDN
+	ja	hin7			; no
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	call	scroll_buf		; yes, and that's a buffer of text
+	pop	dx
+	pop	cx
+	pop	bx
+	pop	ax
+	jmp	short hin6
+hin7:	pop	ds
+hin8:	stc
+	ret
+hin1:	cmp	ah,VIDEO_SETPAL
+	je	hin6
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	es
+	cld
+	cmp	ah,VIDEO_SETCPOS
+	je	hin2
+	cmp	ah,VIDEO_SCROLL
+	je	hin3
+	cmp	ah,VIDEO_SCROLLDN
+	je	hin3
+	cmp	ah,VIDEO_READCA
+	je	hin4
+	cmp	ah,VIDEO_WRITECA
+	stc
+	jne	hin5
+	mov	bh,0			; BH = 0 (to draw it)
+	call	hid_cell
+	call	hid_glyph
+	jmp	short hin4b
+hin2:	mov	cx,BIOS
+	mov	es,cx
+	ASSUME	ES:BIOS
+	mov	CURSOR_POSN[0],dx	; (it always has page 0)
+	ASSUME	ES:NOTHING
+	jmp	short hin4b
+hin3:	call	hid_scroll
+	jmp	short hin4b
+;
+; The BIOS returns the first character whose glyph matches, or 0 if none does.
+;
+hin4:	call	hid_cell
+	mov	bh,1			; BH = 1 (to compare)
+	sub	ax,ax
+hin4a:	push	ax
+	call	hid_glyph		; is it this one?
+	pop	ax
+	je	hin4b			; yes
+	inc	al
+	jnz	hin4a
+hin4b:	clc
+hin5:	pop	es
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	jc	hin7
+hin6:	pop	ds
+	clc
+	ret
+ENDPROC	hid_int10
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hid_cell
+;
+; Returns the address of the character at the cursor in a hidden context's
+; buffer (see hid_int10).  A row of characters is 4 rows of pixels in each
+; half of the buffer, of 80 bytes each.
+;
+; Inputs:
+;	DS = CONSOLE context
+;
+; Outputs:
+;	ES:DI -> top left of the character
+;	BL = mode
+;
+; Modifies:
+;	BL, CX, DX, DI, ES
+;
+; Called by:
+;	hid_int10
+;
+DEFPROC	hid_cell
+	push	ax
+	mov	cx,BIOS
+	mov	es,cx
+	ASSUME	ES:BIOS
+	mov	dx,CURSOR_POSN[0]	; DH = row, DL = column
+	mov	es,ds:[CT_SCREEN]._SEG
+	ASSUME	ES:NOTHING
+	mov	bl,ds:[CT_MODE]
+	mov	al,160
+	mul	dh
+	add	ax,ax
+	mov	dh,0
+	add	ax,dx
+	cmp	bl,6			; 80 columns?
+	je	hce9			; yes
+	add	ax,dx			; no, so a character is 2 bytes wide
+hce9:	xchg	di,ax
+	pop	ax
+	ret
+ENDPROC	hid_cell
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hid_glyph
+;
+; Draws a character's glyph (in color 3, like all graphics text), or compares
+; it to what's there.  The first 128 are in the ROM, and INT_VGCDATA's vector
+; has the address of the others, if there are any.
+;
+; Inputs:
+;	AL = character
+;	BH = 0 to draw it, or 1 to compare it
+;	BL, ES:DI = mode and address (see hid_cell)
+;
+; Outputs:
+;	ZF set if it matches (or if it was drawn)
+;
+; Modifies:
+;	AX, CX, DX, SI
+;
+; Called by:
+;	hid_int10
+;
+DEFPROC	hid_glyph
+	push	ds
+	push	di
+	mov	dx,ROM_BIOS
+	mov	cx,ROM_FONT		; DX:CX -> glyphs of 0-127
+	mov	ah,0
+	test	al,al
+	jns	hgl1
+	and	al,7Fh
+	push	ax
+	mov	al,INT_VGCDATA
+	call	far ptr DDINT_GETVEC	; DX:CX -> glyphs of 128-255
+	pop	ax
+	cmp	dx,1			; are there any?
+	jb	hgl9			; no (and ZF is clear)
+hgl1:	mov	ds,dx
+	add	ax,ax
+	add	ax,ax
+	add	ax,ax
+	add	ax,cx
+	xchg	si,ax			; DS:SI -> glyph
+	mov	cx,8			; CX = # rows
+hgl2:	lodsb
+	mov	dl,al
+	mov	dh,es:[di+1]		; (the next byte stays as it is)
+	cmp	bl,6			; 1 bit per pixel?
+	je	hgl4			; yes
+	push	cx
+	mov	cx,8
+hgl3:	shr	al,1			; no, so each bit becomes 2
+	rcr	dx,1
+	sar	dx,1
+	loop	hgl3
+	pop	cx
+	xchg	dl,dh
+hgl4:	test	bh,bh			; draw it?
+	jnz	hgl5			; no
+	mov	es:[di],dx
+hgl5:	cmp	es:[di],dx		; does it match?
+	jne	hgl9			; no
+	xor	di,2000h		; ES:DI -> next row of pixels
+	test	di,2000h
+	jnz	hgl6
+	add	di,80
+hgl6:	loop	hgl2
+	cmp	al,al			; (set ZF)
+hgl9:	pop	di
+	pop	ds
+	ret
+ENDPROC	hid_glyph
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; hid_scroll
+;
+; Scrolls rows of a hidden context's buffer, in a graphics mode.  They're
+; always entire rows, since a context that has the screen has all of it.
+;
+; Inputs:
+;	AL = # of lines (0 for all of them)
+;	AH = VIDEO_SCROLL or VIDEO_SCROLLDN
+;	BH = byte to fill the new lines with
+;	CH, DH = first and last rows
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	hid_int10
+;
+DEFPROC	hid_scroll
+	push	ax
+	push	bp
+	push	ds
+	mov	bl,ah			; BL = function
+	sub	dh,ch
+	inc	dh			; DH = # of rows
+	test	al,al			; all of them?
+	jz	hsc1			; yes
+	cmp	al,dh
+	jb	hsc2
+hsc1:	mov	al,dh
+hsc2:	sub	dh,al			; DH = # of rows to move
+	mov	cl,160			; (words per row, in each half)
+	mul	cl
+	xchg	bp,ax			; BP = # words to fill
+	mov	al,dh
+	mul	cl
+	xchg	dx,ax			; DX = # words to move
+	mov	al,ch
+	mul	cl
+	add	ax,ax
+	xchg	di,ax			; DI = offset of the first row
+	mov	si,bp
+	add	si,si			; SI = # bytes to fill
+	cmp	bl,VIDEO_SCROLL		; scrolling up?
+	je	hsc3			; yes
+	std				; no, so start with the last word
+	add	di,dx
+	add	di,dx
+	add	di,si
+	dec	di
+	dec	di
+	neg	si
+hsc3:	add	si,di
+	mov	ax,ds:[CT_SCREEN]._SEG
+	mov	ds,ax
+	mov	es,ax
+	mov	al,bh
+	mov	ah,bh
+	mov	bl,2			; (for each half)
+hsc4:	push	si
+	push	di
+	mov	cx,dx
+	rep	movsw
+	mov	cx,bp
+	rep	stosw
+	pop	di
+	pop	si
+	add	si,2000h
+	add	di,2000h
+	dec	bl
+	jnz	hsc4
+	cld
+	pop	ds
+	pop	bp
+	pop	ax
+	ret
+ENDPROC	hid_scroll
 
 CODE	ENDS
 

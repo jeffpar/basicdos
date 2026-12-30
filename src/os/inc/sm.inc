@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS Session Manager Definitions
+; BASIC-DOS Graphics Library (and Window) Definitions
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2026 Jeff Parsons
@@ -7,12 +7,12 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The session manager (SM.EXE) draws in the VGA's mode 12h (640x480, 16
-; colors, four planes), or the EGA's mode 10h (640x350) if there's no VGA,
-; using the graphics controller's set/reset and bit mask registers, whose
-; ports CPU$ lends to the session whose console has the screen in one of the
-; EGA or VGA's graphics modes (see SETLDT_VIDEO).
-; Its C definitions are in ..\SM\INC\SM.H.
+; GFX.DLL draws in the VGA's mode 12h (640x480, 16 colors, four planes), or
+; the EGA's mode 10h (640x350) if there's no VGA, using the graphics
+; controller's set/reset and bit mask registers, whose ports CPU$ lends to the
+; session whose console has the screen in one of the EGA or VGA's graphics
+; modes (see SETLDT_VIDEO).  "The session manager" below is the program that
+; opens its windows (as SM.EXE did, until it became a text-mode program).
 ;
 VGA_GCIDX	equ	3CEh	; graphics controller index (data at 3CFh)
 GC_SETRES	equ	00h	; set/reset (the color to write)
@@ -79,6 +79,9 @@ SETKEYS_FOCUS	equ	04h
 ; console is detached; see WGFX), or 0, and DH = 1 if the console has the
 ; keyboard, instead.
 ;
+; VKD$ fails all of these requests unless it's built with ENABLE_WINDOWS (see
+; vkddev.inc), since only a graphical session manager needs them.
+;
 SETKEYS_WINDOW	equ	08h
 WINDOW_TEXT	equ	80h
 GETWINDOW	equ	0FFh
@@ -125,7 +128,12 @@ WDGFX_NEW	equ	40h	; attributes bit: a cell to draw (see WGFX)
 ; is faster: it takes DS:SI -> WGFX, too, and it's a call gate to VKD$ for
 ; such a console (see gfx_gate), or code that draws in the video memory of a
 ; console that has its own (see gfx_far), which also has a function WGFX_ROW
-; bytes in that returns the offset of row DX there.
+; bytes in that returns the offset of row DX there.  In real mode, that memory
+; is a buffer while the console is hidden, so that function also returns its
+; segment in ES, and one WGFX_MEM bytes in returns the segment where the
+; console's memory (ie, its page, in a text mode) is now, for a program that
+; reads or writes it (eg, PEEK and POKE), which it must do before turning
+; interrupts back on, since SHIFT-TAB can move it.
 ;
 ; A console in one of the EGA or VGA's graphics modes has an entry, too, for
 ; colors 0-15 (or 0-255, in mode 13h) and that mode's pixels.  Its images have
@@ -146,7 +154,8 @@ WINDOW_GFX	equ	01h
 WGFX_COLOR	equ	04h
 WGFX_ODD	equ	0Ch	; (WGFX_COLOR XOR WGFX_ODD is 08h,
 WGFX_EVEN	equ	08h	; and WGFX_COLOR XOR WGFX_EVEN is 0Ch)
-WGFX_ROW	equ	2
+WGFX_ROW	equ	5	; (room for a 5-byte far jump before each)
+WGFX_MEM	equ	10
 GBUF_ROW	equ	40	; bytes per row of the buffer (320/8)
 GBUF_PLANE	equ	8000	; bytes per plane (GBUF_ROW*200)
 GBUF_LEN	equ	16002	; both planes, and a word, since draw_bits can

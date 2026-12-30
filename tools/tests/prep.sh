@@ -4,22 +4,22 @@
 # (eg, src/configs/console/serial/fpe) before boot.sh (in the repository root) or another script in tools/tests boots it.
 #
 # The files come from manifest.txt (nothing from ROOT or BD/BIN's COMMAND.COM or COMMAND.OVL, since pc.js adds the system files, and each configuration
-# has its own BDCONF and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the BD/DEMOS and TESTS
+# has its own BDSYS and, if needed, AUTOEXEC.BAT): programs (and HELP.TXT) from BD/BIN in BD\BIN, BASIC utilities from BD/BAS in BD\BAS, drivers from BD/SYS in BD\SYS, fonts from BD/FNT in BD\FNT, the libraries from BD/DLL in BD\DLL, the BD/DEMOS and TESTS
 # files together in TESTS (only TESTS on a diskette; see below),
 # the TESTS/REGRESS files (the regression tests) in TESTS\REGRESS, the TESTS/MISC files (other test programs) in
-# TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's BDCONF sets PATH$ to all of
+# TESTS\MISC, and the TOOLS files (except MSBASIC, and SYMDEB on a diskette) in TOOLS.  A test configuration's BDSYS sets PATH$ to all of
 # them except TESTS and its subfolders (eg, "A:\BD\BIN;A:\BD\BAS;A:\TOOLS"); the tests are run by path or after CD \TESTS
 # (or CD \TESTS\REGRESS), and those in TESTS\REGRESS by REGRESS.BAT (in TESTS), too.  There's no BD\SAMPLES folder, since only the release diskettes
 # and the hard disk (see disks/disks.json) include the PC DOS BASIC samples.
 #
-# Only BDCONF and AUTOEXEC.BAT are tracked in those folders (see src/configs/.gitignore);
+# Only BDSYS and AUTOEXEC.BAT are tracked in those folders (see src/configs/.gitignore);
 # everything else is copied here, so build the sources first (see mk.sh) to make sure the copies are current.
 #
 root=$(cd "$(dirname "$0")/../.." && pwd)
 src="$root/src"
 dir="$1"
-if [ ! -f "$dir/BDCONF" ]; then
-    echo "usage: $0 [configuration folder containing BDCONF]" >&2
+if [ ! -f "$dir/BDSYS" ]; then
+    echo "usage: $0 [configuration folder containing BDSYS]" >&2
     exit 1
 fi
 #
@@ -48,7 +48,7 @@ files_misc=($(manifest TESTS/MISC))
 # drive; bench.sh copies its own BENCH.BAS), which no diskette test uses, to keep enough free space on a 360K test floppy for MOVES, FCBTESTS,
 # and HARDERR; use the hd configuration for them.  It also has only one of the BD\DLL libraries, DOSCALLS.DLL (which DLLTESTS needs), since only LINK386 uses the others.
 #
-if grep -q 'PATH\$="A:' "$dir/BDCONF"; then
+if grep -q 'PATH\$="A:' "$dir/BDSYS"; then
     files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v -E '/(ATTRIB|CHKDSK|CLAUDE|COMP|DISKCOPY|FETCH|FORMAT|FTP|HEXDUMP|LABEL|MODE|NET|PING|SYS|TERM|WEB)\.BAS$'))
     files_sys=()
     files_fnt=()
@@ -62,10 +62,11 @@ fi
 # The fpe configuration keeps V86.COM, which mmutest.sh runs on every machine (V86TESTS needs an 80386, and elsewhere it
 # must report that V86 mode isn't available), but leaves out HELP.TXT (about 41K), so that there's still enough free space
 # for DOSTESTS, BUFTESTS, and EXPRERR; CMDS.BAT skips its HELP tests where HELP.TXT isn't found, and quick.sh runs CMDS
-# on the fpu configuration, too.  It also leaves out TOUCH.BAS, whose CMDS.BAT tests are skipped in the same way.
+# on the fpu configuration, too.  It also leaves out TOUCH.BAS, whose CMDS.BAT tests are skipped in the same way, and
+# MSDOS.COM, which no script runs there.
 #
 if [ "$(basename "$dir")" = fpe ]; then
-    files_bin=($(manifest BD/BIN | grep -v -E '/(ARCHIVE\.COM|COMMAND\.(COM|OVL)|DEBUG\.COM|HELP\.TXT|MOUNT\.COM|SERVER\.COM)$'))
+    files_bin=($(manifest BD/BIN | grep -v -E '/(ARCHIVE\.COM|COMMAND\.(COM|OVL)|DEBUG\.COM|HELP\.TXT|MOUNT\.COM|MSDOS\.COM|SERVER\.COM)$'))
     files_bas=($(printf '%s\n' "${files_bas[@]}" | grep -v '/TOUCH\.BAS$'))
 fi
 #
@@ -75,7 +76,10 @@ fi
 # fpe, and which REGRESS.BAT can't find here), so that there's enough free space for CMDS (eg, the directories its
 # COPY /S test creates), even with the larger system files of a DEBUG build.
 #
-if [ "$(basename "$dir")" = fpu ]; then
+# The m64 configuration, whose AUTOEXEC.BAT runs only MEM, leaves out the same files, since otherwise its files don't
+# fit on a 360K diskette.
+#
+if [ "$(basename "$dir")" = fpu ] || [ "$(basename "$dir")" = m64 ]; then
     files_bin=($(printf '%s\n' "${files_bin[@]}" | grep -v -E '/(MSDOS|VI)\.COM$'))
     files_regress=($(printf '%s\n' "${files_regress[@]}" | grep -v -E '/((BUFTESTS|FCBTESTS|HARDERR|IOERR)\.COM|(FILEIO|IOERR|MOVES)\.BAS)$'))
     files_misc=()
@@ -86,7 +90,7 @@ fi
 # diskette configuration leaves it out too, to keep enough free space for HARDERR, which extends a file to 12288 bytes.
 #
 files_tools=($(manifest TOOLS | grep -v '/MSBASIC\.EXE$'))
-if grep -q 'PATH\$="A:' "$dir/BDCONF"; then
+if grep -q 'PATH\$="A:' "$dir/BDSYS"; then
     files_tools=($(printf '%s\n' "${files_tools[@]}" | grep -v '/SYMDEB\.EXE$'))
 fi
 #

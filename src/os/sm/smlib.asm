@@ -8,9 +8,9 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The session manager's system calls, for Microsoft C's small model
-; (see INC\SM.H for their C declarations).  Ring 3 code can't call the BIOS
-; (its interrupts have DPL 0 gates; see CPU_SETSTACK), so the console's IOCTLs
-; set the mode, and SM draws with GFX.DLL's functions.
+; (see INC\SM.H for their C declarations).  SM runs in real mode, too, so it
+; uses only 8086 instructions, and since ring 3 code can't call the BIOS, it
+; draws with DOS and the console's IOCTLs (see sm_ioctl) in either mode.
 ;
 	include	macros.inc
 	DOSFUNC equ 1
@@ -18,9 +18,6 @@
 	DOSPSP equ 1
 	include	dosapi.inc
 	include	devapi.inc
-	include	sm.inc
-
-	.286p
 
 _TEXT	segment	byte public 'CODE'
 _TEXT	ends
@@ -47,7 +44,12 @@ _sm_sysinfo proc near
 	mov	bx,sp
 	mov	bx,[bx+2]		; BX -> buf
 	mov	cl,-1
+	DEFLBL	qry0,near
+	push	si
+	push	di
 	call	qry
+	pop	di
+	pop	si
 	sbb	ax,ax			; AX = 0, or -1
 	ret
 _sm_sysinfo endp
@@ -72,52 +74,114 @@ _sm_version endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_qryscb(int n, char *names, long *mem)
+; int sm_qryscb(int n, struct sesinfo *info)
 ;
-; Returns the PSP of session n's program, with its 8-character name, and
-; that of the BAS or BAT file it's running (zeros if none), in names, and its
-; memory (in bytes) in mem; or 0 if there's no such session or program, or if
-; it uses another session's console (see DOS_UTL_QRYSCB).
+; Returns the PSP of session n's program, with facts about the session in info
+; (see INC\SM.H), whose names are zeros if none; or 0 if there's no such
+; session or program, or if it uses another session's console (see
+; DOS_UTL_QRYSCB).
 ;
 	public	_sm_qryscb
 _sm_qryscb proc near
 	push	bp
 	mov	bp,sp
+	push	si
+	push	di
 	mov	cl,[bp+4]
-	mov	bx,[bp+6]		; BX -> names
+	mov	bx,[bp+6]		; BX -> info
+	mov	al,1			; (for 16 bytes of names)
 	call	qry
 	jc	qs8
 	dec	bx
 	cmp	bl,[bp+4]		; is the console its own?
 	jne	qs8			; no
-	mov	bx,[bp+8]
-	mov	[bx],dx
-	mov	[bx+2],cx
+	mov	[di+18],ch		; info->waiting (see WAITID_MODE)
+	add	dx,1023
+	adc	si,0			; (round up to the next K, like START)
+	mov	cl,10
+	shr	dx,cl
+	mov	cl,6
+	shl	si,cl
+	or	dx,si
+	mov	[di+16],dx		; info->kb
 	jmp	short qs9
 qs8:	sub	ax,ax
-qs9:	pop	bp
+qs9:	pop	di
+	pop	si
+	pop	bp
 	ret
 _sm_qryscb endp
 
 ;
-; QRY calls DOS_UTL_QRYSCB with CL and DS:BX -> buffer (16 bytes for a
-; session's names), returning AX, BX, and CX:DX (or carry set).
+; QRY calls DOS_UTL_QRYSCB with AL, CL, and DS:BX -> buffer, returning what it
+; does (and DI -> buffer).
 ;
 qry	proc	near
-	push	si
-	push	di
-	push	es
 	push	ds
 	pop	es
 	mov	di,bx			; ES:DI -> buffer
-	mov	ax,(DOS_UTL_QRYSCB SHL 8) OR 1 ; (for a 16-byte buffer)
+	mov	ah,DOS_UTL_QRYSCB
 	int	INT_DOSUTIL
-	mov	cx,si			; CX:DX = memory
-	pop	es
-	pop	di
-	pop	si
 	ret
 qry	endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; unsigned sm_memfree(void)
+;
+; Returns the total size of DOS's free memory blocks, in K (see
+; DOS_UTL_QRYMEM), which is what FRE(0) and MEM add up.
+;
+	public	_sm_memfree
+_sm_memfree proc near
+	push	bp
+	push	si
+	push	di
+	sub	cx,cx			; CX = free block #
+	mov	di,cx
+	mov	bp,cx			; BP:DI = total size
+mf1:	push	di
+	mov	dl,1			; DL = 1 (free blocks)
+	mov	ah,DOS_UTL_QRYMEM
+	int	INT_DOSUTIL		; SI:DX = its size (modifies ES:DI)
+	pop	di
+	jc	mf8			; no more
+	add	di,dx
+	adc	bp,si
+	inc	cx
+	jmp	mf1
+mf8:	mov	ax,di
+	mov	dx,bp
+	mov	cl,10
+	shr	ax,cl
+	mov	cl,6
+	shl	dx,cl
+	or	ax,dx			; AX = BP:DI / 1024
+	pop	di
+	pop	si
+	pop	bp
+	ret
+_sm_memfree endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; int sm_fileinfo(int h, char *buf)
+;
+; Fills buf with the FILEINFO (see QUERY.INC) of the file or device that
+; handle h opened, which starts with its name, and returns 0, or -1 if it
+; can't.
+;
+	public	_sm_fileinfo
+_sm_fileinfo proc near
+	mov	bx,sp
+	push	[bx+4]
+	mov	bx,[bx+2]		; BX = handle
+	mov	es,[__psp]
+	mov	cl,es:[PSP_PFT][bx]	; CL = its SFH
+	pop	bx			; BX -> buf
+	mov	al,3			; (for a FILEINFO)
+	jmp	qry0
+_sm_fileinfo endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -167,76 +231,65 @@ _sm_sysdrive endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_getmode(int cl)
+; int sm_switchar(void)
 ;
-; Returns what IOCTL_GETMODE returns in DX for STDOUT's console (CL = 0 for
-; its video mode, 1 for its video memory selector), or -1 if it can't.
+; Returns the switch character (see DOS_MSC_GETSWC).
 ;
-	public	_sm_getmode
-_sm_getmode proc near
-	mov	bx,sp
-	mov	cl,[bx+2]
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
-	mov	bx,STDOUT
-	int	21h
-	xchg	ax,dx
-	jnc	gm9
-	mov	ax,-1
-gm9:	ret
-_sm_getmode endp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; int sm_setmode(int mode)
-;
-; Sets STDOUT's console to a video mode (IOCTL_SETMODE, since ring 3 can't
-; call the BIOS), and returns 0, or -1 if its adapter doesn't have the mode.
-;
-	public	_sm_setmode
-_sm_setmode proc near
-	mov	bx,sp
-	mov	cl,[bx+2]
-	mov	ch,0			; (the mode's usual rows)
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETMODE
-	mov	bx,STDOUT
-	int	21h
-	sbb	ax,ax
+	public	_sm_switchar
+_sm_switchar proc near
+	mov	ax,DOS_MSC_GETSWC
+	int	21h			; DL = switch character
+	mov	al,dl
+	cbw
 	ret
-_sm_setmode endp
+_sm_switchar endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_mouse(int fn, int *bx, int *cx, int *dx)
+; int sm_ioctl(int h, int fn, int cx, int dx)
 ;
-; Calls the mouse driver (INT_MOUSE) with AX = fn and the BX, CX, and DX
-; that the pointers point to, which get the driver's BX, CX, and DX; returns
-; the driver's AX.
+; Sends an IOCTL (IOCTL_*, with CX and DX) to the console that handle h
+; opened, and returns DX, or -1 if it fails.
 ;
-	public	_sm_mouse
-_sm_mouse proc near
+	public	_sm_ioctl
+_sm_ioctl proc near
 	push	bp
 	mov	bp,sp
-	push	si
-	push	di
-	mov	si,[bp+6]
-	mov	bx,[si]
-	mov	si,[bp+8]
-	mov	cx,[si]
-	mov	si,[bp+10]
-	mov	dx,[si]
-	mov	ax,[bp+4]
-	int	INT_MOUSE
-	mov	si,[bp+6]
-	mov	[si],bx
-	mov	si,[bp+8]
-	mov	[si],cx
-	mov	si,[bp+10]
-	mov	[si],dx
-	pop	di
-	pop	si
-	pop	bp
+	mov	bx,[bp+4]
+	mov	al,[bp+6]
+	mov	cx,[bp+8]
+	mov	dx,[bp+10]
+	mov	ah,DOS_HDL_IOCTL
+	int	21h
+	xchg	ax,dx
+	jnc	io9
+	mov	ax,-1
+io9:	pop	bp
 	ret
-_sm_mouse endp
+_sm_ioctl endp
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; void sm_print(char *s)
+;
+; Writes a string to STDOUT at the cursor.
+;
+	public	_sm_print
+_sm_print proc near
+	mov	bx,sp
+	mov	bx,[bx+2]
+	mov	dx,bx			; DS:DX -> string
+	dec	bx
+pr1:	inc	bx
+	cmp	byte ptr [bx],0
+	jne	pr1
+	sub	bx,dx
+	mov	cx,bx			; CX = its length
+	mov	bx,STDOUT
+	mov	ah,DOS_HDL_WRITE
+	int	21h
+	ret
+_sm_print endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -272,18 +325,16 @@ _sm_sleep endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_tick(void)
+; unsigned sm_ticks(void)
 ;
-; Returns the seconds (HI) and hundredths (LO) of the time of day, which
-; change with each timer tick (about 18 times a second).
+; Returns the low word of the BIOS tick count (see DOS_UTL_GETTIME).
 ;
-	public	_sm_tick
-_sm_tick proc near
-	mov	ah,DOS_MSC_GETTIME
-	int	21h
-	xchg	ax,dx
+	public	_sm_ticks
+_sm_ticks proc near
+	mov	ax,(DOS_UTL_GETTIME SHL 8) OR 1
+	int	INT_DOSUTIL
 	ret
-_sm_tick endp
+_sm_ticks endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -318,72 +369,6 @@ _sm_close endp
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; int sm_haskeys(int h)
-;
-; Returns 1 if the console that handle h opened has the keyboard (see
-; GETWINDOW), or 0 if not.
-;
-	public	_sm_haskeys
-_sm_haskeys proc near
-	mov	bx,sp
-	mov	bx,[bx+2]
-	mov	cx,(GETWINDOW SHL 8) OR SETKEYS_WINDOW
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
-	int	21h
-	mov	al,dh
-	mov	ah,0
-	jnc	hk9
-	mov	al,ah
-hk9:	ret
-_sm_haskeys endp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; int sm_setkeys(int h)
-;
-; Gives the console that handle h opened the keyboard, without the screen
-; (or for the console on the screen, takes it back; see SETKEYS_FOCUS), and
-; returns 0, or -1 if it can't.
-;
-	public	_sm_setkeys
-_sm_setkeys proc near
-	mov	bx,sp
-	mov	bx,[bx+2]
-	mov	cl,SETKEYS_FOCUS
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
-	int	21h
-	sbb	ax,ax
-	ret
-_sm_setkeys endp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; int sm_trapkeys(int n, int *keys)
-;
-; If n is nonzero, has STDOUT's console trap n keys, each one a scan code
-; (LO) and SHIFT states (HI), or zero for none (see IOCTL_TRAPKEYS); returns
-; the number of a trapped key that was pressed (1 for the first), or 0.
-;
-	public	_sm_trapkeys
-_sm_trapkeys proc near
-	push	bp
-	mov	bp,sp
-	push	si
-	mov	cx,[bp+4]
-	mov	si,[bp+6]		; DS:SI -> keys
-	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_TRAPKEYS
-	mov	bx,STDOUT
-	int	21h
-	xchg	ax,dx
-	jnc	tr9
-	sub	ax,ax
-tr9:	pop	si
-	pop	bp
-	ret
-_sm_trapkeys endp
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; int sm_find(char *spec, char *ffb, int next)
 ;
 ; Finds the first file that matches spec (or if next is nonzero, the next
@@ -413,7 +398,7 @@ _sm_find endp
 ;
 ; int sm_start(char *con, char *cmdline)
 ;
-; Opens a new console (con, eg, "CON:40,25,0,2,0"; see ddvkd_open), loads a
+; Opens a new console (con, eg, "CON:80,25,0,2,1"; see ddvkd_open), loads a
 ; program into a new session on it (cmdline is the entire command line, as
 ; for DOS_UTL_LOAD), and starts it, as START does, and returns the session #,
 ; or the negative of an error code if it can't.

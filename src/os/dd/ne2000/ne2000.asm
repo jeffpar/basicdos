@@ -8,7 +8,7 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; NE2000.SYS is a character driver named ETH for a Novell NE2000 (or
-; compatible) Ethernet adapter, which a DEVICE= line in BDCONF loads,
+; compatible) Ethernet adapter, which a DEVICE= line in BDSYS loads,
 ; optionally with the adapter's port in hex (eg, "DEVICE=BD\SYS\NE2000.SYS
 ; 320"; by default, NE_PORT), /V to report the adapter's port and address
 ; (or why the driver isn't installed), and /P to receive every frame, not

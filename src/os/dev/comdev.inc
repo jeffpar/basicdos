@@ -40,12 +40,6 @@ LINE_MAX	equ	128	; maximum columns saved in CT_LINE
 ; read's session has its turn, since the other end may not stop sending.
 ;
 INPUT_STEP	equ	16
-;
-; The key that gives the focus to a port's next console (see push_input),
-; unless BDCONF has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
-; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
-;
-SWITCH_KEY	equ	1Ch
 
 CONTEXT		struc
 CT_CARD		dw	?	; 00h: RS232 "card" number (ie, BIOS index)
@@ -71,7 +65,8 @@ CT_PARENT	dw	?	; console that it took the focus from
 CT_PEND		dw	?	; console waiting for our focus, if any
 CT_BACK		db	?	; non-zero if it doesn't have the focus
 CT_BUSY		db	?	; # of IOCTLs in progress (see switch_to)
-CT_NTRAPS	dw	?	; # of keys in CT_TRAPS (see set_traps)
+CT_NTRAPS	db	?	; # of keys in CT_TRAPS (see set_traps)
+CT_HOME		db	?	; non-zero if HOME_KEY switches to it
 CT_LOST		dw	?	; non-zero if input was lost (see push_byte)
 CT_NEXT		dw	?	; next console on the port (a ring)
 CT_DRV		dw	?	; the port's data segment (for ct_seg)

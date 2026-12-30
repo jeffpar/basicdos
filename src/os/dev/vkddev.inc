@@ -11,6 +11,17 @@
 ; (vkddev.asm, vkdscr.asm, vkdkbd.asm, vkdvid.asm, vkdfont.asm, vkdwin.asm,
 ; vkdgfx.asm, vkdopen.asm, and vkdfocus.asm) share.
 ;
+
+;
+; Change this to 1 to include windows (see vkdwin.asm): GFXATTACH in GFX.DLL
+; and IOCTL_SETKEYS with SETKEYS_WINDOW attach a context to a window on the
+; screen of a graphical session manager, such as SM.EXE was.  They take about
+; 1.4K more, and every character that we write and every request that we get
+; takes a little longer, so while nothing but WINTESTS uses them, they're
+; disabled, and those requests fail.
+;
+ENABLE_WINDOWS	equ	0
+
 ;
 ; A context of "80,25,1" requests a border, so logical cursor positions are
 ; 1,1 to 78,23.  Physical character and cursor positions will be adjusted by
@@ -70,7 +81,8 @@ CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
 ;
 ; The rectangle of cells that changed since they were last drawn in a window
 ; (see mark_dirty and draw_window): empty when its right column is left of its
-; left column.  The only console has none (see con_opt).
+; left column.  The only console has none (see con_opt), and without windows,
+; no context does, so they end here (MASM 4.00 can't have IF in a structure).
 ;
 CT_DIRTY	dw	?	; 68h: top left column (LO) and row (HI)
 CT_DIRTY2	dw	?	; 6Ah: bottom right column (LO) and row (HI)

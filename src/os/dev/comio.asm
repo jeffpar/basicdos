@@ -28,7 +28,7 @@ DEV	group	CODE
 CODE	segment para public 'CODE'
 
 	EXTNEAR	<check_rts,read_lsr,read_rbr,write_thr>
-	EXTNEAR	<ioctl_cmd,paint,push_key,raw_input,switch_to>
+	EXTNEAR	<ioctl_cmd,paint,push_key,raw_input,chk_switch>
 	EXTWORD	<ct_seg,COM_PARMS>
 	EXTBYTE	<OPT_NAMES>
 	EXTLONG	<wait_ptr>
@@ -542,10 +542,9 @@ ENDPROC	pull_input
 ; discarded, and the next read by handle fails, but with RTS/CTS flow control,
 ; check_rts asks the other end to stop sending first).
 ;
-; If the port has more than one console, the HOTKEY setting (or SWITCH_KEY,
-; without one) isn't input: it gives the focus to the next one (see
-; switch_to), even in raw keys mode, and the rest of this interrupt's input is
-; the new console's.
+; If the port has more than one console, the keys that switch to another one
+; aren't input, even in raw keys mode (see chk_switch), and the rest of this
+; interrupt's input is the new console's.
 ;
 ; This is also where we check for hotkeys, similar to check_hotkey in the
 ; VKD driver, since a serial context may be serving as a console (eg, when
@@ -582,21 +581,12 @@ ENDPROC	pull_input
 DEFPROC	push_input
 	call	read_rbr		; AL = received byte
 	ASSERT	STRUCT,ds:[0],CT
-	mov	bx,BIOS
-	mov	es,bx
-	ASSUME	ES:BIOS
-	mov	ah,es:[HOT_KEY]		; AH = the HOTKEY setting, if any
-	ASSUME	ES:NOTHING
-	test	ah,ah
-	jnz	psi0c
-	mov	ah,SWITCH_KEY		; AH = our own key
-psi0c:	cmp	al,ah			; the key that switches consoles?
-	jne	psi0b			; no
 	mov	bx,ds:[CT_NEXT]
 	mov	cx,ds
 	cmp	bx,cx			; is there another console?
 	je	psi0b			; no, so it's just a key
-	call	switch_to
+	call	chk_switch		; a key that switches to one?
+	jc	psi0b			; no
 	mov	es,ds:[CT_DRV]
 	ASSUME	ES:CODE
 	mov	ds,es:[ct_seg]		; (unless the switch had to wait)

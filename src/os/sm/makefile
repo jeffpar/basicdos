@@ -8,10 +8,8 @@
 # This file is part of BASIC-DOS, a pcjs.org retro-programming project
 #
 # SM.EXE is a Microsoft C program (see TOOLS\BD\DEMOS\HELLO\MAKEFILE
-# for what CL and LINK do), with its system calls in SMLIB.ASM and its
-# drawing functions in GFX.DLL (see SM.DEF's IMPORTS).  It runs only in
-# protected mode, so its stub isn't the NE loader stub, but PMSTUB.EXE (see
-# PMSTUB.ASM), which LINK builds and SM.DEF names.
+# for what CL, LINK, and STUB do), with its system calls in SMLIB.ASM.  STUB
+# adds the NE loader stub, which makes it run in real mode, too.
 # TOOLS is the tools folder, whose C include files and libraries are in
 # DOS\INC and BD\LIB when MKDOS.BAT or mk.sh builds this, or in INC
 # and LIB when MK.BAT builds it in SRC on BASICDOS-20MB, so CL and LINK get
@@ -23,6 +21,7 @@ CC=CL
 TOOLS=..\..\TOOLS
 CFLAGS=/c /FPa /Gs /IINC /I$(TOOLS)\DOS\INC /I$(TOOLS)\INC
 LINK=LINK
+STUB=STUB
 LIBS=$(TOOLS)\BD\LIB\+$(TOOLS)\LIB
 #
 # Use LST=NUL to turn listings off and LST=OBJ\$*.LST to turn them on.
@@ -42,19 +41,16 @@ MAPSYM=MAPSYM
 #
 INCS=
 
-OBJ\SMLIB.OBJ: SMLIB.ASM ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC \
-	..\INC\MACROS.INC ..\INC\SM.INC
+OBJ\SMLIB.OBJ: SMLIB.ASM ..\INC\DEVAPI.INC ..\INC\DOSAPI.INC ..\INC\MACROS.INC
 	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
 
 OBJ\SM.OBJ: SM.C INC\SM.H
 	$(CC) $(CFLAGS) /FoOBJ\SM.OBJ SM.C
 
-OBJ\PMSTUB.EXE: PMSTUB.ASM ..\INC\DOSAPI.INC ..\INC\MACROS.INC
-	$(ASM) $(AFLAGS) $*.ASM,OBJ\$*.OBJ,$(LST);
-	$(LINK) OBJ\$*.OBJ,$@;
-
-OBJ\SM.EXE: OBJ\SM.OBJ OBJ\SMLIB.OBJ OBJ\PMSTUB.EXE SM.DEF
-	$(LINK) OBJ\SM+OBJ\SMLIB,OBJ\SM.EXE/ALIGN:16,OBJ\$*.MAP/MAP,$(LIBS)\,SM.DEF;
+OBJ\SM.EXE: OBJ\SM.OBJ OBJ\SMLIB.OBJ SM.DEF
+	$(LINK) OBJ\SM+OBJ\SMLIB,OBJ\SM.NE/ALIGN:16,OBJ\$*.MAP/MAP,$(LIBS)\,SM.DEF;
+	$(STUB) OBJ\SM.NE OBJ\SM.EXE
+	DEL OBJ\SM.NE
 	CD OBJ
 	$(MAPSYM) $*.MAP
 	CD ..

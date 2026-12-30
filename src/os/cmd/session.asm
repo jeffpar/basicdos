@@ -82,10 +82,11 @@ ENDPROC	cmdKill
 ; LIST DRIVES lists every drive in the system: its letter, its type (from
 ; the first letter of its driver's name, or the name itself, for a driver we
 ; don't know; for a diskette drive, the largest diskette that it takes
-; instead, from FD_TYPES), and if there's a disk in it that DOS can
-; use, the disk's capacity (all of its sectors, so a 360K diskette is 360K)
-; and volume label.  DOS checks for a disk without reporting a hard error
-; (see item_query), so an empty drive is listed without a prompt.
+; instead, from FD_TYPES), and if there's a disk in it that DOS can use, the
+; disk's capacity (all of its sectors, so a 360K diskette is 360K), its type
+; of FAT and cluster size (if it has a FAT; eg, a CD-ROM doesn't), and its
+; volume label.  DOS checks for a disk without reporting a hard error (see
+; item_query), so an empty drive is listed without a prompt.
 ;
 ; Inputs:
 ;	DS = ES = SS
@@ -99,7 +100,9 @@ ENDPROC	cmdKill
 ; Called by:
 ;	OPTION_TOKENS (through cmdList)
 ;
-LD_BUF		equ	16		; room for a name or a filespec
+LD_BUF		equ	16		; room for a name or a filespec, and
+LD_CLUS		equ	10		; the disk's cluster size (a word) and
+LD_FAT		equ	12		; its FAT type (a byte)
 ;
 ; The diskette drive types that IOCTL_GETPART returns (1-4; see ddfdd_ioctl),
 ; each named for the largest diskette that the drive takes.  A type that
@@ -125,12 +128,14 @@ DEFPROC	listDrives
 	push	bp
 	sub	sp,LD_BUF
 	mov	bp,sp			; BP -> buffer
-	PRINTF	<"Drive  Type         Disk  Label",13,10>
+	PRINTF	<"Drive  Type         Disk  FAT    Cluster  Label",13,10>
 	sub	cx,cx			; CX = drive #
 ld1:	mov	di,bp			; ES:DI -> where the name goes
 	push	cx
 	DOSUTIL	QRYSCB,6		; CX = zero if there's a disk, SI:DX =
-	pop	ax			; its size (K), BX = the drive's type
+	mov	[bp+LD_CLUS],ax		; its size (K), BL = the drive's type,
+	mov	[bp+LD_FAT],bh		; AX = cluster size, and BH = FAT type
+	pop	ax
 	jnc	ld2
 	add	sp,LD_BUF		; no more drives
 	pop	bp
@@ -140,6 +145,7 @@ ld2:	push	ax
 	push	si
 	push	dx
 	push	cx
+	mov	bh,0			; BX = the drive's type
 	add	al,'A'
 	PRINTF	<"%c:     ">,ax
 	mov	al,[bp]			; AL = 1st letter of the driver's name
@@ -202,7 +208,24 @@ ld4a:	push	ax
 	cmp	cl,100			; one more time?
 	je	ld4a			; yes
 	PRINTF	<"%4ld.%02dM  ">,ax,dx,bx
-ld5:	pop	ax
+;
+; A cluster is 512 bytes, or some multiple of 1K, which is listed in K.
+;
+ld5:	mov	al,[bp+LD_FAT]
+	cbw
+	mov	dx,[bp+LD_CLUS]		; DX = cluster size
+	test	ax,ax			; does the disk have a FAT?
+	jnz	ld5a			; yes
+	PRINTF	<"                ">
+	jmp	short ld5c
+ld5a:	mov	cl,10
+	mov	bx,dx
+	shr	bx,cl			; BX = cluster size in K
+	jnz	ld5b
+	PRINTF	<"FAT%d  %7d  ">,ax,dx
+	jmp	short ld5c
+ld5b:	PRINTF	<"FAT%d  %6dK  ">,ax,bx
+ld5c:	pop	ax
 	push	ax			; AL = drive # again
 	mov	di,bp			; ES:DI -> where the filespec goes
 	add	al,'A'

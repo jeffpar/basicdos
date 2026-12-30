@@ -12,7 +12,7 @@
 	' formats 8 sectors per track (for PC DOS 1.x).  /A and /R replace the
 	' cluster size (in bytes) and root directory entries of a hard disk
 	' volume's layout (see 50).  Options start with the switch char (W$),
-	' "/" unless BDCONF changes it.
+	' "/" unless BDSYS changes it.
 	'
 	' A file (anything but a drive) is a disk image of size K (see 500),
 	' which VDISK.SYS and MOUNT can use.
@@ -176,11 +176,10 @@
 	' BPB ends with the drive, sectors per cylinder, and first root
 	' directory and data sectors, which the boot code relies on; then give
 	' the volume (but not an image file) the BPB (so that it can be
-	' written, if its media was unknown).  If only one volume is FAT32, the
-	' boot code is in BD\SYS (see SYS.BAS)
+	' written, if its media was unknown).  If either volume is FAT32, the
+	' boot code is in BDBOOT32.SYS (see SYS.BAS)
 	A$ = V$ : GOSUB 95
-	A$ = V$ + PC$ + "BD" + PC$ + "SYS" + PC$ + "BOOT16.BIN"
-	IF F3 THEN MID$(A$, LEN(A$) - 5) = "32"
+	A$ = V$ + PC$ + "BDBOOT32.SYS"
 	IF F3 OR CVI(MID$(B1$, 23, 2)) = 0 THEN GOSUB 95
 	N1 = N : N2 = 0 : F1 = F : IF N > 65535 THEN N1 = 0 : N2 = N
 	IF F3 THEN F1 = 0
@@ -278,7 +277,7 @@
 85	' Report the layout (see 50)
 	Y$ = "12" : IF Y = 4 THEN Y$ = "16"
 	IF F3 THEN Y$ = "32"
-	PRINT "FAT"; Y$; ":"; CN; "clusters of"; K * 512; "bytes"
+	PRINTF USING "%13,d %d-byte FAT%s clusters"; CN, K * 512, Y$
 	C = CN : T$ = "total disk space" : GOSUB 88
 	IF S THEN C = U : T$ = "used by system" : GOSUB 88
 	C = CN - U : T$ = "available on disk"
@@ -298,9 +297,15 @@
 	OPEN A$ AS #2 LEN = 255
 	FIELD #2, 255 AS R$
 	GET #2, 1 : B1$ = R$ : GET #2, 2 : B2$ = R$
-	GET #2, 3 : B3$ = LEFT$(R$, 2) : B4$ = MID$(R$, 3)
-	GET #2, 4 : B5$ = R$ : GET #2, 5 : B6$ = LEFT$(R$, 4)
-	CLOSE #2
+	GET #2, 3 : B3$ = LEFT$(R$, 2)
+	IF LEN(A$) = 2 THEN GOTO 97
+	IF F3 THEN GOTO 96
+	B1$ = MID$(R$, 3) : GET #2, 4 : B1$ = B1$ + LEFT$(R$, 2)
+	B2$ = MID$(R$, 3) : GET #2, 5 : B2$ = B2$ + LEFT$(R$, 2)
+	B3$ = MID$(R$, 3, 2) : GOTO 97
+96	GET #2, 5 : B4$ = MID$(R$, 5) : GET #2, 6 : B5$ = R$
+	GET #2, 7 : B6$ = LEFT$(R$, 6)
+97	CLOSE #2
 	RETURN
 100	' Hard disk: P$ holds the disk's cylinders, heads, and sectors per
 	' track, its BIOS drive number, whether its MBR is valid, the drive
@@ -311,21 +316,19 @@
 	PRINT " and"; T; "sectors per track ("; (CY * H * T) \ 2048; "Mb)"
 	IF ASC(MID$(P$, 6)) = 0 THEN PRINT "and no partition table" : GOTO 200
 	PRINT
-	PRINT "Partition  Type    Start  Sectors   Size  Drive"
+	PRINT "Partition  Type   Start     Sectors   Size     Drive"
 	NV = 0
 	FOR I = 0 TO 3
 	E$ = MID$(P$, 11 + I * 16, 16)
 	Y = ASC(MID$(E$, 5))
 	IF Y = 0 THEN GOTO 110
-	T$ = RIGHT$("  " + HEX$(Y), 2) + "h  "
+	T$ = HEX$(Y) + "h"
 	IF Y = 1 THEN T$ = "FAT12" ELSE IF Y = 4 OR Y = 6 OR Y = 14 THEN T$ = "FAT16"
 	IF Y = 11 OR Y = 12 THEN T$ = "FAT32"
 	L$ = MID$(P$, 7 + I, 1)
 	IF L$ = CHR$(0) THEN L$ = "" ELSE NV = NV + 1 : L$ = L$ + ":"
 	SS = CVL(MID$(E$, 9, 4)) : NS = CVL(MID$(E$, 13, 4))
-	PRINT "    "; I + 1; "     "; T$; RIGHT$(SPACE$(8) + STR$(SS), 8);
-	PRINT RIGHT$(SPACE$(9) + STR$(NS), 9);
-	PRINT RIGHT$(SPACE$(4) + STR$((NS + 1024) \ 2048), 4); " Mb  "; L$
+	PRINTF USING "%-11d%-7s%-10d%-10d%-9s%s"; I + 1, T$, SS, NS, MID$(STR$((NS + 1024) \ 2048), 2) + " Mb", L$
 110	NEXT
 	PRINT
 	IF NV = 0 THEN MS$ = "The disk has no FAT volumes to format" : GOTO 970

@@ -7,10 +7,11 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; BOOT32.BIN has the boot sector of a FAT32 volume, followed by the rest of
-; the boot code, which SYS and FORMAT write to another of the volume's reserved
-; sectors (BOOT32_LBA).  It looks for BDOS32.SYS instead of BDOS.SYS, and
-; like BDOS32.SYS, it requires an 80386.
+; This is the boot sector of a FAT32 volume, followed by the rest of the boot
+; code, which SYS and FORMAT write to another of the volume's reserved sectors
+; (BOOT32_LBA).  It looks for BDOS32.SYS instead of BDOS.SYS, and like
+; BDOS32.SYS, it requires an 80386.  BDBOOT32.SYS has both, with boot.asm's
+; boot sector between them, for volumes that aren't FAT32 (see the makefile).
 ;
 ; Like boot.asm, it loads BDIO.SYS and jumps to its init code (see devinit),
 ; which it gives the same inputs.
@@ -110,7 +111,7 @@ ENDPROC	printp
 ; main
 ;
 ; Display a message, wait for a key (any key is saved in BOOT_KEY, and if it's
-; ESC, part2 boots the volume's PCBOOT.BIN instead, if there is one), and then
+; ESC, part2 boots the volume's PCBOOT.SYS instead, if there is one), and then
 ; load part2 and give it what it needs from our BPB.
 ;
 ; Inputs:
@@ -261,7 +262,7 @@ crlf		db	13,10,0
 part2_sig	dw	BOOT32_SIG
 errmsg3		db	"Load error",0
 
-PCB_FILE	db	"PCBOOT  BIN"
+PCB_FILE	db	"PCBOOT  SYS"
 ;
 ; devinit gets a pointer to this BPB, which must be followed by the DIR info
 ; for each file.  It has no BPB_FATSECS, so devinit knows that the volume is
@@ -270,7 +271,7 @@ PCB_FILE	db	"PCBOOT  BIN"
 bpb2		BPB	<>
 DEV_FILE	db	"BDIO    SYS"
 DOS_FILE	db	"BDOS32  SYS"
-CFG_FILE	db	"BDCONF     "
+CFG_FILE	db	"BDSYS      "
 
 fat_lba		dw	0,0		; LBA of the sector in FAT_SECTOR
 
@@ -308,7 +309,7 @@ DEFPROC	part2
 	cmp	byte ptr ds:[BOOT_KEY+BIOS_DATA],CHR_ESCAPE
 	jne	p2
 ;
-; ESC was pressed, so load PCBOOT.BIN, if there is one (see pc_boot).
+; ESC was pressed, so load PCBOOT.SYS, if there is one (see pc_boot).
 ;
 	mov	bx,offset PCB_FILE
 	call	find_file

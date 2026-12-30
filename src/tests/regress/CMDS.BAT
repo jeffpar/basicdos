@@ -159,6 +159,17 @@ C$ = "deferred error" : M$ = "Unable to find NOFILE.TMP" : GOSUB 900
 REM A BAT or BAS file can't be the target of a pipe
 VER | LS
 IF ERRORLEVEL = 0 THEN PRINT "BAS pipe target failed" : FAILS = FAILS + 1
+REM A loaded program ends without running if the rest of its pipeline fails
+TR a b | NOFILE
+IF ERRORLEVEL <> 1 THEN PRINT "failed pipeline failed" : FAILS = FAILS + 1
+REM and what follows it in a redirected BAT file is still redirected
+OPEN "T1.BAT" FOR OUTPUT AS #1 : PRINT #1, "TR a b | NOFILE" : PRINT #1, "VER" : CLOSE #1
+T1 > E.TMP
+C$ = "redirected BAT" : M$ = "BASIC-DOS" : GOSUB 900
+DEL T1.BAT
+REM VI needs a console for its input, too
+VI < E.TMP
+IF ERRORLEVEL <> 1 THEN PRINT "VI input failed" : FAILS = FAILS + 1
 DEL T.TMP
 P$ = "paths":\BD\BIN\SLEEP.COM 0
 IF ERRORLEVEL THEN PRINT "absolute command failed" : FAILS = FAILS + 1
@@ -286,7 +297,7 @@ LIST MODULES > E.TMP
 C$ = "LIST MODULES" : M$ = " modules loaded" : GOSUB 900
 LIST DRIVES > E.TMP
 IF ERRORLEVEL THEN PRINT "LIST DRIVES failed" : FAILS = FAILS + 1
-C$ = "LIST DRIVES" : M$ = "     360K  " : GOSUB 900
+C$ = "LIST DRIVES" : M$ = "     360K  FAT12       1K  " : GOSUB 900
 LIST FILES X > E.TMP
 IF ERRORLEVEL <> 1 THEN PRINT "LIST FILES X failed" : FAILS = FAILS + 1
 COPY /B T.TMP T1.TMP

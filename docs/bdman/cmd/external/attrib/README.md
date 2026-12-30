@@ -22,7 +22,7 @@ Unlike PC DOS, DIR lists system files that aren't hidden.
 Attributes given with `+` are set, and those given with `-` are cleared; if the same attribute is given with both, it's set.  One `+` or `-` can be followed by several attributes (eg, `ATTRIB +RS *.COM`), and they can be in upper or lower case.
 
 	ATTRIB
-	  A          BDCONF
+	  A          BDSYS
 	     SHR     BDIO.SYS
 	     SHR     BDOS.SYS
 	     S R     COMMAND.COM

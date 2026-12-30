@@ -26,4 +26,4 @@ Up to 64K of text can be sorted, including 2 bytes for each line.  If there's mo
 
 Source: [sort.asm](https://github.com/jeffpar/basicdos/blob/main/src/os/util/misc/sort.asm)
 
-{% include footer.html prev="SLEEP:../sleep/" next="SYS:../sys/" %}
+{% include footer.html prev="SM:../sm/" next="SYS:../sys/" %}

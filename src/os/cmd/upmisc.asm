@@ -24,7 +24,8 @@
 CODE	SEGMENT
 
 	EXTNEAR	<getArgs,ioctlCon,callUpper,mouseCall,strIllegal,allocStr>
-	EXTNEAR	<getFrame,peekBios,rtError,markCursor,screenCursor,findStmtSP>
+	EXTNEAR	<getMem,getOwn>
+	EXTNEAR	<peekBios,rtError,markCursor,screenCursor,findStmtSP>
 	EXTWORD	<CODE_DS>
 	EXTNEAR	<egaScreen>
 
@@ -705,7 +706,7 @@ ENDPROC	defSegBasic
 ; the BIOS data), so that the zero-initialized default is the heap, which has
 ; no segment of that kind (FFFFh).  The segment that starts the
 ; console's video memory (B800h, or B000h in an MDA's mode 7, or A000h in an
-; EGA or VGA graphics mode) is the console's own (see getFrame), so that a
+; EGA or VGA graphics mode) is the console's own (see getOwn), so that a
 ; POKE there goes to its own page (eg, a page in a buffer while another
 ; console is on the screen; see IOCTL_GETMODE).  In protected mode, any other
 ; video memory (A000h-BFFFh) may be another console's, so it's no memory at
@@ -732,22 +733,11 @@ DEFPROC	defSeg,FAR
 	push	dx
 	push	cx
 	call	chkWord
-	push	ax
-	mov	ax,offset getFrame	; (which the overlay doesn't include)
-	call	callUpper		; DL = video mode, AX = video memory
-	pop	bx			; BX = segment
-	jc	dfs0a			; the console has no video memory
-	mov	dh,0B0h			; (an MDA's)
-	cmp	dl,7			; mode 7?
-	je	dfs0			; yes
-	mov	dh,0B8h			; (a CGA's, or an EGA's text modes)
-	cmp	dl,0Dh			; an EGA or VGA graphics mode?
-	jb	dfs0			; no
-	mov	dh,0A0h
-dfs0:	mov	dl,0			; DX = the segment its memory starts
-	cmp	bx,dx			; is it that segment?
-	je	dfs1			; yes, so AX is its own
-dfs0a:	mov	al,bh
+	xchg	bx,ax			; BX = segment
+	mov	ax,offset getOwn	; (which the overlay doesn't include)
+	call	callUpper		; is it the console's own?
+	jnc	dfs1			; yes (AX = its selector; see getOwn)
+	mov	al,bh
 	sub	al,0A0h
 	cmp	al,20h			; other video memory (A000h-BFFFh)?
 	jae	dfs0b			; no
@@ -798,11 +788,13 @@ DEFPROC	peekByte,FAR
 	mov	ax,[peekOff].LW
 	mov	bx,[peekOff].HW
 	call	chkWord
+	pushf				; (see getSeg)
 	call	getSeg			; ES = segment, carry if past its end
 	xchg	bx,ax
 	mov	ax,0FFh			; (FFh past its end)
-	jc	pk1
+	jc	pk0
 	mov	al,es:[bx]
+pk0:	popf
 	cmp	word ptr ss:[PSP_CODESIZE],offset peekBios
 	jbe	pk1			; (the overlay doesn't include it)
 	call	peekBios		; (the console's own BIOS video data)
@@ -844,6 +836,7 @@ DEFPROC	pokeByte,FAR
 	jnz	cw8
 	test	ch,ch
 	jnz	cw8
+	pushf				; (see getSeg)
 	call	getSeg			; ES = DEF SEG segment
 ;
 ; A POKE past the segment's end, or to a read-only segment (eg, the common
@@ -854,7 +847,8 @@ DEFPROC	pokeByte,FAR
 	jnz	pb9			; read-only
 	xchg	bx,ax
 	mov	es:[bx],cl
-pb9:	ret
+pb9:	popf
+	ret
 ENDPROC	pokeByte
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -900,6 +894,10 @@ ENDPROC	chkWord
 ; as CODE_DS.  There, selector 0 is no memory (eg, another console's video
 ; memory; see defSeg), so every offset is past its end.
 ;
+; In real mode, the console's video memory can move at any time (eg, to a
+; buffer while another console is on the screen), so getMem finds it, and
+; returns with interrupts off; the caller restores them once it's done.
+;
 ; Inputs:
 ;	AX = offset
 ;
@@ -919,9 +917,10 @@ DEFPROC	getSeg
 	mov	bx,ss:[PSP_HEAP]
 	xor	dx,ss:[bx].PEEK_SEG.LW
 	mov	es,dx
-	mov	bx,cs
-	cmp	bx,cs:[CODE_DS]		; real mode?
-	je	gs9			; yes (ZF set, and carry clear)
+	mov	dx,cs
+	cmp	dx,cs:[CODE_DS]		; real mode?
+	mov	dx,es
+	je	gs1			; yes
 	cmp	dx,1			; selector 0 (no memory)?
 	jb	gs9			; yes (carry set)
 	.286p
@@ -931,6 +930,13 @@ DEFPROC	getSeg
 	verw	dx			; is the segment writable?
 	.8086
 gs9:	ret
+gs1:	mov	bx,ss:[bx].PEEK_SEG.HW
+	test	bx,bx			; the heap?
+	jz	gs9			; yes (ZF set, and carry clear)
+	not	bx			; BX = DEF SEG segment
+	cmp	dx,bx			; is DX the segment, too?
+	je	gs9			; yes (ditto)
+	jmp	getMem			; no, it's a context (see getOwn)
 ENDPROC	getSeg
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

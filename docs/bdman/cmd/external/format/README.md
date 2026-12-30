@@ -11,7 +11,7 @@ permalink: /docs/bdman/cmd/external/format/
 
 Formats the diskette or hard disk volume in *drive*, or makes *file* a [disk image](#disk-images) that [VDISK.SYS](../../../cfg/#vdisk) and [MOUNT](../mount/) can use.  FORMAT can't format the current drive, or the system drive (the drive that COMMAND.COM was loaded from), which supplies the boot sector.
 
-- `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a BDCONF.  FORMAT finds SYS in the current directory, PATH$, or its own directory (eg, for `B:\BD\BAS\FORMAT C: /S`), which must still be there: if FORMAT is on the diskette in the drive to be formatted (eg, [release](/disks/release/) Disk 2, in drive B:), first copy SYS.BAS to the current directory (eg, `COPY B:\BD\BAS\SYS.BAS`)
+- `/S` runs [SYS](../sys/) when the format is complete, to make the volume bootable: SYS copies the system files and the rest of the system drive's BD directory, and creates a BDSYS.  FORMAT finds SYS in the current directory, PATH$, or its own directory (eg, for `B:\BD\BAS\FORMAT C: /S`), which must still be there: if FORMAT is on the diskette in the drive to be formatted (eg, [release](/disks/release/) Disk 2, in drive B:), first copy SYS.BAS to the current directory (eg, `COPY B:\BD\BAS\SYS.BAS`)
 - `/V` gives the new volume a label, which FORMAT asks for (pressing ENTER leaves it without one), and `/V:`*label* gives it that label; a label has up to 11 characters, and can't include `* ? / \ | . , ; : + = [ ] < >` or `"`
 - `/F:`*size* selects a diskette's size: `360`, `720`, `1200`, or `1440`
 - `/1` formats one side of a 360K diskette
@@ -42,17 +42,23 @@ A write-protected diskette, an empty drive, or a track that can't be formatted (
 	Insert new diskette for drive B:
 	and strike any key when ready
 	Formatting...Format complete
-	FAT12: 354 clusters of 1024 bytes
+	          354 1024-byte FAT12 clusters
 	      362,496 bytes total disk space
 	      362,496 bytes available on disk
 
 	Format another (Y/N)?
 
-Every format ends with a report of the volume's FAT type and its number and size of clusters (see [Choosing a Layout](#choosing-a-layout)), followed by the space on the volume.
+Every format ends with a report of the volume's clusters (their number, size, and FAT type) (see [Choosing a Layout](#choosing-a-layout)), followed by the space on the volume.
 
 ### Hard Disks
 
-For a hard disk drive, FORMAT first displays the disk's geometry and partition table (each partition's type, starting sector, size, and drive letter, if it's a FAT volume).
+For a hard disk drive, FORMAT first displays the disk's geometry and partition table (each partition's type, starting sector, size, and drive letter, if it's a FAT volume).  For example:
+
+	Partition  Type   Start     Sectors   Size     Drive
+	1          FAT12  17        20723     10 Mb    C:
+	2          FAT16  20740     41480     20 Mb    D:
+
+A partition of any other type is listed by its number in hex (eg, `7h`).
 
 If the disk has FAT volumes, FORMAT formats the drive named on the command line (or if that drive is the whole disk, asks which volume to format), after a warning that all data on the drive will be lost.  The volume's boot sector displays `Hard disk loading...` instead of a diskette's `Diskette loading...` (see [Starting BASIC-DOS](../../../intro/#starting-basic-dos)).  If the disk has no FAT volumes, there's nothing to format, which FORMAT reports.
 
@@ -68,7 +74,7 @@ If that leaves 1Mb or more of the disk unused, FORMAT also offers to add partiti
 	Add partitions for another 31 Mb (Y/N)? Y
 	Partition table created
 	Formatting...Format complete
-	FAT16: 15800 clusters of 2048 bytes
+	       15,800 2048-byte FAT16 clusters
 	   32,358,400 bytes total disk space
 	   32,358,400 bytes available on disk
 
@@ -99,7 +105,7 @@ An image of a diskette's size (160, 180, 320, 360, 720, 1200, or 1440) gets that
 
 	FORMAT C:\IMAGES\WORK.IMG 2048 /V:WORK
 	Formatting...Format complete
-	FAT12: 1018 clusters of 2048 bytes
+	        1,018 2048-byte FAT12 clusters
 	    2,084,864 bytes total disk space
 	    2,084,864 bytes available on disk
 
@@ -113,9 +119,9 @@ A volume's FAT type follows from its number of clusters: fewer than 4085 cluster
 
 ### Large Volumes
 
-BDOS.SYS, the BASIC Disk Operating System that every BASIC-DOS startup diskette has, supports FAT16 volumes of up to 2Gb on any PC, like COMPAQ DOS 3.31 and MS-DOS 4.0 (PC DOS 3.x's limit was 32Mb, or 65535 sectors).  On an 80386 or later, if the startup drive's root directory also has BDOS32.SYS (as the 1.44M release diskette and the demo hard disk do), BASIC-DOS loads it instead.  BDOS32.SYS also supports FAT32 volumes, and volumes that end beyond cylinder 1023 (eg, about 8Gb with 255 heads and 63 sectors per track, or 504Mb with 16 heads), if the BIOS has the INT 13h extensions, as most have since the mid-1990s.  Otherwise, those volumes are "unknown media", and for a FAT32 volume, FORMAT displays `Drive` *drive* `requires BDOS32.SYS`.
+BDOS.SYS, the BASIC Disk Operating System that every BASIC-DOS startup diskette has, supports FAT16 volumes of up to 2Gb on any PC, like COMPAQ DOS 3.31 and MS-DOS 4.0 (PC DOS 3.x's limit was 32Mb, or 65535 sectors).  On an 80386 or later, if the startup drive's root directory also has BDOS32.SYS (as release Disk 1, the 1.44M release diskette, and the demo hard disk do), BASIC-DOS loads it instead.  BDOS32.SYS also supports FAT32 volumes, and volumes that end beyond cylinder 1023 (eg, about 8Gb with 255 heads and 63 sectors per track, or 504Mb with 16 heads), if the BIOS has the INT 13h extensions, as most have since the mid-1990s.  Otherwise, those volumes are "unknown media", and for a FAT32 volume, FORMAT displays `Drive` *drive* `requires BDOS32.SYS`.
 
-With BDOS32.SYS, a new partition over 32Mb is a FAT32 volume (without `/FAT16`), whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BOOT32.BIN, in the system drive's BD\SYS directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from BOOT16.BIN there.
+With BDOS32.SYS, a new partition over 32Mb is a FAT32 volume (without `/FAT16`), whose root directory has no fixed size.  Its first 32 sectors are reserved: the boot sector, the FSINFO sector (which records the number of free clusters), the rest of the boot code (sector 3), and copies of the boot sector and FSINFO (sectors 6 and 7).  `/S` makes it bootable on an 80386 or later (on an earlier PC, its boot code displays `80386 required`); since its boot code is different, FORMAT and SYS take it from BDBOOT32.SYS, in the system drive's root directory, and when the system drive is a FAT32 volume, they take other volumes' boot code from there, too.
 
 With BDOS.SYS, or with `/FAT16`, new partitions over 32Mb are FAT16 volumes instead (type 06h), which COMPAQ DOS 3.31 and MS-DOS 4.0 or later can use, too, unlike FAT32 volumes.  `/FAT16` applies to every partition that FORMAT creates, but it can't change an existing FAT32 partition (`Drive` *drive* `is a FAT32 partition`).
 
@@ -134,7 +140,7 @@ An existing FAT16 partition over 32Mb stays FAT16.  Any FAT16 volume over 32Mb h
 - `Invalid cluster size`: `/A` gives the volume too many or too few clusters for its FAT type (see [Choosing a Layout](#choosing-a-layout))
 - `Drive` *drive* `requires BDOS32.SYS`, for a FAT32 volume when BDOS.SYS is running
 - `Drive` *drive* `is a FAT32 partition`, for `/FAT16`
-- `Unable to find` *file*, if the system drive doesn't have the BOOT32.BIN or BOOT16.BIN that it needs
+- `Unable to find` *file*, if the system drive doesn't have the BDBOOT32.SYS that it needs
 - `No such volume`: the drive you chose isn't one of the disk's volumes
 - `/1 and /8 are only for 360K`
 - `Write protect error`

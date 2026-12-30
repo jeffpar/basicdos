@@ -35,6 +35,7 @@
 	include	bios.inc
 	include	dev.inc
 	include	devapi.inc
+	include	dosapi.inc
 	include	cpu.inc
 	include	uart.inc
 	include	sm.inc
@@ -972,6 +973,32 @@ irq8:	mov	al,20h			; EOI the interrupt
 	pop	ax
 	iret
 ENDPROC	ddmou_irq
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddmou_com
+;
+; Fails every request to the COM driver of a serial mouse's port, starting
+; with any open.  Otherwise, an open that programs the port (eg, for a
+; "CON=COM1:9600,N,8,1" console) would enable interrupts that ddmou_irq
+; doesn't service, and which then never stop.
+;
+; Inputs:
+;	ES:BX -> DDP
+;
+; Outputs:
+;	DDP_STATUS = error (see dev_request)
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	ddcom_req (through ddcom_cmdp, which claim_port sets)
+;
+DEFPROC	ddmou_com,far
+	mov	es:[bx].DDP_STATUS,DDSTAT_ERROR OR ERR_SHARE
+	ret
+ENDPROC	ddmou_com
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2270,7 +2297,8 @@ ENDPROC	get_mode
 ; INT 10h handlers, plus the serial mouse's hardware interrupt or the PS/2
 ; BIOS packet handler, and turns the mouse off until it's used (see
 ; ddmou_int33); otherwise, DDPI_END remains zero, so the driver isn't
-; installed.
+; installed.  A serial mouse's port can't be opened as a COM device (see
+; ddmou_com).
 ;
 ; Inputs:
 ;	ES:BX -> DDPI
@@ -2279,7 +2307,7 @@ ENDPROC	get_mode
 ;	DDPI's DDPI_END updated
 ;
 ; Modifies:
-;	AX, CX, DX, SI, DS
+;	AX, CX, DX, SI, DI, DS
 ;
 ; Called by:
 ;	MOUSE (DDH_REQUEST, for DDC_INIT)
@@ -2328,6 +2356,7 @@ in3:	mov	ds,cs:[0].DDH_DATA
 	push	dx
 	test	dx,dx			; a PS/2 mouse?
 	jz	in4			; yes, its BIOS handler is installed
+	call	claim_port
 	call	find_irq		; AL = the port's IRQ
 	xchg	cx,ax
 	mov	bx,(0FEh SHL 8) OR INT_HW_TMR
@@ -2465,6 +2494,47 @@ pb8:	dec	dx			; DX -> MCR
 pb9:	pop	cx
 	ret
 ENDPROC	find_mouse
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; claim_port
+;
+; Finds the COM driver of the mouse's port, if it's loaded, and has it use
+; ddmou_com, so that nothing else can open the port.
+;
+; Inputs:
+;	CL = 4 for COM1, 3 for COM2, 2 for COM3, or 1 for COM4
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, CX, DI, ES
+;
+; Called by:
+;	ddmou_init
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	claim_port
+	mov	ax,('5' SHL 8) OR 'M'
+	sub	ah,cl			; AX = 2nd half of its name (eg, "M1")
+	mov	cx,BIOS
+	mov	es,cx
+	ASSUME	ES:BIOS
+	lea	di,[DD_LIST]		; ES:DI -> the first link
+	ASSUME	ES:NOTHING
+cp1:	cmp	es:[di].DDH_NEXT_OFF,-1	; end of the list?
+	je	cp9			; yes, so the port has no driver
+	les	di,es:[di]
+	mov	es,es:[di].DDH_DATA	; ES:DI -> next driver
+	cmp	word ptr es:[di].DDH_NAME,'OC'
+	jne	cp1
+	cmp	word ptr es:[di].DDH_NAME+2,ax
+	jne	cp1
+	mov	word ptr es:[di + size DDH],offset ddmou_com
+	mov	word ptr es:[di + size DDH + 2],cs
+cp9:	ret
+ENDPROC	claim_port
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

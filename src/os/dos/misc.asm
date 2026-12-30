@@ -363,8 +363,8 @@ ENDPROC	msc_settime
 ;	REG_AH = minor version #
 ;	REG_BX = SIG_BASICDOS
 ;	REG_CH = revision letter ('A'-'Z'), or 0 if none
-;	REG_CL = the processor's type in bits 6-7 (see CPUF_HWTYPE), and
-;		 bit 0 set if DEBUG build
+;	REG_CL = the processor's type in bits 6-7 (see CPUF_HWTYPE),
+;		 bit 0 set if DEBUG build, and bit 1 set if BDOS32
 ;
 ; Modifies:
 ;	AX, CX, DX, SI, ES
@@ -381,6 +381,9 @@ DEFPROC	msc_getver,DOS
 	and	ah,CPUF_HWTYPE		; AH = the processor's type
 	IFDEF DEBUG
 	inc	ah			; (and bit 0, in a DEBUG build)
+	ENDIF
+	IFDEF DOS32
+	or	ah,2			; (and bit 1, in BDOS32)
 	ENDIF
 	mov	[bp].REG_CL,ah
 	mov	byte ptr [bp].REG_CH,VERSION_LTR
@@ -751,7 +754,7 @@ ENDPROC	msc_getvec
 ; msc_getswc (REG_AH = 37h)
 ;
 ; Get the switch character or the path character.  Both are chosen at boot
-; (by BDCONF's PATHCHAR and SWITCHAR settings; see sysinit) and can't be
+; (by BDSYS's PATHCHAR and SWITCHAR settings; see sysinit) and can't be
 ; changed, so programs need to get them only once.
 ;
 ; Inputs:

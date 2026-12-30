@@ -30,35 +30,45 @@ DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTBYTE	<adapters,bios_lock,req_switch,shown_page>
+	EXTBYTE	<adapters,bios_lock,gfx_hold,req_switch,shown_page>
 	EXTBYTE	<mode_hid,vio_ses>
 	EXTBYTE	<one_con>
 	EXTWORD	<con_place,ct_focus,ct_head,frame_seg,kbd_focus,mode_ctx>
-	EXTWORD	<save_seg,win_gate,gfx_seg>
+	EXTWORD	<save_seg,win_gate,gfx_ptr,gfx_seg>
 	EXTWORD	<IOCTBL>
 	extrn	ddvkd_int09:far
 	extrn	ddvkd_int10:far
 	extrn	ddvkd_int29:far
 	extrn	ddvkd_req:far
-	EXTNEAR	<draw_border,find_page,free_buf,get_curpos,hide_cursor>
+	EXTNEAR	<draw_border,find_page,free_buf,hide_cursor>
 	EXTNEAR	<free_seg,ddvkd_none,kbd_update>
-	EXTNEAR	<chk_blocked,chk_mem,chk_owner,chk_snow,chk_vpage,con_opt>
+	EXTNEAR	<chk_blocked,chk_owner,chk_vpage,con_opt>
 	extrn	ddvkd_int0a:far
-	EXTNEAR	<copy_addr,get_frame,get_place,get_start,get_text>
+	EXTNEAR	<copy_addr,get_frame,get_place,get_text>
 	EXTNEAR	<mode_switch,restore_screen,show_cursor,show_page>
+	EXTNEAR	<video_off,video_on>
 	EXTNEAR	<slot_addr,unlock_bios>
-	EXTNEAR	<scroll_mark,write_mark,ioctl_offpage,key_sels>
-	EXTNEAR	<ddvkd_getchar,ddvkd_setkeys>
-	EXTNEAR	<ddvkd_getclr,ddvkd_setclr,ddvkd_getmode,ddvkd_setmode>
-	extrn	ddvkd_reqw:far
+	EXTNEAR	<chk_mode,lock_ses,unlock_ses>
+	EXTNEAR	<ioctl_offpage,key_sels>
+	EXTNEAR	<ddvkd_getchar,ddvkd_setkeys,ddvkd_getmode,ddvkd_setmode>
 	extrn	gfx_gate:far
 	extrn	gfx_far:far
-	EXTNEAR	<gfx_farend>
+	extrn	gfx_real:far
+	extrn	gfx_rrow:far
+	extrn	gfx_rmem:far
+	EXTNEAR	<gfx_farend,int10_hid>
+	IF	ENABLE_WINDOWS
+	EXTNEAR	<scroll_mark,write_mark,chk_window,end_window>
+	EXTNEAR	<ddvkd_getclr,ddvkd_setclr>
+	extrn	ddvkd_reqw:far
 	extrn	ddvkd_vid:far
-	EXTNEAR	<chk_window,end_window>
+	ENDIF
 	EXTLONG	<kbd_int,video_int,wait_ptr>
 
 kbd_tail	dw	0	; BIOS buffer tail before a key (see kbd_scan)
+	public	home_ctx,req_ctx
+home_ctx	dw	0	; context for CTRL-ESC (see ddvkd_focus)
+req_ctx		dw	0	; context for req_switch (0 for the next)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -178,11 +188,14 @@ ENDPROC	kbd_now
 ; and marks it pending.  A key matches a trap with its scan code and the same
 ; SHIFT (03h for either one), CTRL, and ALT states.
 ;
+; It also looks for CTRL-ESC, which switches to the session manager, if it's
+; running (see SETKEYS_SWITCH); otherwise, CTRL-ESC is the same key as ESC.
+;
 ; Inputs:
 ;	CX = context with focus, if any (and interrupts are off)
 ;
 ; Outputs:
-;	None
+;	None (interrupts are on after CTRL-ESC)
 ;
 ; Modifies:
 ;	AX, BX, DX, DI, ES
@@ -194,8 +207,6 @@ ENDPROC	kbd_now
 DEFPROC	trap_key
 	jcxz	tk9
 	mov	es,cx
-	cmp	es:[CT_NTRAPS],0	; any keys to trap?
-	je	tk9			; no
 	push	cx
 	push	ds
 	mov	bx,[kbd_tail]		; BX -> where the BIOS adds a key
@@ -212,15 +223,27 @@ DEFPROC	trap_key
 tk1:	mov	al,[bx+1]		; AL = scan code
 	test	al,al			; (zero for an ALT+keypad character)
 	jz	tk8
-	mov	di,offset CT_TRAPS
+	mov	dx,[home_ctx]
+	test	dx,dx			; is the session manager running?
+	jz	tk1a			; no
+	cmp	ax,(CTL_SHIFT SHL 8) OR SCAN_ESC	; CTRL-ESC?
+	je	tk4			; yes
+tk1a:	mov	di,offset CT_TRAPS
 	mov	cl,es:[CT_NTRAPS]
 	mov	ch,0
+	jcxz	tk8			; no keys to trap
 tk2:	mov	dx,es:[di]
 	and	dh,7Fh			; (ignore the pending bit)
 	cmp	dx,ax			; a key to trap?
 	je	tk3			; yes
 	scasw				; (DI += 2)
 	loop	tk2
+	jmp	short tk8
+tk4:	mov	[BUFFER_TAIL],bx	; remove it from the buffer
+	mov	cx,[ct_focus]
+	mov	bx,dx
+	sti				; (as check_hotkey does)
+	call	switch_req
 	jmp	short tk8
 tk3:	or	byte ptr es:[di+1],80h	; mark it pending
 	mov	[BUFFER_TAIL],bx	; and remove it from the buffer
@@ -229,70 +252,6 @@ tk8:	pop	ds
 	pop	cx
 tk9:	ret
 ENDPROC	trap_key
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddvkd_traps (IOCTL_TRAPKEYS)
-;
-; Sets the keys that the context traps (see trap_key), if CX is nonzero, and
-; returns the number of one that's pending, if any, which is then no longer
-; pending.  Each key is a word, with a scan code (LO) and the states it needs
-; (HI: 03h for SHIFT, 04h for CTRL, 08h for ALT), or zero for none; a key that
-; is set again stays pending.  The only console has none (see ddvkd_init).
-;
-; Inputs:
-;	ES:DI -> DDPRW (DDPRW_ADDR -> the keys)
-;	CX = number of keys (at most TRAP_MAX), or 0 to keep them
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry clear, DX = number of a pending key (1 for the first), or 0;
-;	an error if there are too many keys
-;
-; Modifies:
-;	AX, CX, DX, SI, DI, DS, ES
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddvkd_traps
-	cmp	cx,TRAP_MAX		; too many keys?
-	ja	dt8			; yes
-	cld
-	jcxz	dt3
-	mov	ds:[CT_NTRAPS],cl
-	push	ds
-	lds	si,es:[di].DDPRW_ADDR	; DS:SI -> the keys
-	pop	es			; ES = context
-	mov	di,offset CT_TRAPS
-dt2:	lodsw
-	mov	dx,es:[di]
-	and	dh,7Fh
-	cmp	ax,dx			; the same key?
-	je	dt2a			; yes, so it keeps its pending bit
-	mov	es:[di],ax
-dt2a:	scasw				; (DI += 2)
-	loop	dt2
-	push	es
-	pop	ds			; DS = context again
-dt3:	sub	dx,dx
-	mov	cl,ds:[CT_NTRAPS]
-	mov	ch,0
-	jcxz	dt9			; no keys
-	mov	si,offset CT_TRAPS
-dt4:	inc	dx
-	lodsw
-	test	ah,80h			; is the key pending?
-	jnz	dt5			; yes
-	loop	dt4
-	sub	dx,dx			; no key is (and carry is clear)
-	ret
-dt5:	and	byte ptr [si-1],7Fh	; it's no longer pending (carry clear)
-	ret
-dt8:	jmp	ddvkd_none
-dt9:	ret
-ENDPROC	ddvkd_traps
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -342,11 +301,15 @@ ENDPROC	set_kbd
 ; This is called from check_hotkey, which is called at interrupt time, as
 ; well as whenever the bios_lock is released with a switch request pending.
 ; ddvkd_open and ddvkd_close use switch_to instead, which switches focus to a
-; particular context (BX), unless BX is zero.
+; particular context (BX), unless BX is zero.  switch_req does the same, but
+; like switch_focus, it waits if the BIOS is locked, and it does nothing if the
+; context already has the focus.
 ;
 ; Inputs:
 ;	CX = focus context, if any
-;	BX = context to switch to, or 0 for the next (switch_to only)
+;	BX = context to switch to, or 0 for the next (switch_req and
+;	switch_to only)
+;	DS = CODE (switch_now only)
 ;
 ; Outputs:
 ;	None
@@ -356,7 +319,8 @@ ENDPROC	set_kbd
 ;
 ; Called by:
 ;	check_hotkey, close_focus (via switch_to),
-;	open_nofocus (via switch_to), unlock_bios (via switch_now)
+;	open_nofocus (via switch_to), unlock_bios (via switch_now),
+;	ddvkd_focus and trap_key (via switch_req)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	switch_focus
@@ -367,23 +331,34 @@ DEFPROC	switch_focus
 	mov	ax,[ct_focus]
 	cmp	ax,[kbd_focus]		; does another have the keyboard?
 	jne	set_kbd			; yes
+	sub	bx,bx			; BX = 0 (the next context)
+	DEFLBL	switch_req,near
+	cmp	bx,[ct_focus]		; does it have the focus already?
+	je	swr9			; yes
 ;
 ; If bios_lock is set, then the switch must be deferred until the lock
 ; is released.  It may well be that there's no context to switch TO, but
-; it's cheaper to defer now and ask questions later.
+; it's cheaper to defer now and ask questions later.  A program that's
+; reading a row of the screen defers it, too (see gfx_rrow).
 ;
-	cmp	[bios_lock],0
-	je	switch_now
+	cmp	word ptr [bios_lock],0
+	je	switch_to
 	push	ds
 	mov	ds,cs:[0].DDH_DATA
 	ASSUME	DS:CODE
+	mov	[req_ctx],bx
 	inc	[req_switch]
 	pop	ds
-	ASSUME	DS:NOTHING
-	ret
+swr9:	ret
 
 	DEFLBL	switch_now,near
-	sub	bx,bx			; BX = 0 (the next context)
+	cmp	[gfx_hold],0		; is a program reading a row?
+	je	swr1			; no
+	inc	[req_switch]		; yes, so the request is still pending
+	ret
+swr1:	sub	bx,bx
+	xchg	bx,[req_ctx]		; BX = the context requested, if any
+	ASSUME	DS:NOTHING
 	DEFLBL	switch_to,near
 	push	cx
 	push	si
@@ -394,8 +369,7 @@ DEFPROC	switch_focus
 	ASSUME	DS:CODE
 	inc	[bios_lock]		; defer switches until this one is done
 	ASSUME	DS:NOTHING
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL	; lock the current session
+	call	lock_ses		; lock the current session
 	push	es
 	jcxz	sf8			; nothing to do
 	mov	ds,cx
@@ -437,12 +411,9 @@ sf3:	mov	ds,[ct_focus]
 ;
 sf6:	mov	dx,ds
 	mov	di,1			; DX:DI = wait ID
-sf7:	mov	ah,DOS_UTL_ENDWAIT
-	call	far ptr DDINT_UTIL
-	jnc	sf7			; (until no more are found)
+	call	end_waits
 sf8:	pop	es
-	mov	ah,DOS_UTL_UNLOCK
-	call	far ptr DDINT_UTIL	; unlock the current session
+	call	unlock_ses		; unlock the current session
 	call	unlock_bios		; (and any switch requested meanwhile)
 	pop	ds
 	pop	di
@@ -453,179 +424,33 @@ ENDPROC	switch_focus
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; scroll_buf
+; end_waits
 ;
-; Scrolls (or clears) a window of a page that isn't displayed (a virtual
-; page's buffer, or another page of the adapter), like the BIOS's VIDEO_SCROLL
-; and VIDEO_SCROLLDN functions do on the screen, with the BIOS locked, so that
-; no swap_page moves the context meanwhile, and unless the page is in a CGA's
-; memory (see below), with the session locked, too, so that no other session
-; moves it or frees its buffer (see save_screen and restore_screen).
-;
-; Moving a CGA's memory causes "snow" on the page it's displaying, but unlike
-; the BIOS, we don't blank the display meanwhile, since the flicker would have
-; no visible cause; instead, each row is moved (or filled) during vertical
-; retrace (see scroll_wait), so a scroll can take a number of frames.
+; Ends every session's wait for a wait ID (each ENDWAIT ends just one).
+; end_selwait does that for a selector's (see SELID_WAIT).
 ;
 ; Inputs:
-;	AH = VIDEO_SCROLL or VIDEO_SCROLLDN
-;	AL = # lines (0 to clear the window)
-;	BH = fill attributes
-;	CH,CL = row,col of top left
-;	DH,DL = row,col of bottom right
-;	DS = CONSOLE context
+;	DX:DI = wait ID (DI = selector ID for end_selwait)
 ;
 ; Outputs:
-;	None
+;	Carry set
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AH, DX (end_selwait only)
 ;
 ; Called by:
-;	scroll
+;	release_now, set_slot (via end_selwait), set_vio (via end_selwait),
+;	switch_focus
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	scroll_buf
-	push	si
-	push	di
-	push	bp
-	push	es
-	call	chk_snow		; is the page in CGA memory?
-	jnc	sb0			; no
-	call	chk_mem			; and not in a buffer?
-	stc
-	je	sb0a			; yes, so the session isn't locked
-sb0:	push	ax
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL	; lock it (and clear carry)
-	pop	ax
-sb0a:	sbb	bp,bp
-	push	bp			; (BP = 0 if the session is locked)
-	push	ds
-	mov	ds,cs:[0].DDH_DATA
-	ASSUME	DS:CODE
-	inc	[bios_lock]
-	pop	ds
-	ASSUME	DS:NOTHING
-	sti				; (see scroll)
-	push	ds
-	push	bx			; save BH (fill attributes)
-	sub	dx,cx
-	add	dx,0101h		; DH = rows, DL = columns
-	cmp	al,dh			; every line (or more)?
-	jae	sb1			; yes
-	test	al,al			; clearing the window?
-	jnz	sb2			; no
-sb1:	mov	al,dh			; AL = # lines to clear
-sb2:	mov	bl,ds:[CT_COLS].LB	; (the columns of its mode)
-	mov	bh,0
-	add	bx,bx
-	mov	bp,bx			; BP = bytes per row
-	cmp	ah,VIDEO_SCROLL		; scrolling up?
-	je	sb3			; yes
-	add	ch,dh
-	dec	ch			; no, so start at the bottom row
-	neg	bp			; and move upward
-sb3:	push	dx
-	mov	dx,cx
-	call	get_curpos		; BX = offset of the first row
-	pop	dx
-	push	ax
-	call	get_start		; (an adapter's page has an offset)
-	add	bx,ax
-	pop	ax
-	mov	di,bx			; DI -> first row
-	call	chk_snow		; is the page in CGA memory?
-	sbb	bh,bh			; BH = -1 if so (see scroll_wait)
-	call	chk_mem			; unless it's in a buffer
-	je	sb3a
-	mov	bh,0
-sb3a:
-	mov	es,ds:[CT_SCREEN]._SEG
-	push	es
-	pop	ds			; DS = ES = buffer
-	cbw
-	xchg	cx,ax			; CX = # lines
-	mov	bl,cl			; BL = # lines to fill
-	mov	si,di
-sb4:	add	si,bp
-	loop	sb4			; SI -> row that moves to the first row
-	sub	dh,bl			; DH = # lines to move
-	jmp	short sb6
-sb5:	call	scroll_wait
-	mov	cl,dl
-	push	si
-	push	di
-	rep	movsw
-	pop	di
-	pop	si
-	add	si,bp
-	add	di,bp
-sb6:	dec	dh
-	jns	sb5
-	pop	ax			; AH = fill attributes
-	mov	al,' '
-sb7:	call	scroll_wait
-	mov	cl,dl
-	push	di
-	rep	stosw
-	pop	di
-	add	di,bp
-	dec	bl
-	jnz	sb7
-	sti				; (see scroll_wait)
-	pop	ds
-	pop	bp
-	pop	es
-	test	bp,bp			; is the session locked?
-	jnz	sb9			; no
-	mov	ah,DOS_UTL_UNLOCK
-	call	far ptr DDINT_UTIL	; yes, so unlock it
-sb9:	pop	bp
-	pop	di
-	pop	si
-	jmp	unlock_bios
-ENDPROC	scroll_buf
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; scroll_wait
-;
-; Before scroll_buf moves or fills a row of a CGA's memory, waits until the
-; CGA is in vertical retrace, and returns with interrupts off.  The retrace
-; bit is set for the first 16 of the 38 scan lines between frames, so when
-; it's set, at least 22 scan lines (1.4ms) remain, and a row of 80 columns
-; takes an 8088 about 0.4ms.  Interrupts are allowed between rows; whatever
-; time they take, the bit is tested again afterward.
-;
-; Inputs:
-;	BH = 0 if the page isn't in a CGA's memory (nothing to wait for)
-;
-; Outputs:
-;	Interrupts off (unless BH = 0)
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	scroll_buf
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	scroll_wait
-	test	bh,bh
-	jz	sw9
-	push	ax
-	push	dx
-sw1:	sti				; (in effect after the next opcode)
-	mov	dx,3DAh
-	cli
-	in	al,dx
-	test	al,08h			; in vertical retrace?
-	jz	sw1			; not yet
-	pop	dx
-	pop	ax
-sw9:	ret
-ENDPROC	scroll_wait
+DEFPROC	end_selwait
+	mov	dx,SELID_WAIT
+	DEFLBL	end_waits,near
+	mov	ah,DOS_UTL_ENDWAIT
+	call	far ptr DDINT_UTIL
+	jnc	end_waits		; (until no more are found)
+	ret
+ENDPROC	end_selwait
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -805,7 +630,8 @@ ENDPROC	get_vbuf
 ;
 ; The rest of release_mode, for more than one console.  hide_mode and
 ; set_window enter at wake_ctxs, which skips restoring and redrawing the other
-; contexts.
+; contexts.  Unless the context was hidden, the display is off meanwhile,
+; since the others' memory comes back before the right page is displayed.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
@@ -822,7 +648,13 @@ ENDPROC	get_vbuf
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	release_now
 	call	set_vio			; (the ports, if lent, come back)
-	call	restore_screen		; (if save_screen saved anything)
+	cmp	[mode_hid],0		; is the context hidden?
+	jne	rg0			; yes (so its memory isn't displayed)
+	call	video_off
+rg0:	call	restore_screen		; (if save_screen saved anything)
+	mov	dx,WAITID_MODE
+	mov	di,dx
+	call	end_waits		; and end any wait for it (wait_mode)
 	push	ds
 	mov	ax,ds:[CT_PORT]		; AX = adapter port
 	mov	cx,[ct_head]
@@ -845,6 +677,7 @@ rg1a:	pop	ax
 rg2:	mov	cx,ds:[CT_NEXT]
 	jmp	rg1
 rg3:	pop	ds
+	call	video_on		; (if show_page didn't already)
 	DEFLBL	wake_ctxs,near		; (see hide_mode)
 	call	update_slots		; (and give them their video memory)
 ;
@@ -1044,16 +877,20 @@ ENDPROC	chk_sel
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	set_slot
+	IF	ENABLE_WINDOWS
 	cmp	ds:[CT_WIN].LB,0	; is it attached to a window?
 	je	ss0			; no
 	call	chk_window		; still?
 	je	ss0			; yes
 	call	end_window		; no
+	ENDIF
 ss0:	mov	bx,ds:[CT_SLOT]
 	test	bx,bx			; does it have a selector?
 	jnz	ss0f			; yes
 	ret
-ss0f:	cmp	ds:[CT_WIN].LB,0	; does it draw in a window?
+ss0f:
+	IF	ENABLE_WINDOWS
+	cmp	ds:[CT_WIN].LB,0	; does it draw in a window?
 	jle	ss0e			; no
 	sub	cx,cx
 	sub	si,si
@@ -1063,6 +900,7 @@ ss0f:	cmp	ds:[CT_WIN].LB,0	; does it draw in a window?
 	mov	dx,000Ah		; DX:CX = A0000h
 	inc	si			; SI:DI = 64K
 	jmp	short ss2
+	ENDIF
 ;
 ; A virtual page's buffer (whose address get_vbuf stored after the page) is
 ; the context's video memory until the page is displayed (see swap_page),
@@ -1118,11 +956,8 @@ ss2:	mov	ax,(CPU_MAP SHL 8) OR MEMF_REMAP
 	call	far ptr DDINT_CPU
 	or	si,di			; is it present now?
 	jz	ss9			; no
-	mov	dx,SELID_WAIT
-	mov	di,bx			; DX:DI = its wait ID
-ss3:	mov	ah,DOS_UTL_ENDWAIT
-	call	far ptr DDINT_UTIL	; end each wait for it
-	jnc	ss3
+	mov	di,bx
+	call	end_selwait		; yes, so end each wait for it
 ss9:	ret
 ENDPROC	set_slot
 
@@ -1190,6 +1025,7 @@ DEFPROC	wait_now
 	jne	wn1			; no
 	call	chk_blocked		; yes, unless it's hidden
 	jnc	wn9
+	DEFLBL	wait_id,near		; (see wait_mode)
 wn1:	push	dx
 	push	di
 	mov	dx,ax
@@ -1201,6 +1037,50 @@ wn1:	push	dx
 	pop	dx
 wn9:	ret
 ENDPROC	wait_now
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; wait_mode
+;
+; Waits until no other context has the screen (see chk_mode), for a context
+; that needs it for its new mode.  If the context is displayed, there's nothing
+; more to see there until then, so the session manager (if it's running) gets
+; the screen, and shows that the session is blocked: DOS_UTL_QRYSCB recognizes
+; the segment of the wait ID (see WAITID_MODE).  release_now ends the wait.
+;
+; Inputs:
+;	DS = CONSOLE context
+;	AX = same
+;
+; Outputs:
+;	Carry set if the wait was interrupted (eg, by ABORT)
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	ddvkd_ioctl
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	wait_mode
+	mov	cx,[ct_focus]
+	cmp	ax,cx			; is the context displayed?
+	jne	wm1			; no
+	push	bx
+	mov	bx,[home_ctx]
+	test	bx,bx			; is the session manager running?
+	jz	wm0			; no
+	call	switch_req
+wm0:	pop	bx
+	mov	ax,ds
+wm1:	cli				; (so that it can't end before we wait)
+	call	chk_mode		; does another still have the screen?
+	mov	ax,WAITID_MODE
+	jnc	wm9			; no
+	call	wait_id
+wm9:	sti
+	ret
+ENDPROC	wait_mode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1295,11 +1175,8 @@ sv3:	mov	[vio_ses],dl		; remember to whom
 ;
 ; Whoever they were held for can stop waiting (and try again).
 ;
-	sub	di,di
-	mov	dx,SELID_WAIT		; DX:DI = the wait ID for the ports
-sv8:	mov	ah,DOS_UTL_ENDWAIT
-	call	far ptr DDINT_UTIL	; end each wait for them
-	jnc	sv8
+	sub	di,di			; (the wait ID for the ports)
+	call	end_selwait
 sv9:	pop	ds
 	ASSUME	DS:NOTHING
 	pop	di
@@ -1351,25 +1228,31 @@ DEFPROC	ddvkd_init,far
 ; calls to it are skipped, and its IOCTLs go straight to their usual handlers.
 ; Requests and INT 10h calls go straight to theirs, too (see ddvkd_reqw).
 ;
+	IF	ENABLE_WINDOWS
 	mov	word ptr [scroll_mark],01EBh	; (JMP $+3 over the CALL)
 	mov	word ptr [write_mark],01EBh
-	mov	word ptr [key_sels],01EBh
-	mov	word ptr [ioctl_offpage],03EBh	; (and the JNC after it)
-	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddvkd_setkeys
-	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddvkd_getchar
 	mov	IOCTBL[(IOCTL_GETCOLOR-(IOCTL_CON-8))*2],offset ddvkd_getclr
 	mov	IOCTBL[(IOCTL_SETCOLOR-(IOCTL_CON-8))*2],offset ddvkd_setclr
+	ENDIF
+	mov	word ptr [key_sels],01EBh	; (JMP $+3 over the CALL)
+	mov	word ptr [ioctl_offpage],03EBh	; (and the JNC after it)
+	mov	word ptr [int10_hid],03EBh	; (ditto)
+	mov	IOCTBL[(IOCTL_SETKEYS-(IOCTL_CON-8))*2],offset ddvkd_setkeys
+	mov	IOCTBL[(IOCTL_GETCHAR-(IOCTL_CON-8))*2],offset ddvkd_getchar
 	mov	IOCTBL[(IOCTL_GETMODE-(IOCTL_CON-8))*2],offset ddvkd_getmode
 	mov	IOCTBL[(IOCTL_SETMODE-(IOCTL_CON-8))*2],offset ddvkd_setmode
 ddn0:
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddvkd_req
 	cmp	[one_con],0
 	jne	ddn0a
+	IF	ENABLE_WINDOWS
 	mov	ds:[0].DDH_REQUEST,offset DEV:ddvkd_reqw
+	ENDIF
 ;
 ; Programs draw with gfx_far, which needs a segment of its own (see
-; vkdgfx.asm), and in protected mode, programs in a window's graphics mode
-; can draw through a call gate (see gfx_gate), which is faster than a request.
+; vkdgfx.asm), and in protected mode, programs in an EGA or VGA's graphics
+; modes (or a window's) can draw through a call gate (see gfx_gate), which is
+; faster than a request.
 ;
 	push	ax
 	push	bx
@@ -1394,8 +1277,10 @@ ddn0c:	mov	ah,CPU_SEGINFO
 	mov	[gfx_seg],ax
 ddn0d:	pop	ax
 	test	ah,ah			; protected mode?
-	jz	ddn0b			; no
-	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_GATE OR MEMF_USER
+	jnz	ddn0e			; yes
+	call	init_real		; no
+	jmp	short ddn0b
+ddn0e:	mov	ax,(CPU_ALIAS SHL 8) OR MEMF_GATE OR MEMF_USER
 	mov	bx,cs
 	mov	dx,offset DEV:gfx_gate
 	mov	cl,0			; (no parameters)
@@ -1465,9 +1350,8 @@ ddn4:	pop	bx
 ;
 	mov	al,INT_HW_KBD
 	mov	cx,offset ddvkd_int09
-	mov	dx,cs
 	cli
-	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
+	call	set_vec			; DX:CX = previous vector
 	mov	[kbd_int]._OFF,cx
 	mov	[kbd_int]._SEG,dx
 	sti
@@ -1476,11 +1360,12 @@ ddn4:	pop	bx
 ;
 	mov	al,INT_VIDEO
 	mov	cx,offset ddvkd_int10
+	IF	ENABLE_WINDOWS
 	cmp	[one_con],0
 	jne	ddn5
 	mov	cx,offset ddvkd_vid
-ddn5:	mov	dx,cs
-	call	far ptr DDINT_SETVEC	; DX:CX = previous vector
+	ENDIF
+ddn5:	call	set_vec			; DX:CX = previous vector
 	mov	[video_int]._OFF,cx
 	mov	[video_int]._SEG,dx
 ;
@@ -1491,17 +1376,78 @@ ddn5:	mov	dx,cs
 ;
 	mov	al,INT_FASTCON
 	mov	cx,offset ddvkd_int29
-	mov	dx,cs
-	call	far ptr DDINT_SETVEC
+	call	set_vec
 ;
 ; Install an IRQ2 handler (see ddvkd_int0a).
 ;
 	mov	al,INT_HW_IRQ2
 	mov	cx,offset ddvkd_int0a
+	call	set_vec
+	ret
+ENDPROC	ddvkd_init
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_vec
+;
+; Sets an interrupt vector to a handler of ours.
+;
+; Inputs:
+;	AL = vector #
+;	CX = offset of the handler
+;
+; Outputs:
+;	DX:CX = previous vector
+;
+; Modifies:
+;	AX, CX, DX
+;
+; Called by:
+;	ddvkd_init (and like it, not resident)
+;
+DEFPROC	set_vec
 	mov	dx,cs
 	call	far ptr DDINT_SETVEC
 	ret
-ENDPROC	ddvkd_init
+ENDPROC	set_vec
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; init_real
+;
+; In real mode, a program would draw on the screen even while its console is
+; hidden, so gfx_far's functions become far jumps to ours (see gfx_real).
+;
+; Inputs:
+;	DS = CODE
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, SI
+;
+; Called by:
+;	ddvkd_init (and like it, not resident)
+;
+DEFPROC	init_real
+	cld
+	mov	si,offset DEV:gfx_jmps
+	mov	bx,offset DEV:gfx_far	; DS:BX -> gfx_far
+	mov	cx,3
+inr1:	mov	byte ptr [bx],0EAh	; (JMP FAR)
+	inc	bx
+	lodsw
+	mov	[bx],ax
+	mov	[bx+2],cs
+	add	bx,4
+	loop	inr1
+	sub	bx,offset DEV:gfx_far	; BX = gfr0's offset in gfx_seg
+	mov	[gfx_ptr],bx
+	ret
+gfx_jmps	dw	offset DEV:gfx_real,offset DEV:gfx_rrow
+		dw	offset DEV:gfx_rmem
+ENDPROC	init_real
 
 CODE	ends
 

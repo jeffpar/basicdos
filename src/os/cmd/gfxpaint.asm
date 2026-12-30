@@ -19,7 +19,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,releaseStr>
 	EXTNEAR	<getColor,getPoint,gfxInit,winRow,inClip,setLastPt>
-	EXTNEAR	<winScan>
+	EXTNEAR	<winPoints,winScan>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -295,7 +295,9 @@ pt5:	mov	si,[ptXR]
 	call	ptSeeds			; and where we overhang on the right
 	jmp	pt2
 
-pt9:	mov	ax,ds
+pt9:	sub	ax,ax			; draw nothing, which says that we're
+	call	winPoints		; done with the last row (see winScan)
+	mov	ax,ds
 	mov	es,ax
 	mov	ah,DOS_MEM_FREE
 	int	21h

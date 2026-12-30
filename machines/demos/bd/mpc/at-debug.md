@@ -36,7 +36,7 @@ Wolfenstein 3D, like any MZ EXE file, runs only in real mode on an 80286, and ev
 - **Multimedia IBM PC AT with VT100 Debugger**
 - [Multimedia COMPAQ DeskPro 386](../../386/)
 
-### **BDCONF** from the BASIC-DOS Serial Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

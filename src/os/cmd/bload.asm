@@ -10,18 +10,22 @@
 ; BLOAD and BSAVE read and write MSBASIC's memory image files: a 7-byte
 ; header (see BSV_*), the bytes of the memory, and an end-of-file character.
 ; The memory is in the DEF SEG segment, with the limits that PEEK and POKE
-; have (see defSeg and getSeg).
+; have (see defSeg and getSeg), and what those need to know about the console's
+; own video memory is here, too (see getFrame, getOwn,
+; and getMem).
 ; This module is linked after INIT.OBJ (see CMD.LRF), so if only the core was
 ; loaded, genCommands reports "Not enough memory" for either statement.
 ;
 	DOSFUNC equ 1
+	GFXDEFS equ 1
 	include	cmd.inc
 	include	gen.inc
 
 CODE    SEGMENT
 
 	EXTNEAR	<chkWord,defSeg,defSegBasic,genCallCS,genLong,genLongs>
-	EXTNEAR	<genPushImmLong>
+	EXTNEAR	<callMem,genPushImmLong,ioctlCon>
+	EXTWORD	<CODE_DS>
 	EXTNEAR	<genStr,getSeg,releaseStr,rtError,rtOpenErr,strIllegal>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -131,6 +135,7 @@ DEFPROC	bload,FAR
 	ARGVAR	blName,dword
 	ARGVAR	blOff,dword
 	ENTER
+	push	ds			; (the program's)
 	cmp	[blOff].HW,1		; was an offset given?
 	je	bl1			; no
 	mov	ax,[blOff].LW
@@ -151,6 +156,7 @@ bl1:	les	di,[blName]
 	pop	[di].PEEK_SEG.HW
 	pop	[di].PEEK_SEG.LW
 	call	bsClose
+	pop	ds
 	LEAVE
 	RETURN
 bl8:	jmp	rtOpenErr
@@ -216,7 +222,11 @@ bli1:	mov	cx,[si].BSV_LEN
 	add	ax,cx			; AX = offset of the last byte
 	jc	bli6			; which must be in the segment
 	push	bx
+	pushf				; (see getSeg)
 	call	getSeg			; ES = segment
+	lahf
+	popf
+	sahf
 	pop	bx
 	jc	bli5			; past its end, or read-only, so
 	jnz	bli5			; nothing is loaded (see pokeByte)
@@ -270,6 +280,7 @@ DEFPROC	bsave,FAR
 	ARGVAR	bsOff,dword
 	ARGVAR	bsLen,dword
 	ENTER
+	push	ds			; (the program's)
 	mov	ax,[bsLen].LW
 	mov	bx,[bsLen].HW
 	call	chkWord
@@ -281,7 +292,11 @@ DEFPROC	bsave,FAR
 	dec	cx
 	add	ax,cx			; AX = offset of the last byte
 	jc	bs7			; which must be in the segment
-bs1:	call	getSeg			; ES = segment
+bs1:	pushf				; (see getSeg)
+	call	getSeg			; ES = segment
+	lahf
+	popf
+	sahf
 	jc	bs7
 	push	es
 	les	di,[bsFile]
@@ -322,6 +337,7 @@ bs1:	call	getSeg			; ES = segment
 	mov	cx,1
 	call	bsWrite			; and the end-of-file character
 bs2:	call	bsClose
+	pop	ds
 	LEAVE
 	RETURN
 bs7:	jmp	strIllegal
@@ -436,6 +452,150 @@ bsn1:	xchg	ax,cx
 	pop	ds
 	ret
 ENDPROC	bsName
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getFrame
+;
+; Returns the video mode of STDOUT's console and the segment (or, in
+; protected mode, the selector) of its own video memory, which are cached in
+; GFX_MODE and GFX_FRAME (see gfxInit).  In a graphics mode in a window, it
+; has none, and the segment is 0.  GFX_FRAME's high word is the segment (or
+; selector) of the console's far entry for drawing, or 0 if it has none (see
+; winData).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry clear if the console has video memory: DL = video mode, AX =
+;	segment (or selector) of its video memory
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	getMem, getOwn, gfxInit
+;
+DEFPROC	getFrame
+	mov	bx,ss:[PSP_HEAP]
+	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME.LW
+	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
+	sub	dl,1			; is the mode cached?
+	jnc	gf9			; yes (and carry is clear, unlike DEC)
+	push	cx
+	mov	cl,1
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DX = video memory
+	jc	gf8
+	push	dx
+	mov	cl,0
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DL = video mode
+	pop	ax
+	jc	gf8
+	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].GFX_DATA.GFX_FRAME.LW,ax
+	inc	dx
+	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,dl
+	push	ax
+	push	dx
+	mov	cl,4
+	mov	al,IOCTL_GETMODE
+	call	ioctlCon		; DX = its drawing entry
+	jnc	gf7
+	sub	dx,dx			; (it has none)
+gf7:	mov	bx,ss:[PSP_HEAP]
+	mov	ss:[bx].GFX_DATA.GFX_FRAME.HW,dx
+	pop	dx
+	pop	ax
+	dec	dx			; (and carry is clear)
+gf8:	pop	cx
+gf9:	ret
+ENDPROC	getFrame
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getOwn
+;
+; Checks whether a DEF SEG segment is where the console's video memory starts
+; in its mode: B800h, or B000h in an MDA's mode 7, or A000h in an EGA or VGA
+; graphics mode.
+;
+; Inputs:
+;	BX = segment
+;
+; Outputs:
+;	Carry clear if so: AX = selector of the console's memory, or in real
+;	mode, the console's context (see getMem), if it has a far entry;
+;	otherwise, carry set
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	defSeg (via callUpper)
+;
+DEFPROC	getOwn
+	push	bx
+	call	getFrame		; DL = video mode, AX = video memory
+	pop	bx
+	jc	gow9			; the console has no video memory
+	mov	dh,0B0h			; (an MDA's)
+	cmp	dl,7			; mode 7?
+	je	gow1			; yes
+	mov	dh,0B8h			; (a CGA's, or an EGA's text modes)
+	cmp	dl,0Dh			; an EGA or VGA graphics mode?
+	jb	gow1			; no
+	mov	dh,0A0h
+gow1:	mov	dl,0			; DX = the segment its memory starts
+	cmp	bx,dx			; is it that segment?
+	stc
+	jne	gow9			; no
+	mov	dx,cs
+	cmp	dx,cs:[CODE_DS]		; real mode?
+	clc
+	jne	gow9			; no
+	push	bx
+	sub	ax,ax
+	call	callMem			; AX = the console's context, if any
+	pop	bx
+	test	ax,ax			; (carry is clear)
+	jnz	gow9
+	mov	ax,bx			; it has none, so return the segment
+gow9:	ret
+ENDPROC	getOwn
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; getMem
+;
+; The rest of getSeg, in real mode, for the console's video memory, whose
+; segment can change at any time.
+;
+; Inputs:
+;	BX = DEF SEG segment
+;	DX = the console's context (see getOwn)
+;
+; Outputs:
+;	ES = segment, with interrupts off (since they let it move)
+;	ZF set, carry clear
+;
+; Modifies:
+;	BX, DX, ES
+;
+; Called by:
+;	getSeg
+;
+DEFPROC	getMem
+	push	ax
+	mov	es,bx
+	xchg	ax,dx
+	call	callMem			; ES = the memory's segment now
+	cmp	al,al			; (set ZF, and clear carry)
+	pop	ax
+	ret
+ENDPROC	getMem
 
 CODE	ENDS
 

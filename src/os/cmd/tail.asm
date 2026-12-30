@@ -40,7 +40,7 @@
 
 CODE    SEGMENT
 
-	EXTNEAR	<resParas,toParas,resSum,resLoad,resFail,setCtrlC,rcIgnore>
+	EXTNEAR	<resParas,toParas,resSum,resLoad,resWait,setCtrlC,rcIgnore>
 	EXTNEAR	<freeCache,freeAllVars,freeAllText>
 	EXTWORD	<TRANS_SUM,TAIL_SUM,TAIL_END>
 	EXTBYTE	<CORE_TAIL,CORE_INIT,OVL_BEG,OVL_END>
@@ -240,7 +240,7 @@ ENDPROC	dropTail
 ;	None
 ;
 ; Outputs:
-;	None (if there's no room, we end, as runTransient does)
+;	None (if there's no room, we wait for it, as runTransient does)
 ;
 ; Modifies:
 ;	AX
@@ -253,9 +253,14 @@ DEFPROC	needOvl
 	je	dt9
 	call	loadOvl
 	jnc	dt9
+	push	dx
+	push	ds
 	push	ss
 	pop	ds
-nvF:	jmp	resFail
+	call	resWait
+	pop	ds
+	pop	dx
+	jmp	needOvl
 ENDPROC	needOvl
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -270,10 +275,10 @@ ENDPROC	needOvl
 ;	DS = ES = SS
 ;
 ; Outputs:
-;	None (if there's still no room, we end, as runTransient does)
+;	None (if there's still no room, we wait for it, as runTransient does)
 ;
 ; Modifies:
-;	AX, CX, SI
+;	AX, CX, DX, SI
 ;
 ; Called by:
 ;	main
@@ -295,7 +300,9 @@ nt1:	call	loadTail
 	jnc	nt9
 	call	freeAllText
 	call	loadTail
-	jc	nvF
+	jnc	nt9
+	call	resWait
+	jmp	nt1
 nt9:	ret
 ENDPROC	needTail
 

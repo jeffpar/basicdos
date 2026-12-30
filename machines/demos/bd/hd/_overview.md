@@ -1,6 +1,6 @@
 These machines have no diskettes loaded; instead, they boot BASIC-DOS from a 20Mb hard disk (drive C:), whose [startup menus](/docs/bdman/cfg/#startup-menus) offer the same choices as the 1.44M release diskette's.
 
-The hard disk has the system files and BDCONF in the root directory (including BDOS32.SYS, the BASIC Disk Operating System that an 80386 loads, which supports [long filenames](/docs/bdman/cmd/disk/)), along with these subdirectories:
+The hard disk has the system files and BDSYS in the root directory (including BDOS32.SYS, the BASIC Disk Operating System that an 80386 loads, which supports [long filenames](/docs/bdman/cmd/disk/)), along with these subdirectories:
 
 - **BD** contains everything else that BASIC-DOS comes with, starting with the BASIC-DOS utilities: assembly language programs (eg, FIND, MORE, SORT, and DEBUG.COM, and HELP.COM with HELP.TXT) in **BD\\BIN**, and BASIC programs (eg, FORMAT.BAS and LS.BAS) in **BD\\BAS**
 - **BD\\DEMOS** contains the programs that the demos run (eg, HELLO.BAT, PAINT.BAS, PRIMES.BAS, and JIVE.EXE), along with BROGUE.BAS, and its WOLF3D subdirectory contains the shareware version of Wolfenstein 3D (type `WOLF3D` to run it)
@@ -9,7 +9,7 @@ The hard disk has the system files and BDCONF in the root directory (including B
 - **TESTS** contains BENCH.BAS, STRESS.BAT, and REGRESS.BAT, which runs the regression tests in its **REGRESS** subdirectory (eg, DOSTESTS.COM; type `CD \TESTS` and then `REGRESS`); its **MISC** subdirectory has other test programs (eg, GFXTESTS.BAS, and the BAT and EXE versions of PRIMES)
 - **TOOLS\BIN** contains MASM5, MASM, LINK, MAKE, EXE2BIN, and the other tools used to build BASIC-DOS, along with DISKREAD.COM, DISKWRIT.COM, SYMDEB.EXE, and MSBASIC.EXE
 
-BDCONF sets PATH$ to:
+BDSYS sets PATH$ to:
 
     C:\BD\BIN;C:\BD\BAS;
     C:\BD\DEMOS;C:\BD\SAMPLES;C:\TOOLS\BIN
@@ -31,10 +31,10 @@ Any changes you make to the hard disks are lost when you leave the page, unless 
 
 {{ include.options }}
 
-### **BDCONF** from the BASICDOS-20MB Hard Disk
+### **BDSYS** from the BASICDOS-20MB Hard Disk
 
 ```
-{% include_relative BDCONF %}
+{% include_relative BDSYS %}
 ```
 {% include listings.html %}
 

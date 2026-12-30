@@ -39,7 +39,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC AT with Networking](../../at/)
 - [COMPAQ DeskPro 386 with Networking](../../386/)
 
-### **BDCONF** from the BASIC-DOS Networking Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Networking Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-NETDEBUG"] }}

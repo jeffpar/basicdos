@@ -227,4 +227,4 @@ gateway first), with a startup file (eg, SLIP.NET) like this:
 and then "NET SLIP.NET" and, at its "net>" prompt, "ftp ftp.bitsavers.org".
 Its FTP client uses active (PORT) data connections, which the server
 supports.  That has been tried on an 80386 in real mode (CPU=8088 in
-BDCONF).
+BDSYS).

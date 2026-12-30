@@ -33,6 +33,8 @@ COM1	DDH	<offset DEV:COM2,,DDATTR_OPEN+DDATTR_CHAR,offset DEV:ddcom_init,,202020
 ; Every COM driver instance must define the next group of variables in
 ; the same location/order as shown below, followed by its request handler
 ; (so that ddcom_init can use the same DDH_REQUEST offset for every port).
+; ddcom_cmdp must be first, since MOUSE changes it for a serial mouse's port
+; (see ddmou_com).
 ;
 	DEFPTR	ddcom_cmdp	; ddcom_cmd pointer
 	DEFPTR	ddcom_intp	; ddcom_int pointer
@@ -365,7 +367,7 @@ ENDPROC	ddcom_write
 ; ddcom_ioctl
 ;
 ; When a serial context is serving as a console (eg, "CON=COM1:9600,N,8,1"
-; in BDCONF), the DOS line editor (see read_line in conio.asm) relies on
+; in BDSYS), the DOS line editor (see read_line in conio.asm) relies on
 ; the same IOCTLs that the VKD driver provides, in order to redisplay and
 ; reposition the cursor as characters are inserted, deleted, etc.  We support
 ; them by tracking the terminal's current column (CT_COL) as data is written,
@@ -1185,6 +1187,7 @@ dco2:	push	di
 	add	ax,si			; AX = output + input buffer lengths
 	add	ax,size CONTEXT
 	xchg	di,ax			; DI = required length
+	sub	al,al			; AL = 0 (no MEMF_* flags)
 	call	alloc_sys		; AX = context
 	pop	si
 	jnc	dco2a
@@ -1229,10 +1232,10 @@ dco2a:	push	bx			; save parity and terminal type
 	stosw				; set CT_COL and CT_TERM
 	sub	ax,ax
 	stosw				; set CT_LLEN and CT_ESC
+	mov	word ptr es:[CT_ROW],ax	; set CT_ROW and CT_TOP
+	ASSERT	<CT_TOP>,EQ,<CT_ROW + 1>
 	mov	ax,0707h
 	stosw				; set CT_COLOR (same default as VKD)
-	mov	word ptr es:[CT_ROW],0	; set CT_ROW and CT_TOP
-	ASSERT	<CT_TOP>,EQ,<CT_ROW + 1>
 	mov	word ptr es:[CT_BOT],(VT100_SI SHL 8) OR (TERM_ROWS-1)
 	ASSERT	<CT_GFX>,EQ,<CT_BOT + 1>
 	add	di,LINE_MAX		; skip CT_LINE
@@ -1707,7 +1710,7 @@ ddi1a:	call	read_iir
 ;
 ddi2:	mov	al,20h			; EOI the interrupt to ensure
 	out	20h,al			; we don't block other interrupts
-	jmp	ddi10
+	jmp	short ddi10
 
 ddi3:	cmp	al,IIR_INT_THR		; transmitter ready?
 	jne	ddi3a			; no

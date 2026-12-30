@@ -7,30 +7,29 @@
  *
  * This file is part of BASIC-DOS, a pcjs.org retro-programming project
  *
- * SM.EXE divides the screen into four quadrants (see INC\SM.H for the
- * layout), in the VGA's mode 12h, or an EGA's mode 10h, in protected mode (on
- * an 80286 or later).  The top ones list the programs that can be started
- * (see find_progs) and the ones that are running, which are the sessions that
- * DOS reports (see refresh).  The bottom ones show the consoles of the two
- * sessions that were started or selected last, the latest one on the left
- * (see layout).
+ * SM.EXE is a text-mode program that works like OS/2 1.0's Program Selector:
+ * one list has the programs that can be started (see find_progs), and the
+ * other has the ones that are loaded, which are the sessions that DOS reports
+ * (see refresh).
  *
- * Starting a program (in a new session; see start) or selecting a session
- * gives its console the keyboard, while the manager keeps the screen and the
- * mouse (see select), so the session with the keyboard is always the one on
- * the left.  The switch hotkey (SHIFT-TAB) selects the next session, in the
- * order of the list, which includes the manager's own: when that has the
- * keyboard, the arrow keys, Tab, and Enter work in the lists (see main).
+ * A program starts in a new session, on a full-screen console (see start),
+ * and selecting a loaded one gives its console the screen and the keyboard
+ * (see select).  CTRL-ESC returns to our screen from any of the others (see
+ * SETKEYS_SWITCH in ..\INC\DEV.INC), and the switch hotkey (SHIFT-TAB) goes
+ * from console to console, including ours, without our help.  On a terminal,
+ * which can't send those, the COM driver's keys are CTRL-] and CTRL-\.
  *
  * A program named on the command line (eg, SM DONKEY.BAS) is started right
- * away.  Esc exits, back to the console's original mode, unless the manager
- * is the SHELL of a session that sysinit loaded (eg, SHELL=SM.EXE), whose
- * exit would close the session (see sm_isshell), so it can't exit.
+ * away.  Esc exits, unless we're the SHELL of a session that sysinit loaded
+ * (eg, SHELL=SM.EXE), whose exit would close the session (see sm_isshell).
+ * A switch, or anything after the name, is a usage error, which ends with exit
+ * code ERR_USAGE, so that COMMAND displays our usage.
  */
 
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include "sm.h"
 
 /*
@@ -40,400 +39,443 @@
  */
 struct session {
     int psp;                    /* its program's PSP, or 0 if none */
-    long mem;                   /* its memory (in bytes) */
-    long stamp;                 /* when it was started or selected */
     char name[9];               /* its program's (or BAS file's) name */
+    char keep;                  /* nonzero to keep the name (see start) */
+    char waiting;               /* nonzero if it's waiting (see sesinfo) */
+    char color;                 /* the color for its type of program */
+    unsigned kb;                /* its memory, in K */
+    char con[14];               /* its console's monitor or terminal */
 } sessions[MAX_SESSIONS];
 
 int nsessions;                  /* SESSIONS= */
-int running[MAX_SESSIONS];      /* the session #s that have programs */
-long stamp;                     /* the latest stamp */
-int mysess;                     /* the manager's session # */
-int active;                     /* the session # that has the keyboard */
+int loaded[MAX_SESSIONS];      /* the session #s that have programs */
+int mysess;                     /* our session # */
+int last = -1;                  /* the last session # started or selected */
 
 struct prog {
-    char name[13];
-    char dir;                   /* its directory (in dirs[]) */
+    char name[9];
+    char dir;                   /* its directory (in dirs[]), or -1 if none */
+    char color;                 /* the color for its type (eg, C_BAS) */
+    unsigned date;              /* its file's date and size */
+    long size;
 } progs[MAX_PROGS];
 int ndirs;
 char *path, *dirs[MAX_DIRS];
 char pathbuf[128], cmdline[160];
 
 /*
- * The lists, of progs[] and running[], and which one the cursor is in.
+ * The lists, of progs[] and loaded[], and which one the cursor is in.
  */
 struct list {
     char *head;
-    int x;                      /* left edge */
-    int cols, chars;            /* # of columns, and characters in each */
+    int x, w;                   /* the box's left edge and width */
     int n;                      /* # of items */
-    int sel, top;               /* the cursor's item, and the first column */
+    int sel, top;               /* the cursor's item, and the first shown */
+    int used;                   /* # of rows that have items on the screen */
 } lists[LISTS] = {
-    { "Programs", 0, 1, PROG_CHARS },
-    { "Running", 0, 1, RUN_CHARS }
+    { "Available Programs", 0, 38 },
+    { "Loaded Programs", 39, 41 }
 };
 int cur, rows;                  /* (and the # of rows that each one has) */
 
-/*
- * The consoles at the bottom: GFX.DLL's window, the session it shows (or
- * -1), that session's PSP when we opened its console, and our handle for the
- * console (or -1).
- */
-struct view {
-    int win;
-    int ses, psp, h;
-} views[VIEWS];
-
 struct sysinfo si;
-int hotkey;                     /* the switch hotkey (see sm_trapkeys) */
-int mouse;                      /* nonzero if there's a mouse */
-int ptron;                      /* nonzero if the pointer is shown */
-int scrh = SCR_H;               /* the screen's height */
+int bottom;                     /* the last row, for messages */
+int color;                      /* the console's current color */
+int c_cursor = C_CURSOR;
+int terminal;                   /* nonzero if our console is a terminal */
 char buf[84];
+char shown[LISTS][44];          /* what's on the last row, below each list */
+int any;                        /* nonzero if that includes a message */
 
 /*
- * The mouse driver draws the pointer (and moves it as the mouse moves), so
- * it's hidden (INT 33h function 02h) around anything we draw, and shown
- * again (function 01h) afterward.
+ * print() displays a string at column x and row y, in color c.
  */
-void ptr_hide(void)
+void print(int x, int y, int c, char *s)
 {
-    int b, x, y;
-
-    if (ptron) {
-        sm_mouse(2, &b, &x, &y);
-        ptron = 0;
-    }
-}
-
-void ptr_show(void)
-{
-    int b, x, y;
-
-    if (mouse && !ptron) {
-        sm_mouse(1, &b, &x, &y);
-        ptron = 1;
-    }
+    if (c != color)
+        sm_ioctl(STDOUT, IOCTL_SETCOLOR, color = c, 0xFF);
+    sm_ioctl(STDOUT, IOCTL_SETPOS, y << 8 | x, CUR_HIDE);
+    sm_print(s);
 }
 
 /*
- * draw_help() describes the keys on the last row, or if msg isn't NULL,
- * shows that and a program's name instead (until the next program starts).
+ * box() draws a box, with the line-drawing characters in s: the top left and
+ * right corners, the bottom ones, the horizontal line, and the vertical one
+ * (which is last, so that it's a string, too).  Only a box that covers
+ * something (fill) needs its blanks, which take most of the time.
  */
-void draw_help(char *msg, char *name)
+void box(int x, int y, int w, int h, int c, char *s, int fill)
+{
+    int i;
+
+    for (i = 0; i < h; i++) {
+        if (!fill && i && i < h - 1) {
+            print(x, y + i, c, &s[5]);
+            print(x + w - 1, y + i, c, &s[5]);
+            continue;
+        }
+        memset(buf, i && i < h - 1? ' ' : s[4], w);
+        buf[0] = !i? s[0] : i < h - 1? s[5] : s[2];
+        buf[w - 1] = !i? s[1] : i < h - 1? s[5] : s[3];
+        buf[w] = 0;
+        print(x, y + i, c, buf);
+    }
+}
+
+/*
+ * show() displays a string on the last row, below list li, if it isn't there
+ * already.
+ */
+void show(int li, char *s)
+{
+    char *p = shown[li];
+
+    if (strcmp(s, p)) {
+        sprintf(p, "%-*.*s", SHOW_LEN, SHOW_LEN, s);
+        print(lists[li].x + 2, bottom, C_TEXT, p);
+        strcpy(p, s);
+    }
+}
+
+/*
+ * memory() shows how much memory the system has, and how much of it is free
+ * (as MEM does), below the list of programs, unless a message is there.  The
+ * free amount ends at the last column inside the list's box.
+ */
+void memory(void)
 {
     int n;
 
-    GfxFill(0, HELP_Y, SCR_W, 8, C_BLACK);
-    if (msg)
-        sprintf(buf, msg, name);
-    else {
-        n = sprintf(buf, "Enter or click: start or select   ");
-        if (si.hotkey)
-            n += sprintf(buf + n, "Ctrl-%c", si.hotkey + '@');
-        else
-            n += sprintf(buf + n, "Shift-Tab");
-        n += sprintf(buf + n, ": next session");
-        if (!sm_isshell())
-            strcpy(buf + n, "   Esc: exit");
+    if (!any) {
+        n = sprintf(buf, "%uK total", si.memsize);
+        sprintf(buf + n, "%*uK free", lists[L_PROGS].w - 9 - n, sm_memfree());
+        show(L_PROGS, buf);
     }
-    GfxText((SCR_W - strlen(buf) * 8) / 2, HELP_Y, buf,
-            msg? C_GRAY : C_CYAN, -1);
 }
 
 /*
- * draw_item() draws item i of a list, if its column is one that's shown (or
- * erases it, if there's no such item).  The cursor's is reversed while the
- * manager has the keyboard, and the session that has it is marked.
+ * message() shows a message about a program (in place of memory's), or if msg
+ * is NULL, erases it.
+ */
+void message(char *msg, char *name)
+{
+    if (msg) {
+        any = 1;
+        sprintf(buf + 40, msg, name);
+        show(L_PROGS, buf + 40);
+    } else if (any) {
+        any = 0;
+        memory();
+    }
+}
+
+/*
+ * details() shows what we know about the loaded program that the cursor is on
+ * (if it is), below the list of them.
+ */
+void details(void)
+{
+    struct session *s = &sessions[loaded[lists[L_LOADED].sel]];
+
+    buf[0] = 0;
+    if (cur == L_LOADED)
+        sprintf(buf, "Console @%d (%s), %uK used", (int)(s - sessions) + 1,
+                s->con, s->kb);
+    show(L_LOADED, buf);
+}
+
+/*
+ * draw_item() draws item i of a list, if it's one that's shown (or erases it,
+ * if there's no such item).
  */
 void draw_item(int li, int i)
 {
     struct list *l = &lists[li];
-    struct session *s;
-    int c = i / rows - l->top, rev;
+    int y = i - l->top, n, c;
     char *name;
+    struct prog *p;
+    struct session *s;
 
-    if (c < 0 || c >= l->cols)
+    if (y < 0 || y >= rows)
         return;
-    if (i >= l->n)
-        sprintf(buf, "%*s", l->chars, "");
-    else if (li == L_PROGS) {
-        name = progs[i].name;
-        sprintf(buf, " %-*.*s", PROG_CHARS - 1, (int)strcspn(name, "."), name);
-    } else {
-        s = &sessions[running[i]];
-        sprintf(buf, "%c%2d  %-8s %5ldK ", running[i] == active? CH_ACTIVE :
-                ' ', running[i] + 1, s->name, (s->mem + 1023) / 1024);
+    y += LIST_ROW;
+    if (i >= l->n) {
+        sprintf(buf, "%*s", l->w - 4, "");
+        print(l->x + 2, y, C_TEXT, buf);
+        return;
     }
-    rev = (active == mysess && li == cur && i == l->sel && i < l->n);
-    GfxText(l->x + c * l->chars * 8, LIST_Y + i % rows * ROW_H, buf,
-            rev? C_BLACK : C_GRAY, rev? C_GRAY : C_BLACK);
+    n = sprintf(buf, "%c", terminal? '*' : CH_BULLET);
+    if (li == L_LOADED) {
+        s = &sessions[loaded[i]];
+        name = s->name;
+        c = s->color;
+        sprintf(buf + n, "%*s[%s]", STATE_COL, "", !s->waiting? "Running" :
+                s->waiting == WAITID_MODE? "Blocked" : "Waiting");
+    } else {
+        p = &progs[i];
+        name = p->name;
+        c = p->color;
+        sprintf(buf + n, "%*ld  %2u-%02u-%02u", SIZE_COL, p->size,
+                p->date >> 5 & 15, p->date & 31, ((p->date >> 9) + 80) % 100);
+    }
+    print(l->x + 2, y, c, buf);
+    sprintf(buf, " %-*s ", TITLE_LEN, name);
+    print(l->x + 3, y, li == cur && i == l->sel? c_cursor : c, buf);
 }
 
 /*
- * draw_list() draws a list's heading, with an arrow on each side that has
- * more columns (which scrolls the list when it's clicked), and its items.
+ * draw_list() draws a list's items (and erases any rows after them that had
+ * some), and arrows if there are more, above or below them.
  */
 void draw_list(int li)
 {
     struct list *l = &lists[li];
-    int i, last = l->top + l->cols;
+    int i, n, up = l->top > 0, down = l->top + rows < l->n;
 
-    sprintf(buf, "%c %s %c", l->top? CH_LEFT : ' ', l->head,
-            l->n > last * rows? CH_RIGHT : ' ');
-    GfxText(li * LIST_W + (LIST_W - strlen(buf) * 8) / 2, HEAD_Y, buf,
-            C_CYAN, C_BLACK);
-    for (i = l->top * rows; i < last * rows; i++)
-        draw_item(li, i);
-    if (!l->n)
-        GfxText(li * LIST_W + (LIST_W - 19 * 8) / 2, LIST_Y,
-                "No programs in PATH", C_GRAY, C_BLACK);
+    sprintf(buf, "%s %c %c", up || down? "More:" : "     ",
+            !up? ' ' : terminal? '^' : CH_UP,
+            !down? ' ' : terminal? 'v' : CH_DOWN);
+    print(l->x + l->w - 12, LIST_ROW - 1, C_FRAME, buf);
+    n = l->n - l->top;
+    if (n > rows)
+        n = rows;
+    for (i = 0; i < n || i < l->used; i++)
+        draw_item(li, l->top + i);
+    l->used = n;
 }
 
 /*
- * move() moves the cursor to item i of a list, if there is one, which
- * scrolls the list if the item's column isn't shown.
+ * move() moves the cursor to item i of a list, if there is one, scrolling the
+ * list if the item isn't shown.
  */
 void move(int li, int i)
 {
     struct list *l = &lists[li];
-    int c = i / rows, li0 = cur;
+    int li0 = cur, i0 = l->sel, top = l->top;
 
     if (i < 0 || i >= l->n)
         return;
     cur = li;
-    if (c < l->top || c >= l->top + l->cols) {
-        l->top = c < l->top? c : c - l->cols + 1;
-        l->sel = i;
-        draw_list(li);
-    } else {
-        c = l->sel;
-        l->sel = i;
-        draw_item(li, c);
-        draw_item(li, i);
-    }
+    l->sel = i;
     if (li != li0)
         draw_item(li0, lists[li0].sel);
+    if (i < top)
+        top = i;
+    else if (i >= top + rows)
+        top = i - rows + 1;
+    if (top != l->top) {
+        l->top = top;
+        draw_list(li);
+    } else {
+        draw_item(li, i0);
+        draw_item(li, i);
+    }
 }
 
 /*
- * draw_title() draws the title of view i, which is reversed if its session
- * has the keyboard.
+ * draw_all() draws the entire screen.
  */
-void draw_title(int i)
+void draw_all(void)
 {
-    int n = views[i].ses, x = i * VIEW_W, key = (n >= 0 && n == active);
+    int i, n, cx;
+    struct list *l;
 
-    GfxFill(x, TITLE_Y, VIEW_W - 1, TITLE_H, key? C_GRAY : C_BLUE);
-    if (n >= 0) {
-        sprintf(buf, "%d  %s", n + 1, sessions[n].name);
-        GfxText(x + (VIEW_W - strlen(buf) * 8) / 2, TITLE_Y + 2, buf,
-                key? C_BLACK : C_GRAY, -1);
+    sm_ioctl(STDOUT, IOCTL_SETCOLOR, color = C_TEXT, 0xFF);
+    sm_ioctl(STDOUT, IOCTL_SCROLL, 0, 0);
+    n = sm_version(&cx);        /* (as COMMAND's VER displays it) */
+    n = sprintf(buf, "   BASIC-DOS %d.%02d", n & 0xFF, n >> 8);
+    if (cx >> 8)
+        buf[n++] = (char)(cx >> 8);
+    n += sprintf(buf + n, cx & 1? " DEBUG" : "");
+    sprintf(buf + n, "%*s%c  F1=Help%*s", 64 - n,
+            sm_isshell()? "" : "Esc=Exit   ", CH_BAR, 6, "");
+    print(0, 0, C_BAR, buf);
+    print(32, TITLE_ROW, C_FRAME, "Session Manager");
+    print(6, HELP_ROW, C_FRAME, "To start a new session, "
+            "select an available program and press Enter.");
+    for (i = 0; i < LISTS; i++) {
+        l = &lists[i];
+        box(l->x, BOX_ROW, l->w, rows + 4, C_FRAME,
+            "\xDA\xBF\xC0\xD9\xC4\xB3", 0);
+        print(l->x + 4, BOX_ROW + 1, C_FRAME, l->head);
+        l->used = 0;
+        draw_list(i);
     }
+    shown[L_PROGS][0] = shown[L_LOADED][0] = any = 0;
+    memory();
+    details();
 }
 
 /*
- * view_close() detaches a view's console, so that nothing more is drawn
- * there, and closes it.
+ * help() displays what the keys do, until a key is pressed.  The first line
+ * that begins with a key's name (%) is for the one that returns to our screen,
+ * and the second is for the switch hotkey.
  */
-void view_close(struct view *v)
+void help(void)
 {
-    if (v->h >= 0) {
-        GfxAttach(v->h, 0);
-        sm_close(v->h);
-        v->h = -1;
+    static char *lines[] = {
+        "                 Help",
+        "Enter      Start or switch to a program",
+        "Tab        Go to the other list",
+        "A to Z     Find a program by its name",
+        "%-9s  Return to this screen",
+        "%-9s  Go to the next session",
+        "",
+        "[Waiting] programs need something (eg,",
+        "a key).  [Blocked] ones need the screen",
+        "for graphics, but another is using it.",
+        "",
+        "When a program ends, press any key to",
+        "return to this screen.",
+        "",
+        "Esc=Cancel"
+    };
+    int i, n = sizeof(lines) / sizeof(lines[0]);
+    char *key = terminal? KEY_HOME_COM : KEY_HOME_VKD, next[10];
+
+    strcpy(next, terminal? "Ctrl-\\" : "Shift-Tab");
+    if (si.hotkey)
+        sprintf(next, "Ctrl-%c", si.hotkey + '@');
+    box(36, BOX_ROW - 3, 43, n + 2, C_HELP, "\xC9\xBB\xC8\xBC\xCD\xBA", 1);
+    for (i = 0; i < n; i++) {
+        sprintf(buf, lines[i], key);
+        print(38, BOX_ROW - 2 + i, C_HELP, buf);
+        if (lines[i][0] == '%')
+            key = next;
     }
+    while ((i = sm_key()) == -1)
+        sm_sleep(50);
+    if (!i)
+        sm_key();
+    draw_all();
 }
 
 /*
- * view_open() opens the console of session n (eg, "@2"), if any, and
- * attaches it to the view's window, which draws all of its text there (see
- * GFXATTACH); from then on, the console's driver draws whatever changes,
- * without us.  A console that has no text to draw (eg, another device's)
- * says so instead.
+ * console() describes the monitor or terminal of session n's console, which
+ * is its COM port, or the adapter, which IOCTL_GETMODE identifies: an EGA or
+ * VGA has the modes that GETMODE_HAS asks for, and an MDA's mode is always
+ * MODE_MONO.
  */
-void view_open(struct view *v, int n)
+void console(int n, char *con)
 {
-    int x = (v - views) * VIEW_W;
+    char info[FILEINFO_LEN];
+    int h;
 
-    v->ses = n;
-    if (n >= 0) {
-        v->psp = sessions[n].psp;
-        sprintf(buf, "@%d", n + 1);
-        v->h = sm_open(buf);
-        if (v->h >= 0 && !GfxAttach(v->h, v->win))
-            return;
+    strcpy(con, "unknown");
+    sprintf(buf, "@%d", n + 1);
+    h = sm_open(buf);
+    if (h < 0)
+        return;
+    if (!sm_fileinfo(h, info)) {
+        if (!strncmp(info, "COM", 3))
+            sprintf(con, "%.4s terminal", info);
+        else
+            sprintf(con, "%s monitor",
+                (sm_ioctl(h, IOCTL_GETMODE, GETMODE_MODE, 0) & 0xFF)
+                    == MODE_MONO? "MDA" :
+                sm_ioctl(h, IOCTL_GETMODE, GETMODE_HAS, MODE_VGA)
+                    == MODE_VGA? "VGA" :
+                sm_ioctl(h, IOCTL_GETMODE, GETMODE_HAS, MODE_EGA)
+                    == MODE_EGA? "EGA" : "CGA");
     }
-    GfxFill(x, VIEW_Y, VIEW_W, VIEW_H, C_BLACK);
-    if (n >= 0)
-        GfxText(x + 8, VIEW_Y + 8, "No text to show", C_GRAY, -1);
+    sm_close(h);
 }
 
 /*
- * layout() shows the two sessions that were started or selected last, other
- * than the manager's own, with the latest one first, and draws the titles.
- * It leaves a console alone if it's already in the right view, unless all is
- * nonzero.  Every console that moves is detached before any is attached,
- * since that's what saves its graphics, and a view shows only one console.
+ * refresh() asks DOS about every session, and draws whatever changed in the
+ * list of the loaded ones.  Our own isn't listed, and neither is one that uses
+ * another's console (eg, a pipeline's).  When the session that was started or
+ * selected last ends, the cursor goes back to the programs; until then, it's
+ * on that session, so Enter returns to it.
  */
-void layout(int all)
-{
-    int i, n, want[VIEWS];
-    struct view *v;
-
-    want[0] = want[1] = -1;
-    for (i = 0; i < lists[L_RUNNING].n; i++) {
-        n = running[i];
-        if (n == mysess)
-            continue;
-        if (want[0] < 0 || sessions[n].stamp > sessions[want[0]].stamp) {
-            want[1] = want[0];
-            want[0] = n;
-        }
-        else if (want[1] < 0 || sessions[n].stamp > sessions[want[1]].stamp)
-            want[1] = n;
-    }
-    for (i = 0; i < VIEWS; i++) {
-        v = &views[i];
-        if (all || v->ses != want[i] ||
-            v->ses >= 0 && v->psp != sessions[v->ses].psp) {
-            view_close(v);
-            v->ses = -2;        /* (what it shows has to be drawn) */
-        }
-    }
-    for (i = 0; i < VIEWS; i++) {
-        if (views[i].ses == -2)
-            view_open(&views[i], want[i]);
-        draw_title(i);
-    }
-}
-
-/*
- * refresh() asks DOS about every session, and returns nonzero if any changed.
- * A session that uses another's console (eg, a pipeline's) isn't listed.  A
- * new one is the latest, whoever started it, except that the session with
- * the keyboard stays ahead of it, so that it keeps its place on the left.  If
- * that session has ended, the manager has the keyboard, once layout() closes
- * its console.
- */
-int refresh(void)
+void refresh(int draw)
 {
     int n, psp, changed = 0;
-    long mem;
-    char names[16], name[9];
+    char *name;
+    struct sesinfo info;
     struct session *s;
-    struct list *l = &lists[L_RUNNING];
+    struct list *l = &lists[L_LOADED];
+    int item = loaded[l->sel];
 
     l->n = 0;
     for (n = 0; n < nsessions; n++) {
         s = &sessions[n];
-        memset(names, 0, sizeof(names));
-        psp = sm_qryscb(n, names, &mem);
-        if (psp) {
-            running[l->n++] = n;
-            strncpy(name, names[8]? names + 8 : names, 8);
-            name[8] = 0;
-            if (s->psp == psp && s->mem == mem && !strcmp(s->name, name))
-                continue;
-            if (!s->psp) {
-                s->stamp = ++stamp;
-                if (active != mysess)
-                    sessions[active].stamp = ++stamp;
-            }
-            s->mem = mem;
-            strcpy(s->name, name);
-        }
-        else if (!s->psp)
+        if (n == mysess)
             continue;
-        else if (n == active)
-            active = mysess;
+        memset(&info, 0, sizeof(info));
+        psp = sm_qryscb(n, &info);
+        s->kb = info.kb;        /* (before we terminate info.bas) */
+        if (psp) {
+            if (n == item)
+                l->sel = l->n;
+            loaded[l->n++] = n;
+            if (!s->psp)
+                console(n, s->con);
+        }
+        name = info.bas[0]? info.bas : info.name;
+        name[8] = 0;
+        name[strcspn(name, " ")] = 0;
+        if (s->psp == psp && (!strcmp(s->name, name) ||
+            s->keep && !strcmp(name, COMMAND))) {
+            if (s->waiting != info.waiting) {
+                s->waiting = info.waiting;
+                if (draw && !changed)
+                    draw_item(L_LOADED, l->n - 1);
+            }
+            continue;
+        }
+        s->waiting = info.waiting;
+        s->color = info.bas[0]? C_BAS : C_TEXT;
+        s->keep = 0;
+        if (!psp && n == last) {
+            last = -1;
+            cur = L_PROGS;
+        }
         s->psp = psp;
+        strcpy(s->name, name);
         changed = 1;
     }
     if (l->sel >= l->n)
-        l->sel = l->n - 1;
-    if (l->top > l->sel / rows)
-        l->top = l->sel / rows;
-    return changed;
-}
-
-/*
- * draw_running() draws what depends on the sessions.
- */
-void draw_running(int all)
-{
-    layout(all);
-    draw_list(L_RUNNING);
-}
-
-/*
- * select() gives a session the keyboard (see SETKEYS_FOCUS): the manager's
- * own takes it back, and any other becomes the latest, so its console is in
- * the first view, whose handle we need.  If its console can't have the
- * keyboard (eg, it's another device's), the manager has it.
- */
-void select(int n)
-{
-    active = n;
-    if (n != mysess) {
-        sessions[n].stamp = ++stamp;
-        layout(0);
-        if (views[0].h < 0 || sm_setkeys(views[0].h))
-            active = mysess;
+        l->sel = l->n? l->n - 1 : 0;
+    if (l->top > l->sel)
+        l->top = l->sel;
+    if (!l->n)
+        cur = L_PROGS;
+    if (changed && draw) {
+        draw_list(L_LOADED);
+        draw_item(L_PROGS, lists[L_PROGS].sel);
     }
-    if (active == mysess)
-        sm_setkeys(1);          /* (STDOUT is the manager's console) */
-    draw_running(0);
-    draw_item(L_PROGS, lists[L_PROGS].sel);
+    if (draw) {
+        memory();
+        details();
+    }
 }
 
 /*
- * update() checks the sessions, and draws whatever changed.  If a program
- * used START, its new session's console may have the keyboard now, and when
- * that session ends, the console that it took the keyboard from has it again
- * (see open_nofocus and close_focus in the VKD driver), so we select whichever
- * session has it.
+ * set_info() gives progs[i] the date and size of the file in an FFB.
  */
-void update(void)
+void set_info(int i, char *ffb)
 {
-    int i;
-
-    if (!refresh())
-        return;
-    ptr_hide();
-    draw_running(0);
-    for (i = 0; i < VIEWS; i++)
-        if (views[i].h >= 0 && views[i].ses != active &&
-            sm_haskeys(views[i].h)) {
-            select(views[i].ses);
-            return;
-        }
-    if (active == mysess && !sm_haskeys(1))
-        sm_setkeys(1);          /* (one that we don't show had it) */
-}
-
-/*
- * next() selects the next session in the list (or the first, after the last).
- */
-void next(void)
-{
-    int i, n = lists[L_RUNNING].n;
-
-    for (i = 0; i < n && running[i] != active; i++)
-        ;
-    select(running[i + 1 < n? i + 1 : 0]);
+    progs[i].date = *(unsigned *)(ffb + FFB_DATE);
+    progs[i].size = *(long *)(ffb + FFB_SIZE);
 }
 
 /*
  * find_progs() finds the programs in PATH's directories (see progs[]), in
- * alphabetical order, with each name once (the first that PATH finds, as
- * COMMAND would).
+ * alphabetical order (with COMMAND, which starts a prompt), and each name once
+ * (the first that PATH finds, as COMMAND would).
  */
 void find_progs(void)
 {
     char *p, *q, *name, *ext, spec[80], ffb[44];
-    int i, n, len, nprogs = 0;
+    int i, n, len, nprogs = 1;
 
+    strcpy(progs[0].name, COMMAND);
+    progs[0].dir = -1;
+    progs[0].color = C_TEXT;
+    sprintf(spec, COMMAND_COM, sm_sysdrive());
+    if (!sm_find(spec, ffb, 0))
+        set_info(0, ffb);
     path = getenv("PATH");
     if (!path)
         path = "";
@@ -445,17 +487,18 @@ void find_progs(void)
         else
             q = p + strlen(p);
         len = strlen(p);
-        if (!len || len > sizeof(spec) - 6)
+        if (!len || len > sizeof(spec) - 7)
             continue;
         dirs[ndirs] = p;
-        sprintf(spec, "%s%s*.*", p,
+        sprintf(spec, "%s%s*.BAS", p,
                 (p[len - 1] == '\\' || p[len - 1] == ':')? "" : "\\");
         name = ffb + FFB_NAME;
         for (n = sm_find(spec, ffb, 0); !n && nprogs < MAX_PROGS;
              n = sm_find(spec, ffb, 1)) {
             ext = strchr(name, '.');
-            if (!ext || strcmp(ext, ".BAS") && strcmp(name, COMMAND))
+            if (!ext)
                 continue;
+            *ext = 0;
             for (i = 0; i < nprogs && (len = strcmp(progs[i].name, name)) < 0;
                  i++)
                 ;
@@ -467,13 +510,28 @@ void find_progs(void)
             }
             strcpy(progs[i].name, name);
             progs[i].dir = (char)ndirs;
+            progs[i].color = C_BAS;
+            set_info(i, ffb);
             nprogs++;
         }
         ndirs++;
     }
     lists[L_PROGS].n = nprogs;
-    n = (nprogs + rows - 1) / rows;
-    lists[L_PROGS].cols = n > PROG_COLS? PROG_COLS : n? n : 1;
+}
+
+/*
+ * follow() moves the cursor to session n, which has just been started or
+ * selected (see refresh).
+ */
+void follow(int n)
+{
+    int i;
+
+    for (i = 0; i < lists[L_LOADED].n; i++)
+        if (loaded[i] == n) {
+            last = n;
+            move(L_LOADED, i);
+        }
 }
 
 /*
@@ -484,312 +542,247 @@ void find_progs(void)
  * which is limited to 126 characters, has room).  COMMAND.COM is on the
  * system drive, as in START; we can't rely on COMSPEC, which COMMAND sets for
  * the programs it runs, but which a SHELL (see sm_isshell) doesn't have.
+ *
+ * The session's name is COMMAND before the program runs and after it ends
+ * (while it waits for a key), so we keep the program's.
  */
 void start(int i)
 {
     struct prog *pg = &progs[i];
-    char *dir = dirs[pg->dir], prog[96];
-    int n, len = strlen(dir);
+    char *dir, prog[96];
+    int n, len, bas = pg->dir >= 0;
 
     prog[0] = 0;
-    if (strcmp(pg->name, COMMAND))
-        sprintf(prog, "%s%s%s", dir,
+    if (bas) {
+        dir = dirs[pg->dir];
+        len = strlen(dir);
+        sprintf(prog, "%s%s%s.BAS", dir,
                 (dir[len - 1] == '\\' || dir[len - 1] == ':')? "" : "\\",
                 pg->name);
-    n = sprintf(cmdline, "%c:\\BD\\BIN\\%s %s", sm_sysdrive(), COMMAND,
-                prog[0]? "/W " : "");
+    }
+    n = sprintf(cmdline, COMMAND_COM, sm_sysdrive());
+    n += sprintf(cmdline + n, bas? " /W " : " ");
     if (strlen(path) + strlen(prog) + 14 <= 126)
         n += sprintf(cmdline + n, "PATH$=\"%s\": ", path);
     strcpy(cmdline + n, prog);
     n = sm_start(NEW_CON, cmdline);
     if (n < 0) {
-        draw_help("Unable to load %s", pg->name);
+        message("Unable to load %s", pg->name);
         return;
     }
-    draw_help(NULL, NULL);
-    refresh();
-    if (n < nsessions && sessions[n].psp)
-        select(n);
-    else
-        draw_running(0);        /* (it has ended already) */
+    refresh(0);
+    if (bas) {
+        strcpy(sessions[n].name, pg->name);
+        sessions[n].color = pg->color;
+        sessions[n].keep = 1;
+    }
+    draw_list(L_LOADED);
+    follow(n);
 }
 
 /*
  * start_name() starts the program named on our command line, which has to be
- * one of the list's (eg, DONKEY.BAS).
+ * one of the list's (eg, DONKEY.BAS or DONKEY).
  */
 void start_name(char *name)
 {
     int i;
+    char *ext;
 
     strupr(name);
+    ext = strchr(name, '.');
+    if (ext && !strcmp(ext, ".BAS"))
+        *ext = 0;
     for (i = 0; i < lists[L_PROGS].n; i++)
         if (!strcmp(progs[i].name, name)) {
-            lists[L_PROGS].sel = i;
-            lists[L_PROGS].top = i / rows / lists[L_PROGS].cols *
-                                 lists[L_PROGS].cols;
-            draw_list(L_PROGS);
+            move(L_PROGS, i);
             start(i);
             return;
         }
-    draw_help("Unable to find %.40s", name);
+    message("Unable to find %.20s", name);
 }
 
 /*
- * act() does what Enter does: starts the cursor's program, or selects its
- * session.
+ * select() gives the console of loaded[i] the screen and the keyboard.  A
+ * console on another screen (eg, a terminal's) can't have ours, so its driver
+ * refuses.
  */
-void act(void)
+void select(int i)
 {
-    int i = lists[cur].sel;
+    int n = loaded[i], h, rc = -1;
 
-    if (cur == L_RUNNING)
-        select(running[i]);
-    else if (i < lists[cur].n)
-        start(i);
+    sprintf(buf, "@%d", n + 1);
+    h = sm_open(buf);
+    if (h >= 0) {
+        rc = sm_ioctl(h, IOCTL_SETKEYS, SETKEYS_SWITCH, 0);
+        sm_close(h);
+    }
+    if (rc != -1)
+        last = n;
+    else
+        message("Unable to switch to %s", buf);
 }
 
 /*
- * click() handles a click at x and y: in a view, it selects the view's
- * session; on an item, it does what Enter does there; and on a heading, it
- * scrolls the list, left or right.
+ * find() moves the cursor to the first program that starts with the characters
+ * typed so far, which are c and, if more is nonzero, the ones before it.  One
+ * character by itself finds the next program after the cursor's, if it's in
+ * that list, so that typing it again (after a pause) finds each one.
  */
-void click(int x, int y)
+void find(int c, int more)
 {
-    int li = x / LIST_W, c;
-    struct list *l = &lists[li];
+    static char typed[TITLE_LEN + 1];   /* (one more than a name can match) */
+    static int len;
+    struct list *l = &lists[L_PROGS];
+    int i, j;
 
-    if (y >= TITLE_Y) {
-        if (y < HELP_Y && views[li].ses >= 0)
-            select(views[li].ses);
-        return;
-    }
-    if (y >= HEAD_Y && y < LIST_Y) {
-        c = l->top + (x < li * LIST_W + LIST_W / 2? -1 : 1);
-        if (c >= 0 && l->n > (c + l->cols - 1) * rows) {
-            l->top = c;
-            draw_list(li);
-        }
-        return;
-    }
-    x -= l->x;
-    y -= LIST_Y;
-    if (x < 0 || y < 0)
-        return;
-    c = x / (l->chars * 8);
-    y /= ROW_H;
-    if (c < l->cols && y < rows) {
-        c = (l->top + c) * rows + y;
-        if (c < l->n) {
-            move(li, c);
-            act();
+    if (!more)
+        len = 0;
+    if (len < sizeof(typed))
+        typed[len++] = (char)c;
+    j = len == 1 && cur == L_PROGS? l->sel : l->n - 1;
+    for (i = 0; i < l->n; i++) {
+        j = j + 1 < l->n? j + 1 : 0;
+        if (!strncmp(progs[j].name, typed, len)) {
+            move(L_PROGS, j);
+            break;
         }
     }
 }
 
 /*
- * arrow() moves the cursor for an arrow key: left and right move between a
- * list's columns, and from the last one, to the other list.
+ * arrow() moves the cursor for a cursor key: up and down go from the end of a
+ * list to the other one (or to the list's other end, if that's empty), and
+ * left and right go to the other list.
  */
 void arrow(int scan)
 {
     struct list *l = &lists[cur];
-    int i = l->sel, last = l->n - 1;
+    int i = l->sel, li = lists[!cur].n? !cur : cur;
 
-    if (scan == SCAN_UP)
-        move(cur, i - 1);
-    else if (scan == SCAN_DOWN)
-        move(cur, i + 1);
-    else if (scan == SCAN_LEFT)
-        move(L_PROGS, cur == L_PROGS? i - rows : lists[L_PROGS].sel);
-    else if (scan == SCAN_RIGHT && cur == L_PROGS) {
-        if (i / rows < last / rows)
-            move(cur, i + rows > last? last : i + rows);
+    switch (scan) {
+    case SCAN_UP:
+        if (i)
+            move(cur, i - 1);
         else
-            move(L_RUNNING, lists[L_RUNNING].sel);
+            move(li, lists[li].n - 1);
+        break;
+    case SCAN_DOWN:
+        if (i + 1 < l->n)
+            move(cur, i + 1);
+        else
+            move(li, 0);
+        break;
+    case SCAN_LEFT:
+    case SCAN_RIGHT:
+        move(li, lists[li].sel);
+        break;
+    case SCAN_PGUP:
+        move(cur, i > rows? i - rows : 0);
+        break;
+    case SCAN_PGDN:
+        move(cur, i + rows < l->n? i + rows : l->n - 1);
+        break;
+    case SCAN_HOME:
+        move(cur, 0);
+        break;
+    case SCAN_END:
+        move(cur, l->n - 1);
+        break;
+    case SCAN_F1:
+        help();
+        break;
     }
-}
-
-/*
- * set_hotkey() has our console trap the switch hotkey while the manager has
- * the keyboard (see sm_trapkeys), or it would switch the screen to another
- * console; while a session has it, the hotkey gives it back to us (see
- * SETKEYS_FOCUS).  It's SHIFT-TAB, unless there's a HOTKEY setting, which is
- * a control character, whose scan code depends on its key's place on the
- * keyboard.
- */
-void set_hotkey(void)
-{
-    static char keys[] = "QWERTYUIOP\1]\1\1ASDFGHJKL\1\1\1\1\\ZXCVBNM";
-    char *p;
-
-    hotkey = SCAN_TAB | TRAP_SHIFT;
-    if (si.hotkey) {
-        p = strchr(keys, si.hotkey + '@');
-        if (!p)
-            return;
-        hotkey = 0x10 + (p - keys) | TRAP_CTRL;
-    }
-    sm_trapkeys(1, &hotkey);
-}
-
-void draw_all(void)
-{
-    int n, cx;
-
-    GfxFill(0, 0, SCR_W, scrh, C_BLACK);
-    n = sm_version(&cx);        /* (as COMMAND's VER displays it) */
-    n = sprintf(buf, "BASIC-DOS %d.%02d", n & 0xFF, n >> 8);
-    if (cx >> 8)
-        buf[n++] = (char)(cx >> 8);
-    strcpy(buf + n, cx & 1? " DEBUG" : "");
-    GfxText(0, VER_Y, buf, C_GRAY, -1);
-    draw_help(NULL, NULL);
-    draw_list(L_PROGS);
-    draw_running(1);
-}
-
-/*
- * set_mode() sets our console's video mode, and returns nonzero if the
- * adapter has it.
- */
-int set_mode(int m)
-{
-    return !sm_setmode(m) && (sm_getmode(0) & 0xFF) == m;
 }
 
 int main(int argc, char **argv)
 {
-    int i, key, mode, b, x, y, ticks = 0, hidden = 0;
-    int tick, last = -1;
+    static char aliases[] = {   /* DOS's control keys (see EDIT_KEYS) */
+        KEY_CTRLE, SCAN_UP, KEY_CTRLX, SCAN_DOWN,
+        KEY_CTRLS, SCAN_LEFT, KEY_CTRLD, SCAN_RIGHT, 0
+    };
+    char *p, c;
+    int key, color0, ticks = 0, idle = 0, typing = 0, more;
+    unsigned now, then = 0;
 
-    mode = sm_getmode(0);       /* (the mode is in the low byte) */
-    sm_sysinfo(&si);            /* (PMSTUB runs in real mode instead) */
-    if (mode != -1 && !set_mode(SM_MODE)) {
-        scrh = EGA_H;           /* (no VGA, so try an EGA's mode) */
-        if (!set_mode(SM_EGAMODE))
-            mode = -1;
+    c = (char)sm_switchar();
+    if (argc > 2 || argc > 1 &&
+        (argv[1][0] == c || c == '/' && strchr(argv[1], c))) {
+        if (sm_isshell())       /* there's no COMMAND to display it */
+            printf("Usage error\n");
+        return ERR_USAGE;
     }
-    if (mode == -1) {
-        printf("This program requires an EGA or VGA\n");
+    /*
+     * Raw keys keep CTRL-C from ending us, and switching to our own console
+     * does nothing else but make CTRL-ESC return to it.
+     */
+    bottom = sm_ioctl(STDOUT, IOCTL_GETDIM, 0, 0);
+    rows = (bottom >> 8) - LIST_ROOM;
+    if ((bottom & 0xFF) < SCR_COLS || rows + LIST_ROOM < MIN_ROWS ||
+        sm_ioctl(STDOUT, IOCTL_SETPOS, 0, CUR_HIDE) == -1 ||
+        sm_ioctl(STDOUT, IOCTL_SETKEYS, SETKEYS_RAW, 0) == -1 ||
+        sm_ioctl(STDOUT, IOCTL_SETKEYS, SETKEYS_SWITCH, 0) == -1) {
+        printf("This program requires an 80-column console\n");
         return 1;
     }
-    mode &= 0xFF;
-    i = GfxInit();
-    for (x = 0; x < VIEWS; x++) {
-        views[x].ses = views[x].h = -1;
-        if (!i && !(views[x].win = GfxOpen(x * VIEW_W, VIEW_Y, VIEW_W,
-                                           VIEW_H)))
-            i = -1;
-    }
-    if (i) {
-        for (x = 0; x < VIEWS; x++)
-            if (views[x].win)
-                GfxClose(views[x].win);
-        sm_setmode(mode);
-        printf("Unable to load SM\n");
-        return 1;
-    }
-    active = mysess = sm_getcsn();
+    bottom = (bottom >> 8) - 1;
+    terminal = sm_ioctl(STDOUT, IOCTL_GETMODE, GETMODE_BIOS, 0) == -1;
+    if (terminal || (sm_ioctl(STDOUT, IOCTL_GETMODE, GETMODE_MODE, 0) & 0xFF)
+        == MODE_MONO)
+        c_cursor = C_REV;
+    color0 = sm_ioctl(STDOUT, IOCTL_GETCOLOR, 0, 0) & 0xFF;
+    sm_sysinfo(&si);
+    mysess = sm_getcsn();
     nsessions = si.sessions > MAX_SESSIONS? MAX_SESSIONS : si.sessions;
-    rows = (scrh - LIST_ROOM) / ROW_H;
-    refresh();
     find_progs();
-    if (!lists[L_PROGS].n)
-        cur = L_RUNNING;
-    for (i = 0; i < LISTS; i++)
-        lists[i].x = i * LIST_W +
-                     (LIST_W / 8 - lists[i].cols * lists[i].chars) / 2 * 8;
-    set_hotkey();
-    b = 0;
-    mouse = (sm_mouse(0, &b, &x, &y) == -1);
-    if (mouse) {
-        x = 0; y = SCR_W - 1;
-        sm_mouse(7, &b, &x, &y);
-        x = 0; y = scrh - 1;
-        sm_mouse(8, &b, &x, &y);
-        x = SCR_W / 2; y = LIST_Y;
-        sm_mouse(4, &b, &x, &y);
-    }
+    refresh(0);
     draw_all();
     if (argc > 1)
         start_name(argv[1]);
-    ptr_show();
     for (;;) {
-        /*
-         * Once a timer tick, we check whether another console has the
-         * screen, since our video memory and the VGA's ports aren't ours
-         * then, so we draw nothing (IOCTL_GETMODE with CL = 2 returns DH =
-         * 0), and draw all of it again when we're back, with the keyboard
-         * (which goes with the screen); and every 9 ticks, we check the
-         * sessions.
-         */
-        tick = sm_tick();
-        if (tick != last) {
-            last = tick;
-            if (!(sm_getmode(2) & 0xFF00)) {
-                hidden = 1;
-                sm_sleep(100);
-                continue;
-            }
-            if (hidden) {
-                hidden = 0;
-                b = 0;
-                sm_mouse(5, &b, &x, &y);    /* (discard presses meanwhile) */
-                ptr_hide();
-                active = mysess;
-                refresh();
-                draw_all();
-            }
-            if (++ticks >= 9) {
+        key = sm_key();
+        if (key == -1) {
+            idle = 1;
+            sm_sleep(50);
+            if (++ticks >= 10) {
                 ticks = 0;
-                update();
+                refresh(1);
             }
-            ptr_show();
+            continue;
         }
-        /*
-         * If our console trapped the hotkey, or if we have the keyboard,
-         * although we gave it to a session, then the hotkey was pressed.
-         * (STDOUT is our console.)
-         */
-        if (active == mysess? sm_trapkeys(0, &hotkey) : sm_haskeys(1)) {
-            ptr_hide();
-            next();
-            ptr_show();
-        }
-        key = active == mysess? sm_key() : -1;
         if (key == KEY_ESC && !sm_isshell())
             break;
-        if (key != -1) {
-            ptr_hide();
-            if (key == 0)
-                arrow(sm_key());
-            else if (key == KEY_TAB)
-                move(!cur, lists[!cur].sel);
-            else if (key == KEY_ENTER)
-                act();
-            ptr_show();
-        }
         /*
-         * Function 05h returns the left button's presses since the last
-         * call (in b), and where the last one was, so no click is missed
-         * while we sleep.
+         * A character continues the search that the last key began, if it was
+         * typed soon enough, which one that was already waiting was, no matter
+         * how long that key took us.
          */
-        b = 0;
-        if (mouse && (sm_mouse(5, &b, &x, &y), b)) {
-            ptr_hide();
-            click(x, y);
-            ptr_show();
+        now = sm_ticks();
+        more = typing && (!idle || now - then <= FIND_TICKS);
+        then = now;
+        idle = typing = 0;
+        message(NULL, "");
+        if (!key)
+            arrow(sm_key());
+        else if (key == KEY_TAB)
+            arrow(SCAN_RIGHT);
+        else if (key < ' ' && (p = strchr(aliases, key)) != NULL)
+            arrow(p[1]);
+        else if (key > ' ') {
+            find(toupper(key), more);
+            typing = 1;
+        } else if (key == KEY_ENTER) {
+            refresh(1);
+            key = lists[cur].sel;
+            if (cur == L_PROGS)
+                start(key);
+            else
+                select(key);
         }
-        sm_sleep(20);
+        details();
     }
-    ptr_hide();
-    for (i = 0; i < VIEWS; i++) {
-        view_close(&views[i]);
-        GfxClose(views[i].win);
-    }
-    hotkey = 0;
-    sm_trapkeys(1, &hotkey);    /* (no key) */
-    sm_setmode(mode);
+    sm_ioctl(STDOUT, IOCTL_SETCOLOR, color0, 0xFF);
+    sm_ioctl(STDOUT, IOCTL_SCROLL, 0, 0);
+    sm_ioctl(STDOUT, IOCTL_SETPOS, 0, CUR_SHOW);
     return 0;
 }

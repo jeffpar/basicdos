@@ -38,7 +38,7 @@ This IBM PC XT boots the BASIC-DOS HD Serial Port Demo diskette and runs two ind
 
 Click the **Serial Display** pane to the right of the machine and type a command, such as `DIR` or `PRINT "Hello from COM1"`.  Click the Color Display to use the local console, and try commands such as `DIR > COM1:` or `DIR > AUX:`.  Both consoles share the same hard disk.
 
-Its BDCONF creates both consoles and launches `C:COMMAND.COM` for each.  Each session starts on the drive named in its SHELL line, so both sessions start on C:.  The [hard disk](../hd/xt/) supplies programs and files.
+Its BDSYS creates both consoles and launches `C:COMMAND.COM` for each.  Each session starts on the drive named in its SHELL line, so both sessions start on C:.  The [hard disk](../hd/xt/) supplies programs and files.
 
 Changes to the hard disk are lost when you leave the page.  To download a copy as an IMG file, choose **HD1** in the drive list and click **Save**.
 
@@ -54,9 +54,9 @@ Changes to the hard disk are lost when you leave the page.  To download a copy a
 - [IBM PC XT with Networking](../net/xt/)
 - [IBM PC XT with Parallel Printer](../parallel/)
 
-### **BDCONF** from the BASIC-DOS HD Serial Port Demo Diskette
+### **BDSYS** from the BASIC-DOS HD Serial Port Demo Diskette
 
 ```
-{% include_relative BDCONF %}
+{% include_relative BDSYS %}
 ```
 {% include listings.html %}

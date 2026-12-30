@@ -14,7 +14,7 @@
 ;
 ; DIR lists each name and extension in PC DOS's columns (eg, "CONFIG   SYS",
 ; with the extension in column 10); define DIRDOTS to list each name with its
-; period instead (eg, "BDCONF"), with its size ending in column 23.
+; period instead (eg, "BDSYS"), with its size ending in column 23.
 ;
 ;	DIRDOTS equ 1
 	DOSFFB equ 1

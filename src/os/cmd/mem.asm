@@ -19,7 +19,7 @@ CODE    SEGMENT
 	EXTNEAR	<strFre,transParas,genUpper,memDetail,getCurDir,showPrompt>
 	EXTNEAR	<endLine>
 	EXTWORD	<CORE_END>
-	EXTSTR	<VER_FINAL,VER_DEBUG>
+	EXTSTR	<VER_FINAL,VER_DEBUG,VER_BDOS32>
 
         ASSUME  CS:CODE, DS:CODE, ES:CODE, SS:CODE
 
@@ -100,7 +100,9 @@ ENDPROC	cmdMem
 ;
 ; cmdVer
 ;
-; Prints the BASIC-DOS version.
+; Prints the BASIC-DOS version, and if the kernel is BDOS32 (which an 80386
+; or later loads, if it's on the disk), its name, since only it has FAT32
+; volumes and long filenames.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
@@ -110,7 +112,7 @@ ENDPROC	cmdMem
 ;	None
 ;
 ; Modifies:
-;	AX, BX, CX, DX
+;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
 ;	KEYWORD_TOKENS (VER)
@@ -128,10 +130,14 @@ DEFPROC	cmdVer
 	push	bx
 	mov	bx,sp			; DS:BX -> revision string (DS = SS)
 	test	cl,1			; CL bit 0 set if BASIC-DOS DEBUG ver
-	mov	cx,offset VER_FINAL
+	mov	si,offset VER_FINAL
+	mov	di,si
 	jz	ver1
-	mov	cx,offset VER_DEBUG
-ver1:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%s%ls",13,10,13,10>,ax,dx,bx,cx,cs
+	mov	si,offset VER_DEBUG
+ver1:	test	cl,2			; CL bit 1 set if BDOS32
+	jz	ver2
+	mov	di,offset VER_BDOS32
+ver2:	PRINTF	<13,10,"BASIC-DOS %bd.%02bd%s%ls%ls",13,10,13,10>,ax,dx,bx,si,cs,di,cs
 	pop	bx
 	ret
 ENDPROC	cmdVer

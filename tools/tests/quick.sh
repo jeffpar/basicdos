@@ -8,7 +8,7 @@
 # and then quits; it then boots a test floppy
 # on a machine with an 8087 (like ./boot.sh fpu), and runs FPUTESTS, VARS, STRFUN, and CMDS (again, for the HELP tests
 # that the first floppy skips, since it has no HELP.TXT; see prep.sh).
-# With FINAL binaries, it also boots that floppy on a machine with 64K, using the BDCONF of the 64K VT100 demo (DEBUG
+# With FINAL binaries, it also boots that floppy on a machine with 64K, using the BDSYS of the 64K VT100 demo (DEBUG
 # binaries don't fit in 64K), since the drivers, the kernel, and COMMAND.COM's core have little room to grow there.
 # Finally, it boots a hard disk with both floppy drives empty (like ./boot.sh hd),
 # and runs HARDERR from C:\TESTS\REGRESS to check hard disk data and metadata recovery, and ARCS (DIR, COPY, and TYPE of archives).
@@ -84,7 +84,7 @@ run ibm5160 src/configs/console/serial/fpu "VER;MEM;${m}FPUTESTS;$ok;${m}VARS;${
 m64=
 if [ "$(cat tools/pc/disks/mkmode 2>/dev/null)" = FINAL ]; then
     m64=1
-    run ibm5160 src/configs/console/serial/fpu "VER;MEM;QUIT" --config=machines/demos/bd/term/BDCONF --ram=64K --system=bd --version=2 --floppy --serial --normalize --nosync
+    run ibm5160 src/configs/console/serial/fpu "VER;MEM;QUIT" --config=machines/demos/bd/term/BDSYS --ram=64K --system=bd --version=2 --floppy --serial --normalize --nosync
 fi
 run ibm5160 src/configs/console/serial/hd "VER;CD TESTS\REGRESS;HARDERR;$abort;IOERR.COM;$ok;ARCS;SLEEP 1;QUIT" --system=bd --version=2 --target=10M --serial --normalize --nosync
 if grep -q "Assertion failure" "$log" || grep -q "quick.sh: stopped" "$log" ||

@@ -56,26 +56,23 @@ OBJ\WBOOT.COM: WBOOT.ASM $(INCS) ..\INC\DOSAPI.INC
 	DEL OBJ\$*.EXE
 
 #
-# BOOT16.BIN is the same boot sector as BOOT1.COM, which SYS and FORMAT write
-# to a FAT12 or FAT16 volume when the system drive's boot sector is BOOT32's.
+# BDBOOT32.SYS has three parts: the boot sector for FAT32 volumes, the same boot
+# sector as BOOT1.COM (which SYS and FORMAT write to any other volume when the
+# system drive is a FAT32 volume), and then the rest of the FAT32 boot code (see
+# BOOT32.ASM).  WBOOT separates each boot sector from the code that follows it.
 #
-OBJ\BOOT16.BIN: OBJ\BOOT.COM OBJ\WBOOT.COM
-	COPY OBJ\BOOT.COM $@
-	OBJ\WBOOT $@ OBJ\BOOT16B.COM /N
-	DEL OBJ\BOOT16B.COM
-
-#
-# BOOT32.BIN is the boot sector for FAT32 volumes, followed by the rest of its
-# boot code (see BOOT32.ASM), without the space that WBOOT removes between them.
-#
-OBJ\BOOT32.BIN: BOOT32.ASM $(INCS) ..\INC\DISK.INC ..\INC\DOS.INC \
+OBJ\BDBOOT32.SYS: OBJ\BOOT.COM BOOT32.ASM $(INCS) ..\INC\DISK.INC ..\INC\DOS.INC \
 	..\INC\VERSION.INC OBJ\WBOOT.COM
 	$(ASM) $(AFLAGS) /DDOS32 BOOT32.ASM,OBJ\BOOT32.OBJ,$(LST);
 	$(LINK) OBJ\BOOT32.OBJ,OBJ\BOOT32.EXE,OBJ\BOOT32.MAP/MAP;
 	$(EXE2BIN) OBJ\BOOT32.EXE OBJ\BOOT32A.COM
 	OBJ\WBOOT OBJ\BOOT32A.COM OBJ\BOOT32B.COM /N
-	COPY /B OBJ\BOOT32A.COM+OBJ\BOOT32B.COM $@
+	COPY OBJ\BOOT.COM OBJ\BOOT16A.COM
+	OBJ\WBOOT OBJ\BOOT16A.COM OBJ\BOOT16B.COM /N
+	COPY /B OBJ\BOOT32A.COM+OBJ\BOOT16A.COM+OBJ\BOOT32B.COM $@
 	DEL OBJ\BOOT32.OBJ
 	DEL OBJ\BOOT32.EXE
 	DEL OBJ\BOOT32A.COM
 	DEL OBJ\BOOT32B.COM
+	DEL OBJ\BOOT16A.COM
+	DEL OBJ\BOOT16B.COM

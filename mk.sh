@@ -2,14 +2,15 @@
 #
 # Builds BASIC-DOS on BASIC-DOS (mkdos.sh builds it on MS-DOS 3.20 instead).
 # As in mkdos.sh, if pc.js exits normally (ie, via QUIT), the drivers' size is
-# checked (see checkDrivers in tools/release.sh), and then, if PCJS is set,
+# checked (see checkDrivers in tools/release.sh), as is whether a FINAL build
+# still boots with 64K (see checkMemory), and then, if PCJS is set,
 # the disk images of the build's mode are then updated with the new binaries
 # (disks/current for FINAL, disks/debug for DEBUG; see gulpfile.js), by "gulp
 # watch" instead, if it's running, a couple of seconds later.
 #
 # pc.js builds a bootable BASIC-DOS hard disk (C:) directly from src,
 # using the system files from the previous build (os/*/OBJ, so run mkdos.sh at
-# least once first), and src/configs/mk/BDCONF (--config; a serial
+# least once first), and src/configs/mk/BDSYS (--config; a serial
 # console, with PATH$ set to C:\, C:\BD\BIN (where pc.js puts COMMAND.COM and
 # its helpers, eg, QUIT.COM), C:\TOOLS\BD\BIN, and C:\TOOLS\DOS\BIN, so a tool
 # in src/tools/bd/bin overrides its counterpart in src/tools/dos/bin, as on a
@@ -75,9 +76,9 @@ build() {
     #
     chk=";IF ERRORLEVEL THEN END 1"
     $runtime tools/pc/pc.js compaq386 $src "CD OS;$mk$chk;CD ..\TESTS$tests;$make$chk;CD ..\MSBASIC$msb;$make$chk;QUIT" \
-        --sys=bd:2 --config=$src/configs/mk/BDCONF --exclude=MSDOS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
+        --sys=bd:2 --config=$src/configs/mk/BDSYS --exclude=MSDOS --target=30M --fat=16:2048:512 --ram=640K --speed=16 --serial --normalize
 }
 for mode in $modes; do
     build $mode || exit
-    checkDrivers $mode && updateDisks || exit 1
+    checkDrivers $mode && checkMemory $mode && updateDisks || exit 1
 done

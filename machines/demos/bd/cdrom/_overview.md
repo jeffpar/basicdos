@@ -14,13 +14,13 @@ To test how BASIC-DOS copes with the programs on a disc, run `\TESTS\MISC\CDTEST
 {{ include.options }}
 
 {% if include.dual %}
-### **BDCONF** from the BASIC-DOS CD-ROM Dual-Monitor Demo Diskette
+### **BDSYS** from the BASIC-DOS CD-ROM Dual-Monitor Demo Diskette
 
 ```
-{% include_relative dual/BDCONF %}
+{% include_relative dual/BDSYS %}
 ```
 {% endif %}{% if include.debug %}
-### **BDCONF** from the BASIC-DOS Serial Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

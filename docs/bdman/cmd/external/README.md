@@ -34,11 +34,10 @@ A BAT or BAS file can run other BAT or BAS files (no CALL command is required) a
 
 ### Files Provided with BASIC-DOS
 
-These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), the BAS files are on Disk 2, so run them with a path (eg, `B:\BD\BAS\TREE`, with Disk 2 in drive B:).
+These are the programs provided with BASIC-DOS, each of which has a page of its own.  They're in the **BD** directory of every BASIC-DOS disk (see [Running Programs](../../intro/#running-programs) for the layout of a BASIC-DOS disk): COMMAND.COM and the other COM files (and HELP.TXT) are in **BD\\BIN**, the BAS files are in **BD\\BAS**, and the drivers are in **BD\\SYS**.  On the [release diskettes](/disks/release/), the BAS files, SERVER.COM, SM.EXE, and VI.COM are on Disk 2, so run them with a path (eg, `B:\BD\BAS\TREE` or `B:\BD\BIN\VI`, with Disk 2 in drive B:).
 
 - [ARCHIVE.COM](archive/): lists, extracts, and displays the files in ARC and ZIP files, for [DIR, COPY, TYPE, and LOAD](../disk/#archives)
 - [ATTRIB.BAS](attrib/): displays or changes the attributes of files
-- BOOT16.BIN and BOOT32.BIN (in **BD\\SYS**, on the 1.44M release diskette): the boot code that [FORMAT](format/#large-volumes) and [SYS](sys/) give FAT32 volumes, and other volumes when the system drive is a FAT32 volume (not commands)
 - [CHKDSK.BAS](chkdsk/): checks a drive's FAT and directories, and reports its space
 - [CLAUDE.BAS](claude/) (in **BD\\DEMOS**, on the hard disk and release Disk 2): asks Claude a question, through a gateway on COM2
 - [COMMAND.COM](command/): the BASIC-DOS Command Shell
@@ -68,6 +67,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [SED.COM](sed/): a filter that edits lines, like a simple version of the UNIX `sed` command
 - [SERVER.COM](server/): shares directories with other computers on the network
 - [SLEEP.COM](sleep/): waits the specified number of seconds
+- [SM.EXE](sm/): the session manager, which starts programs and switches between them
 - SMB.SYS (in **BD\\SYS**): the network drive driver, which a [DEVICE=](../../cfg/#smb) line loads (not a command; see [NET](net/))
 - [SORT.COM](sort/): a filter that sorts lines
 - [SYS.BAS](sys/): makes a disk bootable
@@ -85,7 +85,7 @@ These are the programs provided with BASIC-DOS, each of which has a page of its 
 - [WC.COM](wc/): a filter that counts lines, words, and bytes
 - [WEB.BAS](web/): browses web pages as text, including the Internet Archive's pages from any date
 
-Every BASIC-DOS startup diskette also contains the system files BDIO.SYS (BASIC Device I/O) and BDOS.SYS (BASIC Disk Operating System), which are read-only hidden system files.  The 1.44M release diskette and the demo hard disk also have BDOS32.SYS, the BASIC Disk Operating System that an 80386 or later loads instead, which supports larger volumes (see [Large Volumes](format/#large-volumes)).  These files must not be run.
+Every BASIC-DOS startup diskette also contains the system files BDIO.SYS (BASIC Device I/O) and BDOS.SYS (BASIC Disk Operating System), which are read-only hidden system files.  Release Disk 1, the 1.44M release diskette, and the demo hard disk also have BDOS32.SYS, the BASIC Disk Operating System that an 80386 or later loads instead, which supports larger volumes (see [Large Volumes](format/#large-volumes)), and BDBOOT32.SYS, the boot code that [FORMAT](format/) and [SYS](sys/) give FAT32 volumes (and other volumes, when the system drive is a FAT32 volume).  These files must not be run.
 
 Utilities that don't need the speed of assembly language are BASIC programs, written in the style BASIC-DOS lists them in: every line indented with a tab, after a line number only where one is needed as a label.  Their switches start with the switch character (`/`, unless [SWITCHAR](../../cfg/#switchar) changes it, eg, to `-`), and when a required argument is missing or an argument isn't valid (eg, an unknown switch), it's a [usage error](../#usage-errors): the utility displays what's wrong (eg, `Invalid switch: /X`) and ends with `END 80`, and COMMAND displays the utility's usage (and sets ERRORLEVEL to 1).  A utility that fails in any other way ends with the number of the runtime error that stopped it (eg, 71 if a drive wasn't ready; see [Exit Codes](../#exit-codes)), or with 1.  All of its error messages go to STDERR (with `DOS &H4000, 2, LEN(MS$), MS$`), since PRINT's output may be redirected; what a utility reports about disks and files (eg, the differences that COMP finds, or CHKDSK's errors) is its output, not an error message.  Each one handles its errors at the end of the file: an [ON ERROR](../basic/#on-error) handler at line 900, any other failure messages at 910 and up, the code that displays every message at 980, and the usage error at 990.
 

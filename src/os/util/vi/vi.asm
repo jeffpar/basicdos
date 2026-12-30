@@ -109,6 +109,8 @@ m2:	cmp	dh,4			; too few rows?
 	int	21h
 	mov	cl,1
 	call	setKeys
+	mov	si,offset CON_ERR
+	jc	m8			; STDIN isn't a console (eg, a pipe)
 	call	clearAll
 	jmp	cmdLoop
 ;
@@ -854,7 +856,7 @@ ENDPROC	readKey
 ;	CL = 1 for the insert cursor (a block), 0 for normal (setIns)
 ;
 ; Outputs:
-;	None
+;	Carry set if the handle isn't a console
 ;
 ; Modifies:
 ;	AX, BX, CX, DX

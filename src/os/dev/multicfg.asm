@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS MultiConfig (BDCONF blocks and startup menus)
+; BASIC-DOS MultiConfig (BDSYS blocks and startup menus)
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -150,7 +150,9 @@ ENDPROC	with_blk
 ; Copies lines to DI until the next block (or the end of the data), replacing
 ; each "INCLUDE=name" line with the lines of that block, recording string
 ; variables instead of copying them (see chk_var), adding them after SHELL
-; lines (see copy_shell), and skipping menu lines (see chk_menu).
+; lines (see copy_shell), and skipping menu lines (see chk_menu), REM lines,
+; and empty lines (see chk_rem), which would only take memory while the SHELLs
+; are loaded (see sysinit_tail).
 ;
 ; Inputs:
 ;	SI -> line, DI -> where to copy it
@@ -184,7 +186,9 @@ cb1:	mov	al,[si]
 cb1a:	pop	si
 cb2:	call	next_ln
 	jmp	cb1
-cb3:	call	ask_ln			; skip this line (after a "?")?
+cb3:	call	chk_rem			; an empty line or a REM line?
+	jbe	cb2			; yes
+	call	ask_ln			; skip this line (after a "?")?
 	jc	cb2			; yes
 	call	chk_var			; NAME$=value?
 	jnc	cb2			; yes (it's recorded, not copied)
@@ -200,12 +204,47 @@ ENDPROC	copy_blk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; chk_rem
+;
+; Checks for an empty line or a REM line.
+;
+; Inputs:
+;	SI -> line
+;
+; Outputs:
+;	Carry or zero flag set if so (JBE)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	copy_blk
+;
+DEFPROC	chk_rem
+	cmp	byte ptr [si],' '	; an empty line?
+	jb	cr9			; yes
+	mov	ax,[si]
+	or	ax,2020h		; (lower-case)
+	cmp	ax,6572h		; does it start with "re"?
+	jne	cr8			; no
+	mov	al,[si+2]
+	or	al,20h
+	cmp	al,'m'			; and then "m"?
+	jne	cr8			; no
+	cmp	byte ptr [si+3],' '	; and then a blank or the end?
+	ret
+cr8:	or	al,1			; no (clear both flags)
+cr9:	ret
+ENDPROC	chk_rem
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; ask_ln
 ;
-; After a "?" at the boot message, displays a line that's about to be kept
-; (unless it's empty or a REM line), followed by "? ", and waits for a key;
-; N skips the line, and any other key keeps it.  A "?" also makes every
-; DEVICE= driver act as if it had /V (see load_devices).
+; After a "?" at the boot message, displays a line that's about to be kept,
+; followed by "? ", and waits for a key; N skips the line, and any other key
+; keeps it.  A "?" also makes every DEVICE= driver act as if it had /V (see
+; load_devices).
 ;
 ; Inputs:
 ;	SI -> line
@@ -222,19 +261,7 @@ ENDPROC	copy_blk
 DEFPROC	ask_ln
 	cmp	[mc_key],'?'		; was the boot key "?"?
 	jne	al8			; no
-	cmp	byte ptr [si],' '	; an empty line?
-	jb	al8			; yes
-	mov	ax,[si]
-	or	ax,2020h		; (lower-case)
-	cmp	ax,6572h		; does it start with "re"?
-	jne	al1			; no
-	mov	al,[si+2]
-	or	al,20h
-	cmp	al,'m'			; and then "m"?
-	jne	al1			; no
-	cmp	byte ptr [si+3],' '	; and then a blank or the end?
-	jbe	al8			; yes, so it's a REM line
-al1:	push	si
+	push	si
 	call	pr_text			; display the line
 	pop	si
 	mov	al,'?'

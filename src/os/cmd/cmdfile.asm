@@ -21,6 +21,7 @@ CODE    SEGMENT
 	EXTNEAR	<freeAllVars,cmdLoad,freeIdleVars,findVar,saveChains>
 	EXTNEAR	<restoreChains,compactStrs,runTransient,transParas>
 	EXTNEAR	<showCursor,hideCursor,buildEnv,freeEnv,startV86,needTrans>
+	EXTNEAR	<retryTrans>
 	EXTNEAR	<callUpper,dropOvl,noteMode>
 	EXTNEAR	<chkString,cmdDone,cmdNew,cmdRunFlags,cmdStart,getToken>
 	EXTNEAR	<batStart>
@@ -94,7 +95,7 @@ cf3:	call	compactStrs
 ;
 ; The filename contains a period, so let's verify the extension and the
 ; action; for example, only .COM or .EXE files should be EXEC'ed (it would
-; not be a good idea to execute, say, BDCONF).
+; not be a good idea to execute, say, BDSYS).
 ;
 cf4:	mov	dx,offset COM_EXT
 	call	chkString
@@ -348,11 +349,9 @@ cf5a:	mov	ax,[bp].HDL_INPIPE
 	call	transParas
 	test	ax,ax
 	jz	cf5f
-	mov	cx,offset needTrans
-	cmp	cx,ds:[PSP_CODESIZE]	; is needTrans loaded?
-	jae	cf5b			; no
-	call	cx			; does the program need the memory?
-	jnc	cf5f			; no
+	mov	ax,offset needTrans
+	call	callUpper		; does the program need the memory?
+	jnc	cf5f			; no (needTrans is loaded, and says so)
 cf5b:	call	dropOvl			; (runTransient can't reload it)
 	call	runTransient
 	jc	cf5e
@@ -361,7 +360,7 @@ cf5b:	call	dropOvl			; (runTransient can't reload it)
 cf5f:	call	pipeStages		; CH = commands that follow
 	mov	ax,DOS_PSP_EXEC6
 	int	21h			; load program at DS:DX
-	jc	cf5e
+	jc	cf5h
 ;
 ; Unfortunately, at this late stage, if a pipe exists, we must defer the EXEC.
 ;
@@ -382,6 +381,7 @@ cf5c:	call	cmdStart
 cf5d:	jmp	short cf9
 
 cf5e:	jmp	short cf10		; (out of line, for the short jumps)
+cf5h:	jmp	cf5g
 ;
 ; Use DOS_UTL_LOAD to load the external program into a background session.
 ;
@@ -468,6 +468,17 @@ cf10a:	call	freeEnv			; (the program never ran)
 cf11:	call	freeVarsRetry
 	jc	cf8
 	jmp	cf6a
+;
+; If there wasn't enough memory for the program, retryTrans (which isn't part
+; of the core, either) decides whether runTransient should run it after all.
+;
+cf5g:	xchg	cx,ax			; CX = error code
+	mov	ax,offset retryTrans
+	call	callUpper
+	xchg	ax,cx			; (carry is preserved)
+	jc	cf10
+	lea	bx,[bp].EXECDATA
+	jmp	cf5b
 ENDPROC	cmdFile
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;

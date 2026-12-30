@@ -27,16 +27,19 @@ DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTBYTE	<adapters,bios_lock,max_cols,req_switch,shown_page>
-	EXTBYTE	<one_con,mode_hid,font_cell,font_rows,vio_ses>
+	EXTBYTE	<adapters,bios_lock,gfx_hold,max_cols,req_switch,shown_page>
+	EXTBYTE	<one_con,mode_hid,font_cell,font_rows,vio_ses,scr_on>
 	EXTWORD	<bios_ctx,con_place,ct_focus,ct_head,mode_ctx>
 	EXTWORD	<save_seg,save_addr,vga_addr,vga_state>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
 	EXTNEAR	<font_cursor,load_font,load_rows,rows_60>
 	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none,kbd_update>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
-	EXTNEAR	<block_now,mark_scroll,set_vio,wait_now,wake_ctxs>
-	EXTNEAR	<chk_gmode,hide_windows,show_windows,get_cursor>
+	EXTNEAR	<block_now,set_vio,wait_now,wake_ctxs>
+	EXTNEAR	<get_cursor,chk_hmode,move_odd>
+	IF	ENABLE_WINDOWS
+	EXTNEAR	<mark_scroll,chk_gmode,hide_windows,show_windows>
+	ENDIF
 	EXTLONG	<video_int>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -136,8 +139,10 @@ scr4:	pop	bx
 scr9:	pop	dx
 	pop	cx
 	pop	bx
+	IF	ENABLE_WINDOWS
 	DEFLBL	scroll_mark,near
 	call	mark_scroll		; the cells changed (see ddvkd_init)
+	ENDIF
 	ret
 ENDPROC	scroll
 
@@ -572,6 +577,39 @@ ENDPROC	slot_addr
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
+; lock_ses, unlock_ses, and unlock_both
+;
+; Lock and unlock the current session, so that no other session runs.
+; unlock_both unlocks the BIOS first (see unlock_bios).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry clear; AX = the session's context (lock_ses only)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ddvkd_int10, ddvkd_open, get_sesctx, gfx_real, scroll_buf,
+;	switch_focus
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	lock_ses
+	mov	ah,DOS_UTL_LOCK
+	call	far ptr DDINT_UTIL
+	ret
+	DEFLBL	unlock_both,near
+	call	unlock_bios
+	DEFLBL	unlock_ses,near
+	mov	ah,DOS_UTL_UNLOCK
+	call	far ptr DDINT_UTIL
+	ret
+ENDPROC	lock_ses
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
 ; get_sesctx
 ;
 ; Returns the context of the current session's console, if it's one of ours.
@@ -591,11 +629,9 @@ ENDPROC	slot_addr
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_sesctx
-	mov	ah,DOS_UTL_LOCK
-	call	far ptr DDINT_UTIL	; AX = the session's context
+	call	lock_ses		; AX = the session's context
 	push	ax
-	mov	ah,DOS_UTL_UNLOCK
-	call	far ptr DDINT_UTIL
+	call	unlock_ses
 	pop	ax
 ENDPROC	get_sesctx			; fall into chk_context
 
@@ -605,7 +641,7 @@ ENDPROC	get_sesctx			; fall into chk_context
 ;
 ; Verify that a context (eg, the active session's context returned by
 ; DOSUTIL LOCK) is one of our contexts, since a session's console may be
-; another device (eg, CON=COM1:9600,N,8,1 in BDCONF).
+; another device (eg, CON=COM1:9600,N,8,1 in BDSYS).
 ;
 ; Inputs:
 ;	AX = context segment (zero if none)
@@ -860,7 +896,8 @@ um1:	mov	ds:[CT_PAGE],ah
 ; the same adapter (see chk_blocked), until it returns to its original mode
 ; (see release_mode).  A mode that the BIOS set without that (eg, the same
 ; mode, for a context that shares its page) releases the memory of the other
-; contexts that save_screen saved, too.
+; contexts that save_screen saved, too; one that was set in place doesn't,
+; since any saved memory is the business of another context (mode_ctx).
 ;
 	mov	al,ds:[CT_MODE]
 	cmp	al,ds:[CTO_MODE]	; back to the original mode?
@@ -882,6 +919,8 @@ um5:	test	si,si			; was the mode set in place?
 um6:	mov	ax,ds
 	cmp	ax,[mode_ctx]		; was this context blocking the others?
 	je	um6a			; yes
+	test	si,si			; was the mode set in place?
+	jnz	um7			; yes, so it saved nothing
 	cmp	[save_seg],0		; or did it save their memory anyway?
 	je	um7			; no
 um6a:	push	bx
@@ -1485,6 +1524,7 @@ sp2:	pop	es
 	xchg	bx,ax			; BX = start address (in cells)
 	mov	ah,CRTC_STARTHI
 	call	write_crtc16
+	call	video_on		; (if set_hwmode turned it off)
 sp9:	ret
 ENDPROC	show_now
 
@@ -1508,6 +1548,9 @@ ENDPROC	show_now
 ; registers (0-9), and the mode and color select registers, along with the
 ; BIOS's copies of those two (the BIOS writes the former to the mode register
 ; again after it scrolls, for example).
+;
+; The display is off when we return (see video_off), because it still has to
+; show the context's page; show_now turns it on again.
 ;
 ; The 6845's values come from the BIOS's video parameter table, because they
 ; aren't always a CGA's: a COMPAQ Portable's 80-column text has 14-line
@@ -1540,17 +1583,15 @@ DEFPROC	set_hwmode
 	pushf
 	call	[video_int]
 	pop	bp
+	call	video_off		; (the BIOS turned it on)
 	jmp	set_rows
-shm1:	push	cx
+shm1:	call	video_off
+	push	cx
 	push	si
 	push	es
 	mov	bx,offset CGA_MODES
 	xlat	CGA_MODES
 	mov	bh,al			; BH = mode register value
-	mov	dx,ds:[CT_PORT]
-	add	dl,4			; DX = mode register port
-	and	al,NOT 08h
-	out	dx,al			; turn the display off meanwhile
 	and	al,03h			; AL = 0, 1, or 2 (see CGA_MODES)
 	mov	ah,16
 	mul	ah			; AX = offset of the 6845's values
@@ -1566,9 +1607,7 @@ shm3:	lods	byte ptr es:[si]
 	inc	ah
 	cmp	ah,10
 	jb	shm3
-	add	dl,3			; DX = mode register port again
 	mov	al,bh
-	out	dx,al			; new mode, with the display on
 	mov	bx,BIOS
 	mov	es,bx
 	ASSUME	ES:BIOS
@@ -1581,7 +1620,7 @@ shm3:	lods	byte ptr es:[si]
 	mov	al,30h
 	jne	shm6			; no
 	mov	al,3Fh
-shm6:	inc	dx
+shm6:	add	dl,4			; DX = color select register port
 	out	dx,al
 	mov	[CRT_PALLETTE],al
 	pop	es
@@ -1609,6 +1648,11 @@ ENDPROC	set_hwmode
 ; screen (see update_mode): a change to or from a graphics mode or more
 ; rows (ie, by a context that has the entire screen now; see mode_ctx), a
 ; change by a context that shares its page, and any change on an MDA.
+;
+; A context that has the screen but is hidden (see hide_mode) can change its
+; mode here, too (see chk_hmode), since its screen is a buffer: in one of the
+; CGA's graphics modes, it still has the screen, and in a text mode, it gives
+; the screen up and returns to its page.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -1664,25 +1708,31 @@ spm1:	push	bx
 	mov	bl,al
 	xchg	bl,ds:[CT_MODE]		; BL = previous mode
 	mov	cx,(25 SHL 8) OR 40	; CH = rows
-	cmp	al,2			; a 40-column mode (0 or 1)?
-	jb	spm2			; yes
+	test	al,2			; a 40-column mode (0, 1, 4, or 5)?
+	jz	spm2			; yes
 	mov	cl,80
 spm2:	mov	ds:[CT_COLS].LB,cl
 	mov	ah,ds:[CTO_PAGE]	; AH = the context's own page
-	jmp	um0c
+	cmp	al,MODE_CO80		; a text mode?
+	jbe	spm3			; yes
+	mov	ah,0			; no, so it's as if the BIOS set it
+	sub	si,si
+spm3:	jmp	um0c
 ENDPROC	set_pmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; chk_offpage
 ;
-; Checks whether a context on a virtual page can change to the mode requested
-; in place (see set_pmode), which then needs neither the screen nor focus,
+; Checks whether a context can change to the mode requested in place (see
+; set_pmode), which then needs neither the screen nor focus (even if another
+; context has the screen, as long as our output needn't wait; see chk_output),
 ; and neither does a request of -1, which never changes the mode, or a mode
-; that it can use in a window (see chk_gmode).  chk_pmode
+; that it can use in a window (see chk_gmode).  Nor does most any mode change
+; by a context that has the screen but is hidden (see chk_hmode).  chk_pmode
 ; checks just the mode (in AL), for set_pmode.  The only console (see
-; con_opt) is never on a virtual page, so ddvkd_init skips its call there
-; (see ioctl_offpage).
+; con_opt) has no use for it, so ddvkd_init skips its call there (see
+; ioctl_offpage).
 ;
 ; Inputs:
 ;	CL = video mode requested (AL for chk_pmode)
@@ -1700,13 +1750,12 @@ ENDPROC	set_pmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	chk_offpage
+	IF	ENABLE_WINDOWS
 	call	chk_gmode		; a graphics mode, in its window?
 	jnc	cpm9			; yes
+	ENDIF
 	cmp	cl,-1			; a request of -1?
 	je	cpm7			; yes (it never changes the mode)
-	call	chk_vpage		; is it on a virtual page?
-	cmc
-	jc	cpm9			; no
 	mov	al,cl
 	cmp	ch,25			; the usual 25 rows?
 	je	chk_pmode		; yes
@@ -1714,18 +1763,19 @@ DEFPROC	chk_offpage
 	cmc				; (carry set if not)
 	jc	cpm9
 	DEFLBL	chk_pmode,near
-	cmp	al,MODE_CO80+1		; a text mode (0-3)?
+	push	ax
+	mov	ax,ds
+	cmp	ax,[mode_ctx]		; does it have the entire screen?
+	pop	ax
+	jne	cpm3			; no
+	jmp	chk_hmode		; (carry set unless it's hidden)
+cpm3:	cmp	al,MODE_CO80+1		; a text mode (0-3)?
 	jae	cpm8			; no
 	cmp	ds:[CT_ROWS],0		; with the usual 25 rows?
 	jne	cpm8			; no
 	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
 	jne	cpm8			; the context shares its page
 	cmp	ds:[CT_PORT].LB,0B4h	; monochrome adapter?
-	je	cpm8			; yes
-	push	ax
-	mov	ax,ds
-	cmp	ax,[mode_ctx]		; does it have the entire screen?
-	pop	ax
 	je	cpm8			; yes
 cpm7:	clc
 	ret
@@ -2085,7 +2135,9 @@ DEFPROC	mode_switch
 	cmp	ds:[CT_MODE],0Dh	; yes; in a graphics mode of a VGA?
 	jb	msw1			; no
 	call	show_vga		; yes, so restore its state
+	IF	ENABLE_WINDOWS
 	call	show_windows
+	ENDIF
 	jmp	short msw7
 msw1:	call	show_mode		; display it again
 	jmp	short msw7
@@ -2142,8 +2194,9 @@ ENDPROC	mode_switch
 ; can keep drawing) and they use the adapter's again, in the other context's
 ; mode, which is set without clearing anything (see set_hwmode).  While
 ; it's hidden (mode_hid), it's the only context that's blocked (see
-; chk_blocked), so its output waits, and so does any INT 10h call from its
-; session (see wait_focus).
+; chk_blocked), but its output goes on in the buffer (see hid_int10); only
+; an INT 10h call from its session waits (see wait_focus).  The display is
+; off until show_now displays the other context's page.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
@@ -2156,13 +2209,15 @@ ENDPROC	mode_switch
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	hide_vga (via shown_mode), mode_switch, show_mode (via shown_mode),
-;	show_vga (via shown_mode)
+;	hide_vga (via shown_mode), mode_switch, show_vga (via shown_mode)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	hide_mode
+	call	video_off
 	push	cx
 	call	xchg_copy		; AX = adapter's memory, DX = the copy
+	mov	bl,0
+	call	move_odd		; (before the mode changes)
 	pop	bx
 	push	ds
 	mov	ds,bx			; DS = context to display
@@ -2171,6 +2226,7 @@ DEFPROC	hide_mode
 	pop	ds
 	xchg	ax,dx
 	call	move_ctxs		; the others use the adapter's again
+	mov	ds:[CT_SCREEN]._SEG,ax	; (and it uses the buffer)
 	mov	al,-1			; AL = new mode_hid
 	DEFLBL	shown_mode,near
 	mov	es,cs:[0].DDH_DATA
@@ -2190,8 +2246,10 @@ ENDPROC	hide_mode
 ; Displays a hidden context again (see hide_mode): the adapter's memory and
 ; the buffer are exchanged again, so the other contexts use their copy and
 ; the context has the adapter's, and its mode is set again (see set_mode),
-; with its background and palette in modes 4 and 5.  The rest of what the
-; context's programs set themselves (eg, with OUT) isn't.
+; with its background and palette in modes 4 and 5 (which hid_int10 ignores
+; while the context is hidden, so that comes last).  The rest of what the
+; context's programs set themselves (eg, with OUT) isn't.  The display is off
+; meanwhile, as in hide_mode.
 ;
 ; Inputs:
 ;	DS = CONSOLE context (mode_ctx)
@@ -2207,18 +2265,21 @@ ENDPROC	hide_mode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	show_mode
+	call	video_off
 	call	xchg_copy		; AX = adapter's memory, DX = the copy
 	call	move_ctxs		; the others use the copy again
+	mov	ds:[CT_SCREEN]._SEG,ax
 	call	set_mode
+	mov	bl,1
+	call	move_odd		; (now that the mode's changed)
+	call	shown_ctx
 	mov	al,ds:[CT_MODE]
 	sub	al,4
 	cmp	al,2			; mode 4 or 5?
 	jae	shw2			; no
 	mov	cl,ds:[CT_COLOR].HB
-	call	set_gfxclr		; yes, so set background and palette
-shw2:	mov	al,0			; AL = new mode_hid
-	mov	cl,ds:[CT_MODE]
-	jmp	shown_mode
+	jmp	set_gfxclr		; yes, so set background and palette
+shw2:	ret
 ENDPROC	show_mode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -2259,15 +2320,16 @@ DEFPROC	hide_vga
 	push	cx
 	call	vga_alloc		; is there a VGA, and memory for it?
 	jc	hg8			; no
+	IF	ENABLE_WINDOWS
 	call	hide_windows
+	ENDIF
 	call	vga_save
 	pop	cx
 	pop	ds
 	ASSUME	DS:NOTHING
 	push	ds
 	mov	ds,cx			; DS = context to display
-	call	set_mode
-	call	vga_off			; (until its memory is back)
+	call	set_mode		; (and the display is off)
 	mov	cl,ds:[CT_MODE]
 	pop	ds
 	push	cx
@@ -2282,7 +2344,6 @@ DEFPROC	hide_vga
 	sub	di,di			; (and SI is zero)
 	rep	movsw			; the others' memory goes back
 	pop	ds
-	call	vga_on
 	xchg	ax,dx			; AX = the copy, DX = adapter's memory
 	call	move_ctxs		; and they use the adapter's again
 	pop	cx
@@ -2324,6 +2385,7 @@ DEFPROC	show_vga
 	call	vga_free
 	pop	ds
 	ASSUME	DS:NOTHING
+	DEFLBL	shown_ctx,near		; (see show_mode)
 	mov	al,0			; AL = new mode_hid
 	mov	cl,ds:[CT_MODE]
 	jmp	shown_mode
@@ -2679,8 +2741,14 @@ ENDPROC	vga_map
 ;	vga_latch, vga_restore, vga_save
 ;
 DEFPROC	vga_raw
-	call	vga_off
 	mov	dx,3C4h
+	mov	al,1			; clocking mode
+	out	dx,al
+	inc	dx
+	in	al,dx
+	or	al,20h			; screen off
+	out	dx,al
+	dec	dx
 	mov	ax,0604h		; memory mode
 	out	dx,ax
 	mov	dl,0CEh
@@ -2755,13 +2823,17 @@ ENDPROC	vga_latch
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; vga_off
+; video_off
 ;
-; Turns the screen off, and its vga_on entry turns it on again, with the
-; screen off bit of the sequencer's clocking mode register.
+; Turns the display off while an adapter's memory and mode don't match (eg,
+; see hide_mode), and its video_on entry turns it on again, if it's off.  A
+; CGA has a bit for that in its mode register; an EGA or VGA displays nothing
+; until bit 5 of the attribute controller's index is set (which its BIOS also
+; does when it sets a mode or a palette).  An MDA is always on, since it has
+; only one mode.
 ;
 ; Inputs:
-;	None
+;	DS = CONSOLE context (on the adapter)
 ;
 ; Outputs:
 ;	None
@@ -2770,28 +2842,49 @@ ENDPROC	vga_latch
 ;	None
 ;
 ; Called by:
-;	hide_vga (also via vga_on), vga_raw
+;	hide_mode, release_now, set_hwmode, show_mode, show_now (video_on)
 ;
-DEFPROC	vga_off
-	push	ax
-	mov	ah,20h
-	jmp	short vgb1
-	DEFLBL	vga_on,near
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	video_off
 	push	ax
 	mov	ah,0
-vgb1:	push	dx
-	mov	dx,3C4h
-	mov	al,1
-	out	dx,al
-	inc	dx
-	in	al,dx
-	and	al,NOT 20h
+	jmp	short vdo1
+	DEFLBL	video_on,near
+	push	ax
+	mov	ah,28h			; AH = both adapters' bits
+vdo1:	push	bx
+	push	dx
+	push	es
+	mov	dx,ds:[CT_PORT]
+	cmp	dl,0B4h			; monochrome adapter?
+	je	vdo9			; yes
+	mov	es,cs:[0].DDH_DATA
+	ASSUME	ES:CODE
+	mov	al,ah
+	xchg	[scr_on],al
+	ASSUME	ES:NOTHING
+	test	al,ah			; is it on already?
+	jnz	vdo9			; yes
+	test	[adapters],ADAPTER_EGA
+	jz	vdo2			; it's a CGA
+	add	dl,6			; DX = status port
+	in	al,dx			; (so that 3C0h is the index)
+	mov	al,ah
+	mov	dl,0C0h
+	jmp	short vdo8
+vdo2:	add	dl,4			; DX = mode register port
+	mov	bx,offset CGA_MODES
+	mov	al,ds:[CT_MODE]
+	xlat	CGA_MODES
+	and	ax,08F7h		; (bit 3 is the display's)
 	or	al,ah
-	out	dx,al
+vdo8:	out	dx,al
+vdo9:	pop	es
 	pop	dx
+	pop	bx
 	pop	ax
 	ret
-ENDPROC	vga_off
+ENDPROC	video_off
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -2992,6 +3085,7 @@ DEFPROC	keep_others
 	rep	movsw			; copy the others' memory
 	pop	ds
 	call	move_ctxs		; and they use the copy again
+	mov	ds:[CT_SCREEN]._SEG,ax
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE
 	mov	[mode_hid],0		; (the context isn't hidden now)
@@ -3063,7 +3157,9 @@ ENDPROC	chk_mem
 ; When the context that had the entire screen gives it up (see release_now),
 ; the BIOS has just set a mode for it again, clearing the adapter's memory,
 ; so the other contexts' copy (see save_screen) is copied back, they use the
-; adapter's memory again, and the buffer is freed.
+; adapter's memory again, and the buffer is freed.  If the context was hidden
+; (see set_pmode), the others have the adapter's memory already, so there's
+; nothing to copy, and only the context itself moves.
 ;
 ; Inputs:
 ;	DS = CONSOLE context
@@ -3081,7 +3177,12 @@ ENDPROC	chk_mem
 DEFPROC	restore_screen
 	call	slot_addr		; SI:DI = length of adapter's memory
 	call	get_frame
+	mov	ds:[CT_SCREEN]._SEG,ax
 	xchg	dx,ax			; DX = its segment
+	mov	es,cs:[0].DDH_DATA
+	ASSUME	ES:CODE
+	mov	[gfx_hold],0		; (its programs aren't drawing now)
+	ASSUME	ES:NOTHING
 	mov	ax,[save_seg]
 	test	ax,ax			; is there a copy?
 	jz	rss9			; no
@@ -3091,12 +3192,16 @@ DEFPROC	restore_screen
 	mov	es,dx
 	mov	cx,di
 	shr	cx,1
-	sub	di,di			; (and SI is zero)
+	cmp	[mode_hid],0		; was the context hidden?
+	je	rss1			; no
+	sub	cx,cx			; yes (so there's nothing to copy)
+rss1:	sub	di,di			; (and SI is zero)
 	rep	movsw			; copy theirs back
 	mov	ds,dx			; (DS can't hold the one being freed)
 	mov	es,cs:[0].DDH_DATA
 	ASSUME	ES:CODE
-	mov	[save_seg],0
+	mov	[mode_hid],cl		; (CL is zero)
+	mov	[save_seg],cx
 	ASSUME	ES:NOTHING
 	xchg	bx,ax			; BX = the copy's selector
 	sub	cx,cx			; (CX = 0 for one selector)

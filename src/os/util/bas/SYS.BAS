@@ -2,25 +2,26 @@
 	'
 	'   SYS drive: [/B] [/D]
 	'
-	' Creates a BDCONF on drive D$ that sets PATH$ to D$'s BD folders,
-	' unless D$ already has a BDCONF.  Then copies BDIO.SYS,
-	' BDOS.SYS, BDOS32.SYS, and the BD folder from the system drive
+	' Creates a BDSYS on drive D$ that sets PATH$ to D$'s BD folders,
+	' unless D$ already has a BDSYS.  Then copies BDIO.SYS,
+	' BDOS.SYS, BDOS32.SYS, BDBOOT32.SYS, and BD from the system drive
 	' (V$, which COMMAND.COM was loaded from), replacing any copies on D$,
 	' and gives D$'s boot sector V$'s boot code, keeping D$'s BPB.
 	' BD\BIN\COMMAND.COM is normally the first file in the BD folder, so
-	' it's copied next after those.  BDOS32.SYS (for an 80386) is copied
-	' only if V$ has it, to a FAT32 volume or one over 720K.  Symbol files
+	' it's copied next after those.  BDOS32.SYS (for an 80386) and
+	' BDBOOT32.SYS (its FAT32 boot code) are copied only if V$ has them, to
+	' a FAT32 volume or one over 720K.  Symbol files
 	' (*.SYM, which a hard disk has for DEBUG) aren't copied.
 	' /B updates only the boot sector.
 	' The boot code follows the system files' FAT chains, so they can be
 	' anywhere on D$.  If D$ already has the boot sector, the system files,
-	' and a BDCONF, nothing is changed.  If D$'s root has a COMMAND.COM,
+	' and a BDSYS, nothing is changed.  If D$'s root has a COMMAND.COM,
 	' D$ probably boots another DOS, so SYS asks before changing anything.
 	' The boot sector is written last, in case anything else fails.  Just
-	' before that, /D saves D$'s old boot sector as PCBOOT.BIN (which must
+	' before that, /D saves D$'s old boot sector as PCBOOT.SYS (which must
 	' not already exist), which BASIC-DOS boots instead when ESC is pressed
 	' at a hard disk's boot message (see pc_boot in devinit.asm).  Options
-	' start with the switch char (W$), "/" unless BDCONF changes it.
+	' start with the switch char (W$), "/" unless BDSYS changes it.
 	'
 	' /N removes the boot message and its wait (without /N, they're
 	' restored).  It's intentionally undocumented, because it can cause
@@ -35,9 +36,9 @@
 	' recalculated from the rest of D$'s BPB (which another DOS may have
 	' written).
 	'
-	' A FAT32 volume has a longer BPB, without those, and the boot code in
-	' BD\SYS\BOOT32.BIN, whose second sector goes in sector 3; if V$ is
-	' FAT32, any other gets BD\SYS\BOOT16.BIN.
+	' A FAT32 volume has a longer BPB, without those, and gets its boot
+	' code from BDBOOT32.SYS: the first sector, and the third, which goes in
+	' sector 3.  If V$ is FAT32, any other volume gets the second.
 	'
 	DEFINT A-Z
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
@@ -74,8 +75,7 @@
 	' Read the boot code: the system drive's boot sector, unless one of the
 	' drives is a FAT32 volume and the other isn't, or D$ needs sector 3
 	A$ = V$ : GOSUB 800
-	A$ = V$ + PC$ + "BD" + PC$ + "SYS" + PC$ + "BOOT16.BIN"
-	IF F THEN MID$(A$, LEN(A$) - 5) = "32"
+	A$ = V$ + PC$ + "BDBOOT32.SYS"
 	IF F OR CVI(MID$(B1$, 23, 2)) = 0 THEN GOSUB 800
 	' The boot code must be our version (K$, including any revision letter
 	' that DOS returns in CH), whose number is followed by the CR,LF (Y$)
@@ -106,27 +106,28 @@
 	R = CVI(MID$(T$, 15, 2)) + ASC(MID$(T$, 17)) * CVI(MID$(T$, 23, 2))
 	B = R + (CVI(MID$(T$, 18, 2)) * 32 + 511) \ 512
 	B1$ = LEFT$(B1$, 3) + N$ + CHR$(0) + MKI$(H) + MKI$(R) + MKI$(B) + MID$(B1$, 44)
-	' With /D, D$ can't already have a PCBOOT.BIN (Q$), which could be the
+	' With /D, D$ can't already have a PCBOOT.SYS (Q$), which could be the
 	' only copy of another DOS's boot sector, or our boot code (with our
 	' name), which isn't worth saving
-50	Q$ = D$ + PC$ + "PCBOOT.BIN"
+50	Q$ = D$ + PC$ + "PCBOOT.SYS"
 	IF X = 0 THEN GOTO 100
 	IF EXISTS(Q$) THEN MS$ = "Drive " + D$ + " already has dual-boot" : GOTO 970
 	IF INSTR(T$, "BDIO    ") OR INSTR(T2$, "BASIC-DOS") THEN GOTO 920
 	' If D$ already has this boot sector, compare the system files, too, up
 	' to the first difference (a different boot sector always needs SYS,
-	' and so does a missing BDCONF (J$))
-100	G$ = PC$ + "BD" + PC$ + "BIN" : J$ = D$ + PC$ + "BDCONF"
-	' X3 is 1 if D$ needs BDOS32.SYS, too (N is 0 if D$ is over 32Mb)
+	' and so does a missing BDSYS (J$))
+100	G$ = PC$ + "BD" + PC$ + "BIN" : J$ = D$ + PC$ + "BDSYS"
+	' X3 is 1 if D$ needs BDOS32.SYS and BDBOOT32.SYS, too (N is 0 if D$
+	' is over 32Mb)
 	X3 = 0 : IF F OR ((N = 0 OR N > 1440) AND EXISTS(V$ + PC$ + "BDOS32.SYS")) THEN X3 = 1
 	IF BO = 2 THEN GOTO 300
 	IF B1$ <> T$ OR B2$ <> T2$ OR B3$ <> T3$ THEN GOTO 200
 	IF F <> 0 AND (B4$ <> T4$ OR B5$ <> T5$ OR B6$ <> T6$) THEN GOTO 200
 	IF BO THEN GOTO 920
 	IF NOT EXISTS(J$) THEN GOTO 200
-	FOR I = 1 TO 4
+	FOR I = 1 TO 5
 	GOSUB 500
-	IF I = 3 AND X3 = 0 THEN GOTO 110
+	IF X3 = 0 AND (I = 3 OR I = 4) THEN GOTO 110
 	IF NOT EXISTS(F$) THEN GOTO 200
 	OPEN S$ AS #1 LEN = 255 : FIELD #1, 255 AS R$
 	OPEN F$ AS #2 LEN = 255 : FIELD #2, 255 AS R2$
@@ -145,7 +146,7 @@
 210	INPUT "Are you sure (Y/N)"; A$ : A$ = UCASE$(A$)
 	IF A$ = "N" THEN END
 	IF A$ <> "Y" THEN GOTO 210
-	' Create BDCONF first, so that D$ has one even if the files don't
+	' Create BDSYS first, so that D$ has one even if the files don't
 	' all fit; its folders are on the drive that D$ will be when it boots,
 	' which is A: for a diskette (a media ID other than F8h), and only a
 	' SHELL line's session gets PATH$
@@ -158,9 +159,9 @@
 	PRINT #1, P$; "SAMPLES"; CHR$(34)
 	PRINT #1, "SHELL=BD\BIN\COMMAND.COM"
 	CLOSE #1
-310	' Copy BDIO.SYS, BDOS.SYS, and BDOS32.SYS (and skip COMMAND.COM,
-	' which is copied with the rest of BD\BIN)
-	FOR I = 1 TO 4 : GOSUB 500 : IF I < 3 + X3 THEN GOSUB 600
+310	' Copy the system files (but skip COMMAND.COM, which is copied with
+	' the rest of BD\BIN)
+	FOR I = 1 TO 5 : GOSUB 500 : IF I < 3 + 2 * X3 THEN GOSUB 600
 	NEXT
 	' Create the BD folders in DATA order, even those that V$ doesn't have,
 	' and list them in U$ in the order to copy them (the number after each
@@ -224,12 +225,12 @@
 	END
 	' Get system file I's name (N$), attributes (A), and folder (H$, which
 	' is the root, except for COMMAND.COM)
-500	READ N$, A : H$ = "" : IF I = 4 THEN H$ = G$
+500	READ N$, A : H$ = "" : IF I = 5 THEN H$ = G$
 	' Get the paths of file N$ in folder H$ on D$ (F$) and V$ (S$)
 510	F$ = D$ + H$ + PC$ + N$ : S$ = V$ + H$ + PC$ + N$
 	RETURN
 	DATA "BDIO.SYS", 7, "BDOS.SYS", 7, "BDOS32.SYS", 7
-	DATA "COMMAND.COM", 1
+	DATA "BDBOOT32.SYS", 7, "COMMAND.COM", 1
 	DATA "BIN", 1, "BAS", 2, "DLL", 4, "FNT", 5, "SYS", 3
 	DATA "DEMOS", 6, "SAMPLES", 7
 	' Copy file N$ in folder H$ (first clearing the attributes of any copy
@@ -244,18 +245,25 @@
 	' Create folder H$ on D$, if needed
 700	A$ = D$ + H$ : IF NOT EXISTS(A$) THEN DOS &H3900, 0, 0, A$
 	RETURN
-	' Read boot code from a drive or file (A$): the boot sector (B1$, B2$,
-	' and B3$, whose records are 255, 255, and 2 bytes), and the sector that
-	' follows it in BOOT32.BIN (B4$, B5$, and B6$, divided like sector 3 is,
-	' into 249, 255, and 8 bytes; zeros replace any that BOOT32.BIN omits)
+	' Read the boot sector (B1$, B2$, and B3$, which are 255, 255, and 2
+	' bytes) of a drive (A$), or from BDBOOT32.SYS (A$), the first sector
+	' for a FAT32 volume (F), with the third (B4$, B5$, and B6$, divided
+	' like sector 3 is, into 249, 255, and 8 bytes; zeros replace any that
+	' the file omits), or the second for any other
 800	IF LEN(A$) > 2 AND NOT EXISTS(A$) THEN MS$ = "Unable to find " + A$ : GOTO 970
 	OPEN A$ AS #1 LEN = 255
 	FIELD #1, 255 AS R$
 	GET #1, 1 : B1$ = R$ : GET #1, 2 : B2$ = R$
-	GET #1, 3 : B3$ = LEFT$(R$, 2) : B4$ = MID$(R$, 3, 249) : B5$ = MID$(R$, 252)
-	GET #1, 4 : B5$ = B5$ + LEFT$(R$, 251) : B6$ = MID$(R$, 252)
-	GET #1, 5 : B6$ = B6$ + LEFT$(R$, 4)
-	CLOSE #1
+	GET #1, 3 : B3$ = LEFT$(R$, 2)
+	IF LEN(A$) = 2 THEN GOTO 820
+	IF F THEN GOTO 810
+	B1$ = MID$(R$, 3) : GET #1, 4 : B1$ = B1$ + LEFT$(R$, 2)
+	B2$ = MID$(R$, 3) : GET #1, 5 : B2$ = B2$ + LEFT$(R$, 2)
+	B3$ = MID$(R$, 3, 2) : GOTO 820
+810	GET #1, 5 : B4$ = MID$(R$, 5, 249) : B5$ = MID$(R$, 254)
+	GET #1, 6 : B5$ = B5$ + LEFT$(R$, 253) : B6$ = MID$(R$, 254)
+	GET #1, 7 : B6$ = B6$ + LEFT$(R$, 6)
+820	CLOSE #1
 	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
 	CLOSE : X = ERR

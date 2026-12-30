@@ -24,7 +24,7 @@
 DOS	segment word public 'CODE'
 
 	EXTWORD	<dos_data>
-	EXTNEAR	<get_psp,scb_release,bas_name>
+	EXTNEAR	<get_psp,scb_release,bas_name,keep_code>
 
 	EXTBYTE	<scb_locked,load_user,prog_user>
 
@@ -372,6 +372,7 @@ ENDPROC	mem_pmb
 ;
 ; Inputs:
 ;	AX = the session's PSP (zero if none)
+;	BX -> the session's SCB
 ;	DH = the session's LDT #
 ;	REG_ES:REG_DI -> 8-byte buffer
 ;	DS = DOS
@@ -379,6 +380,9 @@ ENDPROC	mem_pmb
 ; Outputs:
 ;	REG_ES:REG_DI buffer = the program's name (zeros if it's unknown)
 ;	REG_SI:REG_DX = the session's memory (in bytes)
+;	REG_CH, with REG_AL = 1, = nonzero if the session is waiting (a wait
+;	ID's segment is never zero; see scb_wait): WAITID_MODE if it's for its
+;	console's mode, or 0FFh
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI, ES
@@ -398,6 +402,11 @@ DEFPROC	mem_session,DOS
 	cmp	byte ptr [bp].REG_AL,1	; 8 more bytes (see utl_qryscb)?
 	jne	ms0			; no
 	shl	cx,1
+	mov	bx,[bx].SCB_WAITID._SEG
+	cmp	bx,WAITID_MODE		; is the session waiting?
+	jbe	msq			; no, or for its console's mode
+	mov	bl,0FFh
+msq:	mov	[bp].REG_CH,bl
 ms0:	rep	stosw			; and no names
 	push	ds
 	pop	es
@@ -820,6 +829,10 @@ ENDPROC	utl_segself
 ; Used during process termination to free all blocks "owned" by a PSP, after
 ; telling a debugger, which may have symbols for it (see symapi.inc).
 ;
+; keep_code frees a real-mode program's blocks instead if it shares its code,
+; except on a machine with 64K or less, which doesn't keep keep_code (set_fault
+; makes the jump fall through).
+;
 ; Inputs:
 ;	AX = owner (PSP)
 ;
@@ -836,6 +849,8 @@ DEFPROC	mcb_free_all,DOS
 	xchg	bx,ax			; BX = owner
 	mov	ah,SYMN_FREE
 	int	INT_SYM
+	jmp	keep_code
+	DEFLBL	free_own,near		; (see keep_code)
 	mov	ah,CPU_FREEALL
 	call	far ptr DDINT_CPU
 	ret

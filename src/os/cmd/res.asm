@@ -61,7 +61,8 @@ CODE    SEGMENT
 MSG_RELOAD	db	13,10,"Insert disk with COMMAND.COM in drive "
 	DEFLBL	MSG_DRIVE,byte
 	db	"A and press any key",13,10,'$'
-MSG_NOMEM	db	13,10,"Can't reload COMMAND",13,10,'$'
+MSG_NOMEM	db	13,10,"Can't reload COMMAND; press any key to retry"
+		db	13,10,'$'
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -113,20 +114,16 @@ rt1:	pushf
 	call	setCtrlC		; until the transient portion is back
 	push	ss
 	pop	es			; (our PSP, where CS is its code alias)
-	call	resParas		; BX = paras for the transient, too
+rt2:	call	resParas		; BX = paras for the transient, too
 	mov	ah,DOS_MEM_REALLOC
 	int	21h			; restore our memory block
 	jnc	rt2a
 ;
-; That fails only if something is using the memory (eg, a program that stayed
-; resident, which transParas tries to avoid), so we can't go on.
+; That fails only if something is using the memory: another session's program
+; (which can end, so we can try again), or one that stayed resident.
 ;
-	DEFLBL	resFail,near		; (see needTail)
-	mov	dx,offset MSG_NOMEM
-	mov	ah,DOS_TTY_PRINT
-	int	21h
-	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
-	int	21h			; end (with exit code 1)
+	call	resWait
+	jmp	rt2
 ;
 ; If the copy of the transient portion that resSave made at the top of free
 ; memory is still intact (ie, its checksum matches), copy it back down;
@@ -251,7 +248,7 @@ ENDPROC	resLoad
 ;	AX
 ;
 ; Called by:
-;	runTransient
+;	resLoad, resWait
 ;
 DEFPROC	resPrompt
 	mov	ah,DOS_TTY_PRINT
@@ -262,6 +259,36 @@ rp1:	mov	ah,DOS_TTY_IN
 	jz	rp1			; yes, so read its scan code, too
 	ret
 ENDPROC	resPrompt
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; resWait
+;
+; Reports that there's no room for the transient portion (or the overlay), and
+; waits for a key, so that the caller can try again once there is (eg, after
+; another session's program ends).  CTRL-C ends COMMAND instead.
+;
+; Inputs:
+;	DS = our PSP
+;
+; Outputs:
+;	None (it doesn't return if the key is CTRL-C)
+;
+; Modifies:
+;	AX, DX
+;
+; Called by:
+;	needOvl, needTail, runTransient
+;
+DEFPROC	resWait
+	mov	dx,offset MSG_NOMEM
+	call	resPrompt
+	cmp	al,CHR_CTRLC		; give up?
+	jne	rw9			; no
+	mov	ax,(DOS_PSP_RETURN SHL 8) OR 1
+	int	21h			; yes, so end (with exit code 1)
+rw9:	ret
+ENDPROC	resWait
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

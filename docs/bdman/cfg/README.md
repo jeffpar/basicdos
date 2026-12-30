@@ -16,9 +16,9 @@ When BASIC-DOS starts, it automatically allocates enough memory for:
 
 and it creates a single 80-column, 25-row console, running COMMAND.COM.
 
-Those settings, along with others, can be changed through entries in a special file named **BDCONF** on your BASIC-DOS startup diskette.  Each entry is a line of the form *KEYWORD*=*value*.  Lines that don't begin with a recognized keyword (eg, lines beginning with REM) are ignored.
+Those settings, along with others, can be changed through entries in a special file named **BDSYS** on your BASIC-DOS startup diskette.  Each entry is a line of the form *KEYWORD*=*value*.  Lines that don't begin with a recognized keyword (eg, lines beginning with REM) are ignored.
 
-For example, if the following lines appear in **BDCONF**:
+For example, if the following lines appear in **BDSYS**:
 
 	FILES=30
 	SESSIONS=8
@@ -50,7 +50,7 @@ The recognized keywords are:
 - [SWITCHES](#switches)
 - *name*$ (see [Variables](#variables))
 
-One BDCONF can also hold several configurations, and offer a menu of them when BASIC-DOS starts (see [Startup Menus](#startup-menus)).
+One BDSYS can also hold several configurations, and offer a menu of them when BASIC-DOS starts (see [Startup Menus](#startup-menus)).
 
 ### AUX
 
@@ -58,7 +58,7 @@ One BDCONF can also hold several configurations, and offer a menu of them when B
 
 Sets the device that AUX refers to (eg, `AUX=COM2`, or with its settings, `AUX=COM2:1200,N,8,1`).  The default is COM1.  AUX isn't a driver, but a name for the device, which every session shares, along with its handle STDAUX (3).
 
-AUX is opened after any [DEVICE](#device) drivers are loaded, so it can't be a port that a driver has claimed (eg, DEBUG.COM's port).  If an AUX line's device can't be opened, a warning is displayed; then, as when there's no COM1, there's no AUX device: AUX can't be opened, and reading or writing STDAUX fails.
+AUX is opened after any [DEVICE](#device) drivers are loaded, so it can't be a port that a driver has claimed (eg, DEBUG.COM's port, or a serial mouse's).  If an AUX line's device can't be opened, a warning is displayed; then, as when there's no COM1, there's no AUX device: AUX can't be opened, and reading or writing STDAUX fails.
 
 ### BUFFERS
 
@@ -73,7 +73,7 @@ Sets the number of disk buffers, each of which holds one 512-byte sector of a FA
 
 Defines a console for a session: either a VKD console, which uses the video adapter and keyboard, or a COM console, which uses a serial port.  CON isn't a driver, but a name for the session's console, so a program that opens CON (or CON:) uses its session's console, whatever device it is.
 
-A CON line defines the console of the session that the next [SHELL](#shell) line starts.  A SHELL line without a CON line before it (since the previous SHELL line) gets a full-screen console, as if `CON=VKD:80,25` had been specified, so CON lines are needed only for other consoles.  If several CON lines come before a SHELL line, the last one is used, and CON lines after the last SHELL line are ignored (unless there are no SHELL lines, in which case the last CON line is the console of the default SHELL).  If a console can't be opened (eg, its adapter or serial port doesn't exist), a warning is displayed; for the first SHELL line, `VKD:80,25` is used instead, and otherwise, that SHELL line is skipped.
+A CON line defines the console of the session that the next [SHELL](#shell) line starts.  A SHELL line without a CON line before it (since the previous SHELL line) gets a full-screen console, as if `CON=VKD:80,25` had been specified, so CON lines are needed only for other consoles.  If several CON lines come before a SHELL line, the last one is used, and CON lines after the last SHELL line are ignored (unless there are no SHELL lines, in which case the last CON line is the console of the default SHELL).  If a console can't be opened (eg, its adapter or serial port doesn't exist, or a serial mouse is using the port), a warning is displayed (eg, `Warning: unable to open COM1:9600,N,8,1`), and startup continues: for the first SHELL line, `VKD:80,25` is used instead, and otherwise, that SHELL line is skipped.  To use a serial mouse's port for a console, connect the mouse to another port, or skip the mouse with [SKIP=MOUSE](#skip).
 
 For a VKD console:
 
@@ -141,7 +141,7 @@ On an 80286 or later processor, BASIC-DOS runs in protected mode by default, and
 
 > DEVICE=*filename* [*arguments*]
 
-Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [RTL8139.SYS](#rtl8139), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing BDCONF; a [SWITCHES=/V](#switches) line does the same for the DEVICE lines after it.  Pressing `?` there does the same, and also steps through BDCONF before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
+Loads an installable device driver, passing it any *arguments*.  DEVICE lines are processed in order, after the first console has been opened (so that any errors can be reported) and before any other consoles (and [AUX](#aux) and [PRN](#prn)) are opened.  If a driver can't be loaded, a warning is displayed (eg, `Warning: unable to find device DEBUG.COM`) and startup continues.  Pressing `V` at the boot message makes every driver that has a /V option ([E100.SYS](#e100), [NE2000.SYS](#ne2000), [RTL8139.SYS](#rtl8139), [SMB.SYS](#smb), and [VDISK.SYS](#vdisk)) act as if its line had /V, so that it displays what it found (or why it isn't loaded) without changing BDSYS; a [SWITCHES=/V](#switches) line does the same for the DEVICE lines after it.  Pressing `?` there does the same, and also steps through BDSYS before any of it is used: each line (except empty lines and REM lines) is displayed, followed by `? `, and pressing `N` skips the line, while any other key keeps it.  With a [startup menu](#startup-menus), the lines are those of the chosen configuration.
 
 A block device driver's drives follow the others (eg, a RAM disk on a machine with drives A: through C: is D:), up to drive Z:.
 
@@ -174,7 +174,7 @@ The image must have 512-byte sectors and a FAT12 or FAT16 volume that begins wit
 
 While a drive uses it, the image is an open file (so it uses one of [FILES](#files)) that other programs can only read: it can't be deleted, renamed, or replaced, and programs that open files for writing, too (eg, [COMP](../cmd/external/comp/), or CHKDSK for the hard disk that the image is on), can't open it.
 
-Each VDISK drive also uses about 1K of conventional memory for its driver and the drive's tables, whether or not it has a disk.  The BDCONF files on the release diskettes and the demo disks end with a block that gives a machine with at least 640K an empty VDISK drive for MOUNT (see [Conditions](#conditions)):
+Each VDISK drive also uses about 1K of conventional memory for its driver and the drive's tables, whether or not it has a disk.  The BDSYS files on the release diskettes and the demo disks end with a block that gives a machine with at least 640K an empty VDISK drive for MOUNT (see [Conditions](#conditions)):
 
 ```
 [COMMON:640K]
@@ -186,13 +186,13 @@ DEVICE=BD\SYS\VDISK.SYS
 
 > DEVICE=BD\\SYS\\NE2000.SYS [*port*] [/P] [/V]
 
-Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=BD\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same BDCONF works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `NE2000 2.15 port 300h address 00:00:E8:50:43:4A`), followed by a blank line, which is the first thing to check on a real adapter: an address that's all zeros, all FFh, or different each time means the port is wrong or the adapter isn't working.  If the driver isn't loaded, /V displays why instead (eg, `NE2000 not installed - no adapter at 300h`, or `memory test failed at 300h`).  Any other argument is an error: the driver displays `NE2000 not installed - syntax error`, and isn't loaded.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](#tcp) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The adapter receives the frames addressed to it, and broadcasts (which TCP.SYS needs for ARP and DHCP); with /P, it receives every frame on its network segment instead (promiscuous mode), including those addressed to other computers and to groups, for a program that reads frames through [`TCP::RAW`](../cmd/basic/#open) (TCP.SYS's own connections still ignore other computers' frames).  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.  [NET STAT](../cmd/external/net/#stat) displays the adapter's counters, including frames received with CRC or alignment errors, frames it missed, and collisions, which point to a cabling problem.
+Loads the driver for a Novell NE2000 (or compatible) Ethernet adapter, whose *port* (in hexadecimal) is 300 unless one is given (eg, `DEVICE=BD\SYS\NE2000.SYS 320`).  If no adapter answers at that port, the driver isn't loaded (and nothing is displayed), so the same BDSYS works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `NE2000 2.15 port 300h address 00:00:E8:50:43:4A`), followed by a blank line, which is the first thing to check on a real adapter: an address that's all zeros, all FFh, or different each time means the port is wrong or the adapter isn't working.  If the driver isn't loaded, /V displays why instead (eg, `NE2000 not installed - no adapter at 300h`, or `memory test failed at 300h`).  Any other argument is an error: the driver displays `NE2000 not installed - syntax error`, and isn't loaded.  The adapter can be in an 8-bit or a 16-bit slot (the driver uses word transfers if the adapter's memory works with them, and byte transfers otherwise), but an NE1000, which has half the memory, isn't supported (the driver isn't loaded).  The driver is a device named ETH:, but programs don't use it directly: [TCP.SYS](#tcp) finds it when it loads, and sends and receives its packets through the adapter instead of COM2.  The adapter receives the frames addressed to it, and broadcasts (which TCP.SYS needs for ARP and DHCP); with /P, it receives every frame on its network segment instead (promiscuous mode), including those addressed to other computers and to groups, for a program that reads frames through [`TCP::RAW`](../cmd/basic/#open) (TCP.SYS's own connections still ignore other computers' frames).  The driver doesn't use the adapter's interrupt, but on a real adapter, choose an IRQ that no other device uses (eg, not COM2's IRQ 3), since an adapter may drive its IRQ line even while its interrupts are off.  [NET STAT](../cmd/external/net/#stat) displays the adapter's counters, including frames received with CRC or alignment errors, frames it missed, and collisions, which point to a cabling problem.
 
 #### E100.SYS {#e100}
 
 > DEVICE=BD\\SYS\\E100.SYS [/P] [/V]
 
-Loads the driver for an Intel EtherExpress PRO/100 Ethernet adapter (an 82557, 82558, or 82559, including the PRO/100+ and PRO/100 S, or an 82559ER or an ICH2's 82562), on an 80386 or later with a PCI bus.  The driver finds the adapter itself (on any of the first 16 PCI buses), so it has no *port* argument, and like [NE2000.SYS](#ne2000), if there's no adapter, the driver isn't loaded (and nothing is displayed), so the same BDCONF works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `E100 2.15 port C000h address 00:A0:C9:50:43:4A`), followed by a blank line, or why it isn't loaded: `no adapter`, `insufficient memory` (the driver needs about 14K below 1Mb, for the adapter's frames), or `adapter not responding` (the adapter didn't finish its setup); any other argument is a syntax error.  With /P, the adapter receives every frame, as it does for [NE2000.SYS](#ne2000).  The adapter reads and writes that memory itself (it's a bus master), and the driver works in real mode and in protected mode.  It's a device named ETH:, which [TCP.SYS](#tcp) finds and uses the same way, and [NET STAT](../cmd/external/net/#stat) displays its counters.  The driver doesn't use the adapter's interrupt, and it uses the adapter's I/O ports, not its memory-mapped ones.
+Loads the driver for an Intel EtherExpress PRO/100 Ethernet adapter (an 82557, 82558, or 82559, including the PRO/100+ and PRO/100 S, or an 82559ER or an ICH2's 82562), on an 80386 or later with a PCI bus.  The driver finds the adapter itself (on any of the first 16 PCI buses), so it has no *port* argument, and like [NE2000.SYS](#ne2000), if there's no adapter, the driver isn't loaded (and nothing is displayed), so the same BDSYS works on machines with and without one.  With /V, the driver displays its version, port, and the adapter's address when it's loaded (eg, `E100 2.15 port C000h address 00:A0:C9:50:43:4A`), followed by a blank line, or why it isn't loaded: `no adapter`, `insufficient memory` (the driver needs about 14K below 1Mb, for the adapter's frames), or `adapter not responding` (the adapter didn't finish its setup); any other argument is a syntax error.  With /P, the adapter receives every frame, as it does for [NE2000.SYS](#ne2000).  The adapter reads and writes that memory itself (it's a bus master), and the driver works in real mode and in protected mode.  It's a device named ETH:, which [TCP.SYS](#tcp) finds and uses the same way, and [NET STAT](../cmd/external/net/#stat) displays its counters.  The driver doesn't use the adapter's interrupt, and it uses the adapter's I/O ports, not its memory-mapped ones.
 
 #### RTL8139.SYS {#rtl8139}
 
@@ -243,11 +243,13 @@ Sets the key that switches the focus to the next console, for every console: a c
 
 Without a HOTKEY line, each kind of console has its own key: **Shift-Tab** on the keyboard (VKD consoles), and **Ctrl-\\** on a terminal (COM consoles), since a terminal's TAB key sends the same character with or without SHIFT.  With one, **Shift-Tab** is an ordinary key again.
 
+HOTKEY doesn't change the key that returns to the [session manager](../intro/#session-manager), which is always **Ctrl-Esc** on the keyboard and **Ctrl-]** on a terminal.
+
 ### LIBPATH
 
 > LIBPATH=*path*
 
-Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **BD\\DLL** on the system drive (the drive that BASIC-DOS started from).  If there's more than one LIBPATH line, the last one counts, so a [startup menu](#startup-menus) block can replace an earlier line, as it can a [variable](#variables).  The [BASIC-DOS Release](/disks/release/) Disk 1 has no libraries (they're on Disk 2), so to use them from there, add `LIBPATH=B:\BD\DLL` to its BDCONF; its "Use hard disk" item sets `LIBPATH=C:\BD\DLL`.  In real mode, where programs can't import from libraries, the line has no effect.
+Names the directory that holds libraries (DLL files), which protected-mode EXE programs can import functions from (eg, `LIBPATH=C:\LIB`); BASIC-DOS loads a library along with any program that needs it.  The path can be up to 31 characters, and it's a single directory, not a list.  Without a LIBPATH line, libraries are in **BD\\DLL** on the system drive (the drive that BASIC-DOS started from).  If there's more than one LIBPATH line, the last one counts, so a [startup menu](#startup-menus) block can replace an earlier line, as it can a [variable](#variables).  The [BASIC-DOS Release](/disks/release/) Disk 1 has no libraries (they're on Disk 2), so to use them from there, add `LIBPATH=B:\BD\DLL` to its BDSYS; its "Use hard disk" item sets `LIBPATH=C:\BD\DLL`.  In real mode, where programs can't import from libraries, the line has no effect.
 
 ### MEMSIZE
 
@@ -285,7 +287,7 @@ Sessions are used not only by consoles, but also by [pipes](../intro/#redirectio
 
 Specifies the program to run in the next session, along with any startup commands.  Each SHELL line starts a session, with a console of its own (see [CON](#con)); the number of SHELL lines can't exceed [SESSIONS](#sessions).  If there are no SHELL lines, `\BD\BIN\COMMAND.COM` is run in the first session.  A session starts on the drive specified by its *program* (eg, `SHELL=C:/BD/BIN/COMMAND.COM` starts on drive C:), or else on the boot drive.
 
-BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's BDCONF also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the BD\\BIN and BD\\BAS directories (eg, on a hard disk):
+BASIC-DOS doesn't automatically run an AUTOEXEC.BAT file, so a session's startup commands must be specified on its SHELL line, separated by colons.  Every BASIC-DOS disk's BDSYS also sets [PATH$](../cmd/basic/func/#path) before its SHELL lines, so that every session can find the programs in the BD\\BIN and BD\\BAS directories (eg, on a hard disk):
 
 	PATH$="C:\BD\BIN;C:\BD\BAS"
 	SHELL=BD\BIN\COMMAND.COM COLOR 7,1:AUTOEXEC.BAT
@@ -300,7 +302,7 @@ Everything after the *program* name becomes the program's command tail, which ca
 
 Lists built-in device drivers that should not be loaded, using their exact device names (eg, `SKIP=VKD,FPU`); there can be more than one SKIP line.  A skipped driver is never initialized, and its memory is reclaimed.  Skipping COM1 also skips the other COM ports, since their drivers use its code (as does a COM1 that the BIOS didn't find), and likewise for LPT1 and the other LPT ports.  The CPU driver, which manages memory, can't be skipped.
 
-For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless BDCONF names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a PS/2 or serial mouse at boot.
+For example, a configuration that uses only serial consoles doesn't need the VKD driver, and skipping the FPU driver disables floating-point support (so variables default to integers, and `/` and `^` become integer operations).  On a machine with 64K of memory or less, the FPU driver unloads itself, as if it had been skipped.  So are the COM and LPT drivers, unless BDSYS names one of their ports (eg, `CON=COM1:9600,N,8,1`, `AUX=COM1`, or `PRN=LPT1`), since the COM driver alone would leave too little memory for COMMAND.COM; naming any COM port keeps all of them (and likewise for LPT ports).  Skipping the MOUSE driver avoids the time it takes to look for a PS/2 or serial mouse at boot.
 
 ### PATHCHAR
 
@@ -349,7 +351,7 @@ With [startup menus](#startup-menus), a chosen block can change a variable for t
 > MENUDEFAULT=*name*[,*seconds*]  
 > INCLUDE=*name*
 
-As with MS-DOS 6.0's MultiConfig, a BDCONF can be divided into blocks, each starting with a line that has the block's name in brackets (eg, `[D40]`) and ending at the next block or the end of the file.  When BASIC-DOS starts, it displays a menu of the items in the [MENU] block, and then uses only these lines, in the order they appear in the file:
+As with MS-DOS 6.0's MultiConfig, a BDSYS can be divided into blocks, each starting with a line that has the block's name in brackets (eg, `[D40]`) and ending at the next block or the end of the file.  When BASIC-DOS starts, it displays a menu of the items in the [MENU] block, and then uses only these lines, in the order they appear in the file:
 
 - the lines before the first block
 - every [COMMON] block
@@ -382,7 +384,7 @@ A block's name can be followed by a colon and a list of conditions, separated by
 
 Any other keyword is never met.  COM3 and COM4 are met by a port at 3E8h or 2E8h, too, as the COM driver finds them, since IBM's ROM BIOS records only COM1 and COM2.  An EGA or VGA counts only as itself, so a machine with a VGA and an MDA meets VGA and MDA, but not CGA.  Memory is what the ROM BIOS reports, before any [MEMSIZE](#memsize) line.
 
-For example, this BDCONF offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
+For example, this BDSYS offers two of the [Demos](/machines/demos/) configurations, and after 10 seconds, starts the first, with PATH$ set (see [Variables](#variables)) for every SHELL line:
 
 	PATH$="A:\BD\BIN;B:\BD\BAS"
 
@@ -400,7 +402,7 @@ For example, this BDCONF offers two of the [Demos](/machines/demos/) configurati
 	CON=VKD:40,25,1
 	SHELL=BD\BIN\COMMAND.COM
 
-Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's BDCONF is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then a console layout, networking, and a debugger, in turn, each SUBMENU item's block including the next menu.
+Changing `[D40]` to `[D40:128K]` offers the second configuration only on a machine with at least 128K of memory (since a machine with 64K has only one video console), and on a 64K machine, the menu then has only one item, so BASIC-DOS starts that configuration without displaying the menu.  The [BASIC-DOS Release](/disks/release/) diskette's BDSYS is a larger example: with a hard disk, it first offers the diskette or the hard disk (see [Variables](#variables)), and on an 80286 or later, real or protected mode, and then a console layout, networking, and a debugger, in turn, each SUBMENU item's block including the next menu.
 
 #### MS-DOS 6 Features Not Supported
 
@@ -411,7 +413,7 @@ These parts of MS-DOS 6's MultiConfig aren't supported (unrecognized lines are i
 - **SET** lines: use [variables](#variables) (eg, `PATH$="A:\"`) instead, which a block can set for the SHELL lines that follow it.
 - The **CONFIG** environment variable, which MS-DOS sets to the chosen block's name (eg, for `GOTO %CONFIG%` in AUTOEXEC.BAT): each block's SHELL lines can run their own startup commands instead.
 - `?` after a keyword (eg, `DEVICE?=`), which asks whether to carry out that line.
-- The **F5** and **F8** keys, which skip BDCONF or confirm each line, and the SWITCHES line that controls them.
+- The **F5** and **F8** keys, which skip BDSYS or confirm each line, and the SWITCHES line that controls them.
 - The arrow keys: type an item's number instead (and then press **Enter**).
 - Ignoring case in block names: names must match exactly, so `[menu]` isn't the [MENU] block, and `[common]` isn't a [COMMON] block.
 
@@ -431,7 +433,7 @@ These parts of BASIC-DOS's startup menus aren't in MS-DOS 6:
 
 ### Sample Configuration
 
-This BDCONF runs a single console on a terminal connected to COM1, without loading the VKD driver:
+This BDSYS runs a single console on a terminal connected to COM1, without loading the VKD driver:
 
 	REM Demonstration of a single-console configuration
 	SKIP=VKD

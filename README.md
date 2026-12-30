@@ -12,17 +12,15 @@ machines:
 
 # PC DOS Reimagined
 
-Wait for it....
+Read the [Blog](blog/), check out the [Preview](machines/demos/preview/), see a few of the original [Demos](machines/demos/), and then download the current [Release](#release).
 
 {% include machine.html id="ibm5150" %}
-
-Read the [Blog](blog/), check out the [Preview](machines/demos/preview/), see a few of the original [Demos](machines/demos/), and then download the current [Release](#release).
 
 [![BASIC-DOS 1.00](assets/images/BASIC-DOS-Cover.gif)](machines/demos/preview/)
 
 ## Release
 
-The current [BASIC-DOS Release Diskettes](disks/release/) are two 360K diskettes (or one 1.44M diskette): Disk 1 boots BASIC-DOS, with its system files and assembly language utilities, and Disk 2 has the utilities written in BASIC, the demo programs, and the PC DOS 1.00 BASIC samples.
+The current [BASIC-DOS Release Diskettes](disks/release/) are two 360K diskettes (or one 1.44M diskette): Disk 1 boots BASIC-DOS, with its system files and most of its assembly language utilities, and Disk 2 has the rest (SERVER, SM, and VI), the utilities written in BASIC, the demo programs, and the PC DOS 1.00 BASIC samples.
 
 When we say that BASIC-DOS comes with a "basic" set of utilities, we mean that both figuratively and literally, because while some are written in assembly language, many are in fact written in BASIC, including [CHKDSK](docs/bdman/cmd/external/chkdsk/), [FORMAT](docs/bdman/cmd/external/format/), [MODE](docs/bdman/cmd/external/mode/), and more.  BASIC-DOS takes its commitment to BASIC integration, performance, and ease-of-use very seriously.
 

@@ -36,9 +36,9 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [COMPAQ DeskPro 386 with 20Mb Hard Disk and VT100 Debugger](../../hd/386/debug/)
 - [COMPAQ DeskPro 386 running BASIC-DOS Session Manager and VT100 Debugger](../../sm/debug/)
 
-### **BDCONF** from the BASIC-DOS Long Filenames Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Long Filenames Debugger Demo Diskette
 
 ```
-{% include_relative debug/BDCONF %}
+{% include_relative debug/BDSYS %}
 ```
 {% include listings.html %}

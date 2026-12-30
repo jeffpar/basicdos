@@ -7,7 +7,7 @@
 	' don't match the file's size, or that contain invalid clusters, and
 	' finally, lost clusters (in use, but in no chain).  CHKDSK only
 	' reports these problems; it doesn't fix them (there's no /F).  Options
-	' start with the switch char (W$), which is "/" unless BDCONF
+	' start with the switch char (W$), which is "/" unless BDSYS
 	' changes it (eg, to "-").
 	'
 	' The volume is read directly: first with 32-byte records, for the boot
@@ -152,9 +152,9 @@
 	PRINT NL; "lost clusters found in"; NX; "chains" : ER = ER + 1
 65	CLOSE #1
 	IF ER THEN PRINT "Errors found (CHKDSK reports them, but can't fix them)"
-	' Report the label (with its date and time) and the space on the
-	' volume, after a blank line if anything (files or problems) was listed
-	' above
+	' Report the label (with its date and time), the type of FAT and its
+	' clusters (as FORMAT does), and the space on the volume, after a blank
+	' line if anything (files or problems) was listed above
 	IF ER OR QX OR V THEN PRINT
 	IF VL$ = "" THEN GOTO 70
 	T = CVI(MID$(VL$, 23, 2)) AND &HFFFF : Y = CVI(MID$(VL$, 25, 2)) AND &HFFFF
@@ -162,8 +162,9 @@
 	MO = (Y \ 32) AND 15 : DY = Y AND 31 : YR = Y \ 512 + 1980
 	HR = (H + 11) MOD 12 + 1 : MI = (T \ 32) AND 63
 	PRINTF USING "Volume %s created %02d-%02d-%d %2d:%02d%s"; LEFT$(VL$, 11), MO, DY, YR, HR, MI, A$
-	PRINT
-70	L = NC : T$ = " total disk space" : GOSUB 700
+70	A$ = "12" : IF RC THEN A$ = "32" ELSE IF F16 THEN A$ = "16"
+	PRINTF USING "%13,d %d-byte FAT%s clusters"; NC, CB, A$
+	L = NC : T$ = " total disk space" : GOSUB 700
 	IF NB THEN L = NB : T$ = " in bad sectors" : GOSUB 700
 	IF NH THEN L = LH : T$ = " in" + STR$(NH) + " hidden files" : GOSUB 700
 	IF ND THEN L = LD : T$ = " in" + STR$(ND) + " directories" : GOSUB 700

@@ -237,7 +237,7 @@ ENDPROC	ddvkd_int09
 ;
 ; This function also includes some internal hotkey checks; eg, CTRLS for
 ; toggling the console's PAUSE state, CTRL-NUMLOCK for setting it, and
-; SHIFT-TAB (or BDCONF's HOTKEY setting, if any; see HOT_KEY) for toggling
+; SHIFT-TAB (or BDSYS's HOTKEY setting, if any; see HOT_KEY) for toggling
 ; focus between consoles; internal hotkeys do not generate system HOTKEY
 ; notifications.
 ;
@@ -539,14 +539,16 @@ ENDPROC	ddvkd_instat
 ;
 ; CL = SETKEYS_FOCUS changes nothing else, but gives the context the keyboard
 ; (for the session manager, which keeps the screen; see set_kbd), or with
-; the context on the screen, takes it back; ddvkd_focus does that, except for
-; the only console (see con_opt), which always has the keyboard.
+; the context on the screen, takes it back, and CL = SETKEYS_SWITCH gives it
+; the screen, too; ddvkd_focus does those, except for the only console (see
+; con_opt), which always has both.
 ;
 ; Inputs:
 ;	ES:DI -> DDPRW
 ;	CL bit 0 = 1 for raw keys, 0 for normal keys
 ;	CL bit 1 = 1 for BIOS data to update (DX = selector), 0 for none
 ;	CL bit 2 = 1 for the keyboard (SETKEYS_FOCUS), and nothing else
+;	CL bit 4 = 1 for the screen, too (SETKEYS_SWITCH), and nothing else
 ;	DS = CONSOLE context
 ;
 ; Outputs:
@@ -560,8 +562,8 @@ ENDPROC	ddvkd_instat
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	ddvkd_setkeys
-	test	cl,SETKEYS_FOCUS	; giving the only console the keyboard?
-	jnz	dsk6			; yes, and it has it (see ddvkd_focus)
+	test	cl,SETKEYS_FOCUS OR SETKEYS_SWITCH
+	jnz	dsk6			; it has both already (see ddvkd_focus)
 	mov	ds:[CT_SCAN],0
 	and	ds:[CT_STATUS],NOT CTSTAT_RAWKEYS
 	test	cl,1			; raw keys requested?

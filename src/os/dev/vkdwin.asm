@@ -8,7 +8,10 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's code for contexts attached to GFX.DLL's windows (see
-; ddvkd_focus and set_window), whose text and graphics GFX.DLL draws for us.
+; set_window), whose text and graphics GFX.DLL draws for us, which is included
+; only if ENABLE_WINDOWS is set (see vkddev.inc), and for programs that draw in
+; the EGA and VGA's modes with a request or a call gate (see gfx_request and
+; gfx_gate), which always is.
 ; Like the rest of the code after con_opt (see vkdvid.asm), only more than one
 ; console needs it.
 ;
@@ -36,72 +39,20 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<add_packet,alloc_sys,chk_blocked,chk_context>
 	EXTNEAR	<ddvkd_getchar,get_font>
 	EXTNEAR	<ddvkd_getclr,ddvkd_getmode,ddvkd_none,ddvkd_setclr>
-	EXTNEAR	<ddvkd_setkeys,ddvkd_setmode,free_buf,get_cursor,get_sesctx>
+	EXTNEAR	<ddvkd_setmode,free_buf,get_cursor,get_sesctx>
 	EXTNEAR	<scroll>
-	EXTNEAR	<set_geometry,set_kbd,set_slot,unlock_bios,update_cursor>
+	EXTNEAR	<set_geometry,set_slot,unlock_bios,update_cursor>
 	EXTNEAR	<wake_ctxs>
 
+	IF	ENABLE_WINDOWS
 win_draw	dd	0	; -> GFXDRAW (see draw_window)
-	public	win_gate,gfx_seg
+	ENDIF
+	public	win_gate,gfx_ptr,gfx_seg
 win_gate	dw	0	; call gate to gfx_gate (see ddvkd_init)
-gfx_ptr		dw	0	; (gfx_far's offset in gfx_seg)
+gfx_ptr		dw	0	; (gfx_far's offset in gfx_seg, or gfr0's)
 gfx_seg		dw	0	; gfx_far's segment (or selector), if any
 
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; ddvkd_focus (IOCTL_SETKEYS)
-;
-; Gives the context the keyboard for CL = SETKEYS_FOCUS (see set_kbd),
-; attaches it to a window for SETKEYS_WINDOW (see set_window), and leaves any
-; other IOCTL_SETKEYS to ddvkd_setkeys.  The only console (see
-; con_opt) always has the keyboard, so ddvkd_init points IOCTBL at
-; ddvkd_setkeys instead.
-;
-; CL = 0 for the context that has the screen can mean that its program ended
-; (see PSP_RAWKEYS), and GFX.DLL with it, so we stop using it (see set_window),
-; and stop trapping any keys for it (see ddvkd_traps).
-;
-; Inputs:
-;	ES:DI -> DDPRW
-;	CL = IOCTL_SETKEYS bits (see ddvkd_setkeys)
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry clear, unless ddvkd_setkeys or set_window sets it
-;	DX = window # and keyboard (SETKEYS_WINDOW with CH = GETWINDOW only)
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	IOCTBL
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	ddvkd_focus
-	test	cl,SETKEYS_FOCUS	; giving the context the keyboard?
-	jnz	dfc1			; yes
-	test	cl,SETKEYS_WINDOW	; attaching it to a window?
-	jz	dfc0			; no
-	jmp	set_window
-dfc0:	mov	ax,ds
-	test	cl,cl			; turning everything off?
-	jnz	dfc3			; no
-	cmp	ax,[mode_ctx]		; for the context that has the screen?
-	jne	dfc3			; no
-	mov	ax,[ct_head]
-dfc2:	mov	ds,ax
-	cmp	ds:[CT_WIN].LB,cl	; is GFX.DLL drawing its text?
-	jge	dfc2a			; no
-	mov	ds:[CT_WIN].LB,cl	; not any more
-dfc2a:	mov	ax,ds:[CT_NEXT]
-	test	ax,ax
-	jnz	dfc2
-	mov	ds,[mode_ctx]
-	mov	ds:[CT_NTRAPS],cl
-dfc3:	jmp	ddvkd_setkeys
-dfc1:	mov	ax,ds
-	jmp	set_kbd
-ENDPROC	ddvkd_focus
+	IF	ENABLE_WINDOWS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -547,6 +498,8 @@ cgm1:	cmp	ds:[CTO_DIM].LB,40
 cgm9:	ret
 ENDPROC	chk_gmode
 
+	ENDIF
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; gfx_setmode (IOCTL_SETMODE)
@@ -583,10 +536,12 @@ ENDPROC	chk_gmode
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_setmode
+	IF	ENABLE_WINDOWS
 	call	chk_gmode		; a mode for its window?
 	jnc	gsm1			; yes
 	cmp	ds:[CT_GBUF],0		; no, but is it in one?
 	jne	gsm0			; yes
+	ENDIF
 ;
 ; The BIOS doesn't check whether its adapter has a mode, so we do, for the
 ; modes that only an EGA or VGA has (see SM.EXE, which tries a VGA's first).
@@ -599,6 +554,7 @@ gsm0a:	cmp	cl,0Dh
 	jc	gsm8			; no
 gsm0b:	jmp	ddvkd_setmode
 gsm8:	jmp	ddvkd_none
+	IF	ENABLE_WINDOWS
 gsm0:	push	cx
 	call	gfx_end
 	pop	cx
@@ -631,6 +587,7 @@ gsm2:	inc	cx
 	call	win_colors
 	mov	dx,ds:[CT_CURMIN]
 	jmp	update_cursor		; home the cursor (and clear carry)
+	ENDIF
 ENDPROC	gfx_setmode
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -690,6 +647,8 @@ cke7:	pop	bx
 cke8:	stc
 cke9:	ret
 ENDPROC	chk_ega
+
+	IF	ENABLE_WINDOWS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -878,6 +837,8 @@ gsc1:	mov	al,ds:[CT_COLOR].HB
 	ret
 ENDPROC	gfx_setclr
 
+	ENDIF
+
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
 ; gfx_getmode (IOCTL_GETMODE)
@@ -920,19 +881,23 @@ DEFPROC	gfx_getmode
 	cmp	cl,4			; the drawing entry?
 	je	ggm2			; yes
 	ja	ggm5			; no, a mode to check
+	IF	ENABLE_WINDOWS
 	cmp	cl,1			; video memory?
 	jne	ggm1			; no
 	cmp	ds:[CT_GBUF],0		; (which clears carry)
 	mov	dx,0
 	jne	ggm9
+	ENDIF
 ggm1:	clc
 	jmp	ddvkd_getmode
 ggm2:	call	get_sesctx		; AX = this session's context
 	mov	cx,ds
 	mov	dx,[gfx_seg]
+	IF	ENABLE_WINDOWS
 	cmp	ds:[CT_GBUF],0		; in a graphics mode in a window?
 	jne	ggm3			; yes
-	cmp	ds:[CT_MODE],0Dh	; or one of the EGA or VGA's modes?
+	ENDIF
+	cmp	ds:[CT_MODE],0Dh	; in one of the EGA or VGA's modes?
 	jb	ggm8			; no
 	cmp	[win_gate],0		; yes, but is there a gate?
 	je	ggm9			; no (and carry is clear)
@@ -1050,10 +1015,11 @@ ENDPROC	gfx_request
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_chk
-	mov	al,WGF_SCAN
 	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
-	jb	gck0			; no
+	jb	gck0			; no (and carry is set)
+	mov	al,WGF_SCAN
 	cmp	al,[bp].WG_FUNC		; (carry set if it's no function)
+	IF	ENABLE_WINDOWS
 	ret
 gck0:	and	[bp].WG_COLOR,3
 	or	[bp].WG_COLOR,WGFX_COLOR
@@ -1069,7 +1035,11 @@ gck2:	mov	al,WGF_LAST
 	cmp	al,[bp].WG_FUNC		; is it a WGF_* function?
 	jb	gck9			; no
 	cmp	ds:[CT_GBUF],1		; in such a mode (carry set if not)?
-gck9:	ret
+gck9:
+	ELSE
+gck0:
+	ENDIF
+	ret
 ENDPROC	gfx_chk
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -1093,8 +1063,10 @@ ENDPROC	gfx_chk
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	gfx_ready
+	IF	ENABLE_WINDOWS
 	cmp	ds:[CT_WIN].LB,0	; is GFX.DLL there?
 	jl	grd9			; yes (and carry is clear)
+	ENDIF
 	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
 	jb	grd9			; no (and carry is set)
 	mov	ax,ds
@@ -1138,8 +1110,10 @@ DEFPROC	gfx_draw
 	ASSUME	DS:NOTHING
 	call	gfx_ready		; can we draw now?
 	jc	gdr9			; no
+	IF	ENABLE_WINDOWS
 	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's mode?
 	jb	gdr1			; no
+	ENDIF
 	push	ds
 	push	ss
 	pop	ds
@@ -1148,6 +1122,7 @@ DEFPROC	gfx_draw
 	mov	es,ax
 	call	dword ptr [gfx_ptr]	; (gfx_far, which clears carry)
 	pop	ds
+	IF	ENABLE_WINDOWS
 	jmp	short gdr9
 gdr1:	call	get_win
 	mov	[bp].WG_WIN,al
@@ -1155,6 +1130,7 @@ gdr1:	call	get_win
 	mov	ah,WINDOW_GFX
 	call	[win_draw]
 	clc
+	ENDIF
 gdr9:	pushf
 	call	unlock_bios
 	mov	ah,DOS_UTL_UNLOCK
@@ -1273,6 +1249,8 @@ ggt8:	lahf
 	iret
 ENDPROC	gfx_gate
 	.8086
+
+	IF	ENABLE_WINDOWS
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -1501,6 +1479,8 @@ mkd3:	cmp	dh,ds:[CT_DIRTY2].HB	; below it?
 mkd4:	popf
 	ret
 ENDPROC	mark_dirty
+
+	ENDIF
 
 CODE	ends
 

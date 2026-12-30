@@ -14,8 +14,8 @@
 ; none at all, in video modes 4 and 5 in a window of the session manager's
 ; screen (getFrame returns 0), or an EGA's or VGA's, which programs can't
 ; always use (see gfx_getmode in the VKD driver), but it always has a far entry
-; that draws (see winData).  getFrame is here, too, along with peekBios, which
-; also asks the driver about the console.
+; that draws (see winData).  callMem (see getMem) and peekBios are here, too,
+; since they also ask the driver about the console.
 ;
 	GFXDEFS equ 1
 	include	cmd.inc
@@ -32,64 +32,38 @@ CODE    SEGMENT
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; getFrame
+; callMem
 ;
-; Returns the video mode of STDOUT's console and the segment (or, in
-; protected mode, the selector) of its own video memory, which are cached in
-; GFX_MODE and GFX_FRAME (see gfxInit).  In a graphics mode in a window, it
-; has none, and the segment is 0.  GFX_FRAME's high word is the segment (or
-; selector) of the console's far entry for drawing, or 0 if it has none (see
-; winData).
+; Calls the WGFX_MEM function of the console's far entry, if it has one, in
+; real mode, where it returns the segment of a context's video memory.
 ;
 ; Inputs:
-;	None
+;	AX = the console's context, or 0 to get it
+;	ES = segment to return if the console's memory never moves
 ;
 ; Outputs:
-;	Carry clear if the console has video memory: DL = video mode, AX =
-;	segment (or selector) of its video memory
+;	AX = the console's context, if AX was 0 (0 if none); otherwise, ES =
+;	segment, with interrupts off
 ;
 ; Modifies:
-;	AX, BX, DX
+;	AX, BX, DX, ES
 ;
 ; Called by:
-;	defSeg, gfxInit
+;	getMem, getOwn
 ;
-DEFPROC	getFrame
+DEFPROC	callMem
 	mov	bx,ss:[PSP_HEAP]
-	mov	ax,ss:[bx].GFX_DATA.GFX_FRAME.LW
-	mov	dl,byte ptr ss:[bx].GFX_DATA.GFX_MODE
-	sub	dl,1			; is the mode cached?
-	jnc	gf9			; yes (and carry is clear, unlike DEC)
-	push	cx
-	mov	cl,1
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DX = video memory
-	jc	gf8
+	push	ss:[bx].GFX_DATA.GFX_FRAME.HW
+	mov	dx,WGFX_MEM
 	push	dx
-	mov	cl,0
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DL = video mode
-	pop	ax
-	jc	gf8
-	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].GFX_DATA.GFX_FRAME.LW,ax
-	inc	dx
-	mov	byte ptr ss:[bx].GFX_DATA.GFX_MODE,dl
-	push	ax
-	push	dx
-	mov	cl,4
-	mov	al,IOCTL_GETMODE
-	call	ioctlCon		; DX = its drawing entry
-	jnc	gf7
-	sub	dx,dx			; (it has none)
-gf7:	mov	bx,ss:[PSP_HEAP]
-	mov	ss:[bx].GFX_DATA.GFX_FRAME.HW,dx
+	mov	bx,sp
+	cmp	word ptr ss:[bx+2],0	; does the console have an entry?
+	je	clm1			; no
+	call	dword ptr ss:[bx]
+clm1:	pop	dx
 	pop	dx
-	pop	ax
-	dec	dx			; (and carry is clear)
-gf8:	pop	cx
-gf9:	ret
-ENDPROC	getFrame
+	ret
+ENDPROC	callMem
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -415,7 +389,7 @@ ENDPROC	winPoint
 ;
 ; Returns the address of a row of the screen's pixels, for pixRef: in the
 ; console's video memory, if it has any (its far entry has a function that
-; returns a row's offset there; see WGFX_ROW), or else a copy of the row.  In
+; returns a row's address there; see WGFX_ROW), or else a copy of the row.  In
 ; an EGA or VGA's modes, it's a row of bits, one for each pixel, which are set
 ; for the pixels that are a certain color (see WGF_SCAN).
 ;
@@ -425,7 +399,7 @@ ENDPROC	winPoint
 ;	ES:DI -> where a copy of the row's bytes can go (ES = DS)
 ;
 ; Outputs:
-;	ES:DI -> the row's bytes
+;	ES:DI -> the row's bytes (until something draws)
 ;
 ; Modifies:
 ;	AX
@@ -449,7 +423,7 @@ DEFPROC	winScan
 	push	ax
 	mov	si,sp
 	mov	bh,0
-	call	dword ptr ss:[si]	; AX = the row's offset
+	call	dword ptr ss:[si]	; ES:AX -> the row
 	pop	di
 	pop	di
 	pop	bx
@@ -490,7 +464,7 @@ ENDPROC	winScan
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	ciFlush
+;	ciFlush, gfxPaint
 ;
 DEFPROC	winPoints
 	push	ax

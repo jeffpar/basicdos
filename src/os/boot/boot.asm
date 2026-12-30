@@ -66,7 +66,7 @@ mybpb:		BPB	<,512,1,1,2,64,320,MEDIA_160K,1,8,1,0,0,0,8,3,7>
 ;
 DEV_FILE	db	"BDIO    SYS"
 DOS_FILE	db	"BDOS    SYS"
-CFG_FILE	db	"BDCONF     ",-1
+CFG_FILE	db	"BDSYS      ",-1
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -269,7 +269,7 @@ DEFPROC	main,far			; now at BOOT_SECTOR_LO
 ; Wait for a key; ESC boots from the hard disk (if there is one, and we didn't
 ; boot from it), and any other key continues booting from this disk, and is
 ; saved in BOOT_KEY for later use (eg, by CPU, or for ESC on a hard disk, by
-; devinit, which boots the volume's PCBOOT.BIN instead, if there is one).  The
+; devinit, which boots the volume's PCBOOT.SYS instead, if there is one).  The
 ; byte after the string we just printed is the number of ticks to wait (see
 ; product), and a timeout also continues booting from this disk.  In PCjs
 ; machines running faster than normal, the ticks run faster too (so the ROM

@@ -490,7 +490,7 @@ ENDPROC	next_line
 ;
 ; shell_env
 ;
-; Gives a SHELL the variables that BDCONF set before its line, which
+; Gives a SHELL the variables that BDSYS set before its line, which
 ; multi_cfg puts on the lines after it, as environment strings that start
 ; with "$" (eg, "$PATH=A:\"), in an environment block of their own (env_seg),
 ; after freeing the previous SHELL's.  The SHELL gets a copy of the block (see

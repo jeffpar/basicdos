@@ -67,7 +67,7 @@ INIT	segment para public 'CODE'
 DEFPROC	ddfpu_init,far
 ;
 ; With 64K of memory or less, we'd take too much of what's left for BASIC
-; programs, so we keep nothing, as if BDCONF had SKIP=FPU.
+; programs, so we keep nothing, as if BDSYS had SKIP=FPU.
 ;
 	mov	ax,BIOS
 	mov	ds,ax

@@ -7,7 +7,7 @@
  *   1. The boot code loads all of BDIO.SYS (the drivers and devinit) at 970h, in segment 0, so it must end below 64K.
  *   2. On an 80386, whose CPU driver keeps the most code, devinit moves to the end of the drivers, plus room for CDD
  *      to grow (see chk_cpu in src/os/dev/devinit.asm), and its new address must also be below 64K.
- *   3. On a machine with only 64K, the release diskettes' BDCONF, which devinit reads just after itself, must fit in
+ *   3. On a machine with only 64K, the release diskettes' BDSYS, which devinit reads just after itself, must fit in
  *      what's left (FINAL builds only, since those diskettes never have DEBUG binaries).
  *
  * It displays how many bytes the drivers can grow before they reach the first of those limits, and fails if they're
@@ -104,12 +104,12 @@ function main()
     limits.push([LIMIT - PARA - devinit, "devinit has to stay below 64K on an 80386"]);
     if (mode == "FINAL") {
         let maxSectors = 0;
-        for (let file of ["disks/release/BDCONF", "disks/release/1440K/BDCONF"]) {
+        for (let file of ["disks/release/BDSYS", "disks/release/1440K/BDSYS"]) {
             let text = fs.readFileSync(path.join(root, file), "latin1").replace(/\r?\n/g, "\r\n");
             maxSectors = Math.max(maxSectors, Math.ceil(text.length / SECTOR));
         }
         let config = BIOS_END + drivers + symbol("DEVINIT", "mc_end");  // devinit reads it at the next sector boundary
-        limits.push([LIMIT - maxSectors * SECTOR - config, "the release diskettes' BDCONF has to fit in 64K"]);
+        limits.push([LIMIT - maxSectors * SECTOR - config, "the release diskettes' BDSYS has to fit in 64K"]);
     }
     limits.sort((a, b) => a[0] - b[0]);
     let room = limits[0][0];

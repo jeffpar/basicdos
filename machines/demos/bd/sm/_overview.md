@@ -1,12 +1,16 @@
-The diskette's **BDCONF** starts only **SM.EXE**, the BASIC-DOS Session Manager (a work in progress), as its SHELL, with **DONKEY.BAS** on its command line, which SM starts right away, with the keyboard (press the space bar to play).  SM switches the {% if include.hw == "at" %}EGA to its 640x350 graphics mode (or a VGA to its 640x480 mode){% else %}VGA to its 640x480 graphics mode (or an EGA to its 640x350 mode){% endif %} and divides the screen into four quadrants: the programs you can run (top left), the ones that are running (top right), and the consoles of the two sessions you started or selected last, with the latest one, which has the keyboard, on the left (its text, and what BASIC programs draw in SCREEN 1).
+The diskette's **BDSYS** starts only **SM.EXE**, the BASIC-DOS Session Manager, as its SHELL.  It works like the Program Selector of OS/2 1.0: one list has the programs you can start (a BASIC-DOS prompt, and every BASIC program on both diskettes), and the other has the ones that are loaded, with details about the one you highlight.
 
-Click the screen to capture the mouse (and press **Esc** to release it), and then click a program to start it in a new session, or a running program, or either console, to select its session.  **SHIFT-TAB** selects the next session, and after the last one, SM itself, whose lists you can then use with the arrow keys, **Tab**, and **Enter**.  Programs that aren't shown keep running.  When a BASIC program ends, press any key to close its session; **COMMAND** starts a BASIC-DOS prompt, whose session ends when you type **EXIT**.  (SM itself ignores **Esc** here, since it's the SHELL, and its exit would close its session.)
+Use the arrow keys (or **Tab**) to move the cursor, or type the start of a program's name to find it (without pausing for more than half a second), and press **Enter**.  The program starts in a new session and has the entire screen, until you press **Ctrl-Esc** to return to the Session Manager; the program keeps running, and pressing **Enter** again returns to it.  Only one program at a time can use graphics, so if you start a second one (eg, **CIRCLE**, while **DONKEY** is running), the Session Manager returns when that program needs the screen, and lists it as `[Blocked]` until the first one ends.
+
+**Shift-Tab** switches from one session's screen to the next, including the Session Manager's (Windows keeps **Ctrl-Esc** for its Start menu, so use **Shift-Tab** there).  For example, start **DONKEY**, press **Ctrl-Esc**, start **PIECHART** or any other program, and then switch between them.
+
+When a BASIC program ends, press any key to close its session; **COMMAND** starts a prompt, whose session ends when you type **EXIT**.  **F1** displays a summary of the keys.  (SM itself ignores **Esc** here, since it's the SHELL, and its exit would close its session.)
 
 {{ include.options }}
 
-### **BDCONF** from the BASIC-DOS Session Manager Demo Diskette
+### **BDSYS** from the BASIC-DOS Session Manager Demo Diskette
 
 ```
-{% include_relative BDCONF %}
+{% include_relative BDSYS %}
 ```
 {% include listings.html %}

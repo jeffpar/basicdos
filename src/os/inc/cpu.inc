@@ -159,6 +159,13 @@ VIO_REGS	equ	7Fh
 ;
 SELID_WAIT	equ	0FFFFh	; segment of a selector ID's wait ID
 ;
+; The segment (and offset) of VKD's wait ID for a session that can't change its
+; console's mode until another session's program gives up the screen (see
+; wait_mode), which DOS_UTL_QRYSCB returns as is.  No request packet or
+; context has this segment.
+;
+WAITID_MODE	equ	1
+;
 
 ;
 ; CPU_SEGINFO, CPU_RWMEM, and CPU_SYSREGS are for debuggers, so they never

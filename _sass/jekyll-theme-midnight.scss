@@ -108,7 +108,7 @@ code {
 }
 
 /*
- * A text block (eg, a directory listing or BDCONF) is at most 80 columns
+ * A text block (eg, a directory listing or BDSYS) is at most 80 columns
  * wide, and stays at the left, like its heading, when the page is wider; a
  * longer line scrolls.  The block has its text's font, so that a "ch" is the
  * width of a character at the block's 14px, which is scaled to the text's

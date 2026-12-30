@@ -21,7 +21,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<getToken,findProgram,chkString,copyArgsTo,openError>
-	EXTNEAR	<usageError,envCopy>
+	EXTNEAR	<usageError,envCopy,transParas>
 	EXTBYTE	<CMD_PATH>
 	EXTSTR	<COM_EXT,EXE_EXT,BAT_EXT,BAS_EXT>
 
@@ -57,7 +57,7 @@ ENDPROC	restartMsg
 ;
 ; If the program is COMMAND or V86 (its name includes COMMAND.COM or V86.COM),
 ; append our PATH$ to its name, ahead of any arguments, the way a SHELL line
-; in BDCONF gives a COMMAND one (eg, BD\BIN\COMMAND.COM PATH$="A:\":X),
+; in BDSYS gives a COMMAND one (eg, BD\BIN\COMMAND.COM PATH$="A:\":X),
 ; since a new session has no environment.
 ;
 ; Inputs:
@@ -153,7 +153,7 @@ ENDPROC	addPath
 ; port, if the terminal has a console (see ddcom_open), or else with its
 ; settings, if any, as the port's first console.  It takes the focus,
 ; unless /B (background) is given.  Our switches come before the program (any
-; after it are its own; see cmdDOS).  Like a session from BDCONF, it
+; after it are its own; see cmdDOS).  Like a session from BDSYS, it
 ; has its own LDT (see DOS_UTL_LOAD), but its program can end (eg, COMMAND's
 ; EXIT), which closes the session and its console, and the focus goes back to
 ; the console that had it.  On success with /B, we display the new session's
@@ -257,8 +257,9 @@ ss9:	add	sp,A_LEN+4
 	sub	cx,cx			; CX = session # (from 0)
 lss1:	DOSUTIL	QRYSCB,1		; AX = PSP, SI:DX = bytes, and names,
 					; and BX = its console's session #
+	mov	ch,0			; (it returns the session's state)
 	inc	cx			; CX = session # (from 1)
-	jnc	lss2			; (INC preserves CF)
+	jnc	lss2			; (MOV and INC preserve CF)
 	add	sp,16			; no more sessions
 	pop	bp
 	ret
@@ -799,6 +800,11 @@ ENDPROC	chkV86
 ; COM file fits in 64K).  A program that stays resident (eg, a TSR) is
 ; usually small, so it's rarely where the transient portion goes back.
 ;
+; While other sessions have programs, they could allocate that memory, too,
+; and still have it when our program ends, so low memory isn't enough of a
+; reason then: cmdFile discards the transient portion only if the program
+; can't be loaded otherwise.
+;
 ; Inputs:
 ;	DS:DX -> program's name
 ;
@@ -824,10 +830,32 @@ DEFPROC	needTrans
 	mov	es,ax
 	mov	ah,DOS_MEM_FREE
 	int	21h			; (a block that big was free)
-nt1:	cmp	bx,2000h		; is memory low (under 128K of paras)?
-	jb	nt9			; yes (carry set)
-	xchg	si,bx			; SI = largest free block
-	mov	ax,DOS_HDL_OPENRO
+nt1:	xchg	si,bx			; SI = largest free block
+	cmp	si,2000h		; is memory low (under 128K of paras)?
+	jae	nt4			; no
+	push	dx
+	push	si
+	push	di
+	push	ss
+	pop	es
+	sub	sp,8
+	mov	di,sp			; ES:DI -> buffer (for a name)
+	sub	cx,cx			; CL = session #
+	mov	bx,cx			; BX = # of sessions with programs
+nt2:	DOSUTIL	QRYSCB,0		; AX = PSP of the session's program
+	jc	nt3			; no more sessions
+	inc	cx
+	cmp	ax,1			; carry set if no program
+	cmc
+	adc	bx,0
+	jmp	nt2
+nt3:	add	sp,8
+	pop	di
+	pop	si
+	pop	dx
+	cmp	bx,2			; are there any others?
+	jb	nt9			; no (carry set)
+nt4:	mov	ax,DOS_HDL_OPENRO
 	int	21h			; open the program
 	cmc
 	jnc	nt9			; (EXEC will report the error)
@@ -871,6 +899,40 @@ nt9:	pop	es
 	pop	bx
 	ret
 ENDPROC	needTrans
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; retryTrans
+;
+; When a program couldn't be loaded, decides whether to try again with the
+; transient portion discarded: if there wasn't enough memory, the transient
+; portion can be discarded, and the program isn't part of a pipeline.
+;
+; Inputs:
+;	CX = error code
+;	BP -> CMDHEAP
+;
+; Outputs:
+;	Carry clear to try again, set if not
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	cmdFile (via callUpper)
+;
+DEFPROC	retryTrans
+	cmp	cx,ERR_NOMEMORY		; not enough memory?
+	jne	rtr8			; no
+	mov	ax,[bp].HDL_INPIPE
+	or	ax,[bp].HDL_OUTPIPE	; a pipeline?
+	jnz	rtr8			; yes
+	call	transParas
+	cmp	ax,1			; carry set if there's nothing to free
+	ret
+rtr8:	stc
+	ret
+ENDPROC	retryTrans
 
 ;
 ; For VKD, an adapter of 2 is the adapter of our own console, and it can also

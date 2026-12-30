@@ -100,7 +100,7 @@ DEFPROC	devinit,far
 	mov	[DOS_CPU],al		; and not BDOS32 yet (see pick_dos)
 	pop	ds
 	ASSUME	DS:NOTHING
-	call	pc_boot			; boot PCBOOT.BIN instead, if asked
+	call	pc_boot			; boot PCBOOT.SYS instead, if asked
 ;
 ; To honor any "SKIP=" line, we need CFG_FILE now, so we load it just beyond
 ; this code, using the boot code's read_file function; once CPU is loaded,
@@ -464,7 +464,7 @@ ENDPROC	devinit
 ;
 ; If ESC was pressed at a hard disk's boot message (the boot code saves it in
 ; BOOT_KEY only then), and the root directory of the boot volume has a
-; PCBOOT.BIN file whose first sector ends with a boot signature (eg, the
+; PCBOOT.SYS file whose first sector ends with a boot signature (eg, the
 ; volume's original boot sector, which SYS /D saves), we copy that sector to
 ; BOOT_SECTOR and jump to it, with DL = the boot drive, as if the ROM had
 ; loaded it.  BOOT_KEY is cleared first, since sysinit (which normally clears
@@ -480,7 +480,7 @@ ENDPROC	devinit
 ;	DS:SI -> boot BPB
 ;
 ; Outputs:
-;	None (it returns only if there's no PCBOOT.BIN to boot)
+;	None (it returns only if there's no PCBOOT.SYS to boot)
 ;
 ; Modifies:
 ;	AX, CX, DX, BP
@@ -501,13 +501,13 @@ DEFPROC	pc_boot
 	mov	di,offset mc_end	; ES:DI -> buffer
 	call	find_root		; ES:DI -> DIRENT
 	jc	pb8
-	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.BIN's first cluster
+	mov	ax,es:[di].DIR_CLN	; AX = PCBOOT.SYS's first cluster
 	lea	bp,[si+BOOT_GETLBA]
 	call	boot_call		; DX:AX = LBA (or carry, if no cluster)
 	jc	pb8
 	mov	di,offset mc_end
 	lea	bp,[si+BOOT_RDSECT]
-	call	boot_call		; read PCBOOT.BIN's first sector
+	call	boot_call		; read PCBOOT.SYS's first sector
 	jc	pb8
 	cmp	word ptr es:[di+510],0AA55h
 	jne	pb8			; it has no boot signature
@@ -521,7 +521,7 @@ DEFPROC	pc_boot
 	ASSUME	ES:NOTHING
 	push	cs
 	pop	ds
-	mov	si,di			; DS:SI -> PCBOOT.BIN's first sector
+	mov	si,di			; DS:SI -> PCBOOT.SYS's first sector
 	mov	di,BOOT_SECTOR		; ES:DI -> BOOT_SECTOR
 	push	es
 	push	di			; far "return" address -> BOOT_SECTOR
@@ -1262,7 +1262,7 @@ ENDPROC	find_skip
 ; Checks the driver's name against the "SKIP=" lists (eg, "SKIP=VKD,FPU"),
 ; each of which is a list of driver names separated by commas.
 ;
-; With 64K or less, the COM and LPT drivers are also skipped unless BDCONF
+; With 64K or less, the COM and LPT drivers are also skipped unless BDSYS
 ; names one of their ports (eg, CON=COM1:9600,N,8,1, AUX=COM1, or PRN=LPT1),
 ; since COM1 alone would leave too little memory for COMMAND.COM.  Each
 ; family's first driver has the code that the others use, so the drivers of a
@@ -1377,7 +1377,7 @@ ENDPROC	chk_skip
 	DEFWORD	fdd_addr,0		; FDD driver's address
 	DEFWORD	fdd_buf,0		; offset of its FDDBUF (see set_ddbuf)
 
-pcb_file	db	"PCBOOT  BIN"		; see pc_boot
+pcb_file	db	"PCBOOT  SYS"		; see pc_boot
 dos_file32	db	"BDOS32  SYS"		; see pick_dos
 
 mv_pkt	MOVEPKT	<0,0,0>			; for moving drivers

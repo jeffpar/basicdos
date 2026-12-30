@@ -67,7 +67,7 @@ function checkOutput(task, outputFile)
 /*
  * The disks are defined in disks/disks.json (see its comments for their properties and file specs), and their files
  * come from manifest.txt, which lists the files of each section (eg, ROOT, the BD folders, and
- * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own BDCONF and
+ * TESTS); see loadDisks().  A disk that isn't a data disk gets ROOT (the system files, and its own BDSYS and
  * AUTOEXEC.BAT, if any) before its folders, and a disk with a title is listed under that title in the diskette list of
  * every machine's FDC (see writeDiskettes()).
  *
@@ -95,7 +95,7 @@ function checkOutput(task, outputFile)
  * demos" (which mk.sh and mkdos.sh run after a build)
  * updates the set of the current build mode (the mode of the last mkdos.sh or mk.sh build, which tools/pc/disks/mkmode
  * records), and "gulp build" updates both.  A diskette whose mode isn't the current one gets that mode's saved binaries
- * (see SAVED), so any change to a diskette's files (eg, its BDCONF) updates it in both sets ("gulp watch" updates
+ * (see SAVED), so any change to a diskette's files (eg, its BDSYS) updates it in both sets ("gulp watch" updates
  * the disks of both sets that a changed file is on); the hard disk, whose system files pc.js adds from src itself (and
  * whose SRC has the current mode's OBJ folders), is updated only by a build of its mode.
  */
@@ -109,7 +109,7 @@ const [MAJOR, MINOR, REV] = JSON.parse(fs.readFileSync("./package.json", "utf8")
 const VERSION = MAJOR + "." + String(MINOR).padStart(2, "0") + (REV ? String.fromCharCode(64 + REV) : "");
 /*
  * The distribution files (the root files, the files that the manifest lists in the BD folders, and every file copied
- * into BD/DEMOS, but not the files extracted from an archive, like PUBLIC.zip's) are dated October 2, 1982, at a time
+ * into BD/DEMOS, but not the files extracted from an archive, like PUBLIC.zip's; see distSpecs) are dated October 2, 1982, at a time
  * that matches the version (eg, 2:10 AM for 2.10, whatever its revision), on every disk, and so is every disk's volume
  * label (diskimage.js's --labeldate, and pc.js's --sysdate); the PC DOS 1.00 samples keep their own dates (see
  * stageDisk()).
@@ -141,6 +141,10 @@ const SETS = { FINAL: "./disks/current", DEBUG: "./disks/debug" };
 const VERBOSE = process.argv.includes("--verbose");
 const DIQUIET = VERBOSE? "" : " --quiet";
 /*
+ * Every JSON disk image records the repository it belongs to (both tools use "pcjs.org" by default).
+ */
+const REPOSITORY = " --repository=basicdos.com";
+/*
  * On every bootable disk, BDIO.SYS and BDOS.SYS are read-only hidden system files in the root, and COMMAND.COM is
  * a read-only file (not a system file, so COPY *.* copies it, as in PC DOS) in BD\BIN (which leaves the root for
  * another DOS's COMMAND.COM; see SYS /D).  COMMAND.COM and COMMAND.OVL come first in BD\BIN, and BD\BIN comes first in
@@ -157,19 +161,19 @@ const SYSATTRS = "BDIO.SYS:RHS,BDOS.SYS:RHS,BD/BIN/COMMAND.COM:R";
 const SYMLAST = "\"*.SYM\"";
 const SYMATTRS = "\"*.SYM:AH\"";
 /*
- * A disk marked "dos32" (eg, BASICDOS-1440K) also has BDOS32.SYS, the kernel for an 80386 or later, in its root,
- * after BDOS.SYS (on a hard disk, after BDCONF), as a read-only hidden system file, too.  pc.js adds it to a
- * hard disk itself only if the hard disk is a FAT32 volume (see "files32" in tools/pc/pc.json5), so a FAT16 hard
- * disk gets it from its staging directory, like any other file (see DOS32ATTRS).
+ * A disk marked "dos32" (eg, BASICDOS-1440K) also has the manifest's [ROOT+] files (BDOS32.SYS, the kernel for an
+ * 80386 or later, and BDBOOT32.SYS, the boot code that FORMAT and SYS need for FAT32 volumes) in its root, after
+ * BDOS.SYS, as read-only hidden system files, too.  pc.js adds them to a hard disk itself only if the hard disk is
+ * a FAT32 volume (see "files32" in tools/pc/pc.json5), so a FAT16 hard disk gets them from its staging directory,
+ * like any other files (see DOS32ATTRS).
  */
-const DOS32 = SRC + "/os/dos32/obj/BDOS32.SYS";
-const DOS32ATTRS = "BDOS32.SYS:RHS";
+const DOS32ATTRS = "BDOS32.SYS:RHS,BDBOOT32.SYS:RHS";
 const SYSORDER = "BD/BIN,BD/BAS,BD/DLL,BD/FNT,BD/SYS,BD/DEMOS,BD/SAMPLES,BD/BIN/COMMAND.COM,BD/BIN/COMMAND.OVL";
 const manifest = {};
 let section;
 for (let line of fs.readFileSync("./manifest.txt", "utf8").split(/\r?\n/)) {
     line = line.replace(/#.*/, "").trim();
-    let match = line.match(/^\[([\w\/]+)\]$/);
+    let match = line.match(/^\[([\w\/]+\+?)\]$/);
     if (match) {
         manifest[section = match[1]] = [];
     } else if (line && section) {
@@ -225,7 +229,7 @@ function loadDisks(file)
     let specFiles = function(specs) {
         let files = [];
         for (let spec of specs) {
-            let match = spec.match(/^\[([\w\/]+)\]$/);
+            let match = spec.match(/^\[([\w\/]+\+?)\]$/);
             if (match) {
                 files.push(...(manifest[match[1]] || fail("no manifest section " + spec)));
             } else if (spec[0] == '@') {
@@ -233,7 +237,13 @@ function loadDisks(file)
             } else if (spec[0] == '-') {
                 let name = spec.slice(1).replace(/[.+^${}()|[\]\\]/g, "\\$&");
                 let re = new RegExp("^" + name.replace(/\*/g, ".*").replace(/\?/g, ".") + "$", "i");
-                files = files.filter(file => !re.test(path.basename(file)));
+                //
+                // A wildcard with a file that's left out (eg, UNIQ.COM) is replaced by its other files.
+                //
+                files = files.flatMap(file => {
+                    let list = file.indexOf('*') >= 0? globSync(file).sort() : [];
+                    return list.some(name => re.test(path.basename(name)))? list : file;
+                }).filter(file => !re.test(path.basename(file)));
             } else {
                 files.push(spec);
             }
@@ -276,7 +286,7 @@ const disks = loadDisks(DISKS);
 /**
  * diskConfig(disk)
  *
- * Returns the text of a disk's BDCONF: its "config" file, changed by its "configEdit" function, if any.
+ * Returns the text of a disk's BDSYS: its "config" file, changed by its "configEdit" function, if any.
  *
  * @param {Object} disk
  * @returns {string}
@@ -333,7 +343,8 @@ function stageDisk(diskName, mode)
     fs.rmSync(dirStage, { recursive: true, force: true });
     fs.mkdirSync(dirStage, { recursive: true });
     let entries = [], syms = [];
-    let distSpecs = new Set(manifest.ROOT.concat(manifest["BD/BIN"], manifest["BD/BAS"], manifest["BD/SYS"], manifest["BD/FNT"], manifest["BD/DLL"], manifest["BD/DEMOS"]));
+    let distSpecs = new Set(Object.keys(manifest).filter(name => /^(ROOT|BD\/(BIN|BAS|SYS|FNT|DLL|DEMOS))\+?$/.test(name)).flatMap(name => manifest[name]).flatMap(spec =>
+        spec.indexOf('*') >= 0? [spec, ...globSync(spec)] : spec));     // (a disk may list a wildcard's files; see loadDisks())
     /*
      * On a disk marked "syms", a binary's symbol file (the file with its name and the extension SYM, in the same
      * build folder, if there is one) goes in the same folder as the binary, with the same date; the root's symbol
@@ -376,16 +387,16 @@ function stageDisk(diskName, mode)
         }
     };
     for (let file of disk.data? [] : manifest.ROOT) {
-        if (file != "BDCONF") {
+        if (file != "BDSYS") {
             //
             // pc.js adds a hard disk's system files, but not their symbol files.
             //
             if (!disk.hd) copyFiles([file], dirStage); else copySym(binPath(mode, file), dirStage, true);
             continue;
         }
-        copyFiles([disk.config], dirStage, "BDCONF", true);
+        copyFiles([disk.config], dirStage, "BDSYS", true);
         if (disk.configEdit) {
-            let config = path.join(dirStage, "BDCONF");
+            let config = path.join(dirStage, "BDSYS");
             fs.writeFileSync(config, diskConfig(disk));
             fs.utimesSync(config, DIST_DATE, DIST_DATE);
         }
@@ -393,7 +404,7 @@ function stageDisk(diskName, mode)
             /^SHELL=/i.test(line) && /\bAUTOEXEC(?:\.BAT)?\b/i.test(line));
         if (disk.autoexec && launchesAutoexec) copyFiles([disk.autoexec], dirStage, "AUTOEXEC.BAT", true);
     }
-    if (disk.dos32 && !disk.data) copyFiles([DOS32], dirStage, undefined, true);
+    if (disk.dos32 && !disk.data) copyFiles(manifest["ROOT+"], dirStage, undefined, true);
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
         if (!files.length) continue;
@@ -502,7 +513,7 @@ function buildDisk(diskName, mode, diskImage)
         let cmd;
         if (disks[diskName].hd) {
             //
-            // pc.js adds the system files (and BDCONF) itself, so it dates them (see DIST_TIME).
+            // pc.js adds the system files (and BDSYS) itself, so it dates them (see DIST_TIME).
             //
             // The drive type is AT:2 (615:4:17), because a custom geometry (even that one) would make the MBR install a
             // drive table that hides the PC XT's own, including its entry for the demos' second hard disk.
@@ -521,7 +532,7 @@ function buildDisk(diskName, mode, diskImage)
                 }
             }
             cmd = "node ./tools/pc/pc.js ibm5160 " + dirStage + " --sys=bd:2 --sysdate=" + DIST_TIME + " --drivetype=AT:2 --fat=16:2048 --normalize --bare --label=" + label +
-                  " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST : "") + (attrs.length? " --attr=" + attrs.join(",") : "") + " --save=" + diskNew;
+                  " --order=" + order.join(",") + "," + SYSORDER + (disks[diskName].syms? " --last=" + SYMLAST : "") + (attrs.length? " --attr=" + attrs.join(",") : "") + REPOSITORY + " --save=" + diskNew;
         } else {
             let attrs = [];
             if (!disks[diskName].data) attrs.push(SYSATTRS + (disks[diskName].dos32? "," + DOS32ATTRS : ""));
@@ -531,7 +542,7 @@ function buildDisk(diskName, mode, diskImage)
                   (attrs.length? " --attr=" + attrs.join(",") : "") + (disks[diskName].syms? " --last=" + SYMLAST : "") +
                   " --order=" + SYSORDER + " --output " + diskNew +
                   " --label=" + label + " --labeldate=" + DIST_TIME + " --normalize --writable --target=" + (disks[diskName].kb || 360) + " --overwrite" +
-                  (disks[diskName].lfn? " --lfn" : "") + DIQUIET;
+                  (disks[diskName].lfn? " --lfn" : "") + REPOSITORY + DIQUIET;
         }
         /*
          * The staging directory is needed only to build the disk, so it's removed once the build succeeds (if the
@@ -598,7 +609,7 @@ function writeListing(diskName, diskImage)
  *      (or its name, if it has none), which a page on a developer server uses when its URL has "?debug=true" (see
  *      _includes/scripts.html), as does tools/tests/demos.js
  *
- *      "@configs": maps each disk's name to its BDCONF, for the pages whose machines boot a disk whose BDCONF
+ *      "@configs": maps each disk's name to its BDSYS, for the pages whose machines boot a disk whose BDSYS
  *      is in another folder (eg, {{ site.data.pcx86.diskettes.basic-dos["@configs"].BASICDOS-20MB }}), since
  *      include_relative can't reach another folder
  *
@@ -640,9 +651,9 @@ function diskSources(diskName, mode)
     let disk = disks[diskName];
     let sources = [disk.config, disk.autoexec];
     if (!disk.data && !disk.hd) {
-        sources.push(...manifest.ROOT.filter(file => file != "BDCONF"), SRC + "/os/boot/obj/BOOT1.COM");
+        sources.push(...manifest.ROOT.filter(file => file != "BDSYS"), SRC + "/os/boot/obj/BOOT1.COM");
     }
-    if (disk.dos32 && !disk.data) sources.push(DOS32);
+    if (disk.dos32 && !disk.data) sources.push(...manifest["ROOT+"]);
     for (let folder in disk.folders) {
         let files = disk.folders[folder];
         if (typeof files == "string") sources.push(files + "/**"); else sources.push(...files);
@@ -727,7 +738,7 @@ if (process.env["BD_CHANGED"]) {
 
 /*
  * "gulp build" (or simply "gulp") rebuilds every disk on demand, and "gulp watch" rebuilds the disks that a file is
- * on whenever the file changes (eg, a BAS file in BD/DEMOS, a BDCONF, or the binaries of a new build), 2 seconds
+ * on whenever the file changes (eg, a BAS file in BD/DEMOS, a BDSYS, or the binaries of a new build), 2 seconds
  * after the last change.  Each update is a separate "gulp demos", so that it uses the current manifest, build mode,
  * and version, and if files change during an update, another one follows it.  An update waits while the build mode is
  * SWITCHING, and if the mode changes during an update (whose disks then may not have been updated), every disk of both

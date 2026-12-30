@@ -36,7 +36,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [COMPAQ DeskPro 386 with Multiple Video Pages](../)
 - **COMPAQ DeskPro 386 with Multiple Video Pages and VT100 Debugger**
 
-### **BDCONF** from the BASIC-DOS Multi-Page Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Multi-Page Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-P80DEBUG"] }}

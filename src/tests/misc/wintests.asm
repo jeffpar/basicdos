@@ -24,7 +24,9 @@
 ; and scrolls, and as the window follows the cursor.
 ;
 ; It needs an EGA or VGA, and it changes the video mode, so it's not a
-; regression test.  In real mode, or without GFX.DLL, there's nothing to test.
+; regression test.  In real mode, or without GFX.DLL, there's nothing to test,
+; nor is there if the VKD driver was built without windows (as it is, unless
+; ENABLE_WINDOWS is set; see vkddev.inc).
 ;
 	BIOSAPI equ 1
 	DOSFUNC equ 1
@@ -83,6 +85,7 @@ passed	db	"WINTESTS passed",13,10,'$'
 failed	db	"WINTESTS failed ("
 failnum	db	"00)",13,10,'$'
 skipped	db	"WINTESTS skipped (no EGA or VGA)",13,10,'$'
+nowins	db	"WINTESTS skipped (windows are disabled)",13,10,'$'
 _DATA	ends
 
 STACK	segment	stack
@@ -163,7 +166,14 @@ DEFPROC	main
 	cmp	al,"F"
 	jne	mm
 mc:	jmp	copy
-mm:	mov	cl,SM_MODE
+mm:	mov	bx,STDOUT
+	mov	cx,(GETWINDOW SHL 8) OR SETKEYS_WINDOW
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_SETKEYS
+	int	21h			; does the console know of windows?
+	jnc	mm1			; yes
+	mov	dx,offset DGROUP:nowins
+	jmp	m9
+mm1:	mov	cl,SM_MODE
 m0:	push	cx
 	call	set_mode
 	mov	cl,0

@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/command/
 
 **COMMAND.COM** is the BASIC-DOS Command Shell.  Unlike other operating systems, which have a *Command Interpreter* for running operating system commands and a *BASIC Interpreter* for running BASIC language programs, BASIC-DOS provides a unified command shell.
 
-Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the boot disk, by default), as specified by a [SHELL=](../../../cfg/#shell) line in BDCONF.  Copies share the same code, so each additional console needs only a small amount of additional memory.
+Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the boot disk, by default), as specified by a [SHELL=](../../../cfg/#shell) line in BDSYS.  Copies share the same code, so each additional console needs only a small amount of additional memory.
 
 ### Startup Commands
 
@@ -18,7 +18,7 @@ Each console runs its own copy of COMMAND.COM (from the BD\\BIN directory of the
 
 Any commands following COMMAND are run when it starts (eg, `SHELL=BD\BIN\COMMAND.COM AUTOEXEC.BAT`).  There is no automatic AUTOEXEC.BAT; each session's startup commands must be given explicitly.
 
-Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that BDCONF sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
+Before its startup commands, COMMAND.COM sets a string variable from each variable in its environment, except COMSPEC (eg, `LIB=C:\LIB` sets LIB$), which is how the [variables](../../../cfg/#variables) that BDSYS sets reach each session; with too little memory for all of COMMAND.COM (eg, 64K), only PATH$ is set.  The programs that COMMAND.COM runs get only COMSPEC and PATH (from PATH$) in their environments.
 
 On a machine with no real-time clock (eg, an IBM PC or PC XT), the first [SHELL=](../../../cfg/#shell) program prompts for the date and time before running its startup commands, as PC DOS does at boot (press Enter to keep each value).  In PCjs, a PC or PC XT gets the host's date and time when it boots, so there are no prompts, unless a letter was pressed at the boot message (see [Starting BASIC-DOS](../../../intro/)).  `/Q`, which must come before any commands, skips the prompts (eg, `SHELL=BD\BIN\COMMAND.COM /Q PATH$="A:\"`).
 
@@ -40,7 +40,9 @@ When a BAS program ends, its compiled code is kept along with the program, if th
 
 ### Memory Usage
 
-COMMAND.COM has a *resident* portion and a *transient* portion (about 45K).  Before running a COM or EXE program, COMMAND.COM frees any variable blocks it doesn't need, and if the program needs the memory, discards its transient portion, leaving more memory for the program: when memory is low (the largest free block is under 128K), or the program is an EXE file whose image and minimum allocation (from its header) need more than the largest free block.  Otherwise, it keeps the transient portion, since a program that stays resident (a TSR, eg, Microsoft Library's MSL, which are usually small) would be in the way of restoring it (and if one is in the way anyway, COMMAND.COM displays `Can't reload COMMAND` and ends).  When the program ends, the transient portion is restored: from a copy that COMMAND.COM saves at the top of free memory, if the program didn't overwrite it, or else by reloading it from COMMAND.COM, in the root directory of the drive it was loaded from (asking for that disk, if it isn't there).
+COMMAND.COM has a *resident* portion and a *transient* portion (about 45K).  Before running a COM or EXE program, COMMAND.COM frees any variable blocks it doesn't need, and if the program needs the memory, discards its transient portion, leaving more memory for the program: when memory is low (the largest free block is under 128K), or the program is an EXE file whose image and minimum allocation (from its header) need more than the largest free block.  Otherwise, it keeps the transient portion, since a program that stays resident (a TSR, eg, Microsoft Library's MSL, which are usually small) would be in the way of restoring it.  And while other sessions are running programs (eg, those started by [SM](../sm/)), low memory alone isn't enough: COMMAND.COM discards the transient portion only if the program can't be loaded otherwise, since another session's program could be using that memory when the first one ends.  When the program ends, the transient portion is restored: from a copy that COMMAND.COM saves at the top of free memory, if the program didn't overwrite it, or else by reloading it from COMMAND.COM, in the root directory of the drive it was loaded from (asking for that disk, if it isn't there).
+
+If something else is using the transient portion's memory by then, COMMAND.COM displays `Can't reload COMMAND; press any key to retry`: end the program that's using it (eg, in another session) and then press a key.  If that isn't possible (eg, a TSR is in the way), CTRL-C ends this copy of COMMAND.COM instead.
 
 The [MEM](../../system/#mem) command includes the transient portion in its total of available memory whenever it can be discarded (for a program that needs it).  The programs of a pipeline (eg, `DIR | SORT`) are loaded while COMMAND.COM is still whole, so they have only the memory that BASIC programs have (about 3.5K on a machine with 64K of memory).
 

@@ -22,6 +22,19 @@
 	include	cpu.inc
 	include	comdev.inc
 
+;
+; The key that gives the focus to a port's next console (see chk_switch),
+; unless BDSYS has a HOTKEY setting (HOT_KEY): CTRL-\ (ASCII FS), since
+; a terminal can't tell SHIFT-TAB (the VKD driver's key) from TAB.
+;
+SWITCH_KEY	equ	1Ch
+;
+; The key that gives it to the session manager's console instead, if the port
+; has one (see SETKEYS_SWITCH): CTRL-] (ASCII GS), the next key and the next
+; code, since a terminal can't tell CTRL-ESC (the VKD driver's key) from ESC.
+;
+HOME_KEY	equ	1Dh
+
 DEV	group	CODE
 
 CODE	segment para public 'CODE'
@@ -40,6 +53,7 @@ CODE	segment para public 'CODE'
 ; Allocates memory owned by the system.
 ;
 ; Inputs:
+;	AL = MEMF_* flags (0 for the first free block, with a GDT selector)
 ;	DI = length
 ;
 ; Outputs:
@@ -58,7 +72,7 @@ DEFPROC	alloc_sys
 	push	dx
 	sub	si,si			; SI:DI = length
 	mov	bx,MCBOWNER_SYSTEM
-	mov	ax,CPU_ALLOC SHL 8	; AL = 0 (a GDT data selector)
+	mov	ah,CPU_ALLOC
 	call	far ptr DDINT_CPU
 	pop	dx
 	pop	cx
@@ -206,7 +220,7 @@ DEFPROC	ioctl_cmd
 	jmp	dio0c			; (see below)
 dio8a:	pop	cx
 	jmp	ddcom_none		; unsupported IOCTL
-dio0d:	jmp	dio10
+dio0d:	jmp	short dio10
 dio0e:	jmp	dio11
 dio0k:	jmp	dio13
 dio0l:	jmp	dio12
@@ -341,8 +355,19 @@ dio10a:	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_SEEK
 ;
 ; IOCTL_SETKEYS: in raw keys mode, CTRLC and CTRLS are just keys, rather than
 ; hotkeys, and an ANSI terminal's keys are translated, too (see push_input).
+; CL = SETKEYS_SWITCH switches to the console instead (see set_home), and any
+; other request ends that request's effect on HOME_KEY for the console (eg,
+; CL = 0, when its program ends; see PSP_RAWKEYS).
 ;
-dio11:	and	ds:[CT_STATUS],NOT CTSTAT_RAWKEYS
+dio11:	test	cl,SETKEYS_SWITCH	; switch to the console?
+	jz	dio11b			; no
+	call	chk_opt			; is that code loaded?
+	jbe	dio13a			; no
+	call	set_home
+	jc	dio13a			; it's not the caller's terminal
+	jmp	dio4
+dio11b:	mov	ds:[CT_HOME],0
+	and	ds:[CT_STATUS],NOT CTSTAT_RAWKEYS
 	call	end_esc			; discard any partial escape sequence
 	test	cl,1			; raw keys requested (bit 0)?
 	jz	dio11a			; no
@@ -396,13 +421,7 @@ dio13e:	inc	dx			; count each context in the ring
 ; IOCTL_SETMODE: see set_mode, which a machine with 64K or less doesn't keep
 ; (see con_opt), so it has no modes to set.
 ;
-dio12:	mov	ax,BIOS
-	push	es
-	mov	es,ax
-	ASSUME	ES:BIOS
-	cmp	es:[MEMORY_SIZE],64
-	ASSUME	ES:NOTHING
-	pop	es
+dio12:	call	chk_opt
 	jbe	dio13a
 	call	set_mode
 	jmp	dio6b
@@ -412,13 +431,7 @@ dio12:	mov	ax,BIOS
 ;
 dio14:	cmp	cx,TRAP_MAX		; too many keys?
 	ja	dio13a			; yes
-	mov	ax,BIOS
-	push	es
-	mov	es,ax
-	ASSUME	ES:BIOS
-	cmp	es:[MEMORY_SIZE],64
-	ASSUME	ES:NOTHING
-	pop	es
+	call	chk_opt
 	jbe	dio13a
 	call	set_traps
 	jmp	dio7
@@ -497,6 +510,36 @@ dio0q:	in	al,dx
 	pop	ax			; return to ddcom_cmd (not ddcom_ioctl,
 	ret				; since the context is gone)
 ENDPROC	ioctl_cmd
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_opt
+;
+; Checks whether the code from con_opt on is loaded.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Flags: BE if it isn't (the machine has 64K or less), A if it is
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	ioctl_cmd
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_opt
+	push	es
+	mov	ax,BIOS
+	mov	es,ax
+	ASSUME	ES:BIOS
+	cmp	es:[MEMORY_SIZE],64
+	ASSUME	ES:NOTHING
+	pop	es
+	ret
+ENDPROC	chk_opt
 
 ESC_MS		equ	110	; how long to hold an ESC (raw keys)
 
@@ -1140,8 +1183,13 @@ CT_PATTR	equ	CT_PAINT+3	; the terminal's attributes meanwhile
 ;
 ; Allocates a shadow of the screen (SHADOW_LEN bytes), filled with AL.
 ;
+; The attributes are allocated when a program first uses any, but they last
+; until the console closes, so they come from the top of memory: otherwise,
+; they could take what COMMAND's transient portion needs when the program ends
+; (see runTransient).
+;
 ; Inputs:
-;	AL = fill byte (eg, CHR_SPACE)
+;	AL = fill byte (CHR_SPACE, or 07h for attributes)
 ;
 ; Outputs:
 ;	Carry clear if successful, AX = segment (or selector)
@@ -1159,6 +1207,8 @@ DEFPROC	alloc_plane
 	push	es
 	push	ax
 	mov	di,SHADOW_LEN
+	sub	al,CHR_SPACE
+	and	al,MEMF_HIGH		; AL = MEMF_HIGH if not CHR_SPACE
 	call	alloc_sys		; AX = segment
 	pop	cx			; CL = fill byte
 	jc	alp9
@@ -1449,7 +1499,7 @@ ENDPROC	shadow_scroll
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	ddcom_close (via switch_now), ddcom_ioctl, ddcom_open, push_input
+;	ddcom_close (via switch_now), ddcom_ioctl, ddcom_open, chk_switch
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	switch_to
@@ -1855,7 +1905,7 @@ DEFPROC	set_traps
 	push	es
 	cld
 	jcxz	st3
-	mov	ds:[CT_NTRAPS],cx
+	mov	ds:[CT_NTRAPS],cl
 	push	ds
 	lds	si,es:[di].DDPRW_ADDR	; DS:SI -> the keys
 	pop	es			; ES = context
@@ -1871,7 +1921,8 @@ st2a:	scasw				; (DI += 2)
 	push	es
 	pop	ds			; DS = context again
 st3:	sub	dx,dx
-	mov	cx,ds:[CT_NTRAPS]
+	mov	cl,ds:[CT_NTRAPS]
+	mov	ch,0
 	jcxz	st9			; no keys
 	mov	si,offset CT_TRAPS
 st4:	inc	dx
@@ -1911,7 +1962,8 @@ ENDPROC	set_traps
 DEFPROC	trap_key
 	push	cx
 	mov	ah,0			; AX = key, with no states
-	mov	cx,ds:[CT_NTRAPS]
+	mov	cl,ds:[CT_NTRAPS]
+	mov	ch,0
 	mov	si,offset CT_TRAPS
 tk1:	mov	bx,[si]
 	and	bh,7Fh			; (ignore the pending bit)
@@ -1927,6 +1979,111 @@ tk2:	or	byte ptr [si+1],80h	; mark it pending (carry set below)
 tk9:	pop	cx
 	ret
 ENDPROC	trap_key
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_switch
+;
+; For push_input, on a port with more than one console: if a byte is the
+; HOTKEY setting (or SWITCH_KEY, without one), gives the focus to the next
+; console, or if it's HOME_KEY, to the session manager's (see set_home), if
+; there is one and it doesn't have the focus.
+;
+; Inputs:
+;	AL = received byte
+;	BX = next console
+;	CX, DS = context with focus
+;
+; Outputs:
+;	Carry clear if the byte was one of those keys, set if it's input
+;
+; Modifies:
+;	AH, BX, CX, DX, SI, DI, ES (and AL, if carry is clear)
+;
+; Called by:
+;	push_input
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_switch
+	mov	dx,BIOS
+	mov	es,dx
+	ASSUME	ES:BIOS
+	mov	ah,es:[HOT_KEY]		; AH = the HOTKEY setting, if any
+	ASSUME	ES:NOTHING
+	test	ah,ah
+	jnz	swk1
+	mov	ah,SWITCH_KEY		; AH = our own key
+swk1:	cmp	al,ah			; the key for the next console?
+	je	swk3			; yes
+	cmp	al,HOME_KEY		; the session manager's?
+	jne	swk8			; no
+swk2:	mov	es,bx
+	cmp	es:[CT_HOME],0		; is this its console?
+	jne	swk3			; yes
+	mov	bx,es:[CT_NEXT]
+	cmp	bx,cx			; any more consoles?
+	jne	swk2			; yes
+swk8:	stc
+	ret
+swk3:	call	switch_to
+	clc
+	ret
+ENDPROC	chk_switch
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_home (IOCTL_SETKEYS with SETKEYS_SWITCH)
+;
+; Switches to a console, and makes HOME_KEY switch to the console of the
+; session that asked, which must be on the same port.  ddcom_ioctl makes the
+; switch when the IOCTL ends (see CT_PEND).
+;
+; Inputs:
+;	DS = context to switch to
+;
+; Outputs:
+;	Carry clear if successful, set if the session's console isn't ours
+;
+; Modifies:
+;	AX, BX, CX
+;
+; Called by:
+;	ioctl_cmd
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_home
+	push	ds
+	push	es
+	mov	ah,DDUTL_LOCK
+	call	far ptr DDINT_UTIL	; AX = the session's context
+	push	ax
+	mov	ah,DDUTL_UNLOCK
+	call	far ptr DDINT_UTIL
+	pop	ax
+	mov	cx,ds
+	mov	es,ds:[CT_DRV]
+	ASSUME	ES:CODE
+	mov	es,es:[ct_seg]		; ES = context with focus
+	ASSUME	ES:NOTHING
+sho1:	mov	bx,ds
+	cmp	bx,ax			; is this the session's?
+	je	sho2			; yes
+	mov	ds,ds:[CT_NEXT]
+	mov	bx,ds
+	cmp	bx,cx			; any more consoles?
+	jne	sho1			; yes
+	stc
+	jmp	short sho9
+sho2:	mov	ds:[CT_HOME],1
+	mov	bx,es
+	cmp	bx,cx			; does it have the focus already?
+	je	sho9			; yes (carry clear)
+	mov	es:[CT_PEND],cx
+	clc
+sho9:	pop	es
+	pop	ds
+	ret
+ENDPROC	set_home
 
 CODE	ends
 

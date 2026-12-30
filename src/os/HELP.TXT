@@ -43,7 +43,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints the space used and available.  Limited to FAT volumes with less than 520,000 clusters.  On the release diskettes, CHKDSK is on Disk 2.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints its type of FAT, its cluster size, and the space used and available.  Limited to FAT volumes with less than 520,000 clusters.  On the release diskettes, CHKDSK is on Disk 2.
 Options:\
 	~V  List every file
 
@@ -175,7 +175,7 @@ Returns register AX (*n* = 0), BX (1), CX (2), or DX (3), as DOS returned it to 
 Draws lines from the last point, using these commands: U, D, L, R, E, F, G, and H [*n*] (move up, down, left, right, or diagonally), M *x*,*y* (move to *x*,*y*, or relative with + or -), B (prefix: move without drawing), N (prefix: draw without moving), C *n* (color), S *n* (scale), A *n* (angle 0-3), TA *n* (angle in degrees), P *paint*,*border* (paint), and X*variable*; (draw a string variable's commands).  Any number can be =*variable*; (eg, "M=X;,=Y;").
 
 [e]E100.SYS [~P] [~V]
-The driver for an Intel PRO/100 network adapter on a PCI bus, which a BDCONF line like DEVICE=BD\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+The driver for an Intel PRO/100 network adapter on a PCI bus, which a BDSYS line like DEVICE=BD\SYS\E100.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
 	~V  Print the adapter's port and address (or why it isn't loaded)
@@ -211,7 +211,7 @@ Constant equal to the exit code of the last program run (or the value given by E
 Returns -1 (true) if a file or directory matching *filespec* exists, or 0 (false) if not (eg, IF NOT EXISTS("OBJ") THEN MD OBJ).
 
 [c]EXIT [~R]
-Exits the command shell, returning to the program that ran it, or if there's none, closing its console.  A shell that BDCONF starts ignores EXIT.  With ~R, restarts the system instead (from any shell), after asking first.
+Exits the command shell, returning to the program that ran it, or if there's none, closing its console.  A shell that BDSYS starts ignores EXIT.  With ~R, restarts the system instead (from any shell), after asking first.
 
 [f]EXP(*x*)
 Returns e (2.71828...) raised to the power of *x*.
@@ -339,7 +339,7 @@ CTRL-S or CTRL-NUM-LOCK pauses a console's output; any other key continues.
 CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the same but cannot be intercepted.  The video mode is restored if a program is stopped that way.
 
 [c+]KILL *session*
-Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by BDCONF.
+Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by BDSYS.
 
 [e]LABEL [*drive*:][*label*]
 Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  On the release diskettes, LABEL is on Disk 2.
@@ -363,7 +363,7 @@ LINE INPUT[;] [*prompt*;]*variable$* (or LINE INPUT #*n*,*variable$*) reads a wh
 [b]LIST [*line*][-[*line*]] or LIST DRIVES|FILES|MODULES|SESSIONS|VARS
 Lists the lines (or the specified range of lines) of the loaded BAS or BAT program.  LIST VARS lists the variables and their values.
 To add a line to the program (or replace the line with the same number), type the line with its line number at the prompt.
-Use the other options to list disk drives, open files and devices, loaded libraries (DLLs), and active sessions (see also: START).
+Use the other options to list disk drives (including each disk's type of FAT and cluster size), open files and devices, loaded libraries (DLLs), and active sessions (see also: START).
 
 [b+]LLIST [*line*][-[*line*]]
 Lists program lines like LIST, but to the printer (PRN, normally LPT1).
@@ -462,7 +462,7 @@ Displays input (or *file*) one screen at a time (eg, TYPE README.TXT | MORE), wa
 Gives a VDISK.SYS drive a new disk, or empties it (~D), unless a file on it is open.
 
 [b+]MOUSE ON|OFF
-Resets a PS/2 or serial mouse and shows (ON) or hides (OFF) its pointer; OFF also turns the mouse off until it's used again.  If there's no mouse, nothing happens.
+Resets a PS/2 or serial mouse and shows (ON) or hides (OFF) its pointer; OFF also turns the mouse off until it's used again.  If there's no mouse, nothing happens.  A serial mouse's port can't be opened (eg, as COM1:).
 MOUSE(*n*)
 Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left released, 3 = right pressed, 4 = right released), the x (1) or y (2) of that event, or the current x (3), y (4), or buttons (5: 1 = left, 2 = right).
 
@@ -470,7 +470,7 @@ Returns the next button event (*n* = 0: 0 if none, 1 = left pressed, 2 = left re
 Runs *program* (any command, as COMMAND /C would), or a command shell, with DOS services that some real-mode programs need (eg, Load Overlay, for Borland C programs, DOS's internal lists, for programs like PROVIEW, a memory size that ends where the program's memory does, for NetWare 386's SERVER, and MSCDEX's functions, for CD-ROM programs).  A *version* (eg, 3.30) is the DOS version that programs get, as with SETVER.  BAT files run as DOS runs them (eg, with %1-%9, %name%, FOR, and CALL).  In protected mode, it runs in a V86 machine on a console of its own, which needs an 80386.
 
 [e]NE2000.SYS [*port*] [~P] [~V]
-The driver for an NE2000 network adapter, which a BDCONF line like DEVICE=BD\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+The driver for an NE2000 network adapter, which a BDSYS line like DEVICE=BD\SYS\NE2000.SYS loads (*port* is the adapter's port in hex, 300 by default); if no adapter answers (or it's an NE1000, which isn't supported), it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
 	~V  Print the adapter's port and address (or why it isn't loaded)
@@ -611,7 +611,7 @@ Returns a random integer between 0 and MAXINT, inclusive.  If *n* is negative, i
 Same as LSET, but right-justified.
 
 [e]RTL8139.SYS [~P] [~V]
-The driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+) on a PCI bus, which a BDCONF line like DEVICE=BD\SYS\RTL8139.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
+The driver for a Realtek RTL8139 network adapter (eg, a D-Link DFE-530TX+) on a PCI bus, which a BDSYS line like DEVICE=BD\SYS\RTL8139.SYS loads on an 80386 or later; if there's no adapter, it isn't loaded.  TCP: connections (see FETCH) use the adapter instead of COM2.  NET STAT prints its counters.
 Options:\
 	~P  Receive every frame, not only the adapter's own and broadcasts (for "TCP::RAW"; see OPEN)
 	~V  Print the adapter's port and address (or why it isn't loaded)
@@ -650,7 +650,7 @@ Options:\
 	~N  Don't print each line
 
 [e]SERVER *path*[=*name*][,*password*]... [~N[:*name*]] [~R]
-Shares directories (or drives) with other computers on the network (see FETCH), until CTRL-C ends it, eg, SERVER C:\WORK, which another BASIC-DOS computer connects to with NET USE.  A share's name is *name*, or the last name in *path*.  Anyone on the network can use a share without a *password* (up to 14 characters, whose case doesn't matter).
+Shares directories (or drives) with other computers on the network (see FETCH), until CTRL-C ends it, eg, SERVER C:\WORK, which another BASIC-DOS computer connects to with NET USE.  A share's name is *name*, or the last name in *path*.  Anyone on the network can use a share without a *password* (up to 14 characters, whose case doesn't matter).  On the release diskettes, SERVER is on Disk 2.
 Options:\
 	~N  Use port 139 (for clients that need NetBIOS, eg, SMB.SYS ~N), and answer to *name* (up to 15 characters), or BASICDOS
 	~R  Share for reading only
@@ -664,17 +664,20 @@ Returns the sine of *x*, where *x* is in radians.
 [e]SLEEP *seconds*
 Waits the specified number of *seconds*.  Press CTRL-C to stop waiting.
 
+[e]SM [*program*]
+The session manager, which lists the BASIC programs in PATH$'s directories, and the ones that are loaded (with the console and memory of the highlighted one), and the system's total and free memory.  Typing a name finds it, and ENTER starts it in a new session, or switches to a loaded one, full-screen.  CTRL-ESC returns to SM (or CTRL-] on a serial terminal), as does a program that must wait to use graphics.  F1 prints more help, and ESC exits.  SM *program* (eg, SM DONKEY) starts it right away.  On the release diskettes, SM is on Disk 2.
+
+[e]SMB.SYS [~N] [~V]
+The network drive driver, which a BDSYS line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol or LANMAN 1.0, through the network (see FETCH).
+Options:\
+	~N  Connect as older servers do (eg, Windows 95), using the server's NetBIOS name
+	~V  Print its drive when loaded
+
 [e]SORT [~R] [~+*n*] [*file*]
 Prints the lines of input (or *file*) in sorted order, ignoring case (eg, DIR | SORT).  Up to 64K of text can be sorted.
 Options:\
 	~R   Reverse the order\
 	~+*n*  Sort from column *n*
-
-[e]SMB.SYS [~N] [~V]
-The network drive driver, which a BDCONF line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol or LANMAN 1.0, through the network (see FETCH).
-Options:\
-	~N  Connect as older servers do (eg, Windows 95), using the server's NetBIOS name
-	~V  Print its drive when loaded
 
 [b+]SOUND *frequency*,*duration*
 Plays a tone of the specified *frequency* (37-32767 Hz) for *duration* clock ticks (18.2 per second), while the program continues.  A *duration* of 0 stops the tone, as does CTRL-C or the end of the session.
@@ -707,7 +710,7 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 Exchanges the values of two variables (or array elements) of the same type.
 
 [e]SYS *drive*: [~B] [~D]
-Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a BDCONF (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
+Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a BDSYS (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
 Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
@@ -723,7 +726,7 @@ Returns enough spaces to move the cursor to column *n* (1-254), for PRINT.
 Returns the tangent of *x*, where *x* is in radians.
 
 [e]TCP.SYS [*settings*] [~I:*address*[/*bits*]] [~G:*address*] [~D:*address*]
-The TCP/IP driver for TCP: connections (see FETCH), loaded the first time a program opens TCP:, or with arguments by a BDCONF line like DEVICE=BD\SYS\TCP.SYS.  It uses a network adapter (see NE2000.SYS), with DHCP for any address not given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
+The TCP/IP driver for TCP: connections (see FETCH), loaded the first time a program opens TCP:, or with arguments by a BDSYS line like DEVICE=BD\SYS\TCP.SYS.  It uses a network adapter (see NE2000.SYS), with DHCP for any address not given (unless ~I is), or else COM2 (or the port that *settings* describe, eg, COM1:9600,N,8,1).
 Options:\
 	~I  The PC's address (and the network's prefix length, 24 by default)
 	~G  The gateway's address
@@ -792,17 +795,17 @@ Options:\
 Returns the numeric value of *string*, or 0 if it doesn't begin with a number.  The &H or 0x (hex) and &O (octal) prefixes are allowed (eg, VAL("&HFF") is 255).
 
 [e]VDISK.SYS [*size*] [*sectorsize*] [*entries*] [~E[:*max*]] [~V] or VDISK.SYS *drive*:*file* [~R] [~V]
-A RAM disk driver, which a BDCONF line like DEVICE=BD\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of memory (less if needed to leave 64K free), 512-byte sectors, and *entries* root directory entries (64 by default, 2-512).  Without *size*, the drive is empty, using no memory for a disk, and is Not ready until MOUNT gives it one; with *drive*:*file*, it's the disk image in that file, on a hard disk.
+A RAM disk driver, which a BDSYS line like DEVICE=BD\SYS\VDISK.SYS 160 loads as the next drive, with *size* K of memory (less if needed to leave 64K free), 512-byte sectors, and *entries* root directory entries (64 by default, 2-512).  Without *size*, the drive is empty, using no memory for a disk, and is Not ready until MOUNT gives it one; with *drive*:*file*, it's the disk image in that file, on a hard disk.
 Options:\
 	~E[:*max*]  Use extended memory\
 	~R        Don't allow changes to a disk image\
 	~V        Print size and drive
 
 [c]VER
-Prints the BASIC-DOS version number and revision letter, if any.
+Prints the BASIC-DOS version number and revision letter, if any, followed by (BDOS32) if an 80386 or later loaded BDOS32.SYS, which supports FAT32 disks and long filenames.
 
 [e]VI [~WS] [*file*]
-Edits *file* full-screen with a subset of the UNIX vi editor's commands: press i to insert text and ESC to stop, then type :wq to save and exit, or :q! to exit without saving.
+Edits *file* full-screen with a subset of the UNIX vi editor's commands: press i to insert text and ESC to stop, then type :wq to save and exit, or :q! to exit without saving.  On the release diskettes, VI is on Disk 2.
 Options:\
 	~WS  Add WordStar keys
 

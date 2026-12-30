@@ -35,7 +35,7 @@ Wait for the debugger's startup message on the VT100, then click its screen and 
 - [IBM PC AT with Coprocessor](../../at/)
 - [COMPAQ DeskPro 386 with Coprocessor](../../386/)
 
-### **BDCONF** from the BASIC-DOS Serial Debugger Demo Diskette
+### **BDSYS** from the BASIC-DOS Serial Debugger Demo Diskette
 
 ```
 {{ site.data.pcx86.diskettes.basic-dos["@configs"]["BASICDOS-360K-DEBUG"] }}

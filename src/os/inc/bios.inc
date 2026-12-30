@@ -51,6 +51,7 @@ VIDEO_SETCPOS	equ	02h	; DH=row, DL=col, BH=display page
 VIDEO_SETPAGE	equ	05h	; AL=display page
 VIDEO_SCROLL	equ	06h	; AL=# lines, BH=fill attr, CX/DX=coords
 VIDEO_SCROLLDN	equ	07h	; scroll down (same inputs as VIDEO_SCROLL)
+VIDEO_READCA	equ	08h	; BH=display page; returns AL=char, AH=attr
 VIDEO_WRITECA	equ	09h	; AL=char, BL=attr, BH=display page, CX=count
 VIDEO_SETPAL	equ	0Bh	; BH=0: BL=background, BH=1: BL=palette
 VIDEO_TTYOUT	equ	0Eh	; AL=char, BH=display page
@@ -65,6 +66,11 @@ VALT_EGAINFO	equ	10h	; returns BH=0 if color, BL=memory, CX=switches
 VALT_SCANLINES	equ	30h	; AL=1 for 350 lines, 2 for 400; AL=12h if VGA
 VIDEO_GETDCC	equ	1A00h	; returns AL=1Ah, BL=display code (VGA only)
 VIDEO_STATE	equ	1Ch	; AL=0: size (BX), 1: save, 2: restore at ES:BX
+;
+; The ROM's 8x8 characters 0-127 (INT_VGCDATA's vector has the rest, if any)
+;
+ROM_BIOS	equ	0F000h	; segment
+ROM_FONT	equ	0FA6Eh	; offset (p. A-81)
 
 MODE_CO80	equ	03h
 MODE_MONO	equ	07h
@@ -131,6 +137,7 @@ CAS_MOUSE_HANDLER equ	0C207h	; ES:BX -> packet handler
 ;
 ; BIOS-generated keyboard char codes and scan codes that we care about.
 ;
+SCAN_ESC	equ	01h
 SCAN_TAB	equ	0Fh
 SCAN_F1		equ	3Bh
 SCAN_F2		equ	3Ch

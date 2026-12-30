@@ -35,7 +35,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<sysinit_start,dos_fault,fcb_code,func_none,chk_devlist>
 	EXTNEAR	<chk_devret>
 	EXTNEAR	<ms_parent,get_fatent,sfb_rdfat,utl_alias,utl_mapseg>
-	EXTNEAR	<ne_end,qry_ses>
+	EXTNEAR	<ne_end,qry_ses,free_own>
 	EXTNEAR	<sfb_nodev,sfb_opret,sfb_clfat,write_fat,hdl_tmfat,sfb_crfat>
 	EXTNEAR	<dsk_mkdir,dsk_rmdir,dsk_delete,dsk_attr,dsk_rename>
 	EXTNEAR	<r3_sprintf>
@@ -130,7 +130,7 @@ ENDPROC	init_table
 ;
 ; open_dev
 ;
-; Opens the device in a BDCONF setting (eg, "PRN=LPT2"), or if there's
+; Opens the device in a BDSYS setting (eg, "PRN=LPT2"), or if there's
 ; no such setting, the default device.  If the device can't be opened, the
 ; session has no such device (SFH_NODEV), which is reported for a setting
 ; but not for a default (eg, LPT1 on a machine without a parallel port).
@@ -209,7 +209,7 @@ ENDPROC	open_warning
 ;	AX = offset of the end of the kernel's resident code (and stack)
 ;
 ; Modifies:
-;	AX, CX, DX
+;	AX, BX, CX, DX
 ;
 ; Called by:
 ;	sysinit
@@ -236,6 +236,7 @@ DEFPROC	set_fault
 	mov	word ptr [chk_devlist-2],ax
 	mov	word ptr [chk_devret-2],ax
 	mov	word ptr [ms_parent-2],ax
+	mov	word ptr [free_own-2],ax
 	mov	word ptr [qry_ses-2],ax
 	mov	word ptr [get_fatent-2],ax
 	mov	word ptr [sfb_rdfat-2],ax
@@ -251,7 +252,6 @@ DEFPROC	set_fault
 	mov	[FUNCTBL + (DOS_DSK_GETATTR SHR 8) * 2],offset dsk_attr
 	mov	[FUNCTBL + DOS_DSK_RENAME * 2],offset dsk_rename
 	mov	ax,offset fcb_code
-	push	bx
 	mov	bx,offset FUNCTBL
 	mov	cx,FUNCTBL_SIZE
 	add	cx,UTILTBL_SIZE		; (which follows FUNCTBL)
@@ -261,7 +261,6 @@ sf0a:	cmp	[bx],ax			; is the function staying?
 sf0c:	inc	bx
 	inc	bx
 	loop	sf0a
-	pop	bx
 sf0b:
 ;
 ; Fill the real-mode hard error stack with SIG_BASICDOS, so that a dump of

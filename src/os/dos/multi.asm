@@ -22,6 +22,7 @@ DOS	segment word public 'CODE'
 
 	EXTNEAR	<get_scb,read_psp,put_name,put_words,sfh_context,mem_pmode>
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
+	EXTNEAR	<free_own>
 	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type,mem_pmb>
 	EXTWORD	<dos_data,ne_mods,dos_len>
 	EXTBYTE	<scb_locked,err_active,pmb_buf>
@@ -33,7 +34,8 @@ DOS	segment word public 'CODE'
 ; which follows fcb_code (see bdos.lrf), and set_fault makes each jump to it
 ; fall through instead: in chk_devname, so that a name like "@2" is an
 ; ordinary name, in mem_session, so that a BASIC program's name stays zero,
-; and in utl_qryscb, so that every query is about a session (only LIST DRIVES,
+; in mcb_free_all, since only one copy of COMMAND lasts, and in utl_qryscb, so
+; that every query is about a session (only LIST DRIVES,
 ; LIST FILES, LIST MODULES, and MEM /D make any others, and they aren't in
 ; COMMAND's core).
 ;
@@ -270,8 +272,10 @@ ENDPROC	ses_home
 ;	(the caller's buffer starts with a zero)
 ;	With REG_AL = 6, REG_CX = zero if the drive's disk is ready, or the
 ;	error code if not (eg, ERR_NOTREADY), REG_SI:REG_DX = the disk's
-;	size (in K), and REG_BX = the drive's type, if its driver has one
-;	(see ddfdd_ioctl), or zero
+;	size (in K), REG_AX = its cluster size (in bytes), REG_BH = its FAT
+;	type (12, 16, or 32, or zero if it doesn't have a FAT), and REG_BL =
+;	the drive's type, if its driver has one (see ddfdd_ioctl), or zero
+;	(if the disk isn't ready, REG_AX and REG_BH mean nothing)
 ;	On failure, carry set, AX = error code (ie, no such file, library,
 ;	driver, or drive)
 ;
@@ -363,8 +367,8 @@ iqd2:	les	di,dword ptr [bp].REG_DI; ES:DI -> the caller's buffer
 	mov	cx,size DDH_NAME / 2
 	rep	movsw
 	pop	si
-	cmp	byte ptr [bp].REG_AL,6	; a drive (whose size is its disk's)?
-	je	iqd8			; yes (and carry is clear)
+	test	byte ptr [bp].REG_AL,1	; a drive (whose size is its disk's)?
+	jz	iqd8			; yes (and carry is clear)
 	call	drv_size		; DX:AX = its size
 	mov	[bp].REG_DX,ax
 	mov	[bp].REG_SI,dx
@@ -438,7 +442,23 @@ iqv4:	mov	[bp].REG_DX,ax
 	les	di,[si].BPB_DEVICE	; ES:DI -> the drive's driver
 	mov	al,[bp].REG_CL		; AL = drive #
 	call	drv_type		; AX = the drive's type, if any
-	mov	[bp].REG_BX,ax
+	sub	cx,cx			; CH = no FAT
+	cmp	[si].BPB_FATS,cl	; does the volume have one?
+	je	iqv6			; no
+	IFDEF	DOS32
+	mov	ch,32
+	X32	<cmp word ptr [si].BPB_ROOTCLN,0>
+	jne	iqv5
+	ENDIF
+	mov	ch,12
+	cmp	[si].BPB_CLUSTERS,CLN_FAT12
+	jb	iqv5
+	mov	ch,16			; CH = size of a FAT entry (in bits)
+iqv5:	mov	cl,al
+	xchg	ax,cx			; AH = CH, and AL = the drive's type
+iqv6:	mov	[bp].REG_BX,ax
+	mov	ax,[si].BPB_CLUSBYTES
+	mov	[bp].REG_AX,ax		; (AL is zero, so it's not 5; see iqd2)
 	pop	[bp].REG_CX		; zero, or the disk's error code
 	lds	si,[si].BPB_DEVICE	; DS:SI -> the drive's driver
 	ASSUME	DS:NOTHING
@@ -516,6 +536,94 @@ ds9:	pop	di
 	pop	cx
 	ret
 ENDPROC	drv_size
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; keep_code
+;
+; Frees a program's blocks (see mcb_free_all), except any code that another
+; program is still using.
+;
+; In real mode, the first copy of a program with shared code (see COMHEAP) has
+; the code in its PSP block, so if another copy is still using it (ie, has it
+; in PSP_START), that block stays, with a zero PSP_TERMCALL, until the last
+; copy ends.  It still owns itself, so that new copies can use it, too (see
+; mcb_findpsp).  In protected mode, the code has a block of its own (see
+; r3_share).
+;
+; Inputs:
+;	BX = owner (PSP)
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	mcb_free_all
+;
+DEFPROC	keep_code,DOS
+	ASSUME	DS:NOTHING, ES:NOTHING
+	push	cx
+	call	mem_pmode		; protected mode?
+	pop	cx
+	jnc	kc0			; no
+	jmp	free_own
+kc0:	push	cx
+	push	si
+	push	di
+	push	es
+	xchg	ax,bx			; AX = owner
+	mov	es,ax
+	mov	si,es:[PSP_START]._SEG	; SI = its code segment
+	mov	es,cs:[dos_data]
+	ASSUME	ES:DOS
+	inc	es:[scb_locked]		; LOCK_SCB (through ES)
+	mov	di,offset pmb_buf	; ES:DI -> PMB buffer
+	ASSUME	ES:NOTHING
+	sub	bx,bx			; BX = PMB #
+kc1:	call	mem_pmb
+	jc	kc2			; no more
+	inc	bx
+	mov	cx,es:[di].PMB_SEL
+	jcxz	kc1			; (no segment)
+	cmp	cx,es:[di].PMB_OWNER	; is it a program's PSP block?
+	jne	kc1			; no
+	cmp	cx,ax			; ours?
+	je	kc1			; yes
+	cmp	cx,si			; or the one with the code?
+	je	kc1			; yes
+	mov	es,cx
+	cmp	es:[PSP_START]._SEG,si	; is that program using the code?
+	mov	es,cs:[dos_data]
+	jne	kc1			; no
+	cmp	ax,si			; yes, but is the code in our block?
+	jne	kc3			; no
+	mov	es,ax
+	mov	es:[PSP_TERMCALL],0
+	dec	ax
+	mov	es,ax			; ES -> our block's MCB
+	mov	es:[MCB_OWNER],ax	; (an owner with no other blocks)
+	inc	ax
+	xchg	bx,ax
+	call	free_own		; free our other blocks
+	inc	es:[MCB_OWNER]		; and that one owns itself again
+	jmp	short kc4
+kc2:	xchg	bx,ax
+	call	free_own
+	mov	es,si
+	cmp	es:[PSP_TERMCALL],0	; did the code's own program end first?
+	jne	kc4			; no
+	xchg	ax,si			; yes, and now no one's using it
+kc3:	xchg	bx,ax
+	call	free_own
+kc4:	pop	es
+	pop	di
+	pop	si
+	pop	cx
+	UNLOCK_SCB_RET
+ENDPROC	keep_code
 
 DOS	ends
 
