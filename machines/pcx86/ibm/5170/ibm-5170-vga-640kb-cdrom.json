@@ -158,7 +158,7 @@
         {
           "id": "mountDisk",
           "type": "file",
-          "label": "Choose Image"
+          "label": "Local Disk..."
         }
       ]
     },
