@@ -79,7 +79,7 @@ The cost is memory when it's short: a converted C program's data segment is alwa
 - Real mode uses the program's protected-mode layout, including any fixed 64K segment (eg, EXE2BIN's file buffer), rather than sizing itself to the memory available.
 - After linking, the file needs the extra `mkne.js` step, since LINK's `STUB` statement can't set the header that the stub needs.
 
-The NE loader stub can't load libraries, so a program that imports functions from one usually can't run in real mode.  A program that has another way to do what its libraries do (eg, `MBROT.EXE`, in **TOOLS\DEMOS** on the hard disk, which draws with GFX.DLL in protected mode and the BIOS in real mode) can still use the NE loader stub, as long as it never calls an imported function in real mode.  Without the NE loader stub, the stub that LINK provides only says that the program can't run in DOS mode.
+The NE loader stub can't load libraries, so a program that imports functions from one usually can't run in real mode.  A program that has another way to do what its libraries do (eg, `MBROT.EXE`, in **TOOLS\DEMOS** on the hard disk, which draws with GFX.DLL in protected mode, and the VKD driver or the BIOS in real mode) can still use the NE loader stub, as long as it never calls an imported function in real mode.  Without the NE loader stub, the stub that LINK provides only says that the program can't run in DOS mode.
 
 ### Advantages {#advantages}
 

@@ -78,22 +78,23 @@ CT_NTRAPS	db	?	; 3Fh: # of keys in CT_TRAPS (see ddvkd_traps)
 ; The only console has no key traps (see ddvkd_init), so its context ends here.
 ;
 CT_TRAPS	dw	TRAP_MAX dup (?) ; 40h: keys to trap (see trap_key)
+CT_CRTC		dw	?	; 68h: last CRTC index (LO; see gfx_port)
 ;
 ; The rectangle of cells that changed since they were last drawn in a window
 ; (see mark_dirty and draw_window): empty when its right column is left of its
 ; left column.  The only console has none (see con_opt), and without windows,
 ; no context does, so they end here (MASM 4.00 can't have IF in a structure).
 ;
-CT_DIRTY	dw	?	; 68h: top left column (LO) and row (HI)
-CT_DIRTY2	dw	?	; 6Ah: bottom right column (LO) and row (HI)
-CT_WIN		dw	?	; 6Ch: window # (LO, with any WINDOW_TEXT) and
+CT_DIRTY	dw	?	; 6Ah: top left column (LO) and row (HI)
+CT_DIRTY2	dw	?	; 6Ch: bottom right column (LO) and row (HI)
+CT_WIN		dw	?	; 6Eh: window # (LO, with any WINDOW_TEXT) and
 				; session # (HI), if attached (see set_window;
 				; not the only console, either)
-CT_GBUF		dw	?	; 6Eh: buffer for its pixels, if it's in mode 4
+CT_GBUF		dw	?	; 70h: buffer for its pixels, if it's in mode 4
 				; or 5 for a window (see gfx_setmode; ditto)
-CT_SCROLL	db	?	; 70h: # of lines that the context scrolled up
+CT_SCROLL	db	?	; 72h: # of lines that the context scrolled up
 				; since then (see mark_scroll; ditto)
-CT_DRAWN	dw	3 dup (?) ; 71h: the WD_WIN and WD_CURHI, WD_CUR, and
+CT_DRAWN	dw	3 dup (?) ; 73h: the WD_WIN and WD_CURHI, WD_CUR, and
 				; WD_DIM last drawn (see draw_window; ditto)
 CONTEXT		ends
 SIG_CT		equ	'C'

@@ -1,8 +1,9 @@
 10 REM GFXTESTS.BAS: graphics tests (STEP, POINT, DRAW A, TA, P, and X, GET and
 20 REM PUT with double arrays, PLAY's semicolons and X, VIEW, WINDOW, PMAP, PAINT tiles,
 25 REM CLS's last point, PSET after a string assignment (which sets carry), GET and PUT with
-27 REM a string array, and BSAVE and BLOAD)
+27 REM a string array, BSAVE and BLOAD, and OUT and INP)
 30 SCREEN 1 : CLS : FAILS = 0 : F$ = ""
+35 OUT &H3D4,15 : OUT &H3D5,99 : IF INP(&H3D5) <> 99 THEN F$ = F$ + " OUT"
 40 PSET (10,10),1 : IF POINT(10,10) <> 1 THEN F$ = F$ + " PSET"
 50 PSET STEP(5,5),2 : IF POINT(15,15) <> 2 THEN F$ = F$ + " STEP"
 60 IF POINT(0) <> 15 OR POINT(1) <> 15 THEN F$ = F$ + " POINT(n)"
@@ -68,6 +69,8 @@
 448 DRAW "C12 BM10,10 R10" : VIEW (20,20)-(30,30),6,5 : VIEW : IF POINT(20,10) <> 12 OR POINT(25,25) <> 6 OR POINT(31,31) <> 5 OR POINT(W,0) <> -1 THEN F$ = F$ + " VIEW" + STR$(M)
 449 GOTO 442
 450 ON ERROR GOTO 0 : SCREEN 0 : PRINT N;"EGA and VGA modes"
+452 LOCATE 5,1 : PRINT "X"; : OPEN "GFXT.DAT" FOR OUTPUT AS #1 : PRINT #1, SCREEN(5,1) : CLOSE #1
+453 OPEN "GFXT.DAT" FOR INPUT AS #1 : INPUT #1, N : CLOSE #1 : DEL GFXT.DAT : IF N <> 88 THEN F$ = F$ + " SCREEN#"
 455 IF F$ <> "" THEN PRINT "Failed:";F$ : PRINT "GFXTESTS failed" ELSE PRINT "GFXTESTS passed"
 460 WHILE INKEY$ = "" : WEND
 470 END

@@ -1320,10 +1320,11 @@ ENDPROC	get_biosdata
 ; for the MDA as well, even though the MDA's defaults are different (11,12),
 ; and this behavior seems to be true regardless of BIOS revision.  Bummer.
 ;
-; A VGA's BIOS stores the values for its 16-line characters (13,14) instead,
-; which would put the cursor below the 8-line characters of 43 or more rows
-; (see set_rows), so we use the CGA's values, which the BIOS converts with
-; the rest (its cursor emulation), as an EGA's does.
+; A VGA's BIOS stores the values for its 16-line characters instead (13,14 on
+; IBM's, but 14,15 on others), which would put the cursor below the 8-line
+; characters of 43 or more rows (see set_rows), so we replace any that start
+; below 8 lines with the CGA's values, which the BIOS converts with the rest
+; (its cursor emulation), as an EGA's does.
 ;
 ; Inputs:
 ;	ES = BIOS
@@ -1342,8 +1343,8 @@ DEFPROC	update_curtype
 	mov	ax,[CURSOR_MODE]
 	cmp	ax,0067h		; buggy cursor scanline values?
 	je	uct0			; yes
-	cmp	ax,0D0Eh		; or a VGA's 16-line values?
-	jne	uct1			; no
+	cmp	ah,8			; or values for taller characters?
+	jb	uct1			; no
 uct0:	mov	ax,0607h		; yes, fix them
 uct1:	cmp	[ADDR_6845].LB,0B4h	; MDA?
 	jne	uct2			; no

@@ -11,7 +11,7 @@ Functions can be used in any expression, in BASIC programs or at the prompt (eg,
 - Numeric functions: [ABS](#abs), [ATN](#atn), [CDBL](#cdbl), [CINT](#cint), [COS](#cos), [CSNG](#cdbl), [EXP](#exp), [FIX](#fix), [INT](#int), [LOG](#log), [RND](#rnd), [RND%](#rnd-int), [SGN](#sgn), [SIN](#sin), [SQR](#sqr), [TAN](#tan)
 - String functions: [ASC](#asc), [CHR$](#chr), [HEX$](#hex), [INSTR](#instr), [LCASE$](#lcase), [LEFT$](#left), [LEN](#len), [MID$](#mid), [OCT$](#oct), [RIGHT$](#right), [SPACE$](#space), [SPC](#space), [STR$](#str), [STRING$](#string), [TAB](#tab), [UCASE$](#ucase), [VAL](#val)
 - File functions: [CVD](#cvi), [CVI](#cvi), [CVL](#cvi), [DIR$](#dir), [EOF](#eof), [EXISTS](#exists), [INPUT$](#input), [LOC](#loc), [LOF](#lof), [MKD$](#mki), [MKI$](#mki), [MKL$](#mki)
-- System functions: [ARG$](#arg), [CSRLIN](#csrlin), [CURDIR$](#curdir), [DATE$](#date), [DOS](#dos), [ERL](#erl), [ERR](#err), [FRE](#fre), [HISTORY$](#history), [INKEY$](#inkey), [MOUSE](#mouse), [PATH$](#path), [LPOS](#lpos), [PEEK](#peek), [POS](#pos), [PROMPT$](#prompt), [SCREEN](#screen), [TIME$](#time), [TIMER](#timer)
+- System functions: [ARG$](#arg), [CSRLIN](#csrlin), [CURDIR$](#curdir), [DATE$](#date), [DOS](#dos), [ERL](#erl), [ERR](#err), [FRE](#fre), [HISTORY$](#history), [INKEY$](#inkey), [INP](#inp), [MOUSE](#mouse), [PATH$](#path), [LPOS](#lpos), [PEEK](#peek), [POS](#pos), [PROMPT$](#prompt), [SCREEN](#screen), [TIME$](#time), [TIMER](#timer)
 - Predefined constants: [ERRORLEVEL](#errorlevel), [FALSE](#true), [MAXINT](#maxint), [TRUE](#true)
 
 You can also define your own functions with [DEF](../def/).
@@ -372,6 +372,16 @@ Returns the next key pressed, without waiting (an empty string if no key was pre
 
 	10 LET K$ = INKEY$:IF K$ = "" THEN GOTO 10
 	PRINT "You pressed "; K$
+
+#### INP {#inp}
+
+> INP(*port*)
+
+Returns the byte (0-255) read from I/O *port*.  For example, this prints the row of the display controller's cursor (whose position is in registers 14 and 15) on an 80-column color display:
+
+	OUT &H3D4,14 : A = INP(&H3D5) : OUT &H3D4,15 : PRINT (A * 256 + INP(&H3D5)) \ 80
+
+In protected mode, only the console's own video ports can be used; see [OUT](../#out).
 
 #### MOUSE {#mouse}
 

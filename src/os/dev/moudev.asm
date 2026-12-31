@@ -2323,6 +2323,11 @@ DEFPROC	ddmou_init,far
 	push	es
 	mov	ax,CAS_MOUSE_INIT
 	mov	bh,3			; request three-byte PS/2 packets
+;
+; Some BIOSes (eg, the COMPAQ Portable's) have only an IRET for INT 15h, which
+; returns our own carry, so it must be set for them to fail this call.
+;
+	stc
 	int	INT_CASSETTE
 	jc	in0			; the BIOS found no PS/2 mouse
 	push	cs

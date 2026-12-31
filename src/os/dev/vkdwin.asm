@@ -42,7 +42,7 @@ CODE	segment byte public 'CODE'
 	EXTNEAR	<ddvkd_setmode,free_buf,get_cursor,get_sesctx>
 	EXTNEAR	<scroll>
 	EXTNEAR	<set_geometry,set_slot,unlock_bios,update_cursor>
-	EXTNEAR	<wake_ctxs>
+	EXTNEAR	<wait_focus,wake_ctxs>
 
 	IF	ENABLE_WINDOWS
 win_draw	dd	0	; -> GFXDRAW (see draw_window)
@@ -861,14 +861,17 @@ ENDPROC	gfx_setclr
 ; VGA's graphics modes (so there's no need to set one to find out), and for
 ; CL = 6, it returns the name of the context's font (see get_font).
 ;
+; For CL = 7 and 8, it reads and writes a port (see gfx_port).
+;
 ; Inputs:
 ;	As for ddvkd_getmode, or CL = 4, or CL = 5 and DX = mode (0Dh-13h),
-;	or CL = 6 and DX = position in the font's name
+;	or CL = 6 and DX = position in the font's name, or CL = 7 and DX =
+;	port, or CL = 8, DX = port, and CH = value
 ;
 ; Outputs:
 ;	As for ddvkd_getmode, or DX = the entry's selector (0 if none), or DX
 ;	= -1 if the adapter doesn't have that mode (unchanged if it does), or
-;	DX = a character of the font's name (0 if none)
+;	DX = a character of the font's name (0 if none), or DX = the byte read
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, DS
@@ -908,7 +911,8 @@ ggm3:	sub	dx,dx
 ggm8:	clc
 ggm9:	ret
 ggm5:	cmp	cl,6			; the font's name?
-	jne	ggm6			; no
+	jb	ggm6			; no
+	ja	gfx_port		; no, a port to read or write
 	jmp	get_font
 ggm6:	mov	cl,dl
 	call	chk_ega
@@ -916,6 +920,84 @@ ggm6:	mov	cl,dl
 	mov	dx,-1
 	jmp	ggm8
 ENDPROC	gfx_getmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; gfx_port (IOCTL_GETMODE, with CL = 7 or 8)
+;
+; Reads or writes one of the ports of the context's adapter, for a program in
+; protected mode, which can't (see COMMAND's INP and OUT).  The adapter shows
+; one context at a time, so the program waits until the context has the screen,
+; as it would to change the mode (see ddvkd_ioctl).
+;
+; A CRTC register takes two requests, one to select it and another to read or
+; write it, and we may move the cursor in between (or display another context),
+; which selects other registers, so we keep the context's last selection and
+; repeat it before the second request.
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = 7 to read port DX, or 8 to write CH to it
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if successful (DX = the byte read), or set if it's not one
+;	of the adapter's ports, or the wait was interrupted
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	gfx_getmode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	gfx_port
+	mov	bx,ds:[CT_PORT]		; BX = the CRTC's index port
+	mov	ax,dx
+	sub	ax,3B0h
+	cmp	bl,0B4h			; an MDA?
+	je	gpt1			; yes
+	sub	ax,3C0h - 3B0h
+	cmp	ax,20h			; no, so is it 3C0h-3DFh?
+	jmp	short gpt2
+gpt1:	cmp	ax,0Ch			; is it 3B0h-3BBh (3BCh is LPT1)?
+gpt2:	jb	gpt3			; yes
+	jmp	ddvkd_none
+gpt3:	cli
+	mov	ax,ds
+	call	chk_blocked		; does another context have the screen?
+	jc	gpt4			; yes
+	call	wait_focus
+	je	gpt6			; no wait was needed
+	jnc	gpt3			; the wait ended, so check again
+	jmp	short gpt5
+gpt4:	call	add_packet		; wait (as ddvkd_write does)
+	jnc	gpt3			; check again
+gpt5:	sti				; the wait was interrupted
+	mov	es:[di].DDP_STATUS,DDSTAT_ERROR + DDERR_WRFAULT
+	stc
+	ret
+gpt6:	mov	al,ds:[CT_CRTC].LB
+	dec	dx
+	cmp	dx,bx			; the CRTC's data port?
+	jne	gpt7			; no
+	out	dx,al			; yes, so select its register again
+gpt7:	inc	dx
+	mov	al,ch
+	cmp	cl,7			; read?
+	je	gpt8			; yes
+	out	dx,al
+	cmp	dx,bx			; the CRTC's index port?
+	jne	gpt9			; no
+	mov	ds:[CT_CRTC].LB,al	; yes, so remember the selection
+	jmp	short gpt9
+gpt8:	in	al,dx
+gpt9:	sti
+	mov	ah,0
+	xchg	dx,ax			; DX = the byte read, if any
+	clc
+	ret
+ENDPROC	gfx_port
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

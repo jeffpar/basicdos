@@ -374,7 +374,7 @@ ENDPROC	getCsrlin
 ;
 ; Used by "SCREEN(row,col[,z])" to return the character code at row and col
 ; (starting at 1), or as in MSBASIC, its attributes if z is non-zero.  A
-; position outside the console (or a STDOUT that isn't a console) is an
+; position outside the console (or a STDERR that isn't a console) is an
 ; illegal function call.
 ;
 ; Inputs:
@@ -406,8 +406,9 @@ DEFPROC	getScreen,FAR
 	jnz	gsc8			; no
 	mov	ch,dl			; CL = col, CH = row
 	sub	cx,0101h		; make them zero-based (0 is illegal)
-	mov	al,IOCTL_GETCHAR
-	call	ioctlCon		; DL = character, DH = attributes
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETCHAR
+	mov	bx,STDERR		; (PRINT # and :> redirect STDOUT)
+	int	21h			; DL = character, DH = attributes
 	jc	gsc8
 	mov	ax,[scrAttr].LW
 	or	ax,[scrAttr].HW		; attributes requested?

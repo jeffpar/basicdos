@@ -674,7 +674,7 @@ ENDPROC	showCursor
 ;	AX, BX, DX
 ;
 ; Called by:
-;	clearScreen, getCol, getMode, getScreen, gfxInit, restoreMode,
+;	clearScreen, getCol, getMode, gfxInit, restoreMode,
 ;	saveMode, setColor, setPos, setRows, setScreen, showCursor
 ;
 DEFPROC	ioctlCon

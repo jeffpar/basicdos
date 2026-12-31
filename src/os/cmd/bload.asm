@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS BLOAD and BSAVE Statements
+; BASIC-DOS BLOAD, BSAVE, and OUT Statements, INP Function, and PEEK Support
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -19,6 +19,7 @@
 	DOSFUNC equ 1
 	GFXDEFS equ 1
 	include	cmd.inc
+	include	bios.inc
 	include	gen.inc
 
 CODE    SEGMENT
@@ -100,10 +101,228 @@ DEFPROC	genBsave
 	stc
 	jne	gbs9
 	mov	si,offset bsave
-	mov	cl,2
+gbs2:	mov	cl,2
 	jmp	genLongs		; push the offset and the length
 gbs9:	ret
 ENDPROC	genBsave
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genOut
+;
+; Generate code for "OUT port,value".
+;
+; Inputs:
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	KEYWORD_TOKENS (OUT)
+;
+DEFPROC	genOut
+	mov	si,offset outPort
+	jmp	gbs2
+ENDPROC	genOut
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; inPort (INP)
+;
+; Returns the byte at an I/O port (see portIO).
+;
+; Inputs:
+;	32-bit return value
+;	32-bit port (popped)
+;
+; Outputs:
+;	32-bit return value updated
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	PREDEF_VARS (INP)
+;
+DEFPROC	inPort,FAR
+	RETVAR	retInp,dword
+	ARGVAR	inpPort,dword
+	ENTER
+	mov	ax,[inpPort].LW
+	mov	bx,[inpPort].HW
+	mov	cl,7			; CL = 7 to read
+	call	portIO
+	mov	[retInp].LW,ax
+	mov	[retInp].HW,0
+	LEAVE
+	RETURN
+ENDPROC	inPort
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; outPort
+;
+; Used by "OUT port,value" to write value (0-255) to an I/O port (see portIO).
+;
+; Inputs:
+;	2 32-bit args on stack
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	genOut
+;
+DEFPROC	outPort,FAR
+	pop	si
+	pop	di			; DI:SI = return address
+	pop	cx
+	pop	dx			; DX:CX = value
+	pop	ax
+	pop	bx			; BX:AX = port
+	push	di
+	push	si
+	or	dl,ch
+	or	dl,dh			; is the value 0-255?
+	jnz	pio8			; no
+	mov	ch,cl
+	mov	cl,8			; CL = 8 to write CH
+	call	portIO
+	ret
+ENDPROC	outPort
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; portIO
+;
+; Reads or writes a port: directly in real mode (or at ring 0), and otherwise
+; with the console's IOCTL_GETMODE, which has the same CL, and does that only
+; for its own video adapter's ports, while the console has the screen.  Any
+; other port (or a console with no adapter) is an "Illegal function call".
+;
+; Inputs:
+;	BX:AX = port (32-bit value; see chkWord)
+;	CL = 7 to read, or 8 to write CH
+;
+; Outputs:
+;	AX = byte read, if any
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	inPort, outPort
+;
+DEFPROC	portIO
+	call	chkWord
+	xchg	dx,ax			; DX = port
+	mov	ax,cs
+	cmp	ax,cs:[CODE_DS]		; real mode?
+	je	pio1			; yes
+	test	al,3			; ring 0?
+	jz	pio1			; yes
+	call	errMode			; AX = byte read
+	jnc	pio9
+pio8:	jmp	strIllegal
+pio1:	mov	al,ch
+	cmp	cl,7			; read?
+	je	pio2			; yes
+	out	dx,al
+	ret
+pio2:	in	al,dx
+	mov	ah,0
+pio9:	ret
+ENDPROC	portIO
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; errMode
+;
+; Issues the console's IOCTL_GETMODE, using STDERR, since PRINT # and :>
+; redirect STDOUT while they evaluate their values.
+;
+; Inputs:
+;	CL, CH, DX = IOCTL_GETMODE inputs
+;
+; Outputs:
+;	AX = result, if carry is clear
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	peekBios, portIO
+;
+DEFPROC	errMode
+	mov	ax,(DOS_HDL_IOCTL SHL 8) OR IOCTL_GETMODE
+	mov	bx,STDERR
+	int	21h
+	xchg	ax,dx
+	ret
+ENDPROC	errMode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; peekBios
+;
+; The BIOS data's video fields (eg, the mode at 449h) describe whichever
+; console used the BIOS last, so for a byte of the BIOS data from EQUIP_FLAG
+; up to CRT_MODE_SET (which includes them all), PEEK asks the console for
+; its own (see IOCTL_GETMODE); a console that can't say (eg, a terminal)
+; leaves the byte as it is.  A POKE there is still ignored in protected
+; mode, since the BIOS data is read-only (see pokeByte).
+;
+; Inputs:
+;	AX = byte at DEF SEG:offset
+;	BX = offset
+;
+; Outputs:
+;	AX = that byte, or the console's, if it's one of those
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	peekByte
+;
+DEFPROC	peekBios
+	mov	dx,bx			; DX = offset
+	mov	bx,ss:[PSP_HEAP]
+	mov	bx,ss:[bx].PEEK_SEG.HW
+	not	bx			; BX = DEF SEG segment (see defSeg)
+;
+; Only segments up to 46h reach those fields (the last one ends at 465h),
+; so a segment above that can be skipped, and shifting one that isn't gives
+; its address without losing any bits.
+;
+	cmp	bx,(BIOS_DATA + offset CRT_MODE_SET - offset RS232_BASE) SHR 4
+	ja	pbs9			; not those fields
+	push	cx
+	mov	cl,4
+	shl	bx,cl
+	add	dx,bx			; DX = address
+	jc	pbs8			; past 64K
+	sub	dx,BIOS_DATA + offset EQUIP_FLAG - offset RS232_BASE
+	cmp	dx,offset CRT_MODE_SET - offset EQUIP_FLAG
+	jae	pbs8			; not those fields
+	add	dx,offset EQUIP_FLAG - offset RS232_BASE
+	push	ax
+	mov	cl,3			; DX = offset in the BIOS data
+	call	errMode			; AX = the console's byte
+	pop	dx
+	jnc	pbs8
+	xchg	ax,dx			; (the console can't say)
+pbs8:	pop	cx
+pbs9:	ret
+ENDPROC	peekBios
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

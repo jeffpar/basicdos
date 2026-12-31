@@ -10,7 +10,7 @@ permalink: /docs/bdman/cmd/external/chkdsk/
 
 Checks the FAT and directories of *drive* (or the current drive): every file's and directory's cluster chain is followed, and any problems are reported.  Then CHKDSK reports the volume label (with its date and time), the number of clusters, with their size and the type of FAT (as [FORMAT](../format/) does), and the space on the drive: the total, the bad sectors, the hidden files, directories, and user files (each in whole clusters), the lost clusters, and the space available.  Lines that would report nothing (eg, bad sectors, on most disks) aren't displayed.
 
-`/V` lists the name of every file and directory as it's checked.
+`/V` lists the name of every file and directory as it's checked (a directory's subdirectories are checked after all of its files, starting with the last one).
 
 	CHKDSK A:
 	Volume BD-D40      created 10-23-2026 12:08a
@@ -34,20 +34,22 @@ CHKDSK can report these problems with a drive, and if it reports any of them, it
 
 ### Limits and Other Messages
 
-CHKDSK reads the volume directly (see [OPEN](../../basic/#open)), so it can't check directories beyond the first 3.5Gb of a volume, which it reports (*path* `is beyond the first 3.5Gb (not checked)`).  It can also keep track of only so many subdirectories, and reports any others (*path* `not checked (too many subdirectories)`).  The clusters of a directory that wasn't checked would look lost, so in either case, CHKDSK displays `Not all directories were checked, so lost clusters aren't reported`, and doesn't report any.
+CHKDSK reads the volume directly (see [OPEN](../../basic/#open)).  It can check any number of directories, but while it checks one, it can keep track of no more than about 300 others that it has found and not checked yet, and it reports any more than that (*path* `not checked (too many subdirectories)`).  The clusters of a directory that wasn't checked would look lost, so CHKDSK then displays `Not all directories were checked, so lost clusters aren't reported`, and doesn't report any.
 
-CHKDSK keeps the entire FAT in an array if the volume has no more than about 16,000 clusters (eg, a 32Mb volume with 2K clusters).  For a larger volume (eg, a FAT32 volume; see [Large Volumes](../format/#large-volumes)), it reads each FAT entry from the volume when it needs it, which is slower, and keeps a bit for each cluster in memory instead, which limits it to volumes with no more than about 520,000 clusters (just under 2Gb, with 4K clusters); a larger one displays `Unable to check drive` *drive* `(error 7)`.
+CHKDSK keeps the entire FAT in an array if the volume has no more than about 16,000 clusters (eg, a 32Mb volume with 2K clusters).  For a larger volume (eg, a FAT32 volume; see [Large Volumes](../format/#large-volumes)), it reads each FAT entry from the volume when it needs it, which is slower, and keeps a bit for each cluster in memory instead (eg, 160K for a 5Gb volume with 4K clusters).  That limits it to volumes with just under 2,048,000 clusters (about 7.8Gb, with 4K clusters).
 
 CHKDSK can't check a drive if it finds one of these problems:
 
 - `Drive not ready`
 - `Invalid drive`
+- `Not enough memory`
+- `Drive` *drive* `has too many clusters`
 - `Drive` *drive* `doesn't have a FAT volume`
 - `Unable to check drive` *drive* `(error` *n*`)`, for any other error
 
 Any argument other than a drive and `/V`, or more than one drive, is a [usage error](../../#usage-errors).
 
-ERRORLEVEL is set to 0 if CHKDSK checked the entire volume and found no problems, to the [runtime error](../../#exit-codes) number if the drive couldn't be read (eg, 71 for `Drive not ready`), and otherwise to 1.
+ERRORLEVEL is set to 0 if CHKDSK checked the entire volume and found no problems, to the [runtime error](../../#exit-codes) number if the drive couldn't be read (eg, 71 for `Drive not ready`, or 7 if there isn't enough memory or it has too many clusters), and otherwise to 1.
 
 Source: [CHKDSK.BAS](https://github.com/jeffpar/basicdos/blob/main/src/os/util/bas/CHKDSK.BAS)
 

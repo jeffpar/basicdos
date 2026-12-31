@@ -46,17 +46,17 @@ The filters (eg, FIND and SORT) set ERRORLEVEL to 2 if a file couldn't be opened
 
 | Command | Category | Command | Category |
 |---------|----------|---------|----------|
-| [AUTO](system/#auto) | System | [LOAD](disk/#load) | Disk |
-| [BEEP](device/sound/#beep) | Sound | [LOCATE](device/screen/#locate) | Screen |
-| [CD](disk/#cd) | Disk | [LPRINT](device/screen/#lprint) | Screen |
-| [CHAIN](basic/#chain) | BASIC | [MD](disk/#md) | Disk |
-| [CIRCLE](device/graphics/#circle) | Graphics | [MEM](system/#mem) | System |
-| [CLEAR](basic/#clear) | BASIC | [MERGE](disk/#merge) | Disk |
-| [CLS](device/screen/#cls) | Screen | [MOUSE](device/mouse/#mouse) | Mouse |
-| [COLOR](device/screen/#color) | Screen | [NEW](system/#new) | System |
-| [COMMON](basic/#common) | BASIC | [NEXT](basic/#for) | BASIC |
-| [COPY](disk/#copy) | Disk | [ON](basic/#on) | BASIC |
-| [DATA](basic/#data) | BASIC | [OPTION BASE](basic/#option-base) | BASIC |
+| [AUTO](system/#auto) | System | [LOCATE](device/screen/#locate) | Screen |
+| [BEEP](device/sound/#beep) | Sound | [LPRINT](device/screen/#lprint) | Screen |
+| [CD](disk/#cd) | Disk | [MD](disk/#md) | Disk |
+| [CHAIN](basic/#chain) | BASIC | [MEM](system/#mem) | System |
+| [CIRCLE](device/graphics/#circle) | Graphics | [MERGE](disk/#merge) | Disk |
+| [CLEAR](basic/#clear) | BASIC | [MOUSE](device/mouse/#mouse) | Mouse |
+| [CLS](device/screen/#cls) | Screen | [NEW](system/#new) | System |
+| [COLOR](device/screen/#color) | Screen | [NEXT](basic/#for) | BASIC |
+| [COMMON](basic/#common) | BASIC | [ON](basic/#on) | BASIC |
+| [COPY](disk/#copy) | Disk | [OPTION BASE](basic/#option-base) | BASIC |
+| [DATA](basic/#data) | BASIC | [OUT](basic/#out) | BASIC |
 | [DATE](device/clock/#date) | Clock | [PAINT](device/graphics/#paint) | Graphics |
 | [DEF](basic/def/) | BASIC | [PLAY](device/sound/#play) | Sound |
 | [DEF SEG](basic/#def-seg) | BASIC | [POKE](basic/#poke) | BASIC |
@@ -86,6 +86,7 @@ The filters (eg, FIND and SORT) set ERRORLEVEL to 2 if a file couldn't be opened
 | [LINE](device/graphics/#line) | Graphics | [WHILE](basic/#while) | BASIC |
 | [LIST](system/#list) | System | [WIDTH](device/screen/#width) | Screen |
 | [LLIST](system/#llist) | System | [WINDOW](device/graphics/#window) | Graphics |
+| [LOAD](disk/#load) | Disk | | |
 See [BASIC Functions](basic/func/) for the list of functions and predefined constants.
 
 ### Not Yet Supported
@@ -93,8 +94,8 @@ See [BASIC Functions](basic/func/) for the list of functions and predefined cons
 The following commands, statements, and functions from PC DOS and IBM PC BASIC aren't supported yet:
 
 - PC DOS commands: DISKCOMP and PRINT (background printing); the other PC DOS 1.00 utilities (eg, CHKDSK, DISKCOPY, FORMAT, and SYS) are BASIC programs in the BD\\BAS directory (see [External Commands](external/))
-- BASIC statements: CALL, CHAIN's DELETE option, CONT, DEF USR, OUT, PCOPY, RUN's R option, TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
-- BASIC functions: INP, STICK, STRIG, USR, VARPTR, and VARPTR$
+- BASIC statements: CALL, CHAIN's DELETE option, CONT, DEF USR, PCOPY, RUN's R option, TRON, TROFF, WAIT, WIDTH LPRINT, and ON COM, ON PEN, ON PLAY, and ON STRIG event trapping
+- BASIC functions: STICK, STRIG, USR, VARPTR, and VARPTR$
 
 Some features of PC DOS and IBM PC BASIC aren't planned at all, such as PAUSE and the rest of PC DOS's batch file syntax (BAT files are BASIC programs; see [Batch Files](../lang/#batch-files)), CTTY (see [CON=](../cfg/#con)), and most of PRINT USING (only its numeric `#` fields are supported; see [How to replace PRINT USING](device/screen/#how-to-replace-print-using)).
 

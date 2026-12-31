@@ -393,7 +393,26 @@ hi0:	mov	[bp].REG_DX,ax
 ; For a file, IOCTL_OUTSTATUS fails with the error that write_handle recorded,
 ; if any, and clears it, as a printer's driver does for its last write error.
 ;
-hi1:	cmp	al,IOCTL_OUTSTATUS	; check output status?
+hi1:
+	IFDEF	DOS32
+;
+; For a volume, IOCTL_SETDATA makes sector CX:DX its new origin (SFB_CLN):
+; the handle's positions and size are then relative to it, so that sectors
+; beyond the first 4GB can be read (and written).
+;
+	cmp	al,IOCTL_SETDATA	; set device data?
+	jne	hi1d			; no
+	test	[bx].SFB_ATTR,DIRATTR_VOLUME
+	jz	hi1d			; not a volume
+	mov	[bx].SFB_CLN.LW,dx
+	mov	[bx].SFB_CLN.HW,cx
+	X32I	<mov [bx].SFB_CURPOS.LW,0>,0
+	call	vol_init		; set the size from there
+	clc
+	ret
+hi1d:
+	ENDIF
+	cmp	al,IOCTL_OUTSTATUS	; check output status?
 	jne	hi1c			; no
 	cmp	[bx].SFB_DRIVE,0	; device?
 	jl	hi2			; yes
@@ -683,15 +702,13 @@ so8a:	mov	ax,ERR_NOHANDLE
 	jmp	short so9
 ;
 ; A volume's SFB is marked with DIRATTR_VOLUME, and its size is the size of
-; the entire volume.
+; the entire volume (whose origin, in BDOS32, is sector 0; see hdl_ioctl).
 ;
 so8b:	mov	[bx].SFB_ATTR,DIRATTR_VOLUME
-	mov	al,[bx].SFB_DRIVE
-	mov	ah,size BPBEX
-	mul	ah
-	add	ax,[bpb_table]._OFF
-	xchg	di,ax			; DI -> BPB (chk_volume checked it)
-	call	vol_size
+	IFDEF	DOS32
+	X32I	<mov [bx].SFB_CLN.LW,0>,0
+	ENDIF
+	call	vol_init		; (chk_volume checked its BPB)
 	clc				; return new SFB
 	jmp	short so9
 ;
@@ -1157,7 +1174,8 @@ DEFPROC	vol_io,DOS
 	X32	<mov ax,[bx].SFB_CURPOS.LW>
 	mov	dx,ax
 	and	dx,511			; DX = offset
-	db	66h,0C1h,0E8h,9		; SHR EAX,9 (EAX = LBA)
+	db	66h,0C1h,0E8h,9		; SHR EAX,9
+	X32	<add ax,[bx].SFB_CLN.LW>; EAX = LBA (from the origin)
 	ELSE
 	mov	ax,word ptr [bx].SFB_CURPOS+1
 	mov	dl,byte ptr [bx].SFB_CURPOS+3
@@ -1188,23 +1206,30 @@ ENDPROC	vol_io
 ; Sets the size of a volume's SFB from its BPB; the size is zero if the
 ; media is unknown (BPB_SECBYTES is zero).  BDOS32 uses the BPB's original
 ; fields, since IOCTL_SETPARMS doesn't set the 32-bit ones (see set_bpb32),
-; and only the first 4GB of a larger volume can be read (or written).
+; and only the first 4GB from the volume's origin (see hdl_ioctl) can be read
+; (or written).  vol_init, which finds the volume's BPB, falls into it.
 ;
 ; Inputs:
 ;	BX -> SFB
-;	DI -> BPB
+;	DI -> BPB (vol_size only)
 ;
 ; Outputs:
 ;	SFB_SIZE set
 ;
 ; Modifies:
-;	AX, DX
+;	AX, DX (and DI, for vol_init)
 ;
 ; Called by:
-;	sfb_open, vol_io
+;	hdl_ioctl (via vol_init), sfb_open (via vol_init), vol_io
 ;
-DEFPROC	vol_size,DOS
+DEFPROC	vol_init,DOS
 	ASSUMES	<DS,DOS>,<ES,NOTHING>
+	mov	al,[bx].SFB_DRIVE
+	mov	ah,size BPBEX
+	mul	ah
+	add	ax,[bpb_table]._OFF
+	xchg	di,ax			; DI -> BPB
+	DEFLBL	vol_size,near
 	IFDEF	DOS32
 	X32	<sub ax,ax>
 	X32	<sub dx,dx>
@@ -1212,7 +1237,10 @@ DEFPROC	vol_size,DOS
 	test	ax,ax
 	jnz	vs1
 	X32	<mov ax,[di].BPB_LARGESECS.LW>
-vs1:	mov	dx,[di].BPB_SECBYTES
+vs1:	X32	<sub ax,[bx].SFB_CLN.LW>; subtract the origin
+	jnb	vs1a
+	X32	<sub ax,ax>		; (it's beyond the end)
+vs1a:	mov	dx,[di].BPB_SECBYTES
 	X32	<mul dx>
 	jnc	vs2
 	X32I	<mov ax,-512>,-1	; it's 4GB or more
@@ -1234,7 +1262,7 @@ vs1:	push	dx
 	mov	[bx].SFB_SIZE.HW,dx
 	ENDIF
 	ret
-ENDPROC	vol_size
+ENDPROC	vol_init
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

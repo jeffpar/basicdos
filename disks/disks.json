@@ -173,13 +173,14 @@
       "comment": [
         "The Serial Debugger diskette is the only demo diskette with BD/BAS, since its pages load the Tests diskette,",
         "which has no room for it, in drive B:, and some of their machines have no hard disk (or an empty one, which",
-        "FORMAT sets up).  It leaves out the networking utilities, and ATTRIB.BAS, COMP.BAS, DISKCOPY.BAS,",
+        "FORMAT sets up).  It leaves out the networking utilities, VI.COM, ATTRIB.BAS, COMP.BAS, DISKCOPY.BAS,",
         "HEXDUMP.BAS, LABEL.BAS, LS.BAS, TOUCH.BAS, TREE.BAS, and VOL.BAS, and the font OS214.FNT, to leave room (its",
-        "DEBUG copy is full, and a disk that doesn't fit isn't updated)."
+        "DEBUG copy is nearly full, and a disk that doesn't fit isn't updated)."
       ],
       "config": "./machines/demos/bd/hd/debug/BDSYS",
       "title": "BASIC-DOS Serial Debugger Demo",
       "folders": [ "demo", {
+        "BD/BIN": [ "[BD/BIN]", "-SERVER.COM", "-VI.COM" ],
         "BD/BAS": [ "[BD/BAS]", "-ATTRIB.BAS", "-COMP.BAS", "-DISKCOPY.BAS", "-FETCH.BAS", "-FTP.BAS", "-HEXDUMP.BAS", "-LABEL.BAS", "-LS.BAS", "-NET.BAS", "-PING.BAS", "-TERM.BAS", "-TOUCH.BAS", "-TREE.BAS", "-VOL.BAS", "-WEB.BAS" ],
         "BD/FNT": [ "[BD/FNT]", "-OS214.FNT" ]
       } ]
@@ -261,12 +262,12 @@
         "COMPAQ MS-DOS 1.10 diskette (five BASIC programs and the two screens they load, with their original date) in",
         "BD/DEMOS/COMPAQ, which its BDSYS runs.  To make room for them, it leaves out what a 256K 8088 machine",
         "with a monochrome display can't use (COMMAND.OVL, V86.COM, the fonts, and VDISK.SYS, which its BDSYS",
-        "doesn't load), along with ARCHIVE.COM, MSDOS.COM, and VI.COM."
+        "doesn't load), along with ARCHIVE.COM, MSDOS.COM, SED.COM, and VI.COM."
       ],
       "config": "./machines/demos/bd/portable/BDSYS",
       "title": "BASIC-DOS COMPAQ Demo",
       "folders": [ "demo", {
-        "BD/BIN": [ "[BD/BIN]", "-COMMAND.OVL", "-ARCHIVE.COM", "-MSDOS.COM", "-SERVER.COM", "-V86.COM", "-VI.COM" ],
+        "BD/BIN": [ "[BD/BIN]", "-COMMAND.OVL", "-ARCHIVE.COM", "-MSDOS.COM", "-SED.COM", "-SERVER.COM", "-V86.COM", "-VI.COM" ],
         "BD/FNT": null,
         "BD/SYS": null,
         "BD/DEMOS/COMPAQ": [ "./machines/demos/bd/portable/demo/*" ]
@@ -322,13 +323,13 @@
         "for them; it can be loaded in drive B: of any demo, and it has BD/DLL (which DLLTESTS imports) and BD/DEMOS,",
         "too, so that it can take the place of release Disk 2 there (eg, for the Serial Debugger diskette, which runs",
         "B:\\BD\\DEMOS\\HELLO).  CDTESTS.BAS, which needs a CD-ROM drive, and GFXTESTS.BAS are only on the hard",
-        "disk, to save room."
+        "disk, and MBROT.BAS isn't here, either, to save room."
       ],
       "title": "BASIC-DOS Tests",
       "data": true,
       "folders": {
         "BD/DLL": [ "[BD/DLL]" ],
-        "BD/DEMOS": [ "[BD/DEMOS]" ],
+        "BD/DEMOS": [ "[BD/DEMOS]", "-MBROT.BAS" ],
         "TESTS": [ "[TESTS]" ],
         "TESTS/REGRESS": [ "[TESTS/REGRESS]" ],
         "TESTS/MISC": [ "[TESTS/MISC]", "-CDTESTS.BAS", "-GFXTESTS.BAS" ],

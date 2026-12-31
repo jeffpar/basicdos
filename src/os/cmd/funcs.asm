@@ -23,7 +23,7 @@ CODE    SEGMENT
 	EXTNEAR	<strLCase,strLeft,strLen,strMid,strOct,strRight,strSpace>
 	EXTNEAR	<strStr,strString,strTime,strUCase,strVal,strCurDir,strPath>
 	EXTNEAR	<getExists,strDir,getDos,gfxPoint,gfxPmap,getLpos,strInput>
-	EXTNEAR	<getTimer,strPrompt,strHistory>
+	EXTNEAR	<getTimer,strPrompt,strHistory,inPort>
 ;
 ; PREDEF_VARS is preceded by the offsets of its first names of 4, 5, 6, and 7
 ; or more characters, where findVar starts searching for a name that long.
@@ -95,6 +95,10 @@ CODE    SEGMENT
 	db	VAR_STR,1
 	db	VAR_LONG,PARM_REQUIRED
 	dw	offset strHex,0
+	db	VAR_FUNC + 3,"INP"
+	db	VAR_LONG,1
+	db	VAR_LONG,PARM_REQUIRED
+	dw	offset inPort,0
 	db	VAR_FUNC + 3,"LEN"
 	db	VAR_LONG,1
 	db	VAR_STR,PARM_REQUIRED

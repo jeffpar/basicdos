@@ -28,6 +28,7 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<find_dirent>
 	IFDEF	DOS32
 	EXTNEAR	<get_dcln,set_bpb32,lfn_init,lfn_mode,lfn_scan>
+	EXTWORD	<walk_bpb,walk_idx,walk_dir,walk_cur>
 	ENDIF
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -67,6 +68,12 @@ DEFPROC	dsk_flush,DOS
 	X32	<push dx>
 	X32	<sub dx,dx>		; DX = 1st LBA
 	X32I	<mov cx,-1>,-1		; CX = # LBAs (all)
+	push	ds
+	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+	mov	[walk_bpb],dx		; dir_lba's last walk may be wrong now
+	pop	ds
+	ASSUME	DS:NOTHING
 	call	zap_buffers
 	X32	<pop dx>
 	ELSE
@@ -576,7 +583,6 @@ gd1:
 	IFDEF	DOS32
 	call	lfn_mode		; are we looking for an LFN?
 	je	gd2			; yes, so start at the 1st sector
-	ENDIF
 	call	get_dircln
 	xchg	si,ax			; SI = directory
 	mov	al,es:[di].BPB_DRIVE	; AL = drive #
@@ -587,13 +593,8 @@ gd1a:	cmp	ds:[BUF_TYPE],(offset DIR_BUFHDR - offset FAT_BUFHDR) AND 0FFh
 	jne	gd1b			; not a DIR buffer
 	cmp	ds:[BUF_DRIVE],al
 	jne	gd1b
-	IFDEF	DOS32
 	X32	<cmp ds:[BUF_LBA],0>	; is the buffer valid?
 	je	gd1b			; no
-	ELSE
-	cmp	ds:[BUF_LBAHI],0	; is the buffer valid?
-	jl	gd1b			; no
-	ENDIF
 	cmp	ds:[BUF_DIRCLN],si	; is the buffer from this directory?
 	jne	gd1b			; no
 	mov	bp,ds:[BUF_DIRREL]	; yes, so start with its sector
@@ -602,6 +603,12 @@ gd1b:	cmp	ds:[BUF_NEXT],dx	; looped back around?
 	je	gd2			; yes
 	mov	ds,ds:[BUF_NEXT]
 	jmp	gd1a
+	ELSE
+	mov	dx,-1			; DX = -1 (any sector)
+	call	dir_buf			; DS -> BUFHDR
+	jc	gd2			; there isn't one
+	mov	bp,ds:[BUF_DIRREL]	; start with its sector
+	ENDIF
 gd2:	mov	dx,bp
 ;
 ; End of initialization code, beginning of main loop.
@@ -625,9 +632,12 @@ gd3a:	push	dx
 	jmp	gd9
 	ENDIF
 	ASSUME	DS:BIOS
-gd4:	call	get_dircln		; record the buffer's directory
-	mov	ds:[BUF_DIRCLN],ax
+gd4:
+	IFDEF	DOS32
+	call	get_dircln		; record the buffer's directory
+	mov	ds:[BUF_DIRCLN],ax	; (as read_dir does in BDOS)
 	mov	ds:[BUF_DIRREL],dx
+	ENDIF
 
 	mov	ax,es:[di].BPB_SECBYTES
 	add	ax,si			; AX -> end of sector data
@@ -768,6 +778,11 @@ ENDPROC	get_dircln
 ; Get the LBA of a sector of the directory in SCB_DIRCLN.  The root directory
 ; occupies a fixed range of sectors, whereas a subdirectory is a cluster chain.
 ;
+; BDOS32 continues from the cluster where the last walk ended, if it can,
+; because a large volume's directory can have each cluster's FAT entry in a
+; different sector, and once there are more of those than buffers, walking the
+; entire chain for every DIRENT would read all of them from the disk each time.
+;
 ; Inputs:
 ;	DX = relative sector # within the directory
 ;	DI -> BPB
@@ -790,6 +805,9 @@ DEFPROC	dir_lba,DOS
 	IFDEF	DOS32
 	X32	<push dx>
 	ZX32	dx
+	push	ds
+	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
 	ENDIF
 	call	get_dircln		; AX = directory
 	X32	<test ax,ax>		; root directory?
@@ -813,6 +831,20 @@ dl2:	mov	bx,dx			; BX = relative sector #
 	shr	dx,cl
 	xchg	cx,dx			; CX = cluster index
 	X32	<xchg dx,ax>		; DX = 1st cluster
+	IFDEF	DOS32
+	cmp	di,[walk_bpb]		; same volume as the last walk?
+	jne	dl2a			; no
+	X32	<cmp dx,[walk_dir]>	; same directory?
+	jne	dl2a			; no
+	cmp	cx,[walk_idx]		; at or after the last cluster?
+	jae	dl2b			; yes
+dl2a:	mov	[walk_bpb],di		; no, so start with the 1st cluster
+	X32	<mov [walk_dir],dx>
+	X32	<mov [walk_cur],dx>
+	mov	[walk_idx],0
+dl2b:	X32	<mov dx,[walk_cur]>
+	sub	cx,[walk_idx]		; CX = # clusters after that one
+	ENDIF
 dl3:	call	chk_cln			; valid cluster (AX = DX - 2)?
 	jae	dl7			; no, so we've reached the end
 	jcxz	dl4
@@ -822,7 +854,11 @@ dl3:	call	chk_cln			; valid cluster (AX = DX - 2)?
 	jmp	dl3
 dl4:
 	IFDEF	DOS32
+	X32	<mov [walk_cur],dx>	; save where this walk ended
 	mov	cl,cs:[di].BPB_CLUSLOG2
+	mov	dx,bx
+	shr	dx,cl
+	mov	[walk_idx],dx
 	X32	<shl ax,cl>
 	X32	<add ax,cs:[di].BPB_LBADATA>; AX = cluster's 1st LBA
 	mov	dl,cs:[di].BPB_CLUSSECS
@@ -848,6 +884,8 @@ dl7:	mov	ax,ERR_NOFILE
 dl8:	clc
 dl9:
 	IFDEF	DOS32
+	pop	ds
+	ASSUME	DS:NOTHING
 	X32	<pop dx>
 	ENDIF
 	X32	<pop cx>
@@ -862,6 +900,11 @@ ENDPROC	dir_lba
 ;
 ; Read a sector of the directory in SCB_DIRCLN.  Its read_lba entry reads the
 ; directory sector at the LBA in DX:AX (and modifies DX).
+;
+; If a buffer has the sector (see dir_buf), then so is its LBA, and we don't
+; have to walk the directory's clusters to find it.  Otherwise, a search would
+; walk them for every DIRENT, and a large directory's FAT entries can be in
+; more sectors than there are buffers.
 ;
 ; Inputs:
 ;	DX = relative sector # within the directory
@@ -880,12 +923,69 @@ ENDPROC	dir_lba
 DEFPROC	read_dir,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
 	push	dx
-	call	dir_lba			; DX:AX = LBA
+	call	dir_buf			; DS -> BUFHDR
+	jc	rd1			; there isn't one
+	mov	ax,ds:[BUF_LBA]
+	mov	dl,ds:[BUF_LBAHI]	; DX:AX = LBA (read_lba ignores DH)
+	jmp	short rd2
+rd1:	call	dir_lba			; DX:AX = LBA
+	jc	rd3
+rd2:	call	read_lba
+rd3:	pop	dx
 	jc	rd9
-	call	read_lba
-rd9:	pop	dx
-	ret
+	call	get_dircln		; record the buffer's directory
+	mov	ds:[BUF_DIRCLN],ax	; (carry is still clear)
+	mov	ds:[BUF_DIRREL],dx
+rd9:	ret
 ENDPROC	read_dir
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dir_buf
+;
+; Finds a buffer with a sector of the directory in SCB_DIRCLN.  read_dir
+; records each buffer's directory and relative sector #, and that remains true
+; as long as the buffer is valid, because read_buffer clears BUF_DIRCLN when it
+; reuses a buffer, a directory's clusters never change (one can only be added),
+; and dsk_rmdir discards the drive's buffers.
+;
+; Inputs:
+;	DX = relative sector # within the directory, or -1 for any
+;	DI -> BPB
+;
+; Outputs:
+;	Carry clear if there is one, DS -> BUFHDR; otherwise, carry set
+;
+; Modifies:
+;	AX, SI, DS
+;
+; Called by:
+;	get_dirent, read_dir
+;
+DEFPROC	dir_buf,DOS
+	ASSUMES	<DS,NOTHING>,<ES,NOTHING>
+	push	cx
+	call	get_dircln		; AX = directory
+	mov	cl,cs:[di].BPB_DRIVE	; CL = drive #
+	mov	si,cs:[buf_head]
+df1:	mov	ds,si
+	cmp	ds:[BUF_DIRCLN],ax	; from this directory?
+	jne	df2			; no
+	cmp	ds:[BUF_DRIVE],cl	; and this drive?
+	jne	df2			; no
+	cmp	ds:[BUF_LBAHI],0	; is the buffer valid?
+	jl	df2			; no
+	test	dx,dx			; any sector?
+	jl	df3			; yes (and carry is clear)
+	cmp	ds:[BUF_DIRREL],dx	; the right sector?
+	je	df3			; yes (and carry is clear)
+df2:	mov	si,ds:[BUF_NEXT]
+	cmp	si,cs:[buf_head]	; looped back around?
+	jne	df1			; no
+	stc
+df3:	pop	cx
+	ret
+ENDPROC	dir_buf
 
 DEFPROC	read_lba,DOS
 	ASSUMES	<DS,NOTHING>,<ES,NOTHING>

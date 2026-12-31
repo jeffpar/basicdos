@@ -43,7 +43,7 @@ Returns *x* as a double.  CSNG is the same, since all floating-point values are 
 Replaces the running program with BAS *file* and runs it (at *line*, if given), clearing variables unless ALL is given.  With MERGE, the file's lines are added to the program instead.
 
 [e]CHKDSK [*drive*:] [~V]
-Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints its type of FAT, its cluster size, and the space used and available.  Limited to FAT volumes with less than 520,000 clusters.  On the release diskettes, CHKDSK is on Disk 2.
+Checks the FAT and directories of *drive* (or the current drive), reports any problems (without fixing them), and prints its type of FAT, its cluster size, and the space used and available.  Limited to FAT volumes with less than 2,000,000 clusters.  CHKDSK is on release Disk 2.
 Options:\
 	~V  List every file
 
@@ -79,7 +79,7 @@ Options:\
 Lists the variables (and with (), arrays) that CHAIN passes to the next program.  It must come before the CHAIN.
 
 [e]COMP *file1* *file2*
-Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  On the release diskettes, COMP is on Disk 2.
+Compares each file matching *file1* with *file2* (or the file with the same name, if *file2* is a drive or directory), and prints the offset and bytes of each difference, up to 10.  COMP is on release Disk 2.
 
 [c]COPY *input* [*output*] [~S] [~Y]
 Copies *input* (a file, or a device, such as CON:) to *output* (a file or device, or the current directory if omitted), or with wildcards, every matching file (eg, COPY B:\*.BAS).  Files joined by + are combined (eg, COPY A.BIN+B.BIN C.BIN).  An ARC or ZIP file can be used like a directory (eg, COPY FOO.ZIP\*.TXT B: or COPY *.TXT FOO.ZIP\), and so can an IMG file, as the input (eg, COPY DISK.IMG\ B: ~S).  A COPY typed at the prompt asks before overwriting a file: enter Y (yes), N (no, skip the file), or A (yes to all).  There are some restrictions on low-memory systems (see HELP CORE).
@@ -164,7 +164,7 @@ Options:\
 Returns the first file or directory matching *filespec* (or with no *filespec*, the next match), or an empty string if there are no more.  For a match F$, ASC(F$) is its attributes, CVI(MID$(F$,2)) its time, CVI(MID$(F$,4)) its date, CVL(MID$(F$,6)) its size, and MID$(F$,10) its name.
 
 [e]DISKCOPY [*drive1*: [*drive2*:]]
-Copies the diskette in *drive1* (or the current drive) to the diskette in *drive2* (or *drive1*, asking for each diskette in turn), formatting it as it goes.  On the release diskettes, DISKCOPY is on Disk 2.
+Copies the diskette in *drive1* (or the current drive) to the diskette in *drive2* (or *drive1*, asking for each diskette in turn), formatting it as it goes.  DISKCOPY is on release Disk 2.
 
 [b]DOS *ax*[,*bx*[,*cx*[,*dx*|*string*]]]
 Calls DOS (INT 21h) with the values in registers AX, BX, CX, and DX (omitted values are zero), or with DS:DX pointing to *string* (eg, DOS &H4301,0,1,F$ makes file F$ read-only).  A DOS error is a runtime error.
@@ -220,7 +220,7 @@ Returns e (2.71828...) raised to the power of *x*.
 Constant equal to 0.  See also TRUE.
 
 [e]FETCH [~B] [~C[:*device*]] [~H] [http[s]://]*host*[:*port*][/*path*]
-Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else a modem.  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").  Lines of text all end with CR/LF, and binary data isn't printed on a console unless you agree.  On the release diskettes, FETCH is on Disk 2.
+Prints a web page from *host* (port 80, unless *port* is given) through the TCP: device (see OPEN), which uses a network adapter (see NE2000.SYS), or else a modem.  Quote an address that has a port (eg, FETCH "basicdos.com:80/LICENSE.txt").  Lines of text all end with CR/LF, and binary data isn't printed on a console unless you agree.  FETCH is on release Disk 2.
 Options:\
 	~B  Treat data as binary (use as-is)\
 	~C  Use a modem on *device* (default is COM2)\
@@ -246,7 +246,7 @@ Executes the lines up to the matching NEXT repeatedly, adding *step* (default 1)
 
 [e]FORMAT *drive*: [~S] [~V[:*label*]] [~F:*size*] [~1] [~8] [~A:*size*] [~R:*entries*] [~FAT16]\
 or FORMAT *file* [*size*] [~V[:*label*]] [~A:*size*] [~R:*entries*]
-Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  On an 80386 with BDOS32.SYS, new hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16).  On the release diskettes, FORMAT is on Disk 2.
+Formats the diskette or hard disk volume in *drive*, or makes *file* a disk image of *size* K (*size* can be omitted if the disk image already exists).  ~1 and ~8 are for 360K diskettes only.  On an 80386 with BDOS32.SYS, new hard disk volumes over 32Mb use FAT32 (or with ~FAT16, FAT16).  FORMAT is on release Disk 2.
 Options:\
 	~S          Run SYS to make it bootable\
 	~V          Ask for a label\
@@ -262,7 +262,7 @@ Options:\
 Compacts string memory and returns the number of bytes available, or if *x* is negative, the number of bytes owned by this session.
 
 [e]FTP [*host*]
-Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands (eg, DIR, CD *dir*, GET *file* [*local*], and QUIT).  On the release diskettes, FTP is on Disk 2.
+Gets files from an FTP server (eg, ftp.bitsavers.org, through the network; see FETCH), logging in as anonymous unless another name is typed.  At its ftp> prompt, ? lists its commands (eg, DIR, CD *dir*, GET *file* [*local*], and QUIT).  FTP is on release Disk 2.
 
 [b+]GET (*x1*,*y1*)-(*x2*,*y2*),*array* or GET #*n*[,*record*]
 Stores the pixels of the specified rectangle in an integer or double *array* (see PUT), or in a string array, whose strings it replaces.
@@ -289,7 +289,7 @@ Categories:\
 Returns the hexadecimal representation of the integer *n* (eg, HEX$(255) is FF).
 
 [e]HEXDUMP *file* [~S *offset*] [~N *length*]
-Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  On the release diskettes, HEXDUMP is on Disk 2.
+Prints the bytes of *file* in hex and as characters, 16 per line (8 on a console narrower than 76 columns).  HEXDUMP is on release Disk 2.
 Options:\
 	~S *offset*  Start at *offset*\
 	~N *length*  Print *length* bytes
@@ -302,6 +302,9 @@ Executes the statements after THEN if the *expression* is TRUE (non-zero), or ot
 
 [f]INKEY$
 Returns the next key pressed, without waiting (an empty string if no key was pressed).  An extended key (eg, a cursor key) is a null and the key's scan code.
+
+[f+]INP(*port*)
+Returns the byte read from I/O *port* (see OUT).
 
 [b]INPUT[;] [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
 Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.  A semicolon right after INPUT keeps the cursor on the same line when the input ends.
@@ -342,7 +345,7 @@ CTRL-C and CTRL-BREAK end programs unless intercepted; CTRL-ALT-DEL does the sam
 Ends the program(s) in *session* (run START for a list of sessions).  The associated console is also closed unless it was started by BDSYS.
 
 [e]LABEL [*drive*:][*label*]
-Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  On the release diskettes, LABEL is on Disk 2.
+Gives *drive* (or the current drive) a volume label, or without a *label*, prints the current label and asks for a new one.  LABEL is on release Disk 2.
 
 [f]LCASE$(*string*)
 Returns *string* with all upper-case letters converted to lower-case.
@@ -394,7 +397,7 @@ Returns the printer's current column, starting at 1 (*n* is ignored).
 Prints like PRINT, but to the printer (PRN, normally LPT1).
 
 [e]LS [~1ALRSTZ] [*filespec*]...
-Lists the files matching each *filespec*, and then the files in each directory (or the current directory), sorted by name, in columns.  On the release diskettes, LS is on Disk 2.
+Lists the files matching each *filespec*, and then the files in each directory (or the current directory), sorted by name, in columns.  LS is on release Disk 2.
 Options:\
 	~1  List one name per line\
 	~A  List hidden files\
@@ -436,7 +439,7 @@ Returns a 4-byte string containing the integer *n* (see CVL), for a random acces
 
 [e]MODE [*device*:[*options*]]
 Displays available devices or sets device *options*.
-On the release diskettes, MODE is on Disk 2.
+MODE is on release Disk 2.
 CON: options:\
 	*cols*[,*rows*[,*font*]]\
 	[COLS=*cols*] [LINES=*rows*] [FONT=*font*]\
@@ -476,7 +479,7 @@ Options:\
 	~V  Print the adapter's port and address (or why it isn't loaded)
 
 [e]NET USE [*drive*: \\*host*\*share* [*pw*|*] [~U:*user*]|*drive*: ~D] or NET STAT
-Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.  On the release diskettes, NET is on Disk 2.
+Connects the network drive (see SMB.SYS) to a share on a server through the network (see FETCH), eg, NET USE D: \\BASICDOS.COM\WORK.  If the share needs a password (up to 20 characters), it follows the share, or * asks for it.  NET USE alone prints the drive's connection.  NET STAT prints the network's addresses and the adapter's and TCP.SYS's packet counters.  NET is on release Disk 2.
 Options:\
 	~D  Disconnect the drive
 	~U:*user*  Log in as *user*
@@ -501,6 +504,9 @@ Opens *file* as file number *n* (1-4) for reading (INPUT), writing (OUTPUT), or 
 [b]OPTION BASE 0|1
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
 
+[b+]OUT *port*,*value*
+Writes *value* (0-255) to I/O *port*.  In protected mode, only the console's own video ports (eg, &H3D4) can be used, while it has the screen (until then, the program waits).
+
 [b+]PAINT (*x*,*y*)[,[*paint*][,[*border*][,*background*]]]
 Fills the area around *x*,*y* with the *paint* color (or in SCREEN 1 and 2, a tile string), up to the *border* color (which defaults to the *paint* color).
 
@@ -511,7 +517,7 @@ Contains directories separated by semicolons (eg, PATH$ = "C:\BD\BIN;C:\BD\BAS")
 Returns the byte at *offset* in the segment set by DEF SEG (255 past the end of a console's screen, or where there's no memory, in protected mode).  The BIOS data's video fields (eg, the mode at &H449 with DEF SEG=0) are the console's own.
 
 [e]PING [~N:*count*] *host*
-Sends *count* (4 by default) ICMP echo requests to *host*, a second apart, and prints the time of each reply, through the network (see FETCH).  On the release diskettes, PING is on Disk 2.
+Sends *count* (4 by default) ICMP echo requests to *host*, a second apart, and prints the time of each reply, through the network (see FETCH).  PING is on release Disk 2.
 Options:\
 	~N  The number of requests
 
@@ -650,7 +656,7 @@ Options:\
 	~N  Don't print each line
 
 [e]SERVER *path*[=*name*][,*password*]... [~N[:*name*]] [~R]
-Shares directories (or drives) with other computers on the network (see FETCH), until CTRL-C ends it, eg, SERVER C:\WORK, which another BASIC-DOS computer connects to with NET USE.  A share's name is *name*, or the last name in *path*.  Anyone on the network can use a share without a *password* (up to 14 characters, whose case doesn't matter).  On the release diskettes, SERVER is on Disk 2.
+Shares directories (or drives) with other computers on the network (see FETCH), until CTRL-C ends it, eg, SERVER C:\WORK, which another BASIC-DOS computer connects to with NET USE.  A share's name is *name*, or the last name in *path*.  Anyone on the network can use a share without a *password* (up to 14 characters, whose case doesn't matter).  SERVER is on release Disk 2.
 Options:\
 	~N  Use port 139 (for clients that need NetBIOS, eg, SMB.SYS ~N), and answer to *name* (up to 15 characters), or BASICDOS
 	~R  Share for reading only
@@ -665,7 +671,7 @@ Returns the sine of *x*, where *x* is in radians.
 Waits the specified number of *seconds*.  Press CTRL-C to stop waiting.
 
 [e]SM [*program*]
-The session manager, which lists the BASIC programs in PATH$'s directories, and the ones that are loaded (with the console and memory of the highlighted one), and the system's total and free memory.  Typing a name finds it, and ENTER starts it in a new session, or switches to a loaded one, full-screen.  CTRL-ESC returns to SM (or CTRL-] on a serial terminal), as does a program that must wait to use graphics.  F1 prints more help, and ESC exits.  SM *program* (eg, SM DONKEY) starts it right away.  On the release diskettes, SM is on Disk 2.
+The session manager, which lists the BASIC programs in PATH$'s directories, and the ones that are loaded (with the console and memory of the highlighted one), and the system's total and free memory.  Typing a name finds it, and ENTER starts it in a new session, or switches to a loaded one, full-screen.  CTRL-ESC returns to SM (or CTRL-] on a serial terminal), as does a program that must wait to use graphics.  F1 prints more help, and ESC exits.  SM *program* (eg, SM DONKEY) starts it right away.  SM is on release Disk 2.
 
 [e]SMB.SYS [~N] [~V]
 The network drive driver, which a BDSYS line like DEVICE=BD\SYS\SMB.SYS loads as the next drive.  NET USE connects the drive to a share on a server that speaks SMB's original "core" protocol or LANMAN 1.0, through the network (see FETCH).
@@ -710,7 +716,7 @@ Returns a string of *n* copies of *char*, which can be either a character code o
 Exchanges the values of two variables (or array elements) of the same type.
 
 [e]SYS *drive*: [~B] [~D]
-Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a BDSYS (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT32 volume boots only on an 80386.  On the release diskettes, SYS is on Disk 2.
+Copies the startup files and the BD directory (except symbol files, *.SYM) from the system drive to *drive* and makes it bootable, creating a BDSYS (if there isn't one) that sets PATH$; *drive* must already be formatted.  A FAT32 volume boots only on an 80386.  SYS is on release Disk 2.
 Options:\
 	~B  Update only the boot sector\
 	~D  Save *drive*'s original boot sector, enabling dual-boot
@@ -738,7 +744,7 @@ Options:\
 	~A  Append to *file*
 
 [e]TERM [*port*]
-Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.  On the release diskettes, TERM is on Disk 2.
+Sends the keys typed to a serial port (COM2, where a modem is, unless *port* is another, eg, COM1:9600,N,8,1) and displays what it receives, including ANSI cursor and color sequences, until CTRL-] ends it.  A PCjs modem can dial a host (eg, ATDT *host*:*port*) as well as a number.  TERM is on release Disk 2.
 
 [c]TIME [*time*] [~D] [~P]
 Sets the system time (H:M:S.D, where H is 0-23) and prints it, or with no *time*, prints the current time.
@@ -754,7 +760,7 @@ Returns the number of seconds since midnight, with hundredths (eg, 45296.17).
 TIMER ON starts the seconds of ON TIMER, which then calls its handler each time they pass, OFF stops them, and STOP keeps counting but waits for TIMER ON to call the handler.
 
 [e]TOUCH *filespec*...
-Gives each matching file the current date and time, and creates a file that doesn't exist (eg, TOUCH *.BAS NOTES.TXT).  On the release diskettes, TOUCH is on Disk 2.
+Gives each matching file the current date and time, and creates a file that doesn't exist (eg, TOUCH *.BAS NOTES.TXT).  TOUCH is on release Disk 2.
 
 [e]TR [~C] [~D] [~S] *set1* [*set2*]
 Copies input to output, replacing each character in *set1* with the matching character in *set2* (eg, DIR | TR a-z A-Z).
@@ -764,7 +770,7 @@ Options:\
 	~S  Squeeze repeated characters
 
 [e]TREE [*drive*:][*path*] [~F] [~A]
-Prints the directories below *path* (or the current directory) as a tree.  On the release diskettes, TREE is on Disk 2.
+Prints the directories below *path* (or the current directory) as a tree.  TREE is on release Disk 2.
 Options:\
 	~F  List files also\
 	~A  Use ASCII characters
@@ -805,7 +811,7 @@ Options:\
 Prints the BASIC-DOS version number and revision letter, if any, followed by (BDOS32) if an 80386 or later loaded BDOS32.SYS, which supports FAT32 disks and long filenames.
 
 [e]VI [~WS] [*file*]
-Edits *file* full-screen with a subset of the UNIX vi editor's commands: press i to insert text and ESC to stop, then type :wq to save and exit, or :q! to exit without saving.  On the release diskettes, VI is on Disk 2.
+Edits *file* full-screen with a subset of the UNIX vi editor's commands: press i to insert text and ESC to stop, then type :wq to save and exit, or :q! to exit without saving.  VI is on release Disk 2.
 Options:\
 	~WS  Add WordStar keys
 
@@ -814,7 +820,7 @@ Limits drawing in a graphics mode to a viewport (relative to it, unless SCREEN i
 VIEW PRINT limits scrolling to rows *top* through *bottom*, or alone, restores every row.
 
 [e]VOL [*drive*:]
-Prints the volume label of *drive* (or the current drive).  On the release diskettes, VOL is on Disk 2.
+Prints the volume label of *drive* (or the current drive).  VOL is on release Disk 2.
 
 [e]WC [~B] [~L] [~W] [~C] [*file*]...
 Prints the number of lines, words, and bytes of input (or of each matching *file*).
@@ -825,7 +831,7 @@ Options:\
 	~C  Print only byte counts
 
 [e]WEB [~D:*date*] [[http://]*host*[:*port*][/*path*]]
-Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it prints the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.  On the release diskettes, WEB is on Disk 2.
+Displays web pages as text, a screen at a time, with a number before each link.  At its prompt, ENTER displays the next screen, - the previous one, a link's number or an address goes to that page, B goes back, and Q quits.  If output isn't to a console, it prints the page and its links.  The network (see FETCH) gets any other host's pages from the Internet Archive.  WEB is on release Disk 2.
 Options:\
 	~D:*date*  As of yyyy[-mm[-dd]]
 

@@ -35,6 +35,9 @@ DOS	segment word public 'CODE'
 
 	EXTBYTE	<scb_locked>
 	EXTWORD	<buf_head,scb_active,cwd_cln>
+	IFDEF	DOS32
+	EXTWORD	<walk_bpb>
+	ENDIF
 	EXTLONG	<clk_ptr,scb_table>
 	IFDEF	DOS32
 	EXTNEAR	<get_dcln,raw_dcln,chk_dcln,set_dcln>
@@ -1140,12 +1143,17 @@ rd4:	cmp	ax,ERR_NOFILE		; did we run out of entries?
 	mov	al,cs:[di].BPB_DRIVE
 	call	del_lfn			; delete its LFN entries, too
 	jc	rd8
+	mov	es:[walk_bpb],0		; dir_lba can't continue in it, either
 	ENDIF
 	mov	[si].DIR_NAME,DIRENT_DELETED
 	mov	ds:[BUF_DIRTY],1
 	call	free_clns		; free the directory's clusters
 	jc	rd8
 	call	flush_drive		; write the modified DIRENT and FAT
+	IFNDEF	DOS32
+	jc	rd8
+	call	drv_flush		; dir_buf can't use its sectors anymore
+	ENDIF
 	jmp	short rd8
 rd7:	X32	<pop cx>		; discard the saved values
 	pop	cx			; (without affecting carry)

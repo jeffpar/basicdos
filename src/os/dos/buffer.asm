@@ -207,6 +207,7 @@ rb4:	mov	si,ds:[BUF_NEXT]
 	ELSE
 	jc	rb8a
 	mov	word ptr [si].BUF_DRIVE,ax
+	mov	[si].BUF_DIRCLN,-1	; not from any directory (see dir_buf)
 	ENDIF
 	X32	<mov [si].BUF_LBA,dx>
 	mov	ch,-1			; CH = -1 (read the sector)

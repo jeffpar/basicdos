@@ -32,12 +32,12 @@ The stub loads only NE programs whose segments are FIXED, as LINK builds C
 programs with definitions files like those in TOOLS\DEMOS\HELLO (STUB doesn't
 check).  It can't load any libraries that a program imports, so the program
 must not call them in real mode: MBROT, in TOOLS\DEMOS\MBROT, draws with
-GFX.DLL (see GFX.H in TOOLS\INC) in protected mode, and with the BIOS in real
-mode.  STUB is itself a C program built that way, with its
-source in TOOLS\STUB: STUB.C, and NESTUB.ASM, the stub's code, which STUB.EXE
-holds as a far data segment.  "MAKE MAKEFILE" there builds it with Microsoft
-C, MASM, and LINK, and then uses the STUB.EXE in TOOLS\BIN to add the stub to
-the new one.
+GFX.DLL (see GFX.H in TOOLS\INC) in protected mode, and with the console
+driver (or the BIOS, on another DOS) in real mode.  STUB is itself a C program
+built that way, with its source in TOOLS\STUB: STUB.C, and NESTUB.ASM, the
+stub's code, which STUB.EXE holds as a far data segment.  "MAKE MAKEFILE"
+there builds it with Microsoft C, MASM, and LINK, and then uses the STUB.EXE
+in TOOLS\BIN to add the stub to the new one.
 
 The makefiles in TOOLS\BDC and TOOLS\DEMOS put what they build in subfolders:
 BIN for Microsoft C, BDC for BDC, and BIN32 for the 386 C compiler, each of

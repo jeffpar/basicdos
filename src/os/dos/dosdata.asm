@@ -84,6 +84,18 @@ DOS	segment word public 'CODE'
 	DEFWORD	cwd_cln,0,CLN_SIZE/2
 	DEFWORD	cwd_key,0
 	DEFBYTE	cwd_path,0,64
+	IFDEF	DOS32
+;
+; Where dir_lba's last walk through a subdirectory's clusters ended, so that
+; the next one can continue from there: walk_bpb is the BPB (or 0 if there was
+; no walk), walk_dir is the directory (1st cluster), and walk_cur is the cluster
+; at index walk_idx.
+;
+	DEFWORD	walk_bpb,0
+	DEFWORD	walk_idx,0
+	DEFWORD	walk_dir,0,CLN_SIZE/2
+	DEFWORD	walk_cur,0,CLN_SIZE/2
+	ENDIF
 	DEFBYTE	sfh_debug,-1		; system file handle for DEBUG device
 ;
 ; def_drive, def_swchar, and def_pathchar must match the order of

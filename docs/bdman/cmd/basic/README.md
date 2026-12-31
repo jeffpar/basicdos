@@ -15,7 +15,7 @@ BASIC programs can use any BASIC-DOS [command](../) in combination with the BASI
 - Input: [INPUT](#input), [LINE INPUT](#line-input)
 - Files: [OPEN](#open), [CLOSE](#close), [INPUT #](#input), [LINE INPUT #](#line-input), [PRINT #](../device/screen/#print), [PRINTF #](../device/screen/#printf), [WRITE #](#write), and the [file functions](func/#file-functions)
 - Random access files: [FIELD](#field), [GET #](#get), [PUT #](#put), [LSET](#lset), [RSET](#lset)
-- Memory and DOS: [DEF SEG](#def-seg), [POKE](#poke), [BLOAD](#bload), [BSAVE](#bsave), [DOS](#dos)
+- Memory and DOS: [DEF SEG](#def-seg), [POKE](#poke), [BLOAD](#bload), [BSAVE](#bsave), [OUT](#out), [DOS](#dos)
 - Remarks: [REM](#rem)
 
 ### BLOAD
@@ -353,6 +353,20 @@ Each frame read is 2 bytes with its length (see [CVI](func/#cvi)), then that man
 > OPTION BASE 0\|1
 
 Sets the smallest subscript (0 or 1) of arrays dimensioned afterward.  The default is 0.
+
+### OUT
+
+> OUT *port*,*value*
+
+Writes *value* (0-255) to I/O *port*; [INP](func/#inp) reads one.  For example, on a VGA, this changes color 1 (blue) to bright red, whose red, green, and blue values (0-63) are written to the same port:
+
+	OUT &H3C8,1 : OUT &H3C9,63 : OUT &H3C9,0 : OUT &H3C9,0
+
+In real mode, OUT and INP can use any port, as in Microsoft BASIC.  In [protected mode](../../cfg/#ring), they can use only the video ports of the console's own adapter (3C0h-3DFh, or 3B0h-3BBh on a monochrome console), so any other port is an "Illegal function call" (5), as is every port on a terminal; `RING=0` removes that limit.  Consoles share the adapter, so while another console has the screen, OUT and INP wait until the program's own console does.
+
+The display controller's registers (eg, those of ports 3D4h and 3D5h) take two steps, one to select a register and another to read or write it.  BASIC-DOS uses them, too (eg, to move the cursor), but in protected mode, it selects the program's register again before the second step.  In real mode, the program's second step should follow the first right away, on the same line.
+
+Changing the video registers can leave the display unreadable until the video mode is set again (eg, with [WIDTH](../device/screen/#width) or [SCREEN](../device/screen/#screen)).
 
 ### POKE
 

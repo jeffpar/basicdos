@@ -14,15 +14,17 @@
 	' sector's BPB and the FAT, which is decoded 192 bytes at a time (Z$)
 	' into an array with an element per cluster (FT); and then with
 	' 224-byte records (7 directory entries each), for the directories.
-	' Records are numbered from 1 to 16777215, so only the first 3.5Gb of a
-	' volume can be read, and a directory beyond that isn't checked.  Each
-	' FT element also has two flags above its FAT entry: 65536 if the
-	' cluster is in a chain, and 131072 if a lost cluster leads to it.
+	' Records are numbered from 1 to 16777215, so to read sectors beyond the
+	' first 2Gb of a volume, IOCTL 1 makes a multiple of 2Gb (sector BS) its
+	' origin (which requires BDOS32.SYS, as such a volume does).  Each FT
+	' element also has a flag above its FAT entry: 65536 if the cluster is
+	' in a chain.
 	'
 	' An array can't have more than about 16370 elements, so with more
-	' clusters (BG), FAT entries are read from the volume (see 600), and
-	' bitmaps (BM and BL, 32 clusters per element) replace FT's flags, which
-	' limits it to about 520,000 clusters ("Out of memory").  A FAT32 root
+	' clusters (BG), FAT entries are read from the volume (see 600), and a
+	' bitmap (32 clusters per element) replaces FT's flags.  It's divided
+	' into arrays of up to 16000 elements (B0 to B3, as many as the volume
+	' needs), which limits it to 2,048,000 clusters.  A FAT32 root
 	' directory is a chain of clusters, too, starting with cluster RC.
 	'
 	DEFINT A-Z
@@ -86,31 +88,37 @@
 	NEXT
 8	WEND
 	GOTO 10
-9	DIM BM(NC \ 32 + 1), BL(NC \ 32 + 1)
+9	U = (NC + 1) \ 32
+	IF U > 63999 THEN X = 7 : MS$ = "Drive " + D$ + " has too many clusters" : GOTO 980
+	J = U : GOSUB 800 : DIM B0(J)
+	IF U > 15999 THEN J = U - 16000 : GOSUB 800 : DIM B1(J)
+	IF U > 31999 THEN J = U - 32000 : GOSUB 800 : DIM B2(J)
+	IF U > 47999 THEN DIM B3(U - 48000)
 10	CLOSE #1
 	OPEN D$ AS #1 LEN = 224
 	FIELD #1, 224 AS E$
-	LR = 0
+	LR = 0 : BS = 0
 	' Walk the directories, starting with the root (cluster 0), keeping a
-	' queue of the subdirectories found (QC = first cluster, QP$ = path)
+	' stack of the subdirectories found (QC = first cluster, QP$ = path);
+	' DP$ is the path of the one being read
 	DIM QC(300), QP$(300)
 	QC(0) = RC : QP$(0) = D$ + PC$ : QN = 1
 	NH = 0 : LH = 0 : ND = 0 : LD = 0 : NU = 0 : LU = 0 : ER = 0 : VL$ = ""
 	' A FAT32 root directory's clusters are in a chain, too
 	IF RC THEN C0 = RC : N$ = QP$(0) : GOSUB 400
-	FOR QI = 0 TO 300
-	IF QI >= QN THEN GOTO 40
-	DC = QC(QI) : DJ = 0 : DS = DB + (DC - 2) * K : DN = K
+11	IF QN = 0 THEN GOTO 40
+	QN = QN - 1 : DP$ = QP$(QN)
+	DC = QC(QN) : DJ = 0 : DS = DB + (DC - 2) * K : DN = K
 	IF DC = 0 THEN DS = R0 : DN = RS
 12	GOSUB 200
-	IF Q$ = "" THEN GOTO 30
-	C = ASC(Q$) : IF C = 0 THEN GOTO 30
+	IF Q$ = "" THEN GOTO 11
+	C = ASC(Q$) : IF C = 0 THEN GOTO 11
 	A = ASC(MID$(Q$, 12)) : IF C = &HE5 OR A = 15 THEN GOTO 12
 	IF A AND 8 THEN VL$ = Q$ : GOTO 12
 	IF C = 46 THEN GOTO 12
 	X$ = LEFT$(Q$, 8) : GOSUB 500 : N$ = X$
 	X$ = MID$(Q$, 9, 3) : GOSUB 500 : IF X$ <> "" THEN N$ = N$ + "." + X$
-	N$ = QP$(QI) + N$
+	N$ = DP$ + N$
 	C0 = CVI(MID$(Q$, 27, 2)) AND &HFFFF : S = CVL(MID$(Q$, 29, 4))
 	IF RC THEN C0 = C0 + (CVI(MID$(Q$, 21, 2)) AND &HFFFF) * 65536
 	IF V THEN PRINT N$
@@ -127,28 +135,26 @@
 	IF QN > 300 THEN PRINT N$; " not checked (too many subdirectories)" : QX = 1 : GOTO 12
 	QC(QN) = C0 : QP$(QN) = N$ + PC$ : QN = QN + 1
 	GOTO 12
-30	NEXT
-	' Count the free and bad clusters, and the lost ones (in use, but in no
-	' chain), marking the cluster that each lost one leads to
-40	NF = 0 : NB = 0 : NL = 0 : NX = 0
+	' Count the free and bad clusters, the lost ones (in use, but in no
+	' chain), and the lost chains (lost clusters that lead to no other)
+40	NF = 0 : NB = 0 : NL = 0 : NX = 0 : Z$ = STRING$(224, 0)
 	FOR C = 2 TO NC + 1
 	GOSUB 600
-	IF F = 0 THEN NF = NF + 1 : GOTO 50
+	' If a record on a large volume has only free clusters, skip it
+	IF OG <> 1 OR C + 224 \ EB > NC + 2 THEN GOTO 42
+	IF E$ = Z$ THEN NF = NF + 224 \ EB : C = C + 224 \ EB - 1 : GOTO 50
+42	IF F = 0 THEN NF = NF + 1 : GOTO 50
 	IF F = BC THEN NB = NB + 1 : GOTO 50
 	IF M THEN GOTO 50
-	NL = NL + 1
-	IF F < 2 OR F > NC + 1 THEN GOTO 50
-	IF BG THEN BL(F \ 32) = BL(F \ 32) OR (1 << (F AND 31)) ELSE FT(F) = FT(F) OR 131072
+	NL = NL + 1 : P = C
+	IF F < 2 OR F > NC + 1 THEN GOTO 45
+	C = F : GOSUB 600 : C = P
+	IF M = 0 AND F <> 0 AND F <> BC THEN GOTO 50
+45	NX = NX + 1
 50	NEXT
 	' Clusters of a directory that wasn't checked would look lost
 	IF QX THEN PRINT "Not all directories were checked, so lost clusters aren't reported" : NL = 0
 	IF NL = 0 THEN GOTO 65
-	' Count the lost chains (lost clusters that no lost cluster leads to)
-	FOR C = 2 TO NC + 1
-	GOSUB 600
-	IF BG THEN M = M OR (BL(C \ 32) AND (1 << (C AND 31))) ELSE M = G AND 196608
-	IF F <> 0 AND F <> BC AND M = 0 THEN NX = NX + 1
-	NEXT
 	PRINT NL; "lost clusters found in"; NX; "chains" : ER = ER + 1
 65	CLOSE #1
 	IF ER THEN PRINT "Errors found (CHKDSK reports them, but can't fix them)"
@@ -186,14 +192,15 @@
 	IF DC < 2 OR DC > NC + 1 THEN RETURN
 	DS = DB + (DC - 2) * K : DN = K
 	' The entry is O entries into the volume, and each record has 7
-210	O = DS * 16 + DJ : DJ = DJ + 1
+210	N = DS AND &H7FC00000 : IF N <> BS THEN GOSUB 230
+	O = (DS - BS) * 16 + DJ : DJ = DJ + 1
 	R = O \ 7 + 1
-	IF R <= 16777215 THEN GOTO 220
-	PRINT QP$(QI); " is beyond the first 3.5Gb (not checked)"
-	Q$ = "" : QX = 1
-	RETURN
-220	IF R <> LR THEN GET #1, R : LR = R
+	IF R <> LR THEN GET #1, R : LR = R
 	Q$ = MID$(E$, (O MOD 7) * 32 + 1, 32)
+	RETURN
+230	' Make sector N (a multiple of 65536) the volume's origin (BS), which
+	' record 1 begins with
+	IOCTL #1, 1, N \ 65536 : BS = N : LR = 0
 	RETURN
 400	' Follow the chain that starts with cluster C0 (for N$), counting its
 	' clusters (L) and marking each one in FT, and report a cluster that's
@@ -204,7 +211,7 @@
 	IF M = 0 THEN GOTO 410
 	PRINT N$; " is cross-linked on cluster"; C : ER = ER + 1
 	RETURN
-410	IF BG THEN BM(C \ 32) = BM(C \ 32) OR (1 << (C AND 31)) ELSE FT(C) = G + 65536
+410	IF BG THEN GOSUB 630 ELSE FT(C) = G + 65536
 	L = L + 1 : C = F
 	WEND
 	IF L = 0 AND C = 0 THEN RETURN
@@ -216,23 +223,38 @@
 600	' Get cluster C's FAT entry (F) and whether it's in a chain (M), from
 	' FT (G is the element), or from the FAT on the volume (the record with
 	' the entry, OG bytes into the volume, unless it's the last one read,
-	' LR) and BM
+	' LR) and the bitmap (bit BT of element U)
 	IF BG THEN GOTO 610
 	G = FT(C) : F = G AND 65535 : M = G AND 65536
 	RETURN
-610	OG = F0 * 512 + C * EB : RG = OG \ 224 + 1 : OG = OG MOD 224 + 1
+610	IF BS THEN N = 0 : GOSUB 230
+	OG = F0 * 512 + C * EB : RG = OG \ 224 + 1 : OG = OG MOD 224 + 1
 	IF RG <> LR THEN GET #1, RG : LR = RG
 	IF EB = 2 THEN F = CVI(MID$(E$, OG, 2)) AND EM ELSE F = CVL(MID$(E$, OG, 4)) AND EM
-	M = BM(C \ 32) AND (1 << (C AND 31))
+	U = C >> 5 : BT = 1 << (C AND 31)
+	IF U < 16000 THEN M = B0(U) AND BT : RETURN
+	IF U < 32000 THEN M = B1(U - 16000) AND BT : RETURN
+	IF U < 48000 THEN M = B2(U - 32000) AND BT : RETURN
+	M = B3(U - 48000) AND BT
+	RETURN
+630	' Set the bit that 600 just got
+	IF U < 16000 THEN B0(U) = B0(U) OR BT : RETURN
+	IF U < 32000 THEN B1(U - 16000) = B1(U - 16000) OR BT : RETURN
+	IF U < 48000 THEN B2(U - 32000) = B2(U - 32000) OR BT : RETURN
+	B3(U - 48000) = B3(U - 48000) OR BT
 	RETURN
 700	' Print the size of L clusters, followed by T$.  A volume can be larger
 	' than 2Gb, so the thousands (TH) are separate from the rest (RM)
 	RM = (L MOD 1000) * CB : TH = (L \ 1000) * CB + RM \ 1000
 	IF TH THEN PRINTF USING "%9,d,%03d bytes%s"; TH, RM MOD 1000, T$ ELSE PRINTF USING "%13d bytes%s"; RM, T$
 	RETURN
+800	' Limit J to the last element of one of the bitmap's arrays
+	IF J > 15999 THEN J = 15999
+	RETURN
 900	' Report a runtime error, whose number (ERR) is the exit code
 	CLOSE : X = ERR
 	MS$ = "Unable to check drive " + D$ + " (error" + STR$(X) + ")"
+	IF X = 7 THEN MS$ = "Not enough memory" ' BERR_NOMEMORY
 	IF X = 61 THEN MS$ = "Disk full" ' BERR_DISKFULL
 	IF X = 71 THEN MS$ = "Drive not ready" ' BERR_NOTREADY
 	IF X = 77 THEN MS$ = "Invalid drive" ' BERR_BADDRIVE

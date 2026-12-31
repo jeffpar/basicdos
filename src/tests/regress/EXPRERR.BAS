@@ -25,11 +25,11 @@
 1060 RETURN
 2000 IF ERR <> E THEN PRINT "test"; T; "ERR"; ERR; "failed" : FAILS = FAILS + 1
 2010 E = 0 : RESUME 3010
-3000 REM Overflow and division by zero (E = the error expected, or 1 for a bad result)
+3000 REM Overflow, division by zero, and invalid ports and values (E = the error expected, or 1 for a bad result)
 3005 T = 0 : E = 0 : A% = &H7FFFFFFF : N% = &H80000000 : M% = &H20000 : Z% = 0 : Z# = 0
 3010 IF E THEN PRINT "test"; T; "failed" : FAILS = FAILS + 1
 3020 T = T + 1 : E = 0 : ON ERROR GOTO 2000
-3030 ON T GOTO 3100,3101,3102,3103,3105,3106,3108,3109,3111,3112,3113,3114,3115
+3030 ON T GOTO 3100,3101,3102,3103,3105,3106,3108,3109,3111,3112,3113,3114,3115,3116,3117
 3040 ON ERROR GOTO 0 : RETURN
 3100 E = 6 : B% = A% + 1 : GOTO 3010
 3101 E = 6 : B% = -A% - 2 : GOTO 3010
@@ -47,3 +47,5 @@
 3113 E = 6 : D# = 1E+308 : D# = D# * 10 : GOTO 3010
 3114 E = 11 : D# = 1 / Z# : GOTO 3010
 3115 E = 6 : B% = 1E+10 : GOTO 3010
+3116 E = 5 : OUT &H3D4,256 : GOTO 3010
+3117 E = 5 : B% = INP(65536) : GOTO 3010

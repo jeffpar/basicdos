@@ -279,6 +279,7 @@ KEYWORDS	macro	PASS
 	PASS	ON,    203, genOn,PUB
 	PASS	OPEN,   87, genOpen
 	PASS	OPTION, 56, genOption
+	PASS	OUT,   118, genOut
 	PASS	OUTPUT,210,,PUB
 	PASS	PAINT,  77, genPaint
 	PASS	PLAY,   70, genPlay

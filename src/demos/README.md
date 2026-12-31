@@ -17,7 +17,7 @@ These are the demo programs that come with BASIC-DOS.
 | [SIEVE](sieve/) | The Eratosthenes Sieve benchmark from BYTE Magazine, September 1981 |
 | [TETRIS](other/tetris/) | Tetris in GW-BASIC, on a 40-column screen |
 
-These programs are in the **BD\\DEMOS** folder of the BASIC-DOS hard disk and of release Disk 2 (and the 1.44M diskette); the Tests diskette's copy of BD\\DEMOS doesn't have CLOCK and TETRIS, which are in the [other](https://github.com/jeffpar/basicdos/tree/main/src/demos/other) folder (along with PUBLIC.zip, whose `JIVE.EXE` is extracted into BD\\DEMOS on the hard disk only).
+These programs are in the **BD\\DEMOS** folder of the BASIC-DOS hard disk and of release Disk 2 (and the 1.44M diskette); the Tests diskette's copy of BD\\DEMOS doesn't have MBROT, for lack of room, or CLOCK and TETRIS, which are in the [other](https://github.com/jeffpar/basicdos/tree/main/src/demos/other) folder (along with PUBLIC.zip, whose `JIVE.EXE` is extracted into BD\\DEMOS on the hard disk only).
 
 Each program here has a folder of its own (the batch files share one), with the program and a README with its details.
 
