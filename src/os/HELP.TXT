@@ -332,7 +332,7 @@ CTRL-S  Left        CTRL-D  Right\
 CTRL-W  Home        CTRL-R  End\
 CTRL-A  Left Word   CTRL-F  Right Word\
 CTRL-G  Del Char    CTRL-K  Del to End\
-DELETE  Del Left    CTRL-V  Toggle Ins\
+BKSP    Del Left    CTRL-V  Toggle Ins\
 ESCAPE  Cancel      CTRL-C  Abort
 At the prompt, Up and Down keys recall previous commands.
 CTRL-S or CTRL-NUM-LOCK pauses a console's output; any other key continues.

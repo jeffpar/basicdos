@@ -459,7 +459,7 @@ ENDPROC	con_clear
 ; con_bksp
 ;
 ; Deletes the character, if any, preceding the cursor.  Used to implement
-; BACKSPACE.
+; BACKSPACE (and CHR_DEL, which many terminals send for BACKSPACE).
 ;
 ; Inputs, Outputs, Modifies:
 ;	Same as con_del
@@ -478,7 +478,7 @@ ENDPROC	con_bksp
 ; con_del
 ;
 ; Deletes the character, if any, underneath the cursor.  Used to implement
-; DEL and BACKSPACE.
+; DEL (CTRLG) and BACKSPACE.
 ;
 ; Inputs:
 ;	BX = # characters preceding cursor
@@ -1491,7 +1491,7 @@ rl10:	mov	ah,bl			; AH = cursor position
 ENDPROC	read_line
 
 	DEFLBL	EDIT_KEYS,byte		; control keys that edit (see rl3)
-	EDITKEY	<CHR_DEL,con_del>
+	EDITKEY	<CHR_DEL,con_bksp>	; BACKSPACE on many terminals
 	EDITKEY	<CHR_CTRLG,con_del>	; alias for DEL
 	EDITKEY	<CHR_BACKSPACE,con_bksp>	; aka CTRLH
 	EDITKEY	<CHR_ESCAPE,con_esc>
@@ -1518,7 +1518,7 @@ EDIT_NKEYS	equ	($ - EDIT_KEYS) / size EDITKEY
 	db	SCAN_END,        CHR_CTRLR
 	db	SCAN_DOWN,       CHR_CTRLX
 	db	SCAN_INS,        CHR_CTRLV
-	db	SCAN_DEL,        CHR_DEL
+	db	SCAN_DEL,        CHR_CTRLG
 	db	SCAN_CTRL_LEFT,  CHR_CTRLA
 	db	SCAN_CTRL_RIGHT, CHR_CTRLF
 	db	SCAN_CTRL_END,   CHR_CTRLK

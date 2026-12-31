@@ -179,7 +179,7 @@ CHR_CTRLC	equ	03h
 CHR_CTRLD	equ	04h	; alias for SCAN_RIGHT
 CHR_CTRLE	equ	05h	; alias for SCAN_UP
 CHR_CTRLF	equ	06h
-CHR_CTRLG	equ	07h	; alias for CHR_DEL
+CHR_CTRLG	equ	07h	; alias for SCAN_DEL
 CHR_BACKSPACE	equ	08h
 CHR_TAB		equ	09h
 CHR_LINEFEED	equ	0Ah
@@ -205,4 +205,4 @@ CHR_SLASH	equ	2Fh
 CHR_LT		equ	3Ch
 CHR_GT		equ	3Eh
 CHR_BSLASH	equ	5Ch
-CHR_DEL		equ	7Fh	; alias for SCAN_DEL
+CHR_DEL		equ	7Fh	; alias for CHR_BACKSPACE

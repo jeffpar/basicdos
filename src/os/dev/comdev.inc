@@ -12,7 +12,7 @@
 ;
 TERM_ANSI	equ	0	; supports ANSI (VT100) cursor and erase sequences
 TERM_GENERIC	equ	1	; supports only CR, LF, BACKSPACE, and TAB
-TERM_VT100	equ	2	; ANSI, DELETE/BACKSPACE swapped, XON, wrap
+TERM_VT100	equ	2	; ANSI, DELETE is BACKSPACE, XON, wrap
 TERM_COUNT	equ	3	; number of terminal types
 
 VT100_SO	equ	0Eh		; "shift out" (selects G1)

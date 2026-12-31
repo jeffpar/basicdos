@@ -34,7 +34,7 @@ The BASIC-DOS prompt accepts commands up to 254 characters long.  Any characters
 
 Other special keys include:
 
-- **Backspace** deletes the previous character
+- **Backspace** deletes the previous character (also: **Ctrl-Backspace**, and on a serial terminal, the key that sends DELETE, 7Fh)
 - **Esc** erases the entire line
 - **Up Arrow** displays the previous command (also: **Ctrl-E**)
 - **Down Arrow** displays the next command (also: **Ctrl-X**)

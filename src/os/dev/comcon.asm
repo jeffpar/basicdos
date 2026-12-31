@@ -899,7 +899,7 @@ ENDPROC	scroll_lines
 ; one, in which case it's just an ESC (see esc_timeout); a VT100's first ESC,
 ; which begins its device attributes reply, is held longer (see REPLY_HOLD).
 ; For VT100 terminals, DELETE (7Fh) erases the previous character, so it
-; becomes BACKSPACE, and BACKSPACE becomes the Delete key.
+; becomes BACKSPACE; the BACK SPACE key is already BACKSPACE (ie, CTRLH).
 ;
 ; Inputs:
 ;	AL = byte
@@ -967,14 +967,9 @@ rb0:	clc
 rb1:	cmp	ds:[CT_TERM],TERM_VT100	; VT100 terminal?
 	jne	rb0			; no
 	cmp	al,CHR_DEL		; DELETE?
-	jne	rb2			; no
+	jne	rb0			; no
 	mov	al,CHR_BACKSPACE	; yes, it erases the previous character
 	ret				; (carry clear)
-rb2:	cmp	al,CHR_BACKSPACE	; BACKSPACE?
-	clc
-	jne	rb0			; no
-	mov	al,SCAN_DEL		; yes, it's the Delete key
-	jmp	short rb7
 ;
 ; State 1 (ESC received): '[' begins a control sequence (state 2) and 'O'
 ; begins a single-shift sequence (state 3); otherwise, buffer the ESC and
