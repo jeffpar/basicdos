@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 /**
  * Builds the lists of CD-ROM images that the CD-ROM machines offer: machines/pcx86/discs.json, whose menus (see
- * DiskMenu in machines/pcx86/modules/v2/diskmenu.js) are "PCjs" (discs/pcjs.json, the discs that PCjs hosts) and
+ * DiskMenu in machines/modules/v2/diskmenu.js) are "PCjs" (discs/pcjs.json, the discs that PCjs hosts) and
  * "Internet Archive" (discs/internet-archive.json, whose menus are the lists in discs/internet-archive, one per
  * category in CATEGORIES); _includes/machine.html gives every ATAPI drive discs.json as its "discs" setting.
  *

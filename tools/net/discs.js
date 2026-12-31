@@ -4,7 +4,7 @@
  * @license MIT <https://www.pcjs.org/LICENSE.txt>
  *
  * The images are in the folders named by machines/pcx86/private-discs.json, which isn't part of the repository.  It's a
- * disc list (see DiskMenu in machines/pcx86/modules/v2/diskmenu.js) with an "@folder" for each of its menus:
+ * disc list (see DiskMenu in machines/modules/v2/diskmenu.js) with an "@folder" for each of its menus:
  *
  *      {
  *        "@menus": {

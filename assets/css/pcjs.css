@@ -411,7 +411,7 @@
 .pcjs-progress-bar {
   height: 20px;
   width: 0; /* this will be updated pragmatically */
-  background-color: gold;
+  background-color: #8a6a00; /* a dark gold, so that the light text on it stays readable */
   position: absolute;
   top: 0;
 }
