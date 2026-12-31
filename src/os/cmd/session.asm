@@ -339,9 +339,9 @@ md2b:	mov	cx,[bp].SI_BUFFERS
 	sub	ax,si
 	sub	ax,di			; AX = size of DOS without them
 	PRINTF	<"%10,ld bytes for DOS",13,10>,ax,dx
-	PRINTF	<"%10,ld bytes for %d buffers",13,10>,si,dx,cx
+	PRINTF	<"%10,ld bytes for %d BUFFERS",13,10>,si,dx,cx
 	mov	cx,[bp].SI_FILES
-	PRINTF	<"%10,ld bytes for %d files",13,10>,di,dx,cx
+	PRINTF	<"%10,ld bytes for %d FILES",13,10>,di,dx,cx
 md2a:	sub	ax,ax
 	push	ax
 	push	ax			; room for FRE(0)'s result
@@ -392,7 +392,7 @@ md5:
 	push	dx
 	push	ax
 	PRINTF	<"%10,ld bytes for COMMAND",13,10>,si,di
-	PRINTF	<"%10,ld bytes for other uses",13,10>
+	PRINTF	<"%10,ld bytes for SYSTEM",13,10>
 	pop	ax
 	pop	ax
 	PRINTF	<"%10,ld bytes used",13,10>

@@ -1,13 +1,14 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, CD-ROM, VGA",
+  "name": "COMPAQ DeskPro 386, 4Mb RAM, 20Mb Hard Disk, VGA",
   "defaults": {
-    "ram": "640K",
+    "ram": "4Mb",
     "fpu": "None",
-    "fdc": "2 1.2Mb diskette drives",
+    "fdc": "1.2Mb and 1.44Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2",
-    "hdc": "20Mb hard disk, empty 62Mb hard disk",
-    "sound": "Sound Blaster 2.0"
+    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)",
+    "sound": "Sound Blaster 2.0",
+    "network": "Intel PRO/100 (PCI)",
+    "hdc": "20Mb hard disk, empty 68Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
@@ -17,9 +18,9 @@
   },
   "components": [
     {
-      "id": "pcCGA",
+      "id": "deskpro386",
       "class": "computer",
-      "busWidth": 24
+      "busWidth": 32
     },
     {
       "id": "debugger",
@@ -29,10 +30,10 @@
     {
       "id": "romBIOS",
       "class": "rom",
-      "addr": "0xf0000",
-      "size": "0x10000",
-      "file": "/machines/pcx86/ibm/5170/rom/bios/1985-11-15/ATBIOS-REV3.json5",
-      "alias": "0xff0000"
+      "addr": "0xf8000",
+      "size": "0x8000",
+      "alias": "[0xf0000,0xffff0000,0xffff8000]",
+      "file": "/machines/pcx86/compaq/deskpro386/rom/1988-01-28/1988-01-28.json5"
     },
     {
       "id": "romVGA",
@@ -104,12 +105,26 @@
       "adapter": 2
     },
     {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 5
+    },
+    {
       "id": "sb",
       "class": "soundblaster",
       "model": "sb2",
       "port": "0x220",
       "irq": 7,
       "dma": 1
+    },
+    {
+      "id": "pci",
+      "class": "pci"
+    },
+    {
+      "id": "e100",
+      "class": "e100"
     },
     {
       "id": "fdcNEC",
@@ -173,32 +188,8 @@
           "path": "/disks/current/BASICDOS-20MB.json"
         },
         {
-          "name": "62Mb Hard Disk",
+          "name": "68Mb Hard Disk",
           "type": 4
-        }
-      ]
-    },
-    {
-      "id": "hdcCD",
-      "class": "hdc",
-      "type": "ATAPI",
-      "drives": [
-        {
-          "name": "CD",
-          "type": 0,
-          "path": "ia:pc-sig-library-cd-rom-8th-edition-1990-04/PC-SIG%20Library%20CD-ROM%20(8th%20Edition)%20(1990-04).iso"
-        }
-      ],
-      "controls": [
-        {
-          "id": "listDisks",
-          "type": "list",
-          "style": {
-            "display": "none"
-          },
-          "options": {
-            "": "None"
-          }
         }
       ]
     },
@@ -246,9 +237,23 @@
       ]
     },
     {
-      "id": "cpu286",
+      "id": "ramCPQ",
+      "class": "ram",
+      "addr": "0xfa0000",
+      "size": "0x60000",
+      "comment": "COMPAQ memory at 0xFA0000"
+    },
+    {
+      "id": "ramExt",
+      "class": "ram",
+      "addr": "0x100000",
+      "size": "0x300000",
+      "comment": "Extended memory at 0x100000"
+    },
+    {
+      "id": "cpu386",
       "class": "cpu",
-      "model": 80286,
+      "model": 80386,
       "autoStart": true,
       "controls": [
         {
@@ -264,7 +269,7 @@
         {
           "id": "setSpeed",
           "type": "button",
-          "label": "6Mhz",
+          "label": "16Mhz",
           "style": {
             "padding-right": "8px",
             "padding-bottom": "8px",
@@ -278,7 +283,7 @@
     {
       "id": "chipset",
       "class": "chipset",
-      "model": 5170,
+      "model": "deskpro386",
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",

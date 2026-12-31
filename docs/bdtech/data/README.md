@@ -69,7 +69,7 @@ The Exec Parameter Block is passed to DOS_PSP_EXEC in ES:BX.
 
 ### COMDATA
 
-Unlike PC DOS, BASIC-DOS doesn't give a COM program all available memory; it gets its file size plus MINHEAP (1024) bytes.  A COM program without COMDATA (ie, one written for PC DOS) gets at least half of the available memory, since such programs may size their workspace from PSP_PARAS (eg, Turbo Pascal 2.00).  A COM program can request more by ending its image with a COMDATA structure, which the COMHEAP macro (in dosapi.inc, with DOSPSP or DOSHEAP) creates:
+Unlike PC DOS, BASIC-DOS doesn't give a COM program all available memory; it gets its file size plus MINHEAP (1024) bytes.  A COM program without COMDATA (ie, one written for PC DOS) gets at least half of the available memory, since such programs may size their workspace from PSP_PARAS (eg, Turbo Pascal 2.00).  The heap of a program with COMDATA is zeroed (through the top of its initial stack, so a heap that doesn't fit in the program's 64K segment stops at 64K), but as on PC DOS, the memory after any other program isn't, and such a program can nearly fill its 64K segment (eg, Volkov Commander 4.05's VC.COM, 65,090 bytes).  A COM file over 65,152 bytes, which leaves less than 128 bytes (COM_STACK, in dos.inc) for a stack, fails with ERR_NOMEMORY.  A COM program can request more by ending its image with a COMDATA structure, which the COMHEAP macro (in dosapi.inc, with DOSPSP or DOSHEAP) creates:
 
 | Offset | Field | Description |
 |--------|-------|-------------|

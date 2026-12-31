@@ -667,9 +667,12 @@ lp6l:	add	dx,bx			; DX = base + additional
 	sub	dx,dx			; no heap
 	jmp	lp8			; realloc the PSP segment
 lpf2:	jmp	lpf
+lpc4:	mov	ax,ERR_NOMEMORY
 lpc3:	jmp	lpc
 ;
-; Load the COM file.  All we have to do is finish reading it.
+; Load the COM file.  All we have to do is finish reading it, unless it's too
+; large for one segment: anything past 64K would wrap around to its PSP and
+; the start of its code, and so would its stack, if there's no room for one.
 ;
 ; NOTE: DEBUG.COM from PC DOS 2.00 has a file size of 11904 bytes (image size
 ; 2F80h) and resets its stack pointer to 2AE2h, which is an area that's too
@@ -691,6 +694,8 @@ lp7:	add	dx,ax
 	jb	lp7a			; we must have already finished
 	mov	cx,[bp].TMP_CX
 	sub	cx,200h			; CX = # bytes left to read
+	cmp	cx,-(size PSP + 200h + COM_STACK)
+	ja	lpc4			; too many (or TMP_CX was zero)
 	mov	ah,DOS_HDL_READ
 	int	21h
 	jc	lpc3
@@ -786,11 +791,12 @@ lp7e:	mov	bx,di			; BX = size of program image
 ;
 ; A COM file without COMDATA (ie, not a BASIC-DOS program) may size its
 ; workspace from PSP_PARAS (eg, Turbo Pascal 2.00 fails with "File too big"
-; otherwise), so give it at least half of the available memory.  Only the
-; usual MINHEAP is zeroed, since PC DOS doesn't zero memory either.
+; otherwise), so give it at least half of the available memory.  None of it is
+; zeroed, since PC DOS doesn't zero memory either.
 ;
 	cmp	word ptr [di - 2],SIG_BASICDOS
 	je	lp7h			; BASIC-DOS program
+	sub	dx,dx			; DX = 0 (nothing to zero at lp8a)
 	mov	ax,[bp].TMP_DX
 	shr	ax,1			; AX = half of available paras
 	cmp	bx,ax			; is BX already at least that?
@@ -814,16 +820,16 @@ lp8:	mov	ah,DOS_MEM_REALLOC	; resize ES memory block to BX paras
 	jnc	lp8a
 	jmp	lpf
 ;
-; Zero any additional heap paragraphs (DX) starting at ES:DI.  Note that
-; although heap size is specified in paragraphs, it's not required to start
-; on a paragraph boundary, so there may be some unused (and uninitialized)
-; bytes at the end of the heap.
+; If there's additional heap (DX), zero it, from ES:DI to the program's stack
+; pointer, which is at the top of the heap or of the first 64K, whichever is
+; lower, so a heap that doesn't fit in the segment (eg, because the image ends
+; less than MINHEAP bytes below 64K) can't wrap around to the PSP.
 ;
 lp8a:	test	dx,dx			; additional heap?
 	jz	lp8b			; no
-	mov	cl,3
-	shl	dx,cl			; convert # paras to # words
-	mov	cx,dx
+	mov	cx,ds:[PSP_STACK]._OFF
+	sub	cx,di			; CX = # bytes
+	shr	cx,1
 	sub	ax,ax
 	rep	stosw			; zero the words
 

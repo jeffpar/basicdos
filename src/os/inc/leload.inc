@@ -16,7 +16,7 @@
 ; finds its objects (see DEBUG's le_sym).
 ;
 LE_PGSIZE	equ	1000h		; the only page size we load
-LE_MSGLEN	equ	42		; length of the fault message
+LE_MSGLEN	equ	41		; length of the fault message
 LED_MACH	equ	size PSP	; word: the flat machine
 LED_REGS	equ	LED_MACH + 2	; V86REGS: its registers
 LED_DS		equ	LED_REGS + size V86REGS	; word: DS for a DOS call

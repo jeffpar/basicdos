@@ -17,19 +17,20 @@
 ; for programs that insist on one (as MS-DOS's SETVER did), and environments
 ; that end with the program's full name (as DOS 3.0 and up provide, for C
 ; programs' argv[0]), and DOS's undocumented "list of lists" (for programs that
-; look for its memory blocks and drivers), and if there's a CD-ROM drive, the
+; look for its memory blocks and drivers), and country information and the
+; last error (eg, for Volkov Commander), and if there's a CD-ROM drive, the
 ; MSCDEX functions that CD-ROM programs use to find it, check its version,
 ; and send it device requests (eg, for its audio, which BASIC-DOS doesn't
 ; play), and an INT 12h memory size that ends where the program's memory does
 ; (for programs that use everything below it; eg, NetWare 386's SERVER).  In
 ; real mode, or in a V86 machine, we hook INT 12h, 21h, and 2Fh to provide
-; them (on a stack of our own for DOS_PSP_EXEC3, since a caller's stack can be
-; small), and
-; BASIC-DOS (or V86.COM) unhooks us when we end, however we end (see
-; psp_restvec, or V86.COM's vec_rest).  Protected mode can't run real-mode
-; programs, so on an 80386, we run "START V86 MSDOS program arguments", which
-; runs us in a V86 machine of our own, on a console of its own (and the
-; machine ends when we do); otherwise, real mode is required.
+; them (on a stack of our own for DOS_PSP_EXEC3, and for DOS_PSP_EXEC while it
+; loads the program, since a caller's stack can be small), and BASIC-DOS (or
+; V86.COM) unhooks us when we end, however we end (see psp_restvec, or
+; V86.COM's vec_rest).  Protected mode can't run real-mode programs, so on an
+; 80386, we run "START V86 MSDOS program arguments", which runs us in a V86
+; machine of our own, on a console of its own (and the machine ends when we
+; do); otherwise, real mode is required.
 ;
 ; We also run BAT files the way DOS's COMMAND does, for COMMAND (see
 ; MSBAT_START in devapi.inc): it gives us each BAT file it's asked to run
@@ -54,8 +55,40 @@
 	include	cpu.inc
 	include	msdos.inc
 
+;
+; DOS_MSC_GETERR gets the last error (see err_call), which for a search (eg,
+; DOS_DSK_FNEXT) that finds nothing is ERR_NOMORE rather than ERR_NOFILE.
+;
+DOS_MSC_GETERR	equ	59h		; get error (AX, BH, BL, CH)
+ERR_NOMORE	equ	18		; no more files
+;
+; DOS_DSK_TRUENAME gets a name's full name (see true_name).
+;
+DOS_DSK_TRUENAME equ	60h		; DS:SI -> name, ES:DI -> buffer
+TRUE_LEN	equ	128		; the buffer's length
+;
+; DOS_MSC_COUNTRY gets (or if DX is -1, sets) a country's information, which
+; only we need, too (see get_ctry).
+;
+DOS_MSC_COUNTRY	equ	38h		; AL = country (0 if current), DS:DX
+
+CTRYINFO	struc			; DOS_MSC_COUNTRY's buffer
+CI_DATEFMT	dw	?		; 00h: 0 if mm-dd-yy
+CI_CURRENCY	db	5 dup (?)	; 02h: currency symbol
+CI_THOUSANDS	dw	?		; 07h: thousands separator
+CI_DECIMAL	dw	?		; 09h: decimal separator
+CI_DATESEP	dw	?		; 0Bh: date separator
+CI_TIMESEP	dw	?		; 0Dh: time separator
+CI_CURFMT	db	?		; 0Fh: 0 if the symbol comes first
+CI_CURDIGITS	db	?		; 10h: digits after the decimal
+CI_TIMEFMT	db	?		; 11h: 0 if 12-hour
+CI_CASEMAP	dd	?		; 12h: far routine that upper-cases AL
+CI_LISTSEP	dw	?		; 16h: list separator
+CI_RESERVED	db	10 dup (?)	; 18h
+CTRYINFO	ends
+
 EXFRAME		struc			; exec_env's stack frame
-EX_FUNC		dw	?		; the EXEC subfunction
+EX_FUNC		dw	?		; the EXEC function (AX)
 EX_EPB		db	size EPB dup (?)	; our EPB
 EX_BP		dw	?
 EX_ES		dw	?
@@ -348,53 +381,63 @@ ENDPROC	get_ver
 ;
 ; Our INT 21h hook: DOS_PSP_EXEC3 (see load_ovl) runs on our own stack (a
 ; caller like Borland C's exec has little more than 100 bytes, and DOS calls
-; run on the caller's stack), unless another load is using it;
-; DOS_PSP_EXEC, EXEC1, and EXEC6 give the program an environment that ends
-; with its name (see exec_env); DOS_MSC_GETVER returns the version we were
-; given, if any (see get_ver), with BASIC-DOS's other results;
+; run on the caller's stack), unless another load is using it, and so does
+; DOS_DSK_TRUENAME (see true_name), which needs a buffer, too;
+; DOS_PSP_EXEC (see exec_run), EXEC1, and EXEC6 give the program an
+; environment that ends with its name (see exec_env); DOS_MSC_GETVER returns
+; the version we were given, if any (see get_ver), with BASIC-DOS's other
+; results;
 ; DOS_MSC_GETVARS returns DOS's list of lists (see dos_lol), except for our
 ; own programs and drivers (eg, DEBUG and VDISK), which want BASIC-DOS's
 ; variables, and say so with DX = SIG_BASICDOS;
 ; DOS_DSK_GETDPB and DOS_DSK_GETDEF fail as DOS's do for an invalid drive,
 ; since we have no DPBs (BASIC-DOS's error, AL = ERR_INVALID, looks like
-; success to a program that checks only for 0FFh);
-; DOS_PSP_RETCODE notes a program that CTRL-C ended (see bat_next); and every
-; other function goes to BASIC-DOS.
+; success to a program that checks only for 0FFh); DOS_MSC_COUNTRY returns
+; the USA's country information (see get_ctry); DOS_MSC_GETERR returns the last
+; error that err_call recorded; DOS_PSP_RETCODE notes a program that CTRL-C
+; ended (see bat_next); and every other function goes to BASIC-DOS (through
+; err_call).
 ;
 ; Inputs:
 ;	AX = DOS function (and any other registers it takes)
 ;
 ; Outputs:
-;	For DOS_PSP_EXEC, EXEC1, EXEC3, and EXEC6, carry set if error (AX =
-;	error code); for DOS_MSC_GETVER, AL = major and AH = minor version (if
-;	one was given); for DOS_PSP_RETCODE, AL = exit code and AH = exit type;
-;	for DOS_MSC_GETVARS, ES:BX -> dos_lol; for DOS_DSK_GETDPB and
+;	For DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_DSK_TRUENAME, and
+;	DOS_MSC_COUNTRY, carry set if error (AX = error code), and otherwise,
+;	for DOS_DSK_TRUENAME, AX = 0, and for DOS_MSC_COUNTRY, AX and BX = 1;
+;	for DOS_MSC_GETERR, AX = error, and BX and CH (see err_get);
+;	for DOS_MSC_GETVER, AL = major and AH = minor version (if one was
+;	given); for DOS_PSP_RETCODE, AL = exit code and AH = exit type; for
+;	DOS_MSC_GETVARS, ES:BX -> dos_lol; for DOS_DSK_GETDPB and
 ;	DOS_DSK_GETDEF, AL = 0FFh
 ;
 ; Modifies:
-;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_MSC_GETVER,
-;	DOS_PSP_RETCODE, DOS_DSK_GETDPB, and DOS_DSK_GETDEF), and BX and ES
-;	(for DOS_MSC_GETVARS)
+;	AX (for DOS_PSP_EXEC, EXEC1, EXEC3, EXEC6, DOS_DSK_TRUENAME,
+;	DOS_MSC_GETVER, DOS_PSP_RETCODE, DOS_DSK_GETDPB, and DOS_DSK_GETDEF),
+;	AX and BX (for DOS_MSC_COUNTRY), AX, BX, and CH (for DOS_MSC_GETERR),
+;	and BX and ES (for DOS_MSC_GETVARS)
 ;
 ; Called by:
 ;	main (installs it)
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	int21,far
-	cmp	ax,DOS_PSP_EXEC3	; load an overlay?
-	je	i3			; yes
-	cmp	ah,DOS_PSP_EXEC SHR 8	; another EXEC subfunction?
+	cmp	ah,DOS_PSP_EXEC SHR 8	; an EXEC subfunction?
 	je	i4			; yes
 	cmp	ah,DOS_PSP_RETCODE	; get the exit code?
 	je	i6			; yes
 	cmp	ah,DOS_MSC_GETVARS	; get the list of lists?
 	je	i7			; yes
+	cmp	ah,DOS_MSC_COUNTRY	; get country information?
+	je	i8			; yes
+	cmp	ah,DOS_MSC_GETERR	; get the last error?
+	je	i9			; yes
 	cmp	ah,DOS_DSK_GETDPB	; get a drive's DPB?
 	je	i2a			; yes
 	cmp	ah,DOS_DSK_GETDEF	; or the default drive's?
 	je	i2a			; yes
 	cmp	ah,DOS_MSC_GETVER	; get the version?
-	jne	i1			; no
+	jne	i10			; no
 	cmp	cs:[dos_ver],0		; were we given one?
 	jne	i2			; yes
 i1:	jmp	cs:[old21]		; no, so BASIC-DOS does it
@@ -404,13 +447,18 @@ i2:	pushf
 	iret
 i2a:	mov	al,0FFh			; no such drive
 	iret
-i4:	cmp	al,DOS_PSP_EXEC1 AND 0FFh	; EXEC or EXEC1?
-	jbe	i5			; yes
+i4:	cmp	al,DOS_PSP_EXEC3 AND 0FFh	; load an overlay?
+	je	i3			; yes
+	cmp	al,DOS_PSP_EXEC1 AND 0FFh
+	jb	i5a			; EXEC
+	je	i5			; EXEC1
 	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
 	jne	i1			; no (eg, EXEC2)
 i5:	sti
 	call	exec_env
 	ret	2			; return with exec_env's carry
+i5a:	call	exec_run
+	ret	2			; return with exec_run's carry
 i6:	pushf
 	call	cs:[old21]		; AL = exit code, AH = exit type
 	cmp	ah,EXTYPE_CTRLC		; did CTRL-C end the program?
@@ -423,6 +471,12 @@ i7:	cmp	dx,SIG_BASICDOS		; BASIC-DOS's variables?
 	pop	es
 	mov	bx,offset dos_lol
 	iret
+i8:	call	get_ctry
+	ret	2			; return with get_ctry's carry
+i9:	jmp	err_get
+i10:	cmp	ah,DOS_DSK_TRUENAME	; get a name's full name?
+	je	i3			; yes
+	jmp	err_call
 i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	jne	i1			; yes (so BASIC-DOS reports it)
 	mov	cs:[ovl_ss],ss		; (interrupts are off)
@@ -438,8 +492,12 @@ i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	push	di
 	push	ds
 	push	es
+	cmp	ah,DOS_DSK_TRUENAME
+	je	i3a
 	call	load_ovl
-	pop	es
+	jmp	short i3b
+i3a:	call	true_name
+i3b:	pop	es
 	pop	ds
 	pop	di
 	pop	si
@@ -451,8 +509,189 @@ i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	mov	sp,cs:[ovl_sp]
 	mov	cs:[ovl_sp],0
 	sti
-	ret	2			; return with load_ovl's carry
+	ret	2			; return with load_ovl's carry (or
+					; true_name's)
 ENDPROC	int21
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; err_call
+;
+; Calls a DOS function, and if it's one that returns carry set for an error
+; (DOS_DSK_MKDIR through DOS_MEM_REALLOC, DOS_DSK_FFIRST and FNEXT, and
+; DOS_DSK_RENAME through DOS_HDL_SETTIME), records any error for DOS_MSC_GETERR
+; (see err_get), as DOS 3.0 and up do; the others (eg, EXEC, and the PSP and
+; utility functions) can depend on their caller's CS:IP or stack.  BASIC-DOS's
+; searches return ERR_NOFILE when there are no more files, which our own
+; programs (eg, COMMAND) expect, so only the error we record is ERR_NOMORE.
+; Those programs also expect DOS to preserve every flag but carry.
+;
+; Inputs:
+;	AH = DOS function (and any other registers it takes)
+;	The caller's INT 21h frame on the stack
+;
+; Outputs:
+;	As the function returns them (it returns to INT 21h's caller)
+;
+; Modifies:
+;	As the function does
+;
+; Called by:
+;	int21 (jumps here)
+;
+DEFPROC	err_call
+	cmp	ah,DOS_DSK_MKDIR
+	jb	ev0
+	cmp	ah,DOS_MEM_REALLOC
+	jbe	ev0a
+	cmp	ah,DOS_DSK_FFIRST
+	jb	ev0
+	cmp	ah,DOS_DSK_FNEXT
+	jbe	ev0a
+	cmp	ah,DOS_DSK_RENAME
+	jb	ev0
+	cmp	ah,DOS_HDL_SETTIME SHR 8
+	jbe	ev0a
+ev0:	jmp	cs:[old21]		; no error to record
+ev0a:	push	ax			; save the function
+	sti
+	pushf
+	call	cs:[old21]
+	push	bp
+	mov	bp,sp			; [BP+2] = function, [BP+8] = flags
+	rcr	byte ptr [bp+8],1
+	rol	byte ptr [bp+8],1	; carry replaces the caller's (and is
+	jnc	ev3			; still set if there's an error)
+	mov	cs:[dos_err],ax
+	cmp	ax,ERR_NOFILE
+	jne	ev3
+	cmp	byte ptr [bp+3],DOS_DSK_FFIRST
+	je	ev2
+	cmp	byte ptr [bp+3],DOS_DSK_FNEXT
+	jne	ev3
+ev2:	mov	cs:[dos_err],ERR_NOMORE
+ev3:	pop	bp
+	inc	sp
+	inc	sp
+	iret
+ENDPROC	err_call
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; err_get (REG_AH = 59h)
+;
+; Gets the last error that err_call recorded.  We don't classify errors, so
+; the rest of what DOS returns is always the same.
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	AX = error (0 if none), BH = 0Dh (its class is unknown), BL = 4
+;	(abort), CH = 1 (its locus is unknown)
+;
+; Modifies:
+;	AX, BX, CH
+;
+; Called by:
+;	int21 (jumps here)
+;
+DEFPROC	err_get
+	mov	ax,cs:[dos_err]
+	mov	bx,0D04h
+	mov	ch,1
+	iret
+ENDPROC	err_get
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_ctry (REG_AH = 38h)
+;
+; Gets the current country's information, which is always the USA's.  Programs
+; don't always check for an error; Volkov Commander, for example, calls the
+; case map routine (ctry_map) no matter what.
+;
+; Inputs:
+;	AL = 0 for the current country, or 1 for the USA
+;	DS:DX -> CTRYINFO (or if DX = -1, sets the current country)
+;
+; Outputs:
+;	On success, carry clear, AX and BX = 1 (the USA)
+;	On failure (any other country), carry set, AX = ERR_NOFILE
+;
+; Modifies:
+;	AX, BX
+;
+; Called by:
+;	int21
+;
+DEFPROC	get_ctry
+	sti
+	cmp	al,1			; the current country, or the USA?
+	mov	ax,ERR_NOFILE
+	ja	gc8			; no
+	cmp	dx,-1			; just setting the country?
+	je	gc7			; yes, and it's already set
+	push	cx
+	push	si
+	push	di
+	push	ds
+	push	es
+	push	ds
+	pop	es
+	mov	di,dx			; ES:DI -> the caller's buffer
+	push	cs
+	pop	ds
+	mov	si,offset ctry_usa	; DS:SI -> our CTRYINFO
+	mov	word ptr [si].CI_CASEMAP+2,cs
+	mov	cx,size CTRYINFO / 2
+	cld
+	rep	movsw
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+	pop	cx
+gc7:	mov	ax,1
+	mov	bx,ax
+	clc
+	ret
+gc8:	stc
+	ret
+ENDPROC	get_ctry
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ctry_map
+;
+; The country's case map routine (see CI_CASEMAP): BASIC-DOS doesn't change
+; the case of characters above 7Fh in filenames, so this doesn't, either.
+;
+; Inputs:
+;	AL = character (80h or above)
+;
+; Outputs:
+;	AL = the same character
+;
+; Modifies:
+;	None
+;
+; Called by:
+;	Programs (far)
+;
+DEFPROC	ctry_map,far
+	ret
+ENDPROC	ctry_map
+
+	DEFWORD	dos_err,0		; the last error (see err_call)
+	DEFLBL	ctry_usa,word		; the USA's CTRYINFO (see get_ctry)
+	dw	0			; mm-dd-yy
+	db	"$",0,0,0,0
+	db	",",0,".",0,"-",0,":",0
+	db	0,2,0			; $1.00, and a 12-hour clock
+	dw	offset ctry_map,0	; (get_ctry sets the segment)
+	db	",",0
+	db	10 dup (0)
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -611,7 +850,89 @@ ENDPROC	cd_req
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; exec_env (REG_AX = 4B00h, 4B01h, or 4B06h)
+; exec_run (REG_AX = 4B00h)
+;
+; Loads a program (see exec_env), and then starts it with DOS_PSP_EXEC2, which
+; returns when it ends.  Loading needs over 300 bytes of stack, so it's done on
+; our own stack, unless another load is using it (eg, NetWare 3.12's SERVER
+; starts with a stub that has a 256-byte stack, just above its own code).  Only
+; starting the program must use the caller's stack, since that's where
+; BASIC-DOS returns when the program ends (which is why EXEC1 and EXEC6, whose
+; callers start the program themselves, always load on the caller's stack).
+;
+; Inputs:
+;	AX = DOS_PSP_EXEC
+;	DS:DX -> name of program
+;	ES:BX -> EPB
+;	Interrupts off
+;
+; Outputs:
+;	Carry set if error (AX = error code)
+;
+; Modifies:
+;	AX
+;
+; Called by:
+;	int21
+;
+DEFPROC	exec_run
+	push	bx
+	push	cx
+	push	dx
+	push	si
+	push	di
+	push	es
+	push	bp
+	sub	sp,size EPB
+	mov	bp,sp
+	push	ds
+	push	es
+	pop	ds
+	mov	si,bx			; DS:SI -> the caller's EPB
+	push	ss
+	pop	es
+	mov	di,bp
+	mov	bx,bp			; ES:BX -> our EPB (with room for
+	mov	cx,EPB_INIT_SP / 2	; EXEC1's outputs)
+	rep	movsw
+	pop	ds
+	inc	ax			; AX = DOS_PSP_EXEC1
+	cmp	cs:[ovl_sp],cx		; is another load using our stack?
+	jne	er1			; yes
+	mov	cs:[ovl_ss],ss
+	mov	cs:[ovl_sp],sp
+	push	cs
+	pop	ss
+	mov	sp,offset ovl_top
+	sti
+	call	exec_env
+	cli
+	mov	ss,cs:[ovl_ss]
+	mov	sp,cs:[ovl_sp]
+	mov	cs:[ovl_sp],0
+	sti
+	jmp	short er2
+er1:	sti
+	call	exec_env
+er2:	jc	er3
+	sub	dx,dx			; DX = 0 (not a debugger single-step)
+	mov	ax,DOS_PSP_EXEC2
+	pushf
+	call	cs:[old21]		; start it (it returns when it ends)
+er3:	lea	sp,[bp + size EPB]
+	pop	bp
+	pop	es
+	pop	di
+	pop	si
+	pop	dx
+	pop	cx
+	pop	bx
+	ret
+ENDPROC	exec_run
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; exec_env (REG_AX = 4B01h or 4B06h)
 ;
 ; Loads a program with DOS_PSP_EXEC1 (or EXEC6), and gives it a copy of its
 ; environment, with any variables of the master environment (eg, from SET in
@@ -619,12 +940,10 @@ ENDPROC	cd_req
 ; up do, with a count (1) and the program's full name, which a C program uses
 ; for argv[0] if the DOS version is 3.0 or up (eg, Microsoft Programmer's
 ; Library's SETUP needs a drive in it).  The program owns the copy, which
-; replaces the one that EXEC made (in a V86 machine, EXEC uses ours).  For
-; DOS_PSP_EXEC, we then start the program with DOS_PSP_EXEC2, which returns
-; when it ends.
+; replaces the one that EXEC made (in a V86 machine, EXEC uses ours).
 ;
 ; Inputs:
-;	AL = EXEC subfunction (0, 1, or 6)
+;	AL = EXEC subfunction (1 or 6)
 ;	DS:DX -> name of program
 ;	ES:BX -> EPB
 ;	CH = programs that will follow (for EXEC6)
@@ -636,7 +955,7 @@ ENDPROC	cd_req
 ;	AX
 ;
 ; Called by:
-;	int21
+;	exec_run, int21
 ;
 DEFPROC	exec_env
 	push	bx
@@ -649,7 +968,7 @@ DEFPROC	exec_env
 	push	bp
 	sub	sp,size EPB
 	mov	di,sp			; SS:DI -> our EPB
-	push	ax			; EX_FUNC = the subfunction
+	push	ax			; EX_FUNC = the EXEC function
 	mov	bp,sp			; SS:BP -> EXFRAME
 	push	ds
 	push	es
@@ -725,15 +1044,11 @@ ee4:	inc	ax
 	mov	ah,DOS_MEM_REALLOC
 	int	21h			; (so free the rest)
 ;
-; Load the program with the copy as its environment (EXEC6 for EXEC6, or
-; else EXEC1), and if successful, the program has it, and owns it.
+; Load the program with the copy as its environment, and if successful, the
+; program has it, and owns it.
 ;
 	mov	ax,[bp].EX_FUNC
-	mov	ah,DOS_PSP_EXEC SHR 8
-	cmp	al,DOS_PSP_EXEC6 AND 0FFh	; EXEC6?
-	je	ee8c			; yes
-	mov	al,DOS_PSP_EXEC1 AND 0FFh
-ee8c:	mov	cx,[bp].EX_CX
+	mov	cx,[bp].EX_CX
 	mov	dx,[bp].EX_DX		; DS:DX -> the program's name
 	push	ss
 	pop	es
@@ -763,20 +1078,9 @@ ee10a:	mov	ax,[bp].EX_EPB.EPB_ENVSEG
 	mov	es,ax			; ES -> our copy's MCB
 	mov	es:[MCB_OWNER],bx	; which the program now owns
 ;
-; For EXEC, start the program, and for EXEC1 or EXEC6, return its registers
-; in the caller's EPB.
+; Return the program's registers in the caller's EPB.
 ;
-	cmp	byte ptr [bp].EX_FUNC,0	; EXEC?
-	jne	ee11			; no
-	sub	dx,dx			; DX = 0 (not a debugger single-step)
 	push	ss
-	pop	es
-	lea	bx,[bp].EX_EPB		; ES:BX -> our EPB
-	mov	ax,DOS_PSP_EXEC2
-	pushf
-	call	cs:[old21]		; start it (it returns when it ends)
-	jmp	short ee12
-ee11:	push	ss
 	pop	ds
 	lea	si,[bp].EX_EPB.EPB_INIT_SP
 	mov	es,[bp].EX_ES
@@ -816,7 +1120,7 @@ ENDPROC	exec_env
 ;	AX, CX, DX, SI, DI
 ;
 ; Called by:
-;	bat_start, exec_env
+;	bat_start, exec_env, true_name
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	qual_name
@@ -871,6 +1175,113 @@ qn3b:	stosb
 	jnz	qn3
 	ret
 ENDPROC	qual_name
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; true_name (REG_AH = 60h)
+;
+; Gets a name's full name, as qual_name does, without any "." or ".." (or
+; empty) components.  As in DOS, the name doesn't have to exist, and the two
+; buffers can be the same one.  Unlike DOS, we don't expand asterisks, shorten
+; long names, return device names as "X:/CON", or reject an empty name or a
+; drive alone (each is the current directory).  int21 lets only one session at
+; a time call us or load_ovl, so ovl_buf is ours.
+;
+; Inputs:
+;	DS:SI -> the name (less than TRUE_LEN characters)
+;	ES:DI -> buffer (TRUE_LEN bytes)
+;
+; Outputs:
+;	On success, carry clear, AX = 0
+;	On failure (an invalid drive, ".." in the root, or a name that's too
+;	long), carry set, AX = ERR_NOPATH, and the buffer is unchanged
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, DS, ES
+;
+; Called by:
+;	int21
+;
+DEFPROC	true_name
+	push	es
+	push	di
+	cld
+	push	ds
+	pop	es
+	mov	di,si
+	mov	al,0
+	mov	cx,TRUE_LEN
+	repne	scasb			; will it fit in ovl_buf?
+	je	tn0			; yes
+tn8:	pop	di
+	pop	es
+	mov	ax,ERR_NOPATH
+	mov	cs:[dos_err],ax		; (for DOS_MSC_GETERR)
+	stc
+	ret
+tn0:	push	cs
+	pop	es
+	mov	di,offset ovl_buf
+	call	qual_name
+	push	cs
+	pop	ds
+	mov	si,offset ovl_buf
+	mov	bl,[si]
+	sub	bl,'A'			; BL = the name's drive (0 = A:)
+	mov	ah,DOS_DSK_GETDRV
+	int	21h
+	xchg	dx,ax			; DL = the current drive
+	mov	ah,DOS_DSK_SETDRV
+	int	21h			; AL = # of drives
+	cmp	bl,al			; a valid drive?
+	jae	tn8			; no
+	add	si,3			; DS:SI -> after the root's separator
+	mov	di,si			; ES:DI -> where the next one goes
+tn1:	mov	bx,di			; BX -> this component
+tn2:	lodsb
+	stosb
+	test	al,al			; the end of the name?
+	jz	tn3			; yes
+	cmp	al,CHR_BSLASH		; or of the component?
+	jne	tn2			; no
+tn3:	mov	cx,di
+	sub	cx,bx
+	dec	cx			; CX = its length
+	jcxz	tn5			; it's empty
+	cmp	byte ptr [bx],'.'
+	jne	tn6
+	dec	cx
+	jcxz	tn5			; it's "."
+	dec	cx
+	jnz	tn6
+	cmp	byte ptr [bx+1],'.'
+	jne	tn6
+	dec	bx			; it's "..", so back up
+	cmp	bx,offset ovl_buf + 2	; from the root?
+	je	tn8			; yes
+tn4:	dec	bx
+	cmp	byte ptr [bx],CHR_BSLASH
+	jne	tn4
+	inc	bx			; BX -> the component before it
+tn5:	mov	di,bx			; drop everything from BX on
+tn6:	test	al,al			; any more?
+	jnz	tn1			; yes
+	dec	di			; DI -> the null, or a last separator
+	cmp	di,offset ovl_buf + 2	; the root's?
+	jne	tn7			; no
+	inc	di			; yes, so keep it
+tn7:	stosb
+	mov	cx,di
+	mov	si,offset ovl_buf
+	sub	cx,si			; CX = the full name's length
+	cmp	cx,TRUE_LEN		; will it fit in the buffer?
+	ja	tn8			; no
+	pop	di
+	pop	es
+	rep	movsb
+	sub	ax,ax			; (carry clear)
+	ret
+ENDPROC	true_name
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

@@ -91,7 +91,7 @@ LEF_MEM		equ	5		; allocate EBX bytes (EAX = address)
 LEF_NONE	equ	-1		; not supported
 
 	DEFLBL	LE_INIT,byte
-	db	"CPU fault 00 (EC=0000) at 0000:00000000",13,10,'$'
+	db	"CPU fault 00 (EC=0000) at 0000:00000000",13,10
 	ASSERT	<$ - LE_INIT>,EQ,LE_MSGLEN
 	db	DOS_TTY_READ,LEF_PASS,DOS_TTY_INPUT,LEF_STR
 	db	DOS_TTY_STATUS,LEF_PASS,DOS_TTY_FLUSH,LEF_NONE

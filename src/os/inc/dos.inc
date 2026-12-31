@@ -107,6 +107,12 @@ REG_CS		dw	?	; 1Eh
 REG_FL		dw	?	; 20h
 REG_FRAME	ends
 
+;
+; The least room that a COM file must leave for a stack below 64K (enough for a
+; REG_FRAME and an interrupt; Volkov Commander's VC.COM leaves only 190 bytes).
+;
+COM_STACK	equ	128
+
 REG_AL		equ 	REG_AX.LB
 REG_AH		equ 	REG_AX.HB
 REG_BL		equ 	REG_BX.LB

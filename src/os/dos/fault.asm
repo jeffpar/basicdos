@@ -17,7 +17,7 @@
 
 DOS	segment word public 'CODE'
 
-	EXTNEAR	<get_psp,psp_owner,dos_abort,r3_end>
+	EXTNEAR	<get_psp,psp_owner,dos_abort,r3_end,get_sfhout>
 	EXTNEAR	<dos_check,dos_leave,scb_wait>
 	EXTWORD	<r3_ksel,scb_active,dos_data>
 	EXTBYTE	<int_level,prog_user,scb_locked>
@@ -201,29 +201,24 @@ df1e:	push	cx
 	db	0A8h			; (TEST AL,imm8 skips the next POP)
 df1d:	pop	dx
 ;
-; With programs at ring 3, r3_end does the rest.  Otherwise, as in dos_dverr,
-; the values to print (the vector, error code, and address) are already on the
-; stack, once CS precedes IP.
+; With programs at ring 3, r3_end does the rest.  Otherwise, we put the values
+; to print (the vector, error code, and address) on the stack, as it does (the
+; program is ending, so what's already there doesn't matter).
 ;
-df1a:	cmp	cs:[prog_user],0	; programs at ring 3?
-	je	df2			; no
-	mov	ax,ss:[bx+10]		; AX = vector
+df1a:	mov	ax,ss:[bx+10]		; AX = vector
 	mov	si,ss:[bx+12]		; SI = error code
 	mov	dx,ss:[bx+14]
 	mov	cx,ss:[bx+16]		; CX:DX = its address
+	cmp	cs:[prog_user],0	; programs at ring 3?
+	je	df2			; no
 	jmp	r3_end
-df2:	mov	ax,ss:[bx+14]
-	xchg	ax,ss:[bx+16]
-	mov	ss:[bx+14],ax
-	pop	es
-	pop	bx
-	pop	ax
-	add	sp,4			; discard the return address
-;
-; r3_end comes here, too, with the same values on the stack.
-;
+df2:	push	dx
+	push	cx
+	push	si
+	push	ax
 	DEFLBL	dos_fterm,near
-	PRINTF	<"CPU fault %02x (EC=%04x) at %04x:%04x",13,10>
+	call	get_sfhout		; BL = the session's console SFH
+	CCALL	DOS_UTL_HPRINTF,<"CPU fault %02x (EC=%04x) at %04x:%04x",13,10>
 	mov	ah,EXTYPE_FAULT
 	jmp	dos_abort
 ENDPROC	dos_fault

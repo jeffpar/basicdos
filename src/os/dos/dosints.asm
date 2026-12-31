@@ -154,41 +154,73 @@ de8:	pop	bp
 ; last (see psp_term).
 ;
 	DEFLBL	dos_dvdef,near
+	mov	si,EXTYPE_DVERR SHL 8
+	mov	di,offset DV_NAME
+	jmp	short de9
+	DEFLBL	dos_ofdef,near
+	mov	si,EXTYPE_OVERR SHL 8
+	mov	di,offset OV_NAME
+de9:
 	IFDEF MAXDEBUG
 	DBGBRK
 	ENDIF
-	IFNDEF	DEBUG
-	PRINTF	<"Division error",13,10>
-	ELSE
+	IFDEF	DEBUG
 ;
-; Print the return address on the stack, after putting its segment first, so
-; that we don't have to push it, which means PRINTF won't try to pop it
-; either (we're ending the program, so its frame doesn't matter).
+; Push a copy of the return address on the stack, with its segment first, for
+; HPRINTF (which doesn't have to pop it, since we're ending the program).  The
+; original must stay as it is, because r3_term checks its segment to see if
+; the program that's ending is at ring 3.
 ;
 	pop	ax
 	pop	dx
+	push	dx
+	push	ax
 	push	ax
 	push	dx
-	PRINTF	<"Division error at %04x:%04x",13,10>
 	ENDIF
-	mov	ah,EXTYPE_DVERR
-	jmp	dos_abort
-	DEFLBL	dos_ofdef,near
-	IFDEF MAXDEBUG
-	DBGBRK
-	ENDIF
+	push	cs
+	push	di			; CS:DI -> the error's name
+	call	get_sfhout		; BL = the session's console SFH
 	IFNDEF	DEBUG
-	PRINTF	<"Overflow error",13,10>
+	CCALL	DOS_UTL_HPRINTF,<"%ls error",13,10>
 	ELSE
-	pop	ax
-	pop	dx
-	push	ax
-	push	dx			; (see dos_dvdef)
-	PRINTF	<"Overflow error at %04x:%04x",13,10>
+	CCALL	DOS_UTL_HPRINTF,<"%ls error at %04x:%04x",13,10>
 	ENDIF
-	mov	ah,EXTYPE_OVERR
-	jmp	short dos_abort
+	xchg	ax,si			; AH = exit type
+	jmp	dos_abort
 ENDPROC	dos_oferr
+
+DV_NAME		db	"Division",0
+OV_NAME		db	"Overflow",0
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; get_sfhout
+;
+; Gets the SFH of the session's console, for DOS_UTL_HPRINTF, to report an
+; error that ends the program: its STDOUT could be redirected, or if its PSP
+; was overwritten, it could be anything (an SFH of 0 is AUX's).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	DS = DOS, BL = SFH
+;
+; Modifies:
+;	BX, DS
+;
+; Called by:
+;	dos_brkpt, dos_fault, dos_oferr
+;
+DEFPROC	get_sfhout,DOS
+	mov	ds,cs:[dos_data]
+	ASSUME	DS:DOS
+	mov	bx,[scb_active]
+	mov	bl,[bx].SCB_SFHOUT
+	ret
+	ASSUME	DS:NOTHING
+ENDPROC	get_sfhout
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -261,6 +293,9 @@ ENDPROC	dos_sstep
 ; or a driver is handling a hardware interrupt, which can't be abandoned, so
 ; we halt instead.  To stop at every assertion, load DEBUG.COM as a driver.
 ;
+; The address that we report is the one that DEBUG.COM displays (after the
+; INT 3).
+;
 ; Inputs:
 ;	None
 ;
@@ -277,15 +312,17 @@ DEFPROC	dos_brkpt,DOSFAR
 	IFDEF	DEBUG
 	push	bp
 	mov	bp,sp
-	push	ax
 	push	si
 	push	ds
 	lds	si,dword ptr [bp+2]	; DS:SI -> byte after the INT 3
-	dec	si			; DS:SI -> the INT 3
-	cmp	byte ptr [si-1],OP_NOP	; an ASSERT?
+	cmp	byte ptr [si-2],OP_NOP	; an ASSERT?
 	jne	bk9			; no
-	PRINTF	<"Assertion failure at %04x:%04x",13,10>,ds,si
-	cmp	word ptr cs:[scb_locked],-1	; unlocked and no interrupt?
+	push	si			; (we don't return, so as in dos_dvdef,
+	push	ds			; these stay on the stack)
+	call	get_sfhout		; BL = the session's console SFH
+	ASSUME	DS:DOS
+	CCALL	DOS_UTL_HPRINTF,<"Assertion failure at %04x:%04x",13,10>
+	cmp	word ptr [scb_locked],-1; unlocked and no interrupt?
 	jne	bk8			; no
 	mov	ah,EXTYPE_FAULT
 	jmp	short dos_abort
@@ -293,15 +330,12 @@ DEFPROC	dos_brkpt,DOSFAR
 ; Lock the session, so that no other session runs, but leave interrupts on,
 ; so that a COM console can finish (as sysinit's fatal_error does).
 ;
-bk8:	mov	ds,cs:[dos_data]
-	ASSUME	DS:DOS
-	LOCK_SCB
+bk8:	LOCK_SCB
 	sti
 	jmp	$			; "halt"
 	ASSUME	DS:NOTHING
 bk9:	pop	ds
 	pop	si
-	pop	ax
 	pop	bp
 	ENDIF
 	iret

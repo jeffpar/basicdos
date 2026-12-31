@@ -1,16 +1,16 @@
 {
-  "name": "IBM PC AT, 640Kb RAM, 20Mb Hard Disk, CD-ROM, MDA and CGA",
+  "name": "IBM PC AT, 4Mb RAM, 20Mb Hard Disk, EGA",
   "defaults": {
-    "ram": "640K",
+    "ram": "4Mb",
     "fpu": "None",
     "fdc": "2 1.2Mb diskette drives",
     "parallel": "LPT1",
-    "serial": "COM1 (serial mouse), COM2",
+    "serial": "COM1 (serial mouse), COM2, COM3 (IRQ 5)",
+    "network": "NE2000",
     "hdc": "20Mb hard disk, empty 62Mb hard disk"
   },
   "machine": {
     "type": "pcx86",
-    "class": "dual",
     "name": "PCx86",
     "version": "2.32",
     "factory": "embedPCx86"
@@ -35,24 +35,26 @@
       "alias": "0xff0000"
     },
     {
-      "id": "videoMDA",
+      "id": "romEGA",
+      "class": "rom",
+      "addr": "0xc0000",
+      "size": "0x4000",
+      "file": "/machines/pcx86/ibm/video/ega/1984-09-13/IBM-EGA.json5",
+      "notify": "videoEGA"
+    },
+    {
+      "id": "videoEGA",
       "class": "video",
-      "title": "Monochrome Display",
-      "model": "mda",
-      "screenWidth": 1440,
-      "screenHeight": 900,
+      "title": "Enhanced Color Display",
+      "model": "ega",
+      "memory": "0x20000",
+      "switches": "0110",
+      "screenWidth": 1280,
+      "screenHeight": 700,
       "screenColor": "black",
-      "charCols": 80,
-      "charRows": 25,
-      "fontROM": "/machines/pcx86/ibm/video/mda/IBM-MDA.json5",
       "overlay": true,
       "autoLock": true,
       "touchScreen": "mouse",
-      "style": {
-        "float": "left",
-        "width": "49%",
-        "clear": "none"
-      },
       "controls": [
         {
           "type": "group",
@@ -94,42 +96,78 @@
       ]
     },
     {
-      "id": "videoCGA",
-      "class": "video",
-      "title": "Color Display",
-      "model": "cga",
-      "screenWidth": 1280,
-      "screenHeight": 800,
-      "screenColor": "black",
-      "charCols": 80,
-      "charRows": 25,
-      "fontROM": "/machines/pcx86/ibm/video/cga/IBM-CGA.json5",
-      "flicker": 0,
-      "overlay": true,
-      "autoLock": true,
-      "touchScreen": "mouse",
+      "id": "com1",
+      "class": "serial",
+      "adapter": 1
+    },
+    {
+      "id": "com2",
+      "class": "serial",
+      "adapter": 2
+    },
+    {
+      "id": "com3",
+      "class": "serial",
+      "adapter": 3,
+      "irq": 5
+    },
+    {
+      "id": "ne2000",
+      "class": "ne2000",
+      "port": "0x300",
+      "irq": 10
+    },
+    {
+      "id": "fdcNEC",
+      "class": "fdc",
+      "diskettes": "",
+      "server": "",
       "style": {
-        "float": "right",
-        "width": "49%",
-        "clear": "none"
+        "float": "left",
+        "padding-right": "8px",
+        "padding-bottom": "8px"
       },
       "controls": [
         {
-          "type": "group",
-          "style": {
-            "float": "right"
+          "type": "group"
+        },
+        {
+          "id": "listDrives",
+          "type": "list"
+        },
+        {
+          "id": "ledDrive",
+          "type": "led"
+        },
+        {
+          "id": "listDisks",
+          "type": "list",
+          "options": {
+            "": "None"
           }
         },
         {
-          "id": "screen",
-          "type": "list",
+          "id": "saveDisk",
+          "type": "button",
+          "label": "Save",
           "style": {
-            "padding-left": "8px"
+            "padding-right": "8px"
           }
+        },
+        {
+          "id": "descDisk",
+          "type": "description",
+          "style": {
+            "padding-right": "8px"
+          }
+        },
+        {
+          "id": "mountDisk",
+          "type": "file",
+          "label": "Local Disk..."
         }
       ]
     },
-    "/machines/pcx86/ibm/fdc.json",
     {
       "id": "hdcAT",
       "class": "hdc",
@@ -143,30 +181,6 @@
         {
           "name": "62Mb Hard Disk",
           "type": 4
-        }
-      ]
-    },
-    {
-      "id": "hdcCD",
-      "class": "hdc",
-      "type": "ATAPI",
-      "drives": [
-        {
-          "name": "CD",
-          "type": 0,
-          "path": "ia:pc-sig-library-cd-rom-8th-edition-1990-04/PC-SIG%20Library%20CD-ROM%20(8th%20Edition)%20(1990-04).iso"
-        }
-      ],
-      "controls": [
-        {
-          "id": "listDisks",
-          "type": "list",
-          "style": {
-            "display": "none"
-          },
-          "options": {
-            "": "None"
-          }
         }
       ]
     },
@@ -214,6 +228,12 @@
       ]
     },
     {
+      "id": "ramExt",
+      "class": "ram",
+      "addr": 1048576,
+      "size": 3538944
+    },
+    {
       "id": "cpu286",
       "class": "cpu",
       "model": 80286,
@@ -250,7 +270,7 @@
       "scaleTimers": false,
       "sound": true,
       "floppies": "[1200,1440]",
-      "monitor": "mono",
+      "monitor": "ega",
       "dateRTC": ""
     },
     {
@@ -258,17 +278,6 @@
       "class": "parallel",
       "adapter": 2,
       "binding": "print"
-    },
-    {
-      "id": "com1",
-      "class": "serial",
-      "adapter": 1,
-      "binding": "print"
-    },
-    {
-      "id": "com2",
-      "class": "serial",
-      "adapter": 2
     },
     {
       "id": "mouse",

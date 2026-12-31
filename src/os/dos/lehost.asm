@@ -306,7 +306,9 @@ lh8a:	xchg	ax,bx			; AX = vector
 	mov	ax,word ptr ds:[LED_REGS].VR_EIP
 	call	le_hex4
 	mov	dx,LED_MSG
-	mov	ah,DOS_TTY_PRINT
+	mov	cx,LE_MSGLEN
+	mov	bx,STDERR		; (STDOUT may be redirected)
+	mov	ah,DOS_HDL_WRITE
 	int	INT_DOSFUNC
 lh9:	mov	dx,(EXTYPE_FAULT SHL 8) OR 0FFh
 	DOSUTIL	TERM
