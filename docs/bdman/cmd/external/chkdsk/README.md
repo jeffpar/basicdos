@@ -8,7 +8,7 @@ permalink: /docs/bdman/cmd/external/chkdsk/
 
 > CHKDSK [*drive*:] [/V]
 
-Checks the FAT and directories of *drive* (or the current drive): every file's and directory's cluster chain is followed, and any problems are reported.  Then CHKDSK reports the volume label (with its date and time), the number of clusters, with their size and the type of FAT (as [FORMAT](../format/) does), and the space on the drive: the total, the bad sectors, the hidden files, directories, and user files (each in whole clusters), the lost clusters, and the space available.  Lines that would report nothing (eg, bad sectors, on most disks) aren't displayed.
+Checks the FAT and directories of *drive* (or the current drive): every file's and directory's cluster chain is followed, and any problems are reported.  Then CHKDSK reports the volume label (with its date and time), the number of clusters, with their size and the type of FAT (as [FORMAT](../format/) does), and the space on the drive: the total, the bad sectors, the hidden files, directories, and user files (each in whole clusters), the lost clusters, and the space available.  A FAT32 volume's root directory uses clusters, too, so they're included with the directories' (although it isn't counted as one of them).  Lines that would report nothing (eg, bad sectors, on most disks) aren't displayed.
 
 `/V` lists the name of every file and directory as it's checked (a directory's subdirectories are checked after all of its files, starting with the last one).
 

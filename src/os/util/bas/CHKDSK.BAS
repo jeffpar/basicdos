@@ -104,8 +104,9 @@
 	DIM QC(300), QP$(300)
 	QC(0) = RC : QP$(0) = D$ + PC$ : QN = 1
 	NH = 0 : LH = 0 : ND = 0 : LD = 0 : NU = 0 : LU = 0 : ER = 0 : VL$ = ""
-	' A FAT32 root directory's clusters are in a chain, too
-	IF RC THEN C0 = RC : N$ = QP$(0) : GOSUB 400
+	' A FAT32 root directory's clusters are in a chain, too, so they're
+	' included with the other directories' (but it's not counted as one)
+	IF RC THEN C0 = RC : N$ = QP$(0) : GOSUB 400 : LD = L
 11	IF QN = 0 THEN GOTO 40
 	QN = QN - 1 : DP$ = QP$(QN)
 	DC = QC(QN) : DJ = 0 : DS = DB + (DC - 2) * K : DN = K
@@ -173,7 +174,7 @@
 	L = NC : T$ = " total disk space" : GOSUB 700
 	IF NB THEN L = NB : T$ = " in bad sectors" : GOSUB 700
 	IF NH THEN L = LH : T$ = " in" + STR$(NH) + " hidden files" : GOSUB 700
-	IF ND THEN L = LD : T$ = " in" + STR$(ND) + " directories" : GOSUB 700
+	IF ND + LD THEN L = LD : T$ = " in" + STR$(ND) + " directories" : GOSUB 700
 	IF NU THEN L = LU : T$ = " in" + STR$(NU) + " user files" : GOSUB 700
 	IF NL THEN L = NL : T$ = " in" + STR$(NL) + " lost clusters" : GOSUB 700
 	L = NF : T$ = " available on disk" : GOSUB 700
