@@ -26,7 +26,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<chkString,chkDir,fileError,genUpper,printCRLF>
 	EXTNEAR	<dirFull,dirLong,dirOpts,dirSort,dirPull,dirSubs,dirSum>
-	EXTNEAR	<callUpper>
+	EXTNEAR	<callUpper,dirPath,dirSpace>
 	EXTNEAR	<askSure,getToken,restartMsg,usageError>
 	EXTSTR	<DIR_DEF,PERIOD>
 	EXTBYTE	<VERB_FIND>
@@ -72,8 +72,8 @@ DEFPROC	cmdDir
 	LOCVAR	dirClus,word		; bytes per cluster
 	LOCVAR	dirFiles,dword		; grand totals, for /F and /S (see
 	LOCVAR	dirBytes,dword		; dirAdd in diropt.asm)
+	LOCVAR	dirDrive,word		; drive letter (for dirSpace, too)
 	LOCVAR	dirFree,word		; available clusters
-	LOCVAR	dirDrive,word		; drive letter
 	LOCVAR	dirWide,byte		; /W columns per row (0 without /W)
 	LOCVAR	dirCol,byte		; /W columns left in the current row
 ;
@@ -141,6 +141,9 @@ di4:	mov	[dirWide],ah
 	jz	di7			; no
 di5:	test	[dirFlags],DIRF_FULL	; /F? (carry clear)
 	jnz	di9			; yes, so no bytes free
+	mov	ax,offset dirSpace
+	call	callUpper		; print a large volume's bytes free
+	jnc	di9			; (carry set if it didn't)
 	mov	ax,[dirFree]
 	mul	[dirClus]		; DX:AX = total # bytes free
 	PRINTF	<"%26,ld bytes free",13,10>,ax,dx
@@ -510,13 +513,18 @@ dh4:	lea	si,[bx+DIR_TMP]		; DS:SI -> 64-byte path buffer
 	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
 	mov	ah,DOS_DSK_GETCWD
 	int	21h
-	jc	dh9
+	jc	dh5			; (eg, the path doesn't fit)
 	mov	dl,[bx].PATH_CHAR
 	PRINTF	<"Directory of %c:%c%s",13,10,13,10>,[dirDrive],dx,si
-	mov	al,[dirFlags]
+dh4a:	mov	al,[dirFlags]
 	test	al,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; sorted? (carry clear)
 	jz	dh9			; no
 	jmp	dirSort			; yes
+dh5:	xchg	cx,ax			; CX = error code
+	mov	ax,offset dirPath
+	call	callUpper		; print the filespec's path instead
+	jnc	dh4a
+	xchg	ax,cx			; AX = error code
 dh9:	ret
 ENDPROC	dirHeader
 

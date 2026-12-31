@@ -213,12 +213,13 @@ ENDPROC	dsk_getdta
 ;	REG_BX = available clusters
 ;	REG_CX = bytes per sector
 ;	REG_DX = clusters per disk
+;	DI -> BPB (if carry clear)
 ;
 ; Modifies:
 ;	AX, BX, CX, DX, SI, DI
 ;
 ; Called by:
-;	FUNCTBL
+;	FUNCTBL, item_query (BDOS32 only)
 ;
 DEFPROC	dsk_getinfo,DOS
 	LOCK_SCB
@@ -264,7 +265,8 @@ gi4:
 ;
 ; The caller gets only 16-bit values, so if there are too many clusters, they
 ; become larger ones, up to 32K (the most that callers can multiply); if there
-; are still too many, we return the most that we can (ie, 2Gb).
+; are still too many, we return the most that we can (ie, 2Gb).  A caller that
+; wants the actual number uses DOS_UTL_QRYSCB (see item_query).
 ;
 	X32	<mov dx,[di].BPB_CLUSTERS>
 	mov	al,[di].BPB_CLUSSECS

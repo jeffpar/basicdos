@@ -43,7 +43,7 @@ The line editing keys that 0Ah supports are described in [Typing Commands](../..
 | 19h | DOS_DSK_GETDRV | | AL = current drive # |
 | 1Ah | DOS_DSK_SETDTA | DS:DX -> DTA | |
 | 2Fh | DOS_DSK_GETDTA | | ES:BX -> DTA |
-| 36h | DOS_DSK_GETINFO | DL = drive # (0 = default, 1 = A:) | AX = sectors per cluster (FFFFh if invalid), BX = available clusters, CX = bytes per sector, DX = clusters per disk |
+| 36h | DOS_DSK_GETINFO | DL = drive # (0 = default, 1 = A:) | AX = sectors per cluster (FFFFh if invalid), BX = available clusters, CX = bytes per sector, DX = clusters per disk; since these are 16-bit values, BDOS32.SYS returns larger clusters for a volume with more than 65535 of them, and no more than 2Gb (see [DOS_UTL_QRYSCB](../util/#sessions), with AL = 7, for the exact number) |
 | 39h | DOS_DSK_MKDIR | DS:DX -> path | Creates the directory |
 | 3Ah | DOS_DSK_RMDIR | DS:DX -> path | Removes the directory (which must be empty, and not any session's current directory) |
 | 3Bh | DOS_DSK_CHDIR | DS:DX -> path | Changes the current directory of the path's drive |

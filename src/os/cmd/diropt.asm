@@ -10,12 +10,14 @@
 ; The DIR options that aren't part of COMMAND's core: /S (subdirectories), /N,
 ; /T, and /Z (sorting by name, by date and time, or by size), /R (reversing the
 ; sort), /F (full names only), and /V (verifying the files, and printing their
-; CRCs), and the LFN of each file (dirLong), plus fileCase (for getFileCase).
+; CRCs), and the LFN of each file (dirLong), plus dirPath (a long path's
+; heading), dirSpace (a large volume's bytes free), and fileCase (for
+; getFileCase).
 ; This module is linked after INIT.OBJ (see CMD.LRF), so cmdDir reaches
 ; dirOpts through genUpper, which reports "Not enough memory" if only the core
-; was loaded; the other procedures here (but for dirLong, dirSum, and
-; fileCase) are reached only when dirOpts has returned the flags that select
-; them.
+; was loaded; the other procedures here (but for dirLong, dirPath, dirSpace,
+; dirSum, and fileCase) are reached only when dirOpts has returned the flags
+; that select them.
 ;
 	DOSFFB equ 1
 	DOSFUNC equ 1
@@ -146,14 +148,21 @@ DEFPROC	dirFull
 ; Build the prefix of every full name (the drive, the directory's path, and
 ; a path char after each) in LINEBUF, past the filespec: GETCWD puts the path
 ; (with no leading path char, and 64 bytes at most) at the end of LINEBUF,
-; after room for "d:" and a path char.
+; after room for "d:" and a path char.  If the path is too long, the filespec
+; itself is the prefix, without its last component (see dirPath).
 ;
 df0:	lea	si,[bx].LINEBUF+191	; DS:SI -> 64-byte path buffer
 	mov	dl,0FFh			; DL = 0FFh (the FFB's directory)
 	mov	ah,DOS_DSK_GETCWD
 	int	21h
-	jc	df8
-	lea	di,[si-3]		; DI -> the prefix
+	jnc	df0a
+	cmp	al,ERR_NOPATH		; is the path too long?
+	stc
+	jne	df2b			; no, some other error
+	lea	di,[bx].LINEBUF		; DI -> the prefix
+	jmp	short df2
+df4a:	jmp	df7
+df0a:	lea	di,[si-3]		; DI -> the prefix
 	mov	al,ds:[PSP_DTA].FFB_DRIVE
 	add	al,'A'
 	mov	ah,':'
@@ -170,13 +179,22 @@ df1:	lodsb
 	mov	[si-1],ax		; append a path char and null
 df2:	mov	al,DIR_FLAGS
 	test	al,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME; sorted? (carry clear)
-	jz	df3			; no
+	jz	df2a			; no
 	call	dirSort			; yes
-	jc	df8
+df2b:	jc	df8
+df2a:	pop	si
+	push	si			; SI -> end of the directory part
+	mov	byte ptr [si],0		; (every search sets the rest again)
 df3:	cmp	ds:[PSP_DTA].FFB_NAME,'.'
 	je	df4			; it's "." or ".."
+	cmp	byte ptr [di+1],':'	; does the prefix have a drive?
+	je	df3a			; yes
+	mov	al,ds:[PSP_DTA].FFB_DRIVE
+	add	al,'A'
+	PRINTF	<"%c:">,ax
+df3a:	PRINTF	<"%s">,di		; print the prefix
 	mov	dh,1
-	call	dirName			; print the prefix and the full name
+	call	dirName			; and the full name
 	test	ds:[PSP_DTA].FFB_ATTR,10h ; DIRATTR_SUBDIR?
 	jnz	df4			; yes, so it's not in the totals
 ;
@@ -190,7 +208,6 @@ df4:	test	DIR_FLAGS,DIRF_NAME OR DIRF_SIZE OR DIRF_TIME
 	jz	df5			; not sorted
 	call	dirPull			; sorted, so get the next entry
 	jmp	short df6
-df4a:	jmp	short df7
 df5:	mov	ah,DOS_DSK_FNEXT
 	int	21h
 df6:	jnc	df3
@@ -385,12 +402,23 @@ sb16:	pop	di
 ; Append the subdirectory name at SI, and a path char, to the directory part
 ; of the filespec at DI, and list it and then its own subdirectories (without
 ; DIRF_SUBS, dirTree lists only the one directory, and returns its totals).  An
-; error ends the entire listing, so then DIRF_SUBS doesn't matter.
+; error ends the entire listing, so then DIRF_SUBS doesn't matter.  A name of
+; 12 characters, a path char, DIR_PAT, and a null must fit before DIR_PAT (this
+; limits only paths of more than 100 characters).
 ;
-sb17:	lodsb
+sb17:	push	si
+	lea	si,[bx+DIR_PAT]
+	DOSUTIL	STRLEN			; AX = length of DIR_PAT
+	pop	si
+	add	ax,di
+	sub	ax,bx
+	cmp	ax,DIR_PAT - 14		; is there room?
+	mov	ax,ERR_NOPATH
+	ja	sb18			; no
+sb17a:	lodsb
 	stosb
 	test	al,al
-	jnz	sb17
+	jnz	sb17a
 	dec	di
 	mov	al,[bx].PATH_CHAR
 	stosb
@@ -400,7 +428,8 @@ sb17:	lodsb
 	or	DIR_FLAGS,DIRF_SUBS
 	call	dirAdd
 	jmp	sb0
-sb18:	ret
+sb18:	stc
+	ret
 ;
 ; Find the next entry, but first, check for a CTRLC, since when nothing
 ; matches, a listing of many subdirectories writes nothing.
@@ -789,13 +818,12 @@ ENDPROC	fileCase
 ; After dirList prints an entry's date and time, print its full name (its
 ; LFN, or if it has none, its short name), if the kernel has LFNs (BDOS32;
 ; DOS_DSK_GETCWD with DL = 7Fh), in DIR_TMP, or if it doesn't fit there, in a
-; block of its own.  dirName prints the prefix that dirFull built and the full
-; name (always in a block, since dirFull's prefix fills DIR_TMP), or if the
+; block of its own.  dirName prints the full name after the prefix that dirFull
+; printed (always in a block, since dirFull's prefix fills DIR_TMP), or if the
 ; kernel has no LFNs (or the block can't be allocated), the short name.
 ;
 ; Inputs:
 ;	BX -> CMDHEAP
-;	DI -> prefix (for dirName)
 ;	DTA -> the entry's FFB
 ;
 ; Outputs:
@@ -840,7 +868,7 @@ dlg8:	push	es
 	jnz	dlg8a			; yes
 	PRINTF	<" %ls">,si,es
 	jmp	short dlg8b
-dlg8a:	PRINTF	<"%s%ls",13,10>,di,si,es
+dlg8a:	PRINTF	<"%ls",13,10>,si,es
 dlg8b:	pop	es
 dlg7:	mov	ax,es
 	mov	cx,ds
@@ -853,7 +881,7 @@ dlg9:	pop	es
 dlg6:	test	dh,dh			; dirName?
 	jz	dlg9			; no
 	mov	dx,PSP_DTA + FFB_NAME
-	PRINTF	<"%s%s",13,10>,di,dx
+	PRINTF	<"%s",13,10>,dx
 	jmp	dlg9
 dlg2:	push	ds
 	push	es
@@ -1022,6 +1050,104 @@ su6d:	pushf
 su6e:	popf
 	jmp	su7			; close the file
 ENDPROC	dirSum
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirPath
+;
+; If a directory's path is too long for GETCWD's 64-byte buffer, print DIR's
+; "Directory of" line with the directory part of the filespec instead (after a
+; drive, if it has none, so a relative path is still correct).
+;
+; Inputs:
+;	BX -> CMDHEAP
+;	BP -> cmdDir's frame
+;	CX = GETCWD's error code
+;	DI -> end of the directory part of the filespec (in LINEBUF)
+;
+; Outputs:
+;	Carry clear if the line was printed; otherwise, CX = error code still
+;
+; Modifies:
+;	AX, CX, SI
+;
+; Called by:
+;	dirHeader (through callUpper)
+;
+DEFPROC	dirPath
+	cmp	cl,ERR_NOPATH		; is the path too long?
+	stc
+	jne	dp9			; no, some other error
+	lea	si,[bx].LINEBUF
+	cmp	byte ptr [si+1],':'	; does the filespec have a drive?
+	jne	dp1			; no
+	lodsw				; yes, skip it
+dp1:	mov	cx,di
+	sub	cx,si
+	jz	dp2			; (it's only a drive)
+	dec	cx			; CX = length, less the last path char
+dp2:	PRINTF	<"Directory of %c:">,DIR_DRIVE
+	PRINTF	<"%.*s",13,10,13,10>,cx,si; (PRINTF's limit is 128)
+dp9:	ret				; (PRINTF leaves carry clear)
+ENDPROC	dirPath
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; dirSpace
+;
+; With BDOS32, print the bytes free on a drive that isn't a diskette drive.
+; Function 36h, which cmdDir uses for any other drive, returns 16-bit values,
+; so it can't report more than 2Gb.
+;
+; Inputs:
+;	BP -> cmdDir's frame
+;
+; Outputs:
+;	Carry clear if the bytes free were printed; otherwise, cmdDir does it
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI
+;
+; Called by:
+;	cmdDir (through callUpper)
+;
+DEFPROC	dirSpace
+	mov	ah,DOS_MSC_GETVER
+	int	21h
+	test	cl,2			; is it BDOS32?
+	jz	dz8			; no
+	mov	cx,DIR_DRIVE
+	sub	cl,'A'			; CL = drive #
+	cmp	cl,2			; a diskette drive (A: or B:)?
+	jb	dz9			; yes (don't count its clusters again)
+	DOSUTIL	QRYSCB,7		; SI:DX = available clusters
+	jc	dz9
+;
+; The product has up to 48 bits, and PRINTF's limit is 32, so print the
+; thousands separately.  A volume has less than 2^32 sectors, so with 512-byte
+; sectors, the product's high word is 512 at most, and the first DIV can't
+; overflow.
+;
+	xchg	di,ax			; DI = bytes per cluster
+	xchg	ax,dx
+	mul	di
+	mov	bx,dx
+	xchg	si,ax			; BX:SI = low product
+	mul	di
+	add	ax,bx
+	adc	dx,0			; DX:AX:SI = bytes free
+	mov	cx,1000
+	div	cx
+	xchg	si,ax
+	div	cx			; SI:AX = thousands, DX = the rest
+	mov	cx,si
+	or	cx,ax			; are there any?
+	jz	dz8			; no
+	PRINTF	<"%22,lu,%03d bytes free",13,10>,ax,si,dx
+	ret				; (PRINTF leaves carry clear)
+dz8:	stc
+dz9:	ret
+ENDPROC	dirSpace
 
 CODE	ENDS
 

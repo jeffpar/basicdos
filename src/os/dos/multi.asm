@@ -24,6 +24,9 @@ DOS	segment word public 'CODE'
 	EXTNEAR	<chk_devlist,chk_devsfh,chk_devret,ms_parent,ms_done>
 	EXTNEAR	<free_own>
 	EXTNEAR	<qry_ses,scb_release,get_bpb,drv_type,mem_pmb>
+	IFDEF	DOS32
+	EXTNEAR	<dsk_getinfo>
+	ENDIF
 	EXTWORD	<dos_data,ne_mods,dos_len>
 	EXTBYTE	<scb_locked,err_active,pmb_buf>
 	EXTLONG	<sfb_table,dev_head,bpb_table>
@@ -259,7 +262,7 @@ ENDPROC	ses_home
 ;
 ; item_query
 ;
-; utl_qryscb jumps here first, for the queries (REG_AL = 3, 4, 5, or 6) that
+; utl_qryscb jumps here first, for the queries (REG_AL = 3 and up) that
 ; aren't about a session; the rest go back to it (qry_ses).
 ;
 ; Inputs:
@@ -276,6 +279,9 @@ ENDPROC	ses_home
 ;	type (12, 16, or 32, or zero if it doesn't have a FAT), and REG_BL =
 ;	the drive's type, if its driver has one (see ddfdd_ioctl), or zero
 ;	(if the disk isn't ready, REG_AX and REG_BH mean nothing)
+;	With REG_AL = 7 (BDOS32 only), REG_SI:REG_DX = the drive's available
+;	clusters, and REG_AX = its cluster size (in bytes); the buffer isn't
+;	used, and REG_BX and REG_CX mean nothing
 ;	On failure, carry set, AX = error code (ie, no such file, library,
 ;	driver, or drive)
 ;
@@ -404,7 +410,28 @@ iqd7:	mov	ds,cs:[dos_data]
 ; We also ask the driver for the drive's type (see drv_type), which doesn't
 ; need a disk in the drive.
 ;
-iqv:	mov	al,size BPBEX
+iqv:
+	IFDEF	DOS32
+	cmp	al,7			; the drive's available clusters?
+	jne	iqv0			; no
+;
+; Function 36h counts them, but it returns only 16-bit values, so the caller
+; gets the BPB's own count instead.
+;
+	mov	dl,cl
+	inc	dx			; DL = 1-based drive #
+	call	dsk_getinfo		; DI -> the drive's BPB
+	jc	iqv0a
+	mov	ax,[di].BPB_FREECLNS
+	mov	[bp].REG_DX,ax
+	mov	ax,[di].BPB_FREECLNS+2
+	mov	[bp].REG_SI,ax
+	mov	ax,[di].BPB_CLUSBYTES
+	mov	[bp].REG_AX,ax		; (carry is still clear)
+iqv0a:	jmp	iq9
+iqv0:
+	ENDIF
+	mov	al,size BPBEX
 	mul	cl
 	mov	si,[bpb_table]._OFF
 	add	si,ax			; SI -> the drive's BPB

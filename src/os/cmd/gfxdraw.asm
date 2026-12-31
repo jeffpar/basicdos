@@ -9,18 +9,75 @@
 ;
 ; The runtime function for DRAW (see genDraw in gengfx.asm), which uses the
 ; drawing functions in gfx.asm, and the parsing functions that it shares with
-; PLAY (see snd.asm and strvar.asm).
+; PLAY (see snd.asm and strvar.asm).  peekBios (see peekByte) is here only
+; because bios.inc needs so much of MASM 4.00's symbol space.
 ;
 	GFXDEFS equ 1
 	include	cmd.inc
+	include	bios.inc
 
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,playChar,playNum,playSkip,releaseStr,execStr>
 	EXTNEAR	<gfxInit,gfxMode,maskColor,drawLine,gfxPaint,clampPt>
-	EXTNEAR	<getAspect>
+	EXTNEAR	<getAspect,errMode>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; peekBios
+;
+; The BIOS data's video fields (eg, the mode at 449h) describe whichever
+; console used the BIOS last, so for a byte of the BIOS data from EQUIP_FLAG
+; up to CRT_MODE_SET (which includes them all), PEEK asks the console for
+; its own (see IOCTL_GETMODE); a console that can't say (eg, a terminal)
+; leaves the byte as it is.  A POKE there is still ignored in protected
+; mode, since the BIOS data is read-only (see pokeByte).
+;
+; Inputs:
+;	AX = byte at DEF SEG:offset
+;	BX = offset
+;
+; Outputs:
+;	AX = that byte, or the console's, if it's one of those
+;
+; Modifies:
+;	AX, BX, DX
+;
+; Called by:
+;	peekByte
+;
+DEFPROC	peekBios
+	mov	dx,bx			; DX = offset
+	mov	bx,ss:[PSP_HEAP]
+	mov	bx,ss:[bx].PEEK_SEG.HW
+	not	bx			; BX = DEF SEG segment (see defSeg)
+;
+; Only segments up to 46h reach those fields (the last one ends at 465h),
+; so a segment above that can be skipped, and shifting one that isn't gives
+; its address without losing any bits.
+;
+	cmp	bx,(BIOS_DATA + offset CRT_MODE_SET - offset RS232_BASE) SHR 4
+	ja	pbs9			; not those fields
+	push	cx
+	mov	cl,4
+	shl	bx,cl
+	add	dx,bx			; DX = address
+	jc	pbs8			; past 64K
+	sub	dx,BIOS_DATA + offset EQUIP_FLAG - offset RS232_BASE
+	cmp	dx,offset CRT_MODE_SET - offset EQUIP_FLAG
+	jae	pbs8			; not those fields
+	add	dx,offset EQUIP_FLAG - offset RS232_BASE
+	push	ax
+	mov	cl,3			; DX = offset in the BIOS data
+	call	errMode			; AX = the console's byte
+	pop	dx
+	jnc	pbs8
+	xchg	ax,dx			; (the console can't say)
+pbs8:	pop	cx
+pbs9:	ret
+ENDPROC	peekBios
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
