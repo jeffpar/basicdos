@@ -94,7 +94,7 @@ DEFPROC	chkCenter
 	test	ss:[bx].GFX_DATA.GFX_FLAGS,GF_CENTER
 	jz	chc9
 	push	ax
-	call	gfxMode
+	call	gfxInit
 	pop	ax
 	mov	bx,ss:[PSP_HEAP]
 chc9:	ret
@@ -128,7 +128,7 @@ DEFPROC	gfxLine,FAR
 	ARGVAR	lnColor,dword
 	ARGVAR	lnBox,dword
 	ENTER
-	call	gfxMode
+	call	gfxInit
 	mov	ax,[lnColor].LW
 	mov	dx,[lnColor].HW
 	call	getColor		; BL = color
@@ -271,6 +271,7 @@ vw4:	lea	ax,[vwBorder]
 	dec	dx
 	inc	si
 	inc	di
+	call	mouseArea		; hide the mouse pointer, if necessary
 	mov	al,1
 	call	drawBox			; draw the border
 	inc	cx
@@ -293,6 +294,7 @@ vw6:	and	ss:[bx].GFX_DATA.GFX_FLAGS,NOT (GF_VIEW OR GF_VREL)
 	lea	ax,[vwFill]
 	call	vwColor			; is there a fill color?
 	jz	vw7			; no
+	call	mouseArea
 	mov	al,2
 	call	drawBox			; fill the viewport
 vw7:	call	setScale		; map WINDOW to the viewport, if any
@@ -388,7 +390,7 @@ DEFPROC	gfxPset,FAR
 	ARGVAR	psY,dword
 	ARGVAR	psColor,dword
 	ENTER
-	call	gfxMode
+	call	gfxInit
 	mov	ax,[psColor].LW
 	mov	dx,[psColor].HW
 	call	getColor
@@ -570,11 +572,11 @@ ENDPROC	clampCoord
 ; driver for them only once per program (or after a SCREEN or WIDTH; see
 ; setScreen).
 ;
-; gfxInit also hides the mouse pointer (see mouseGfx), whereas gfxMode (used
-; by statements that call mouseArea themselves) doesn't.  Unless VIEW defined
-; a viewport, drawing is clipped to the screen (see setClip).  It also
-; centers the last point referenced if CLS or a new mode asked for that
-; (see GF_CENTER, which clearScreen and setScreen set).
+; This doesn't hide the mouse pointer, so anything that reads or writes video
+; memory must call mouseArea first.  Unless VIEW defined a viewport, drawing
+; is clipped to the screen (see setClip).  It also centers the last point
+; referenced if CLS or a new mode asked for that (see GF_CENTER, which
+; clearScreen and setScreen set).
 ;
 ; Inputs:
 ;	None
@@ -590,13 +592,10 @@ ENDPROC	clampCoord
 ;	AX, BX, DX, ES
 ;
 ; Called by:
-;	getRect, gfxCircle, gfxDraw (also via gfxMode), gfxLine (via gfxMode),
-;	gfxPaint, gfxPmap, gfxPoint, gfxPset (via gfxMode), gfxPut, gfxView,
-;	gfxViewOff, gfxWindow
+;	getRect, gfxCircle, gfxDraw, gfxLine, gfxPaint, gfxPmap, gfxPoint,
+;	gfxPset, gfxPut, gfxView, gfxViewOff, gfxWindow
 ;
 DEFPROC	gfxInit
-	call	mouseGfx		; hide the mouse pointer, if necessary
-	DEFLBL	gfxMode,near		; (LINE and PSET use mouseArea instead)
 	call	getFrame		; DL = video mode, AX = video memory
 	jc	gi9
 	call	getFormat		; BH = format, BL = color
@@ -803,7 +802,7 @@ ENDPROC	mouseOff
 ;	5: current buttons (1 = left, 2 = right, 3 = both)
 ;
 ; where positions are pixels in graphics modes, or a column and row (starting
-; at 1) in text modes.  Every value is zero if there's no mouse.  If gfxInit
+; at 1) in text modes.  Every value is zero if there's no mouse.  If mouseArea
 ; hid the pointer, it's shown again.
 ;
 ; Inputs:
@@ -864,46 +863,15 @@ ENDPROC	getMouse
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; mouseGfx
-;
-; Hides the mouse pointer for the entire screen (see mouseArea), for gfxInit.
-;
-; Inputs:
-;	None
-;
-; Outputs:
-;	None
-;
-; Modifies:
-;	None
-;
-; Called by:
-;	gfxInit
-;
-DEFPROC	mouseGfx
-	push	cx
-	push	dx
-	push	si
-	push	di
-	sub	cx,cx
-	sub	dx,dx
-	mov	si,7FFFh
-	mov	di,si
-	jmp	short ma3
-ENDPROC	mouseGfx
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
 ; mouseArea
 ;
-; Hides the mouse pointer if it's in an area.  It's called by gfxInit (for
-; the entire screen, through mouseGfx), and by LINE and PSET (for just the
-; area they draw), so that if MOUSE ON is in effect, graphics statements (eg,
-; GET and PAINT) never see the pointer.  The pointer is hidden with INT 33h
-; function 10h (conditional off), which leaves it on the screen if it's not
-; in the area, and either way, it's not shown again until the next MOUSE
-; function (see getMouse).  In an EGA or VGA's modes, it's always hidden, since
-; the driver would use the adapter's registers to move it, as drawing does.
+; Hides the mouse pointer if it's in an area.  Every graphics statement calls
+; this for the area it uses, so that if MOUSE ON is in effect, they never draw
+; over the pointer, or see it (eg, GET and PAINT).  The pointer is hidden with
+; INT 33h function 10h (conditional off), which leaves it on the screen if
+; it's not in the area, and either way, it can't move until the next MOUSE
+; function (see getMouse), so the driver won't use an EGA or VGA's registers
+; while they're being used to draw.
 ;
 ; Inputs:
 ;	CX, DX = one corner (pixels)
@@ -917,11 +885,10 @@ ENDPROC	mouseGfx
 ;	None
 ;
 ; Called by:
-;	gfxLine, gfxPset, mouseGfx (via ma3)
+;	getRect, gfxCircle, gfxDraw, gfxLine, gfxPoint, gfxPset, gfxPut,
+;	gfxView, pixRef
 ;
 DEFPROC	mouseArea
-	cmp	bh,1			; an EGA or VGA's mode?
-	ja	mouseGfx		; yes
 	push	cx
 	push	dx
 	push	si

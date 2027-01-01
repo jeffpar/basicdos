@@ -19,7 +19,7 @@ CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,rtError,releaseStr>
 	EXTNEAR	<getColor,getPoint,gfxInit,winRow,inClip,setLastPt>
-	EXTNEAR	<winPoints,winScan>
+	EXTNEAR	<winPoints,winScan,mouseArea>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -590,7 +590,9 @@ ENDPROC	ptPush
 ;
 ; Returns the address and mask bit of a pixel.  The console says where the
 ; pixel's row is (see winScan), which is a copy of it at PT_BUF if the screen
-; is a window; either way, the address is good until gfxPaint draws.
+; is a window; either way, the address is good until gfxPaint draws.  Since
+; we read every row before drawing on it, this is also where the mouse pointer
+; is hidden, if it's on the row.
 ;
 ; Inputs:
 ;	BP -> gfxPaint's frame
@@ -610,6 +612,17 @@ DEFPROC	pixRef
 	cmp	dx,[ptCopy]		; do we have the row's address?
 	je	pr0			; yes
 	mov	[ptCopy],dx
+	push	bx
+	push	cx
+	push	si
+	mov	bh,[ptMode]
+	mov	cx,[ptMinX]
+	mov	si,[ptMaxX]
+	mov	di,dx
+	call	mouseArea
+	pop	si
+	pop	cx
+	pop	bx
 	push	ds
 	pop	es
 	mov	di,PT_BUF

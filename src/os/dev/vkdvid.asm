@@ -33,7 +33,7 @@ CODE	segment byte public 'CODE'
 	EXTWORD	<save_seg,save_addr,vga_addr,vga_state>
 	EXTNEAR	<draw_border,draw_cursor,free_buf,alloc_sys,set_gfxclr>
 	EXTNEAR	<font_cursor,load_font,load_rows,rows_60>
-	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none,kbd_update>
+	EXTNEAR	<write_crtc16,write_crtc8,ddvkd_none>
 	EXTNEAR	<release_now,scroll_buf,swap_now,switch_now,update_slots>
 	EXTNEAR	<block_now,set_vio,wait_now,wake_ctxs>
 	EXTNEAR	<get_cursor,chk_hmode,move_odd>
@@ -704,6 +704,7 @@ DEFPROC	update_biosdata
 	ASSERT	STRUCT,ds:[0],CT
 
 	mov	al,ds:[CT_MODE]
+	and	al,MODE_ADAPTER - 1
 	xchg	[CRT_MODE],al
 	mov	ds:[CTS_MODE],al
 
@@ -787,8 +788,11 @@ DEFPROC	set_rows
 	mov	bl,0
 	xchg	bl,ds:[CT_ROWS]
 	test	bl,bl			; more rows?
-	jnz	sr7			; yes
-	cmp	[font_cell],bl		; no, but is there a font to load?
+	jz	sr6			; no
+	jns	sr7			; yes
+	mov	ds:[CT_MODE],bl		; no, the adapter (see set_vgatext)
+	mov	bl,0
+sr6:	cmp	[font_cell],bl		; no, but is there a font to load?
 	je	sr8			; no
 	call	load_font
 	jmp	short sr8
@@ -856,7 +860,8 @@ DEFPROC	update_mode
 	push	si
 	push	di
 	push	es
-	mov	bl,ds:[CT_MODE]		; BL = previous mode
+	mov	bl,0
+	xchg	bl,ds:[CT_MODE]		; BL = previous mode
 	call	set_rows		; CH = rows
 	call	update_context		; update CT_MODE, CT_COLS, etc
 	sub	si,si			; SI = 0 (the BIOS set the mode)
@@ -1087,7 +1092,7 @@ ENDPROC	get_start
 ;	BX
 ;
 ; Called by:
-;	chk_vpage, hide_mode, scroll, show_now, show_other, swap_now
+;	chk_vpage, hide_mode, scroll, set_pmode, show_now, show_other, swap_now
 ;
 	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
 DEFPROC	get_place
@@ -1220,7 +1225,8 @@ DEFPROC	update_context
 
 	mov	al,ds:[CTS_MODE]
 	xchg	[CRT_MODE],al
-	mov	ds:[CT_MODE],al
+	and	ds:[CT_MODE],MODE_ADAPTER
+	or	ds:[CT_MODE],al
 
 	mov	ax,ds:[CTS_COLS]
 	xchg	[CRT_COLS],ax
@@ -1700,13 +1706,26 @@ spm6:	pop	dx
 ; update_mode does the rest, so we enter it (at um0c) with the registers that
 ; it saves on the stack, and it returns to our caller above.
 ;
+; If the context has focus, we also forget the mode being displayed, so that
+; show_now always calls set_hwmode.  Otherwise, setting the same mode wouldn't
+; undo a program's changes to the adapter's registers (eg, a split screen or a
+; font), as the BIOS would have.
+;
 spm1:	push	bx
 	push	cx
 	push	dx
 	push	si
 	push	di
 	push	es
-	mov	bl,al
+	mov	dx,ds
+	cmp	dx,[ct_focus]		; does the context have focus?
+	jne	spm1a			; no
+	call	get_place		; BX = con_place index
+	mov	es,cs:[0].DDH_DATA
+	ASSUME	ES:CODE
+	mov	shown_page[bx+1],-1	; (not a mode)
+	ASSUME	ES:NOTHING
+spm1a:	mov	bl,al
 	xchg	bl,ds:[CT_MODE]		; BL = previous mode
 	mov	cx,(25 SHL 8) OR 40	; CH = rows
 	test	al,2			; a 40-column mode (0, 1, 4, or 5)?
@@ -1856,8 +1875,9 @@ ENDPROC	swap_page
 ; output goes on (see chk_output), their video memory selectors map the
 ; buffer (see set_slot), and restore_screen copies it back when the screen
 ; is given up.  The context's own region is cleared first, as the BIOS would
-; clear it, so that it comes back empty.  If there's no memory for the
-; buffer, the others are simply blocked.
+; clear it, so that it comes back empty (unless the context keeps its text;
+; see move_text).  If there's no memory for the buffer, the others are simply
+; blocked.
 ;
 ; A context that has the screen but is hidden (see hide_mode) sets a mode
 ; only when it's closed (its own requests wait until it's displayed again),
@@ -1901,6 +1921,8 @@ svs1:	call	get_frame
 	jnc	svs9			; no
 	call	copy_alloc		; AX = the copy, DI = its length
 	jc	svs9			; (no memory, so they're blocked)
+	cmp	ds:[CT_ROWS],MODE_ADAPTER	; is the context's text wanted?
+	je	svs2			; yes (see set_vgatext)
 	push	ax
 	push	ds:[CT_COLOR]
 	mov	ds:[CT_COLOR].LB,07h	; (the attributes the BIOS clears with)
@@ -1908,7 +1930,7 @@ svs1:	call	get_frame
 	call	scroll			; clear this context (and any border)
 	pop	ds:[CT_COLOR]
 	pop	ax
-	push	ds
+svs2:	push	ds
 	mov	ds,dx
 	mov	es,ax
 	mov	cx,di
@@ -3304,70 +3326,6 @@ DEFPROC	chk_paged
 	pop	ax
 	ret
 ENDPROC	chk_paged
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; set_bios
-;
-; The rest of ddvkd_setkeys, for a request with CL bit 1 set, or one that
-; ends the updates, which means that the program whose BIOS data it was (a
-; V86 machine) has ended, normally or not (eg, DOS's reset_keys after a
-; CTRL-ALT-DEL): if it left the context in one of an EGA or VGA's graphics
-; modes (0Dh-13h), whose registers its programs set themselves, the context
-; gets its original mode again, so that it can display text (and be hidden).
-;
-; Inputs:
-;	CL bit 1 = 1 for BIOS data to update (DX = selector), 0 for none
-;	DS = CONSOLE context
-;
-; Outputs:
-;	Carry clear
-;
-; Modifies:
-;	AX, BX, CX, DX
-;
-; Called by:
-;	ddvkd_setkeys
-;
-	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
-DEFPROC	set_bios
-	mov	bx,ds:[CT_BIOS]
-	test	cl,2			; BIOS data to update?
-	jnz	sbi2			; yes
-	test	bx,bx			; no, so were we updating any?
-	jz	sbi9			; no
-	mov	ds:[CT_BIOS],0
-	sub	cx,cx			; (one selector)
-	mov	ah,CPU_UNMAP
-	call	far ptr DDINT_CPU
-	cmp	ds:[CT_MODE],0Dh	; in one of those graphics modes?
-	jb	sbi9			; no
-	mov	al,ds:[CTO_MODE]
-	mov	ah,VIDEO_SETMODE
-	call	video_ctx		; (see update_mode and release_mode)
-	jmp	short sbi9
-sbi2:	test	bx,bx			; are we updating it already?
-	jnz	sbi9			; yes
-	push	si
-	push	di
-	mov	bx,dx
-	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL
-	call	far ptr DDINT_CPU	; DX:CX = the address of its memory
-	jc	sbi8			; (there are no selectors in real mode)
-	add	cx,BIOS_DATA
-	adc	dx,0
-	sub	si,si
-	mov	di,300h			; SI:DI = length (see kbd_scan)
-	mov	ax,CPU_MAP SHL 8	; (a GDT data selector)
-	call	far ptr DDINT_CPU	; AX = selector for its BIOS data
-	jc	sbi8
-	mov	ds:[CT_BIOS],ax
-	call	kbd_update
-sbi8:	pop	di
-	pop	si
-sbi9:	clc
-	ret
-ENDPROC	set_bios
 
 CODE	ends
 

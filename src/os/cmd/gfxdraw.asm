@@ -19,7 +19,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,playChar,playNum,playSkip,releaseStr,execStr>
-	EXTNEAR	<gfxInit,gfxMode,maskColor,drawLine,gfxPaint,clampPt>
+	EXTNEAR	<gfxInit,maskColor,drawLine,gfxPaint,clampPt,mouseArea>
 	EXTNEAR	<getAspect,errMode>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -242,7 +242,7 @@ dr4d:	cmp	al,'P'
 	push	di			; (no tile)
 	push	cs
 	call	gfxPaint		; paint at the current point
-	call	gfxMode			; (ES -> video memory again)
+	call	gfxInit			; (ES -> video memory again)
 	pop	cx
 	pop	si
 	pop	ds
@@ -355,6 +355,7 @@ dr7b:	mov	bh,[drMode]
 	xchg	cx,si
 	xchg	dx,di
 	call	clampPt
+	call	mouseArea		; hide the mouse pointer, if necessary
 	call	drawLine
 	pop	di
 	pop	si

@@ -2,7 +2,7 @@
 	'
 	' Each level is one large room, with a door on one side, where you (u)
 	' come in, and a door on the opposite side, which is the way out.
-	' Every time you move, each Dalek (D) moves a cell toward you; reach
+	' When you move, each Dalek (D) moves a cell toward you; reach
 	' the way out before a Dalek reaches you, and you go on to the next
 	' level, which has more Daleks.  Daleks that move to the same cell, or
 	' onto a heap of scrap (#), become one.  T teleports you to a random

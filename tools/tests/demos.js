@@ -99,6 +99,7 @@ const DEMOS = {
     'cdrom/dual':   (hw) => ({ screen: [HELLO], pm: hw != 'at' }),
     'cdrom/dual/debug': (hw) => ({ ...DEMOS['cdrom/dual'](hw), debug: 2 }),
     'mpc':          (hw) => ({ screen: [], keys: false, graphics: true, pm: hw != 'at', mouse: true }),
+    'portable':     () => ({ screen: [], keys: false, graphics: true, mouse: true }),
     'lfn':          () => ({ screen: [/Read Me First\.txt/], keys: false, pm: true, mouse: true }),
     'lfn/debug':    () => ({ ...DEMOS['lfn'](), debug: 2 }),
     'sm':           () => ({ screen: [/Loaded Programs/], keys: false, pm: true, mouse: true }),
@@ -253,8 +254,10 @@ function getDemos()
     // (the Session Manager demo, which is in the Demos page's list of featured demos, and its VT100 Debugger,
     // which boots a diskette whose BDSYS loads DEBUG.COM and runs SM.EXE from the hard disk; and the Long
     // Filenames demo, from the same list, whose prompt is in a directory with a space in its name, so nothing
-    // is typed there, and its VT100 Debugger)
+    // is typed there, and its VT100 Debugger; and the COMPAQ Portable, also from that list, whose BDSYS runs
+    // COMPAQ's graphics demonstration program)
     //
+    demos.push({ path: 'bd/portable/', key: 'portable', hw: '' });
     demos.push({ path: 'bd/lfn/', key: 'lfn', hw: '386' });
     demos.push({ path: 'bd/lfn/debug/', key: 'lfn/debug', hw: '386' });
     for (const [dir, hw] of [['', '386'], ['at/', 'at']]) {

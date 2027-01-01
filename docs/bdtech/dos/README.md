@@ -170,7 +170,7 @@ A program that demands one exact version, by following the INT 21h with `XCHG AH
 
 #### Memory Allocation
 
-DOS_MEM_ALLOC takes a block type in AL, which the CPU driver records with the block (see CPU_SETBLK), along with its owner (the current PSP).  Types include MCBTYPE_NONE (0) and the types COMMAND.COM uses for its own blocks ('C' code, 'F' function, 'V' variable, 'S' string, 'T' text, 'A' array, and 'E' for the environment it builds for programs).  Setting bit 7 of AL (MCBTYPE_HIGH) allocates the block from the top of the last free block that's large enough, rather than the bottom of the first, so that long-lived blocks don't fragment the memory below them.  A request for 0 paragraphs gets 1, since CPU has no empty blocks.
+DOS_MEM_ALLOC takes a block type in AL, which the CPU driver records with the block (see CPU_SETBLK), along with its owner (the current PSP).  Types include MCBTYPE_NONE (0) and the types COMMAND.COM uses for its own blocks ('C' code, 'F' function, 'V' variable, 'S' string, 'T' text, 'A' array, and 'E' for the environment it builds for programs).  Setting bit 7 of AL (MCBTYPE_HIGH) allocates the block from the top of the last free block that's large enough, rather than the bottom of the first, so that long-lived blocks don't fragment the memory below them.  DOS ignores AL, so a program written for DOS may not set it; under MSDOS.COM, AL is ignored for those programs (see [Missing DOS Services](../mmu/#msdos)).  A request for 0 paragraphs gets 1, since CPU has no empty blocks.
 
 Programs aren't given all available memory when they're loaded (see [Memory Layout](../arch/#memory-layout)), so a program doesn't need to shrink its memory before allocating more.
 

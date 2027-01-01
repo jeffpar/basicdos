@@ -16,6 +16,7 @@
 ; are an EGA or VGA's, while its console is in a graphics mode, and a sound
 ; card's, if SND lent it one (see snd_lend and CPU_V86).
 ;
+	BIOSAPI equ 1
 	BIOSKEY equ 1
 	include	v86host.inc
 
@@ -24,7 +25,7 @@ CODE    SEGMENT word public 'CODE'
 	EXTBYTE	<VARS>
 	EXTNEAR	<run,fault,reset,seg_ptr,push_word,pop_word,pop_ret,set_keys>
 	EXTNEAR	<pft_load,con_ioctl>
-	EXTWORD	<machine>
+	EXTWORD	<machine,vid_sel>
 
 	.286c
 
@@ -53,7 +54,9 @@ IOENT		ends
 	IOENT	<3B4h,7,io_crtc>	; CRT controller (in a text mode)
 	IOENT	<388h,2,io_none>	; sound card (FM synthesizer)
 	IOENT	<3BCh,3,io_none>	; (and the third parallel port)
-	IOENT	<3C0h,10h,io_none>	; EGA or VGA (in a text mode)
+	IOENT	<3C4h,2,io_vga>		; EGA or VGA (in a text mode)
+	IOENT	<3CEh,2,io_vga>
+	IOENT	<3C0h,10h,io_none>
 	IOENT	<3D4h,7,io_crtc>
 	DEFLBL	IO_END,word
 
@@ -345,13 +348,19 @@ io1:	test	bl,2			; OUT?
 	jnz	io2			; yes
 	mov	word ptr [VARS+VR_EAX],ax
 io2:	jmp	run
-io8:	mov	ax,1
+io8:	call	io_back
+	mov	ax,INT_GP
+	jmp	fault
+;
+; io_back moves the machine back to its IN or OUT.
+;
+io_back:
+	mov	ax,1
 	test	bl,08h
 	jnz	io9
 	inc	ax
 io9:	sub	word ptr [VARS+VR_EIP],ax
-	mov	ax,INT_GP
-	jmp	fault
+	ret
 ENDPROC	do_io
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
@@ -507,6 +516,58 @@ DEFPROC	io_none
 	mov	al,0FFh
 in9:	ret
 ENDPROC	io_none
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; io_vga
+;
+; An EGA or VGA's sequencer and graphics controller (3C4h-3C5h, 3CEh-3CFh)
+; in a text mode, which a program that writes them probably needs for the
+; fonts at A0000h (eg, Fontraption): our console gives the machine the entire
+; adapter, as in its graphics modes (see MODE_ADAPTER), and then the machine
+; does its OUT again, itself.  It has the adapter until it sets a mode (see
+; int10) or ends (see set_keys), and int10 is still the console's, except for
+; the font functions.  If the console can't do that (eg, it's a CGA, or a
+; terminal), there's nothing behind the ports.
+;
+; Inputs:
+;	BL = opcode (see IO_TABLE)
+;
+; Outputs:
+;	As for io_none, unless the machine has the adapter (and runs again)
+;
+; Modifies:
+;	AL
+;
+; Called by:
+;	IO_TABLE
+;
+DEFPROC	io_vga
+	test	bl,2			; OUT?
+	jz	io_none			; no
+	cmp	[vid_sel],0		; does our console have video memory?
+	je	io_none			; no
+	pusha
+	push	es
+	call	pft_load
+	sub	ax,ax
+	mov	di,BIOS_DATA + offset CRT_MODE
+	call	seg_ptr
+	mov	al,es:[di]
+	or	al,MODE_ADAPTER
+	mov	ah,0
+	xchg	cx,ax			; CL = mode, CH = 0 (the usual rows)
+	mov	al,IOCTL_SETMODE
+	call	con_ioctl
+	pop	es
+	popa
+	jc	iv9			; (it can't)
+	pop	ax			; (io_byte's return address)
+	call	io_back
+	jmp	run
+iv9:	clc
+	ret
+ENDPROC	io_vga
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

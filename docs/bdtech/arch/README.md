@@ -29,9 +29,46 @@ Unlike PC DOS, there is no separate BIOS-level file (IO.SYS or IBMBIO.COM); BASI
 The boot sector runs in two parts:
 
 1. Part 1 copies the BIOS diskette parameter table (DPT) to low memory (522h) so its values can be tuned, and moves the boot sector to low memory (560h).  It displays "Diskette loading..." (or "Hard disk loading...", which [SYS](../../bdman/cmd/external/sys/), [FORMAT](../../bdman/cmd/external/format/), and pc.js give a hard disk volume's boot sector, replacing the 20 characters after the version number) and waits for a key (or at most 2 seconds), unless [SYS /N](../../bdman/cmd/external/sys/) removed the message, which leaves only a one-tick wait.  The key pressed is saved in BOOT_KEY (52Dh).  It then finds BDIO.SYS, BDOS.SYS, and BDSYS in the root directory.
-2. Part 2 loads BDIO.SYS at BIOS_END (970h), hops over its driver headers to find the devinit code that follows them, and jumps to it, passing it the address of the boot code's function for reading a file.
+2. Part 2 loads BDIO.SYS at BIOS_END (970h), hops over its driver headers to find the devinit code that follows them, and jumps to it, passing it the address of the boot code's function for reading a file.  That function (read_file) reads as many sectors at once as it can: each read continues to the end of the track or of the file, whichever is first, as if the file's clusters were contiguous, and if the next cluster turns out to be elsewhere, whatever was read past the current one is discarded.  If such a read fails (eg, because it crosses a 64K DMA boundary), it's retried with a single sector.
 
-A FAT32 volume's boot code (which FORMAT and SYS get from BDBOOT32.SYS, in the root directory) does the same, but its boot sector has room for less of it, after a larger BPB, so the rest is in the volume's sector 3 (one of the reserved sectors that only FAT32 has).  It runs only on an 80386 or later (otherwise, it displays "80386 required"), follows the root directory's cluster chain to find BDIO.SYS, BDOS32.SYS (instead of BDOS.SYS), and BDSYS, and handles **Esc** itself, by booting PCBOOT.SYS (see [Boot Keys](#boot-keys)).  Any other volume uses the boot code that BDIO.SYS begins with, whose sector numbers are also 32 bits, so a FAT16 volume over 32Mb can be booted, too.
+A FAT32 volume's boot code (which FORMAT and SYS get from BDBOOT32.SYS, in the root directory) does the same (including the way that it reads files), but its boot sector has room for less of it, after a larger BPB, so the rest is in the volume's sector 3 (one of the reserved sectors that only FAT32 has).  It runs only on an 80386 or later (otherwise, it displays "80386 required"), follows the root directory's cluster chain to find BDIO.SYS, BDOS32.SYS (instead of BDOS.SYS), and BDSYS, and handles **Esc** itself, by booting PCBOOT.SYS (see [Boot Keys](#boot-keys)).  Any other volume uses the boot code that BDIO.SYS begins with, whose sector numbers are also 32 bits, so a FAT16 volume over 32Mb can be booted, too.
+
+#### FAT32 Volume Layout
+
+These are the first sectors of a FAT32 volume created by FORMAT or pc.js.  Sector numbers are relative to the start of the volume (its partition entry, in the disk's sector 0, says where that is), F is the number of sectors in each FAT, and there are always 32 reserved sectors.
+
+| Sector | Contents |
+| ------ | -------- |
+| 0 | Boot sector (the first 512 bytes of BDBOOT32.SYS, with the volume's own BPB) |
+| 1 | FSINFO: the number of free clusters, and the next cluster to try |
+| 2 | Unused (zeros); Windows 98 keeps part of its own boot code here |
+| 3 | The rest of the boot code (everything after the first 1,024 bytes of BDBOOT32.SYS, padded with zeros) |
+| 4-5 | Unused (zeros) |
+| 6 | Copy of sector 0 |
+| 7 | Copy of sector 1 |
+| 8-31 | Unused (zeros) |
+| 32 | First FAT (F sectors); its first two entries are reserved, and the third is for cluster 2 |
+| 32+F | Second FAT (F sectors) |
+| 32+2F | First data sector (cluster 2), where the root directory begins |
+
+For example, a 60Mb volume with 512-byte clusters has 945 sectors in each FAT, so its second FAT is at sector 977 and its root directory is at sector 1922.  The root directory is an ordinary cluster chain, so only its first cluster is sure to be there, and the boot sector can name a different first cluster (at offset 2Ch).
+
+The boot code uses only sectors 0 and 3, the first FAT, and the root directory and files.  The copies in sectors 6 and 7 are written when the volume is created, and aren't updated after that: SYS rewrites only sectors 0 and 3, and BDOS32.SYS updates only sector 1.
+
+Sector 0 contains:
+
+| Offset | Contents |
+| ------ | -------- |
+| 000h | JMP to the boot code |
+| 003h | OEM signature (8 bytes) |
+| 00Bh | BPB fields that every FAT volume has |
+| 024h | FAT32 fields: sectors per FAT (24h), the root directory's first cluster (2Ch), the FSINFO sector (30h), the sector with the copy of the boot sector (32h), and the drive number, serial number, label, and type (40h-59h) |
+| 05Ah | Boot code and messages |
+| 1FEh | 55h, AAh |
+
+Sector 1 (FSINFO) contains "RRaA" at 000h, "rrAa" at 1E4h, the number of free clusters at 1E8h, the next cluster to try at 1ECh, and 55h, AAh at 1FEh; everything else is zero.  Sector 3 begins with "32", which the boot sector checks before jumping to it, and doesn't end with 55h, AAh.
+
+The second 512 bytes of BDBOOT32.SYS aren't in a FAT32 volume's reserved sectors: they're the regular boot sector, for other volumes.  A FAT12 or FAT16 volume has only one reserved sector, so its first FAT is at sector 1, and the rest of its boot code is at the beginning of BDIO.SYS.
 
 Devinit reads BDSYS (to honor any SKIP= line), drops its REM lines and empty lines (so that they don't take memory from the SHELLs while they load), and if it's divided into blocks, keeps only the lines of the configuration chosen from its [startup menu](../../bdman/cfg/#startup-menus) (see multi_cfg in multicfg.asm, which follows devinit_end; BDSYS is read after that code, at the next address that's a multiple of 512, so that no sector crosses a 64K DMA boundary, and then moved down to the end of the code, the lines kept are written after BDSYS, and devinit copies them to devinit_end, over multi_cfg, so the menu takes no memory once it has run, and everything after it, including sysinit, sees only those lines; a block's [conditions](../../bdman/cfg/#conditions) are checked against what multi_cfg finds before any driver initializes: the memory sizes and ports from the ROM BIOS (and a COM3 or COM4 that it didn't record, as the COM driver finds them; see [Built-in Drivers](../dev/#built-in-drivers)), the processor from which FLAGS bits it can change, as CPU does, and the adapters as VKD finds them).  It then chains the driver headers together, and sends each driver a DDC_INIT request, starting with CPU (two drivers, the first of which records the processor type, and one of which stays, to manage all memory; see [Protected Mode](../mmu/)), which can't be skipped; each driver reports how much memory it needs, so the drivers end up packed together, and skipped drivers take no memory.  As soon as CPU is initialized, devinit claims the memory it's using from CPU (the drivers, and its own code, BDSYS data, and scratch buffer).  Then it loads BDOS.SYS into a block at the top of conventional memory, followed by a copy of the BDSYS data; the block is a whole number of sectors long, so that it starts on a sector boundary, and no sector read into it crosses a 64K DMA boundary.  In protected mode, devinit loads it right away, since it can still use the boot code only in real mode; in real mode, it waits until the last driver is initialized and moves its own code down to the end of the drivers first, so that memory freed by drivers that unloaded or shrank is available (which matters with 64K).  When the last driver is initialized, devinit frees its blocks, allocates the first free block (right after the drivers, or in protected mode, FDD's [track buffer](../mmu/#pminit)) for BDOS.SYS, and has CPU move it there and "return" to sysinit, which also takes the memory for its tables and its initialization code from CPU, and gets a segment (or selector) for each disk buffer from CPU.  The first CPU driver also applies any MEMSIZE= line, by lowering the BIOS's memory size.
 

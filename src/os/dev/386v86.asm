@@ -2204,8 +2204,10 @@ ENDPROC	v86_vsel
 ; page 0 would be), and as much of it; a copy of it somewhere else stays where
 ; the adapter's was.  And while it's the EGA or VGA's graphics memory (below
 ; B0000h), which only a console that has the screen to itself gets, the machine
-; has the video ports, too (VC_VIO; see v86_resume).  Most of the time, nothing
-; has changed, so VC_VDESC is the descriptor as it was the last time.
+; has the video ports, too (VC_VIO; see v86_resume); in a text mode, such a
+; console's selector goes on to C0000h (see VKD's set_slot).  Most of the
+; time, nothing has changed, so VC_VDESC is the descriptor as it was the last
+; time.
 ;
 ; Inputs:
 ;	DS = SEL_SYS, ES = context
@@ -2261,17 +2263,17 @@ vv2:	test	ds:[si].DESC_BASE,PG_SIZE - 1	; does it start on a page?
 	sub	bx,0Ah
 	cmp	bx,1			; the adapter's memory (A0000h-BFFFFh)?
 	ja	vv4			; no (a copy of it)
-	shl	bl,4
-	mov	cl,ah
-	shr	cl,4
-	or	bl,cl
-	add	bl,0A0h			; BL = its first page
+	mov	bl,ah
+	mov	bh,dl
+	shr	bx,4			; BL = its first page
 	cmp	bl,0B0h			; in a text frame (B0000h or B8000h)?
 	jb	vv2a			; no
 	and	bl,0F8h			; BL = the frame's first page
-vv2a:	mov	bh,byte ptr ds:[si].DESC_LIMIT+1
-	shr	bh,4
-	inc	bh			; BH = # of pages
+vv2a:	mov	cl,byte ptr ds:[si].DESC_LIMIT+1
+	mov	ch,byte ptr ds:[si].DESC_EXT
+	shr	cx,4			; CL = bits 19-12 of its limit
+	inc	cx
+	mov	bh,cl			; BH = # of pages
 	cmp	bx,word ptr es:[V86_CTX].VC_VPG	; is that where it was?
 	je	vv3			; yes
 	push	ax

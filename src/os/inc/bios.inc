@@ -74,6 +74,7 @@ ROM_FONT	equ	0FA6Eh	; offset (p. A-81)
 
 MODE_CO80	equ	03h
 MODE_MONO	equ	07h
+MODE_ADAPTER	equ	80h	; plus a text mode (see VKD's set_vgatext)
 
 ;
 ; INT_FDC (Floppy Drive Controller) and INT_HDC (Hard Drive Controller)

@@ -22,6 +22,11 @@
 ; is where it saves that number.
 ;
 BOOT_CLUSTERS	equ	BPB_LARGESECS
+;
+; read_file keeps the number of sectors that it has already read past the
+; current one in the first byte of the (otherwise unused) OEM signature.
+;
+BOOT_AHEAD	equ	byte ptr BPB_OEM
 
 BOOT	segment word public 'CODE'
 
@@ -83,12 +88,13 @@ CFG_FILE	db	"BDSYS      ",-1
 ; Outputs:
 ;	DH = head #, DL = drive #
 ;	CH = cylinder #, CL = sector ID
+;	AH = # sectors that precede it on the track
 ;
 ; Modifies:
 ;	AX, CX, DX
 ;
 ; Called by:
-;	read_sector
+;	read_sector, get_chs2 (its copy in PART2, which read_file calls)
 ;
 DEFPROC	get_chs
 	add	ax,[si].BPB_HIDDENSECS.LW
@@ -125,7 +131,7 @@ ENDPROC	get_chs
 ;	AX, CX, DX
 ;
 ; Called by:
-;	main, get_lba2 (its copy in PART2, which read_data calls),
+;	main, get_lba2 (its copy in PART2, which read_file calls),
 ;	CFG_FILE2 (its offset places get_lba2)
 ;
 DEFPROC	get_lba
@@ -157,8 +163,8 @@ ENDPROC	get_lba
 ;	AX
 ;
 ; Called by:
-;	main, read_sector2 (its copy in PART2, which read_data and read_fat
-;	call), get_lba2 (its offset places read_sector2)
+;	main, read_sector2 (its copy in PART2, which read_fat calls),
+;	get_lba2 (its offset places read_sector2)
 ;
 DEFPROC	read_sector
 	push	bx
@@ -523,21 +529,19 @@ DEFPROC	part2,far
 	mov	sp,400h		; same physical stack top as 30h:100h
 	sti
 
+	sub	di,ax		; read_file will skip the first sector
 	push	di		; copy PART1 data to PART2
 	mov	si,offset PART1_COPY
 	mov	di,offset PART2_COPY
-	mov	cx,offset PART1_COPY_END - offset PART1_COPY
+	mov	cl,offset PART1_COPY_END - offset PART1_COPY
 	rep	movsb
 
 	mov	di,offset FAT_BUFHDR + BIOS_DATA
-	mov	cx,offset DIR_SECTOR + BIOS_DATA
-	sub	cx,di		; now we can zero the area
-	rep	stosb		; from FAT_BUFHDR to DIR_SECTOR
+	mov	cx,offset DIR_SECTOR - offset FAT_BUFHDR
+	rep	stosb		; now we can zero FAT_BUFHDR to DIR_SECTOR
 	pop	di		; restore DEV_FILE read address
 
 	mov	bx,offset DEV_FILE2
-	sub	[bx+4],ax	; reduce DEV_FILE file size by AX
-
 	mov	si,offset PART2_COPY
 	sub	dx,dx
 	mov	ax,[si].BPB_DISKSECS
@@ -550,7 +554,8 @@ p1:	sub	ax,[si].BPB_LBADATA
 	mov	cl,[si].BPB_CLUSSECS
 	div	cx
 	mov	word ptr [si].BOOT_CLUSTERS,ax
-	call	read_data	; read the rest of DEV_FILE (see BX) into DI
+	mov	[si].BOOT_AHEAD,1 ; main already read the first sector
+	call	read_file	; read the rest of DEV_FILE (see BX) into DI
 ;
 ; To find the entry point of DEV_FILE's init code, we must walk the
 ; driver headers.  And since they haven't been chained together yet (that's
@@ -573,7 +578,7 @@ i3:	mov	ds:[DD_LIST+BIOS_DATA]._OFF,ax
 				; initialize driver list head (to -1)
 	mov	ax,di
 	mov	bx,offset read_file
-	mov	cx,4
+	mov	cl,4		; (CH is still zero)
 	shr	ax,cl
 	push	ax
 	push	cx		; far "jump" address -> CS:0004h
@@ -582,15 +587,22 @@ ENDPROC	part2
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
-; read_data
+; read_file
 ;
-; Read file data into ES:DI using directory info at BX and BPB at DS:SI.
-; Its read_file entry, which part2 passes to DEV_FILE's init code in BX,
-; reads the whole file (DEV_FILE uses it to load CFG_FILE and DOS_FILE);
-; read_data itself skips the file's first sector, which main already read.
-; It stops at the file's last sector, not the end of the last cluster, which
+; Read a file into ES:DI using directory info at BX and BPB at DS:SI.  Each
+; read continues to the end of the track or the file, whichever is first, as
+; if the file's clusters were contiguous, and if the next cluster turns out to
+; be elsewhere, we discard whatever we read past the current one.  If such a
+; read fails (eg, because it crosses a 64K boundary, which the ROM can't do),
+; we retry it with one sector.
+;
+; BOOT_AHEAD is the number of sectors past the current one that we've already
+; read; it's always zero after a file's last sector, and part2 sets it to one
+; before reading DEV_FILE, because main already read that file's first sector.
+;
+; We stop at the file's last sector, not the end of the last cluster, which
 ; could be 32K.  All our files are smaller than 64K, so we use only the low
-; word of the file size.  A read error jumps to load_error (via read_error).
+; word of the file size.  A read error jumps to load_error.
 ;
 ; Inputs:
 ;	BX -> DIR info
@@ -604,133 +616,73 @@ ENDPROC	part2
 ;	AX, CX, DX, BP
 ;
 ; Called by:
-;	part2 (also via read_file), read_fat (via read_error), devinit.asm's
-;	rd_file (via read_file, whose offset part2 passes to DEV_FILE's init
-;	code in BX)
+;	part2, devinit.asm's rd_file (part2 passes our offset to DEV_FILE's
+;	init code in BX)
 ;
-DEFPROC	read_data
-	mov	dx,1		; DX = sectors already read
-rd1:	mov	ax,[bx+2]	; AX = CLN
+DEFPROC	read_file
+	cmp	word ptr [bx+4],0
+	je	rd9		; the file is empty
+	mov	ax,[bx+2]	; AX = CLN
 	dec	ax
 	dec	ax
 	cmp	ax,word ptr [si].BOOT_CLUSTERS ; CLN outside this volume?
-	jae	read_error	; yes
+	jae	load_error	; yes
 	inc	ax
 	inc	ax
-	push	dx
 	call	get_lba2	; DX:AX = LBA, CX = sectors/cluster
-	pop	bp		; BP = sectors already read
-	add	ax,bp
-	adc	dx,0
-	sub	cx,bp		; any sectors left in this cluster?
-	jz	rd3		; no
-rd2:	push	ax
-	call	read_sector2
+rd1:	dec	[si].BOOT_AHEAD	; have we already read this sector?
+	jns	rd4		; yes
+	push	ax
+	push	bx
+	push	cx
+	push	dx
+	call	get_chs2
+	mov	al,byte ptr [si].BPB_TRACKSECS
+	mov	ds:[DPT_ACTIVE+BIOS_DATA].DP_SPT,al
+				; (the ROM's value may be only 8)
+	sub	al,ah
+	dec	ax		; AL = # sectors past this one on the track
+	mov	bx,[bx+4]
+	dec	bx
+	shr	bh,1		; BH = # sectors past this one in the file
+	cmp	al,bh
+	jbe	rd2
+	mov	al,bh
+rd2:	mov	[si].BOOT_AHEAD,al
+	inc	ax
+	mov	ah,FDC_READ
+	mov	bx,di		; ES:BX = address
+	int	INT_FDC
+	jnc	rd3
+	mov	[si].BOOT_AHEAD,0
+	mov	ax,(FDC_READ SHL 8) OR 1
+	int	INT_FDC
+	jc	load_error
+rd3:	pop	dx
+	pop	cx
+	pop	bx
 	pop	ax
-	jc	read_error
-	add	ax,1		; advance LBA
+rd4:	add	ax,1		; advance LBA
 	adc	dx,0
 	add	di,[si].BPB_SECBYTES
 	sub	word ptr [bx+4],512
 	jbe	rd8		; that was the last sector
-	loop	rd2		; keep looping until cluster is fully read
-rd3:	mov	ax,[bx+2]	; AX = CLN
+	loop	rd1		; keep looping until cluster is fully read
+	mov	ax,[bx+2]	; AX = CLN
 	push	es
 	push	ds
 	pop	es		; ES = 0
-	call	read_fat	; DX = next CLN
+	call	read_fat	; DX = next CLN (and CH is still zero)
 	pop	es
-	mov	[bx+2],dx	; update CLN
-
-read_file label near
-	cmp	word ptr [bx+4],0
-	je	rd9		; the file is empty
-	sub	dx,dx		; normal case: read all cluster sectors
-	jmp	rd1
+	xchg	dx,[bx+2]	; update CLN
+	inc	dx
+	cmp	dx,[bx+2]	; is the next cluster contiguous?
+	je	read_file	; yes
+	mov	[si].BOOT_AHEAD,ch
+	jmp	read_file
 rd8:	add	di,[bx+4]	; rewind next load address by
 rd9:	ret			; the amount of file size underflow
-
-read_error label near
-	jmp	load_error
-ENDPROC	read_data
-
-;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
-;
-; read_fat (see also: get_cln in disk.asm)
-;
-; For the CLN in AX, get the next CLN in DX, using the BPB at DS:SI.
-;
-; Inputs:
-;	AX = CLN
-;	DS:SI -> BPB
-;
-; Outputs:
-;	DX (next CLN)
-;
-; Modifies:
-;	AX, CX, DX, BP
-;
-; Called by:
-;	read_data
-;
-DEFPROC	read_fat
-	push	bx
-	push	di
-	mov	bp,ax		; save cluster parity for FAT12 decoding
-	mov	bx,ax
-	cmp	word ptr [si].BOOT_CLUSTERS,CLN_FAT12 ; FAT16 (4085+ clusters)?
-	jae	rf16
-;
-; FAT12 byte offset = CLN + CLN/2; FAT16 sector = CLN/256.
-;
-	shr	ax,1
-	add	bx,ax
-	mov	ax,bx
-	mov	cl,9
-	shr	ax,cl
-	and	bx,511
-	jmp	short rf0
-rf16:	mov	al,ah
-	mov	ah,0
-	mov	bh,0
-	shl	bx,1
-rf0:	add	ax,[si].BPB_RESSECS
-	mov	di,offset FAT_SECTOR + BIOS_DATA
-	cmp	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
-	je	rf1
-	mov	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA,ax
-	cwd			; DX:AX = LBA (always below 32K)
-	call	read_sector2
-	jc	read_error
-
-rf1:
-	mov	dl,[di+bx]
-	inc	bx
-	cmp	bx,512		; at the sector boundary?
-	jb	rf2		; no
-	inc	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
-	mov	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
-	push	dx
-	cwd
-	call	read_sector2	; read next FAT LBA
-	pop	dx
-	jc	read_error
-	sub	bx,bx
-rf2:	mov	dh,[di+bx]
-	cmp	word ptr [si].BOOT_CLUSTERS,CLN_FAT12 ; FAT16 uses all 16 bits
-	jae	rf9
-	shr	bp,1		; was that an odd nibble again?
-	jnc	rf8		; even entries need only masking
-	mov	cl,4
-	shr	dx,cl
-rf8:	and	dx,0FFFh
-
-rf9:	pop	di
-	pop	bx
-	ret
-ENDPROC	read_fat
-
-
+ENDPROC	read_file
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -748,13 +700,86 @@ ENDPROC	read_fat
 ;	AX, BX, SI
 ;
 ; Called by:
-;	part2, read_data (via read_error, as does read_fat)
+;	part2, read_file, read_fat
 ;
 DEFPROC	load_error
 	mov	si,offset errmsg3
 	call	print2
 	jmp	$		; "halt"
 ENDPROC	load_error
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; read_fat (see also: get_cln in disk.asm)
+;
+; For the CLN in AX, get the next CLN in DX, using the BPB at DS:SI.
+;
+; Inputs:
+;	AX = CLN
+;	CX = 0
+;	DS:SI -> BPB
+;
+; Outputs:
+;	DX (next CLN), CH = 0
+;
+; Modifies:
+;	AX, CX, DX, BP
+;
+; Called by:
+;	read_file
+;
+DEFPROC	read_fat
+	push	bx
+	push	di
+	mov	bp,ax		; save cluster parity for FAT12 decoding
+;
+; The FAT byte offset is CLN + CLN/2 for FAT12, and CLN + CLN (which can be 17
+; bits) for FAT16.
+;
+	cmp	word ptr [si].BOOT_CLUSTERS,CLN_FAT12 ; FAT16 (4085+ clusters)?
+	jae	rf0		; yes (carry clear)
+	shr	ax,1
+	inc	cx		; CX is non-zero for FAT12
+rf0:	add	ax,bp
+	mov	bx,ax
+	rcr	ax,1
+	mov	al,ah
+	mov	ah,ch		; AX = byte offset / 512
+	and	bh,1		; BX = byte offset within that sector
+	add	ax,[si].BPB_RESSECS
+	mov	di,offset FAT_SECTOR + BIOS_DATA
+	cmp	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
+	je	rf1
+	mov	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA,ax
+	cwd			; DX:AX = LBA (always below 32K)
+	call	read_sector2
+	jc	load_error
+
+rf1:	mov	dl,[di+bx]
+	inc	bx
+	cmp	bx,512		; at the sector boundary?
+	jb	rf2		; no
+	inc	ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
+	mov	ax,ds:[FAT_BUFHDR+BIOS_DATA].BUF_LBA
+	push	dx
+	cwd
+	call	read_sector2	; read next FAT LBA
+	pop	dx
+	jc	load_error
+	sub	bx,bx
+rf2:	mov	dh,[di+bx]
+	jcxz	rf9		; FAT16 uses all 16 bits
+	shr	bp,1		; was that an odd nibble again?
+	jnc	rf8		; even entries need only masking
+	mov	cl,4
+	shr	dx,cl
+rf8:	and	dx,0FFFh
+
+rf9:	pop	di
+	pop	bx
+	ret
+ENDPROC	read_fat
+
 
 errmsg3		db	"Load error",0
 
@@ -769,7 +794,9 @@ DEV_FILE2	label	byte
 DOS_FILE2	label	byte
 	org	$ + (offset CFG_FILE - offset DOS_FILE)
 CFG_FILE2	label	byte
-	org	$ + (offset get_lba - offset CFG_FILE)
+	org	$ + (offset get_chs - offset CFG_FILE)
+get_chs2	label	near
+	org	$ + (offset get_lba - offset get_chs)
 get_lba2	label	near
 	org	$ + (offset read_sector - offset get_lba)
 read_sector2	label	near

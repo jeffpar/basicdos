@@ -7,9 +7,10 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; The driver's code for an EGA or VGA's fonts (see set_font), which was part
-; of vkdvid.asm.  Like the rest of the code after con_opt (see vkdvid.asm),
-; only more than one console needs it.
+; The driver's code for an EGA or VGA's fonts (see set_font), including what
+; programs that load their own need (see set_vgatext and set_bios), which was
+; part of vkdvid.asm.  Like the rest of the code after con_opt (see
+; vkdvid.asm), only more than one console needs it.
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -17,16 +18,18 @@
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
+	include	cpu.inc
 	include	vkddev.inc
 
 DEV	group	CODE
 
 CODE	segment byte public 'CODE'
 
-	EXTBYTE	<adapters,font_cell,font_rows>
-	EXTWORD	<font_seg,mode_ctx>
+	EXTBYTE	<adapters,font_cell,font_rows,mode_hid>
+	EXTWORD	<font_seg,mode_ctx,save_seg>
 	EXTLONG	<video_int>
-	EXTNEAR	<alloc_sys,ddvkd_none,free_buf,video_ctx>
+	EXTNEAR	<alloc_sys,ddvkd_none,free_buf,get_frame,kbd_update>
+	EXTNEAR	<update_cursor,video_ctx>
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;
@@ -489,6 +492,196 @@ DEFPROC	font_regs
 	mov	ax,VIDEO_FONT
 	ret
 ENDPROC	font_regs
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_vgatext
+;
+; Gives an EGA or VGA to the context's programs in a text mode, as if it were
+; one of the adapter's graphics modes (0Dh-13h): the context has the screen
+; (see mode_ctx), from the adapter's first page, its video memory selector has
+; all of the adapter's memory (see set_slot), its session has the video ports
+; (see set_vio), and a switch to another context saves all of the adapter's
+; state (see hide_vga).  CT_MODE is the mode plus MODE_ADAPTER, which is why
+; every check for those graphics modes includes it, and CT_ROWS tells
+; set_rows to set that, once the BIOS has set the mode.  V86 does this when a
+; machine's program loads a font itself, for example.
+;
+; Neither this nor end_vgatext, which takes the adapter back, clears the
+; context's text (bit 7 tells the BIOS that, too; see move_text); setting any
+; other mode takes the adapter back, too, and does.
+;
+; Inputs:
+;	AH = VIDEO_SETMODE, AL = mode (0-3) + MODE_ADAPTER
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	ddvkd_setmode, set_bios (end_vgatext)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_vgatext
+	cmp	al,ds:[CT_MODE]		; does it have the adapter already?
+	je	svt9			; yes (and carry is clear)
+	push	ds:[CT_CURPOS]
+	mov	ds:[CT_ROWS],MODE_ADAPTER
+	call	video_ctx
+	mov	al,0
+	call	move_text
+	jmp	short svt1
+	DEFLBL	end_vgatext,near
+	push	ds:[CT_CURPOS]
+	push	ax
+	mov	al,1
+	call	move_text
+	pop	ax
+	call	video_ctx
+svt1:	pop	dx
+	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
+	je	svt2
+	mov	dx,ds:[CT_CURMIN]	; (its text didn't move)
+svt2:	jmp	update_cursor		; (which also clears carry)
+svt9:	ret
+ENDPROC	set_vgatext
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; move_text
+;
+; Moves the text of a context with a page of its own between that page, which
+; is in the copy of the adapter's memory (see save_screen), if there is one,
+; and the adapter's first page (see set_vgatext).  It leaves blank cells where
+; the text was, unless it's the same page.
+;
+; Inputs:
+;	AL = 0 to move it to the first page, 1 to move it back
+;	DS = CONSOLE context
+;
+; Outputs:
+;	None
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	set_vgatext
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	move_text
+	cmp	ds:[CTO_DIM],(25 SHL 8) OR 80
+	jne	mvt9			; (the context shares its page)
+	cmp	[mode_hid],0		; is the context hidden?
+	jne	mvt9			; yes (the first page is another's)
+	push	si
+	push	di
+	push	ds
+	push	es
+	xchg	bx,ax			; BL = direction
+	call	get_frame
+	mov	dx,ax			; AX:SI -> the first page
+	sub	si,si
+	mov	cx,[save_seg]
+	jcxz	mvt1
+	mov	dx,cx
+mvt1:	mov	bh,ds:[CTO_PAGE]
+	mov	cl,4
+	shl	bh,cl
+	test	bl,bl			; to the first page?
+	mov	bl,0
+	mov	di,bx			; DX:DI -> the context's page
+	jnz	mvt2			; no
+	xchg	ax,dx
+	xchg	si,di
+mvt2:	mov	ds,ax
+	mov	es,dx
+	mov	cx,80 * 25
+	cld
+mvt3:	mov	ax,0720h
+	xchg	ax,[si]
+	inc	si
+	inc	si
+	stosw
+	loop	mvt3
+	pop	es
+	pop	ds
+	pop	di
+	pop	si
+mvt9:	ret
+ENDPROC	move_text
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; set_bios
+;
+; The rest of ddvkd_setkeys, for a request with CL bit 1 set, or one that
+; ends the updates, which means that the program whose BIOS data it was (a
+; V86 machine) has ended, normally or not (eg, DOS's reset_keys after a
+; CTRL-ALT-DEL): if it left the context in one of an EGA or VGA's graphics
+; modes (0Dh-13h), whose registers its programs set themselves, the context
+; gets its original mode again, so that it can display text (and be hidden).
+;
+; Inputs:
+;	CL bit 1 = 1 for BIOS data to update (DX = selector), 0 for none
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	ddvkd_setkeys
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	set_bios
+	mov	bx,ds:[CT_BIOS]
+	test	cl,2			; BIOS data to update?
+	jnz	sbi2			; yes
+	test	bx,bx			; no, so were we updating any?
+	jz	sbi9			; no
+	mov	ds:[CT_BIOS],0
+	sub	cx,cx			; (one selector)
+	mov	ah,CPU_UNMAP
+	call	far ptr DDINT_CPU
+	mov	ah,VIDEO_SETMODE
+	mov	al,ds:[CT_MODE]
+	cmp	al,0Dh			; in one of those graphics modes?
+	jb	sbi9			; no
+	test	al,al			; or a text mode with the adapter?
+	js	sbi1			; yes
+	mov	al,ds:[CTO_MODE]
+	call	video_ctx		; (see update_mode and release_mode)
+	jmp	short sbi9
+sbi1:	call	end_vgatext		; (which keeps its text)
+	jmp	short sbi9
+sbi2:	test	bx,bx			; are we updating it already?
+	jnz	sbi9			; yes
+	push	si
+	push	di
+	mov	bx,dx
+	mov	ax,(CPU_SEGINFO SHL 8) OR ADDR_SEL
+	call	far ptr DDINT_CPU	; DX:CX = the address of its memory
+	jc	sbi8			; (there are no selectors in real mode)
+	add	cx,BIOS_DATA
+	adc	dx,0
+	sub	si,si
+	mov	di,300h			; SI:DI = length (see kbd_scan)
+	mov	ax,CPU_MAP SHL 8	; (a GDT data selector)
+	call	far ptr DDINT_CPU	; AX = selector for its BIOS data
+	jc	sbi8
+	mov	ds:[CT_BIOS],ax
+	call	kbd_update
+sbi8:	pop	di
+	pop	si
+sbi9:	clc
+	ret
+ENDPROC	set_bios
 
 CODE	ends
 

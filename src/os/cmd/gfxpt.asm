@@ -26,6 +26,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,winPoint,clampCoord,getFPUFunc,chkCenter>
+	EXTNEAR	<mouseArea>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -1081,6 +1082,9 @@ po1:	pop	bp
 	jmp	short po3
 po2:	mov	al,0			; (POINT doesn't change the last point)
 	call	mapPoint		; CX = x, DX = y
+	mov	si,cx
+	mov	di,dx
+	call	mouseArea		; hide the mouse pointer, if necessary
 	call	winPoint		; AL = color (carry set if off screen)
 	mov	ah,0
 	jnc	po3

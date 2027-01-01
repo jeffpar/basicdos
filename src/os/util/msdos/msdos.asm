@@ -18,7 +18,8 @@
 ; that end with the program's full name (as DOS 3.0 and up provide, for C
 ; programs' argv[0]), and DOS's undocumented "list of lists" (for programs that
 ; look for its memory blocks and drivers), and country information and the
-; last error (eg, for Volkov Commander), and if there's a CD-ROM drive, the
+; last error (eg, for Volkov Commander), and memory blocks that are always the
+; first ones that are big enough, and if there's a CD-ROM drive, the
 ; MSCDEX functions that CD-ROM programs use to find it, check its version,
 ; and send it device requests (eg, for its audio, which BASIC-DOS doesn't
 ; play), and an INT 12h memory size that ends where the program's memory does
@@ -395,8 +396,11 @@ ENDPROC	get_ver
 ; success to a program that checks only for 0FFh); DOS_MSC_COUNTRY returns
 ; the USA's country information (see get_ctry); DOS_MSC_GETERR returns the last
 ; error that err_call recorded; DOS_PSP_RETCODE notes a program that CTRL-C
-; ended (see bat_next); and every other function goes to BASIC-DOS (through
-; err_call).
+; ended (see bat_next); DOS_MEM_ALLOC ignores AL, as DOS does, if the program
+; isn't a BASIC-DOS program (ie, it has no PSP_HEAP; see chk_devname), since
+; whatever it left there could include MCBTYPE_HIGH (eg, Volkov Commander 5
+; needs the block that follows its own); and every other function goes to
+; BASIC-DOS (through err_call).
 ;
 ; Inputs:
 ;	AX = DOS function (and any other registers it takes)
@@ -476,7 +480,21 @@ i8:	call	get_ctry
 i9:	jmp	err_get
 i10:	cmp	ah,DOS_DSK_TRUENAME	; get a name's full name?
 	je	i3			; yes
-	jmp	err_call
+	cmp	ah,DOS_MEM_ALLOC	; allocate a block?
+	jne	i12			; no
+	push	ax
+	push	bx
+	push	es
+	mov	ah,DOS_PSP_GET
+	int	21h			; BX = the program's PSP
+	mov	es,bx
+	cmp	es:[PSP_HEAP],0		; a BASIC-DOS program?
+	pop	es
+	pop	bx
+	pop	ax
+	jne	i12			; yes (so AL is a block type)
+	mov	al,MCBTYPE_NONE
+i12:	jmp	err_call
 i3:	cmp	cs:[ovl_sp],0		; is another load using our stack?
 	jne	i1			; yes (so BASIC-DOS reports it)
 	mov	cs:[ovl_ss],ss		; (interrupts are off)

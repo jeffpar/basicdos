@@ -852,7 +852,8 @@ ENDPROC	chk_sel
 ; virtual page's buffer while that page isn't displayed (see swap_page).  In an
 ; EGA or VGA's graphics modes, which have the screen to themselves, it maps
 ; that memory (A0000h), which the 80386 driver also takes to mean that a V86
-; machine can use the video ports (see CPU_V86).  While another context is
+; machine can use the video ports (see CPU_V86), and in a text mode with the
+; adapter (see set_vgatext), the text memory, too.  While another context is
 ; blocking it (see chk_blocked), it maps the copy of the adapter's memory that
 ; save_screen made, so the program keeps running; if there's no copy, the
 ; selector is not present, so a program that loads it waits (see SELID_WAIT),
@@ -927,6 +928,9 @@ ss0a:	call	slot_addr		; DX:CX = address, SI:DI = length
 	sub	cx,cx			; DX:CX = A0000h
 	mov	di,cx
 	inc	si			; SI:DI = 64K
+	cmp	ds:[CT_MODE],MODE_ADAPTER	; or is it a text mode?
+	jb	ss0b			; no
+	inc	si			; yes, so SI:DI = 128K
 ss0b:	call	get_text		; AX = offset of the context's page
 	push	ax
 	jc	ss0c			; (a graphics mode)

@@ -123,7 +123,7 @@ BOOT_RDSECT	equ	7Ah		; read_sector offset (likewise)
 ; the other FAT32-only definitions, these are only for modules assembled with
 ; DOS32 (BDOS32 and BOOT32), which saves MASM 4.00 symbol space.
 ;
-BOOT2_LEN	equ	319		; length of the boot code in BDIO.SYS
+BOOT2_LEN	equ	341		; length of the boot code in BDIO.SYS
 	IFDEF	DOS32
 BOOT32_LBA	equ	3		; reserved, and unused by Windows
 BOOT32_SIG	equ	3233h		; "32"

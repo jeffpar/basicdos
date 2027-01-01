@@ -11,7 +11,7 @@ These are the demo programs that come with BASIC-DOS.
 | [CLOCK](other/clock/) | A digital clock in large digits, from 1982 |
 | [DALEKS](daleks/) | The classic chase, in one large room per level, with teleports and sonic screwdrivers |
 | [DIR](dir/) | A DIR command written in BASIC, using the DIR$ function |
-| [MBROT](mbrot/) | Graphs the Mandelbrot set in the best mode of a CGA, EGA, or VGA |
+| [MBROT](mbrot/) | Graphs the Mandelbrot set in the best mode of a CGA, EGA, or VGA, and zooms in on any point you double-click |
 | [PAINT](paint/) | Draws with a serial mouse, using MOUSE ON and the MOUSE function |
 | [PRIMES](primes/) | Prints the primes below a limit, in the style of early BASIC programs |
 | [SIEVE](sieve/) | The Eratosthenes Sieve benchmark from BYTE Magazine, September 1981 |

@@ -7,9 +7,11 @@
 	' columns and L rows, starting at G and O.  If Z is true, X, Y, and
 	' what's computed from them are integers, in units of 1/4096.
 	'
+	' A double-click zooms in on a point, and Esc ends the program.
+	'
 	DEFINT A-Z
 	DEFDBL P-W
-	DIM T(8), X(639), N(160)
+	DIM T(8), X(639), N(160), D(640)
 	DOS &H3700 : W$ = CHR$(DOS(3) AND 255)
 	' T has the values of the switches in K1$
 	K1$ = "XYWMPRJG"
@@ -92,13 +94,14 @@
 	DATA 14, 640, 200, 15, 16, 640, 350, 15, 18, 640, 480, 15
 	IF ND THEN PRINT : PRINT "Computing now..." : GOTO 130
 	ON ERROR GOTO 930
-	SCREEN F
+	SCREEN F : CLS
+	' Modes 3 and 4 have no pointer (so MOUSE returns zeros)
+	IF GM < 3 OR GM > 4 THEN MOUSE ON : A2 = -9
 130	G = H : O = L : S = SQR(P / 100) : H = INT(H * S) : L = INT(L * S)
 	G = (G - H) \ 2 : O = (O - L) \ 2
 
-200	' Compute and draw each row (J).  PX is the first column's x, and PG
-	' and PH are the spacing.  If V is 0 and there's no file, the bottom
-	' half mirrors the top (MI).
+200	' Compute and draw each row (J).  PX is the first column's x, PG and PH
+	' are the spacing, and MI is true if the bottom half mirrors the top.
 	Q1 = TIMER : NP = 0
 	Z = SA = 0 AND W / H >= 1 / 512
 	IF ABS(U) + W / 2 > 7.9 OR ABS(V) + W * R / 2 > 7.9 THEN Z = 0
@@ -119,20 +122,29 @@
 220	Y1 = O + J : Y2 = -1
 	IF MI AND J > 0 AND L - J <> J THEN Y2 = O + L - J
 	GOSUB 400
+	GOSUB 800 : IF E GOTO 260
+	IF INKEY$ = CHR$(27) THEN END
 	IF ND = 0 GOTO 230
 	WHILE S1 * (L1 + 1) < 79 * (J + 1) : PRINT "*"; : S1 = S1 + 1 : WEND
 230	NEXT
 	ON ERROR GOTO 0
 	CLOSE
 	Q1 = TIMER - Q1 : IF Q1 < 0 THEN Q1 = Q1 + 86400
-	T1 = INSTR(S$, "T") : IF ND THEN PRINT : GOTO 240
+	T1 = INSTR(S$, "T") : IF ND THEN PRINT : GOTO 250
 	WHILE INKEY$ <> "" : WEND
-	A$ = INPUT$(1)
+240	GOSUB 800 : IF E GOTO 260
+	IF INKEY$ = "" GOTO 240
 	IF T1 THEN SCREEN 0 : WIDTH C1
-240	IF T1 = 0 THEN END
+250	IF T1 = 0 THEN END
 	PRINTF USING "Time: %.2f seconds (%d of %d points"; Q1; NP; H * L;
 	PRINT " computed)"
 	END
+	' Graph that point (N must be zeros for the first row)
+260	T(1) = PX + (A2 - G) * PG
+	T(2) = V + W * R / 2 - (B2 - O) * PH
+	T(3) = W / 2 : F$ = "" : CLOSE
+	FOR I = 0 TO 160 : N(I) = 0 : NEXT
+	GOTO 100
 
 300	' Set N to the iterations of the point in column I, or M if it's in the
 	' set.  Its two largest parts (a disk, and the cardioid) have formulas.
@@ -173,7 +185,7 @@
 400	' Compute every 4th point of a row, and those in between only if the
 	' points on either side, or above, differ.  N(C) is what points C * 4
 	' to C * 4 + 4 above all were, or 0 if they differed.
-	N0 = 0 : I0 = 0 : IF RF OR SA GOTO 440
+	N0 = 0 : I0 = 0 : IF RF OR SA GOTO 450
 	I = 0 : GOSUB 300 : N0 = N : N2 = N : C2 = 0
 	FOR I1 = 0 TO H - 2 STEP 4
 	I = I1 + 4 : IF I >= H THEN I = H - 1
@@ -190,27 +202,36 @@
 420	C2 = C2 + 1
 	NEXT
 430	I = H : N = 0 : GOSUB 500
+	' Draw the row all at once, since LINE stops the mouse pointer
+	I0 = 0
+	FOR I1 = 0 TO D1 - 1
+	I = D(I1) >> 4 : C = D(I1) AND 15 : IF C = 0 GOTO 440
+	LINE (G + I0, Y1)-(G + I - 1, Y1), C
+	IF Y2 >= 0 THEN LINE (G + I0, Y2)-(G + I - 1, Y2), C
+440	I0 = I
+	NEXT
+	D1 = 0
 	RETURN
 	' Read points from the graph-file, and add any that are missing
-440	FOR I = 0 TO H - 1
-	IF RF = 0 GOTO 460
-	IF L2 > 1 GOTO 450
+450	FOR I = 0 TO H - 1
+	IF RF = 0 GOTO 470
+	IF L2 > 1 GOTO 460
 	N = 0 : GOSUB 500 : RF = 0 : CR = 1
-	CLOSE #1 : OPEN F$ FOR APPEND AS #1 : GOTO 460
-450	N = CVI(INPUT$(2, #1)) AND 65535 : L2 = L2 - 2 : GOTO 470
-460	GOSUB 300
-470	IF N <> N0 THEN GOSUB 500
+	CLOSE #1 : OPEN F$ FOR APPEND AS #1 : GOTO 470
+460	N = CVI(INPUT$(2, #1)) AND 65535 : L2 = L2 - 2 : GOTO 480
+470	GOSUB 300
+480	IF N <> N0 THEN GOSUB 500
 	NEXT
 	GOTO 430
 
-500	' Draw (and write) a run of points with N0 iterations, from I0 to I
+500	' Save (and write) a run of points with N0 iterations, from I0 to I: D
+	' has each run's I * 16, plus its color (0 if in the set)
 	IF I = I0 GOTO 520
 	IF CR = 0 OR F$ = "" GOTO 510
 	A$ = MKI$(N0) : FOR C = I0 TO I - 1 : PRINT #1, A$; : NEXT
-510	IF ND OR N0 >= M GOTO 520
-	C = (N0 - 1) \ K MOD F1 + 1
-	LINE (G + I0, Y1)-(G + I - 1, Y1), C
-	IF Y2 >= 0 THEN LINE (G + I0, Y2)-(G + I - 1, Y2), C
+510	IF ND GOTO 520
+	C = 0 : IF N0 < M THEN C = (N0 - 1) \ K MOD F1 + 1
+	D(D1) = I * 16 + C : D1 = D1 + 1
 520	N0 = N : I0 = I
 	RETURN
 
@@ -256,6 +277,14 @@
 	PRINT "Press any key to continue...";
 	A$ = INPUT$(1) : PRINT
 	RETURN
+
+800	' Set E if a point (A2 and B2) was clicked twice (at any speed, since
+	' we check only once a row)
+	E = 0
+810	C = MOUSE(0) : IF C = 0 OR E THEN RETURN
+	IF C > 1 GOTO 810
+	E = ABS(MOUSE(1) - A2) < 4 AND ABS(MOUSE(2) - B2) < 4
+	A2 = MOUSE(1) : B2 = MOUSE(2) : GOTO 810
 
 910	RESUME 40
 920	RESUME 940

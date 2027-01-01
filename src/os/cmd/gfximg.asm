@@ -18,6 +18,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getPoint,inClip,freeVarStr>
+	EXTNEAR	<mouseArea>
 	EXTNEAR	<winGet,winPut,pixBits,bitShift,rowBytes>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
@@ -249,6 +250,7 @@ puOK:	mov	[puX].LW,cx
 	mov	di,dx
 	add	di,[puRows]
 	dec	di			; DI = bottom
+	call	mouseArea		; hide the mouse pointer, if necessary
 	mov	al,byte ptr [puAction]
 	mov	ah,byte ptr [puSkip]
 	call	winPut
@@ -410,7 +412,8 @@ ENDPROC	getImage
 ; getRect
 ;
 ; Returns the corners of the rectangle at SS:SI (in order, with the top left
-; first), after checking that the rectangle is on the screen.
+; first), after checking that the rectangle is on the screen, and hides the
+; mouse pointer if it's in the rectangle.
 ;
 ; Inputs:
 ;	SS:SI -> x1 (an ARGVAR, followed by y1, x2, and y2)
@@ -455,7 +458,7 @@ gr2:	call	inClip
 	pop	dx
 	pop	cx
 	jc	gr9
-	ret
+	jmp	mouseArea		; hide the mouse pointer, if necessary
 gr9:	jmp	strIllegal
 ENDPROC	getRect
 

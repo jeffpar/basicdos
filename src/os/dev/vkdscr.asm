@@ -8,8 +8,8 @@
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
 ; The driver's screen functions (drawing borders, characters, and the cursor,
-; writing to a context, and the IOCTLs that scroll it or set its colors), which
-; are linked after vkddev.asm.
+; writing to a context, and the IOCTLs that scroll it, set its colors, or get
+; or set its mode), which are linked after vkddev.asm.
 ;
 	BIOSAPI equ 1
 	include	macros.inc
@@ -17,6 +17,7 @@
 	include	dev.inc
 	include	devapi.inc
 	include	dosapi.inc
+	include	cpu.inc
 	include	vkddev.inc
 
 DEV	group	CODE
@@ -24,6 +25,9 @@ DEV	group	CODE
 CODE	segment byte public 'CODE'
 
 	EXTWORD	<ct_focus,kbd_focus,mode_ctx>
+	EXTBYTE	<adapters,font_rows>
+	EXTWORD	<ct_head>
+	EXTNEAR	<chk_opt,get_biosdata,get_text,set_geometry,set_slot,set_vgatext,slot_addr>
 	EXTNEAR	<chk_blocked,chk_output,chk_snow,get_bpage,scroll,video_ctx>
 	EXTNEAR	<chk_graphics,ddvkd_none>
 	IF	ENABLE_WINDOWS
@@ -167,7 +171,7 @@ DEFPROC	ddvkd_setclr
 	xchg	ds:[CT_COLOR],ax
 	mov	bl,cl
 	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
-	jae	sc6			; yes
+	jge	sc6			; yes (but not MODE_ADAPTER's)
 	cmp	ah,ch			; border color changed?
 	je	sc9			; no
 	call	draw_border
@@ -757,8 +761,11 @@ wc7:	call	draw_char		; draw character (CL) at CURPOS (DL,DH)
 ;
 	test	ds:[CT_STATUS],CTSTAT_INT10
 	jz	wc8			; no passthrough, so not graphics
-	cmp	ds:[CT_MODE],MODE_MONO	; a text mode with passthrough?
+	mov	al,ds:[CT_MODE]
+	cmp	al,MODE_MONO		; a text mode with passthrough?
 	je	wc8			; yes
+	test	al,al			; or with the adapter (MODE_ADAPTER)?
+	js	wc8			; yes
 	mov	ax,dx
 	dec	ax
 	cmp	ax,ds:[CT_CURPOS]	; has the cursor only advanced?
@@ -975,7 +982,7 @@ wcp8:	push	ax
 	push	dx
 	mov	bl,ah			; BL = attributes
 	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
-	jb	wcp8b			; no
+	jl	wcp8b			; no (nor is MODE_ADAPTER's)
 	and	bl,0Fh			; yes, so BL = only the color
 wcp8b:	call	get_bpage		; BH = display page
 	cmp	dx,ds:[CT_CURPOS]	; is the BIOS cursor there already?
@@ -1057,6 +1064,311 @@ DEFPROC	write_crtc8
 	out	dx,al			; output AL
 	ret
 ENDPROC	write_crtc8
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddvkd_getmode
+;
+; Returns the context's video mode, or (if CL is 1) the segment of its video
+; memory, which is all a program needs to draw directly (eg, the graphics
+; statements; see gfxInit), which in a text mode starts at the context's own
+; page, so that offset 0 is its top left (see get_text).  In protected mode,
+; that's an LDT selector of the context's own (see set_slot), so that we can
+; take it away while another context is using the screen; the context's
+; sessions share its LDT (see SCB_LDT).  In real mode, it's the segment of
+; the context's page (or of the adapter's first page, if the page is
+; virtual, since its buffer moves; see swap_page).  If CL is 2, it returns
+; the number of contexts instead, and whether this one has focus (eg, so that
+; COMMAND.COM can mention SHIFT-TAB, which switches between them, only on the
+; console that the user sees).  If CL is 3, it returns a byte of the BIOS data
+; as the context sees it (see get_biosdata).  The only console returns -1 if CL
+; is 5, since a machine that has room for no more can't draw in an EGA or
+; VGA's modes (see gfx_getmode, which does the rest for any other console).
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = 0 for the video mode, 1 for the video memory, 2 for the number of
+;	contexts, 3 for a byte of the BIOS data (DX = its offset; see
+;	get_biosdata)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	DL = video mode, DX = segment (or selector) of video memory, DL =
+;	number of contexts and DH = 1 if this context has focus (0 if not),
+;	or DX = the BIOS data byte
+;
+; Modifies:
+;	AX, BX, CX, DX, DS
+;
+; Called by:
+;	gfx_getmode, IOCTBL (one console)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddvkd_getmode
+	mov	dl,ds:[CT_VMODE]
+	dec	dl			; is there a virtual mode?
+	jns	dgm0a			; yes, so that's the context's mode
+	mov	dl,ds:[CT_MODE]
+dgm0a:	dec	cl			; video memory instead?
+	jz	dgm0			; yes
+	js	dgm9			; no, it's the mode they want
+	dec	cl			; the number of contexts?
+	jz	dgn0			; yes
+	dec	cl			; a byte of the BIOS data?
+	jnz	dgm5			; no
+	jmp	get_biosdata
+dgm5:	dec	cl			; (is there a drawing entry?)
+	jz	dgm9
+	mov	dx,-1			; (or an EGA or VGA's mode?)
+	ret
+dgn0:	sub	dx,dx
+	mov	ax,ds
+	cmp	ax,[ct_focus]		; does this context have focus?
+	jne	dgn1			; no
+	inc	dh			; yes (DH = 1)
+dgn1:	mov	cx,[ct_head]
+dgn2:	jcxz	dgm9
+	inc	dx
+	mov	ds,cx
+	mov	cx,ds:[CT_NEXT]
+	jmp	dgn2
+dgm0:	mov	dx,ds:[CT_SLOT]
+	test	dx,dx			; does it have a selector yet?
+	jnz	dgm3			; yes
+	push	si
+	push	di			; (ES:DI -> DDPRW, for ddvkd_none)
+	call	slot_addr		; DX:CX = address, SI:DI = length
+	mov	ax,(CPU_MAP SHL 8) OR MEMF_LDT OR MEMF_USER
+	call	far ptr DDINT_CPU	; AX = selector (or segment), DX = ID
+	jc	dgm8
+	test	al,4			; the segment itself (real mode)?
+	jz	dgm1			; yes (an LDT selector has TI set)
+	mov	ds:[CT_SLOT],dx
+	push	dx
+	call	set_slot		; (not present, if we're blocked)
+	pop	dx
+	pop	di
+	pop	si
+dgm3:	mov	dh,0
+	mov	cl,3
+	shl	dx,cl
+	or	dl,7			; DX = its selector (LDT, RPL 3)
+	ret
+dgm1:	pop	di
+	pop	si
+	mov	dx,0A000h		; DX = VGA_SEG (see sm.inc)
+	cmp	ds:[CT_MODE],0Dh	; an EGA or VGA's graphics mode?
+	jae	dgm9			; yes (and carry is clear)
+	xchg	dx,ax			; DX = segment
+	call	get_text		; AX = offset of the context's page
+	mov	cl,4
+	shr	ax,cl
+	add	dx,ax			; DX = its page's segment
+dgm9:	ret
+dgm8:	pop	di
+	pop	si
+	jmp	ddvkd_none
+ENDPROC	ddvkd_getmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; ddvkd_setmode
+;
+; Sets a new video mode (0-6 on a CGA, or 7 on an MDA, where modes 2 and 3
+; are treated as 7 as well; an EGA or VGA has its own graphics modes, too,
+; 0Dh-13h) for the context's adapter.  The new mode affects
+; the entire screen, so the context becomes a full-screen context (see
+; update_mode), unless the mode is virtual (see chk_vmode): then the screen's
+; mode stays the same, and the context is simply cleared, without its border
+; (or with it again, when the original mode is requested).
+;
+; A text mode (0-3) can also have 43 rows on an EGA or VGA, or 50 or 60 on a
+; VGA, using the adapter's 8x8 font, or as many rows as set_font's font gives
+; (see font_rows), which update_mode loads as soon as the mode is set (see
+; CT_ROWS).  A VGA displays 350 scan lines for 43 rows and 400 for any others
+; (or 480 for 60 rows, which its BIOS can't do, so rows_60 turns the 400 into
+; 480 afterward), which it must be told before the mode is set; only its BIOS
+; has that function, so that's also how we know that it's a VGA.
+;
+; A text mode plus MODE_ADAPTER gives the context's programs the entire EGA or
+; VGA, as its graphics modes do (see set_vgatext).
+;
+; Inputs:
+;	ES:DI -> DDPRW
+;	CL = video mode
+;	CH = rows (0 or 25 for the mode's usual 25 rows, or 43, 50, or 60)
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry set if the mode or rows aren't supported by the adapter
+;
+; Modifies:
+;	AX, BX, CX, DX
+;
+; Called by:
+;	gfx_setmode, IOCTBL (one console)
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	ddvkd_setmode
+	call	chk_vmode		; does the screen's mode change?
+	jc	dsm0			; yes
+	mov	bh,0			; BH = no border
+	mov	al,cl
+	inc	ax			; AL = virtual mode + 1
+	cmp	cl,ds:[CT_MODE]		; is the original mode requested?
+	jne	dsm0a			; no
+	mov	bh,ds:[CTO_STATUS]	; yes, so the border (if any) returns
+	mov	al,0
+dsm0a:	mov	ds:[CT_VMODE],al
+	mov	cx,ds:[CTO_DIM]
+	mov	dx,ds:[CTO_POS]
+	mov	al,ds:[CT_STATUS]
+	and	al,NOT CTSTAT_BORDER
+	or	al,bh
+	mov	ds:[CT_STATUS],al
+	call	set_geometry
+	mov	cl,0
+	call	scroll			; clear the entire context
+	call	draw_border
+	mov	dx,ds:[CT_CURMIN]
+	jmp	update_cursor		; home the cursor (and clear carry)
+dsm0:	cmp	ds:[CT_PORT].LB,0B4h	; monochrome adapter?
+	jne	dsm1			; no
+	cmp	cl,MODE_MONO
+	je	dsm2
+	sub	cl,2
+	cmp	cl,1			; mode 2 or 3?
+	ja	dsm1b			; no
+	mov	cl,MODE_MONO
+	jmp	short dsm2
+dsm1b:	jmp	dsm8
+dsm1:	cmp	cl,6			; CGA modes 0-6,
+	jbe	dsm2
+	cmp	cl,0Dh			; or the graphics modes (0Dh-13h)
+	jb	dsm1b
+	cmp	cl,13h
+	jbe	dsm1a
+	cmp	cl,MODE_ADAPTER		; (or a text mode with the adapter)
+	jb	dsm1b
+	cmp	cl,MODE_ADAPTER + MODE_CO80
+	ja	dsm1b
+	call	chk_opt			; one console only?
+	jc	dsm1b			; yes, so there's no set_vgatext
+dsm1a:	test	[adapters],ADAPTER_EGA	; of an EGA or VGA (which ignores
+	jz	dsm1b			; any mode that it doesn't have)
+;
+; ddvkd_int10 does the rest for this context, which may not be the session's
+; context (see video_ctx): it locks the BIOS and the session, displays a
+; virtual page, and updates the context for the new mode (see update_mode).
+;
+dsm2:	test	ch,ch			; rows omitted?
+	jz	dsm5			; yes
+	cmp	ch,25			; the usual rows?
+	je	dsm5			; yes
+	cmp	cl,MODE_CO80		; more rows need a text mode (0-3)
+	ja	dsm8
+	test	[adapters],ADAPTER_EGA	; on an EGA or VGA
+	jz	dsm8
+	mov	ax,(VIDEO_ALTSEL SHL 8) OR 1
+	cmp	ch,43			; 43 rows (350 scan lines)?
+	je	dsm3			; yes
+	inc	ax			; no, 400 scan lines
+	cmp	ch,[font_rows]		; our font's rows?
+	je	dsm3			; yes
+	cmp	ch,50			; or 50 rows?
+	je	dsm3			; yes
+	cmp	ch,60			; or 60 rows?
+	jne	dsm8			; no, and those are the only choices
+	call	chk_opt			; one console only?
+	jc	dsm8			; yes, so there's no rows_60
+dsm3:	mov	bl,VALT_SCANLINES
+	push	cx
+	call	video_ctx		; AL = 12h if it's a VGA
+	pop	cx
+	sub	al,VIDEO_ALTSEL		; AL = 0 if so
+	cmp	ch,50			; fewer rows work on either adapter,
+	jb	dsm4
+	test	al,al			; but 50 and 60 need the VGA
+	jnz	dsm8
+dsm4:	mov	ds:[CT_ROWS],ch		; (see update_mode)
+dsm5:	mov	ds:[CT_VMODE],0		; (a virtual mode ends here, too)
+	mov	al,cl
+	mov	ah,VIDEO_SETMODE
+	test	al,al			; with the adapter?
+	js	dsm6			; yes
+	call	video_ctx
+	clc
+	ret
+dsm6:	jmp	set_vgatext		; (see con_opt)
+dsm8:	jmp	ddvkd_none
+ENDPROC	ddvkd_setmode
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; chk_vmode
+;
+; A context that shares the screen (eg, one of two 40-column contexts on an
+; 80-column screen) can't change the screen's mode without taking the entire
+; screen (see update_mode).  But if it's as wide as the text mode requested
+; (eg, a program in a 40-column context asks for 40 columns), there's no need
+; to: the mode becomes the context's virtual mode (CT_VMODE, which is what
+; IOCTL_GETMODE then reports), and the context gives up its border, so the
+; program gets all the context's columns and rows.  Requesting the original
+; mode ends the virtual mode, and so does a mode of -1, which is a request to
+; do only that (it fails if there's no virtual mode; see COMMAND's CLS).
+;
+; More than 25 rows are never virtual (see ddvkd_setmode): they always change
+; the screen's mode, and so does any request from a context that has them.
+;
+; Inputs:
+;	CL = video mode requested
+;	CH = rows requested
+;	DS = CONSOLE context
+;
+; Outputs:
+;	Carry clear if the mode is (or ends) a virtual mode (and if CL was
+;	-1, it's now the original mode), set if the screen's mode must change
+;
+; Modifies:
+;	AX, CL
+;
+; Called by:
+;	ddvkd_ioctl, ddvkd_setmode
+;
+	ASSUME	CS:CODE, DS:NOTHING, ES:NOTHING, SS:NOTHING
+DEFPROC	chk_vmode
+	cmp	ch,25			; more than 25 rows requested?
+	ja	cvm8			; yes
+	cmp	ds:[CT_CONDIM].HB,25	; or displayed now?
+	jae	cvm8			; yes
+	mov	al,ds:[CT_MODE]
+	cmp	al,ds:[CTO_MODE]	; is the context in its original mode?
+	jne	cvm8			; no
+	cmp	cl,-1			; only ending the virtual mode?
+	jne	cvm0			; no
+	cmp	ds:[CT_VMODE],1		; yes; carry set if there isn't one
+	jc	cvm9
+	mov	cl,al			; (and carry is clear)
+	ret
+cvm0:	cmp	cl,al			; is that the mode requested?
+	jne	cvm1			; no
+	cmp	ds:[CT_VMODE],1		; yes; carry set if there's no virtual
+	ret				; mode to end
+cvm1:	cmp	cl,MODE_CO80+1		; a text mode (0-3)?
+	jae	cvm8			; no
+	mov	ah,40
+	cmp	cl,2			; a 40-column mode (0 or 1)?
+	jb	cvm2			; yes
+	mov	ah,80
+cvm2:	cmp	ah,ds:[CTO_DIM].LB	; as wide as the context?
+	jne	cvm8			; no
+	cmp	ah,ds:[CT_COLS].LB	; and as wide as the screen?
+	je	cvm8			; yes, so there's nothing virtual
+	clc
+	ret
+cvm8:	stc
+cvm9:	ret
+ENDPROC	chk_vmode
 
 CODE	ends
 

@@ -83,16 +83,22 @@ DEFPROC	int10
 	jmp	I10_PROCS[di]
 ;
 ; Get the font information (AX = 1130h), which only an EGA's or VGA's BIOS
-; has (and is how many programs know there's one, and count its rows): CX =
-; the character height, from the machine's BIOS data (the word at 485h,
-; which is zero without one), and DL = the console's rows less 1 (the font
-; pointer, ES:BP, isn't returned).  Loading a text font (AX = 1100h-111Fh)
-; does nothing, since the font and rows are the console's (and the ROM's
-; would write the font at A0000h, which the machine doesn't have in a text
-; mode); the graphics font functions (1120h and up) are the ROM's.
+; has (and is how many programs know there's one, and count its rows): the
+; ROM gets it from the machine's BIOS data (the character height, at 485h, is
+; zero without one), where the last row (at 484h) is the console's.  Loading
+; a text font (AX = 1100h-111Fh) does nothing, since the font and rows are
+; the console's (and the ROM's would write the font at A0000h, which the
+; machine doesn't have in a text mode, unless it has the adapter; see
+; io_vga); the graphics font functions (1120h and up) are the ROM's.
 ;
 dc1:	cmp	ah,VIDEO_FONT SHR 8	; a font function?
 	jne	dc8			; no
+	mov	cl,0
+	mov	al,IOCTL_GETMODE
+	call	con_ioctl		; DL = the console's mode
+	test	dl,dl			; MODE_ADAPTER?
+	js	dc8			; yes
+	mov	al,byte ptr [VARS+VR_EAX]
 	cmp	al,20h			; a text font (the console's), 00h-1Fh?
 	jb	dc9			; yes (so it does nothing)
 	cmp	al,VIDEO_GETFONT AND 0FFh
@@ -100,20 +106,19 @@ dc1:	cmp	ah,VIDEO_FONT SHR 8	; a font function?
 	sub	ax,ax
 	mov	di,BIOS_DATA + offset EGA_MISC_INFO - 2
 	call	seg_ptr			; ES:DI -> the character height
-	mov	cx,es:[di]
-	jcxz	dc9			; no EGA or VGA
-	mov	word ptr [VARS+VR_ECX],cx
+	cmp	es:[di],ax
+	je	dc9			; no EGA or VGA
 	mov	al,IOCTL_GETDIM
 	call	con_ioctl		; DH = rows
 	dec	dh
-	mov	byte ptr [VARS+VR_EDX],dh
-	jmp	short dc9
+	mov	es:[di-1],dh
 ;
 ; Any other function is the ROM's (eg, an EGA's or VGA's palette, fonts, and
 ; display combination), if there's a ROM handler (rom_vid; otherwise, it does
 ; nothing): the machine runs it, with the frame that the program's INT left.
 ; Without a graphics mode, the machine doesn't have the video ports, which
-; it then reads as FFh and writes nothing to (see io_none and io_crtc).
+; it then reads as FFh and writes nothing to (see io_none and io_crtc),
+; unless it has the adapter (see io_vga).
 ;
 dc8:	mov	dx,word ptr [rom_vid+2]
 	test	dx,dx			; is there a ROM handler?

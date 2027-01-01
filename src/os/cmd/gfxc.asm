@@ -20,7 +20,7 @@
 CODE    SEGMENT
 
 	EXTNEAR	<strIllegal,gfxInit,getColor,getPoint,setLastPt,getRadius>
-	EXTNEAR	<drawLine,winPoints,getAspect>
+	EXTNEAR	<drawLine,winPoints,getAspect,mouseArea>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -186,6 +186,19 @@ ci6:	pop	ds
 	mov	[ciAsp],ax
 	pop	ax			; AX = radius
 	pop	bx			; BL = color, BH = mode
+;
+; Hide the mouse pointer if it's in the square around the circle (the aspect
+; can only make it smaller).
+;
+	mov	cx,[ciCX]
+	mov	si,cx
+	sub	cx,ax
+	add	si,ax
+	mov	dx,[ciCY]
+	mov	di,dx
+	sub	dx,ax
+	add	di,ax
+	call	mouseArea
 ;
 ; The main loop, where SI = X (doubled) and DI = Y (doubled); see CIRCLE in
 ; msbasic/ADVGRP.ASM.

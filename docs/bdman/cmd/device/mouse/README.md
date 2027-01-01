@@ -12,7 +12,7 @@ Mouse commands include:
 
 along with the [MOUSE](#mouse-function) function, which returns mouse events, the mouse position, and the mouse buttons.
 
-BASIC-DOS supports a PS/2 mouse through the BIOS, or a Microsoft-compatible serial mouse on any COM port.  At boot, the MOUSE driver tries PS/2 first and then each COM port; if no mouse responds, the driver isn't loaded (and uses no memory).  A serial mouse's port can't be used for anything else (eg, `OPEN "COM1:9600"` fails) unless BDSYS has a [SKIP=MOUSE](../../../cfg/#skip) line.  Most of the [BASIC-DOS Demos](/machines/demos/) machines have a serial mouse on COM1 (try PAINT, eg, on the [Single Screen](/machines/demos/bd/s80/at/) demo), while the DeskPro 386/20e uses its PS/2 mouse.  The mouse pointer is drawn in MDA and CGA modes, and in the EGA's 640x350 and the VGA's 640x480 modes (which programs like the session manager use): in text modes, it inverts the colors of a character cell, and in graphics modes (SCREEN 1 and 2, and those two), it's a small arrow.
+BASIC-DOS supports a PS/2 mouse through the BIOS, or a Microsoft-compatible serial mouse on any COM port.  At boot, the MOUSE driver tries PS/2 first and then each COM port; if no mouse responds, the driver isn't loaded (and uses no memory).  A serial mouse's port can't be used for anything else (eg, `OPEN "COM1:9600"` fails) unless BDSYS has a [SKIP=MOUSE](../../../cfg/#skip) line.  Most of the [BASIC-DOS Demos](/machines/demos/) machines have a serial mouse on COM1 (try PAINT, or double-click on a point in MBROT to zoom in on it, eg, on the [Single Screen](/machines/demos/bd/s80/at/) demo), while the DeskPro 386/20e uses its PS/2 mouse.  The mouse pointer is drawn in MDA and CGA modes, and in the EGA's 640x350 and the VGA's 640x480 modes (which programs like the session manager use): in text modes, it inverts the colors of a character cell, and in graphics modes (SCREEN 1 and 2, and those two), it's a small arrow.
 
 ### MOUSE
 
@@ -22,7 +22,7 @@ MOUSE ON resets the mouse, discards any pending events, and displays the mouse p
 
 When a BAS program ends, the mouse is turned off if it was turned on.  SCREEN and WIDTH keep the pointer displayed (in the new mode).
 
-So that graphics statements (eg, GET and PAINT) never see the pointer, it's hidden whenever one runs (except LINE and PSET, which hide it only if they draw near it), and it stays hidden (and doesn't move) until the next MOUSE function, so a program that draws in a loop should use the MOUSE function in that loop, too (as [PAINT.BAS](/machines/demos/bd/mouse/at/) does).  Text that's printed or scrolled over the pointer is preserved when the pointer moves.
+So that graphics statements (eg, GET and PAINT) never see the pointer or draw over it, each one hides it, but only if it's near what the statement draws or reads: CIRCLE hides it if it's within the circle's radius (across or down) of the center, and PAINT if the fill reaches the rows that it's on.  Either way, it stays as it is (and doesn't move) until the next MOUSE function, so a program that draws in a loop should use the MOUSE function in that loop, too (as [PAINT.BAS](/machines/demos/bd/mouse/at/) does).  Text that's printed or scrolled over the pointer is preserved when the pointer moves.
 
 ### MOUSE Function {#mouse-function}
 

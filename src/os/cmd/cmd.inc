@@ -319,7 +319,7 @@ GFXDATA		ends			; far drawing entry (see getFrame)
 GFX_MARK	equ	8000h		; high word of a converted coordinate
 					; (see mapPt)
 MS_ON		equ	01h		; set by MOUSE ON
-MS_GFX		equ	02h		; pointer hidden (see mouseGfx)
+MS_GFX		equ	02h		; pointer hidden (see mouseArea)
 
 GF_VIEW		equ	01h		; VIEW defined a viewport
 GF_VREL		equ	02h		; and coordinates are relative to it
