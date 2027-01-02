@@ -33,7 +33,7 @@ CODE    SEGMENT
 	EXTNEAR	<genPushImmByteAL,genPushImmByteAH,genPushImmLong,genCvtType>
 	EXTNEAR	<peekNextSymbol,peekNextToken,skipToken,genUpper,genReadVars>
 	EXTNEAR	<genPrintFile,genWriteFile,genInputFile,genLineGfx>
-	EXTNEAR	<genPrintUsing>
+	EXTNEAR	<genPrintUsing,genInputKbd>
 	EXTNEAR	<fileItem,inputLine,writeValue>
 	EXTNEAR	<clearScreen,printArgs,printEcho,setColor,setFlags>
 	EXTNEAR	<setPos,redirOut,redirEnd,ensureRoom>
@@ -491,6 +491,9 @@ ENDPROC	genRedirEnd
 ; right after INPUT (or LINE INPUT) keeps the cursor on the line when the
 ; input ends.
 ;
+; If it's loaded, genInputKbd generates INPUT from the keyboard instead, so
+; that the line is checked (see genrec.asm).
+;
 ; Inputs:
 ;	DS:BX -> TOKLETs
 ;	ES:DI -> code block
@@ -521,7 +524,43 @@ gi0a:	cmp	al,'#'			; INPUT #?
 ;
 ; INPUT from the keyboard, with an optional prompt.
 ;
-gi1:	push	dx
+gi1:	mov	cx,offset genInputKbd
+	test	dl,dl			; LINE INPUT?
+	jnz	gi2			; yes
+	cmp	cx,ds:[PSP_CODESIZE]	; is genInputKbd loaded?
+	jae	gi2			; no
+	jmp	cx			; yes
+gi2:	call	genInputLine
+	mov	cx,offset fileItem
+	jc	gi9
+	jmp	genReadVars		; read the variables
+gi9:	ret
+ENDPROC	genInput
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genInputLine
+;
+; Generate code that displays the prompt, if any, of an INPUT or LINE INPUT
+; statement and then reads a line from the keyboard (see inputLine).
+;
+; Inputs:
+;	DL = nonzero if LINE INPUT
+;	DH = 1 to stay on the line
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genInput, genInputKbd
+;
+DEFPROC	genInputLine
+	push	dx
 	mov	al,CLS_STR
 	call	peekNextToken		; is there a prompt?
 	pop	dx
@@ -547,11 +586,11 @@ gi4:	test	dl,dl			; LINE INPUT?
 gi5:	mov	ch,dh
 	GENPUSH	cx			; push the flags
 	GENCALL	inputLine
-	mov	cx,offset fileItem
-	jmp	genReadVars		; read the variables
+	clc
+	ret
 gi8:	stc
 	ret
-ENDPROC	genInput
+ENDPROC	genInputLine
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

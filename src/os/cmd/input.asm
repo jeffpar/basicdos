@@ -38,8 +38,9 @@ CODE    SEGMENT
 ; Used by "INPUT [prompt;|,]var[,var]..." and "LINE INPUT [prompt;]var$" to
 ; display the prompt (followed by "? " if requested) and read a line from the
 ; keyboard into LINEBUF, where fileItem then finds the items for each var.
-; Unlike MSBASIC, missing items are simply empty (or zero), and extra items
-; are ignored, rather than asking the user to "Redo from start".
+; Missing items are simply empty (or zero), and extra items are ignored, but if
+; inputItem and inputDone are loaded, they check INPUT's items, too, and like
+; MSBASIC, ask the user to "Redo from start" if they don't match the variables.
 ;
 ; Inputs:
 ;	prompt string (popped)
@@ -53,7 +54,7 @@ CODE    SEGMENT
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genInput (generated code)
+;	genInputLine (generated code)
 ;
 DEFPROC	inputLine,FAR
 	ARGVAR	pPrompt,dword
@@ -91,6 +92,7 @@ il3:	mov	ax,[wInFlags]
 	mov	ah,[bx].LINEBUF.INP_CNT
 	add	ah,al
 	mov	word ptr [bx].FILE_POS,ax ; (this sets FILE_END, too)
+	mov	[bx].LINEBUF.INP_CNT,','; (see inputItem)
 	pop	ds
 	LEAVE
 	RETURN
@@ -128,7 +130,7 @@ ENDPROC	inputLine
 ;	AX, BX, CX, DX, SI, DI, ES
 ;
 ; Called by:
-;	genInput (generated code), genInputFile (generated code)
+;	genInput (generated code), genInputFile (generated code), inputItem
 ;
 DEFPROC	fileItem,FAR
 	RETVAR	retFI,dword

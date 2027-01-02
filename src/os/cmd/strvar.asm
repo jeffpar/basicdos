@@ -1,5 +1,5 @@
 ;
-; BASIC-DOS PLAY and DRAW String Variables
+; BASIC-DOS PLAY and DRAW String Variables, and INPUT's Item Checks
 ;
 ; @author Jeff Parsons <Jeff@pcjs.org>
 ; @copyright (c) 2020-2026 Jeff Parsons
@@ -11,12 +11,17 @@
 ; variables in their strings: "=variable;" for a number, and "Xvariable;" for
 ; a string of commands.
 ;
+; Also, the functions that check what's typed for INPUT (see genInputKbd in
+; genrec.asm), which are here only because this module has room for them.
+;
+	DOSFUNC equ 1
 	include	cmd.inc
+	include	fileio.inc
 	include	fpu.inc
 
 CODE    SEGMENT
 
-	EXTNEAR	<strIllegal,findVar>
+	EXTNEAR	<strIllegal,findVar,callFPUFunc,fileItem>
 
         ASSUME  CS:CODE, DS:NOTHING, ES:NOTHING, SS:CODE
 
@@ -232,6 +237,138 @@ gsv8:	pop	ds
 	clc
 	ret
 ENDPROC	getStrVar
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; inputItem
+;
+; Used by "INPUT" from the keyboard for each variable, to check the next item
+; of the line read by inputLine before fileItem gets it.  As in MSBASIC, the
+; line must have exactly one item for each variable, separated by commas, and
+; a numeric variable's item must be a number (or empty); if not, we zero
+; INP_MAX, so that inputDone will ask for the line again.
+;
+; fileItem ends a numeric item at a space, too, so we change a numeric type to
+; a string, since the item is a string until strVal converts it, and then the
+; delimiter is always a comma (or the end of the line).
+;
+; There's a comma before every item (even the first; see inputLine), which we
+; zero, so if inputDone finds one before FILE_POS, there's another item.
+;
+; If STDIN isn't the console, we don't check anything, since a file can't
+; enter a line again, and if there's no FPU driver, we don't check numbers.
+;
+; Inputs:
+;	32-bit return value
+;	16-bit variable type (popped)
+;
+; Outputs:
+;	32-bit return value updated (the item's string value; see fileItem)
+;
+; Modifies:
+;	AX, BX, CX, DX, SI, DI, ES
+;
+; Called by:
+;	genInputKbd (generated code)
+;
+DEFPROC	inputItem,FAR
+	RETVAR	retII,dword
+	ARGVAR	wIIType,word
+	LOCVAR	iiValue,byte,8		; (ignored)
+	ENTER
+	push	ds
+	push	ss
+	pop	ds
+	mov	al,ds:[PSP_PFT][STDIN]
+	cmp	al,ds:[PSP_PFT][STDERR]	; is STDIN the console?
+	jne	ii9			; no
+	mov	bx,ds:[PSP_HEAP]
+	lea	si,[bx].LINEBUF
+	mov	al,byte ptr [bx].FILE_POS
+	mov	ah,0
+	add	si,ax			; SI -> next item, or the line's CR
+	sub	byte ptr [si-1],','	; is there a comma before it?
+	jne	ii8			; no, so there's no item
+	cmp	byte ptr [wIIType],VAR_STR ; string variable?
+	je	ii9			; yes
+	cmp	word ptr ds:[PSP_FPUTBL]._SEG,0
+	je	ii9			; no FPU driver
+	mov	byte ptr [wIIType],VAR_STR
+ii2:	lodsb
+	cmp	al,' '
+	je	ii2
+	cmp	al,CHR_TAB
+	je	ii2
+	cmp	al,'&'			; hex or octal prefix?
+	je	ii9			; yes, so let strVal deal with it
+	dec	si
+	mov	ax,[si]
+	or	ah,20h
+	cmp	ax,'x0'			; "0x" hex prefix?
+	je	ii9			; yes
+	push	bx
+	push	ss
+	pop	es
+	lea	di,[iiValue]
+	mov	bx,FPU_ATOD
+	call	callFPUFunc		; SI -> whatever follows the number
+	pop	bx
+	cmp	byte ptr [si],'%'	; integer suffix?
+	jne	ii3			; no
+	inc	si
+ii3:	lodsb
+	cmp	al,' '
+	je	ii3
+	cmp	al,CHR_TAB
+	je	ii3
+	cmp	al,','			; was that the entire item?
+	je	ii9			; yes
+	cmp	al,CHR_RETURN
+	je	ii9			; yes
+ii8:	mov	[bx].LINEBUF.INP_MAX,0	; no, so the line needs to be redone
+ii9:	pop	ds
+	LEAVE
+	jmp	fileItem
+ENDPROC	inputItem
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; inputDone
+;
+; Used by "INPUT" from the keyboard after its last variable, to check whether
+; the line matched the variables (see inputItem).  If not, we display MSBASIC's
+; message, and the statement starts over (see genInputKbd).
+;
+; Inputs:
+;	None
+;
+; Outputs:
+;	Carry set if the statement must start over
+;
+; Modifies:
+;	AX, BX, SI
+;
+; Called by:
+;	genInputKbd (generated code)
+;
+DEFPROC	inputDone,FAR
+	mov	al,ss:[PSP_PFT][STDIN]
+	cmp	al,ss:[PSP_PFT][STDERR]	; is STDIN the console?
+	jne	id8			; no
+	mov	bx,ss:[PSP_HEAP]
+	mov	al,byte ptr ss:[bx].FILE_POS
+	mov	ah,0
+	xchg	si,ax
+	cmp	byte ptr ss:[bx+si].LINEBUF-1,','
+	je	id1			; there's another item after the last
+	cmp	ss:[bx].LINEBUF.INP_MAX,0 ; any missing or invalid items?
+	jne	id8			; no
+id1:	PRINTF	<"?Redo from start",13,10>
+	stc
+	ret
+id8:	clc
+	ret
+ENDPROC	inputDone
 
 CODE	ENDS
 

@@ -38,7 +38,7 @@ BASIC-DOS draws the same pixels as Microsoft BASIC.  PCOPY isn't supported yet.
 
 > CIRCLE (*x*,*y*),*r*[,[*color*][,[*start*][,[*end*][,*aspect*]]]]
 
-Draws a circle (or ellipse) with radius *r*, or an arc from the *start* angle to the *end* angle (in radians, from 0 to 2*pi), with lines to the center for negative angles.  If *aspect* (the ratio of the y radius to the x radius) is omitted, the circle looks round on a standard display.
+Draws a circle (or ellipse) with radius *r*, or an arc from the *start* angle to the *end* angle (in radians, from 0 to 2*pi), with lines to the center for negative angles.  An angle that's only a little more than 2*pi (less than 7) is treated as 2*pi, instead of being an error as it is in Microsoft BASIC.  If *aspect* (the ratio of the y radius to the x radius) is omitted, the circle looks round on a standard display.
 
 ### DRAW
 

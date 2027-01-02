@@ -15,6 +15,7 @@
 ;	GET #, PUT #			(genGetFile, genPutFile, via genGet
 ;					and genPut)
 ;	GET, PUT			(file or graphics generators)
+;	INPUT from the keyboard		(genInputKbd, via genInput)
 ;	IOCTL #				(genIoctl)
 ;	KEY n,string			(genKeyDef, via genKey)
 ;	LSET, RSET			(genLset, genRset)
@@ -24,7 +25,8 @@
 ;	SWAP				(genSwap)
 ;	WIDTH device,width		(genWidthDev, via genWidth)
 ;
-; See filerec.asm and filemisc.asm for the runtime functions.
+; See filerec.asm and filemisc.asm for the runtime functions (and strvar.asm
+; for INPUT's).
 ;
 	include	cmd.inc
 	include	gen.inc
@@ -40,7 +42,8 @@ CODE	SEGMENT
 	EXTNEAR	<getNextToken,keyDef,lsetStr,midSet,peekNextSymbol>
 	EXTNEAR	<setField,setPrompt,skipToken,swapVars,widthDev>
 	EXTNEAR	<genCallCS,genPushImm,genPushImmLong,genPushImmByteAL>
-	EXTNEAR	<genPushImmByteAH>
+	EXTNEAR	<genPushImmByteAH,genInputLine,genReadVars>
+	EXTNEAR	<inputDone,inputItem,patchJmp>
 	EXTABS	<TOK_AS>
 
 FIELD_MAX	equ	16		; max fields per FIELD statement
@@ -657,6 +660,56 @@ DEFPROC	genPrintfFile
 	jmp	genWriteEnd
 gpff9:	ret
 ENDPROC	genPrintfFile
+
+;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
+;
+; genInputKbd
+;
+; Generate code for INPUT from the keyboard: the same code that genInput
+; generates, except that the item function is inputItem, and then:
+;
+;	call	inputDone
+;	jnc	$+7
+;	jmp	(the beginning of the statement)
+;
+; so if the line doesn't match the variables, the statement starts over.
+;
+; Inputs:
+;	DL = 0
+;	DH = 1 to stay on the line
+;	DS:BX -> TOKLETs
+;	ES:DI -> code block
+;
+; Outputs:
+;	Carry clear if successful, set if error
+;
+; Modifies:
+;	Any
+;
+; Called by:
+;	genInput
+;
+DEFPROC	genInputKbd
+	push	es
+	push	di			; save the statement's address
+	call	genInputLine
+	jc	gik8
+	mov	cx,offset inputItem
+	call	genReadVars		; read the variables
+	jc	gik8
+	GENCALL	inputDone		; (genReadVars made sure there's room)
+	mov	ax,OP_JNC_5
+	stosw				; skip the JMP if the line was OK
+	mov	si,di
+	pop	ax
+	pop	dx			; DX:AX -> statement
+	call	patchJmp
+	add	di,5			; (carry clear)
+	ret
+gik8:	pop	ax
+	pop	dx			; (carry still set)
+	ret
+ENDPROC	genInputKbd
 
 ;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;;
 ;

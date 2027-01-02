@@ -47,7 +47,7 @@ CODE    SEGMENT
 	EXTNEAR	<genLong,clearVars>
 	EXTNEAR	<dimArray,getElemPtr,getElemVal,eraseArray,setOptBase>
 	EXTNEAR	<genPushSlot,genPushLong>
-	EXTNEAR	<fileItem,strToLong,strVal,setStr,setVarLong>
+	EXTNEAR	<fileItem,inputItem,strToLong,strVal,setStr,setVarLong>
 	EXTNEAR	<genPushImmByteAH>
 	EXTBYTE	<OVL_IN>
 	EXTABS	<TOK_BASE>
@@ -733,8 +733,8 @@ ENDPROC	genData
 ; (see genInput): the item function pushes the item as a string, and for a
 ; numeric variable, we convert it with strVal (VAL), or with strToLong if
 ; there's no FPU driver (and therefore no doubles).  INPUT's item function
-; (fileItem) also takes the variable's type, since numeric items end at a
-; space, but string items don't.
+; (fileItem or inputItem) also takes the variable's type, since numeric items
+; end at a space, but string items don't.
 ;
 ; Inputs:
 ;	DS:BX -> TOKLETs
@@ -748,7 +748,7 @@ ENDPROC	genData
 ;	Any
 ;
 ; Called by:
-;	genInput, genInputFile, genRead
+;	genInput, genInputFile, genInputKbd, genRead
 ;
 DEFPROC	genReadVars
 	push	cx			; save the item function
@@ -829,13 +829,16 @@ grd7:	pop	cx
 	ret
 ;
 ; Generate a call to the item function (on the stack, below the var type),
-; pushing the var type first if it's fileItem.
+; pushing the var type first if it's fileItem or inputItem.
 ;
 grdItem:
 	mov	si,sp
 	mov	cx,[si+4]		; CX = item function
+	cmp	cx,offset inputItem
+	je	gri0
 	cmp	cx,offset fileItem
 	jne	gri1			; (readData may be in the overlay)
+gri0:
 	mov	ah,[si+3]		; AH = var type
 	GENPUSHB ah
 	mov	si,sp

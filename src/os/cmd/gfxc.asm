@@ -245,6 +245,10 @@ ENDPROC	gfxCircle
 ; Converts an angle (in radians) to a point count, which is the angle's
 ; fraction of a circle (2 * PI) times 8 times the # of points per octant.
 ;
+; An angle a little over 2 * PI is an error in MSBASIC, but programs that add
+; to an angle to avoid -0 (eg, PIECHART.BAS, which adds 0.001) can go over, so
+; anything less than 7 is limited to a full circle.
+;
 ; Inputs:
 ;	DS:SI -> angle (double), or null if none
 ;	CL = line flag to set if the angle is negative
@@ -266,7 +270,7 @@ DEFPROC	ciCount
 	jz	cc1			; no
 	or	[ciLines],cl		; yes
 cc1:	call	dblFix			; DX:AX = abs(angle) * 65536
-	cmp	dx,6			; is the angle more than 2 * PI?
+	cmp	dx,6			; is the angle 7 or more?
 	ja	ciErr			; yes
 	mov	cx,10430		; 65536 / (2 * PI)
 	mov	bx,ax
@@ -275,8 +279,9 @@ cc1:	call	dblFix			; DX:AX = abs(angle) * 65536
 	xchg	bx,ax			; BX = high word * 10430
 	mul	cx			; DX = (low word * 10430) / 65536
 	add	bx,dx			; BX = fraction of a circle * 65536
-	jc	ciErr			; (the angle is more than 2 * PI)
-	mov	ax,[ciNP]
+	jnc	cc2
+	mov	bx,0FFFFh		; (the angle is a little over 2 * PI)
+cc2:	mov	ax,[ciNP]
 	shl	ax,1
 	shl	ax,1
 	shl	ax,1			; AX = # of points in the circle

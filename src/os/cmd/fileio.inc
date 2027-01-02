@@ -7,7 +7,7 @@
 ;
 ; This file is part of BASIC-DOS, a pcjs.org retro-programming project
 ;
-; Included after cmd.inc by fileio.asm, filerec.asm, and input.asm.
+; Included after cmd.inc by fileio.asm, filerec.asm, input.asm, and others.
 ;
 ; Each OPEN file (#1 to #FILE_MAX) has a FILE_SLOT-byte slot in FILE_DATA,
 ; with its handle (0 if the file isn't open), its mode (see FM_*),

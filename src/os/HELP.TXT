@@ -307,7 +307,7 @@ Returns the next key pressed, without waiting (an empty string if no key was pre
 Returns the byte read from I/O *port* (see OUT).
 
 [b]INPUT[;] [*prompt*;]*variable*[,*variable*]... or INPUT #*n*,*variable*[,*variable*]...
-Reads a line from the keyboard (after printing the prompt, followed by "? " unless a comma follows the prompt), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.  A semicolon right after INPUT keeps the cursor on the same line when the input ends.
+Reads a line from the keyboard (after printing the prompt, and "? " unless a comma follows it), or with #*n*, from file *n*, and assigns the next item to each variable.  Items are separated by commas.  If what's typed doesn't match the variables, INPUT starts over.  A semicolon right after INPUT keeps the cursor on the same line.
 
 [f]INPUT$(*n*[,#*f*])
 Returns *n* (1-255) characters read from file *f*, or if *f* is omitted, from the keyboard, without printing them.

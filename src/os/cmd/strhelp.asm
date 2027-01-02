@@ -42,7 +42,7 @@ CODE    SEGMENT
 ;	BX, plus whatever the function modifies
 ;
 ; Called by:
-;	strStr, strVal
+;	inputItem, strStr, strVal
 ;
 DEFPROC	callFPUFunc
 	cmp	word ptr ss:[PSP_FPUTBL]._SEG,0
@@ -58,7 +58,7 @@ DEFPROC	callFPUFunc
 	call	dword ptr ss:[bx]
 	pop	bx			; (POPs don't modify flags)
 	pop	bx
-	pop	si
+	pop	bx			; (the function may return SI)
 	pop	ds
 cff9:	ret
 ENDPROC	callFPUFunc

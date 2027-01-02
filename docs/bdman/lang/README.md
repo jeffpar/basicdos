@@ -229,7 +229,6 @@ BASIC-DOS runs many IBM PC BASIC programs unchanged (eg, DONKEY.BAS, from the or
 - Function names don't need to begin with FN, and functions can have multiple lines
 - PRINT commas print a tab instead of advancing to the next print zone
 - Up to 4 files can be open at once, random access records are limited to 255 bytes, MKD$ and CVD use IEEE doubles (not MBF), MKS$, CVS, and the OPEN "mode",#n,file form aren't supported
-- INPUT doesn't display "Redo from start"; missing items are empty (or zero), and extra items are ignored
 - NAME, CHDIR, MKDIR, and RMDIR aren't supported; use the DOS commands REN, CD, MD, and RD instead
 - KILL doesn't delete files, as it does in MSBASIC; use the DOS command DEL (BASIC-DOS's [KILL](../cmd/system/#kill) command ends sessions)
 - RESET isn't supported; use CLOSE (with no file numbers) instead
